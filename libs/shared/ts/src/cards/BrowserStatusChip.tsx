@@ -4,9 +4,9 @@ import { BROWSER_STATUS_META, type BrowserCardPhase } from "./browser-task";
 /** A browser card's status as the chat card and the side panel both show it. */
 export function BrowserStatusChip({
   phase,
-}: {
+}: Readonly<{
   phase: Pick<BrowserCardPhase, "status" | "working">;
-}) {
+}>) {
   const { label, color } = BROWSER_STATUS_META[phase.status];
   return (
     <Box className="flex items-center gap-1.5">

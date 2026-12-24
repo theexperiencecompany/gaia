@@ -44,7 +44,7 @@ export interface CalendarConfig extends TriggerConfigDraft {
 export function CalendarSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { data: calendars = [], isLoading: calendarsLoading } =
     useCalendarsQuery();
 

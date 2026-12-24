@@ -48,7 +48,7 @@ export default function FileViewerPanel({
   filename,
   contentType,
   sizeBytes,
-}: FileViewerPanelProps) {
+}: Readonly<FileViewerPanelProps>) {
   const isImage = contentType.startsWith("image/");
   const isPdf = contentType === "application/pdf";
   const {

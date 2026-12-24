@@ -78,8 +78,9 @@ async def _delete_account() -> None:
 async def _seed(db: PostgresWorld) -> None:
     await db.execute("INSERT INTO users (id, email) VALUES ($1, 'leaving@example.com')", USER_ID)
     await db.execute(
-        "INSERT INTO account_deletions (user_id, requested_at, erase_after, surface, plan)"
-        " VALUES ($1, now() - interval '14 days', now() - interval '1 minute', 'web', 'free')",
+        "INSERT INTO account_deletions"
+        " (user_id, requested_at, erase_after, surface, plan, had_subscription)"
+        " VALUES ($1, now() - interval '14 days', now() - interval '1 minute', 'web', 'free', false)",
         USER_ID,
     )
 

@@ -37,7 +37,7 @@ export function DownloadAsset({
   imageAlt,
   backgroundColor = "light",
   loading = "lazy",
-}: DownloadAssetProps) {
+}: Readonly<DownloadAssetProps>) {
   const [isHovered, setIsHovered] = useState(false);
 
   const bgClass =

@@ -16,9 +16,9 @@ const loadFeatures = () =>
 
 export default function LazyMotionProvider({
   children,
-}: {
+}: Readonly<{
   children: ReactNode;
-}) {
+}>) {
   return (
     <LazyMotion
       features={loadFeatures}
