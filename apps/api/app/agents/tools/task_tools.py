@@ -422,6 +422,7 @@ async def _apply(user_id: str, task_id: str, zone: str, edit: _Edit) -> None:
             TaskUpdateRequest.model_validate(edit.fields),
             zone,
             TaskCompleter.GAIA,
+            is_worded_by_gaia=True,
         )
     if edit.hidden:
         await writing.update_extras(user_id, task_id, TaskExtrasUpdate.model_validate(edit.hidden))

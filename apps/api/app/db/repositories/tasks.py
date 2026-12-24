@@ -640,8 +640,8 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         draft = {name: row[name] for name in SavedDraft.model_fields}
         return MailThread(
             **{name: row[name] for name in MailThread.model_fields if name != "draft"},
-            # The three are there together or not at all.
-            draft=SavedDraft.model_validate(draft) if all(draft.values()) else None,
+            # Its ids are there together or not at all.
+            draft=SavedDraft.model_validate(draft) if row["draft_id"] else None,
         )
 
     async def keep_mail_thread(self, task_id: str, thread: MailThread) -> None:
@@ -652,6 +652,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             "draft_id": draft.draft_id if draft else None,
             "draft_message_id": draft.draft_message_id if draft else None,
             "draft_for": draft.draft_for if draft else None,
+            "draft_thread_id": draft.draft_thread_id if draft else None,
             "nudged_for": thread.nudged_for,
             "asked_for": thread.asked_for,
         }

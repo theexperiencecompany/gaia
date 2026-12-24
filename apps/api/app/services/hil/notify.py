@@ -27,6 +27,7 @@ from app.constants.notifications import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.notification.details_models import ApprovalNotification
@@ -34,7 +35,11 @@ from app.models.notification.notification_models import NotificationSourceEnum, 
 from app.models.tell_models import ApprovalAsk, AskedWhere, BrowserAsk, Tell, TellLink
 from app.models.wait_models import WaitDocument
 from app.services.conversation.tell_queue import tell_user
-from app.services.delivery.chat_channel import bot_chat_address
+from app.services.delivery.chat_channel import (
+    ChatChannel,
+    bot_chat_address,
+    resolve_proactive_target,
+)
 from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
 from app.services.hil.utils import GatedApproval
 from app.utils.redis_utils import RedisPoolManager
@@ -84,11 +89,31 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
 
 
 async def notify_question_pending(
-    asked: WaitDocument, connection: WaitDocument | None = None
+    asked: WaitDocument, connection: WaitDocument | None = None, *, task_run_id: str | None = None
 ) -> None:
-    """Queue a question GAIA's own work asked, and the connection it waits on, for the user's next ask batch; none for a chat someone follows."""
-    if await is_unwatched(asked.user_id, asked.subject_id):
-        await queue_for_ask_batch(asked, *([connection] if connection else []))
+    """Queue a question GAIA's own work asked, and the connection it waits on, for the user's next ask batch.
+
+    None for a chat someone follows, and none yet for a run whose question can wait.
+    """
+    if not await is_unwatched(asked.user_id, asked.subject_id):
+        return
+    if task_run_id is not None and await task_event_repository.can_wait(task_run_id):
+        await leave_for_brief(asked)
+        return
+    await queue_for_ask_batch(asked, *([connection] if connection else []))
+
+
+async def leave_for_brief(asked: WaitDocument) -> None:
+    """Let a task's question wait for the brief, which lists what a task has open.
+
+    A user no brief comes to is asked once a day (mail_thread/asking.py).
+    """
+    target = await resolve_proactive_target(asked.user_id)
+    if isinstance(target, ChatChannel):
+        # Whatever message brings it, a brief included, a reply in that chat answers it.
+        await wait_repository.address(
+            asked.id, reply_to=bot_chat_address(target.source, asked.user_id)
+        )
 
 
 async def queue_for_ask_batch(*waits: WaitDocument) -> None:

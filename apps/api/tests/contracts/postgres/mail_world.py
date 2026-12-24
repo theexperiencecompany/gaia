@@ -38,6 +38,7 @@ _NOTHING_MORE = MailDecision(
     known="",
     reply_needs=ReplyNeeds.NOTHING,
     draft=DraftChange.KEEP,
+    write_to="",
     draft_text="",
     announced_but_missing="",
     question="",
@@ -110,6 +111,7 @@ class Mailbox:
                 "threadId": thread,
                 "labelIds": list(labels),
                 "internalDate": str(int(at.astimezone(UTC).timestamp() * 1000)),
+                "snippet": body,
                 "payload": {
                     "mimeType": "text/plain",
                     "headers": [{"name": name, "value": value} for name, value in named.items()],
@@ -130,6 +132,12 @@ class Mailbox:
         """Change the draft as a person would: Gmail gives its message a new id."""
         (draft,) = self.drafts(thread)
         draft["id"] = f"m{next(self._ids)}"
+
+    def send_draft(self, thread: str, at: datetime) -> str:
+        """Have the user send the draft on a thread as it is."""
+        (draft,) = self.drafts(thread)
+        self.discard_draft(thread)
+        return self.send(thread, at, body=str(draft["snippet"]))
 
     def discard_draft(self, thread: str) -> None:
         self.threads[thread] = [m for m in self.threads[thread] if "DRAFT" not in _labels(m)]
@@ -168,7 +176,8 @@ class Mailbox:
             for messages in self.threads.values():
                 messages[:] = [m for m in messages if m.get("draftId") != data["draft_id"]]
         else:
-            thread = str(data["thread_id"])
+            # A draft on no thread opens one of its own, as Gmail does.
+            thread = str(data.get("thread_id") or f"t{next(self._ids)}")
             draft_id = str(data.get("draft_id") or f"r{next(self._ids)}")
             if tool_name == GMAIL_UPDATE_DRAFT_TOOL:
                 self.discard_draft(thread)

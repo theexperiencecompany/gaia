@@ -15,6 +15,7 @@ from app.constants.task_work import (
 )
 from app.constants.tasks import TASK_RUN_HISTORY, TaskDelivery, TaskDocumentKind
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
@@ -31,7 +32,12 @@ from app.models.outbox_models import Owed, TaskMessage
 from app.models.task_models import TaskDocument, TaskRunDocument
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
-from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
+from app.services.briefing.held import (
+    HeldSource,
+    brief_carries_today,
+    brief_will_carry,
+    hold_for_brief,
+)
 from app.services.canvas_markdown import section_body
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
@@ -65,10 +71,17 @@ async def deliver(
     """
     if finished.asked or finished.nothing_for_user or finished.reply is not ReplyOutcome.ANSWERED:
         return None
-    if task.delivery is TaskDelivery.SILENT:
+    can_wait = await task_event_repository.can_wait(finished.run_id)
+    is_in_brief = (
+        await brief_will_carry(task.user_id)
+        if can_wait
+        else task.delivery is TaskDelivery.BRIEF and await brief_carries_today(task.user_id)
+    )
+    if task.delivery is TaskDelivery.SILENT or (can_wait and not is_in_brief):
+        # Its chat has it, and no news that can wait is worth a message of its own.
         return TaskDelivery.SILENT
     message = await resolve_link_placeholders(task.user_id, finished.write_up)
-    if task.delivery is TaskDelivery.BRIEF and await brief_carries_today(task.user_id):
+    if is_in_brief:
         await hold_for_brief(
             task.user_id,
             HeldSource(BriefItemSource.TASK, task.id, task.title, finished.conversation_id),

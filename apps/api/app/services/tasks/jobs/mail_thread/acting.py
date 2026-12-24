@@ -23,6 +23,8 @@ from app.services.tasks.engine.next_look import gaias_check, look_at, stop_looki
 from app.services.tasks.jobs.mail_thread.asking import ask
 from app.services.tasks.jobs.mail_thread.drafts import DraftResult, change_draft
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, thread_of, written_out
+from app.services.tasks.jobs.mail_thread.new_mail import follow_new_mail, listen_for_new_mail
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.services.tasks.jobs.mail_thread.states import FLAGS
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
 from app.services.tasks.jobs.shape import JobRun, Writer
@@ -37,6 +39,8 @@ _NOTHING_OWED = frozenset({ThreadState.DONE, ThreadState.WAITING_FOR_REPLY})
 
 async def act(wake: JobRun, facts: MailFacts, decision: MailDecision, writer: Writer) -> str:
     """Change the draft, then keep, plan, ask and tell all together."""
+    if facts.standing is DraftStanding.SENT:
+        await follow_new_mail(wake.task, facts.kept, wake.zone_name)
     draft = await change_draft(facts, decision, writer, thread_id=thread_of(wake.task))
     is_brief_near = facts.next_brief is not None and facts.next_brief - wake.now <= BRIEF_IS_NEAR
     await _settle(wake, _Look(facts, decision, draft, is_brief_near))
@@ -73,12 +77,15 @@ class _Look:
         return self.facts.kept.asked_for if self.facts.kept is not None else None
 
     @property
+    def is_waited_for(self) -> bool:
+        """Whether the user asked for this look, or answered what it needed."""
+        return self.facts.was_asked_for or bool(self.facts.answers)
+
+    @property
     def is_told_now(self) -> bool:
         """Whether the user hears of it at once; a nudge that came due is no news to them."""
-        facts = self.facts
-        waits_for_it = facts.was_asked_for or bool(facts.answers)
-        is_urgent_news = facts.is_news and not self.is_brief_near
-        return self.decision.tell_now and (waits_for_it or is_urgent_news)
+        is_urgent_news = self.facts.is_news and not self.is_brief_near
+        return self.decision.tell_now and (self.is_waited_for or is_urgent_news)
 
 
 @unit_of_work
@@ -99,6 +106,7 @@ async def _settle(wake: JobRun, look: _Look) -> None:
             asked_for=newest if asked else look.asked_for,
         ),
     )
+    await listen_for_new_mail(task, look.draft.saved)
     await keep_record(
         task, TaskRecord(now_true=look.decision.now_true, log=look.decision.log), wake.now
     )
@@ -132,7 +140,7 @@ async def _ask(task: TaskDocument, look: _Look, *, is_told_now: bool) -> str:
 async def _leave_to_agent(task: TaskDocument, wake: JobRun, look: _Look) -> None:
     """Start a run of GAIA's agent on what is left, once for each message or answer that asks for it."""
     fence = untrusted_fence()
-    thread = clip_text(written_out(look.facts), _THREAD_LEFT_OVER_MAX_CHARS)
+    thread = clip_text(written_out(look.facts.messages), _THREAD_LEFT_OVER_MAX_CHARS)
     asks_for_it = wake.events[0].id if look.facts.answers else look.facts.newest.id
     await task_event_repository.answer(
         task.user_id,
@@ -144,6 +152,7 @@ async def _leave_to_agent(task: TaskDocument, wake: JobRun, look: _Look) -> None
                 facts=f"{look.decision.now_true.strip()}\n{fence}\n{thread}\n{fence}",
             ),
             is_left_over=True,
+            can_wait=not (look.is_told_now or look.is_waited_for),
         ),
         wake.now,
     )
