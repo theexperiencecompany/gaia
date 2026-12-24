@@ -76,6 +76,11 @@ class TestRunCapStatus:
         status = lab_runs.run_cap_status([make_run_listener(13)])
         assert status == lab_runs.RunCapStatus(live=False, capped_task_ids=["task-lab"])
 
+    def test_a_run_is_live_until_the_cap_is_passed(self) -> None:
+        with time_machine.travel(FROZEN_NOW, tick=False):
+            at_the_cap = make_run_listener(SANDBOX_LAB_MAX_RUN_SECONDS / 3600)
+            assert lab_runs.run_cap_status([at_the_cap]).live
+
     def test_no_run_is_neither_live_nor_capped(self) -> None:
         assert lab_runs.run_cap_status([]) == lab_runs.RunCapStatus(live=False, capped_task_ids=[])
 

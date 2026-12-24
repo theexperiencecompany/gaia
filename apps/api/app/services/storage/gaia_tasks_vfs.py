@@ -14,7 +14,7 @@ and writes a fresh one under the new slug.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from app.services.storage._vfs_common import (
     GUIDE_FILENAME,
@@ -71,11 +71,11 @@ class GaiaTaskMeta(TypedDict):
 
 
 class GaiaTaskProjection(VfsProjection):
-    """One task on its way to disk; files is None until a stale folder needs them."""
+    """One task on its way to disk; it carries its files only once a stale folder needs them."""
 
     meta: GaiaTaskMeta
     #: Each file GAIA keeps about the task, by its name.
-    files: dict[str, str] | None
+    files: NotRequired[dict[str, str]]
 
 
 # ====================================================================
@@ -207,13 +207,12 @@ def _write_changed_docs(
         if read_marker(marker_path) == sig and folder.is_dir():
             continue
 
-        files = doc["files"]
-        if files is None:
+        if "files" not in doc:
             raise ValueError(f"task {doc['id']} is stale on disk but its files were not loaded")
         if folder.is_dir():
             remove_tree(folder)
         folder.mkdir()
-        for name, body in files.items():
+        for name, body in doc["files"].items():
             write_readonly_body(folder / name, body)
         write_readonly_body(folder / META_FILENAME, meta_body(doc["meta"]))
         folder.chmod(READONLY_DIR_MODE)

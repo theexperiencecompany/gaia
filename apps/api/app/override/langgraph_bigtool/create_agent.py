@@ -73,6 +73,7 @@ from app.override.langgraph_bigtool.agent_config import (
     HookConfig,
     RetrieveToolsResponse,
     ToolRetrievalConfig,
+    TurnEnding,
 )
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.override.langgraph_bigtool.hooks import (
@@ -139,7 +140,7 @@ class _AgentDeps:
     pre_model_hooks: list[HookType] | None
     end_graph_hooks: list[HookType] | None
     require_finish_to_end: bool
-    turn_ending: Callable[[AIMessage, RunnableConfig], object | None] | None
+    turn_ending: TurnEnding | None
 
 
 def _fallback_config(config: RunnableConfig, lane: "ModelLane") -> RunnableConfig:
@@ -791,14 +792,22 @@ async def afinish_task_node(  # NOSONAR python:S7503
     return finish_task_node(finish, store=store)
 
 
-def _after_finish_task(exit_node: str) -> Callable[[State], str]:
-    """Route out of the finish node: back to work when it was refused, else the exit."""
+def _after_finish_task(
+    exit_node: str, turn_ending: TurnEnding | None
+) -> Callable[[State, RunnableConfig], str]:
+    """Route out of the finish node: back to work when it was refused, else the exit.
 
-    def route(state: State) -> str:
+    One refused beside a question leaves the ending to the question, or the run would report done
+    over what it still asks.
+    """
+
+    def route(state: State, config: RunnableConfig) -> str:
         last = state["messages"][-1]
         if isinstance(last, ToolMessage) and last.status == "error":
             log.info(f"{LogTag.AGENT} finish_task refused")
-            return "agent"
+            step = _last_tool_calling_message(state)
+            asks = turn_ending is not None and step is not None and turn_ending(step, config)
+            return exit_node if asks else "agent"
         return exit_node
 
     return route
@@ -950,9 +959,7 @@ def _answered_by_a_stop(message: AnyMessage) -> bool:
     )
 
 
-def _after_tools(
-    turn_ending: Callable[[AIMessage, RunnableConfig], object | None], exit_node: str
-) -> Callable[[State, RunnableConfig], str]:
+def _after_tools(turn_ending: TurnEnding, exit_node: str) -> Callable[[State, RunnableConfig], str]:
     """Route out of the tools node: end the turn after calls that end it, else back to the model.
 
     A turn-ending call that failed goes back to the model like any failed call, to correct it.
@@ -1017,7 +1024,9 @@ def _wire_edges(builder: StateGraph[State], deps: _AgentDeps) -> None:  # ty: ig
     else:
         builder.add_edge("tools", "agent")
     builder.add_conditional_edges(
-        FINISH_TASK_NAME, _after_finish_task(exit_node), path_map=["agent", exit_node]
+        FINISH_TASK_NAME,
+        _after_finish_task(exit_node, deps.turn_ending),
+        path_map=["agent", exit_node],
     )
     builder.add_edge(REJECT_UNBOUND_TOOLS_NODE, "agent")
     if retrieve_enabled:

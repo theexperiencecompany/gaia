@@ -131,7 +131,7 @@ def app_of(trigger_name: str) -> str | None:
 async def let_go(triggers: Sequence[TaskTriggerDocument]) -> None:
     """Owe the apps behind these triggers the news that nothing needs their events any more."""
     for trigger in triggers:
-        if trigger.provider_trigger_ids and trigger.trigger_name is not None:
+        if trigger.provider_trigger_ids:
             await task_trigger_repository.set_provider_ids(trigger.id, trigger.user_id, [])
             await _owe(trigger, released=trigger.provider_trigger_ids)
 
@@ -159,13 +159,16 @@ async def listen_through(triggers: Sequence[TaskTriggerDocument]) -> None:
 async def _owe(
     trigger: TaskTriggerDocument, *, released: Sequence[str] = (), is_wanted: bool = False
 ) -> None:
+    if trigger.trigger_name is None:
+        # Only an app's event has an app behind it.
+        return
     await outbox_repository.add(
         [
             Owed(
                 payload=TaskListenerSync(
                     user_id=trigger.user_id,
                     trigger_id=trigger.id,
-                    trigger_name=trigger.trigger_name or "",
+                    trigger_name=trigger.trigger_name,
                     released=list(released),
                     is_wanted=is_wanted,
                 ),

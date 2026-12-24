@@ -15,7 +15,7 @@ SubagentMiddleware, so importing it from this side would close a cycle.
 """
 
 import asyncio
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, ItemsView, Iterator, Mapping, Sequence
 from typing import Any, override
 
 from langchain_core.language_models import LanguageModelLike
@@ -76,6 +76,13 @@ class _SpawnTools(Mapping[str, BaseTool]):
     @override
     def __len__(self) -> int:
         return sum(1 for _ in self)
+
+    @override
+    def items(self) -> ItemsView[str, BaseTool]:
+        """Return every pair from one read of the registry: it rebuilds itself on each lookup by name."""
+        tools = {name: tool for name, tool in self._registry.items() if name not in self._excluded}
+        tools[FINISH_TASK_NAME] = finish_task
+        return tools.items()
 
 
 def _cache_key(

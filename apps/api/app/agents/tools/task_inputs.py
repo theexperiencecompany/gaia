@@ -11,10 +11,9 @@ from app.agents.tools.trigger_fields import render_catalog
 from app.constants.task_work import (
     FUTURE_TIME_FORMAT_HINT,
     MAX_NEXT_CHECK_AHEAD,
-    NEXT_CHECK_DURATION,
 )
 from app.constants.tasks import TriggerKind
-from app.models.task_record_models import moment_of
+from app.models.task_record_models import from_now, moment_of
 from app.models.trigger_gate_models import GateCondition
 from app.models.trigger_subscription_models import (
     ConditionMatch,
@@ -145,9 +144,9 @@ def read_due(value: str, timezone: str) -> DueInput:
     """Read a due day, with its time when it has one, or how long from now; a past one is overdue, not wrong."""
     said = value.strip()
     try:
-        if NEXT_CHECK_DURATION.fullmatch(said):
+        if until := from_now(said, datetime.now(UTC)):
             # A due time is a whole minute: rounded up, so it is never sooner than they asked.
-            until = read_time(said, "due", timezone) + timedelta(seconds=59)
+            until += timedelta(seconds=59)
             moment = until.astimezone(Timezone.parse_strict(timezone).tzinfo)
         elif _DAY_ONLY.fullmatch(said):
             return DueInput(on=datetime.fromisoformat(said).date())
