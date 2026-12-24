@@ -36,7 +36,7 @@ export function MessageField({
         placeholder={label}
         className={inputVariants({
           placeholder: "faint",
-          className: toneVariants({ tone: "white", className: "text-sm" }),
+          className: toneVariants({ tone: "strong", className: "text-sm" }),
         })}
       />
       <InputGroup.Suffix>
@@ -50,7 +50,7 @@ export function MessageField({
           onPress={send}
           className="size-7 min-w-7"
         >
-          <ArrowUp02Icon className="size-4 text-black" />
+          <ArrowUp02Icon className="size-4 text-on-bright" />
         </GaiaButton>
       </InputGroup.Suffix>
     </InputGroup>

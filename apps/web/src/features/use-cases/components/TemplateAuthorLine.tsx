@@ -23,7 +23,7 @@ export function AuthorPicture({
           loading={loading}
         />
       ) : (
-        <UserCircle02Icon className="size-6 text-zinc-300" />
+        <UserCircle02Icon className="size-6 text-ink-body" />
       )}
     </span>
   );

@@ -40,6 +40,7 @@
       "{projectRoot}/app/services/workflow/playbook/__init__.py",
       "{projectRoot}/app/services/workflow/playbook/placeholders.py",
       "{projectRoot}/app/utils/__init__.py",
+      "{projectRoot}/app/utils/background_tasks.py",
       "{projectRoot}/app/utils/callables.py",
       "{projectRoot}/app/utils/cron_utils.py",
       "{projectRoot}/app/utils/email_utils.py",

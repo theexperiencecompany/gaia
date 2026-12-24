@@ -12,12 +12,12 @@ export default function TaskNow({ task }: { task: Task }) {
         title={now.text}
         className={cn(
           now.detail ? "truncate" : "line-clamp-2",
-          now.isPaused ? "text-amber-400" : "text-zinc-300",
+          now.isPaused ? "text-warning" : "text-ink-body",
         )}
       >
         {now.text}
       </p>
-      {now.detail && <p className="truncate text-zinc-500">{now.detail}</p>}
+      {now.detail && <p className="truncate text-ink-faint">{now.detail}</p>}
     </div>
   );
 }

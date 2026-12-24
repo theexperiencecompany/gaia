@@ -30,8 +30,10 @@ def test_copy_claims_no_trigger_the_integration_lacks(integration_id: str) -> No
     assert [text for text in _copy(integration_id) if TRIGGER_CLAIM.search(text)] == []
 
 
-#: How a description says an app can be looked things up in, not only written to.
-_LOOKS_UP = re.compile(r"\b(read|search|find|view|quer|check|list|brows|fetch|receiv)", re.I)
+#: The act of looking something up, never a thing with a like name ("organizing to-do lists").
+_LOOKS_UP = re.compile(
+    r"\b(read|search|find|view|query|check|list|brows|fetch|receiv)ing\b|\bsearches\b"
+)
 
 
 @pytest.mark.unit

@@ -44,12 +44,12 @@ export default function BlogMetadata({
       </div>
       <div>·</div>
       <div>
-        <div className="text-zinc-400 flex items-center text-sm">
-          <span className="text-zinc-400">
+        <div className="text-ink-muted flex items-center text-sm">
+          <span className="text-ink-muted">
             {formatDate(parseISO(date), "long", { locale: FIXED_LOCALE })}
           </span>
           {showUpdated && (
-            <span className="text-zinc-400">
+            <span className="text-ink-muted">
               &nbsp;(Updated{" "}
               {formatDate(parseISO(updated), "long", { locale: FIXED_LOCALE })})
             </span>

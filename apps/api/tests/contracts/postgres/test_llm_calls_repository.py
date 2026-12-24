@@ -6,7 +6,8 @@ can answer three months later, and a call with no user is still a row, never a d
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
@@ -19,8 +20,9 @@ from tests.helpers import (
     ensure_postgres_task_run,
 )
 
+from app.constants.llm_ledger import CacheBreak, LlmJob, LlmStep
 from app.db.repositories.llm_calls import LLMCallsRepository
-from app.models.llm_call_models import LLMCallDocument
+from app.models.llm_call_models import LLMCallDocument, Repricing
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
@@ -124,7 +126,7 @@ class TestCreate:
             800,
             90,
             40,
-            pytest.approx(0.0037),
+            Decimal("0.0037"),
             "provider",
             "gen-abc123",
             CONVERSATION,
@@ -138,6 +140,59 @@ class TestCreate:
             METERED_AT,
             None,
         )
+
+    async def test_what_the_call_was_for_and_what_it_sent_are_stored(self, repo, pg_engine):
+        await repo.create(
+            _doc(
+                job=LlmJob.EMAIL_THREAD,
+                step=LlmStep.TOOL_STEP,
+                input_tokens=9_000,
+                cached_tokens=5_000,
+                cache_write_tokens=3_000,
+                tool_schema_tokens=4_000,
+                static_prompt_tokens=2_000,
+                new_content_tokens=700,
+                cache_break=CacheBreak.HISTORY_REWRITTEN,
+            )
+        )
+
+        assert await _rows(
+            pg_engine,
+            "SELECT job, step, cache_write_tokens, tool_schema_tokens, static_prompt_tokens,"
+            " new_content_tokens, cache_break FROM llm_calls",
+        ) == [("email_thread", "tool_step", 3_000, 4_000, 2_000, 700, "history_rewritten")]
+
+    @pytest.mark.parametrize(
+        "named",
+        [
+            *({"job": job} for job in LlmJob),
+            *({"step": step} for step in LlmStep),
+            *({"cache_break": why} for why in CacheBreak),
+            {"cost_source": "estimated"},
+            {"cost_source": "unpriced"},
+            {"error_family": "cancelled"},
+        ],
+        ids=str,
+    )
+    async def test_the_database_takes_every_word_the_recorder_can_write(self, repo, named):
+        """A word its CHECK does not know would lose the row, and only a warning would say so."""
+        stored = await repo.create(_doc(**named))
+
+        assert stored.model_dump(include=set(named)) == named
+
+    @pytest.mark.regression
+    async def test_a_cost_is_stored_as_the_decimal_it_means(self, repo, pg_engine):
+        """A float was stored with its whole binary expansion, 0.0058716999999999996626."""
+        stored = await repo.create(_doc(cost_usd=0.0058717))
+        await repo.insert_backfilled([_doc(cost_usd=0.1 + 0.2, backfill_key="k")])
+
+        costs = "SELECT cost_usd::text FROM llm_calls ORDER BY cost_usd"
+        assert await _rows(pg_engine, costs) == [("0.0058717",), ("0.3",)]
+
+        await repo.reprice([Repricing(id=stored.id, cost_usd=1.2642e-05, cache_write_tokens=0)])
+
+        assert await _rows(pg_engine, costs) == [("0.000012642",), ("0.3",)]
+        assert (await repo.get(stored.id)).cost_usd == 1.2642e-05
 
     async def test_a_system_lane_call_with_no_user_is_still_recorded(self, repo, pg_engine):
         await repo.create(_doc(agent_name="memory_consolidation", background=True))
@@ -200,7 +255,7 @@ class TestBackfillIdempotency:
         assert created == 1
         assert await _rows(
             pg_engine, "SELECT backfill_key, cost_usd FROM llm_calls ORDER BY 1"
-        ) == [("key-a", pytest.approx(0.01)), ("key-b", pytest.approx(0.02))]
+        ) == [("key-a", Decimal("0.01")), ("key-b", Decimal("0.02"))]
 
     async def test_live_rows_without_a_key_never_conflict(self, repo, pg_engine):
         await repo.insert_backfilled([_doc(user_id=USER), _doc(user_id=USER)])
@@ -226,7 +281,7 @@ class TestRunIds:
         assert await _rows(
             pg_engine,
             ("SELECT conversation_id, task_id, task_run_id, cost_usd FROM llm_calls"),
-        ) == [(None, None, None, pytest.approx(0.02))]
+        ) == [(None, None, None, Decimal("0.02"))]
 
     async def test_a_thread_that_is_no_conversation_is_stored_as_none(self, repo, pg_engine):
         """A brief scout runs its agent under a made-up thread id that names no conversation."""
@@ -266,3 +321,62 @@ class TestRunIds:
         assert sorted(await _rows(pg_engine, _RUN_IDS), key=str) == sorted(
             [(CONVERSATION, TASK, RUN), (None, None, None)], key=str
         )
+
+
+class TestCorrectingThePast:
+    """What the cost backfill reads and rewrites."""
+
+    async def test_the_past_ends_where_the_recorder_begins(self, repo):
+        for minutes, job in ((0, None), (5, None), (9, LlmJob.CHAT), (12, LlmJob.CHAT)):
+            await repo.create(_doc(created_at=METERED_AT + timedelta(minutes=minutes), job=job))
+
+        assert await repo.before_recorder() == (METERED_AT, METERED_AT + timedelta(minutes=9))
+
+    async def test_before_the_recorder_writes_the_past_reaches_to_now(self, repo):
+        await repo.create(_doc())
+
+        first, until = await repo.before_recorder()
+
+        assert first == METERED_AT
+        assert abs(until - datetime.now(UTC)) < timedelta(minutes=5)
+
+    async def test_a_ledger_with_no_older_call_has_no_past(self, repo):
+        assert await repo.before_recorder() is None
+
+        await repo.create(_doc(job=LlmJob.CHAT))
+
+        assert await repo.before_recorder() is None
+
+    async def test_every_users_calls_of_the_window_come_back(self, repo):
+        made = [
+            await repo.create(_doc(created_at=METERED_AT + timedelta(hours=hours), user_id=user))
+            for hours, user in ((2, USER), (0, OTHER), (3, USER), (-1, USER))
+        ]
+
+        found = await repo.made_between(METERED_AT, METERED_AT + timedelta(hours=3))
+
+        assert sorted(found, key=lambda row: row.created_at) == [made[1], made[0]]
+
+    async def test_repricing_changes_the_price_of_the_calls_named_and_nothing_else(self, repo):
+        free, dear, other = [
+            await repo.create(_doc(user_id=USER, cost_usd=cost, cost_source=source))
+            for cost, source in ((0.0, "provider"), (0.01, "table"), (0.02, "provider"))
+        ]
+
+        corrected = await repo.reprice(
+            [
+                Repricing(id=free.id, cost_usd=0.000000123, cache_write_tokens=90),
+                Repricing(id=dear.id, cost_usd=0.5, cache_write_tokens=0),
+                Repricing(id="f" * 24, cost_usd=1.0, cache_write_tokens=1),
+            ]
+        )
+
+        assert corrected == 2
+        assert await repo.get(free.id) == free.model_copy(
+            update={"cost_usd": 0.000000123, "cache_write_tokens": 90, "cost_source": "table"}
+        )
+        assert await repo.get(dear.id) == dear.model_copy(update={"cost_usd": 0.5})
+        assert await repo.get(other.id) == other
+
+    async def test_repricing_nothing_is_not_a_write(self, repo):
+        assert await repo.reprice([]) == 0

@@ -91,7 +91,7 @@ function AppChip({ id, onRemove }: { id: string; onRemove: () => void }) {
 function Examples({ onPick }: { onPick: (example: string) => void }) {
   return (
     <div className="-mx-2">
-      <p className="px-2 pb-1 text-[13px] font-medium text-zinc-400">Try</p>
+      <p className="px-2 pb-1 text-[13px] font-medium text-ink-muted">Try</p>
       <ul>
         {EXAMPLES.map((example) => (
           <li key={example}>
@@ -99,7 +99,7 @@ function Examples({ onPick }: { onPick: (example: string) => void }) {
               variant="row"
               shape="md"
               tone="muted"
-              hoverTone="bright"
+              hoverTone="ink"
               inset="tight"
               onPress={() => onPick(example)}
               className="h-9 w-full min-w-0 justify-start text-sm"
@@ -223,7 +223,7 @@ export default function NewTaskModal({
                     forGaia={forGaia}
                   />
                   {(phase.kind === "question" || phase.kind === "failed") && (
-                    <p className="flex gap-2 py-2 text-sm leading-5 text-amber-400">
+                    <p className="flex gap-2 py-2 text-sm leading-5 text-warning">
                       {phase.kind === "question"
                         ? `${phase.question} Add it to your sentence.`
                         : phase.line}
@@ -231,7 +231,7 @@ export default function NewTaskModal({
                   )}
                   {read.priority !== "none" && (
                     <PropertyRow label="Priority">
-                      <span className="text-sm text-zinc-200 capitalize">
+                      <span className="text-sm text-ink capitalize">
                         {read.priority}
                       </span>
                     </PropertyRow>
@@ -283,7 +283,7 @@ export default function NewTaskModal({
                         variant: "filled",
                         placeholder: "faint",
                         className: toneVariants({
-                          tone: "strong",
+                          tone: "ink",
                           className:
                             "mt-3 block w-full resize-none text-sm leading-6",
                         }),
@@ -296,8 +296,8 @@ export default function NewTaskModal({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 bg-zinc-950/40 px-5 py-3">
-              <span className="flex items-center gap-2 text-[13px] text-zinc-500">
+            <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
+              <span className="flex items-center gap-2 text-[13px] text-ink-faint">
                 <Kbd className="text-[13px]">Enter</Kbd>
                 adds it. Who and when fill in as you type.
               </span>

@@ -25,7 +25,7 @@ const MIN_HIDDEN = 3;
 
 /** Every subtask row: one height, one inset, one hover, whoever owns it. */
 const ROW =
-  "group -mx-2 flex min-h-8 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-white/[0.04] focus-within:bg-white/[0.04]";
+  "group -mx-2 flex min-h-8 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-tint focus-within:bg-tint";
 
 const LEAD = "flex size-5 shrink-0 items-center justify-center";
 
@@ -38,7 +38,7 @@ const subtaskField = (isDone: boolean, className?: string) =>
       tone: isDone ? "faint" : "bright",
       className: cn(
         "h-7 min-w-0 flex-1 truncate text-sm",
-        isDone && "line-through decoration-zinc-600",
+        isDone && "line-through decoration-line-strong",
         className,
       ),
     }),
@@ -116,8 +116,8 @@ function GaiaRow({
           className={cn(
             "w-full truncate text-left text-sm leading-5",
             isDone
-              ? "text-zinc-500 line-through decoration-zinc-600"
-              : "text-zinc-200 group-hover:text-zinc-50",
+              ? "text-ink-faint line-through decoration-line-strong"
+              : "text-ink group-hover:text-ink",
           )}
         >
           {child.title}
@@ -128,21 +128,21 @@ function GaiaRow({
             className="flex w-full min-w-0 items-center gap-1.5 text-left text-xs leading-4"
           >
             {owner && (
-              <span className="shrink-0 font-medium text-zinc-400">
+              <span className="shrink-0 font-medium text-ink-muted">
                 {owner}
               </span>
             )}
             {owner && state && (
               <span
                 aria-hidden
-                className="size-0.5 shrink-0 rounded-full bg-zinc-600"
+                className="size-0.5 shrink-0 rounded-full bg-control-hover"
               />
             )}
             {state && (
               <span
                 className={cn(
                   "min-w-0 truncate",
-                  state.needsYou ? "text-amber-400" : "text-zinc-500",
+                  state.needsYou ? "text-warning" : "text-ink-faint",
                 )}
               >
                 {state.text}
@@ -202,7 +202,7 @@ function OwnRow({
           size="sm"
           variant="text"
           tone="faint"
-          hoverTone="bright"
+          hoverTone="ink"
           inset="none"
           aria-label={`Remove ${item.title}`}
           onPress={onRemove}
@@ -361,7 +361,7 @@ export default function TaskSubtasks({
             size="sm"
             variant="text"
             tone="faint"
-            hoverTone="bright"
+            hoverTone="ink"
             inset="none"
             onPress={() => setShowAll(true)}
             className="h-8 min-w-0 justify-start text-[13px]"
@@ -372,7 +372,7 @@ export default function TaskSubtasks({
 
         {isYours && (
           <div className={ROW}>
-            <span className={cn(LEAD, "text-zinc-600")}>
+            <span className={cn(LEAD, "text-ink-ghost")}>
               <PlusSignIcon className="size-4" />
             </span>
             <Input

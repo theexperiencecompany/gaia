@@ -63,7 +63,7 @@ function loadImessageConfig(): ImessageConfig {
   return { projectId, projectSecret, webhookSecret };
 }
 
-async function createSpectrumApp(config: ImessageConfig) {
+function createSpectrumApp(config: ImessageConfig) {
   return Spectrum({
     projectId: config.projectId,
     projectSecret: config.projectSecret,

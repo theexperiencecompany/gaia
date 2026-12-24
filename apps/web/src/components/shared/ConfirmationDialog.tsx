@@ -2,6 +2,7 @@
 
 import { Kbd, Modal } from "@heroui/react";
 import { useEffect, useEffectEvent, useRef } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 interface ConfirmationDialogProps {
@@ -86,8 +87,8 @@ export function ConfirmationDialog({
             <Modal.Footer>
               <GaiaButton
                 variant="tertiary"
-                tone="dim"
-                className="hover:bg-zinc-700"
+                tone="body"
+                className={fillVariants({ hoverFill: "tint" })}
                 onPress={() => {
                   onCancel();
                   handleOpenChange(false);

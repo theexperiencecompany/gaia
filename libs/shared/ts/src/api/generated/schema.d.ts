@@ -3628,7 +3628,7 @@ export interface paths {
          *         state: Secure state token for CSRF protection and redirect path
          *         background_tasks: FastAPI background tasks for async operations
          *         browser: The browser the provider sent back
-         *         connectedAccountId: Unique identifier for the connected account (optional for failures)
+         *         connected_account_id: Unique identifier for the connected account (optional for failures)
          *         error: Error code from OAuth provider (optional)
          *
          *     Returns:
@@ -23133,6 +23133,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Invalid email or password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -24460,6 +24469,15 @@ export interface operations {
                     "image/png": unknown;
                 };
             };
+            /** @description Edition not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -24661,6 +24679,15 @@ export interface operations {
                 };
                 content: {
                     "image/webp": unknown;
+                };
+            };
+            /** @description Stamp not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -33731,6 +33758,15 @@ export interface operations {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
                 };
             };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -33882,6 +33918,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
+                };
+            };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

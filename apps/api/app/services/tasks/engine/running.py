@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from app.constants.tasks import TASK_RUN_HEARTBEAT
+from app.core.shutdown_signal import shutdown_requested
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
@@ -80,8 +81,9 @@ async def _closed_if_it_breaks(run: TaskRunDocument) -> AsyncGenerator[None]:
     try:
         yield
     except asyncio.CancelledError:
-        # The worker is shutting down or the run hit its time limit; closing it must still land.
-        await asyncio.shield(_break_off(run, RunEndReason.TIMED_OUT))
+        # A deploy stopped work that cannot go on elsewhere, or it ran out of time; closing it must land.
+        why = RunEndReason.INTERRUPTED if shutdown_requested().is_set() else RunEndReason.TIMED_OUT
+        await asyncio.shield(_break_off(run, why))
         raise
     except Exception as error:
         await _break_off(run, RunEndReason.AGENT_ERROR)
@@ -104,6 +106,13 @@ async def _work_showing_life(
                 # pragma: no mutate start — whatever closed the run said why; this is not kept
                 return _failed(RunEndReason.INTERRUPTED)
                 # pragma: no mutate end
+    except asyncio.CancelledError:
+        # Work the agent can go on with in a later job hands itself on as it is stopped.
+        working.cancel()
+        await asyncio.wait({working})
+        if working.cancelled() or working.exception() is not None:
+            raise
+        return working.result()
     finally:
         if not working.done():
             working.cancel()

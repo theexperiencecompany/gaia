@@ -307,7 +307,10 @@ class TestGeocodeLocation:
         mock_client.get = AsyncMock(return_value=mock_resp)
 
         with patch("app.utils.weather_utils.http_async_client", mock_client):
-            with pytest.raises(Exception, match="Failed to geocode location"):
+            with pytest.raises(
+                RuntimeError,
+                match=r"^Failed to geocode location: Location 'NonexistentPlace12345' not found$",
+            ):
                 await geocode_location("NonexistentPlace12345")
 
     async def test_missing_address_fields(self) -> None:
@@ -507,7 +510,7 @@ class TestGetLocationData:
         mock_client.get = AsyncMock(return_value=_mock_httpx_response(ip_response))
 
         with patch("app.utils.weather_utils.http_async_client", mock_client):
-            with pytest.raises(Exception, match="Failed to get location from IP address"):
+            with pytest.raises(RuntimeError, match=r"^Failed to get location from IP address$"):
                 await get_location_data(ip_address="8.8.8.8")
 
     async def test_with_ip_address_failed_status(self) -> None:

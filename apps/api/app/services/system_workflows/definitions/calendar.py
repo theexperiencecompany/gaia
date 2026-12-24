@@ -39,9 +39,13 @@ def _before_a_meeting(
     )
 
 
+MEETING_PREP_KEY = "calendar:meeting_prep"
+MEETING_REMINDER_KEY = "calendar:meeting_reminder"
+
+
 CALENDAR_SYSTEM_TASKS: tuple[SystemTask, ...] = (
     _before_a_meeting(
-        "calendar:meeting_prep",
+        MEETING_PREP_KEY,
         "Meeting Briefing",
         "Researches attendees and prepares a briefing 60 minutes before each meeting.",
         (
@@ -57,7 +61,7 @@ CALENDAR_SYSTEM_TASKS: tuple[SystemTask, ...] = (
         minutes=60,
     ),
     _before_a_meeting(
-        "calendar:meeting_reminder",
+        MEETING_REMINDER_KEY,
         "Meeting Reminder",
         "A heads-up 10 minutes before any event with the join link.",
         (
@@ -135,6 +139,6 @@ def _meeting_prep_recipe() -> PlaybookBody:
 
 
 CALENDAR_SYSTEM_RECIPES: dict[str, Callable[[], PlaybookBody]] = {
-    "calendar:meeting_prep": _meeting_prep_recipe,
-    "calendar:meeting_reminder": _meeting_reminder_recipe,
+    MEETING_PREP_KEY: _meeting_prep_recipe,
+    MEETING_REMINDER_KEY: _meeting_reminder_recipe,
 }

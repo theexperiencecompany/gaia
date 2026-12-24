@@ -58,9 +58,9 @@ export default function DemoCalendarView() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Date Strip Header */}
-      <div className="sticky top-0 z-[30] flex border-b border-zinc-800">
+      <div className="sticky top-0 z-30 flex border-b border-line">
         {/* Time column spacer */}
-        <div className="w-16 shrink-0 border-r border-zinc-800" />
+        <div className="w-16 shrink-0 border-r border-line" />
         {/* Date columns */}
         <div className="flex flex-1">
           {dates.map((date) => {
@@ -75,18 +75,18 @@ export default function DemoCalendarView() {
             return (
               <div
                 key={date.toISOString()}
-                className="flex flex-1 flex-col items-center py-2"
+                className="flex flex-1 flex-col items-center py-2 bg-picked"
                 style={{
-                  backgroundColor: isToday ? "transparent" : "#111111",
+                  "--picked": isToday ? "transparent" : "var(--color-page)",
                 }}
               >
                 <span
-                  className={`text-[10px] font-medium ${isToday ? "text-accent" : "text-zinc-500"}`}
+                  className={`text-3xs font-medium ${isToday ? "text-accent" : "text-ink-faint"}`}
                 >
                   {dayLabel}
                 </span>
                 <span
-                  className={`mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-medium ${isToday ? "bg-accent text-black" : "text-zinc-400"}`}
+                  className={`mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-medium ${isToday ? "bg-accent text-on-bright" : "text-ink-muted"}`}
                 >
                   {dayNum}
                 </span>
@@ -102,17 +102,14 @@ export default function DemoCalendarView() {
         className="relative flex flex-1 overflow-y-auto overflow-x-hidden"
       >
         {/* Time labels column */}
-        <div
-          className="sticky left-0 z-[11] w-16 shrink-0 border-r border-zinc-800"
-          style={{ backgroundColor: "#111111" }}
-        >
+        <div className="sticky left-0 z-11 w-16 shrink-0 border-r border-line bg-page">
           {HOURS.map((hour) => (
             <div
               key={hour}
               className="relative flex items-start justify-end pr-2"
               style={{ height: PX_PER_HOUR }}
             >
-              <span className="relative -top-2 text-[10px] text-zinc-500">
+              <span className="relative -top-2 text-3xs text-ink-faint">
                 {formatHour(hour, FIXED_LOCALE)}
               </span>
             </div>
@@ -125,19 +122,19 @@ export default function DemoCalendarView() {
           {HOURS.map((hour) => (
             <div
               key={`divider-${hour}`}
-              className="pointer-events-none absolute left-0 right-0 border-t border-zinc-800/60"
+              className="pointer-events-none absolute left-0 right-0 border-t border-line"
               style={{ top: hour * PX_PER_HOUR }}
             />
           ))}
 
           {/* Current time line */}
           <div
-            className="pointer-events-none absolute left-0 right-0 z-[5]"
+            className="pointer-events-none absolute left-0 right-0 z-5"
             style={{ top: currentTimeTop }}
           >
             <div className="flex items-center">
               <div className="h-2.5 w-2.5 rounded-full bg-accent" />
-              <div className="h-[2px] flex-1 bg-accent/50" />
+              <div className="h-0.5 flex-1 bg-accent" />
             </div>
           </div>
 
@@ -149,7 +146,7 @@ export default function DemoCalendarView() {
             return (
               <div
                 key={date.toISOString()}
-                className="relative flex-1 border-r border-zinc-800/40"
+                className="relative flex-1 border-r border-line"
                 style={{ height: 24 * PX_PER_HOUR }}
               >
                 {events.map((event) => {
@@ -164,29 +161,29 @@ export default function DemoCalendarView() {
                   const height = (endMinutes - startMinutes) * PX_PER_MINUTE;
                   const color =
                     DEMO_CALENDARS.find((c) => c.id === event.calendarId)
-                      ?.backgroundColor || "#00bbff";
+                      ?.backgroundColor || "var(--color-accent)";
 
                   return (
                     <div
                       key={event.id}
-                      className="absolute left-0.5 right-0.5 cursor-pointer overflow-hidden rounded-lg backdrop-blur-3xl transition-all hover:brightness-110"
+                      className="absolute left-0.5 right-0.5 cursor-pointer overflow-hidden rounded-lg backdrop-blur-3xl transition-all hover:brightness-110 bg-picked-soft"
                       style={{
+                        "--picked": color,
                         top,
                         height: Math.max(height, 20),
-                        backgroundColor: `${color}40`,
                       }}
                     >
                       {/* Left accent bar */}
                       <div
-                        className="absolute left-0 top-0 h-full w-1 rounded-l-lg"
-                        style={{ backgroundColor: color }}
+                        className="absolute left-0 top-0 h-full w-1 rounded-l-lg bg-picked"
+                        style={{ "--picked": color }}
                       />
                       <div className="pl-2.5 pr-1 py-1">
-                        <div className="text-xs font-medium text-white line-clamp-2">
+                        <div className="text-xs font-medium text-ink-strong line-clamp-2">
                           {event.summary}
                         </div>
                         {height > 30 && (
-                          <div className="text-[10px] text-zinc-400">
+                          <div className="text-3xs text-ink-muted">
                             {formatTime12(startDate)} to {formatTime12(endDate)}
                           </div>
                         )}

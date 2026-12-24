@@ -105,16 +105,23 @@ async def test_a_task_gaia_words_sends_only_on_what_the_user_typed(
     assert await sends(await a_daily_task(owner, TITLE, made_in(chat))) is is_sent
 
 
-async def test_a_title_the_user_wrote_on_the_page_sends_until_gaia_rewords_it(
+async def test_a_title_the_user_wrote_goes_on_sending_when_gaia_renames_it_and_ends_with_the_work(
     owner: AuthenticatedUser, sends: Sends
 ) -> None:
+    """Regression: a rename dropped what they had asked for; work reopened for new mail kept it."""
     task_id = await a_daily_task(owner, "Ask the office for the key")
     assert await sends(task_id)
 
     gaias = ByGaia(await a_chat(owner, None, ConversationSource.BACKGROUND))
-    await writing.update_task(
-        owner.user_id, task_id, TaskUpdateRequest(title=TITLE), "UTC", by_gaia=gaias
-    )
+
+    async def _gaia_sets(**changed: object) -> None:
+        edit = TaskUpdateRequest.model_validate(changed)
+        await writing.update_task(owner.user_id, task_id, edit, "UTC", by_gaia=gaias)
+
+    await _gaia_sets(title=TITLE)
+    assert await sends(task_id)
+    await _gaia_sets(is_done=True)
+    await _gaia_sets(is_done=False)
     assert not await sends(task_id)
 
 

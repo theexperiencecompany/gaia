@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatToolName } from "@shared/utils";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
@@ -41,7 +42,12 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="flex h-[52px] cursor-pointer items-center gap-2.5 rounded-2xl bg-zinc-900 px-4 py-2 transition-colors hover:bg-zinc-800"
+            className={surfaceVariants({
+              tone: "panel",
+              pad: "none",
+              className:
+                "flex h-13 cursor-pointer items-center gap-2.5 px-4 py-2 transition-colors hover:bg-tint",
+            })}
           >
             <div className="flex min-h-8 items-center -space-x-1.5">
               {displayIcons.map((t, i) => {
@@ -78,7 +84,7 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="flex min-w-[240px] flex-col gap-2"
+            className="flex min-w-60 flex-col gap-2"
           >
             {tools.map((tool, index) => {
               const IconComponent = getToolCategoryIcon(tool.category, {
@@ -92,7 +98,12 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.05 }}
-                  className="cursor-pointer rounded-2xl bg-zinc-900 px-4 py-2 transition-colors hover:bg-zinc-800"
+                  className={surfaceVariants({
+                    tone: "panel",
+                    pad: "none",
+                    className:
+                      "cursor-pointer px-4 py-2 transition-colors hover:bg-tint",
+                  })}
                 >
                   <div className="flex items-center gap-2">
                     {IconComponent}

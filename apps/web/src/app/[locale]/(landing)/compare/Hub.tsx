@@ -76,23 +76,23 @@ export async function ComparisonsHub({ locale, page }: ComparisonsHubProps) {
 
       <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
             {t("hub_title")}
           </h1>
-          <p className="mx-auto max-w-2xl text-xl text-zinc-400">
+          <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
         </header>
 
         {pageSections.map(({ category, items }, sectionIndex) => (
           <div key={category.slug} id={category.slug} className="mb-14">
-            <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-zinc-700 pb-3">
-              <h2 className="text-xl font-semibold text-zinc-300">
+            <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-line-strong pb-3">
+              <h2 className="text-xl font-semibold text-ink-body">
                 {category.label}
               </h2>
               <SiteLink
                 href={comparisonCategoryPath(category.slug)}
-                className="text-sm text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+                className="text-sm text-ink-muted underline underline-offset-2 hover:text-ink"
               >
                 {t("all_category_comparisons", {
                   count: category.items.length,

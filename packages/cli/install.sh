@@ -35,10 +35,12 @@ colour_level() {
   fi
   case "${COLORTERM:-}" in
     truecolor | 24bit) COLOUR_LEVEL=3; return 0 ;;
+    *) ;;
   esac
   case "${TERM_PROGRAM:-}" in
     Apple_Terminal) COLOUR_LEVEL=2; return 0 ;;
     iTerm.app | WezTerm | vscode | ghostty) COLOUR_LEVEL=3; return 0 ;;
+    *) ;;
   esac
   case "${TERM:-}" in
     *-256 | *-256color | *-direct | *-truecolor | tmux* | xterm-kitty | xterm-ghostty | alacritty* | wezterm* | foot* | contour*)
@@ -126,6 +128,7 @@ logo_variant() {
   COLS="${COLUMNS:-$(tput cols 2>/dev/null || true)}"
   case "$COLS" in
     ''|*[!0-9]*) COLS=80 ;;
+    *) ;;
   esac
   [ "$COLS" -ge $((2 + LOGO_WIDTH + LOGO_TEXT_GAP + ${#HEADER_TITLE} + 8)) ] || return 0
   case "$COLOUR_LEVEL" in
@@ -138,6 +141,7 @@ logo_variant() {
 
 # The logo with the title and $1 (what is being installed) centred beside it.
 print_header() {
+  HEADER_DETAIL="$1"
   VARIANT=$(logo_variant)
   if [ -z "$VARIANT" ]; then
     printf "\n  ${BOLD}%s${NC}\n\n" "$HEADER_TITLE"
@@ -157,7 +161,8 @@ print_header() {
     printf "  $LOGO_LINE"
     case "$ROW" in
       "$TEXT_ROW") printf "%${LOGO_TEXT_GAP}s${BOLD}%s${NC}" "" "$HEADER_TITLE" ;;
-      "$((TEXT_ROW + 1))") printf "%${LOGO_TEXT_GAP}s${DIM}%s${NC}" "" "$1" ;;
+      "$((TEXT_ROW + 1))") printf "%${LOGO_TEXT_GAP}s${DIM}%s${NC}" "" "$HEADER_DETAIL" ;;
+      *) ;;
     esac
     printf '\n'
     ROW=$((ROW + 1))
@@ -197,8 +202,10 @@ label_cell() {
 }
 
 done_line() {
+  DONE_LABEL="$1"
+  DONE_DETAIL="$2"
   stop_spinner
-  printf "  ${GREEN}✓${NC} %s${DIM}%${TIME_WIDTH}s${NC}\n" "$(label_cell "$1")" "$2"
+  printf "  ${GREEN}✓${NC} %s${DIM}%${TIME_WIDTH}s${NC}\n" "$(label_cell "$DONE_LABEL")" "$DONE_DETAIL"
 }
 warn() { printf "  ${YELLOW}!${NC} %s\n" "$1"; }
 error() {
@@ -217,7 +224,8 @@ detect_os() {
 }
 
 check_command() {
-  command -v "$1" >/dev/null 2>&1
+  WANTED_COMMAND="$1"
+  command -v "$WANTED_COMMAND" >/dev/null 2>&1
 }
 
 STEP_STARTED=0
@@ -258,10 +266,12 @@ spin() {
 }
 
 start_spinner() {
+  LIVE_LABEL="$1"
+  LIVE_PROGRESS="${2:-}"
   stop_spinner
   [ -n "$ANIMATE" ] || return 0
   printf '\033[?25l'
-  spin "$1" "${2:-}" &
+  spin "$LIVE_LABEL" "$LIVE_PROGRESS" &
   SPINNER_PID=$!
 }
 
@@ -388,26 +398,30 @@ global_bin_dir() {
     npm)  printf '%s/bin\n' "$(npm config get prefix)" ;;
     pnpm) pnpm bin -g ;;
     bun)  bun pm bin -g ;;
+    *)    return 1 ;;
   esac
 }
 
 LAUNCHER_MARK="# Written by the GAIA installer"
 
 is_launcher() {
-  grep -q "^$LAUNCHER_MARK" "$1" 2>/dev/null
+  LAUNCHER_FILE="$1"
+  grep -q "^$LAUNCHER_MARK" "$LAUNCHER_FILE" 2>/dev/null
 }
 
 # True when the folder $1 is one of the PATH entries in $2.
 dir_on_path() {
+  LOOKED_FOR="$1"
   case ":$2:" in
-    *":$1:"*) return 0 ;;
+    *":$LOOKED_FOR:"*) return 0 ;;
+    *) return 1 ;;
   esac
-  return 1
 }
 
 # $1 in single quotes, for a line of sh.
 sh_quote() {
-  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+  QUOTED="$1"
+  printf "'%s'" "$(printf '%s' "$QUOTED" | sed "s/'/'\\\\''/g")"
 }
 
 # Run "$@" as root only when LAUNCHER_DIR is not this user's to write.
@@ -466,6 +480,7 @@ offer_setup() {
       export GAIA_CONTINUES_INSTALLER=1
       exec "$GAIA_BIN" "$FIRST_COMMAND" </dev/tty
       ;;
+    *) ;;
   esac
 }
 
@@ -555,6 +570,7 @@ main() {
       ;;
     pnpm) run_step "Installing the GAIA CLI" "" pnpm add -g "$PACKAGE" ;;
     bun)  run_step "Installing the GAIA CLI" "" bun install -g --ignore-scripts "$PACKAGE" ;;
+    *) error "Unknown package manager: $PKG_MGR" ;;
   esac
   rm -f "$LOG_FILE"
 

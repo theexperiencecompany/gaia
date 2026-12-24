@@ -227,7 +227,7 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     return response
 
 
-@router.post("/login")
+@router.post("/login", responses=error_responses({401: "Invalid email or password"}))
 @limiter.route("10/minute")
 async def login(request: Request, body: LoginRequest) -> JSONResponse:
     """Verify email + password and open a session.

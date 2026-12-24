@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { Input, Tooltip } from "@heroui/react";
 import { ArrowUp02Icon, StopCircleIcon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
@@ -40,7 +41,7 @@ function AskLine({
           variant: "inline",
           placeholder: "faint",
           className: toneVariants({
-            tone: "white",
+            tone: "strong",
             className: "h-8 min-w-0 flex-1 text-sm",
           }),
         })}
@@ -50,7 +51,7 @@ function AskLine({
         size="sm"
         variant="quiet"
         tone="muted"
-        hoverTone="bright"
+        hoverTone="ink"
         aria-label="Send"
         isDisabled={!text.trim()}
         onPress={send}
@@ -81,8 +82,8 @@ export function TroubleCard({
 }) {
   const [isAsking, setIsAsking] = useState(false);
   return (
-    <section className="rounded-2xl bg-zinc-800 p-3">
-      <p className="flex items-center gap-1.5 text-[13px] leading-5 font-medium text-amber-400">
+    <section className={surfaceVariants({ pad: "none", className: "p-3" })}>
+      <p className="flex items-center gap-1.5 text-[13px] leading-5 font-medium text-warning">
         <Icon className="size-4 shrink-0" />
         <span title={label} className="truncate">
           {label}
@@ -90,7 +91,7 @@ export function TroubleCard({
       </p>
       <p
         title={line}
-        className="mt-0.5 line-clamp-2 text-[13px] leading-5 text-zinc-400"
+        className="mt-0.5 line-clamp-2 text-[13px] leading-5 text-ink-muted"
       >
         {line}
       </p>
@@ -107,7 +108,7 @@ export function TroubleCard({
                   size="sm"
                   variant="quiet"
                   tone="muted"
-                  hoverTone="bright"
+                  hoverTone="ink"
                   aria-label="Stop"
                   onPress={onStop}
                 >
@@ -120,7 +121,7 @@ export function TroubleCard({
               size="sm"
               variant="quiet"
               tone="muted"
-              hoverTone="bright"
+              hoverTone="ink"
               onPress={() => setIsAsking(true)}
               className="ml-auto text-[13px]"
             >

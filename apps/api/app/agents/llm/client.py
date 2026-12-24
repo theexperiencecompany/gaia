@@ -1,23 +1,20 @@
 import asyncio
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cache, partial
-import time
 from typing import Any, Literal, TypedDict, TypeVar, cast, override
 
 from langchain_core.callbacks import (
     AsyncCallbackHandler,
     BaseCallbackHandler,
     BaseCallbackManager,
-    UsageMetadataCallbackHandler,
 )
 from langchain_core.language_models import LanguageModelInput, LanguageModelLike
 from langchain_core.language_models.chat_models import (
     BaseChatModel,
 )
 from langchain_core.messages import AIMessage, BaseMessage, InvalidToolCall, ToolCall
-from langchain_core.messages.ai import InputTokenDetails, OutputTokenDetails, UsageMetadata
 from langchain_core.outputs import LLMResult
 from langchain_core.runnables import (
     Runnable,
@@ -26,9 +23,7 @@ from langchain_core.runnables import (
 )
 from langchain_core.runnables.utils import ConfigurableField
 from langchain_core.utils.function_calling import convert_to_openai_tool
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_openai import ChatOpenAI
-from langchain_openrouter import ChatOpenRouter
+from langchain_openai import ChatOpenAI as OpenAIWireModel
 from openrouter.utils import BackoffStrategy, RetryConfig
 from pydantic import BaseModel, ConfigDict, JsonValue, SecretStr, ValidationError
 
@@ -44,7 +39,7 @@ from app.agents.llm.exceptions import (
     LLMStreamStallError,
     MalformedStructuredOutputError,
 )
-from app.agents.llm.failure_fields import FailedCallFields, failed_call_fields
+from app.agents.llm.failure_fields import failed_call_fields
 from app.agents.llm.metrics import (
     UNKNOWN_PROVIDER,
     LLMFallbackOutcome,
@@ -55,6 +50,7 @@ from app.agents.llm.metrics import (
     observe_llm_fallback,
 )
 from app.agents.llm.openai_direct import ChatOpenAIDirect
+from app.agents.llm.recorded import ChatGoogleGenerativeAI, ChatOpenAI, ChatOpenRouter
 from app.agents.llm.schema_caps import without_size_caps
 from app.agents.llm.transcript import provider_input
 from app.agents.llm.types import LLMFallback, LLMProvider, ProviderLLM
@@ -75,6 +71,7 @@ from app.constants.llm import (
     FELL_BACK_METADATA_KEY,
     HELPER_MAX_OUTPUT_TOKENS,
     HIL_JUDGE_FALLBACK_MODEL_NAMES,
+    LLM_AGENT_STEP_METADATA_KEY,
     LLM_CHUNK_IDLE_DEADLINE_SECONDS,
     LLM_FIRST_CHUNK_DEADLINE_SECONDS,
     LLM_INVOKE_TIMEOUT_SECONDS,
@@ -114,19 +111,8 @@ from app.constants.providers import (
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.agent_config import AgentConfigurable
 from app.models.agent_models import agent_configurable
-from app.services.llm_metering import (
-    RATE_LIMIT_ERRORS,
-    LLMCallContext,
-    TokenUsage,
-    extract_finish_reason,
-    extract_message_cost,
-    extract_message_provider,
-    record_failed_llm_call,
-    record_llm_call,
-    reported_spend,
-    resolve_cause_seq,
-    resolve_channel,
-)
+from app.services.llm_attribution import with_enclosing_run
+from app.services.llm_metering import RATE_LIMIT_ERRORS
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     cloudflare_api_url,
@@ -258,7 +244,7 @@ class _StallGuarded(Runnable[LanguageModelInput, object]):
         try:
             async with scope:
                 return await self.bound.ainvoke(
-                    input, config=_with_usage_handler(config, _StallWatch(scope)), **kwargs
+                    input, config=_with_callback(config, _StallWatch(scope)), **kwargs
                 )
         except TimeoutError as error:
             if not scope.expired():
@@ -450,7 +436,7 @@ def init_gemini_llm() -> LanguageModelLike:
         return _sim_llm()
     config: ProviderConfig = _require_provider_config(LLMProviderName.GEMINI)
     llm = ChatGoogleGenerativeAI(
-        model=config.model or LLM_MODEL_PROFILES[LLMProviderName.GEMINI].chat,
+        model=_named(config.model or LLM_MODEL_PROFILES[LLMProviderName.GEMINI].chat),
         temperature=DEFAULT_LLM_TEMPERATURE,
         streaming=True,
         google_api_key=config.api_key,
@@ -1044,7 +1030,7 @@ def _build_openai_wire_one_shot(
     api_key: str,
     base_url: str | None,
     reasoning_effort: str | None,
-    chat_class: type[ChatOpenAI] = ChatOpenAI,
+    chat_class: type[OpenAIWireModel] = ChatOpenAI,
 ) -> BaseChatModel:
     """Build a one-shot client for OpenAI itself (base_url None) or another OpenAI-wire API."""
     llm = chat_class(
@@ -1238,8 +1224,7 @@ def _sticky_session_id(config: RunnableConfig | None, *, auxiliary: bool = False
 def _requested_model(runnable: ModelRunnable) -> str:
     """Return the model id this runnable was going to ask for, or UNKNOWN_MODEL_NAME.
 
-    A failed call has no reply to read the served model off, so the ledger's
-    model_requested is all there is. Read off the client the wrappers end in:
+    Read off the client the wrappers end in:
     the runnable is a chat model on the graph lane but a with_structured_output
     sequence on the auxiliary one, and a sequence names no model itself.
     """
@@ -1251,35 +1236,6 @@ def _requested_model(runnable: ModelRunnable) -> str:
     return UNKNOWN_MODEL_NAME
 
 
-def _invoke_context(
-    config: RunnableConfig | None,
-    label: str,
-    *,
-    background: bool,
-    duration_ms: int | None,
-) -> LLMCallContext:
-    """Build the ledger identity of a call made through this seam.
-
-    Shared by the auxiliary success path and the failure path so a call that
-    fails is described the same way as one that succeeds.
-    """
-    configurable: AgentConfigurable = agent_configurable(config)
-    conversation_id = configurable.get("conversation_id")
-    thread_id = configurable.get("thread_id")
-    return LLMCallContext(
-        agent_name=label,
-        background=background,
-        # Nothing reached the budget: the auxiliary route never charges, and a
-        # failed call has no spend to charge.
-        charge_to_budget=False,
-        conversation_id=str(conversation_id) if conversation_id else None,
-        thread_id=str(thread_id) if thread_id else None,
-        channel=resolve_channel(configurable, background=background),
-        duration_ms=duration_ms,
-        cause_seq=resolve_cause_seq(configurable),
-    )
-
-
 @dataclass(frozen=True)
 class LLMInvokeOptions:
     """The rarely-tuned knobs of :func:ainvoke_llm (and, where noted, :func:invoke_llm).
@@ -1287,7 +1243,7 @@ class LLMInvokeOptions:
     Attributes:
         max_attempts: Retries before fallback; 1 disables retry for hard latency budgets.
         timeout: Wall-clock ceiling over retries, backoff and fallback (None disables it). ainvoke_llm only.
-        meter_auxiliary: Auxiliary metering; the agent graph passes False since LLMAccountingMiddleware already meters it.
+        meter_auxiliary: Books the call as a helper's, never charged to the user; an agent graph passes False for its own steps, which are.
         fallback_config: Config the fallback runs under — reusing config made failover a no-op (merges OVER with_config).
         sticky_session_id: Sticky-routing key for the fallback, overriding :func:_sticky_session_id's derivation from config.
         fallback_model: The model fallback_config selects, stamped on its reply so it is priced as what served it.
@@ -1337,113 +1293,64 @@ async def ainvoke_llm(
 
     Returns object: a parametrized Runnable[LanguageModelInput, _ResultT] -> _ResultT breaks because _resolve_fallback's Runnable is unparametrized, and structured-output runnables return dict | BaseModel, defeating narrowing. Callers narrow it themselves (cast).
     """
-    # The one metering seam for auxiliary spend. The agent graph also comes
-    # through here but is already metered by LLMAccountingMiddleware, so it
-    # passes meter_auxiliary=False — otherwise every graph call is booked twice.
+    # Every request made below writes its own row (app.agents.llm.recorded), named by the
+    # label and the run the config carries; nothing here meters.
     opts = options or LLMInvokeOptions()
     messages = provider_input(messages)
     fallback = _allowed_fallback(fallback)
-    config = _with_call_label(config, label)
+    agent_step = not opts.meter_auxiliary
+    config = call_config(label, config, agent_step=agent_step)
     fallback_config = (
-        _with_call_label(opts.fallback_config, label) if opts.fallback_config else None
+        call_config(label, opts.fallback_config, agent_step=agent_step)
+        if opts.fallback_config
+        else None
     )
-    usage_handler = UsageMetadataCallbackHandler() if opts.meter_auxiliary else None
-    generation_handler = _GenerationIdCallback() if opts.meter_auxiliary else None
-    call_configurable: AgentConfigurable = agent_configurable(config)
-    user_id = call_configurable.get("user_id")
     provider = _call_provider(primary, config)
     primary_counted = False
-    failure: FailedCallFields | None = None
-    # Wall time of the whole provider interaction, including retries and the
-    # fallback attempt. Started before the timeout scope so a killed call still
-    # reports how long it burned.
-    invoke_start = time.monotonic()
     try:
-        try:
-            async with asyncio.timeout(opts.timeout):
-                try:
-                    reply = await with_llm_retry(
-                        primary,
-                        max_attempts=opts.max_attempts,
-                        retry_rate_limits=_retries_rate_limits(provider, fallback),
-                        # A stall costs a whole deadline and tends to repeat; the fallback is faster.
-                        retry_stalls=fallback is None,
-                    ).ainvoke(
-                        messages,
-                        config=_with_usage_handler(
-                            _with_usage_handler(config, usage_handler), generation_handler
-                        ),
-                    )
-                    observe_llm_call_ok(provider)
-                    return reply
-                except LLM_FALLBACK_EXCEPTIONS as primary_error:
-                    observe_llm_call_failed(provider, primary_error)
-                    primary_counted = True
-                    # Runs under ``fallback_config``: reusing ``config`` made failover
-                    # a no-op, since LangChain merges a passed config OVER a
-                    # ``with_config`` one, putting the just-failed provider back.
-                    fallback_runnable, fallback_requested, fallback_asked = _resolve_fallback(
-                        fallback,
-                        label,
-                        primary_error,
-                        primary=primary,
-                        provider=provider,
-                        session_id=opts.sticky_session_id
-                        or _sticky_session_id(config, auxiliary=opts.meter_auxiliary),
-                    )
-                    fallback_model = opts.fallback_model or fallback_requested
-                    with _fallback_attempt(
-                        _primary_leg(label, provider, primary),
-                        primary_error,
-                        fallback=fallback_asked,
-                        config=fallback_config,
-                        model=fallback_model,
-                    ):
-                        fallback_reply = await fallback_runnable.ainvoke(
-                            messages,
-                            config=_with_usage_handler(
-                                _with_usage_handler(fallback_config or config, usage_handler),
-                                generation_handler,
-                            ),
-                        )
-                    return _stamp_fallback(fallback_reply, fallback_model)
-        except Exception as call_error:
-            failure = failed_call_fields(call_error)
-            # One row per failed CALL, not per attempt. ``except Exception``
-            # deliberately excludes ``CancelledError`` — a caller hanging up is
-            # not the provider failing.
-            await record_failed_llm_call(
-                user_id=str(user_id) if user_id else None,
-                model_name=_requested_model(primary),
-                error=call_error,
-                context=_invoke_context(
-                    config,
+        async with asyncio.timeout(opts.timeout):
+            try:
+                reply = await with_llm_retry(
+                    primary,
+                    max_attempts=opts.max_attempts,
+                    retry_rate_limits=_retries_rate_limits(provider, fallback),
+                    # A stall costs a whole deadline and tends to repeat; the fallback is faster.
+                    retry_stalls=fallback is None,
+                ).ainvoke(messages, config=config)
+                observe_llm_call_ok(provider)
+                return reply
+            except LLM_FALLBACK_EXCEPTIONS as primary_error:
+                observe_llm_call_failed(provider, primary_error)
+                primary_counted = True
+                # Runs under ``fallback_config``: reusing ``config`` made failover
+                # a no-op, since LangChain merges a passed config OVER a
+                # ``with_config`` one, putting the just-failed provider back.
+                fallback_runnable, fallback_requested, fallback_asked = _resolve_fallback(
+                    fallback,
                     label,
-                    background=opts.meter_auxiliary,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
-                ),
-            )
-            # The deadline fires outside the provider call, so a hung provider is counted here.
-            if isinstance(call_error, TimeoutError) and not primary_counted:
-                observe_llm_call_timed_out(provider)
-            raise
-    finally:
-        # ``finally``: a failed call still burned the tokens of every attempt the
-        # retry and fallback made, and that spend is just as real.
-        if usage_handler is not None:
-            await _record_auxiliary_usage(
-                usage_handler,
-                label,
-                str(user_id) if user_id else None,
-                context=_invoke_context(
-                    config,
-                    label,
-                    background=True,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
-                ),
-                facts=(generation_handler.facts if generation_handler else ResponseFacts()),
-                failure=failure,
-            )
+                    primary_error,
+                    primary=primary,
+                    provider=provider,
+                    session_id=opts.sticky_session_id
+                    or _sticky_session_id(config, auxiliary=opts.meter_auxiliary),
+                )
+                fallback_model = opts.fallback_model or fallback_requested
+                with _fallback_attempt(
+                    _primary_leg(label, provider, primary),
+                    primary_error,
+                    fallback=fallback_asked,
+                    config=fallback_config,
+                    model=fallback_model,
+                ):
+                    fallback_reply = await fallback_runnable.ainvoke(
+                        messages, config=fallback_config or config
+                    )
+                return _stamp_fallback(fallback_reply, fallback_model)
+    except TimeoutError:
+        # The deadline fires outside the provider call, so a hung provider is counted here.
+        if not primary_counted:
+            observe_llm_call_timed_out(provider)
+        raise
 
 
 def invoke_llm(
@@ -1464,7 +1371,8 @@ def invoke_llm(
     opts = options or LLMInvokeOptions()
     messages = provider_input(messages)
     fallback = _allowed_fallback(fallback)
-    config = _with_call_label(config, label)
+    agent_step = not opts.meter_auxiliary
+    config = call_config(label, config, agent_step=agent_step)
     provider = _call_provider(primary, config)
     try:
         reply = with_llm_retry(
@@ -1497,7 +1405,7 @@ def invoke_llm(
         ):
             fallback_reply = fallback_runnable.invoke(
                 messages,
-                config=_with_call_label(opts.fallback_config, label)
+                config=call_config(label, opts.fallback_config, agent_step=agent_step)
                 if opts.fallback_config
                 else config,
             )
@@ -1532,188 +1440,31 @@ def silent_metered_config(user_id: str) -> RunnableConfig:
     return {**SILENT_LLM_CONFIG, **metered_config(user_id)}
 
 
-class _TokenUsageOutput(TypedDict, total=False):
-    """The token_usage sub-dict of an LLMResult.llm_output, as OpenRouter fills it."""
+def call_config(
+    label: str, config: RunnableConfig | None = None, *, agent_step: bool = False
+) -> RunnableConfig:
+    """Copy config with what its recorder and the TTFT callback read: the call's label, and whose work it is.
 
-    cost: object
-
-
-class _LLMOutput(TypedDict, total=False):
-    """The provider-owned llm_output bag, limited to the keys this module reads.
-
-    total=False throughout: every key is absent on some lane (streaming leaves
-    token_usage on the message instead, and only OpenRouter reports a price).
-    """
-
-    id: object
-    cost: object
-    token_usage: _TokenUsageOutput
-
-
-class _GenerationInfo(TypedDict, total=False):
-    """The generation_info bag of one Generation, limited to the keys read here."""
-
-    id: object
-    finish_reason: object
-
-
-def _reported_cost(response: LLMResult) -> float | None:
-    """Return what OpenRouter charged for this call, from whichever shape carries it.
-
-    Non-streaming puts token_usage in llm_output; streaming leaves it on the
-    message's response_metadata. None means the lane reported no price and the
-    caller falls back to the pricing table.
-    """
-    llm_output: _LLMOutput = cast(_LLMOutput, response.llm_output or {})
-    token_usage: _TokenUsageOutput = llm_output.get("token_usage") or {}
-    # An unparseable price is skipped rather than failing an already-succeeded call:
-    # the next shape (then the table) answers instead.
-    for usage in (llm_output, token_usage):
-        spend = reported_spend(cast(Mapping[str, object], usage))
-        if spend is not None:
-            return spend
-    for generations in response.generations:
-        for generation in generations:
-            message = getattr(generation, "message", None)
-            cost = extract_message_cost(message) if message is not None else None
-            if cost is not None:
-                return cost
-    return None
-
-
-@dataclass(frozen=True)
-class ResponseFacts:
-    """What the provider's reply says about ITSELF, captured in one place.
-
-    Grouped rather than passed as four parallel keywords because they are read
-    from one object and describe one call — and because passing them separately
-    is precisely how three of them went missing one at a time.
-    """
-
-    generation_id: str | None = None
-    provider: str | None = None
-    finish_reason: str | None = None
-    cost: float | None = None
-
-
-class _GenerationIdCallback(BaseCallbackHandler):
-    """Captures the upstream generation id for auxiliary calls.
-
-    Structured one-shots return the parsed schema, not the AIMessage
-    carrying response_metadata — so extract_generation_id has nothing
-    to read and every follow-up / memory-family llm_call event logged no
-    id. Without the id those lanes cannot be attributed to a serving upstream,
-    and the per-provider cache table only covers the graph trio. ChatOpenRouter
-    puts the id in llm_output on the non-streaming path and in
-    generation_info when streaming; both are read here."""
-
-    def __init__(self) -> None:
-        self.generation_id: str | None = None
-        self.provider: str | None = None
-        self.finish_reason: str | None = None
-        self._attempts = 0
-        self._priced_attempts = 0
-        self._cost_total = 0.0
-
-    @property
-    def facts(self) -> ResponseFacts:
-        """Everything captured off the reply, as one value for the metering seam."""
-        return ResponseFacts(
-            generation_id=self.generation_id,
-            provider=self.provider,
-            finish_reason=self.finish_reason,
-            cost=self.cost,
-        )
-
-    @property
-    def cost(self) -> float | None:
-        """Provider-reported spend summed over EVERY attempt this call made.
-
-        Accumulated, not last-write-wins: UsageMetadataCallbackHandler sums
-        tokens across retries and fallbacks, so only the final price would
-        under-count. None when ANY attempt reported no price — a partial sum
-        is not the call's cost, so the caller falls back to the pricing table.
-        """
-        if self._attempts == 0 or self._priced_attempts != self._attempts:
-            return None
-        return self._cost_total
-
-    @override
-    def on_llm_end(
-        self,
-        response: LLMResult,
-        # The callback contract passes run_id/parent_run_id/tags by keyword;
-        # the base signature types them Any and this handler reads none.
-        **_kwargs: object,
-    ) -> None:
-        self._attempts += 1
-        reported = _reported_cost(response)
-        if reported is not None:
-            self._priced_attempts += 1
-            self._cost_total += reported
-        self._read_response_facts(response)
-        llm_output: _LLMOutput = cast(_LLMOutput, response.llm_output or {})
-        if llm_output.get("id"):
-            self.generation_id = str(llm_output["id"])
-            return
-        for generations in response.generations or []:
-            for generation in generations:
-                info: _GenerationInfo = cast(_GenerationInfo, generation.generation_info or {})
-                if info.get("id"):
-                    self.generation_id = str(info["id"])
-                    return
-
-    def _read_response_facts(self, response: LLMResult) -> None:
-        """Capture what the reply says about ITSELF: the upstream and the finish.
-
-        Read here, not at the metering seam: the auxiliary lane returns a
-        parsed schema, not the AIMessage, so extract_message_provider has
-        nothing to read there. Last non-empty attempt wins — on a retry or
-        fallback it produced the answer the caller received.
-        """
-        for generations in response.generations or []:
-            for generation in generations:
-                # A plain ``Generation`` carries no message; only a
-                # ``ChatGeneration`` can name an upstream. Keep scanning — a run
-                # can mix them, and the one that matters may not be first.
-                message = getattr(generation, "message", None)
-                if isinstance(message, AIMessage):
-                    provider = extract_message_provider(message)
-                    if provider:
-                        self.provider = provider
-                    finish_reason = extract_finish_reason(message)
-                    if finish_reason:
-                        self.finish_reason = finish_reason
-                # ``generation_info`` is where the NON-streaming path leaves the
-                # finish reason — it never reaches the message, so it wins as
-                # the more specific source.
-                info: _GenerationInfo = cast(_GenerationInfo, generation.generation_info or {})
-                if info.get("finish_reason"):
-                    self.finish_reason = str(info["finish_reason"])
-
-
-def _with_call_label(config: RunnableConfig | None, label: str) -> RunnableConfig:
-    """Copy config with label published under LLM_LABEL_METADATA_KEY in run metadata.
-
-    Never mutates the caller's object; TTFT callbacks attribute per-call
-    samples by that label.
+    Never mutates the caller's object. A config of its own that names only a user is filled in
+    from the enclosing run; with no configurable at all, LangChain inherits the run's whole.
     """
     merged: RunnableConfig = cast(RunnableConfig, dict(config) if config else {})
-    merged["metadata"] = {**(merged.get("metadata") or {}), LLM_LABEL_METADATA_KEY: label}
+    merged["metadata"] = {
+        **(merged.get("metadata") or {}),
+        LLM_LABEL_METADATA_KEY: label,
+        LLM_AGENT_STEP_METADATA_KEY: agent_step,
+    }
+    if (configurable := merged.get("configurable")) is not None:
+        merged["configurable"] = with_enclosing_run(configurable)
     return merged
 
 
-def _with_usage_handler(
-    config: RunnableConfig | None, handler: BaseCallbackHandler | None
-) -> RunnableConfig:
+def _with_callback(config: RunnableConfig | None, handler: BaseCallbackHandler) -> RunnableConfig:
     """Return config with handler attached, never mutating the caller's object.
 
     Several callers pass a shared module-level config constant, and graph
-    nodes forward a config whose callbacks is a live manager. A None handler
-    (caller meters the call itself) returns the config unchanged.
+    nodes forward a config whose callbacks is a live manager.
     """
-    if handler is None:
-        return config if config is not None else RunnableConfig()
     merged: RunnableConfig = cast(RunnableConfig, dict(config) if config else {})
     existing = merged.get("callbacks")
     if existing is None:
@@ -1725,75 +1476,6 @@ def _with_usage_handler(
     else:
         merged["callbacks"] = [*existing, handler]
     return merged
-
-
-async def _record_auxiliary_usage(
-    handler: UsageMetadataCallbackHandler,
-    label: str,
-    user_id: str | None,
-    *,
-    context: LLMCallContext,
-    facts: ResponseFacts,
-    failure: FailedCallFields | None = None,
-) -> None:
-    """Meter one auxiliary (non-agent) model call for COGS observability.
-
-    ainvoke_structured runs outside the agent graph, so LLMAccountingMiddleware
-    never sees it. Deliberately NOT charged to the user's allowance
-    (charge_to_budget=False) — background work, not usage they asked for.
-    The ledger row carries background=True.
-    """
-    # A fanned-out call cannot attribute one price/generation to any one model,
-    # so only the single-model case takes the reported figures. Resolved ONCE,
-    # here, so booking, ``cost_source`` and the ledger never disagree.
-    attributable = len(handler.usage_metadata) == 1
-    booked_cost = facts.cost if attributable else None
-    booked_generation_id = facts.generation_id if attributable else None
-    # Same rule for the upstream: a fan-out cannot say which model any one
-    # provider served, and naming the wrong one is worse than naming none.
-    booked_provider = facts.provider if attributable else None
-    # Named, or the log facade stamps the failing call's message on the warning below.
-    failed_with: Mapping[str, object] = {} if failure is None else failure
-    for model_name, model_usage in handler.usage_metadata.items():
-        usage: UsageMetadata = model_usage
-        input_tokens = int(usage.get("input_tokens", 0) or 0)
-        output_tokens = int(usage.get("output_tokens", 0) or 0)
-        if not (input_tokens or output_tokens):
-            continue
-        details: InputTokenDetails = usage.get("input_token_details") or {}
-        cached_tokens = int(details.get("cache_read", 0) or 0)
-        output_details: OutputTokenDetails = usage.get("output_token_details") or {}
-        reasoning_tokens = int(output_details.get("reasoning", 0) or 0)
-
-        if user_id is None:
-            log.warning(
-                f"{LogTag.AGENT} auxiliary llm spend not metered — no user_id in "
-                "config.configurable (threading gap?)",
-                llm={"label": label, "model": model_name},
-                **failed_with,
-            )
-
-        await record_llm_call(
-            user_id=user_id,
-            model_name=model_name,
-            usage=TokenUsage(
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                cached_tokens=cached_tokens,
-                reasoning_tokens=reasoning_tokens,
-            ),
-            provider_cost=booked_cost,
-            # ``provider`` stays None: the raw response never reaches here, so
-            # the upstream name must not be guessed. ``generation_id`` must be
-            # stamped HERE — the ledger is the durable record.
-            context=replace(
-                context,
-                model_served=model_name,
-                generation_id=booked_generation_id,
-                provider=booked_provider,
-                finish_reason=facts.finish_reason,
-            ),
-        )
 
 
 class _OpenAIFunctionSpec(BaseModel):
@@ -1893,7 +1575,7 @@ def _structured_tool_choice(llm: BaseChatModel) -> str:
     Offered, OpenAI models answer in prose instead: gpt-6-luna on the Responses API
     3 of 3, gpt-5.6-luna on OpenAI's chat completions on every follow-up.
     """
-    forced = isinstance(llm, ChatOpenAI) and (llm.use_responses_api or is_openai_wire(llm))
+    forced = isinstance(llm, OpenAIWireModel) and (llm.use_responses_api or is_openai_wire(llm))
     return "required" if forced else "auto"
 
 
@@ -2008,8 +1690,6 @@ async def ainvoke_structured(
     Adds retry via :func:ainvoke_llm, then the same call on another provider when
     one serves its use. Raises LLMNotConfiguredError when that model's provider has no key.
     """
-    # Metering lives in ainvoke_llm, which this delegates to — a handler here too
-    # would record the same call twice and over-report the user's COGS.
     return cast(
         _StructuredT,
         await ainvoke_llm(
@@ -2069,8 +1749,6 @@ async def ainvoke_structured_gemini(
                 options=invoke_options,
             ),
         )
-    # Metering lives in ainvoke_llm, which this delegates to — a handler here too
-    # would record the same call twice and over-report the user's COGS.
     primary = one_shot_route(options.use)
     failed = primary[0] if primary else None
     fallback: LLMFallback = (

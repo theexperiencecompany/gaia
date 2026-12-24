@@ -49,7 +49,7 @@ function CopyField({
         value={value}
         onFocus={(event) => event.target.select()}
         className={toneVariants({
-          tone: "bright",
+          tone: "ink",
           className: isMono ? "font-mono text-[13px]" : "text-sm",
         })}
       />
@@ -59,7 +59,7 @@ function CopyField({
           size="sm"
           variant="raised-ghost"
           tone="muted"
-          hoverTone="bright"
+          hoverTone="ink"
           aria-label={`Copy ${label.toLowerCase()}`}
           onPress={async () => {
             await copyText(value);
@@ -104,18 +104,18 @@ export default function WebhookSettings({
     <div className="space-y-2">
       {url ? (
         <div>
-          <p className="px-1 pb-1.5 text-[13px] text-zinc-500">
+          <p className="px-1 pb-1.5 text-[13px] text-ink-faint">
             This task's link
           </p>
           <CopyField label="Link" value={url} />
-          <p className="px-1 pt-1.5 text-xs text-zinc-500">
+          <p className="px-1 pt-1.5 text-xs text-ink-faint">
             {lastReceived
               ? `Last received ${ago(lastReceived)}.`
               : "Paste it where the other app asks for a webhook URL."}
           </p>
         </div>
       ) : (
-        <p className="px-1 text-[13px] leading-5 text-zinc-500">
+        <p className="px-1 text-[13px] leading-5 text-ink-faint">
           The task gets its own link when you save it. Open it again to copy the
           link.
         </p>
@@ -147,7 +147,7 @@ export default function WebhookSettings({
             placeholder="Paste Stripe's signing secret"
             className={inputVariants({
               placeholder: "subtle",
-              className: toneVariants({ tone: "white", className: "text-sm" }),
+              className: toneVariants({ tone: "strong", className: "text-sm" }),
             })}
           />
         </InputGroup>
@@ -164,7 +164,7 @@ export default function WebhookSettings({
       {isMadeByGaia && secret && (
         <>
           <CopyField label="Secret" value={secret} isMono />
-          <p className="px-1 text-xs text-zinc-500">
+          <p className="px-1 text-xs text-ink-faint">
             {signing === "github"
               ? "Paste it into the webhook's Secret in GitHub. GAIA won't show it again."
               : "Give it to the sender. GAIA won't show it again."}

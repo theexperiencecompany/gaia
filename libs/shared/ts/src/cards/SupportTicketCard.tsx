@@ -84,7 +84,7 @@ export function SupportTicketCard({
 
   return (
     <>
-      <Box className="w-full max-w-xl overflow-hidden rounded-3xl bg-zinc-800">
+      <Box className="w-full max-w-xl overflow-hidden rounded-3xl bg-card">
         <Box className="flex items-center justify-between px-6 py-1">
           <Box className="flex flex-row items-center gap-2 pt-3 pb-2">
             <type.icon width={18} height={18} />
@@ -96,7 +96,7 @@ export function SupportTicketCard({
 
         <Box className="flex flex-col gap-1 px-6">
           <Box className="flex items-center justify-between">
-            <Box className="flex-1 text-lg font-semibold text-zinc-100">
+            <Box className="flex-1 text-lg font-semibold text-ink">
               {ticket.title}
             </Box>
             <Button
@@ -105,7 +105,7 @@ export function SupportTicketCard({
               size="sm"
               variant="ghost"
               tone="faint"
-              hoverTone="bright"
+              hoverTone="ink"
               onPress={() => {
                 setErrors({});
                 setIsEditing(true);
@@ -116,31 +116,31 @@ export function SupportTicketCard({
             </Button>
           </Box>
 
-          <Separator className="my-1.5 bg-zinc-700" />
+          <Separator className="my-1.5 bg-control" />
 
           {(ticket.user_name || ticket.user_email) && (
             <>
-              <Box className="flex w-full items-center gap-2 text-sm text-gray-400">
+              <Box className="flex w-full items-center gap-2 text-sm text-ink-muted">
                 <Text>From:</Text>
-                <Text className="font-medium text-gray-200">
+                <Text className="font-medium text-ink">
                   {ticket.user_name || ticket.user_email}
                   {ticket.user_name && ticket.user_email && " "}
                   {ticket.user_name && ticket.user_email && (
-                    <Text className="font-normal text-gray-400">
+                    <Text className="font-normal text-ink-muted">
                       ({ticket.user_email})
                     </Text>
                   )}
                 </Text>
               </Box>
-              <Separator className="my-1.5 bg-zinc-700" />
+              <Separator className="my-1.5 bg-control" />
             </>
           )}
 
           <ScrollShadow
             className={toneVariants({
-              tone: "bright",
+              tone: "ink",
               className:
-                "relative z-[1] overflow-y-auto text-sm leading-relaxed whitespace-pre-line",
+                "relative z-1 overflow-y-auto text-sm leading-relaxed whitespace-pre-line",
             })}
           >
             <Box className="pb-5">{ticket.description}</Box>

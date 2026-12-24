@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRight01Icon, Tick02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 import ComparisonTable from "@/components/seo/ComparisonTable";
 import FAQAccordion from "@/components/seo/FAQAccordion";
@@ -149,11 +150,14 @@ function TitledCardGrid({ cards }: { readonly cards: readonly TitledCard[] }) {
   return (
     <div className="grid gap-4 text-left sm:grid-cols-2">
       {cards.map((card) => (
-        <div key={card.title} className="rounded-2xl bg-zinc-800/60 p-6">
-          <h3 className="mb-2 text-lg font-semibold text-white">
+        <div
+          key={card.title}
+          className={surfaceVariants({ tone: "panel", size: "lg" })}
+        >
+          <h3 className="mb-2 text-lg font-semibold text-ink-strong">
             {card.title}
           </h3>
-          <p className="text-sm leading-relaxed text-zinc-400">
+          <p className="text-sm leading-relaxed text-ink-muted">
             {card.description}
           </p>
         </div>
@@ -202,8 +206,8 @@ export default function OpenSourceAIClient() {
         <div className="w-full max-w-3xl">
           <ul className="space-y-3 text-left">
             {checklistItems.map((item) => (
-              <li key={item} className="flex items-start gap-3 text-zinc-300">
-                <Tick02Icon className="mt-1 h-4 w-4 shrink-0 text-emerald-400" />
+              <li key={item} className="flex items-start gap-3 text-ink-body">
+                <Tick02Icon className="mt-1 h-4 w-4 shrink-0 text-success" />
                 <span>{item}</span>
               </li>
             ))}
@@ -219,14 +223,14 @@ export default function OpenSourceAIClient() {
           description="An assistant reads your email and acts in your accounts. Being able to read its code and choose where it runs changes how far you can trust it."
         />
         <div className="w-full max-w-3xl">
-          <div className="rounded-3xl bg-zinc-800/60 p-8">
+          <div className={surfaceVariants({ tone: "panel", size: "lg" })}>
             <div className="space-y-6 text-left">
               {openSourceReasons.map((reason) => (
                 <div key={reason.title}>
-                  <h3 className="mb-1 font-semibold text-white">
+                  <h3 className="mb-1 font-semibold text-ink-strong">
                     {reason.title}
                   </h3>
-                  <p className="text-sm leading-relaxed text-zinc-400">
+                  <p className="text-sm leading-relaxed text-ink-muted">
                     {reason.description}
                   </p>
                 </div>
@@ -262,19 +266,19 @@ export default function OpenSourceAIClient() {
               {
                 key: "feature",
                 label: "Feature",
-                headerClassName: "text-zinc-500",
-                cellClassName: "font-medium text-zinc-300",
+                headerClassName: "text-ink-faint",
+                cellClassName: "font-medium text-ink-body",
               },
               {
                 key: "gaia",
                 label: "GAIA",
                 headerClassName: "text-accent",
-                cellClassName: "text-emerald-400",
+                cellClassName: "text-success",
               },
               ...HOSTED_ASSISTANTS.map((assistant) => ({
                 ...assistant,
-                headerClassName: "text-zinc-400",
-                cellClassName: "text-zinc-400",
+                headerClassName: "text-ink-muted",
+                cellClassName: "text-ink-muted",
               })),
             ]}
             rows={comparisonRows}
@@ -300,13 +304,21 @@ export default function OpenSourceAIClient() {
           <div className="mt-6 flex flex-wrap items-center gap-4">
             <Link
               href="/cli"
-              className="inline-flex items-center gap-2 rounded-2xl bg-zinc-800 px-5 py-3 text-sm font-medium text-white transition hover:bg-zinc-700"
+              className={surfaceVariants({
+                pad: "none",
+                className:
+                  "inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover",
+              })}
             >
               Install guide
             </Link>
             <Link
               href="https://github.com/theexperiencecompany/gaia"
-              className="inline-flex items-center gap-2 rounded-2xl bg-zinc-800 px-5 py-3 text-sm font-medium text-white transition hover:bg-zinc-700"
+              className={surfaceVariants({
+                pad: "none",
+                className:
+                  "inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover",
+              })}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -315,7 +327,7 @@ export default function OpenSourceAIClient() {
             </Link>
             <Link
               href="https://docs.heygaia.io"
-              className="inline-flex items-center gap-2 rounded-2xl border border-zinc-700 px-5 py-3 text-sm font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-white"
+              className="inline-flex items-center gap-2 rounded-2xl border border-line-strong px-5 py-3 text-sm font-medium text-ink-body transition hover:border-ink-ghost hover:text-ink-strong"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -328,10 +340,10 @@ export default function OpenSourceAIClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-white sm:text-5xl">
+        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
           Frequently asked questions
         </h2>
-        <p className="mb-10 text-center text-zinc-400">
+        <p className="mb-10 text-center text-ink-muted">
           Common questions about self-hosting GAIA.
         </p>
         <FAQAccordion faqs={OPEN_SOURCE_FAQS} />
