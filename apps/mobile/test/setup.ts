@@ -50,7 +50,18 @@ vi.mock("react-native-gesture-handler", () => {
 vi.mock("react-native-drawer-layout", () => ({
   DrawerGestureContext: createContext(undefined),
 }));
-vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
+vi.mock("react-native-svg", () => {
+  const nothing = () => null;
+  return {
+    default: nothing,
+    Circle: nothing,
+    G: nothing,
+    Line: nothing,
+    Path: nothing,
+    Rect: nothing,
+    Text: nothing,
+  };
+});
 vi.mock("sonner-native", () => ({
   toast: { error: () => undefined, success: () => undefined },
 }));

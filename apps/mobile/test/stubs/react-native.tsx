@@ -13,6 +13,26 @@ import { keyboard } from "./keyboard";
 
 type Styles = Record<string, unknown>;
 
+interface TouchEvent {
+  nativeEvent: Record<"pageX" | "pageY" | "locationX" | "locationY", number>;
+}
+
+/** A DOM press as a touch; every view starts at the corner of the screen here. */
+const touchAt = ({
+  clientX = 0,
+  clientY = 0,
+}: {
+  clientX?: number;
+  clientY?: number;
+}): TouchEvent => ({
+  nativeEvent: {
+    pageX: clientX,
+    pageY: clientY,
+    locationX: clientX,
+    locationY: clientY,
+  },
+});
+
 interface HostProps {
   testID?: string;
   accessibilityLabel?: string;
@@ -22,7 +42,7 @@ interface HostProps {
   collapsable?: boolean;
   disabled?: boolean;
   onTouchStart?: (event: unknown) => void;
-  onPress?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
+  onPress?: (event: TouchEvent) => void;
   onLayout?: (event: unknown) => void;
   placeholder?: string;
   value?: string;
@@ -76,14 +96,14 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
       "aria-hidden": props.accessibilityElementsHidden,
       // A touch belongs to the innermost thing that takes it.
       onClick: onPress
-        ? (event: { stopPropagation: () => void }) => {
+        ? (event: MouseEvent) => {
             event.stopPropagation();
-            if (!disabled) onPress({ nativeEvent: { pageX: 0, pageY: 0 } });
+            if (!disabled) onPress(touchAt(event));
           }
         : undefined,
       // A finger going down is felt by everything it is in.
       onPointerDown: onTouchStart
-        ? () => onTouchStart({ nativeEvent: { pageX: 0, pageY: 0 } })
+        ? (event: MouseEvent) => onTouchStart(touchAt(event))
         : undefined,
       ...(tag === "textarea" && {
         value: props.value,
@@ -117,6 +137,7 @@ export const Modal = ({
 export const BackHandler = {
   addEventListener: () => ({ remove: () => undefined }),
 };
+export const Share = { share: async () => ({ action: "sharedAction" }) };
 export const PixelRatio = { getFontScale: () => 1 };
 const appListeners = new Set<(state: string) => void>();
 export const AppState = {

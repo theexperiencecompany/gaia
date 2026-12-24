@@ -17,6 +17,7 @@ import type {
   SkillListResponse,
   SkillTargetsResponse,
   UpdateInstructionsRequest,
+  UsageHistoryEntry,
   UserSubscriptionStatus,
   UserUpdateResponse,
 } from "@gaia/shared/api/generated";
@@ -27,6 +28,7 @@ import type {
   PreferencesApi,
   SkillsApi,
 } from "@gaia/shared/settings";
+import { oldestFirst } from "@gaia/shared/settings";
 import type { UsageActivity, UsageSummary } from "@gaia/shared/types";
 import { api, type UploadedFile } from "@/lib/api";
 
@@ -96,6 +98,16 @@ export const profileCardQuery = {
 export const usageQuery = {
   queryKey: ["usage", "summary"],
   queryFn: () => api.get<UsageSummary>("/usage/summary"),
+};
+
+const HISTORY_DAYS = 30;
+
+export const usageHistoryQuery = {
+  queryKey: ["usage", "history"],
+  queryFn: async () =>
+    oldestFirst(
+      await api.get<UsageHistoryEntry[]>(`/usage/history?days=${HISTORY_DAYS}`),
+    ),
 };
 
 const ACTIVITY_DAYS = 365;
