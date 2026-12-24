@@ -376,6 +376,8 @@ class TestAReplyInTheChatAppContinuesTheRun:
         async with open_stack(
             executor=[_ask(), _ask(OTHER_QUESTION), *executor_run(SYNCED)],
             comms=[ASKED_ALOUD, ASKED_ALOUD, _answer_item("the work one"), PASSED_ON, NARRATED],
+            # Seen once: the answered run asked its question again. Started over, a script hides why.
+            replays=False,
         ) as stack:
             with _paid(), _told_in_telegram():
                 for todo_id in (first_id, second_id):

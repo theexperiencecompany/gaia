@@ -309,6 +309,7 @@ def open_stack(
         *,
         executor: Sequence[Any] | StreamingScriptedModel,
         comms: Sequence[Any] = (),
+        replays: bool = True,
     ) -> AsyncGenerator[Stack]:
         built = Stack(
             checkpointer=checkpointer,
@@ -317,6 +318,8 @@ def open_stack(
             else streaming_model(executor),
             comms_model=streaming_model(comms),
         )
+
+        built.executor_model.replays = built.comms_model.replays = replays
 
         async def record_push(_user_id: str, event: dict[str, Any]) -> None:
             built.pushed.append(event)

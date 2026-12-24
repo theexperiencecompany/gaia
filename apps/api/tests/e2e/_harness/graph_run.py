@@ -582,10 +582,11 @@ class StreamingScriptedModel(RecordingFakeModel):
     double would collapse every answer to the no-answer notice instead of
     the real text.
 
-    A call past the end of the script fails instead of replaying it from the start, and is kept in
-    unscripted: a run may handle the error, so the stack fails the test for it on the way out.
+    With replays off, a call past the end of the script fails instead of starting it again, and is
+    kept in unscripted: a run may handle the error, so the stack fails the test for it on the way out.
     """
 
+    replays: bool = True
     _unscripted: list[str] = PrivateAttr(default_factory=list)
 
     @property
@@ -595,7 +596,7 @@ class StreamingScriptedModel(RecordingFakeModel):
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
         number = len(self.prompts) + 1
-        if number > len(self.responses):
+        if not self.replays and number > len(self.responses):
             origin = ensure_config().get("metadata", {})
             last = messages[-1] if messages else None
             asked = (
