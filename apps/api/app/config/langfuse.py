@@ -77,7 +77,6 @@ def _configure_export_env() -> None:
         settings.LANGFUSE_HOST,
     ],
     auto_initialize=True,
-    is_global_context=True,
     strategy=MissingKeyStrategy.SILENT,
 )
 def init_langfuse() -> Langfuse:
