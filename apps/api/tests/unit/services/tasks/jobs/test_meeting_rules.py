@@ -15,7 +15,7 @@ from app.constants.meetings import (
 from app.models.external_ref_models import ExternalRefSource
 from app.models.meeting_models import MeetingBrief
 from app.models.task_models import TaskDocument
-from app.services.tasks.jobs.meetings.prep import brief_problems, outsiders
+from app.services.tasks.jobs.meetings.prep import about_the_event, brief_problems, outsiders
 from app.services.tasks.jobs.meetings.reading import Guest, Meeting
 from app.services.tasks.jobs.meetings.reminder import reminder
 from app.services.tasks.jobs.names import JobName, job_name_of
@@ -41,6 +41,40 @@ def _people(*emails: str) -> list[Guest]:
 def test_who_is_from_outside_is_told_by_company(own: str, outside: list[str]) -> None:
     people = _people("raj@gaia.dev", "alice@acme.com", "bo@gmail.com")
     assert [person.email for person in outsiders(people, own_email=own)] == outside
+
+
+@pytest.mark.parametrize(
+    ("title", "place", "searches"),
+    [
+        (
+            "Viewing: 12 Canal Row",
+            "12 Canal Row, Leeds, West Yorkshire",
+            [
+                '"12 Canal Row"',
+                '"West Yorkshire"',
+                "viewing 12 canal row",
+                "viewing OR canal OR row",
+            ],
+        ),
+        (
+            "Dentist",
+            "Brightsmile Dental, 14 Harbour Street, Leeds LS1 4AB",
+            ['"Brightsmile Dental"', '"14 Harbour Street"', "dentist"],
+        ),
+        # Its own marks and Gmail's words for a search never reach the search.
+        (
+            'Pick up "the" bike OR from:x',
+            "",
+            ["pick up the bike or from x", "pick OR bike OR from"],
+        ),
+        ("MRI", "Leeds", ["mri"]),
+        ("...", "", []),
+    ],
+)
+def test_mail_about_an_event_is_looked_for_by_its_place_and_its_title(
+    title: str, place: str, searches: list[str]
+) -> None:
+    assert about_the_event(title, place) == searches
 
 
 @pytest.mark.parametrize(
@@ -83,7 +117,7 @@ def test_a_briefing_that_holds_is_kept() -> None:
 def test_a_reminder_is_on_the_users_clock(hour: int, where: str, said: str) -> None:
     starts = datetime(2027, 1, 7, hour, 0, tzinfo=UTC)
     zone = Timezone.parse_strict("Asia/Kolkata").tzinfo
-    assert reminder(Meeting("e1", "Standup", starts, where, "", ()), zone) == said
+    assert reminder(Meeting("e1", "Standup", starts, where, "", "", ()), zone) == said
 
 
 @pytest.mark.parametrize(
