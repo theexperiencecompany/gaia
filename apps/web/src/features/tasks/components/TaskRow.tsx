@@ -96,9 +96,9 @@ export default function TaskRow(props: TaskRowProps) {
             className={cn(
               "truncate text-sm leading-5",
               isDone
-                ? "text-zinc-400 line-through decoration-zinc-600"
-                : "text-zinc-100",
-              !task.title && "text-zinc-500",
+                ? "text-ink-muted line-through decoration-line-strong"
+                : "text-ink",
+              !task.title && "text-ink-faint",
             )}
           >
             {task.title || "Untitled"}
@@ -106,7 +106,7 @@ export default function TaskRow(props: TaskRowProps) {
           {task.parentTitle && (
             <span
               data-full={`in ${task.parentTitle}`}
-              className="max-w-[40%] shrink-0 truncate text-[13px] text-zinc-500"
+              className="max-w-[40%] shrink-0 truncate text-xs text-ink-faint"
             >
               in {task.parentTitle}
             </span>

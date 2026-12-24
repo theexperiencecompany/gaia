@@ -1,14 +1,15 @@
 import { SparklesIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 import { BrandIcon } from "./BrandIcon";
 
 const LINK_CLASS =
-  "text-zinc-300 underline underline-offset-2 hover:text-white";
+  "text-ink-body underline underline-offset-2 hover:text-ink-strong";
 
 /** The disclosure next to a paid entry's name, wherever the entry appears. */
 export function SponsoredTag({ label }: { readonly label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500">
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-faint">
       <SparklesIcon aria-hidden className="size-3.5" />
       {label}
     </span>
@@ -46,19 +47,22 @@ export function PickCard({
   headingLevel: Heading,
 }: PickCardProps) {
   return (
-    <section id={id} className="scroll-mt-32 rounded-3xl bg-zinc-800 p-8">
+    <section
+      id={id}
+      className={surfaceVariants({ size: "lg", className: "scroll-mt-32" })}
+    >
       {(rankLabel || sponsoredLabel) && (
-        <p className="mb-1 flex items-center gap-3 text-sm text-zinc-500">
+        <p className="mb-1 flex items-center gap-3 text-sm text-ink-faint">
           {rankLabel && <span>{rankLabel}</span>}
           {sponsoredLabel && <SponsoredTag label={sponsoredLabel} />}
         </p>
       )}
-      <Heading className="mb-1 flex items-center gap-2.5 text-2xl font-semibold text-white">
+      <Heading className="mb-1 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
         <BrandIcon name={name} slug={slug} size={24} decorative />
         <span>{name}</span>
       </Heading>
-      <p className="mb-4 text-sm text-zinc-500">{tagline}</p>
-      <div className="mb-6 space-y-4 leading-relaxed text-zinc-300">
+      <p className="mb-4 text-sm text-ink-faint">{tagline}</p>
+      <div className="mb-6 space-y-4 leading-relaxed text-ink-body">
         {paragraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}

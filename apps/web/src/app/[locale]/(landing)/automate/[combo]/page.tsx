@@ -152,7 +152,7 @@ export default async function AutomateComboPage({ params }: PageProps) {
         <ComboUseCases data={data} t={t} />
         <ComboHowItWorks data={data} t={t} />
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
             {t("common.faq")}
           </h2>
           <FAQAccordion faqs={data.faqs} />
@@ -182,7 +182,7 @@ export default async function AutomateComboPage({ params }: PageProps) {
               ),
             })}
             combos={row.combos}
-            headingClassName="text-2xl font-semibold text-white"
+            headingClassName="text-2xl font-semibold text-ink-strong"
             allLink={{
               href: appPagePath(row.app.slug),
               label: t("automate.all_app_automations", {
@@ -195,7 +195,7 @@ export default async function AutomateComboPage({ params }: PageProps) {
         <DocsGuidesSection
           heading={t("common.docs_guides")}
           guides={docsGuides}
-          headingClassName="mb-6 text-2xl font-semibold text-white"
+          headingClassName="mb-6 text-2xl font-semibold text-ink-strong"
         />
         <ComboMoreLink t={t} />
       </article>

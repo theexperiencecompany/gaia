@@ -24,7 +24,7 @@ function ShortcutCategory({
 
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-medium text-zinc-400">{title}</h3>
+      <h3 className="text-sm font-medium text-ink-muted">{title}</h3>
       <div className="space-y-1">
         {shortcuts.map((shortcut) => (
           <div
@@ -33,9 +33,9 @@ function ShortcutCategory({
           >
             <div className="flex items-center gap-3">
               {shortcut.icon && (
-                <span className="text-zinc-400">{shortcut.icon}</span>
+                <span className="text-ink-muted">{shortcut.icon}</span>
               )}
-              <span className="text-sm font-light text-zinc-300">
+              <span className="text-sm font-light text-ink-body">
                 {shortcut.description}
               </span>
             </div>
@@ -62,7 +62,7 @@ export default function KeyboardShortcutsModal({
           <Modal.Dialog
             className={modalVariants({
               size: "4xl",
-              className: "bg-zinc-900/90 backdrop-blur-3xl outline-0 border-0",
+              surface: "glass",
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />

@@ -46,6 +46,8 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import ChatFileUploaded
 from shared.py.wide_events import FileContext, log
 
+FILE_NOT_FOUND = "File not found"
+
 
 @dataclass(frozen=True, slots=True)
 class _PreparedUpload:
@@ -329,7 +331,7 @@ class FileService:
         file_data = await file_repository.get_by_file_id(file_id, user_id)
         if not file_data:
             log.warning("[files] delete: file not found for user", file_id=file_id, user_id=user_id)
-            raise HTTPException(status_code=404, detail="File not found")
+            raise HTTPException(status_code=404, detail=FILE_NOT_FOUND)
 
         # The row goes last: a failed blob or workspace delete fails the request with the row
         # intact, so the retry finds the file again, and neither delete leaves an unreachable orphan.
@@ -351,7 +353,7 @@ class FileService:
             )
 
         if not await file_repository.delete_by_file_id(file_id, user_id):
-            raise HTTPException(status_code=404, detail="File not found")
+            raise HTTPException(status_code=404, detail=FILE_NOT_FOUND)
         log.info("[files] delete complete file_id", file_id=file_id)
 
         return FileDeletedResponse(
@@ -374,7 +376,7 @@ class FileService:
 
         file_data = await file_repository.get_by_file_id(file_id, user_id)
         if not file_data:
-            raise HTTPException(status_code=404, detail="File not found")
+            raise HTTPException(status_code=404, detail=FILE_NOT_FOUND)
 
         conversation_id = conversation_id or file_data.conversation_id
 
@@ -393,19 +395,19 @@ class FileService:
             conversation_id
             and updated_file.sandbox_path
             and (update.filename is not None or update.description is not None)
+            and (updated_file.description or updated_file.page_wise_summary)
         ):
-            if updated_file.description or updated_file.page_wise_summary:
-                await write_summary_sidecar(
-                    user_id=user_id,
-                    conversation_id=conversation_id,
-                    safe_filename=Path(updated_file.sandbox_path).name,
-                    summary_md=render_summary_markdown(
-                        filename=updated_file.filename,
-                        content_type=updated_file.type,
-                        description=updated_file.description,
-                        page_wise_summary=updated_file.page_wise_summary,
-                    ),
-                )
+            await write_summary_sidecar(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                safe_filename=Path(updated_file.sandbox_path).name,
+                summary_md=render_summary_markdown(
+                    filename=updated_file.filename,
+                    content_type=updated_file.type,
+                    description=updated_file.description,
+                    page_wise_summary=updated_file.page_wise_summary,
+                ),
+            )
 
         if update.description is not None:
             await index_file(file_id=file_id, user_id=user_id, summary=update.description)

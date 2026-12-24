@@ -42,6 +42,7 @@ from app.constants.hil import (
     PERMISSION_SCOPE_PHRASES,
     JevChoice,
 )
+from app.constants.llm_ledger import HIL_INTENT_LABEL
 from app.constants.log_tags import LogTag
 from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
 from app.services.hil.intent import (
@@ -92,7 +93,9 @@ DecisionsTransport = Callable[
 ]
 
 #: The judge's prod transport: JEV on the model its lines were tuned on.
-JUDGE_TRANSPORT: DecisionsTransport = partial(post_decisions, model=HIL_JEV_JUDGE_MODEL_NAME)
+JUDGE_TRANSPORT: DecisionsTransport = partial(
+    post_decisions, model=HIL_JEV_JUDGE_MODEL_NAME, label=HIL_INTENT_LABEL
+)
 
 
 async def ask_jev(

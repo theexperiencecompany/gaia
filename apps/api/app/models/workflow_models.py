@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.models.trigger_configs import TriggerConfigData, TriggerName
 from app.schemas.common import ResponseModel
 
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+
 
 class TriggerType(StrEnum):
     """What started a run, as the conversation log names it."""

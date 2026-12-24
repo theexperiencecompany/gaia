@@ -35,7 +35,7 @@ export function FAQAccordion({ faqs }: Readonly<{ faqs?: FAQItem[] }>) {
           </span>
           <Link
             href="/faq"
-            className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+            className="text-ink-muted underline underline-offset-2 hover:text-ink"
           >
             See every question about GAIA
           </Link>

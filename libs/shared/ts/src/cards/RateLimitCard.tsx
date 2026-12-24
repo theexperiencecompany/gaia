@@ -29,25 +29,25 @@ export function RateLimitCard({ data }: Readonly<RateLimitCardProps>) {
   } = useRateLimitCard(data);
 
   return (
-    <Box className="flex w-full max-w-md flex-col gap-0 rounded-3xl bg-zinc-800 backdrop-blur-lg overflow-hidden">
+    <Box className="flex w-full max-w-md flex-col gap-0 rounded-3xl bg-panel overflow-hidden">
       {/* Header */}
       <Box className="flex items-start justify-between gap-3 p-4 pb-3">
         <Box className="flex items-center gap-3">
           <Box
-            className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${isUpgradeRequired ? "bg-warning/15" : "bg-red-500/15"}`}
+            className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${isUpgradeRequired ? "bg-warning-soft" : "bg-danger-soft"}`}
           >
             {isUpgradeRequired ? (
-              <UploadCircle01Icon className="size-5 text-warning-500" />
+              <UploadCircle01Icon className="size-5 text-warning" />
             ) : (
-              <Clock01Icon className="size-5 text-red-400" />
+              <Clock01Icon className="size-5 text-danger" />
             )}
           </Box>
 
           <Box className="flex flex-col gap-0.5">
-            <Text className="text-sm font-semibold leading-tight text-zinc-100">
+            <Text className="text-sm font-semibold leading-tight text-ink">
               {featureName}
             </Text>
-            <Text className="text-xs text-zinc-500">{subtitle}</Text>
+            <Text className="text-xs text-ink-faint">{subtitle}</Text>
           </Box>
         </Box>
 

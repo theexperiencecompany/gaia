@@ -163,7 +163,7 @@ class LiveBrowser:
         info = await host_client.get_session(self.host)
         return info.url or ""
 
-    async def met_user_step(self, step: UserOnlyStep, url: str) -> None:
+    def met_user_step(self, step: UserOnlyStep, url: str) -> None:
         """Note the page of a step only the user can take that holds a run back, which holds its site from unattended runs."""
         if step in USER_ONLY_WAITS:
             self.record.user_step = UserStep(url=url, met_by=self.owner.stream_id)
@@ -200,7 +200,7 @@ _LIVE: dict[str, LiveBrowser] = {}
 _OPENING: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-async def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) -> LiveBrowser:
+def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecrets) -> LiveBrowser:
     """Take the host context as this process's live browser and start holding its lease."""
     browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
@@ -246,7 +246,7 @@ async def attached_browser(owner: BrowserOwner) -> LiveBrowser | None:
         )
         await _end_unattended(owner.conversation_id, owner.user_id, BrowserEnd.HOST_GONE)
         return None
-    return await _answered(await _connect(owner, record, RunSecrets({})))
+    return await _answered(_connect(owner, record, RunSecrets({})))
 
 
 async def _answered(browser: LiveBrowser) -> LiveBrowser:
@@ -332,7 +332,7 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
         )
         try:
             await _save(owner.conversation_id, record)
-            return await _connect(owner, record, secrets)
+            return _connect(owner, record, secrets)
         except BaseException:
             await _release_unshown(owner.conversation_id, host, owner.user_id)
             raise

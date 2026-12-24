@@ -4,7 +4,6 @@ import type { ImageProps } from "next/image";
 import type { ReactNode } from "react";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrationLookup } from "@/features/integrations/hooks/useIntegrationLookup";
-import { TASK_ICON_BG_ALPHA } from "@/features/tasks/icons/taskIconStyle";
 import { iconTilt } from "@/utils/iconTilt";
 
 export interface StepCategoryIconsProps {
@@ -35,14 +34,8 @@ export function CustomIconTile({
         {showBackground ? (
           <div className="relative rounded-lg p-1">
             <div
-              className="absolute inset-0 rounded-lg bg-zinc-700/60"
-              style={
-                iconColor
-                  ? {
-                      backgroundColor: `${iconColor}${TASK_ICON_BG_ALPHA}`,
-                    }
-                  : undefined
-              }
+              className={`absolute inset-0 rounded-lg ${iconColor ? "bg-picked-soft" : "bg-control"}`}
+              style={{ "--picked": iconColor ?? undefined }}
             />
             <div className="relative">{iconElement}</div>
           </div>
@@ -93,13 +86,12 @@ export function StepCategoryIcons({
       })}
       {categories.length > maxIcons && (
         <div
-          className="z-0 flex items-center justify-center rounded-lg bg-zinc-700/60 text-zinc-400"
+          className="z-0 flex items-center justify-center rounded-lg bg-control text-2xs text-ink-muted"
           style={{
             width: `${iconSize + 7}px`,
             height: `${iconSize + 7}px`,
             minWidth: `${iconSize + 7}px`,
             minHeight: `${iconSize + 7}px`,
-            fontSize: `${Math.max(10, iconSize * 0.5)}px`,
           }}
         >
           +{categories.length - maxIcons}

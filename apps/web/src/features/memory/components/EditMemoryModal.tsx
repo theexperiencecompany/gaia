@@ -55,7 +55,7 @@ export function EditMemoryModal({
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex-col gap-1">
               <Modal.Heading>Edit memory</Modal.Heading>
-              <span className="text-xs font-normal text-zinc-500">
+              <span className="text-xs font-normal text-ink-faint">
                 Saving keeps the previous version in this memory's history
               </span>
             </Modal.Header>

@@ -7,8 +7,8 @@ colors:
   # Brand
   primary: "#00bbff"
   primary-foreground: "#000000"
-  primary-bg: "#111111"
-  secondary-bg: "#1a1a1a"
+  page: "#111111"
+  sidebar: "#1a1a1a"
   selection-bg: "#00364b"
   selection-fg: "#00bbff"
 
@@ -211,10 +211,10 @@ components:
     textColor: "{colors.neutral-100}"
     rounded: "{rounded.lg}"
   app-shell:
-    backgroundColor: "{colors.primary-bg}"
+    backgroundColor: "{colors.page}"
     textColor: "{colors.neutral-100}"
   sidebar:
-    backgroundColor: "{colors.secondary-bg}"
+    backgroundColor: "{colors.sidebar}"
     textColor: "{colors.neutral-200}"
   text-selection:
     backgroundColor: "{colors.selection-bg}"
@@ -247,9 +247,9 @@ The visual language for building any UI in this codebase. Tokens, patterns, and 
 
 GAIA is a proactive personal AI assistant. The interface should feel calm, confident, and dense without being cluttered — closer to a power tool than a consumer app. Five principles drive every decision:
 
-- **Dark-first.** The primary experience is dark mode (`primary-bg #111111`). Light mode is supported via CSS variables but is secondary.
+- **Dark-first.** The primary experience is dark mode (`bg-page` #111111). Light mode is supported via CSS variables but is secondary.
 - **Flat depth.** Depth comes from layered backgrounds (`neutral-800` → `neutral-900`), never borders or outlines.
-- **Single accent.** One primary action color (`#00bbff`, brand cyan). Everything else is neutral zinc.
+- **Single accent.** One primary action color (`#00bbff`, brand cyan). Everything else is a neutral role.
 - **Borderless cards.** Data cards use background-only separation — no border, ring, or outline anywhere in the card tree.
 - **Subtle motion.** Animations are functional (entrance, exit, state change), not decorative.
 
@@ -269,8 +269,6 @@ The palette is rooted in a deep neutral foundation, with a single saturated cyan
 |---|---|---|
 | `--color-primary` | `#00bbff` | CTAs, user bubble, selection, links |
 | `--color-primary-foreground` | `#000000` | Text on primary backgrounds |
-| `--color-primary-bg` | `#111111` | Main app background |
-| `--color-secondary-bg` | `#1a1a1a` | Sidebar background |
 
 ### Semantic Variables (Shadcn / Radix)
 
@@ -287,21 +285,33 @@ Use on layout surfaces and standard components. Switch automatically between lig
 | `--ring` | `hsl(215 20.2% 65.1%)` | `hsl(216 34% 17%)` |
 | `--destructive` | `hsl(0 100% 50%)` | `hsl(0 63% 31%)` |
 
-### Zinc Scale (cards and dark surfaces)
+### Colour roles
 
-Dark card surfaces use zinc directly — not CSS variables.
+A component names the job a colour does, never a shade. The values are written once, in `libs/shared/ts/src/styles/colors.css`, and web and mobile both read them (the phone through `native-theme.cjs`, which splits each light and dark pair at build time, since its styling library reads `light-dark()` as black). The linters reject everything else, wherever it is written: a class, a constant, a prop, a style, an animation, a canvas or a stylesheet. That covers shades (`zinc-800`, `white`, `black/40`), values (`#fff`, `rgb()`), faded ink and faded surfaces, `dark:` or `light:` on a colour, a class name glued together from a variable, and a `z-index` above 40 without a name. `src/__tests__/design-lint.test.ts` plants one of each and fails if a linter lets it through; a new loophole is added there first.
 
-| Role | Class |
+| Class | Use it for |
 |---|---|
-| Outer card background | `bg-zinc-800` |
-| Inner item background | `bg-zinc-900` |
-| Hover / secondary accent | `bg-zinc-700` |
-| Primary text on dark | `text-zinc-100` |
-| Item title | `text-zinc-200` |
-| Body / secondary text | `text-zinc-400` |
-| Meta / timestamps | `text-zinc-500` |
+| `bg-page`, `bg-sidebar` | The app page and its sidebars |
+| `bg-panel` | A quiet container on the page: a settings section, a banner, an empty state |
+| `bg-card` | A card that stands out from the page; in light the same sheet as a panel. Clickable: `hover:bg-card-hover` |
+| `bg-inset` | A block inside a card |
+| `bg-raised` | A card inside a panel |
+| `bg-input` | A field you type into or pick from |
+| `bg-control`, `hover:bg-control-hover` | A neutral button, a track, an avatar |
+| `bg-tint` | A faint lift on any surface: a row or ghost button under the pointer |
+| `bg-glass` | A floating bar or menu, with `backdrop-blur` |
+| `bg-sunken` | A terminal or file preview |
+| `text-ink-strong` | Titles |
+| `text-ink` | Item titles and text that matters |
+| `text-ink-body` | Paragraphs |
+| `text-ink-muted` | Secondary text |
+| `text-ink-faint` | Meta and timestamps |
+| `text-ink-ghost` | Disabled and decorative |
+| `border-line`, `border-line-strong` | Dividers, and the outline of a control |
 
-**Rule:** Layout surfaces → `bg-background / text-foreground`. Dark cards → zinc directly.
+A surface is never the shade of what it sits on. In light, grey sits on white and white sits on grey, however deep the boxes go: `apps/web/src/app/styles/surfaces.css` works it out, so pick the role by its job and never by the shade it should come out as. Do not paint a strip (a footer, a header) with its own parent's role; leave it unfilled.
+
+`white` and `black` always mean white and black: text on a photo, on the accent or on a status fill. An icon on its own square is `IconTile`. If no role fits, add one to `colors.css` and to this table; do not reach for a shade.
 
 ### Status Colors
 
@@ -313,7 +323,7 @@ Always `/10` opacity background with matching text. Never solid color background
 | Warning | `bg-amber-400/10` | `text-amber-400` |
 | Error | `bg-red-400/10` | `text-red-400` |
 | Info | `bg-blue-400/10` | `text-blue-400` |
-| Pending | `bg-zinc-700/50` | `text-zinc-400` |
+| Pending | `bg-control` | `text-ink-muted` |
 | Priority high | `bg-red-500/10` | `text-red-500` |
 | Priority medium | `bg-yellow-500/10` | `text-yellow-500` |
 | Priority low | `bg-blue-500/10` | `text-blue-500` |
@@ -362,7 +372,7 @@ h6 → text-sm font-bold
 **Uppercase section labels** (settings panels, card headers, form groups):
 
 ```tsx
-<p className="text-xs font-medium uppercase tracking-wider text-zinc-500">Section Title</p>
+<p className="text-xs font-medium uppercase tracking-wider text-ink-faint">Section Title</p>
 ```
 
 **Truncation** — always truncate long strings in constrained containers:
@@ -407,7 +417,7 @@ mostly numbers (usage, analytics, billing) — where the difference between
 
 - Hierarchy comes from **weight and tone, not size or case**. Card titles are
   `text-base font-semibold text-white`; supporting copy drops to
-  `text-[13px] text-zinc-500`. Never uppercase-with-letter-spacing labels.
+  `text-[13px] text-ink-faint`. Never uppercase-with-letter-spacing labels.
 - Sentence case everywhere — "Usage this month", not "USAGE THIS MONTH".
 - Numbers wear `tabular-nums`, and large counts use compact notation
   (`5.2k`, `300K`) — a stat is a glanceable word, not a paragraph of digits.
@@ -418,7 +428,7 @@ mostly numbers (usage, analytics, billing) — where the difference between
 
 **Layout**
 
-- One card = one `rounded-2xl bg-zinc-900/60` surface, no borders, no nested
+- One card = one `rounded-2xl bg-panel` surface, no borders, no nested
   card-in-card framing. Segregate sections with the page's `gap-4`, not
   dividers.
 - Pair a wide chart with a fixed-width square bento (`flex items-stretch` +
@@ -441,15 +451,9 @@ mostly numbers (usage, analytics, billing) — where the difference between
 
 ## Elevation & Depth
 
-Depth is conveyed through **tonal layering**, not shadows. Cards stack `neutral-800` over `neutral-900` to read as recessed without any border. Shadows are reserved for true overlays (dialogs, sheets); cards never carry them. Glass surfaces (`bg-zinc-800/40 backdrop-blur-xl`) handle floating panels and search overlays.
+Depth is conveyed through **tonal layering**, never shadows: `page`, `panel`, `card`, `control` in dark; in light, one sheet for every panel, card and menu, with white inside it. Nothing in the interface casts a shadow, floating things included; a menu, popover or tooltip is `panel`, which stands off the page by its fill. The linter rejects every shadow class. The one exception is a picture of a real thing (a letter, a stamp, a receipt, a phone, a map pin), which uses `shadow-object`.
 
-| Context | Value |
-|---|---|
-| Buttons, inputs | `shadow-xs` |
-| Dialogs, sheets | `shadow-lg` |
-| Dark cards (solid) | No shadow — flat design |
-| Dark cards (glass) | `bg-zinc-800/40 backdrop-blur-xl` — semi-transparent + blur |
-| Hover on dark surfaces | `hover:bg-white/5` — subtle white overlay |
+An icon wears its role's full colour while the words beside it take the readable one. A coloured text role passes that colour down to every icon under it, so an icon never needs a colour of its own.
 
 ### Backdrop Blur Scale
 
@@ -506,12 +510,14 @@ On any HeroUI component or GAIA wrapper you may use layout utilities: `w-*`, `h-
 | `color` | semantic colour where HeroUI has a `color` prop | `accent`, `success`, `warning`, `danger`, `default` | `Chip color=`, `tabsVariants`, `sliderVariants` |
 | `size` | dimensions | `sm`, `md`, `lg`; Modal `xl`–`5xl` | the component's `size=`, `inputVariants`, `modalVariants` |
 | `shape` | corners | `default` (the size's radius), `sharp` 2px, `sm` 8px, `md` 12px, `lg` 14px, `xl` 16px, `pill`; also on `Popover.Content` (`md`, `xl`) and `Dropdown.Popover` (`lg`) | `GaiaButton shape=`, `shapeVariants` |
-| `tone` | text colour | `white`, `strong` zinc-100, `bright` 200, `dim` 300, `muted` 400, `faint` 500, `subtle` 600, `ghost` 700, `accent` | `GaiaButton tone=`, `toneVariants` |
+| `tone` | text colour | `strong`, `ink`, `body`, `muted`, `faint`, `ghost` (the ink roles), `accent` | `GaiaButton tone=`, `toneVariants` |
 | `hoverTone` | text colour on hover | `none`, `foreground`, `white`, `strong`, `bright`, `dim`, `muted`, `accent` | `GaiaButton hoverTone=`; `toneVariants({ interactive: true })` brightens to white |
 | `placeholder` | field placeholder colour | the tone scale, `dim` to `ghost` | `inputVariants` |
 | `tint` | strength of a soft fill | `default` (20%), `light` (15%) | `GaiaButton tint=`, `chipVariants` |
 | `inset` | a button's or chip's horizontal padding | Button: `default`, `tight` (8px), `snug` (4px), `none`. Chip: `compact` (6px, 4px gap) | `GaiaButton inset=`, `chipVariants` |
-| `surface` | the surface an element is, or sits on | overlays: `raised` (zinc-800), `secondary` (#1a1a1a), `bare` (no body, padding or shadow: the content is its own card), and v2's coloured tooltips `accent`, `foreground`, `danger`; dividers: `raised` (on a zinc-800 card), `page` (opaque zinc-800 under a page heading); skeletons: `raised` (zinc-700 inside a zinc-800 popover) | `overlayVariants`, `separatorVariants`, `skeletonVariants` |
+| `surface` | the surface an element is, or sits on | overlays: `raised`, `secondary` (#1a1a1a), `bare` (no body, padding or shadow: the content is its own card), and v2's coloured tooltips `accent`, `foreground`, `danger`; dividers: `raised` (on a card) | `overlayVariants`, `separatorVariants`; Modal: `glass`, `inset`, `sunken`, `bare` in `modalVariants` |
+| `fill`, `hoverFill` | the background of a part with no variant for it (a track, a tab list, a card) | `panel`, `card`, `raised`, `control`, `chip`, `tint`, `glass` | `fillVariants` |
+| `side` | a thin line around a part, or under it as a rule | `all`, `bottom`, with `tone` `default` or `strong` | `hairlineVariants` |
 | `density` | an accordion's vertical rhythm | `default`, `compact`, `flush` | `accordionVariants` |
 | `labelPlacement` | where a field's label sits | `outside`, `inside` (v2's 56px field) | `fieldVariants` |
 | `is*` | a boolean state | `isSelected`, `isBordered` | `chipVariants`, `avatarVariants` |
@@ -541,7 +547,7 @@ const tabs = tabsVariants({ variant: "light", size: "sm" });
 
 ### 3. Colours, type and radii
 
-Neutrals are Tailwind's zinc scale; the brand and status colours are `accent`, `success`, `warning` and `danger` (`text-accent`, `bg-success-soft`). Type is Tailwind's scale (`text-xs` to `text-4xl`). There are no v2 names: no `primary`, `default-500`, `foreground-500`, `content1`, `text-small` or `rounded-medium`. Plain elements (a card `div`, a layout wrapper) style with utilities directly, following the dark card contract below.
+Neutrals are the colour roles; the brand and status colours are `accent`, `success`, `warning` and `danger` (`text-accent`, `bg-success-soft`). Type is Tailwind's scale (`text-xs` to `text-4xl`). There are no v2 names: no `primary`, `default-500`, `foreground-500`, `content1`, `text-small` or `rounded-medium`. Plain elements (a card `div`, a layout wrapper) style with utilities directly, following the dark card contract below.
 
 ### 4. A new page or section
 
@@ -557,6 +563,7 @@ Add it once: a value on the owning variant function in `src/components/shared/`,
 
 - Lint (`lint-node`): `checks.mjs heroui-style-overrides` and `checks.mjs heroui-usage` (v3 APIs only, controls with their parts, wrappers over bare components).
 - Web tests: `css-token-completeness` (every `var(--x)` the shipped sheets read is defined) and `tailwind-source-globs` (the area sheets are fresh and every source exists).
+- Every rendered screen, light and dark (`mise web:screens`, and `web-screens` in the merge queue): no box the shade of what it sits on, no grey outside the approved few, no shadow, no faded icon, no text that is hard to read.
 - Before merging a UI change, run `mise web:visual:review <base>` on the M4 and read the `review.html` it writes.
 
 ## Components
@@ -565,7 +572,7 @@ GAIA composes from **HeroUI v3** (`@heroui/react`) for every control and overlay
 
 ### Chat Bubbles
 
-`.imessage-bubble` (`apps/web/src/app/styles/globals.css`) is shared by bot (`imessage-from-them`, zinc-800) and user (`imessage-from-me`, primary) bubbles. Never override its padding per call site.
+`.imessage-bubble` (`apps/web/src/app/styles/base.css`) is shared by bot (`imessage-from-them`, `card`) and user (`imessage-from-me`, primary) bubbles. Never override its padding per call site.
 
 | Property | Value | Why |
 |---|---|---|
@@ -578,24 +585,24 @@ The last block inside a bubble carries no bottom margin (`p` and `li` use `last:
 
 ### Dark Card Styling Contract
 
-Most data cards, tool sections, and info panels follow this two-tone zinc pattern (no borders anywhere). It's the default, not a mandate — a card with a deliberately distinct presentation (e.g. an OS-style notification banner) may diverge when the design calls for it.
+Most data cards, tool sections, and info panels follow this two-tone pattern (no borders anywhere). It's the default, not a mandate — a card with a deliberately distinct presentation (e.g. an OS-style notification banner) may diverge when the design calls for it.
 
 | Layer | Classes |
 |---|---|
-| Outer container | `rounded-2xl bg-zinc-800 p-4 w-fit min-w-[400px]` |
-| Outer (accordion variant) | `rounded-2xl bg-zinc-800 p-3 py-0` |
-| Inner item | `rounded-2xl bg-zinc-900 p-3` |
-| Inner item (compact) | `rounded-xl bg-zinc-900 p-3` |
-| Section header | `text-sm font-semibold text-zinc-100 mb-3` |
-| Item title | `text-sm font-medium text-zinc-200` |
-| Item title (prominent) | `text-sm font-medium text-zinc-100` |
-| Body text | `text-xs text-zinc-400` |
-| Meta / timestamp | `text-xs text-zinc-500` |
+| Outer container | `rounded-2xl bg-card p-4 w-fit min-w-[400px]` |
+| Outer (accordion variant) | `rounded-2xl bg-card p-3 py-0` |
+| Inner item | `rounded-2xl bg-inset p-3` |
+| Inner item (compact) | `rounded-xl bg-inset p-3` |
+| Section header | `text-sm font-semibold text-ink-strong mb-3` |
+| Item title | `text-sm font-medium text-ink` |
+| Item title (prominent) | `text-sm font-medium text-ink-strong` |
+| Body text | `text-xs text-ink-muted` |
+| Meta / timestamp | `text-xs text-ink-faint` |
 | Item spacing | `space-y-2` |
 | Status badge | `rounded-full px-2 py-0.5 text-xs` + status color |
 | Section divider | `<Separator className={separatorVariants({ surface: "raised" })} />` (HeroUI) |
-| Glass variant | `rounded-2xl bg-zinc-800/40 p-4 backdrop-blur-xl` |
-| Hoverable list item | `p-4 transition-all hover:bg-white/5` (no bg, just overlay on hover) |
+| Glass variant | `rounded-2xl bg-glass p-4 backdrop-blur-xl` |
+| Hoverable list item | `p-4 transition-all hover:bg-tint` (no bg, just overlay on hover) |
 
 ### Card Template
 
@@ -607,30 +614,30 @@ const statusClasses = {
   error: "bg-red-400/10 text-red-400",
   warning: "bg-amber-400/10 text-amber-400",
   info: "bg-blue-400/10 text-blue-400",
-  pending: "bg-zinc-700/50 text-zinc-400",
+  pending: "bg-control text-ink-muted",
 } as const;
 
 export default function MyCard({ title, items, badge }) {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4 w-fit min-w-[400px]">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-[400px]">
       <div className="flex items-center justify-between mb-3">
-        <p className="text-sm font-semibold text-zinc-100">{title}</p>
+        <p className="text-sm font-semibold text-ink-strong">{title}</p>
         {badge && (
-          <span className="rounded-full bg-zinc-700/50 px-2 py-0.5 text-xs text-zinc-400">
+          <span className="rounded-full bg-control px-2 py-0.5 text-xs text-ink-muted">
             {badge}
           </span>
         )}
       </div>
       <div className="space-y-2">
         {items.map((item) => (
-          <div key={item.id} className="rounded-2xl bg-zinc-900 p-3">
+          <div key={item.id} className="rounded-2xl bg-inset p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-zinc-200">{item.label}</span>
+              <span className="text-sm font-medium text-ink">{item.label}</span>
               <span className={`rounded-full px-2 py-0.5 text-xs ${statusClasses[item.status]}`}>
                 {item.value}
               </span>
             </div>
-            {item.meta && <p className="text-xs text-zinc-500 mt-1">{item.meta}</p>}
+            {item.meta && <p className="text-xs text-ink-faint mt-1">{item.meta}</p>}
           </div>
         ))}
       </div>
@@ -665,7 +672,7 @@ Every control and overlay. "How to write frontend code" above lists the wrappers
 
 | Component | Standard usage |
 |---|---|
-| `GaiaButton` | Every button. `default-solid` (zinc-700) is the neutral filled button for secondary actions on dark cards, where HeroUI's `tertiary` (zinc-800) disappears into the card; `default-soft` is v2's flat button (zinc-700 at 40%); `success-soft` / `warning-soft` / HeroUI's `danger-soft` are status text on its tint; `accent-soft` is a highlighted non-primary action; `text` is the small inline text action |
+| `GaiaButton` | Every button. `default-solid` (`control`) is the neutral filled button for secondary actions on dark cards, where HeroUI's `tertiary` (`card`) disappears into the card; `default-soft` is v2's flat button (a see-through grey); `success-soft` / `warning-soft` / HeroUI's `danger-soft` are status text on its tint; `accent-soft` is a highlighted non-primary action; `text` is the small inline text action |
 | `Chip` | Status badges · `variant="soft"` with `color`, text in `<Chip.Label>` |
 | `Accordion` | Expandable card sections · `accordionVariants` |
 | `Tabs` | Tabbed card content · `tabsVariants` |
@@ -690,7 +697,7 @@ v2's sizes on v3's components: each value is a `--gaia-*` token in `apps/web/src
 | Field height | 32px (`inputVariants({ size: "sm" })`) | 40px; 56px with the label inside | |
 | Checkbox control | 20px, 8px gap to its label | | |
 
-Buttons use font-weight 400. Field text is 14px at every width and field placeholders v2's foreground-500, zinc-400 in dark (`--field-placeholder`). List and menu items are 34px rows on an 8px radius. Overlays keep v2's radii: popover, select, dropdown and modal 14px, tooltip 12px. Dividers are the translucent `--separator` (white at 15%). Tables have 8px by 12px cells, no row rules, and the selected row on `--default-soft`. A danger menu item is red whether or not its text sits in a Label. Modals wider than 32rem take `modalVariants({ size })` on `Modal.Dialog` and no size on the Container.
+Buttons use font-weight 400. Field text is 14px at every width and field placeholders v2's foreground-500 (`--field-placeholder`). List and menu items are 34px rows on an 8px radius. Overlays keep v2's radii: popover, select, dropdown and modal 14px, tooltip 12px. Dividers are the translucent `--separator` (white at 15%). Tables have 8px by 12px cells, no row rules, and the selected row on `--default-soft`. A danger menu item is red whether or not its text sits in a Label. Modals wider than 32rem take `modalVariants({ size })` on `Modal.Dialog` and no size on the Container.
 
 ### Overlay Hierarchy
 
@@ -736,7 +743,7 @@ Error state is driven by `aria-invalid={!!error}` — styling is applied automat
 | State | Classes |
 |---|---|
 | Hover (standard) | `hover:bg-accent` · `hover:bg-primary/90` · `hover:opacity-80` |
-| Hover (dark surface) | `hover:bg-white/5` — subtle white overlay on zinc backgrounds |
+| Hover (dark surface) | `hover:bg-tint` — a faint lift on any surface |
 | Focus visible | `focus-visible:ring-ring/50 focus-visible:ring-[3px] focus-visible:border-ring` |
 | Active / press | `active:scale-95` |
 | Disabled | `disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed` |
@@ -756,16 +763,16 @@ Empty state pattern (no shared component — build inline):
 
 ```tsx
 <div className="flex flex-col items-center gap-2 py-8 text-center">
-  <SomeIcon className="text-zinc-600" size={24} />
-  <p className="text-sm text-zinc-400">No items yet</p>
-  <p className="text-xs text-zinc-500">Optional sub-text</p>
+  <SomeIcon className="text-ink-ghost" size={24} />
+  <p className="text-sm text-ink-muted">No items yet</p>
+  <p className="text-xs text-ink-faint">Optional sub-text</p>
 </div>
 ```
 
 ## Do's and Don'ts
 
 - Do use the `accent` (`#00bbff`) for the single most important action per screen — never on multiple buttons in the same view.
-- Do layer cards as `bg-zinc-800` outer over `bg-zinc-900` inner — this two-tone is the entire separation mechanism.
+- Do layer cards as `bg-card` outer over `bg-inset` inner — this two-tone is the entire separation mechanism.
 - Do render status with `<color>/10` background + full `<color>` text. Never solid status backgrounds.
 - Do use icons from `@icons` (`@theexperiencecompany/gaia-icons`). Never raw SVG.
 - Do use `cn()` from `@/lib/utils` for conditional class merging, and `tv()` for components with multiple visual variants.
@@ -895,27 +902,34 @@ import { tv } from "tailwind-variants";
 
 const cardVariants = tv({
   base: "rounded-2xl p-4",
-  variants: { depth: { outer: "bg-zinc-800", inner: "bg-zinc-900" } },
+  variants: { depth: { outer: "bg-card", inner: "bg-inset" } },
 });
 ```
 
 ## Dark / Light Mode
 
-Class-based: `.dark` on `<html>`. Tailwind `dark:` modifier works everywhere.
+Every screen works in both themes, and a component never asks which one it is in. Each colour role holds its light and its dark value on one line, `--color-card: light-dark(#f7f6f4, #27272a)`, in `libs/shared/ts/src/styles/colors.css`, for web and mobile alike. A visitor gets the theme their device is set to, on every page; Settings, Preferences overrides it for that device.
+
+- **Words and icons**: words read `--text-color-*`, which light darkens; the icon beside them keeps the full colour (`apps/web/src/app/styles/roles.css`).
+- **The same in both themes**: `on-bright` and `on-dark` for words on a fill that never changes, `sheet` for a document or QR code, `paper` for print, `void` for the black behind a photo, `scrim` and `gleam` (faded, `bg-scrim/40`) to darken or light a picture.
+- **A logo, a copy of another app, a picture or a colour the user picks** keeps raw values, in a file `biome.json` lists under `no-color-value`.
+- **On a photo or solid black**: put `on-media` on the area. Everything inside keeps its dark colours.
+- **A colour somebody picked** (calendar, project): `style={{ "--picked": color }}` with `bg-picked`, `bg-picked-soft`, `text-picked`.
+- **A canvas** cannot read a variable: `roleColor("card")` from `@/lib/theme/roleColor`.
 
 - **Layout surfaces** → `bg-background text-foreground` (auto-switches via CSS vars)
-- **Dark cards** → `bg-zinc-800 / bg-zinc-900` (always dark — no `dark:` needed)
-- **Explicit overrides** → `dark:bg-input/30` etc. only when CSS variables don't cover it
+- **Cards** → `bg-card` / `bg-inset`, no `dark:` needed
+- **`dark:` and `light:`** only for a different picture or layout, never for a colour
 - Brand cyan (`#00bbff`) is the same in both modes
 
 ## Scrollbars
 
-Global scrollbar is already styled (8px, pill-shaped, `zinc-700` thumb). Use `.no-scrollbar` to suppress chrome on scroll areas where it would be distracting.
+Global scrollbar is already styled (8px, pill-shaped, `line-strong` thumb). Use `.no-scrollbar` to suppress chrome on scroll areas where it would be distracting.
 
 ## New Card Checklist
 
-- [ ] Outer: `rounded-2xl bg-zinc-800 p-4`
-- [ ] Inner items: `rounded-2xl bg-zinc-900 p-3`
+- [ ] Outer: `rounded-2xl bg-card p-4`
+- [ ] Inner items: `rounded-2xl bg-inset p-3`
 - [ ] No `border-`, `ring-`, `outline-` anywhere
 - [ ] Icons from `@icons` only
 - [ ] Status colors use `/10` opacity backgrounds

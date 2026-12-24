@@ -349,7 +349,7 @@ class TestDecideReaction:
         assert _failures(event)[0]["reason"] == "jev_malformed"
 
     async def test_an_answer_slower_than_the_budget_times_out(self) -> None:
-        async def never_answers(*_: object) -> JevDecisionsResponse:
+        async def never_answers(*_: object, **__: object) -> JevDecisionsResponse:
             await asyncio.Event().wait()
             raise AssertionError("unreachable")
 
@@ -413,7 +413,11 @@ async def _ends_at_the_deadline(
     """Start a decision and return it, once it has waited out the whole deadline and not a moment more."""
     clock = _Clock(monkeypatch)
     deciding = asyncio.create_task(decide_reaction("find it", "", ConversationSource.WEB))
-    await reached.wait()
+    waiting = asyncio.create_task(reached.wait())
+    await asyncio.wait({deciding, waiting}, return_when=asyncio.FIRST_COMPLETED)
+    if deciding.done():
+        waiting.cancel()
+        return deciding.result()
     await clock.move(REACTION_TIMEOUT_SECONDS - 0.01)
     assert not deciding.done()
     await clock.move(0.02)

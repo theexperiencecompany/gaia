@@ -27,7 +27,7 @@ export function SearchField({
       })}
     >
       <InputGroup.Prefix>
-        <Search01Icon className="size-4 shrink-0 text-zinc-500" />
+        <Search01Icon className="size-4 shrink-0 text-ink-faint" />
       </InputGroup.Prefix>
       <InputGroup.Input
         aria-label={placeholder}
@@ -37,7 +37,7 @@ export function SearchField({
           if (event.key === "Escape") onChange("");
         }}
         placeholder={placeholder}
-        className={toneVariants({ tone: "white", className: "text-sm" })}
+        className={toneVariants({ tone: "strong", className: "text-sm" })}
       />
       {value && (
         <InputGroup.Suffix>
@@ -46,7 +46,7 @@ export function SearchField({
             size="sm"
             variant="raised-ghost"
             tone="faint"
-            hoverTone="bright"
+            hoverTone="ink"
             aria-label="Clear search"
             onPress={() => onChange("")}
             className="size-7 min-w-7"

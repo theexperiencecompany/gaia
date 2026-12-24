@@ -36,10 +36,12 @@ from app.constants.cache import (
 )
 from app.constants.chat import ConversationSource
 from app.constants.executor import EXECUTOR_CARRY_TASK
+from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.models.agent_models import InboxEntry
 from app.models.conversation_log_models import ConversationState, Reply, UserMessage
 from app.models.user_models import AuthenticatedUser
+from app.services.conversation.request_booking import Booking
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import settled
@@ -506,3 +508,37 @@ class TestARunTheLogRefuses:
         (run,) = prepared
         assert get_session(run.run.stream_id) is None
         assert await get_lock_holder(CONVERSATION) is None
+
+
+class TestWhatACarryRunIsBookedUnder:
+    """One message's cost runs on through the approval it waited for."""
+
+    @pytest.mark.regression
+    async def test_a_run_continuing_work_is_booked_under_what_asked_for_it(
+        self, fake_redis
+    ) -> None:
+        """An approved email booked its send as a new chat, whatever the work it came from was."""
+        found = AsyncMock(return_value=Booking("conv-1:todo:run_1", LlmJob.EMAIL_THREAD))
+        with (
+            patch.object(er, "booking_of_work", found),
+            patch.object(er, "_spawn_detached_run") as spawn,
+        ):
+            await er._start_executor_run(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="t-asked"
+            )
+
+        found.assert_awaited_once_with(CONVERSATION, "u1", "t-asked")
+        run = spawn.call_args.args[0].configurable
+        assert (run["booked_request_id"], run["job"]) == ("conv-1:todo:run_1", LlmJob.EMAIL_THREAD)
+
+    async def test_a_run_continuing_nothing_is_a_request_of_its_own(
+        self, fake_redis, _carried_work_is_logged: AsyncMock
+    ) -> None:
+        """Named by its own work, as the turn that delivers it will find it."""
+        with patch.object(er, "_spawn_detached_run") as spawn:
+            await er._start_executor_run(CONVERSATION, AuthenticatedUser(user_id="u1"), TASK)
+
+        run = spawn.call_args.args[0].configurable
+        task_id = last_await(_carried_work_is_logged).args[2]
+        assert run["booked_request_id"] == f"{CONVERSATION}:work:{task_id}"
+        assert "job" not in run

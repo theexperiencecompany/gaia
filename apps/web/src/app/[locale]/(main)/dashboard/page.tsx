@@ -65,35 +65,35 @@ function buildDashboardSections({
   const sections: DashboardSection[] = [];
   if (todaysMeetings > 0) {
     sections.push({
-      icon: <Calendar03Icon className="w-7 h-7 text-blue-400" />,
+      icon: <Calendar03Icon className="w-7 h-7 text-tag-blue" />,
       count: todaysMeetings,
       label: todaysMeetings === 1 ? "meeting" : "meetings",
     });
   }
   if (tasksDue > 0) {
     sections.push({
-      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-emerald-400" />,
+      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-tag-green" />,
       count: tasksDue,
       label: tasksDue === 1 ? "task due" : "tasks due",
     });
   }
   if (overdueTasks > 0) {
     sections.push({
-      icon: <Alert01Icon className="w-7 h-7 text-red-500" />,
+      icon: <Alert01Icon className="w-7 h-7 text-tag-red" />,
       count: overdueTasks,
       label: overdueTasks === 1 ? "overdue task" : "overdue tasks",
     });
   }
   if (unreadEmailsCount > 0) {
     sections.push({
-      icon: <Mail01Icon className="w-7 h-7 text-sky-400" />,
+      icon: <Mail01Icon className="w-7 h-7 text-tag-blue" />,
       count: unreadEmailsCount,
       label: unreadEmailsCount === 1 ? "unread email" : "unread emails",
     });
   }
   if (activeWorkflows > 0) {
     sections.push({
-      icon: <ZapIcon className="w-7 h-7 text-amber-500" />,
+      icon: <ZapIcon className="w-7 h-7 text-tag-yellow" />,
       count: activeWorkflows,
       label: activeWorkflows === 1 ? "task for GAIA" : "tasks for GAIA",
     });
@@ -105,7 +105,7 @@ function SummaryItem({ icon, count, label }: Readonly<DashboardSection>) {
   return (
     <span className="inline-flex items-center gap-1.5">
       {icon}
-      <span className="font-medium text-white">{count}</span>
+      <span className="font-medium text-ink-strong">{count}</span>
       <span>{label}</span>
     </span>
   );
@@ -123,7 +123,7 @@ function DashboardSummary({
 
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-zinc-500">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-ink-faint">
         <span>You have</span>
         {firstLineSections.map((section, index) => (
           <span key={section.label}>
@@ -142,7 +142,7 @@ function DashboardSummary({
       </div>
 
       {secondLineSections.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-zinc-500">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-3xl text-ink-faint">
           {secondLineSections.map((section, index) => (
             <span key={section.label}>
               <SummaryItem {...section} />
@@ -200,7 +200,7 @@ export default function HomePage() {
     );
   } else {
     summary = (
-      <p className="text-lg text-zinc-400">
+      <p className="text-lg text-ink-muted">
         Your day is clear. Time to plan ahead!
       </p>
     );
@@ -210,7 +210,7 @@ export default function HomePage() {
     <div className="flex flex-col p-6 pt-0 min-h-screen h-fit overflow-y-scroll outline-none">
       <div className="flex flex-col p-3 mb-6 space-y-1">
         <div className="flex items-center gap-3 mb-5">
-          <h2 className="text-4xl font-medium text-zinc-700">
+          <h2 className="text-4xl font-medium text-ink-ghost">
             {simpleGreeting}
           </h2>
           <div className="flex items-center gap-2">
@@ -223,7 +223,7 @@ export default function HomePage() {
                 <Avatar.Fallback>{user?.name?.[0] ?? "U"}</Avatar.Fallback>
               </Avatar>
             )}
-            <h1 className="font-medium text-4xl text-zinc-700">
+            <h1 className="font-medium text-4xl text-ink-ghost">
               {user?.name?.split(" ")[0]}
               <span className="ml-4">:)</span>
             </h1>

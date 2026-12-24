@@ -32,13 +32,13 @@ function Contents({
   color,
   after,
 }: PropertyProps) {
-  const value = color ?? (isUnset ? "text-zinc-500" : "text-zinc-200");
+  const value = color ?? (isUnset ? "text-ink-faint" : "text-ink");
   return (
     <>
       <span
         className={cn(
           "flex size-5 shrink-0 items-center justify-center",
-          color ?? "text-zinc-500",
+          color ?? "text-ink-faint",
         )}
       >
         {icon}
@@ -49,7 +49,7 @@ function Contents({
           value,
         )}
       >
-        {prefix && <span className="shrink-0 text-zinc-500">{prefix}</span>}
+        {prefix && <span className="shrink-0 text-ink-faint">{prefix}</span>}
         {children}
       </span>
       {after}
@@ -79,7 +79,7 @@ export function Property({
 /** What a dropdown sets, at its top. */
 export function MenuHeading({ children }: { children: ReactNode }) {
   return (
-    <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-zinc-500">
+    <p className="px-2 pt-1.5 pb-1 text-xs font-medium text-ink-faint">
       {children}
     </p>
   );
@@ -154,7 +154,7 @@ export function PickProperty<Key extends string>({
               key={choice.key}
               size="sm"
               variant="property"
-              tone="bright"
+              tone="ink"
               inset="tight"
               onPress={() => {
                 onPick(choice.key);
@@ -162,15 +162,15 @@ export function PickProperty<Key extends string>({
               }}
               className="h-8 w-full justify-start gap-2 text-sm font-normal"
             >
-              <span className={cn("flex", choice.color ?? "text-zinc-500")}>
+              <span className={cn("flex", choice.color ?? "text-ink-faint")}>
                 {choice.icon}
               </span>
               {choice.inMenu ?? choice.label}
               {choice.hint && (
-                <span className="text-zinc-500">{choice.hint}</span>
+                <span className="text-ink-faint">{choice.hint}</span>
               )}
               {choice.key === value && (
-                <Tick02Icon className="ml-auto size-4 text-zinc-400" />
+                <Tick02Icon className="ml-auto size-4 text-ink-muted" />
               )}
             </GaiaButton>
           ))}

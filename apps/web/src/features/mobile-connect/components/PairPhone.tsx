@@ -26,19 +26,19 @@ function Step({
   footer,
 }: Readonly<StepProps>) {
   return (
-    <div className="overflow-hidden rounded-3xl bg-zinc-800">
+    <div className="overflow-hidden rounded-3xl bg-card">
       <div className="flex flex-col items-center gap-6 px-6 py-8 text-center">
         <div className="flex flex-col items-center gap-2">
           <div className="mb-2 flex h-14 items-center">{mark}</div>
-          <h2 className="text-xl font-semibold text-white">{title}</h2>
-          <p className="max-w-sm text-pretty text-sm text-zinc-400">
+          <h2 className="text-xl font-semibold text-ink-strong">{title}</h2>
+          <p className="max-w-sm text-pretty text-sm text-ink-muted">
             {description}
           </p>
         </div>
         {children}
       </div>
       {footer ? (
-        <div className="flex items-center justify-between bg-zinc-900/40 px-4 py-3">
+        <div className="flex items-center justify-between bg-inset px-4 py-3">
           {footer}
         </div>
       ) : null}
@@ -109,16 +109,16 @@ function PairStep({
   return (
     <Step
       mark={
-        <div className="flex items-center gap-3 text-zinc-300">
-          <span className="flex size-12 items-center justify-center rounded-full bg-zinc-700">
+        <div className="flex items-center gap-3 text-ink-body">
+          <span className="flex size-12 items-center justify-center rounded-full bg-control">
             <ComputerIcon className="size-6" />
           </span>
           <span className="flex gap-1" aria-hidden>
-            <span className="size-1 rounded-full bg-zinc-500" />
-            <span className="size-1 rounded-full bg-zinc-500" />
-            <span className="size-1 rounded-full bg-zinc-500" />
+            <span className="size-1 rounded-full bg-ink-faint" />
+            <span className="size-1 rounded-full bg-ink-faint" />
+            <span className="size-1 rounded-full bg-ink-faint" />
           </span>
-          <span className="flex size-12 items-center justify-center rounded-full bg-zinc-700">
+          <span className="flex size-12 items-center justify-center rounded-full bg-control">
             <SmartPhone01Icon className="size-6" />
           </span>
         </div>
@@ -127,10 +127,8 @@ function PairStep({
       description={
         <>
           Open GAIA on your phone and tap{" "}
-          <span className="font-medium text-zinc-200">
-            Scan from your computer
-          </span>
-          , or use the iPhone camera.
+          <span className="font-medium text-ink">Scan from your computer</span>,
+          or use the iPhone camera.
         </>
       }
       footer={
@@ -144,7 +142,7 @@ function PairStep({
       {isError ? (
         <div
           data-testid="connect-phone-error"
-          className="flex h-64 flex-col items-center justify-center gap-3 text-sm text-zinc-400"
+          className="flex h-64 flex-col items-center justify-center gap-3 text-sm text-ink-muted"
         >
           Couldn&apos;t create a sign-in code.
           <GaiaButton
@@ -161,7 +159,7 @@ function PairStep({
           label="QR code to sign in to GAIA on your phone"
         />
       )}
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-ink-faint">
         This code signs in to your account. Don&apos;t share it.
       </p>
     </Step>

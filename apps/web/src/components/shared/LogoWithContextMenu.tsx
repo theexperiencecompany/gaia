@@ -9,6 +9,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { LinkButton } from "@/components/shared/LinkButton";
 import {
   ContextMenu,
@@ -200,9 +201,8 @@ export function LogoWithContextMenu({
           variant="ghost"
           className={className}
         >
-          <div className="transition-transform duration-200 hover:scale-[1.02]">
-            <Image
-              src="/images/logos/text_w_logo_white.webp"
+          <div className="transition-transform duration-200 hover:scale-102">
+            <GaiaWordmark
               alt="GAIA Logo"
               width={width}
               height={height}
@@ -213,10 +213,10 @@ export function LogoWithContextMenu({
         </LinkButton>
       </ContextMenuTrigger>
       {isOpen && (
-        <ContextMenuContent className="rounded-2xl bg-primary-bg/70 p-1.5">
+        <ContextMenuContent className="rounded-2xl bg-glass p-1.5">
           {menuItemsConfig.map((item, index) => {
             const itemClassName =
-              "hover:bg-zinc-700! hover:text-white text-zinc-400 animate-in fade-in slide-in-from-left-2 duration-100";
+              "hover:bg-tint! hover:text-ink-strong text-ink-muted animate-in fade-in slide-in-from-left-2 duration-100";
             const style = {
               animationDelay: `${index * 50}ms`,
               animationFillMode: "both",

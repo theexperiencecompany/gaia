@@ -231,6 +231,7 @@ _READ_BACK_FIELDS = {
     "model",
     "composio",
     "user",
+    "user_id",
     "outcome",
     "task_run",
 }

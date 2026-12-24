@@ -1,0 +1,136 @@
+/*
+ * GAIA's colours, named by the job they do. The one place their values are written, light then
+ * dark: light-dark() follows the nearest color-scheme, so a section marked .dark stays dark on a
+ * light page. Web and mobile import this file, and a component never names a shade
+ * (pnpm quality:design rejects one). What each one is for: DESIGN.md, "Colour roles".
+ */
+@theme {
+  /*
+   * Surfaces. Light has one sheet for everything that holds content, on white; inside a sheet
+   * the same names turn white, and so on down (web: surfaces.css). Dark lifts a card one step above a panel, so the two keep
+   * their names. Roles that look alike in dark must look alike in light (theme-roles.test.ts):
+   * dark hides a second name for one job, and light then shows it as a second grey.
+   */
+  --color-page: light-dark(#ffffff, #111111);
+  --color-sidebar: var(--color-panel);
+  --color-panel: light-dark(#f7f6f4, #18181b);
+  --color-card: light-dark(#f7f6f4, #27272a);
+  --color-card-hover: light-dark(#ece9e5, #323236);
+  /* Inside a card, and inside a panel. */
+  --color-inset: light-dark(#f7f6f4, #18181b);
+  --color-raised: light-dark(#f7f6f4, #27272a);
+  /* Things to press and type into. */
+  --color-input: light-dark(#ece9e5, #27272a);
+  --color-control: light-dark(#dbd7d0, #3f3f46);
+  --color-control-hover: light-dark(#cdc8c0, #52525c);
+  --color-tint: light-dark(rgb(130 110 78 / 0.1), rgb(255 255 255 / 0.07));
+  /* Behind onboarding's bubbles: in light, blue enough for white to stand off it. */
+  --color-sky: light-dark(#e3eefb, #111111);
+  /* Over a blur, and under everything. */
+  --color-glass: light-dark(rgb(247 246 244 / 0.85), rgb(24 24 27 / 0.7));
+  /* A card half over a photo and half on the page: glass would vanish on light's white page. */
+  --color-pane: light-dark(#f7f6f4, rgb(24 24 27 / 0.7));
+  --color-sunken: light-dark(#f7f6f4, #09090b);
+  /* A blurred pane on a photo, which is dark in every theme. */
+  --color-frost: rgb(244 244 245 / 0.1);
+
+  /* Text and icons, from loudest to quietest. */
+  --color-ink-strong: light-dark(#32302c, #ffffff);
+  --color-ink: light-dark(#3b3934, #e4e4e7);
+  --color-ink-body: light-dark(#4a4741, #d4d4d8);
+  --color-ink-muted: light-dark(#5b5851, #9f9fa9);
+  --color-ink-faint: light-dark(#66625b, #71717b);
+  --color-ink-ghost: light-dark(#6e6a62, #52525c);
+
+  /*
+   * The same in every theme. on-bright and on-dark are words on a fill that never changes (the
+   * accent, a photo); sheet is a document, QR code or web page; paper is printed; void is the
+   * black behind a photo or a video; scrim darkens a picture and gleam lights one, both faded.
+   */
+  --color-on-bright: #000000;
+  --color-on-dark: #ffffff;
+  --color-sheet: #ffffff;
+  --color-paper: #fafafa;
+  --color-void: #000000;
+  --color-scrim: #000000;
+  --color-gleam: #ffffff;
+
+  --color-line: light-dark(#e6e3de, #27272a);
+  --color-line-strong: light-dark(#dad6d0, #3f3f46);
+
+  /*
+   * Meaning, and the brand. The bare name fills, outlines and colours icons; -soft is the tint
+   * behind it. Words read --text-color-*, which light darkens without dulling the icon.
+   */
+  --color-accent: #00bbff;
+  --color-accent-soft: light-dark(#c2efff, rgb(0 187 255 / 0.2));
+  /* The brand behind a whole panel, where -soft would shout. */
+  --color-accent-wash: light-dark(#ebf9ff, rgb(0 187 255 / 0.1));
+  --text-color-accent: light-dark(#00628c, #00bbff);
+  --color-success: light-dark(#10b981, #34d399);
+  --color-success-soft: light-dark(#d4f2e8, rgb(52 211 153 / 0.15));
+  --text-color-success: light-dark(#0a6530, #34d399);
+  --color-warning: light-dark(#f59e0b, #fbbf24);
+  --color-warning-soft: light-dark(#fdeed3, rgb(251 191 36 / 0.15));
+  --text-color-warning: light-dark(#7a4f00, #fbbf24);
+  --color-danger: light-dark(#ef4444, #f87171);
+  --color-danger-soft: light-dark(#fcdddd, rgb(248 113 113 / 0.15));
+  --text-color-danger: light-dark(#b3261e, #f87171);
+  --color-accent-foreground: #000000;
+  /* A filled destructive button, under white text. */
+  --color-danger-solid: #dc2626;
+
+  /* Categories that only need telling apart: tools, priorities, calendars, chips. */
+  --color-tag-red: light-dark(#ef4444, #f87171);
+  --color-tag-red-soft: light-dark(#fcdddd, rgb(248 113 113 / 0.15));
+  --text-color-tag-red: light-dark(#b91c1c, #f87171);
+  --color-tag-orange: light-dark(#f97316, #fb923c);
+  --color-tag-orange-soft: light-dark(#fee6d5, rgb(251 146 60 / 0.15));
+  --text-color-tag-orange: light-dark(#9a3412, #fb923c);
+  --color-tag-yellow: light-dark(#eab308, #facc15);
+  --color-tag-yellow-soft: light-dark(#fbf1d3, rgb(250 204 21 / 0.15));
+  --text-color-tag-yellow: light-dark(#854d0e, #facc15);
+  --color-tag-green: light-dark(#10b981, #34d399);
+  --color-tag-green-soft: light-dark(#d4f2e8, rgb(52 211 153 / 0.15));
+  --text-color-tag-green: light-dark(#065f46, #34d399);
+  --color-tag-teal: light-dark(#14b8a6, #2dd4bf);
+  --color-tag-teal-soft: light-dark(#d5f2ef, rgb(45 212 191 / 0.15));
+  --text-color-tag-teal: light-dark(#115e59, #2dd4bf);
+  --color-tag-cyan: light-dark(#06b6d4, #22d3ee);
+  --color-tag-cyan-soft: light-dark(#d2f2f7, rgb(34 211 238 / 0.15));
+  --text-color-tag-cyan: light-dark(#155e75, #22d3ee);
+  --color-tag-blue: light-dark(#3b82f6, #60a5fa);
+  --color-tag-blue-soft: light-dark(#dce9fd, rgb(96 165 250 / 0.15));
+  --text-color-tag-blue: light-dark(#1d4ed8, #60a5fa);
+  --color-tag-indigo: light-dark(#6366f1, #818cf8);
+  --color-tag-indigo-soft: light-dark(#e3e3fc, rgb(129 140 248 / 0.15));
+  --text-color-tag-indigo: light-dark(#4338ca, #818cf8);
+  --color-tag-violet: light-dark(#8b5cf6, #a78bfa);
+  --color-tag-violet-soft: light-dark(#eae2fd, rgb(167 139 250 / 0.15));
+  --text-color-tag-violet: light-dark(#6d28d9, #a78bfa);
+  --color-tag-fuchsia: light-dark(#d946ef, #e879f9);
+  --color-tag-fuchsia-soft: light-dark(#f8defc, rgb(232 121 249 / 0.15));
+  --text-color-tag-fuchsia: light-dark(#a21caf, #e879f9);
+  --color-tag-pink: light-dark(#ec4899, #f472b6);
+  --color-tag-pink-soft: light-dark(#fcdeed, rgb(244 114 182 / 0.15));
+  --text-color-tag-pink: light-dark(#9d174d, #f472b6);
+
+  /* Other companies' own colours, on their cards. */
+  --color-reddit: #ff4500;
+  --text-color-reddit: light-dark(#c23400, #ff4500);
+  --color-x-blue: #1d9bf0;
+  --text-color-x-blue: light-dark(#0b6bab, #1d9bf0);
+  --color-discord: #5865f2;
+  --text-color-discord: light-dark(#4752c4, #5865f2);
+  --color-whatsapp: #25d366;
+  --text-color-whatsapp: light-dark(#0b6b37, #25d366);
+
+  /* The one shadow, for a picture of a real thing: a letter, a stamp, a phone, a map pin. */
+  --shadow-object:
+    0 0 15px 0 light-dark(rgb(50 48 44 / 0.04), rgb(0 0 0 / 0.06)),
+    0 2px 30px 0 light-dark(rgb(50 48 44 / 0.1), rgb(0 0 0 / 0.22));
+
+  /* Type below Tailwind's xs: a caption, and the smallest label. */
+  --text-2xs: 0.6875rem;
+  --text-3xs: 0.625rem;
+}

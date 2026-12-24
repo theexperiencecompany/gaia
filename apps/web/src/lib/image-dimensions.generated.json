@@ -1095,7 +1095,15 @@
     "width": 870,
     "height": 494
   },
+  "/images/wallpapers/bands_gradient_1_light.webp": {
+    "width": 1536,
+    "height": 1024
+  },
   "/images/wallpapers/bands_gradient_1.webp": {
+    "width": 1536,
+    "height": 1024
+  },
+  "/images/wallpapers/bands_gradient_black_light.webp": {
     "width": 1536,
     "height": 1024
   },
@@ -1146,6 +1154,10 @@
   "/images/wallpapers/holo/mistgrove.png": {
     "width": 673,
     "height": 1200
+  },
+  "/images/wallpapers/subtle_glow_deep_blues_light.webp": {
+    "width": 1672,
+    "height": 941
   },
   "/images/wallpapers/subtle_glow_deep_blues.webp": {
     "width": 1672,

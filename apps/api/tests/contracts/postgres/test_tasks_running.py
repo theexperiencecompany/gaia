@@ -45,6 +45,14 @@ def refusal() -> Iterator[AsyncMock]:
         yield refusal
 
 
+@pytest.fixture(autouse=True)
+def stopping() -> Iterator[asyncio.Event]:
+    """Return the sign that this process is being stopped, which a test sets for a deploy."""
+    asked = asyncio.Event()
+    with patch.object(running, "shutdown_requested", return_value=asked):
+        yield asked
+
+
 @pytest.fixture
 async def world(pg_engine: AsyncEngine, make_user: MakeUser) -> World:
     await make_user(ME)
@@ -156,8 +164,15 @@ async def test_work_that_breaks_is_closed_as_failed_said_so_and_raised(world: Wo
     assert (failure["run_id"], failure["error_type"]) == (run.id, "KeyError")
 
 
-async def test_a_worker_told_to_stop_closes_its_run_first(world: World) -> None:
+@pytest.mark.parametrize(
+    ("is_deploy", "why"), [(False, RunEndReason.TIMED_OUT), (True, RunEndReason.INTERRUPTED)]
+)
+async def test_a_worker_told_to_stop_closes_its_run_first(
+    world: World, stopping: asyncio.Event, is_deploy: bool, why: RunEndReason
+) -> None:
     run = await _started(world)
+    if is_deploy:
+        stopping.set()
     begun, stopped = asyncio.Event(), asyncio.Event()
 
     async def _forever(*_: object) -> RunResult:
@@ -176,11 +191,48 @@ async def test_a_worker_told_to_stop_closes_its_run_first(world: World) -> None:
 
     assert stopped.is_set()
     cut = await _closed(run)
-    assert (cut.status, cut.end_reason, cut.completed_at) == (
-        "failed",
-        RunEndReason.TIMED_OUT,
-        NOW,
-    )
+    assert (cut.status, cut.end_reason, cut.completed_at) == ("failed", why, NOW)
+
+
+async def test_work_a_deploy_stops_goes_on_when_it_could_hand_itself_on(world: World) -> None:
+    """A deploy closed the run as failed though the next server had already been given it."""
+    run = await _started(world)
+    begun = asyncio.Event()
+
+    async def _hands_itself_on(*_: object) -> None:
+        begun.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return
+
+    job = asyncio.create_task(carry_out(run.id, _hands_itself_on))
+    await begun.wait()
+    job.cancel()
+
+    assert await job == "goes on in a later job"
+    handed = await _closed(run)
+    assert (handed.status, handed.lease_expires_at) == ("running", NOW + TASK_RUN_PICKUP)
+
+
+async def test_work_that_breaks_while_it_is_stopped_is_closed_too(world: World) -> None:
+    run = await _started(world)
+    begun = asyncio.Event()
+
+    async def _breaks_as_it_stops(*_: object) -> None:
+        begun.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            raise ConnectionError("the queue is gone")
+
+    job = asyncio.create_task(carry_out(run.id, _breaks_as_it_stops))
+    await begun.wait()
+    job.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await job
+
+    assert (await _closed(run)).status == "failed"
 
 
 async def test_long_work_keeps_its_run_alive_and_stops_when_it_is_closed_without_it(

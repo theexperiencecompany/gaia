@@ -59,7 +59,7 @@ function GuideGroups({
   readonly ariaLabel: (guide: LinkedGuide) => string;
 }) {
   return (
-    <div className="columns-2 gap-6 text-sm leading-loose text-zinc-400 sm:columns-3">
+    <div className="columns-2 gap-6 text-sm leading-loose text-ink-muted sm:columns-3">
       {groupGuides(guides).map((group) => (
         <ul key={group.category} className="contents">
           {group.guides.map((guide) => (
@@ -74,7 +74,7 @@ function GuideGroups({
                 <Link
                   href={href(guide.slug)}
                   aria-label={ariaLabel(guide)}
-                  className="hover:text-zinc-200 hover:underline hover:underline-offset-2"
+                  className="hover:text-ink hover:underline hover:underline-offset-2"
                 >
                   {text(guide)}
                 </Link>
@@ -96,12 +96,12 @@ export function BestHubComparisonLinks({
 }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-white">{title}</h2>
-      <p className="mb-6 leading-relaxed text-zinc-400">
+      <h2 className="mb-4 text-3xl font-semibold text-ink-strong">{title}</h2>
+      <p className="mb-6 leading-relaxed text-ink-muted">
         We publish a full head-to-head for each tool below. Start from the{" "}
         <Link
           href="/compare"
-          className="underline underline-offset-2 hover:text-zinc-200"
+          className="underline underline-offset-2 hover:text-ink"
         >
           comparisons hub
         </Link>{" "}
@@ -130,12 +130,12 @@ export function BestHubAlternativeLinks({
 }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-white">{title}</h2>
-      <p className="mb-6 leading-relaxed text-zinc-400">
+      <h2 className="mb-4 text-3xl font-semibold text-ink-strong">{title}</h2>
+      <p className="mb-6 leading-relaxed text-ink-muted">
         Migration-focused guides with fit scores and switch steps. Browse the{" "}
         <Link
           href="/alternative-to"
-          className="underline underline-offset-2 hover:text-zinc-200"
+          className="underline underline-offset-2 hover:text-ink"
         >
           alternatives hub
         </Link>{" "}

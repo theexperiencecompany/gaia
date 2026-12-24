@@ -301,7 +301,7 @@ class TestRepairUserPlan:
         )
         store.get_all_live_memories.return_value = [parent, child, stale]
 
-        assert await _repair_user("u1", make_args()) == 0
+        await _repair_user("u1", make_args())
 
         assert capsys.readouterr().out == (
             f"\n{RULE}\nUser u1: 3 live memories\n{RULE}\n"
@@ -369,7 +369,7 @@ class TestRepairUserApply:
         manual = make_row(content="a fact a human judged wrong")
         store.get_all_live_memories.return_value = [parent, child, stale, manual]
 
-        assert await _repair_user("u1", make_args(apply=True, retire_ids=[str(manual.id)])) == 0
+        await _repair_user("u1", make_args(apply=True, retire_ids=[str(manual.id)]))
 
         assert [call.args for call in store.retire_memory.await_args_list] == [
             ("u1", str(parent.id), EXTENDS_REASON),
@@ -428,7 +428,7 @@ class TestRunAllUsers:
         args = make_args()
         args.user = ["u1", "u2"]
 
-        with patch.object(repair_memory_store, "_repair_user", AsyncMock(return_value=0)) as repair:
+        with patch.object(repair_memory_store, "_repair_user", AsyncMock()) as repair:
             assert await _run(args) == 0
 
         assert [call.args for call in repair.await_args_list] == [("u1", args), ("u2", args)]

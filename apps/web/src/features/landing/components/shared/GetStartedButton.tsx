@@ -2,29 +2,33 @@
 
 import type { ReactNode } from "react";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { RaisedButton } from "@/components/ui/raised-button";
+import {
+  RaisedButton,
+  type RaisedButtonTone,
+} from "@/components/ui/raised-button";
 import { signupCtaHref } from "@/features/auth/utils/signupCta";
 import { track } from "@/lib/analytics";
 
 export default function GetStartedButton({
   small_text = false,
   text = "Get Started",
-  btnColor = "#00bbff",
-  classname = "",
+  tone = "accent",
+  size = "default",
   href = signupCtaHref(),
 }: Readonly<{
   small_text?: boolean;
   text?: ReactNode;
-  btnColor?: string;
-  classname?: string;
+  tone?: RaisedButtonTone;
+  size?: "default" | "large";
   href?: string;
 }>) {
   return (
     <div className="relative z-2 flex flex-col items-center gap-4 group">
       <SiteLink href={href}>
         <RaisedButton
-          className={`rounded-xl ${classname} before:rounded-xl duration-400 ease-out group shadow-black hover:scale-110`}
-          color={btnColor}
+          className={`${size === "large" ? "text-base" : ""} group duration-400 ease-out hover:scale-110`}
+          shape={size === "large" ? "large" : "default"}
+          tone={tone}
           onClick={() => {
             track("cta:get_started_clicked", {
               has_small_text: small_text,
@@ -36,7 +40,7 @@ export default function GetStartedButton({
       </SiteLink>
 
       {small_text && (
-        <div className="text-xs font-light text-black">
+        <div className="text-xs font-light text-on-bright">
           Secure payment · Cancel anytime.
         </div>
       )}

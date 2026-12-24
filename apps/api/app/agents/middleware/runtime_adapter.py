@@ -35,7 +35,6 @@ ModelAt = Callable[[Sequence[AnyMessage]], ModelRunnable]
 
 def _noop_stream_writer(_: object) -> None:
     """Default stream writer used when graph stream writer is unavailable."""
-    return
 
 
 class GaiaAgentState(AgentState[object], total=False):

@@ -13,7 +13,12 @@ from pydantic import ValidationError
 import pytest
 
 from app.db.repositories.llm_calls import split_lane_thread
-from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate, carries_usage
+from app.models.llm_call_models import (
+    LLMCallDocument,
+    LLMCallUpdate,
+    Repricing,
+    carries_usage,
+)
 
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
 
@@ -121,10 +126,10 @@ def test_the_document_round_trips_every_field_it_was_given() -> None:
         conversation_id=CONVERSATION,
         lane_thread=f"executor_{CONVERSATION}",
         root_request_id="req-1",
-        workflow_id="wf-1",
-        task_run_id="exec_wf-1_ab12cd34",
+        task_id="task-1",
+        task_run_id="run-1",
         job_id="job-9",
-        task_name="run_workflow",
+        task_name="run_task",
         duration_ms=1843,
     )
 
@@ -227,3 +232,22 @@ def test_an_ok_row_with_no_tokens_and_no_cost_is_refused() -> None:
 
     [error] = exc_info.value.errors()
     assert error["msg"] == "Value error, an ok llm_calls row carries no tokens and no cost"
+
+
+@pytest.mark.parametrize(
+    ("cost", "kept"),
+    [(0.1 + 0.2, 0.3), (0.00000000006, 1e-10), (0.00000000004, 0.0), (0.0058717, 0.0058717)],
+)
+def test_a_cost_is_kept_to_a_ten_billionth_of_a_dollar(cost: float, kept: float) -> None:
+    """The model rounds, so what is stored is exactly what the call was booked as."""
+    assert _doc(cost_usd=cost).cost_usd == kept
+    assert Repricing(id="a" * 24, cost_usd=cost, cache_write_tokens=0).cost_usd == kept
+
+
+def test_only_a_call_nobody_can_price_may_say_nothing_of_what_it_used() -> None:
+    silent = {"input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+
+    assert _doc(**silent, cost_source="unpriced").status == "ok"
+    for source in ("table", "provider", "estimated"):
+        with pytest.raises(ValidationError, match="no tokens and no cost"):
+            _doc(**silent, cost_source=source)

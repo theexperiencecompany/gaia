@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from "@shared/utils";
 /**
  * Resolves the API base URL for SSR/SSG: `API_BASE_URL_INTERNAL` (the private
  * network) first, since the public URL can be unreachable from the container.
@@ -12,5 +13,5 @@ export function getServerApiBaseUrl(): string | null {
     return null;
   }
 
-  return apiUrl.replace(/\/+$/, "");
+  return trimTrailingSlashes(apiUrl);
 }

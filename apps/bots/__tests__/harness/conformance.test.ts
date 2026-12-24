@@ -87,7 +87,7 @@ vi.mock("@kapso/whatsapp-cloud-api", () => ({
 
 // Imported AFTER the mocks so each adapter picks up its faked SDK.
 import { DiscordAdapter } from "../../discord/src/adapter";
-import { SlackAdapter } from "../../slack/src/adapter";
+import { SlackAdapter, type SlackInbound } from "../../slack/src/adapter";
 import { TelegramAdapter } from "../../telegram/src/adapter";
 import { WhatsAppAdapter } from "../../whatsapp/src/adapter";
 import { injectGaia } from "../shared/helpers/inject-gaia";
@@ -372,25 +372,19 @@ async function driveSlack(script: ApiScript): Promise<Canonical> {
     adapter as unknown as {
       postSlackMessage: (
         client: typeof eventClient,
-        channelId: string,
-        userId: string,
-        message: string,
-        isDm: boolean,
-        receivedAt: number,
-        inboundTs: string,
+        inbound: SlackInbound,
       ) => Promise<void>;
     }
   )
     // A "C..." channel takes the public path: the auth link goes out ephemerally.
-    .postSlackMessage(
-      eventClient,
-      "C999",
-      "U999",
-      "please respond",
-      false,
-      RECEIVED_AT,
-      "111.1",
-    );
+    .postSlackMessage(eventClient, {
+      channelId: "C999",
+      userId: "U999",
+      message: "please respond",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+      inboundTs: "111.1",
+    });
   await adapter.conversationsIdle();
   return reduce(ops);
 }

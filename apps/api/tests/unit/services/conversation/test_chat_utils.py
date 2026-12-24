@@ -6,15 +6,17 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 import pytest
 
+from app.agents.prompts.convo_prompts import CONVERSATION_DESCRIPTION_GENERATOR
 from app.models.agent_models import get_user_id
 from app.models.message_models import MessageDict
 from app.services.conversation.chat_utils import (
+    PromptResponse,
     _generate_description_from_message,
     do_prompt_no_stream,
     generate_and_update_description,
 )
 from tests.factories import make_authenticated_user
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 USER_ID = "507f1f77bcf86cd799439011"
 _MOD = "app.services.conversation.chat_utils"
@@ -34,7 +36,7 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, user_id=USER_ID
+            last_message, selected_tool=None, user_id=USER_ID
         )
 
         assert description == "New Chat"
@@ -49,7 +51,7 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, user_id=USER_ID
+            last_message, selected_tool=None, user_id=USER_ID
         )
 
         assert description == "Weekly planning"
@@ -66,11 +68,25 @@ class TestGenerateDescriptionFromMessage:
 
         await _generate_description_from_message(
             {"role": "user", "content": "plan my week"},
-            selectedTool=None,
+            selected_tool=None,
             user_id=USER_ID,
         )
 
         assert get_user_id(mock_ainvoke.call_args.kwargs["config"]) == USER_ID
+
+    async def test_the_prompt_is_the_users_words_and_the_tool_they_picked(self) -> None:
+        with patch(
+            "app.services.conversation.chat_utils.do_prompt_no_stream",
+            new_callable=AsyncMock,
+            return_value=PromptResponse(response="A title"),
+        ) as ask:
+            await _generate_description_from_message(
+                {"role": "user", "content": "go"}, selected_tool="calendar", user_id=USER_ID
+            )
+
+        assert last_await(ask).kwargs["prompt"] == CONVERSATION_DESCRIPTION_GENERATOR.format(
+            user_message="go", selectedTool="calendar"
+        )
 
 
 SAID: MessageDict = {"role": "user", "content": "plan my week"}

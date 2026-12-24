@@ -8,11 +8,11 @@ import { cn } from "@/lib/utils";
 
 /** Each kind of word in the colour of the row it fills: when is cyan, apps violet, the rest amber or zinc. */
 const MARK_TINT: Record<MarkKind, string> = {
-  when: "bg-sky-400/20",
-  app: "bg-violet-400/20",
-  who: "bg-zinc-400/20",
-  priority: "bg-amber-400/20",
-  delivery: "bg-zinc-400/20",
+  when: "bg-tag-blue-soft",
+  app: "bg-tag-violet-soft",
+  who: "bg-control",
+  priority: "bg-tag-yellow-soft",
+  delivery: "bg-control",
 };
 
 /** Same box, font and wrapping for the text and the tint behind it, so every mark sits under its word. */
@@ -54,7 +54,7 @@ function Tints({ text, marks }: { text: string; marks: Mark[] }) {
             {piece.text}
           </mark>
         ) : (
-          <span key={`text-${piece.at}`}>{piece.text}</span>
+          <span key={`plain-${piece.at}`}>{piece.text}</span>
         ),
       )}
     </div>
@@ -93,13 +93,15 @@ export function SentenceField({
         placeholder="What needs doing?"
         className={inputVariants({
           variant: "inline",
-          placeholder: "subtle",
+          placeholder: "faint",
           className: toneVariants({
-            tone: "strong",
-            className: cn("relative block w-full resize-none", TYPE),
+            tone: "ink",
+            className: cn(
+              "relative field-sizing-content block w-full resize-none",
+              TYPE,
+            ),
           }),
         })}
-        style={{ fieldSizing: "content" }}
       />
     </div>
   );

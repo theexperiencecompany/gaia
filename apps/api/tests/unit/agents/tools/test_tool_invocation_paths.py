@@ -72,6 +72,7 @@ NOT_A_TOOL: dict[tuple[str, str], str] = {
     ("utils/crawl4ai_utils.py", "crawler"): "a web crawler",
     ("services/mcp/custom_mcp_index.py", "store"): "a LangGraph store batch write",
     ("agents/tools/core/retrieval.py", "store"): "a LangGraph store batch of searches",
+    ("agents/llm/recorded.py", "super()"): "a chat client answering as LangChain does",
     ("services/files/file_utils.py", "with_llm_retry(self.llm)"): "an LLM summarising file chunks",
     ("services/workflow/playbook/tool_graph.py", "graph"): (
         "a playbook replay graph; its tools run in its DynamicToolNode, which records them"

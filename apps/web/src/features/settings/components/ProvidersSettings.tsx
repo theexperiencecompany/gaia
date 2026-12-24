@@ -31,7 +31,7 @@ export function ProvidersSettings() {
 
   return (
     <SettingsPage>
-      <p className="text-sm text-zinc-400">
+      <p className="text-sm text-ink-muted">
         Keys that power GAIA&apos;s own tools, like search, email and running
         code. Apps you sign into, like Gmail or Calendar, live in{" "}
         <NextLink
@@ -44,7 +44,7 @@ export function ProvidersSettings() {
       </p>
       {!catalog && !isCatalogError && <Spinner size="sm" />}
       {isCatalogError && (
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-ink-muted">
           Couldn&apos;t load the provider list. Reload the page to try again.
         </p>
       )}

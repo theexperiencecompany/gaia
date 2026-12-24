@@ -22,5 +22,5 @@ export function WatchIcon({
       />
     );
   }
-  return <AiWebBrowsingIcon size={size} className="shrink-0 text-zinc-400" />;
+  return <AiWebBrowsingIcon size={size} className="shrink-0 text-ink-muted" />;
 }

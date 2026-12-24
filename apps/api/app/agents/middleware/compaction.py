@@ -53,6 +53,7 @@ from app.agents.workspace.offload import (
     tools_for_offload,
 )
 from app.constants.llm import DEFAULT_MAX_TOKENS
+from app.constants.llm_ledger import DIGEST_LABEL
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
     OFFLOAD_BULK_SCRIPT_INSTRUCTION,
@@ -66,7 +67,6 @@ from app.constants.summarization import (
     COMPACTION_SUMMARY_INPUT_TAIL_CHARS,
     COMPACTION_SUMMARY_MAX_CHARS,
     COMPACTION_SUMMARY_TIMEOUT_SECONDS,
-    DIGEST_LABEL,
     MIN_COMPACTION_SIZE,
 )
 from app.models.agent_models import AgentConfigurable, runtime_configurable
