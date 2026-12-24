@@ -78,7 +78,8 @@ the founder has approved the growth in so many words.
 (what a tool printed, read back as findings at file:line — pytest, vitest,
 Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
 `verdict.py check` and `collect`), `test_slices.py` (the slice definitions and
-each run's packing of the pooled ones), `github.py` (the one
+each run's packing of the pooled ones), `only_checks.py` (the checks a run is limited
+to, ci.yml's `only`), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
@@ -309,7 +310,7 @@ then is each test
 file rerun alone, so the broken file voids only the tests under it and every
 other one still gets its own outcome; when everything imports, the lane stays
 one pytest start. All outcomes land in one verdict. `--services false` (in
-lint-python) and `--services true` (in the integration slice) share this one
+verify-contracts) and `--services true` (in the integration slice) share this one
 path. The selection runs first, with the main venv's python; the base's own venv
 (when `uv.lock` differs) is synced only once a regression test is selected, and
 a selected `integration/render` test also gets that venv's Playwright Chromium
