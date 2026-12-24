@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime
 import functools
 from typing import Any, get_args
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, create_autospec, patch
 
 from dodopayments.types import WebhookEventType
 from pydantic import ValidationError
@@ -24,7 +24,7 @@ from app.models.webhook_models import (
     PaymentDeliveryResult,
     WebhookProcessingStatus,
 )
-from app.services.payments.payment_webhook_service import PaymentWebhookService
+from app.services.payments.payment_webhook_service import PaymentWebhookService, _payment_data
 from app.services.payments.subscription_events import (
     SubscriptionEventKind,
     SubscriptionEventOutcome,
@@ -751,6 +751,13 @@ class TestHandlePaymentProcessing:
 
 class TestHandlePaymentCancelled:
     """Tests for _handle_payment_cancelled."""
+
+    def test_a_payment_event_without_a_payment_is_refused(self) -> None:
+        event = create_autospec(DodoWebhookEvent, instance=True, type="payment.succeeded")
+        event.get_payment_data.return_value = None
+
+        with pytest.raises(ValueError, match=r"^payment\.succeeded carried no payment$"):
+            _payment_data(event)
 
     async def test_processes_payment_cancellation(
         self,

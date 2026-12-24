@@ -138,6 +138,14 @@ class StoredRow:
     logged: LoggedEntry
 
 
+#: The entries a chat's turns are read from: a reply is one only once it is settled.
+_TURN_KINDS = (
+    EntryKind.USER_MESSAGE.value,
+    EntryKind.REPLY.value,
+    EntryKind.REPLY_SETTLED.value,
+)
+
+
 def head_is(conversation_id: str, user_id: str) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
     """Match the user's head of this conversation."""
     return _Head.conversation_id == conversation_id, _Head.user_id == user_id
@@ -460,23 +468,22 @@ class ConversationRepository(
         heads = await self._read_heads(_Head.user_id == user_id, newest_first=True, limit=limit)
         return await self._with_pages(heads)
 
-    async def said_by_user(
+    async def turns_through(
         self, user_id: str, conversation_id: str, *, through: int, limit: int
-    ) -> list[str]:
-        """Return the user's last messages in their conversation up to the entry numbered through, oldest first."""
+    ) -> list[LoggedEntry]:
+        """Return the last user messages and replies of their conversation up to the entry numbered through, in order."""
         last_few = (
             select(*ENTRY_COLUMNS)
             .where(
                 ENTRIES.user_id == user_id,
                 ENTRIES.conversation_id == conversation_id,
-                ENTRIES.kind == EntryKind.USER_MESSAGE.value,
+                ENTRIES.kind.in_(_TURN_KINDS),
                 ENTRIES.seq <= through,
             )
             .order_by(ENTRIES.seq.desc())
             .limit(limit)
         )
-        said = [logged_from_row(row).entry for row in reversed(await self._rows(last_few))]
-        return [message.text for message in said if isinstance(message, UserMessage)]
+        return [logged_from_row(row) for row in reversed(await self._rows(last_few))]
 
     async def find_task_conversation_id(self, user_id: str, task_id: str) -> str | None:
         """Return the id of the chat a task's runs happen in, or None before its first."""

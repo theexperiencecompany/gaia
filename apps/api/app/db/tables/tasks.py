@@ -196,6 +196,11 @@ class TaskRow(Base):
         comment="The last log entry of source_conversation_id when GAIA wrote the title; NULL while"
         " it is the user's or our code's. The default trusts nothing",
     )
+    title_they_wrote: Mapped[str | None] = mapped_column(
+        Text,
+        comment="The title the user or our code last gave it, kept once GAIA renames it; NULL while"
+        " the title is still theirs, and when GAIA named it from the start",
+    )
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     external_ref_account: Mapped[str | None] = mapped_column(Text)
@@ -251,6 +256,7 @@ class TaskRow(Base):
         not_blank("title"),
         not_blank("body"),
         not_blank("suggestion"),
+        not_blank("title_they_wrote"),
         not_blank("waiting_for"),
         CheckConstraint("char_length(title) <= 200", name="title_length"),
         CheckConstraint(f"icon_color ~ {_COLOR}", name="icon_color_hex"),
@@ -265,6 +271,10 @@ class TaskRow(Base):
             "pause_reason IS NULL OR paused_at IS NOT NULL", name="pause_reason_only_while_paused"
         ),
         CheckConstraint("completed_at IS NULL OR waiting_on IS NULL", name="done_waits_on_nothing"),
+        CheckConstraint(
+            "title_they_wrote IS NULL OR worded_through_seq IS NOT NULL",
+            name="title_they_wrote_only_once_renamed",
+        ),
         CheckConstraint(
             "waiting_for IS NULL OR waiting_on IS NOT NULL", name="waiting_for_needs_a_wait"
         ),

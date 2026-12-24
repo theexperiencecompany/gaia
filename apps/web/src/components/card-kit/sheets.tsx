@@ -77,7 +77,7 @@ export function Sheet({
             <Modal.Header>
               <Modal.Heading
                 className={toneVariants({
-                  tone: "strong",
+                  tone: "ink",
                   className: "flex items-center gap-2 text-sm",
                 })}
               >

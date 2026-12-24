@@ -187,8 +187,8 @@ function Previews({
   return (
     <>
       {/* Real chat bubbles (TextBubble + ChatBubbleUser) */}
-      <div className="flex flex-col gap-2 rounded-2xl bg-zinc-950 p-6">
-        <span className="mb-2 text-xs font-medium tracking-wide text-zinc-500">
+      <div className="flex flex-col gap-2 rounded-2xl bg-sunken p-6">
+        <span className="mb-2 text-xs font-medium tracking-wide text-ink-faint">
           REAL BUBBLES
         </span>
         <div className="flex flex-col items-start">
@@ -211,8 +211,8 @@ function Previews({
       </div>
 
       {/* Shared landing-demo simple bubbles wrapping the bare MarkdownRenderer */}
-      <div className="flex flex-col gap-4 rounded-2xl bg-zinc-950 p-6">
-        <span className="text-xs font-medium tracking-wide text-zinc-500">
+      <div className="flex flex-col gap-4 rounded-2xl bg-sunken p-6">
+        <span className="text-xs font-medium tracking-wide text-ink-faint">
           SIMPLE BUBBLES
         </span>
         <SimpleChatBubbleBot>
@@ -249,10 +249,10 @@ export default function DemoBody() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 p-6">
       <div>
-        <h1 className="text-xl font-medium text-white">
+        <h1 className="text-xl font-medium text-ink-strong">
           Streamdown markdown + animation
         </h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-ink-faint">
           The real bot bubble (TextBubble) and user bubble (ChatBubbleUser)
           rendering through the migrated MarkdownRenderer. Adjust Stream speed
           and Burst (words per commit) to see how streamdown animates smooth vs
@@ -261,15 +261,15 @@ export default function DemoBody() {
         <div className="mt-3 flex flex-wrap gap-2">
           {ANIMATION_CONFIG.map(([label, value]) => (
             <Chip key={label} size="sm" variant="soft">
-              <span className="text-zinc-500">{label}:</span>{" "}
-              <span className="text-zinc-200">{value}</span>
+              <span className="text-ink-faint">{label}:</span>{" "}
+              <span className="text-ink">{value}</span>
             </Chip>
           ))}
         </div>
       </div>
 
       {/* Controls */}
-      <div className="grid grid-cols-1 gap-4 rounded-2xl bg-zinc-900 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 rounded-2xl bg-panel p-4 sm:grid-cols-2 lg:grid-cols-4">
         <Slider
           aria-label="Stream speed (ms/tick)"
           minValue={10}

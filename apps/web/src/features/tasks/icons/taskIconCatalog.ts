@@ -27,13 +27,13 @@ export const TASK_ICON_MAP: ReadonlyMap<string, TaskIconDef> = new Map(
 
 /** Normalizes an icon export name for matching: strips a trailing "Icon" and digits, lowercases. */
 function normalizeIconName(name: string): string {
-  return name.replace(/\d*Icon$/, "").toLowerCase();
+  return name.replace(/\d{0,4}Icon$/, "").toLowerCase();
 }
 
 /** "MoneyBag01Icon" -> ["money", "bag"] — the camelCase words of the icon name. */
 function iconNameWords(name: string): string[] {
   return name
-    .replace(/\d*Icon$/, "")
+    .replace(/\d{0,4}Icon$/, "")
     .split(/(?=[A-Z])/)
     .map((word) => word.toLowerCase())
     .filter(Boolean);
@@ -47,7 +47,7 @@ function singularize(term: string): string {
 /** Human label for an icon slug: "AlarmClockIcon" -> "Alarm Clock". */
 export function taskIconLabel(name: string): string {
   return name
-    .replace(/\d*Icon$/, "")
+    .replace(/\d{0,4}Icon$/, "")
     .split(/(?=[A-Z])/)
     .join(" ")
     .trim();

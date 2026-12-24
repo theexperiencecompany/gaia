@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import { LinkButton } from "@/components/shared/LinkButton";
 
 export interface PromoBannerAction {
@@ -50,15 +51,15 @@ export function PromoBanner({
   secondaryActions = [],
 }: Readonly<PromoBannerProps>) {
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-zinc-800/50">
+    <div className="relative overflow-hidden rounded-3xl bg-panel">
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 p-4">
         <div className="flex min-w-72 flex-1 items-center gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent/20">
+          <IconTile tone="accent" size="md">
             {icon}
-          </div>
+          </IconTile>
           <div>
-            <h3 className="text-lg font-medium text-white">{title}</h3>
-            <p className="text-sm text-zinc-400">{description}</p>
+            <h3 className="text-lg font-medium text-ink-strong">{title}</h3>
+            <p className="text-sm text-ink-muted">{description}</p>
           </div>
         </div>
 

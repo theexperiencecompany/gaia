@@ -3,6 +3,7 @@ import {
   type ParseResult,
   Renderer,
 } from "@openuidev/react-lang";
+import { surfaceVariants } from "@shared/cards/surface";
 import { dispatchOpenUIAction, normalizeOpenUICode } from "@shared/utils";
 import React from "react";
 import { genericLibrary } from "@/config/openui/genericLibrary";
@@ -19,13 +20,17 @@ interface OpenUIRendererProps {
 
 function OpenUIShimmer() {
   return (
-    <div className="w-full max-w-lg animate-pulse rounded-2xl bg-zinc-800 p-4">
+    <div
+      className={surfaceVariants({
+        className: "w-full max-w-lg animate-pulse",
+      })}
+    >
       <div className="space-y-2.5">
-        <div className="h-3 w-full rounded-lg bg-zinc-700/70" />
-        <div className="h-3 w-5/6 rounded-lg bg-zinc-700/70" />
-        <div className="h-3 w-2/3 rounded-lg bg-zinc-700/70" />
+        <div className="h-3 w-full rounded-lg bg-control" />
+        <div className="h-3 w-5/6 rounded-lg bg-control" />
+        <div className="h-3 w-2/3 rounded-lg bg-control" />
       </div>
-      <div className="mt-4 h-24 w-full rounded-xl bg-zinc-700/50" />
+      <div className="mt-4 h-24 w-full rounded-xl bg-control" />
     </div>
   );
 }

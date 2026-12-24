@@ -46,11 +46,6 @@ async def upload_file_endpoint(
     the stored file is deleted here instead of being left orphaned.
     """
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required."
-        )
-
     if conversation_id is not None:
         # Otherwise alice could key artifacts in her session tree under bob's conversation id.
         await require_owned_conversation(conversation_id, user_id)

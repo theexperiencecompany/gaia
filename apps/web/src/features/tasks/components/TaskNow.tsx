@@ -7,17 +7,17 @@ export default function TaskNow({ task }: { task: Task }) {
   const now = nowOf(task);
   if (!now) return null;
   return (
-    <div className="min-w-0 text-[13px] leading-5">
+    <div className="min-w-0 text-sm leading-5">
       <p
         title={now.text}
         className={cn(
           now.detail ? "truncate" : "line-clamp-2",
-          now.isPaused ? "text-amber-400" : "text-zinc-300",
+          now.isPaused ? "text-warning" : "text-ink-body",
         )}
       >
         {now.text}
       </p>
-      {now.detail && <p className="truncate text-zinc-500">{now.detail}</p>}
+      {now.detail && <p className="truncate text-ink-faint">{now.detail}</p>}
     </div>
   );
 }

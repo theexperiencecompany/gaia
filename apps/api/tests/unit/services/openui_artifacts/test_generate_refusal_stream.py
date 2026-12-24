@@ -12,6 +12,7 @@ import httpx
 from openai import APIError
 import pytest
 
+from app.agents.llm.openai_sdk import OpenAIAccess
 from app.models.openui_artifact_models import ArtifactKind
 from app.services.openui_artifacts.generate import (
     ArtifactRefusedError,
@@ -49,7 +50,11 @@ def _client(stream: AsyncIterator[object]) -> MagicMock:
 async def test_a_prompt_flagged_mid_stream_is_a_refusal() -> None:
     client = _client(_stream_failing_with("invalid_prompt"))
     with (
-        patch("app.services.openui_artifacts.generate._client", AsyncMock(return_value=client)),
+        patch(
+            "app.services.openui_artifacts.generate._access",
+            AsyncMock(return_value=OpenAIAccess("sk-test")),
+        ),
+        patch("app.agents.llm.openai_sdk.AsyncOpenAI", return_value=client),
         pytest.raises(ArtifactRefusedError) as refused,
     ):
         await generate_reply(REQUEST, "input")
@@ -60,7 +65,11 @@ async def test_a_prompt_flagged_mid_stream_is_a_refusal() -> None:
 async def test_any_other_stream_error_still_raises_as_itself() -> None:
     client = _client(_stream_failing_with("server_error"))
     with (
-        patch("app.services.openui_artifacts.generate._client", AsyncMock(return_value=client)),
+        patch(
+            "app.services.openui_artifacts.generate._access",
+            AsyncMock(return_value=OpenAIAccess("sk-test")),
+        ),
+        patch("app.agents.llm.openai_sdk.AsyncOpenAI", return_value=client),
         pytest.raises(APIError) as raised,
     ):
         await generate_reply(REQUEST, "input")

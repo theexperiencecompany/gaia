@@ -19,11 +19,11 @@ const ICON_SIZE = 36;
 
 /**
  * The surface the card sits on. Depth comes from one layer up: on the chat
- * page that is zinc-800, inside the zinc-800 composer it is zinc-700.
+ * page that is a card, inside the composer it is a control.
  */
 const SURFACE_CLASSES = {
-  page: "bg-zinc-800 hover:bg-zinc-700/70",
-  composer: "bg-zinc-700 hover:bg-zinc-600/60",
+  page: "bg-card hover:bg-tint",
+  composer: "bg-control hover:bg-control-hover",
 } as const;
 
 export type FileCardSurface = keyof typeof SURFACE_CLASSES;
@@ -78,7 +78,7 @@ export function FileCard({
         alt={name}
         width={ICON_SIZE}
         height={ICON_SIZE}
-        className="size-9 shrink-0 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-white/10"
+        className="size-9 shrink-0 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-line"
       />
     );
   } else {
@@ -95,19 +95,17 @@ export function FileCard({
     <>
       {fileIcon}
       <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span className="truncate text-sm font-medium text-zinc-100">
-          {name}
-        </span>
+        <span className="truncate text-sm font-medium text-ink">{name}</span>
         <span
           className={cn(
-            "text-xs text-zinc-400 tabular-nums",
+            "text-xs text-ink-muted tabular-nums",
             onPress && "group-hover/file:hidden",
           )}
         >
           {meta}
         </span>
         {onPress && (
-          <span className="hidden text-xs text-zinc-500 group-hover/file:inline">
+          <span className="hidden text-xs text-ink-faint group-hover/file:inline">
             Click to open
           </span>
         )}

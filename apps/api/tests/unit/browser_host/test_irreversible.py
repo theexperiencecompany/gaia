@@ -171,6 +171,25 @@ def test_a_box_that_is_not_consent_to_terms_is_not_final(text: str) -> None:
     assert _click(_checkbox(text)) is None
 
 
+@pytest.mark.parametrize(
+    ("words", "kind"),
+    [
+        ("Place order", IrreversibleKind.PAY),
+        ("Delete account", IrreversibleKind.DELETE),
+        ("Send me offers", None),
+        ("Remote", None),
+        ("", None),
+    ],
+)
+def test_a_box_ticked_by_a_label_that_pays_or_deletes_asks_and_no_other_does(
+    words: str, kind: IrreversibleKind | None
+) -> None:
+    box = _checkbox(words, owner=_consent_form(button=_button("Save")))
+
+    assert _click(box.model_copy(update={"clicked_label": words})) is kind
+    assert _click(box) is None
+
+
 def test_a_light_form_whose_boxes_are_not_consent_is_judged_by_its_submit_alone() -> None:
     owner = PageForm(
         fields=(FormField(type="text", autocomplete=""),),

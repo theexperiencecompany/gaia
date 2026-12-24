@@ -18,8 +18,8 @@ export const BackCardContent: React.FC<BackCardContentProps> = ({
         <div
           className={
             isStatic
-              ? "mb-2 font-serif text-2xl font-normal text-white"
-              : "mb-0 font-serif text-2xl font-normal text-white"
+              ? "mb-2 font-serif text-2xl font-normal text-ink-strong"
+              : "mb-0 font-serif text-2xl font-normal text-ink-strong"
           }
         >
           {card.name}
@@ -27,13 +27,13 @@ export const BackCardContent: React.FC<BackCardContentProps> = ({
         <div
           className={
             isStatic
-              ? "mb-4 text-sm font-light text-white/80 italic"
-              : "mb-2 text-sm font-light text-white/80 italic"
+              ? "mb-4 text-sm font-light text-ink-body italic"
+              : "mb-2 text-sm font-light text-ink-body italic"
           }
         >
           {card.personality_phrase}
         </div>
-        <p className="scrollbar-faint pointer-events-auto min-h-0 flex-1 overflow-y-auto overscroll-contain text-sm text-white/80">
+        <p className="scrollbar-faint pointer-events-auto min-h-0 flex-1 overflow-y-auto overscroll-contain text-sm text-ink-body">
           {card.user_bio}
         </p>
       </div>
@@ -56,25 +56,25 @@ export const BackCardFooter: React.FC<BackCardFooterProps> = ({
         <span
           className={
             isStatic
-              ? "text-xs text-white/50 font-mono! uppercase"
-              : "text-xs text-white/50 font-mono uppercase"
+              ? "text-xs text-ink-faint font-mono! uppercase"
+              : "text-xs text-ink-faint font-mono uppercase"
           }
         >
           Member Since
         </span>
-        <span className="text-sm font-medium text-white/80 font-mono uppercase">
+        <span className="text-sm font-medium text-ink-body font-mono uppercase">
           {card.member_since}
         </span>
       </div>
       <div className="flex flex-col items-end gap-1">
-        <span className="text-xs text-white/50 font-mono uppercase">
+        <span className="text-xs text-ink-faint font-mono uppercase">
           User ID
         </span>
         <span
           className={
             isStatic
-              ? "text-sm font-medium text-white/80 font-mono uppercase"
-              : "text-sm font-medium text-white/80"
+              ? "text-sm font-medium text-ink-body font-mono uppercase"
+              : "text-sm font-medium text-ink-body"
           }
         >
           #{card.account_number}

@@ -48,6 +48,8 @@ StoredEmail = Annotated[
 ClassifierFingerprint = Annotated[str, StringConstraints(pattern=CLASSIFIER_FINGERPRINT_SHAPE)]
 #: A float JSON can carry: Postgres refuses NaN and infinity in a JSONB value.
 FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+#: Dollars, kept to a ten-billionth: one embedded query costs well under a millionth.
+UsdCost = Annotated[FiniteFloat, AfterValidator(lambda amount: round(amount, 10))]
 #: A probability; NaN and infinity are not probabilities and not JSON.
 Probability = Annotated[float, Field(ge=0, le=1)]
 #: An integer a Postgres integer column holds.

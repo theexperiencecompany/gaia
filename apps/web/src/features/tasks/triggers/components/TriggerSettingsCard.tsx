@@ -13,7 +13,7 @@ export function TriggerSettingsCard({
   children,
 }: Readonly<{ children: ReactNode }>) {
   return (
-    <div className="divide-y divide-zinc-800 overflow-hidden rounded-2xl bg-zinc-800/40">
+    <div className="divide-y divide-line overflow-hidden rounded-2xl bg-panel">
       {children}
     </div>
   );
@@ -40,8 +40,8 @@ export function TriggerSettingRow({
           it, and stays top-aligned when the control grows (e.g. a custom input
           expands below). */}
       <div className="flex min-h-10 min-w-0 flex-col justify-center gap-0.5">
-        <span className="text-sm font-medium text-zinc-200">{label}</span>
-        {hint ? <span className="text-xs text-zinc-500">{hint}</span> : null}
+        <span className="text-sm font-medium text-ink">{label}</span>
+        {hint ? <span className="text-xs text-ink-faint">{hint}</span> : null}
       </div>
       <div
         className={wide ? "min-w-0 max-w-[26rem] flex-1" : "w-[19rem] shrink-0"}

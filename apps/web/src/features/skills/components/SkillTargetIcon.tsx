@@ -40,7 +40,7 @@ export function SkillTargetIcon({
   if (Builtin) {
     return (
       <Builtin
-        className="text-zinc-300"
+        className="text-ink-body"
         style={{ width: size, height: size }}
       />
     );

@@ -43,7 +43,6 @@ export function IntegrationsPageClient() {
   const [nativeIntegrations, setNativeIntegrations] = useState<
     CommunityIntegration[]
   >([]);
-  const [, setNativeLoading] = useState(false);
   const nativeFetched = useRef(false);
 
   const totalPages = useMemo(() => Math.ceil(total / ITEMS_PER_PAGE), [total]);
@@ -82,15 +81,12 @@ export function IntegrationsPageClient() {
   const loadNativeIntegrations = useCallback(async () => {
     if (nativeFetched.current) return;
     nativeFetched.current = true;
-    setNativeLoading(true);
     try {
       const result = await integrationsApi.getNativeIntegrations();
       setNativeIntegrations(result);
     } catch (error) {
       console.error("Failed to load native integrations:", error);
       nativeFetched.current = false;
-    } finally {
-      setNativeLoading(false);
     }
   }, []);
 
@@ -173,8 +169,8 @@ export function IntegrationsPageClient() {
   ) {
     results = (
       <div className="py-20 text-center">
-        <p className="text-zinc-400">No integrations found</p>
-        <p className="mt-2 text-sm text-zinc-500">
+        <p className="text-ink-muted">No integrations found</p>
+        <p className="mt-2 text-sm text-ink-faint">
           Try adjusting your search or filters
         </p>
       </div>
@@ -249,10 +245,10 @@ export function IntegrationsPageClient() {
       />
 
       {displayLoading && (
-        <p className="mb-6 text-sm text-zinc-500">Loading...</p>
+        <p className="mb-6 text-sm text-ink-faint">Loading...</p>
       )}
       {!displayLoading && (
-        <p className="mb-6 text-sm text-zinc-500">
+        <p className="mb-6 text-sm text-ink-faint">
           {displayTotal} integration{displayTotal !== 1 ? "s" : ""} found
         </p>
       )}

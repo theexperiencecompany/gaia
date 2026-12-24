@@ -43,7 +43,7 @@ export function TaskHead({
           tone: isDone ? "faint" : "strong",
           className: cn(
             "field-sizing-content block w-full min-w-0 flex-1 resize-none text-xl leading-7 font-medium",
-            isDone && "line-through decoration-zinc-600",
+            isDone && "line-through decoration-line-strong",
           ),
         }),
       })}

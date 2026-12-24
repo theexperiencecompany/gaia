@@ -32,6 +32,12 @@ def can_be_contained(
     return names_nobody and is_theirs
 
 
+def only_tells_them(tool_name: str, mcp_tool: MCPToolIdentity | None) -> bool:
+    """Whether the call does nothing but tell the user something, on their own channels."""
+    undone = UNDONE_ALONE.get(tool_name)
+    return mcp_tool is None and undone is not None and undone.only_tells_them
+
+
 def _filled(args: Mapping[str, object], key: str) -> list[object]:
     """Return what the call puts in a field, once for each item; one that cannot be read counts as filled."""
     if _EACH not in key:

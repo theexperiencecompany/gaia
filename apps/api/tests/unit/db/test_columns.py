@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
 from enum import Enum, StrEnum
 from typing import Literal, TypeVar, cast
 
@@ -27,6 +28,7 @@ from app.db.tables.columns import (
     AwareDateTime,
     EnumText,
     OnDelete,
+    UsdAmount,
     array_of,
     canonical_email,
     created_at_column,
@@ -229,3 +231,23 @@ def test_the_column_type_factories_build_their_postgres_types() -> None:
     assert isinstance(array, postgresql.ARRAY) and isinstance(array.item_type, Text)
     assert isinstance(vector(), Vector)
     assert isinstance(half_vector(), HALFVEC)
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("amount", "stored"),
+    [
+        (0.0058717, "0.0058717"),
+        (1.2642e-05, "0.000012642"),
+        (0.0, "0.0"),
+    ],
+)
+def test_a_cost_is_written_as_the_decimal_it_means(amount: float, stored: str) -> None:
+    """Bound as a float, 0.0058717 was stored with its whole binary expansion, 0.0058716999999999996626."""
+    bound = UsdAmount().process_bind_param(amount, postgresql.dialect())
+
+    assert bound == Decimal(stored)
+
+
+def test_a_cost_nobody_knows_stays_null() -> None:
+    assert UsdAmount().process_bind_param(None, postgresql.dialect()) is None

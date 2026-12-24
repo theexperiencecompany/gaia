@@ -318,7 +318,7 @@ class TestProcessSearchResults:
             RuntimeError("search fail"),
             [],
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             results,
             set(),
             registry,
@@ -335,7 +335,7 @@ class TestProcessSearchResults:
             [],
             unchecked(None),  # a lane that answered nothing at all
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             empty,
             set(),
             registry,
@@ -351,7 +351,7 @@ class TestProcessSearchResults:
         public_results = [
             PublicIntegrationSearchHit(integration_id="abc", name="App", relevance_score=0.9)
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             [public_results],
             set(),
             registry,
@@ -1047,7 +1047,7 @@ class TestActivatedNamespaceTools:
         public = [
             PublicIntegrationSearchHit(integration_id="linear", name="Linear", relevance_score=0.7)
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             [public],
             set(),
             registry,

@@ -1,6 +1,7 @@
 "use client";
 
 import { Tick02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import nextDynamic from "next/dynamic";
 import type { ReactNode } from "react";
@@ -33,11 +34,9 @@ export function SetupSummaryCard({
     <m.div
       variants={CARD_VARIANTS}
       transition={CARD_TRANSITION}
-      className="w-full rounded-2xl bg-zinc-800 p-4"
+      className={surfaceVariants({ className: "w-full" })}
     >
-      <p className="mb-3 text-sm font-semibold text-zinc-100">
-        Your setup so far
-      </p>
+      <p className="mb-3 text-sm font-semibold text-ink">Your setup so far</p>
       <div className="space-y-2">
         <SummaryRow
           label="AI provider"
@@ -86,12 +85,16 @@ function SummaryRow({
   done: boolean | null;
 }>) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 p-3">
-      <span className="text-sm font-medium text-zinc-200">{label}</span>
-      <span className="flex items-center gap-1.5 text-xs text-zinc-400">
-        {done === true && (
-          <Tick02Icon height={14} className="text-emerald-400" />
-        )}
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "flex items-center justify-between gap-3",
+      })}
+    >
+      <span className="text-sm font-medium text-ink">{label}</span>
+      <span className="flex items-center gap-1.5 text-xs text-ink-muted">
+        {done === true && <Tick02Icon height={14} className="text-success" />}
         {value}
       </span>
     </div>

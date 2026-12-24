@@ -33,7 +33,7 @@ function fail(store: CLIStore, error: Error): void {
 
 /** Whether no self-host container is running, so a stop has nothing to do. */
 async function nothingRunning(repoPath: string): Promise<boolean> {
-  if ((await detectSetupMode(repoPath)) !== "selfhost") return false;
+  if (detectSetupMode(repoPath) !== "selfhost") return false;
   if ((await getDockerAccess()) !== "ready") return false;
   const containers = await getComposeProjectContainers(
     COMPOSE_PROJECT_BY_MODE.selfhost,

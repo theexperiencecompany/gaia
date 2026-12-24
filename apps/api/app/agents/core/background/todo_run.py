@@ -49,13 +49,14 @@ from app.constants.cache import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
+from app.core.shutdown_signal import shutdown_requested
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
     AgentTurn,
     build_agent_config,
 )
-from app.models.agent_config import AgentConfigurable, AgentConfigurableView
+from app.models.agent_config import AgentConfigurable, AgentConfigurableView, ConversationLine
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
 from app.models.user_models import AuthenticatedUser
@@ -63,8 +64,10 @@ from app.models.workflow_models import TriggerType
 from app.services.checkpoint_thread_reset import reset_conversation_threads
 from app.services.conversation.log import accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
+from app.services.conversation.request_booking import request_id
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
+from app.services.hil.their_words import TheirWords
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.user_preferences_utils import onboarding_preferences
@@ -140,12 +143,10 @@ class TodoRunRequest:
     #: A new run starts from an empty executor thread; an approval resume
     #: continues the thread the parked run left.
     fresh_thread: bool
-    #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
-    their_words: tuple[str, ...]
+    #: What the user typed for this work, which may let a call run unasked.
+    their_words: TheirWords
     #: The task run the calls are recorded under.
     task_run_id: str
-    #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
-    their_words: tuple[str, ...]
     #: Queues the job that continues a run past its time slot.
     on_paused: Callable[[PausedTodoRun], Awaitable[None]]
     #: Awaited once the chat's executor lock is this run's, so a run that finds
@@ -174,6 +175,10 @@ async def run_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
     conversation_id = request.conversation_id
     user_id = request.user.user_id
     configurable = await _todo_run_configurable(request, stream_id)
+    # The wake is the request: the turn that reports the run is booked there too.
+    configurable["booked_request_id"] = request_id(
+        conversation_id, _wake_entry_id(request.todo_run)
+    )
     if paused is not None:
         configurable["root_request_id"] = paused.root_request_id
     paused_lock = None if paused is None else build_lock_value(paused.paused_stream_id, task_id)
@@ -270,18 +275,17 @@ async def _wait_for_the_run(
 ) -> RunCut | None:
     """Wait out the run's time slot and return how it was cut short, if it was.
 
-    A run still mid-step when the wait ends is cut there, as paused: its checkpoint holds
-    every step it finished, and the job continuing it resumes from that one.
+    A run still mid-step when the slot ends, or when a deploy stops this process, is cut there,
+    as paused: its checkpoint holds every step it finished, and a fresh job resumes from that one.
     """
     try:
         # Shielded so it is marked paused, or stopped, before it is cancelled.
         return await asyncio.wait_for(asyncio.shield(run_task), BACKGROUND_EXECUTOR_WAIT_TIMEOUT)
-    except asyncio.CancelledError:
-        # The job was cancelled (a worker shutting down): a run left going would hold the
-        # chat past this process, so the job's retry finds it busy.
-        await _stop_with_the_job(conversation_id, stream_id, run_task)
-        raise
-    except TimeoutError:
+    except (TimeoutError, asyncio.CancelledError) as ended:
+        if isinstance(ended, asyncio.CancelledError) and not shutdown_requested().is_set():
+            # Its job is over: a run left going would hold the chat with nobody to report it.
+            await _stop_with_the_job(conversation_id, stream_id, run_task)
+            raise
         mark_executor_paused(stream_id)
         run_task.cancel()
         await asyncio.wait({run_task})
@@ -313,6 +317,10 @@ async def _stop_with_the_job(
         log.set_ns("tracked_todo", stopped_with_job=True, finalize_cut_off=bool(still_running))
 
 
+def _wake_entry_id(run: TodoRun) -> str:
+    return f"todo:{run.run_id}"
+
+
 async def _log_the_wake(request: TodoRunRequest, task_id: str) -> LoggedEntry:
     """Log the wake in the task's chat, then the run's work as answering it; return the wake."""
     run = request.todo_run
@@ -320,7 +328,7 @@ async def _log_the_wake(request: TodoRunRequest, task_id: str) -> LoggedEntry:
         runtime_ports(),
         request.conversation_id,
         request.user.user_id,
-        TodoWoke(id=f"todo:{run.run_id}", run=run),
+        TodoWoke(id=_wake_entry_id(run), run=run),
     )
     woke = accepted.appended.logged
     if not await record_work_carried(request.conversation_id, request.user.user_id, task_id, woke):
@@ -380,6 +388,7 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
     """Build the root configurable the executor inherits, as a comms turn would have."""
     user = request.user
     user_preferences, writing_style = onboarding_preferences(user.onboarding)
+    answered = [request.answered] if request.answered else []
     config = await build_agent_config(
         identity=AgentIdentity(
             conversation_id=request.conversation_id,
@@ -394,7 +403,11 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
             task_run_id=request.task_run_id,
             # These authorize gated calls the way a live turn's words would; the brief is
             # generated and never does.
-            user_messages=[*request.their_words, *([request.answered] if request.answered else [])],
+            user_messages=[*request.their_words.typed, *answered],
+            recent_conversation=[
+                *request.their_words.chat,
+                *(ConversationLine(speaker="user", text=text) for text in answered),
+            ],
             answered=request.answered,
             # Memory recall's query: the generated brief runs 8-20k chars, and recalling on it
             # cost a median 5.2s in prod (an 8K-context reranker) against ~0.6s on a title.

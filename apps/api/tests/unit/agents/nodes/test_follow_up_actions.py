@@ -271,7 +271,7 @@ class TestFollowUpActionsNode:
 
     @pytest.mark.asyncio
     async def test_an_automations_report_offers_no_suggestions_and_calls_no_model(self) -> None:
-        """Regression: every todo and workflow report paid for chips, 2,245 calls in 30 days."""
+        """Regression: every todo and workflow report paid for chips nobody asked for."""
         state = _make_state([HumanMessage(content="run"), AIMessage(content="Nothing new today.")])
         config = _make_config()
         config["configurable"]["reports_automation"] = True

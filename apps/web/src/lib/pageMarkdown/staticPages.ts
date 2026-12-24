@@ -109,11 +109,11 @@ function entryList(
   );
 }
 
-async function renderHub(
+function renderHub(
   path: string,
   heading: string,
   entries: readonly { title: string; url: string; description: string }[],
-): Promise<string> {
+): string {
   const { description } = copyFor(path);
   return document([
     `# ${heading}`,
@@ -182,7 +182,7 @@ function heading(
 }
 
 const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
-  features: async () => {
+  features: () => {
     const { title, description } = copyFor("/features");
     return document([
       `# ${title}`,
@@ -229,7 +229,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       faqSection("Pricing FAQ", pricingFAQs),
     ]);
   },
-  download: async () => {
+  download: () => {
     const { title, description } = copyFor("/download");
     return document([
       `# ${title}`,
@@ -305,13 +305,13 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       `Run any workflow in your own account: ${absoluteUrl("/use-cases")}`,
     ]);
   },
-  faq: async () =>
+  faq: () =>
     document([
       `# ${copyFor("/faq").title}`,
       copyFor("/faq").description,
       faqSection("Questions", getAllFAQs()),
     ]),
-  about: async () =>
+  about: () =>
     document([
       `# ${copyFor("/about").title}`,
       copyFor("/about").description,
@@ -320,7 +320,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
         .join(" and ")}.`,
       `Full page: ${absoluteUrl("/about")}`,
     ]),
-  contact: async () => {
+  contact: () => {
     const { title, description } = copyFor("/contact");
     return document([
       `# ${title}`,
@@ -338,7 +338,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       `Send a message through the form at ${absoluteUrl("/contact")}.`,
     ]);
   },
-  brand: async () => {
+  brand: () => {
     const { title, description } = copyFor("/brand");
     return document([
       `# ${title}`,
@@ -378,7 +378,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       `Questions or special requests: ${absoluteUrl("/contact")}`,
     ]);
   },
-  cli: async () => {
+  cli: () => {
     const { title, description } = copyFor("/cli");
     return document([
       `# ${title}`,
@@ -405,7 +405,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       faqSection("FAQ", CLI_FAQS),
     ]);
   },
-  "open-source-ai-assistant": async () => {
+  "open-source-ai-assistant": () => {
     const { title, description } = copyFor("/open-source-ai-assistant");
     return document([
       `# ${title}`,
@@ -419,7 +419,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       faqSection("FAQ", OPEN_SOURCE_FAQS),
     ]);
   },
-  "ai-chief-of-staff": async () => {
+  "ai-chief-of-staff": () => {
     const { title, description } = copyFor("/ai-chief-of-staff");
     return document([
       `# ${title}`,
@@ -427,7 +427,7 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
       faqSection("FAQ", AI_CHIEF_OF_STAFF_FAQS),
     ]);
   },
-  "inbox-zero-ai": async () => {
+  "inbox-zero-ai": () => {
     const { title, description } = copyFor("/inbox-zero-ai");
     return document([
       `# ${title}`,

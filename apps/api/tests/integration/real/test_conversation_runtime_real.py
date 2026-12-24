@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 import json
 import time
-from typing import Any, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -61,9 +61,10 @@ from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.memory_node import memory_node
 from app.agents.core.subagents.subagent_runner import prepare_executor_execution
+from app.agents.llm.recorded import RecordedChatModel
 from app.agents.middleware.factory import create_comms_history_fold
+from app.agents.tools import executor_tool
 from app.agents.tools.core.registry import init_tool_registry
-from app.agents.tools.run_record import append_call
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.constants.agents import AgentTag
 from app.constants.browser import (
@@ -153,7 +154,6 @@ from app.models.stream_events import ApprovalRequestEntry
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitKey, WaitUpdate
 from app.models.work_cancel_models import WorkCancelled
-from app.models.workflow_execution_models import RecordedCall
 from app.services import analytics_service, conversation_service, conversation_stop_service
 from app.services.browser import host_client
 from app.services.browser.handoff_buttons import decide_handoff_by_button
@@ -220,6 +220,8 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
+from app.services.llm_attribution import CallSubject, calling_with
+from app.services.llm_metering import recorded_call
 from app.services.notification.orchestrator import Notified
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.workflow.playbook import runner as playbook_runner
@@ -256,9 +258,10 @@ from shared.py.conversation_wire import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
-from tests.e2e._harness.graph_run import comms_graph
+from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.helpers import item_text, shown_items
 from tests.integration.real.ledger_fixtures import Edges
+from tests.model_wire import LedgerRecorder
 from tests.unit.services.conversation.log_helpers import described
 from tests.unit.services.conversation.runtime_doubles import ScriptedApprovals
 from tests.unit.services.conversation.test_comms_runner import (
@@ -956,6 +959,13 @@ PLAIN_TURN = _Budget(postgres=29, postgres_before_text=11, redis=30, redis_befor
 WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before_text=20)
 
 
+class _RecordedModel(RecordedChatModel, GatedModel):
+    """A scripted model that writes its ledger rows, as every production client does."""
+
+    # The recorder's _astream makes any model look like it streams, and this one cannot.
+    disable_streaming: bool | Literal["tool_calling"] = True
+
+
 @contextmanager
 def _counting_statements(engine: AsyncEngine) -> Generator[list[str]]:
     """Record every statement the repository engine sends while the block runs."""
@@ -1071,7 +1081,8 @@ def _within(spent: _Budget, budget: _Budget) -> None:
 async def test_a_plain_turn_stays_within_its_postgres_and_redis_budget(
     rig_for: RigFactory, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rig = await rig_for(gated("first answer", "second answer"), tick=_no_tick)
+    model = gated("first answer", "second answer", model=_RecordedModel)
+    rig = await rig_for(model, tick=_no_tick)
     turn = await _measured_turn(rig, pg_engine, monkeypatch)
     _within(turn.spent, PLAIN_TURN)
     # The optional writes wait for the first text and still happen exactly once.
@@ -2240,42 +2251,38 @@ def _replay_seams(rig: Rig, replay: _GatedReplay) -> Generator[None]:
         yield
 
 
-# ---- workflow fires on the step ----
+@pytest.mark.service
+@pytest.mark.regression
+@pytest.mark.usefixtures("tool_registry")
+async def test_one_message_is_one_request_in_the_ledger_through_the_reply_delivering_its_work(
+    rig_for: RigFactory, llm_ledger: LedgerRecorder
+) -> None:
+    """Regression: 52 messages were booked as 103 requests, the delivering reply as one of its own."""
+    hand_off = AIMessage(
+        content="",
+        tool_calls=[graph_call("call_executor", {"task": "t", "for_messages": [1]})],
+    )
+    model = gated(hand_off, "on it", "It is booked", model=_RecordedModel)
+    rig = await rig_for(model, build_turn=build_comms_turn)
+    finishes = _fake_executor("booked")
 
-_CALL = RecordedCall(tool_name="GMAIL_FETCH_EMAILS", args={"max_results": 3})
+    async def executor(run: ExecutorRun, task: str, configurable: AgentConfigurable) -> None:
+        with calling_with({"configurable": dict(configurable)}):
+            async with recorded_call("gpt-6-luna", CallSubject("executor_agent", agent_step=True)):
+                pass
+        await finishes(run, task, configurable)
 
+    with patch.object(executor_tool, "run_executor_background", executor):
+        await rig.send("m1", "book it")
+        await rig.settle()
 
-@dataclass
-class _Turns:
-    """Every production turn the step built, with the attempt it was built for."""
-
-    built: list[tuple[StepClaim, Batch, CommsTurn]] = field(default_factory=list)
-
-    async def build(self, claim: StepClaim, batch: Batch) -> CommsTurn:
-        turn = await build_comms_turn(claim, batch)
-        self.built.append((claim, batch, turn))
-        return turn
-
-    def configurable(self, index: int) -> AgentConfigurable:
-        return agent_configurable(self.built[index][2].config)
-
-
-def _hand_off_work(
-    rig: Rig, turns: _Turns, execution_id: str, outcome: WorkOutcome
-) -> Callable[[], Awaitable[object]]:
-    """Do what call_executor and its executor do: start work, record its call, finish it."""
-
-    async def work() -> None:
-        claim, batch, _turn = turns.built[-1]
-        assert await record_work_started(
-            step_turn_ref(claim, batch), rig.conversation_id, rig.user_id, "t1"
-        )
-        await append_call(execution_id, _CALL)
-        await record_work_finished(
-            rig.conversation_id, rig.user_id, "t1", outcome, WorkReport("3 unread")
-        )
-
-    return work
+    said = [reply.text for reply in await rig.of(Reply) if reply.text]
+    assert said == ["on it", "It is booked"]
+    rows = await llm_ledger.rows()
+    agents = [row.agent_name for row in rows]
+    assert agents.count("comms_agent") == 3
+    assert agents.count("executor_agent") == 1
+    assert {row.root_request_id for row in rows} == {f"{rig.conversation_id}:m1"}
 
 
 def _turn_ends(calls: list[ServerEvent]) -> list[tuple[str, str]]:

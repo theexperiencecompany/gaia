@@ -27,16 +27,20 @@ from openrouter.errors import (
 from pydantic import ValidationError
 import pytest
 
+from app.config.model_pricing import TokenCost
+from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.constants.llm import (
     AUDIO_TRANSCRIPTION_LABEL,
     PROVIDER_NAME_METADATA_KEY,
     WHISPER_MODEL_NAME,
 )
+from app.constants.llm_ledger import LlmJob, LlmStep
 from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.models.llm_call_models import LLMCallDocument
 from app.services import llm_metering
+from app.services.llm_attribution import resolve_channel
 from app.services.llm_metering import (
     LLMCallContext,
     TokenUsage,
@@ -45,7 +49,6 @@ from app.services.llm_metering import (
     extract_message_provider,
     record_audio_call,
     record_llm_call,
-    resolve_channel,
 )
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from shared.py.wide_events import TaskRunContext, log
@@ -53,7 +56,13 @@ from tests.helpers import last_await
 
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
 
-USAGE = TokenUsage(input_tokens=1200, output_tokens=90, cached_tokens=800, reasoning_tokens=40)
+USAGE = TokenUsage(
+    input_tokens=1200,
+    output_tokens=90,
+    cached_tokens=800,
+    reasoning_tokens=40,
+    cache_write_tokens=300,
+)
 
 CONTEXT = LLMCallContext(
     agent_name="executor_agent",
@@ -67,6 +76,11 @@ CONTEXT = LLMCallContext(
     duration_ms=1843,
     finish_reason="stop",
     channel=ConversationSource.WEB,
+    user_id="u1",
+    root_request_id="own",
+    booked_request_id="req-1",
+    job=LlmJob.EMAIL_THREAD,
+    step=LlmStep.TOOL_STEP,
 )
 
 
@@ -96,10 +110,8 @@ async def _drain() -> None:
 async def _record(**overrides: Any) -> LLMCallDocument:
     """Run one metered call and return the ledger row it wrote."""
     kwargs: dict[str, Any] = {
-        "user_id": "u1",
         "model_name": "deepseek/deepseek-v4-flash",
         "usage": USAGE,
-        "root_request_id": "req-1",
         "provider_cost": 0.0037,
         "context": CONTEXT,
     }
@@ -129,6 +141,8 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
 
     assert doc.model_dump(exclude={"id", "created_at"}) == {
         "user_id": "u1",
+        "job": "email_thread",
+        "step": "tool_step",
         "agent_name": "executor_agent",
         "background": False,
         "charge_to_budget": True,
@@ -137,8 +151,13 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "provider": "fireworks",
         "input_tokens": 1200,
         "cached_tokens": 800,
+        "cache_write_tokens": 300,
         "output_tokens": 90,
         "reasoning_tokens": 40,
+        "tool_schema_tokens": None,
+        "static_prompt_tokens": None,
+        "new_content_tokens": None,
+        "cache_break": None,
         "audio_seconds": 0.0,
         "cost_usd": 0.0037,
         "cost_source": "provider",
@@ -177,7 +196,10 @@ async def test_the_row_holds_no_prompt_or_completion_text() -> None:
 
 async def test_a_table_priced_call_says_so() -> None:
     """cost_source is what makes provider-price coverage measurable; a table guess recorded as a provider price would overstate coverage."""
-    with patch("app.services.llm_metering.calculate_token_cost", return_value={"total_cost": 0.25}):
+    with patch(
+        "app.services.llm_metering.calculate_token_cost",
+        return_value=TokenCost(0.0, 0.0, 0.0, 0.0, 0.25),
+    ):
         doc = await _record(provider_cost=None)
 
     assert doc.cost_source == "table"
@@ -186,8 +208,6 @@ async def test_a_table_priced_call_says_so() -> None:
 
 async def test_a_call_with_no_user_or_conversation_records_nulls_not_placeholders() -> None:
     doc = await _record(
-        user_id=None,
-        root_request_id=None,
         context=LLMCallContext(
             agent_name="memory_extraction", background=True, charge_to_budget=False
         ),
@@ -215,7 +235,6 @@ async def test_a_ledger_failure_never_fails_the_metered_call() -> None:
         patch.object(log, "warning") as warned,
     ):
         cost = await record_llm_call(
-            user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             usage=USAGE,
             provider_cost=0.0037,
@@ -345,7 +364,6 @@ async def test_the_ledger_write_is_detached_from_the_users_turn() -> None:
         patch("app.services.llm_metering.spawn_background_task") as spawn,
     ):
         await record_llm_call(
-            user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             usage=USAGE,
             provider_cost=0.0037,
@@ -488,6 +506,8 @@ def test_a_reply_that_says_nothing_about_stopping_records_none() -> None:
     ("error", "family"),
     [
         (TimeoutError("deadline"), "timeout"),
+        (asyncio.CancelledError(), "cancelled"),
+        (GeneratorExit(), "cancelled"),
         (ConnectionError("refused"), "provider_unavailable"),
         (ValueError("a bug in our own code"), "other"),
     ],
@@ -509,8 +529,7 @@ async def test_a_failed_call_books_no_money_and_no_tokens() -> None:
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock) as paid,
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
-            user_id="u1",
+        llm_metering.record_failed_llm_call(
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
             context=replace(CONTEXT, duration_ms=1200),
@@ -593,8 +612,7 @@ async def test_the_error_row_carries_the_calls_identity_like_any_other() -> None
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock),
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
-            user_id="u1",
+        llm_metering.record_failed_llm_call(
             model_name="deepseek/deepseek-v4-flash",
             error=_RATE_LIMITED,
             context=CONTEXT,
@@ -614,18 +632,18 @@ async def test_the_error_row_carries_the_calls_identity_like_any_other() -> None
 async def test_a_failed_call_is_never_charged_to_the_user() -> None:
     """Whatever the context said, a call that produced nothing cannot count against an allowance."""
     with (
-        patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock),
+        patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock) as paid,
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
-            user_id="u1",
+        llm_metering.record_failed_llm_call(
             model_name="m",
             error=TimeoutError("x"),
             context=replace(CONTEXT, charge_to_budget=True),
         )
         await _drain()
 
-    assert last_await(create).args[0].root_request_id is None
+    assert last_await(create).args[0].charge_to_budget is False
+    paid.assert_not_awaited()
 
 
 async def test_a_ledger_failure_on_an_error_row_still_does_not_raise() -> None:
@@ -639,8 +657,8 @@ async def test_a_ledger_failure_on_an_error_row_still_does_not_raise() -> None:
         ),
         patch.object(log, "warning") as warned,
     ):
-        await llm_metering.record_failed_llm_call(
-            user_id="u1", model_name="m", error=TimeoutError("x"), context=CONTEXT
+        llm_metering.record_failed_llm_call(
+            model_name="m", error=TimeoutError("x"), context=CONTEXT
         )
         await _drain()
 
@@ -650,8 +668,8 @@ async def test_a_ledger_failure_on_an_error_row_still_does_not_raise() -> None:
 async def test_the_error_rows_insert_is_named_for_what_it_is() -> None:
     """Named distinctly from the success insert so a stuck or failing error-row task is identifiable in a task dump rather than anonymous."""
     with patch("app.services.llm_metering.spawn_background_task") as spawn:
-        await llm_metering.record_failed_llm_call(
-            user_id="u1", model_name="m", error=TimeoutError("x"), context=CONTEXT
+        llm_metering.record_failed_llm_call(
+            model_name="m", error=TimeoutError("x"), context=CONTEXT
         )
         spawn.call_args.args[0].close()
 
@@ -663,8 +681,8 @@ async def test_the_error_row_is_booked_against_the_user_whose_call_failed() -> N
     with (
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
     ):
-        await llm_metering.record_failed_llm_call(
-            user_id="u-42", model_name="m", error=TimeoutError("x"), context=CONTEXT
+        llm_metering.record_failed_llm_call(
+            model_name="m", error=TimeoutError("x"), context=replace(CONTEXT, user_id="u-42")
         )
         await _drain()
 
@@ -681,8 +699,7 @@ async def test_a_failed_call_emits_a_wide_event_like_any_other_call() -> None:
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
         patch.object(log, "info") as emitted,
     ):
-        await llm_metering.record_failed_llm_call(
-            user_id="u1",
+        llm_metering.record_failed_llm_call(
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
             context=replace(CONTEXT, duration_ms=1200),
@@ -707,8 +724,8 @@ async def test_the_failure_event_books_no_spend() -> None:
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
         patch.object(log, "info") as emitted,
     ):
-        await llm_metering.record_failed_llm_call(
-            user_id="u1", model_name="m", error=TimeoutError("x"), context=CONTEXT
+        llm_metering.record_failed_llm_call(
+            model_name="m", error=TimeoutError("x"), context=CONTEXT
         )
         await _drain()
 
@@ -748,7 +765,7 @@ async def test_a_call_that_reports_no_usage_is_recorded_as_a_loud_error() -> Non
     assert (doc.user_id, doc.model_requested) == ("u1", "deepseek/deepseek-v4-flash")
     assert (doc.cost_usd, doc.input_tokens, doc.output_tokens) == (0.0, 0, 0)
     errored.assert_called_once_with(
-        f"{LogTag.AGENT} model call reported no token usage and no cost — "
+        f"{LogTag.AGENT} model call reported no usage and no cost — "
         "its spend is unknown and recorded as a no_usage error",
         agent_name="executor_agent",
         model="deepseek/deepseek-v4-flash",
@@ -778,7 +795,6 @@ async def test_a_call_with_no_usage_is_never_charged_to_the_user() -> None:
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
     ):
         cost = await record_llm_call(
-            user_id="u1",
             model_name="gpt-5.6-luna",
             usage=_NO_USAGE,
             provider_cost=None,
@@ -816,11 +832,10 @@ async def _mirror(
         patch.object(llm_calls_repository, "create", ledger),
     ):
         await record_llm_call(
-            user_id=user_id,
             model_name="deepseek/deepseek-v4-flash",
             usage=USAGE,
             provider_cost=0.0037,
-            context=CONTEXT,
+            context=replace(CONTEXT, user_id=user_id),
         )
         await _drain()
     return posthog
@@ -864,7 +879,6 @@ async def test_an_audio_call_that_billed_no_seconds_books_no_cost() -> None:
         patch.object(llm_calls_repository, "create", new_callable=AsyncMock),
     ):
         cost = await record_audio_call(
-            user_id="u1",
             model_name=WHISPER_MODEL_NAME,
             seconds=0.0,
             context=LLMCallContext(
@@ -891,6 +905,8 @@ async def test_one_metered_call_emits_exactly_one_llm_call_line_from_the_seam() 
                 "status": "ok",
                 "error_family": None,
                 "error_type": None,
+                "job": "email_thread",
+                "step": "tool_step",
                 "agent_name": "executor_agent",
                 "background": False,
                 "model": "deepseek/deepseek-v4-flash",
@@ -904,6 +920,7 @@ async def test_one_metered_call_emits_exactly_one_llm_call_line_from_the_seam() 
                 "step_index": 3,
                 "input_tokens": 1200,
                 "cached_tokens": 800,
+                "cache_write_tokens": 300,
                 "output_tokens": 90,
                 "reasoning_tokens": 40,
                 "cost_usd": 0.0037,
@@ -911,3 +928,67 @@ async def test_one_metered_call_emits_exactly_one_llm_call_line_from_the_seam() 
             },
         )
     ]
+
+
+# --- a model nobody priced ----------------------------------------------------- #
+
+
+@pytest.mark.regression
+async def test_a_model_with_no_price_is_unpriced_with_an_error_and_charges_nobody(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """It used to be booked, and charged to the user, at a default about ten times a cheap model's rate."""
+    monkeypatch.setattr(settings, "ENV", "production")
+    with patch.object(log, "error") as errored:
+        doc = await _record(model_name="brand-new-model", provider_cost=None)
+
+    assert (doc.status, doc.cost_source, doc.cost_usd) == ("ok", "unpriced", 0.0)
+    assert doc.input_tokens == 1200
+    errored.assert_called_once_with(
+        f"{LogTag.AGENT} model missing from pricing table — its spend is recorded as unpriced",
+        model_name="brand-new-model",
+    )
+
+
+async def test_a_self_hosters_own_model_is_unpriced_without_an_error_per_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "selfhost")
+    with patch.object(log, "error") as errored:
+        doc = await _record(model_name="llama3.2", provider_cost=None)
+
+    assert doc.cost_source == "unpriced"
+    errored.assert_not_called()
+
+
+# --- a call nothing explains --------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "gap",
+    [
+        {"job": LlmJob.UNATTRIBUTED},
+        {"step": LlmStep.UNATTRIBUTED},
+        {"user_id": None},
+    ],
+    ids=["no-job", "no-step", "no-user"],
+)
+async def test_a_call_its_run_does_not_explain_is_recorded_with_an_error(
+    gap: dict[str, Any],
+) -> None:
+    with patch.object(log, "error") as errored:
+        doc = await _record(context=replace(CONTEXT, **gap))
+
+    assert doc.cost_usd == 0.0037
+    errored.assert_called_once()
+    assert "unattributed" in errored.call_args.args[0]
+
+
+async def test_shared_indexing_work_belongs_to_nobody_and_is_no_error() -> None:
+    """The tool catalog is embedded once for every user."""
+    with patch.object(log, "error") as errored:
+        await _record(
+            context=replace(CONTEXT, user_id=None, job=LlmJob.INDEXING, step=LlmStep.EMBEDDING)
+        )
+
+    errored.assert_not_called()

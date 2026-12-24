@@ -155,7 +155,7 @@ function splitTopLevelArgs(s: string): string[] {
 
 function parseNamedArg(arg: string): { name: string; value: string } | null {
   const trimmed = arg.trim();
-  const m = /^([a-z_][a-zA-Z0-9_]*)\s*=\s*([\s\S]*)$/.exec(trimmed);
+  const m = /^([a-z_]\w*)\s*=([\s\S]*)$/.exec(trimmed);
   if (!m) return null;
   return { name: m[1], value: m[2].trim() };
 }
@@ -184,8 +184,7 @@ export function normalizeOpenUICode(
 
       if (parsed.every((p) => p === null)) return line;
 
-      if (parsed.some((p) => p !== null) && parsed.some((p) => p === null))
-        return line;
+      if (parsed.some((p) => p !== null) && parsed.includes(null)) return line;
 
       const namedMap: Record<string, string> = {};
       for (const p of parsed as { name: string; value: string }[]) {
