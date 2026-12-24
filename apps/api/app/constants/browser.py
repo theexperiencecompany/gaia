@@ -122,7 +122,7 @@ class BrowserLoginSource(StrEnum):
 # session starts on, until its record's first write.
 BROWSER_SESSION_LEASE_SECONDS = 90.0
 # How long a session goes unused, with nothing loading, before its page processes are stopped.
-BROWSER_SLEEP_QUIET_SECONDS = 2.0
+BROWSER_SLEEP_QUIET_SECONDS = 0.5
 # The same with a request still in flight: some pages always hold one open.
 BROWSER_SLEEP_LOADING_SECONDS = 10.0
 # How long a session's known page processes are trusted when no frame is seen changing: a frame

@@ -45,9 +45,16 @@ document.querySelector('button').onclick = () => clicked.play();
 </script>"""
 
 
+#: Changes itself, asking the network for nothing, well after the session has gone quiet.
+_LATE = b"""<!doctype html><title>ticking</title><p>searching</p><script>
+window.ticks = 0; setInterval(() => ticks++, 50);
+window.search = () => setTimeout(() => document.querySelector('p').textContent = '3 results', 1200);
+</script>"""
+
+
 class _Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        body = {"/frame": b"<p>frame</p>", "/videos": _VIDEOS}.get(self.path, _PAGE)
+        body = {"/frame": b"<p>frame</p>", "/videos": _VIDEOS, "/late": _LATE}.get(self.path, _PAGE)
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -206,3 +213,14 @@ async def test_a_page_cannot_reach_an_ad_host_or_its_subdomains_but_reaches_its_
     await _until("every request was answered", answered)
     reached = json.loads(str(await _read(session, "JSON.stringify(reached)")))
     assert reached == {"own": True, "ad": False, "sub": False}
+
+
+async def test_a_change_the_page_had_due_while_it_slept_is_there_on_the_next_read(
+    host: BrowserHost, site: str
+) -> None:
+    session = await _open(host, f"{site}late")
+    await _read(session, "search()")
+    await _until_asleep(session)
+    await asyncio.sleep(1.5)
+
+    assert await _read(session, "document.querySelector('p').textContent") == "3 results"
