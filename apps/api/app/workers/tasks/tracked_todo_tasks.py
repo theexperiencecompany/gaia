@@ -1166,7 +1166,7 @@ async def _resume_holding_lock(
                 task=approval_ticket(row, decision),
                 conversation_id=conversation_id,
                 fresh_thread=False,
-                their_words=await words_for_todo(doc),
+                their_words=tuple(row.their_words),
                 apps_read_only=doc.reads_only_from_apps,
             )
         )
@@ -1218,7 +1218,7 @@ async def continue_tracked_todo(
                 task=paused.task,
                 conversation_id=paused.conversation_id,
                 fresh_thread=False,
-                their_words=await words_for_todo(doc),
+                their_words=paused.their_words,
                 continues=paused,
             )
         )

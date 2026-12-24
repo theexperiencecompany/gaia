@@ -242,10 +242,14 @@ class TestLedgerBranch:
 
         assert ledger.register.await_args.args[0].owner_run_type == "workflow"
         assert ledger.register.await_args.args[0].owner_id == "wf-1"
+        assert ledger.register.await_args.args[0].their_words == []
 
     async def test_background_todo_run_tags_the_ledger_owner(self) -> None:
         ledger = _ledger()
-        request = _gated_request(execution_mode="background", active_todo_id="todo-9")
+        said = ["chase the plumber", "Yes, the one on Hill Road"]
+        request = _gated_request(
+            execution_mode="background", active_todo_id="todo-9", user_messages=said
+        )
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -256,6 +260,8 @@ class TestLedgerBranch:
 
         assert ledger.register.await_args.args[0].owner_run_type == "todo"
         assert ledger.register.await_args.args[0].owner_id == "todo-9"
+        # The run its approval resumes goes on with what the user had said for this one.
+        assert ledger.register.await_args.args[0].their_words == said
 
     async def test_live_run_with_ids_tags_no_owner(self) -> None:
         """Owner tagging is resume-scoped: a live run resumes through the executor inbox and must never re-enqueue, even carrying the keys."""
@@ -271,6 +277,7 @@ class TestLedgerBranch:
 
         assert ledger.register.await_args.args[0].owner_run_type is None
         assert ledger.register.await_args.args[0].owner_id is None
+        assert ledger.register.await_args.args[0].their_words == []
 
     async def test_live_duplicate_returns_existing_id_without_register(self) -> None:
         live = MagicMock(approval_id="ap_live", summary="Send it")

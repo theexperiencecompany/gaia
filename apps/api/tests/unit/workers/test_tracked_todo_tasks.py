@@ -321,9 +321,6 @@ def _question(asked_at: datetime, todo_id: str = "d7071d09ca908f903e13d1b4") -> 
     )
 
 
-#: A todo whose title code wrote, which counts as asked for whatever chat it came from.
-_CODES_OWN = {"external_ref": ExternalRef(source=ExternalRefSource.APP_LEARNER, id="apps")}
-
 QUESTION_TEXT = "Share the Hospitality Program Tasks database with GAIA?"
 
 
@@ -1816,6 +1813,7 @@ class TestAnAnswerContinuesTheRunThatAsked:
 
         request: TodoRunRequest = last_await(run).args[0]
         assert (request.fresh_thread, request.task) == (True, "the todo's full brief")
+        assert request.their_words == ()
 
 
 class TestExecuteTodoWithRetryEarlyExits:
@@ -5012,6 +5010,7 @@ def _approved_ledger_row() -> Generator[None]:
         fingerprint="fp-ap_1",
         tool_name="GMAIL_SEND_EMAIL",
         args={},
+        their_words=["Use Tasks."],
         summary="Send briefing",
         created_at=datetime.now(UTC) - timedelta(hours=2, minutes=5),
     )
@@ -5108,7 +5107,7 @@ class TestResumeTrackedTodo:
 
     async def test_continues_the_parked_conversation_not_a_fresh_one(self) -> None:
         """The parked run's thread holds its reasoning and partial results — a fresh uuid would orphan all of it."""
-        run = await self._resume(_ResumeJob("conv-parked", "Send briefing"), doc=_doc(**_CODES_OWN))
+        run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
 
         assert run.result == "resumed:d7071d09ca908f903e13d1b4"
         request = last_await(run.agent).args[0]
@@ -5116,7 +5115,8 @@ class TestResumeTrackedTodo:
         # Its own thread too: a reset would drop the very thread it continues.
         assert request.fresh_thread is False
         assert request.user is run.user
-        assert request.their_words == ("Tracked todo: Learn from your connected apps",)
+        # What the user had answered the parked run, which the todo itself does not hold.
+        assert request.their_words == ("Use Tasks.",)
         run = request.todo_run
         assert (run.todo_id, run.trigger_type, run.runs_once, run.title, run.message_class) == (
             "d7071d09ca908f903e13d1b4",
@@ -5719,6 +5719,7 @@ def _paused_run() -> PausedTodoRun:
         ),
         paused_stream_id="s-paused",
         root_request_id="root-1",
+        their_words=("Use Tasks.",),
     )
 
 
@@ -5747,7 +5748,7 @@ class TestContinueTrackedTodo:
 
     async def test_it_resumes_the_paused_run_and_frees_the_todos_lock(self) -> None:
         pool, agent, paused = _pool(), AsyncMock(), _paused_run()
-        with self._patched(pool, agent, doc=_doc(user_id="user-7", **_CODES_OWN)):
+        with self._patched(pool, agent, doc=_doc(user_id="user-7")):
             result = await continue_tracked_todo({}, paused)
 
         assert result == f"continued:{_paused_run().todo_id}"
@@ -5765,7 +5766,7 @@ class TestContinueTrackedTodo:
             False,
         )
         assert request.user.user_id == "user-7"
-        assert request.their_words == ("Tracked todo: Learn from your connected apps",)
+        assert request.their_words == paused.their_words == ("Use Tasks.",)
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
 

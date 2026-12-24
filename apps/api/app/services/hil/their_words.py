@@ -62,6 +62,8 @@ def _title_and_description(workflow: WorkflowDocument) -> tuple[str, ...]:
     written = ". ".join(
         part for part in (workflow.title.strip(), workflow.description.strip()) if part
     )
+    if not written:
+        return ()
     return (clip_text(f"Scheduled workflow: {written}", HIL_JUDGE_MAX_TURN_CHARS),)
 
 

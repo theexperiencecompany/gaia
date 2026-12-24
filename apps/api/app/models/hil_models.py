@@ -166,6 +166,9 @@ class ApprovalProposal(BaseModel):
     # resume through the executor inbox; set once at registration.
     owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None
+    # What the user had said for the todo run that asked, an answer they typed included: the run
+    # an approval resumes goes on with it, and no other run does.
+    their_words: list[str] = Field(default_factory=list)
     proposing_run_id: str | None = None
     # Hash of the shown draft fields when GMAIL_SEND_DRAFT was read at ask time;
     # verified again at redeem so edits after approval cannot slip through.

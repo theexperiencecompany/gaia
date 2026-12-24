@@ -21,34 +21,43 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+from arq.connections import ArqRedis
 from langchain_core.tools import StructuredTool
 import pytest
 
 from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, get_tool_registry
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
+from app.constants.waits import QUESTION_ANSWERED_TRIGGER
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.conversation_log_models import UserMessage
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.jev_models import JevDecisionsResponse
 from app.models.todo_models import TodoUpdate
+from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.user_models import AuthenticatedUser
+from app.models.wait_models import QuestionAnsweredPayload
 from app.models.workflow_models import TriggerType, UpdateWorkflowRequest, WorkflowDocument
 from app.services.conversation.log_store import ConversationLogStore
-from app.services.conversation_service import create_conversation_service
+from app.services.conversation_service import (
+    create_conversation_service,
+    get_or_create_todo_conversation,
+)
 from app.services.hil import gate, ledger_decide
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.tracked_todo_service import TrackedTodoService
 from app.services.workflow.service import ByGaia, WorkflowService
 from app.utils.timezone import Timezone
 from app.workers.tasks import workflow_tasks
-from app.workers.tasks.tracked_todo_tasks import _execute_on_executor
+from app.workers.tasks.tracked_todo_tasks import _execute_on_executor, resume_tracked_todo
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.step_stack import OpenStack
+from tests.e2e.test_tracked_todo_chat_e2e import gated_run, redeem
 
 SEND = "GMAIL_SEND_EMAIL"
 CATEGORY = "gmail_send_e2e"
@@ -196,6 +205,67 @@ class TestATodo:
         chat = await _chat(owner, f"write to {OFFICE} about the spare key tomorrow")
         await self._run_one_made_in(chat, open_stack, owner)
         assert sent == [OFFICE]
+
+
+class TestAnAnswerTheUserTyped:
+    """It is theirs for the whole run that asked, over an approval and all, and for no other run."""
+
+    async def test_it_lasts_through_an_approval_and_ends_with_its_run(
+        self, open_stack: OpenStack, owner: AuthenticatedUser, worker_pool: ArqRedis
+    ) -> None:
+        await user_repository.set_hil_preference_fields(
+            owner.user_id, tool_overrides={"create_flowchart": True}
+        )
+        created = await TrackedTodoService.create_tracked_todo(
+            owner.user_id,
+            "The spare key",
+            schedule=TodoUpdate(
+                recurrence="daily", scheduled_at=datetime.now(UTC) + timedelta(days=1)
+            ),
+        )
+        todo = await todo_repository.get_by_id(created.todo.id)
+        assert todo is not None
+        chat = await get_or_create_todo_conversation(owner.user_id, todo.id, todo.title)
+        answered = TriggerOrigin(
+            subscription_id="q1",
+            trigger_name=QUESTION_ANSWERED_TRIGGER,
+            payload=QuestionAnsweredPayload(
+                conversation_id=chat,
+                question="Whom do I ask for the key?",
+                answer=f"Email {OFFICE}",
+                in_their_words=True,
+            ).model_dump(),
+        )
+        executor = gated_run(
+            [
+                # Resumed by the approval: it draws, and then writes to whom the user named.
+                redeem(),
+                _writes_to_the_office(),
+                "Wrote to the office.",
+                # The next day's run, which nobody answered anything.
+                _writes_to_the_office(),
+                "It waits for a yes.",
+            ]
+        )
+        async with open_stack(executor=executor, comms=["Done."] * 4):
+            await _execute_on_executor(
+                todo, user_tz=Timezone.utc(), user_data=owner, origin=answered
+            )
+            await drain_background_runs()
+            assert sent == []
+            (asked,) = await approval_ledger_repository.list_pending_for_user(owner.user_id)
+            await ledger_decide.decide_ledger(
+                asked.approval_id, user_id=owner.user_id, kind="approve", via="chat"
+            )
+            await drain_background_runs()
+            await resume_tracked_todo({}, todo.id, chat, asked.approval_id, asked.summary)
+            await drain_background_runs()
+            assert sent == [OFFICE]
+
+            await _execute_on_executor(todo, user_tz=Timezone.utc(), user_data=owner)
+            await drain_background_runs()
+        assert sent == [OFFICE]
+        await _asked_to_send(owner)
 
 
 class TestAWorkflow:

@@ -56,6 +56,16 @@ def upgrade() -> None:
             comment="The last log entry of source_conversation_id when GAIA made the todo",
         ),
     )
+    op.add_column(
+        "approval_ledger",
+        sa.Column(
+            "their_words",
+            sa.ARRAY(sa.Text()),
+            server_default="{}",
+            nullable=False,
+            comment="What the user had said for the todo run that asked; the run it resumes goes on with it",
+        ),
+    )
     # Nobody edited these rows, so updated_at, which orders the user's lists, stays.
     op.execute(f"SET LOCAL {SUSPEND_ROW_TRIGGERS} = 'on'")
     op.execute(NOT_WORDED_BY_GAIA)
@@ -64,5 +74,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_column("approval_ledger", "their_words")
     op.drop_column("todos", "worded_through_seq")
     op.drop_column("workflows", "worded_through_seq")

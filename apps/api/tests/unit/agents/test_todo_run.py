@@ -254,6 +254,8 @@ class TestARunPastItsTimeSlot:
             REQUEST.todo_run,
         )
         assert paused.root_request_id == "root-run"
+        # An answer the user typed to it is theirs for the rest of the run, however many slots it takes.
+        assert paused.their_words == REQUEST.their_words
         seams.finish.assert_not_awaited()
 
     async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:

@@ -147,6 +147,7 @@ async def _for_workflow(
 async def test_a_workflow_the_user_worded_stands_on_its_title_and_description() -> None:
     assert await _for_workflow() == ("Scheduled workflow: Morning digest. Email me the top news",)
     assert await _for_workflow(description="") == ("Scheduled workflow: Morning digest",)
+    assert await _for_workflow(title=" ", description="") == ()
     (long,) = await _for_workflow(description="y" * 9_000)
     assert len(long) < 2 * HIL_JUDGE_MAX_TURN_CHARS
 
