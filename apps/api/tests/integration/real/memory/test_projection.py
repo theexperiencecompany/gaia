@@ -118,7 +118,7 @@ async def test_stale_fact_page_pruned_when_folder_empties(
     assert partner_page.is_file()
 
     partner_record = next(r for r in records if r.category_path == "relationships/partner")
-    assert await memory_engine.forget_memory(memory_user, str(partner_record.id), "stale")
+    assert await memory_engine.forget_memory(memory_user, str(partner_record.id))
 
     written = await sync_user_memory_fs(memory_user)
     assert written == 0, "pruning a page rewrites nothing"

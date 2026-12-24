@@ -90,7 +90,7 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     )
     assert entry is not None
 
-    forgotten = await memory_engine.forget_memory(memory_user, present(entry.id), "user request")
+    forgotten = await memory_engine.forget_memory(memory_user, present(entry.id))
     assert forgotten is True
 
     result = await memory_engine.recall(memory_user, "when does Arjun play badminton")
@@ -102,7 +102,9 @@ async def test_forgetting_chain_head_hides_the_whole_chain(memory_user: str) -> 
     hits = await memory_vectors.nearest_memories(
         memory_user, active_model().name, await stored_memory_vector(uuid.UUID(entry.id)), 10
     )
-    assert entry.id not in [memory_id for memory_id, _ in hits], "a forgotten vector still matches"
+    assert entry.id not in [str(record.id) for record, _ in hits], (
+        "a forgotten vector still matches"
+    )
 
     # Forgetting is soft: the rows must still exist for lineage history.
     rows = await fetch_memory_rows(memory_user)

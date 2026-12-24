@@ -53,8 +53,6 @@ from shared.py.analytics.catalog.memory import (
 )
 from shared.py.wide_events import MemoryContext, UserContext, log
 
-USER_DELETED_REASON = "user_deleted"
-
 router = APIRouter()
 
 
@@ -375,7 +373,7 @@ async def delete_memory(
         memory=MemoryContext(operation="delete", memory_id=memory_id),
     )
 
-    success = await memory_engine.forget_memory(user_id, memory_id, USER_DELETED_REASON)
+    success = await memory_engine.forget_memory(user_id, memory_id)
 
     log.set(memory=MemoryContext(operation="delete", memory_id=memory_id, success=success))
     if not success:
