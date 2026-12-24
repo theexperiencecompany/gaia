@@ -5,7 +5,7 @@ import {
   Paragraph,
   type SkTypefaceFontProvider,
 } from "@shopify/react-native-skia";
-import { useEffect, useEffectEvent, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Easing,
   useDerivedValue,
@@ -56,15 +56,18 @@ export function MeltingLine({
   const come = useSharedValue(wait === null ? 1 : 0);
   const go = useSharedValue(0);
 
-  // It comes once, the way it was told to then.
-  const arrive = useEffectEvent(() => {
-    if (wait === null) return;
-    const duration = (isSlow ? 1000 : 680) * slowness;
+  // It comes once, the way it was told to then. No useEffectEvent: Skia's own renderer lacks it.
+  const [arrival] = useState({ wait, isSlow, slowness });
+  useEffect(() => {
+    if (arrival.wait === null) return;
+    const duration = (arrival.isSlow ? 1000 : 680) * arrival.slowness;
     come.set(
-      withDelay(wait * slowness, withTiming(1, { duration, easing: COMES })),
+      withDelay(
+        arrival.wait * arrival.slowness,
+        withTiming(1, { duration, easing: COMES }),
+      ),
     );
-  });
-  useEffect(() => arrive(), []);
+  }, [arrival, come]);
   useEffect(() => {
     if (!isLeaving) return;
     const duration = (isSlow ? 520 : 380) * slowness;

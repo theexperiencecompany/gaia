@@ -52,7 +52,7 @@ export default function FirstLaunchPreview() {
           hitSlop={8}
           onPress={() => setRound(round + 1)}
         >
-          <Text style={styles.again}>Play it again as a first open</Text>
+          <Text style={styles.again}>Play again</Text>
         </Pressable>
       }
     >
@@ -92,8 +92,13 @@ const styles = StyleSheet.create({
   },
   small: { overflow: "hidden" },
   again: {
-    color: "rgba(255,255,255,0.5)",
-    fontFamily: fonts.regular,
-    fontSize: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 17,
+    overflow: "hidden",
+    backgroundColor: "#ffffff",
+    color: "#091c30",
+    fontFamily: fonts.semibold,
+    fontSize: 15,
   },
 });
