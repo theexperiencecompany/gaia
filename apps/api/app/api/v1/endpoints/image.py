@@ -2,6 +2,8 @@
 Router module for image generation and image-to-text endpoints.
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import StreamingResponse
 
@@ -27,7 +29,7 @@ router = APIRouter()
 @router.post("/image/generate")
 @tiered_rate_limit("generate_image")
 async def image(
-    request: MessageRequest, user: AuthenticatedUser = Depends(get_current_user)
+    request: MessageRequest, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> ImageData:
     """Generate an image based on the text prompt."""
     log.set(operation="generate", prompt_length=len(request.message))
@@ -40,9 +42,9 @@ async def image(
 @router.post("/image/text")
 @tiered_rate_limit("file_analysis")
 async def image_to_text(
-    message: str = Form(...),
-    file: UploadFile = File(...),
-    user: AuthenticatedUser = Depends(get_current_user),
+    message: Annotated[str, Form()],
+    file: Annotated[UploadFile, File()],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ImageToTextResponse:
     """Extract text from an image using OCR."""
     log.set(
@@ -60,7 +62,7 @@ async def image_to_text(
 @router.post("/image/generate/stream", response_class=StreamingResponse)
 @tiered_rate_limit("generate_image")
 async def image_stream(
-    request: MessageRequest, user: AuthenticatedUser = Depends(get_current_user)
+    request: MessageRequest, user: Annotated[AuthenticatedUser, Depends(get_current_user)]
 ) -> StreamingResponse:
     """Generate an image with streaming response."""
     log.set(

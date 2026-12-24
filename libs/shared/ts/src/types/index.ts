@@ -1,7 +1,5 @@
 export type {
   CommunityIntegration,
-  CommunityIntegrationsResponse,
-  CommunitySearchParams,
   CreateCustomIntegrationRequest,
   Integration,
   IntegrationAuthType,
@@ -14,16 +12,13 @@ export type {
   IntegrationTool,
   IntegrationToolApproval,
   IntegrationToolsResponse,
-  MarketplaceIntegration,
   MyIntegrationItem,
   MyIntegrationsResponse,
   PublicIntegrationResponse,
-  UserIntegration,
 } from "./integrations";
 export type {
   ChannelPlatform,
   ChannelPreferences,
-  InAppNotification,
   InAppNotificationContent,
   NotificationAction,
   NotificationActionConfig,

@@ -1,5 +1,7 @@
 """File upload, update, and delete endpoints."""
 
+from typing import Annotated
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -29,14 +31,14 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.post("/upload", response_model=FileData, status_code=status.HTTP_201_CREATED)
+@router.post("/upload", status_code=status.HTTP_201_CREATED)
 @tiered_rate_limit("file_upload")
 async def upload_file_endpoint(
     request: Request,
-    file: UploadFile = File(...),
-    conversation_id: str | None = Form(default=None, pattern=SAFE_PATH_ID_PATTERN),
-    content_length: int | None = Header(default=None, alias="content-length"),
-    user: AuthenticatedUser = Depends(get_current_user),
+    file: Annotated[UploadFile, File()],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    conversation_id: Annotated[str | None, Form(pattern=SAFE_PATH_ID_PATTERN)] = None,
+    content_length: Annotated[int | None, Header(alias="content-length")] = None,
 ) -> FileData:
     """Upload a file, persist metadata, and generate embeddings for images.
 
@@ -102,7 +104,7 @@ async def upload_file_endpoint(
 async def update_file_endpoint(
     file_id: str,
     payload: UpdateFileRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> FileDocument:
     """Update file metadata; regenerates the embedding when the description changes."""
     try:
@@ -134,7 +136,7 @@ async def update_file_endpoint(
 @router.delete("/{file_id}", status_code=status.HTTP_200_OK)
 async def delete_file_endpoint(
     file_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> FileDeletedResponse:
     """Delete a file from the blob store, Postgres, and the vector index."""
     try:

@@ -2,7 +2,6 @@
 
 import {
   BubbleChatAddIcon,
-  Calendar03Icon,
   CheckListIcon,
   ConnectIcon,
   DashboardSquare02Icon,
@@ -47,13 +46,6 @@ const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     icon: <CheckListIcon width={16} height={16} />,
   },
   {
-    id: "create_event",
-    keys: "c",
-    description: "New Event (on Calendar page)",
-    category: "create",
-    icon: <Calendar03Icon width={16} height={16} />,
-  },
-  {
     id: "create_integration",
     keys: "c",
     description: "New Integration (on Integrations page)",
@@ -69,14 +61,6 @@ const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     category: "navigation",
     path: "/dashboard",
     icon: <DashboardSquare02Icon width={16} height={16} />,
-  },
-  {
-    id: "goto_calendar",
-    keys: "g>c",
-    description: "Go to Calendar",
-    category: "navigation",
-    path: "/calendar",
-    icon: <Calendar03Icon width={16} height={16} />,
   },
   {
     id: "goto_tasks",

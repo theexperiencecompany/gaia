@@ -39,7 +39,9 @@ async def carry_on(run_id: str, user_id: str, work: Work) -> str:
     run = await task_run_repository.get(run_id, user_id=user_id)
     if run is None or not await stay_alive(run_id, datetime.now(UTC)):
         return "already over"
+    # pragma: no mutate start — the database holds a run and its task to one user
     task = await task_repository.get(run.task_id, user_id=run.user_id)
+    # pragma: no mutate end
     return "task deleted" if task is None else await _do(task, run, work)
 
 
@@ -49,7 +51,9 @@ async def _take(run_id: str, now: datetime) -> tuple[TaskDocument, TaskRunDocume
     run = await begin(run_id, now)
     if run is None:
         return "already taken"
+    # pragma: no mutate start — the database holds a run and its task to one user
     task = await task_repository.get(run.task_id, user_id=run.user_id)
+    # pragma: no mutate end
     if task is None:
         return "task deleted"
     refused = await refusal(task, run, now)
@@ -97,7 +101,9 @@ async def _work_showing_life(
             if done:
                 return working.result()
             if not await stay_alive(run.id, datetime.now(UTC)):
+                # pragma: no mutate start — whatever closed the run said why; this is not kept
                 return _failed(RunEndReason.INTERRUPTED)
+                # pragma: no mutate end
     finally:
         if not working.done():
             working.cancel()

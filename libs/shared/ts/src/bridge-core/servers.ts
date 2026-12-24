@@ -46,11 +46,7 @@ export function assertLoopbackUrl(raw: string): URL {
 
 function requestUrl(input: string | URL | Request): URL {
   return new URL(
-    typeof input === "string"
-      ? input
-      : input instanceof URL
-        ? input.href
-        : input.url,
+    typeof input === "string" || input instanceof URL ? input : input.url,
   );
 }
 

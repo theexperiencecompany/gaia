@@ -9,6 +9,8 @@ export const metadata: Metadata = {
 };
 
 /** The signed-in app renders no per-user data on the server, so its pages prerender and a click never waits for one. */
-export default function MainLayout({ children }: { children: ReactNode }) {
+export default function MainLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return <MainLayoutShell>{children}</MainLayoutShell>;
 }

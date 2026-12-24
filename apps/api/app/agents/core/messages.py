@@ -141,13 +141,12 @@ async def human_content(
     selected_tool, tool_category = attachments.selected_tool, attachments.tool_category
 
     # Priority: calendar event > tool selection > user message
-    content = (
-        format_calendar_event_context(attachments.selected_calendar_event, user_content)
-        if attachments.selected_calendar_event
-        else format_tool_selection_message(selected_tool, user_content, tool_category)
-        if selected_tool
-        else user_content
-    )
+    if attachments.selected_calendar_event:
+        content = format_calendar_event_context(attachments.selected_calendar_event, user_content)
+    elif selected_tool:
+        content = format_tool_selection_message(selected_tool, user_content, tool_category)
+    else:
+        content = user_content
     files_block = await _uploaded_files_block(
         attachments.currently_uploaded_file_ids, scope.user_id, scope.conversation_id
     )

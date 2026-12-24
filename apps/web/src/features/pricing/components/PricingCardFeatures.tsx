@@ -12,7 +12,7 @@ export function PricingCardFeatures({
   features,
   featuresHeading,
   isPro,
-}: PricingCardFeaturesProps) {
+}: Readonly<PricingCardFeaturesProps>) {
   return (
     <div className="flex flex-1 flex-col gap-2.5 px-6 pt-2 pb-5">
       {!!featuresHeading && (

@@ -187,7 +187,7 @@ async def _send(
             source=NotificationSourceEnum.AI_REMINDER,
             priority=1,
             content=NotificationContent(title=task.title, body=card or message),
-            details=TaskNotification(kind=NotificationKind.TASK, task_id=task.id),
+            details=TaskNotification(kind=NotificationKind.REMINDER, task_id=task.id),
             message=message,
             message_class=message_class,
             conversation_id=task.source_conversation_id,

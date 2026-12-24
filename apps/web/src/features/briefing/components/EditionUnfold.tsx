@@ -61,10 +61,10 @@ function creaseDelay(index: number, creases: number, travels: boolean): number {
 function CreaseShade({
   fold,
   isDarkPaper,
-}: {
+}: Readonly<{
   fold: MotionValue<number>;
   isDarkPaper: boolean;
-}) {
+}>) {
   const shade = useTransform(fold, [0, 1], [0, 0.5]);
   const valley = useTransform(fold, [0, 0.6], [0, 1], { clamp: true });
   return (
@@ -90,7 +90,7 @@ function CreaseShade({
  * A panel's slice, already cut at display resolution, drawn once into its own
  * small canvas. The canvas keeps what it drew, so the bitmap may be closed after.
  */
-export function PanelFace({ bitmap }: { bitmap: ImageBitmap }) {
+export function PanelFace({ bitmap }: Readonly<{ bitmap: ImageBitmap }>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -111,7 +111,7 @@ interface PanelProps {
 }
 
 /** One slice of the edition, hinged on the bottom edge of the panel above and carrying the panels below. */
-function Panel({ index, edition, creases }: PanelProps) {
+function Panel({ index, edition, creases }: Readonly<PanelProps>) {
   const count = edition.panels.length;
   const isFirst = index === 0;
   const isLast = index === count - 1;
@@ -187,7 +187,7 @@ export function EditionUnfold({
   alt,
   origin,
   onFolded,
-}: EditionUnfoldProps) {
+}: Readonly<EditionUnfoldProps>) {
   const { aspect, panels, shares } = edition;
   const reduceMotion = useReducedMotion() ?? false;
   const travels = Boolean(origin) && !reduceMotion;

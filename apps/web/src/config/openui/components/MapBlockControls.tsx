@@ -5,10 +5,10 @@ import { useMap } from "@/components/ui/map";
 export function MapBlockControls({
   initialCenter,
   initialZoom,
-}: {
+}: Readonly<{
   initialCenter: [number, number];
   initialZoom: number;
-}) {
+}>) {
   const { map } = useMap();
 
   const handleZoomIn = () => {

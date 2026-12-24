@@ -181,6 +181,17 @@ function describeStop(stopping: Map<string, boolean>): ComposePhase {
   };
 }
 
+/** What compose is held up on while starting; null when nothing is left. */
+function startingWhat(state: ComposeProgressState): string | null {
+  if (state.awaitingHealth.size > 0) {
+    return `waiting for ${nameServices([...state.awaitingHealth])} to be ready`;
+  }
+  const notUp = [...state.containers].filter(([, isUp]) => !isUp);
+  return notUp.length > 0
+    ? `starting ${nameServices(notUp.map(([service]) => service))}`
+    : null;
+}
+
 /**
  * "Starting GAIA: waiting for server to be ready (7 of 9 up)": what compose
  * is holding for, a health check first, else the services not yet up.
@@ -196,13 +207,7 @@ function describeStart(state: ComposeProgressState): ComposePhase {
     unit: "services",
     estimated: false,
   };
-  const notUp = containers.filter(([, isUp]) => !isUp).map(([s]) => s);
-  const doing =
-    state.awaitingHealth.size > 0
-      ? `waiting for ${nameServices([...state.awaitingHealth])} to be ready`
-      : notUp.length > 0
-        ? `starting ${nameServices(notUp)}`
-        : null;
+  const doing = startingWhat(state);
   return {
     stage: "starting",
     label: doing

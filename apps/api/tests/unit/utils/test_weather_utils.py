@@ -587,12 +587,11 @@ class TestFetchWeatherData:
         with patch("app.utils.weather_utils.http_async_client", mock_client):
             await fetch_weather_data(10.0, 20.0, "MY_KEY")
 
-        calls = [str(c) for c in mock_client.get.call_args_list]
-        joined = " ".join(calls)
-        assert "lat=10.0" in joined
-        assert "lon=20.0" in joined
-        assert "appid=MY_KEY" in joined
-        assert "units=metric" in joined
+        query = "lat=10.0&lon=20.0&appid=MY_KEY&units=metric"
+        assert [c.args[0] for c in mock_client.get.call_args_list] == [
+            f"https://api.openweathermap.org/data/2.5/weather?{query}",
+            f"https://api.openweathermap.org/data/2.5/forecast?{query}",
+        ]
 
 
 # ---------------------------------------------------------------------------

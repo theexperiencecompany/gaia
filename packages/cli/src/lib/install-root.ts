@@ -4,8 +4,8 @@
  * @module lib/install-root
  */
 
-import * as fs from "fs";
-import * as path from "path";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { readConfig, updateConfig } from "./config.js";
 import type { SetupMode } from "./env-parser.js";
 import { parseEnvFileValues } from "./env-writer.js";

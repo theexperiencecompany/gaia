@@ -10,6 +10,7 @@ import {
   MessageMultiple02Icon,
   News01Icon,
 } from "@icons";
+import { toMajorUnits } from "@shared/utils/money";
 import React, { useEffect } from "react";
 import { ChevronLeft } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -19,7 +20,6 @@ import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { usePaywallAction } from "@/features/pricing/hooks/usePaywallAction";
 import { useProMonthlyPlan } from "@/features/pricing/hooks/useProMonthlyPlan";
-import { toMajorUnits } from "@/features/pricing/utils/money";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useStoredFlag } from "@/hooks/ui/useStoredFlag";
 import { usePathname } from "@/i18n/navigation";

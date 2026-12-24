@@ -34,14 +34,11 @@ export function WhenChip({
       </MetaChip>
     );
   }
-  const Icon = isReminder ? Notification01Icon : WHEN_ICONS[when.kind];
-  const tone: ChipTone = when.overdue
-    ? "danger"
-    : when.isToday
-      ? "success"
-      : when.kind === "schedule"
-        ? "info"
-        : "default";
+  let tone: ChipTone = when.kind === "schedule" ? "info" : "default";
+  if (when.isToday) tone = "success";
+  if (when.overdue) tone = "danger";
+  let Icon = isReminder ? Notification01Icon : WHEN_ICONS[when.kind];
+  if (when.webhook) Icon = WebhookIcon;
 
   return (
     <MetaChip
@@ -49,8 +46,6 @@ export function WhenChip({
       icon={
         when.app ? (
           <AppIcon id={when.app} size={14} />
-        ) : when.webhook ? (
-          <WebhookIcon className="size-3.5" />
         ) : (
           <Icon className="size-3.5" />
         )

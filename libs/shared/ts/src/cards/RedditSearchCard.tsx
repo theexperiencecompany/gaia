@@ -26,7 +26,7 @@ export function RedditSearchCard({
   backgroundColor = "bg-zinc-800",
   maxHeight = "max-h-[400px]",
   isCollapsible = true,
-}: RedditSearchCardProps) {
+}: Readonly<RedditSearchCardProps>) {
   if (!posts || posts.length === 0) return null;
 
   const content = (

@@ -6,9 +6,16 @@ Constants for email processing and display.
 
 from datetime import timedelta
 from enum import StrEnum
-from typing import Literal
+import re
+from typing import Final, Literal
 
 from app.constants.log_tags import LogTag
+
+#: An address inside running text. The lookbehind starts a match only where a run begins: without
+#: it, a long unbroken run (inline base64) costs the square of its length.
+EMAIL_ADDRESS: Final[re.Pattern[str]] = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+)
 
 # Per-message fields the Gmail fetch tools can project to: exactly the message view's wire keys.
 MessageFieldLiteral = Literal[
@@ -170,6 +177,8 @@ WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "welcome-email:{user_id}"
 # The same 24h memory, so an outbox retry after a send whose outcome was never recorded
 # does not welcome a subscriber twice; the outbox's retries end well inside it.
 PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "pro-subscription-email:{subscription_id}"
+PAYING_TWICE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "paying-twice-email:{dodo_id}:{apple_id}"
+APPLE_ENDED_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "apple-ended-email:{subscription_id}"
 # Past Resend's 24h key memory a retry could be a second copy, so an older owed
 # welcome email is abandoned; the hour of margin covers queue-to-send latency.
 WELCOME_EMAIL_RESEND_WINDOW = timedelta(hours=23)

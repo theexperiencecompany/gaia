@@ -11,7 +11,7 @@ interface ReadyCardProps {
   connectedLlmCards: CatalogProvider[];
 }
 
-export function ReadyCard({ connectedLlmCards }: ReadyCardProps) {
+export function ReadyCard({ connectedLlmCards }: Readonly<ReadyCardProps>) {
   const primaryLlm = connectedLlmCards[0] ?? null;
 
   return (

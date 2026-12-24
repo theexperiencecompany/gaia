@@ -22,7 +22,10 @@ interface ReportLinkButtonProps {
 }
 
 /** "Report" on a link page: a reason, a Turnstile check where the deployment has one, then the report. */
-export function ReportLinkButton({ slug, label }: ReportLinkButtonProps) {
+export function ReportLinkButton({
+  slug,
+  label,
+}: Readonly<ReportLinkButtonProps>) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>

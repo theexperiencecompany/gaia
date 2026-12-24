@@ -3,37 +3,32 @@
 GAIA's own work (a task's run, a task) runs in a background conversation nobody
 watches, and a bot chat no session follows any more (a /new, a merged DM, an unlink)
 is watched by nobody either. What it needs from the user (an approval, a step in the
-browser) goes to the chat app its results go to, besides the phone's push.
+browser) goes to the one place its results go to: the phone or a chat app.
 """
 
 from app.constants.chat import SourceCategory
-from app.constants.notifications import CHANNEL_TYPE_PUSH, NotificationChannel
 from app.db.repositories.conversations import conversation_repository
-from app.models.notification.notification_models import ChannelConfig
 from app.services.conversation.bot_followers import followed_session
-from app.services.delivery.chat_channel import ChatChannel, resolve_proactive_target
+from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, resolve_proactive_target
 
 
 async def is_unwatched(user_id: str, conversation_id: str) -> bool:
     """Return whether no client or bot follows the conversation: GAIA's background work, or a bot chat no session follows."""
-    source = await conversation_repository.get_source(conversation_id, user_id=user_id)
-    category = SourceCategory.from_source(source)
+    category = await chat_category(user_id, conversation_id)
     if category is SourceCategory.BG:
         return True
     return category is SourceCategory.BOT and await followed_session(conversation_id) is None
 
 
-async def unwatched_chat(user_id: str, conversation_id: str) -> ChatChannel | None:
-    """Return the chat app that reaches the user for a conversation nobody follows; None for one a client or bot follows."""
+async def unwatched_place(user_id: str, conversation_id: str) -> ChatChannel | Phone | None:
+    """Return the phone or chat app that reaches the user for a conversation nobody follows; None for one a client or bot follows."""
     if not await is_unwatched(user_id, conversation_id):
         return None
     target = await resolve_proactive_target(user_id)
-    return target if isinstance(target, ChatChannel) else None
+    return None if isinstance(target, InApp) else target
 
 
-def waiting_channels(chat: ChatChannel | None) -> list[ChannelConfig]:
-    """Return where a wait on the user is told: the phone's push, and the chat app when one reaches them."""
-    channels = [ChannelConfig(channel_type=CHANNEL_TYPE_PUSH)]
-    if chat is not None:
-        channels.append(ChannelConfig(channel_type=NotificationChannel(chat.source.value)))
-    return channels
+async def chat_category(user_id: str, conversation_id: str) -> SourceCategory:
+    """Return whose conversation it is: a chat of GAIA's own apps, a chat app's, or GAIA's background work."""
+    source = await conversation_repository.get_source(conversation_id, user_id=user_id)
+    return SourceCategory.from_source(source)

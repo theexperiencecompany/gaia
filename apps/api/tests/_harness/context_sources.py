@@ -18,6 +18,7 @@ from app.agents.context.sections import Section
 from app.agents.context.slots import PromptSlot
 from app.agents.context.tiers import AgentTier
 from app.agents.core.background.executor_progress import RunProgress
+from app.db.vector.memory_chats import ChatPassage
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
 from app.models.integration_models import UserIntegrationDocument
 from app.models.memory_models import MemoryEntry, MemorySearchResult
@@ -43,6 +44,8 @@ class ContextSources:
 
     core_memory: str = ""
     memories: list[MemoryEntry] = field(default_factory=list)
+    #: What the user said in past chats that comes closest to the request.
+    said: list[ChatPassage] = field(default_factory=list)
     gaia_knowledge: list[str] = field(default_factory=list)
     open_tasks: str = ""
     skills: str = ""
@@ -125,6 +128,7 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
                 AsyncMock(return_value=list(sources.memories)),
             )
         )
+        enter(patch("app.memory.retrieval.said_before", AsyncMock(return_value=list(sources.said))))
         enter(
             patch(
                 "app.memory.engine.memory_engine.get_core_context",

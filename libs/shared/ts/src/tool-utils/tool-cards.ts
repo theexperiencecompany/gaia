@@ -225,7 +225,7 @@ export function toolCardLabel(toolName: string): string {
   return toolName
     .replace(/_data$/, "")
     .replace(/_options$/, "")
-    .replace(/_/g, " ")
+    .replaceAll("_", " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 

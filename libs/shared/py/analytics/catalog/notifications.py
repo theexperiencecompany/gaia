@@ -10,6 +10,8 @@ __all__ = [
     "NotificationAgentSent",
     "NotificationActionExecuted",
     "NotificationBulkAction",
+    "NotificationPushDisabled",
+    "NotificationPushEnabled",
     "NotificationRead",
     "NotificationUnsubscribed",
     "NotificationViewed",
@@ -63,6 +65,22 @@ class NotificationAgentSent(ServerEvent):
     outcome: Literal["sent", "folded_into_reply"]
     destination: ProactiveDestinationKind | None = None
     destination_basis: ProactiveDestinationBasis | None = None
+
+
+class NotificationPushEnabled(ServerEvent):
+    """A user turned GAIA's notifications on for a phone that had none of theirs."""
+
+    event: ClassVar[str] = "notification:push_enabled"
+    budget_per_user_day: ClassVar[int] = 10
+
+    platform: Literal["ios", "android"]
+
+
+class NotificationPushDisabled(ServerEvent):
+    """A user turned GAIA's notifications off for one phone, in the app or in the phone's own settings."""
+
+    event: ClassVar[str] = "notification:push_disabled"
+    budget_per_user_day: ClassVar[int] = 10
 
 
 class NotificationViewed(WebEvent):

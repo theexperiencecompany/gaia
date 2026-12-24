@@ -14,6 +14,7 @@ from app.agents.llm.client import init_llm
 from app.agents.middleware.factory import create_comms_history_fold
 from app.constants.conversation import STEP_DRAIN_GRACE_SECONDS, STEP_TICK_SECONDS
 from app.db.repositories.conversation_log import conversation_log_repository
+from app.memory.chat_index import index_chat
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import EntryUpdatedFrame
 from app.models.conversation_log_models import (
@@ -146,6 +147,14 @@ class RuntimeEffects:
         )
         _steps.running.add(task)
         task.add_done_callback(_steps.running.discard)
+
+    async def remember(self, conversation_id: str, user_id: str) -> None:
+        """Index the settled exchange for search beside the step; the hourly catch-up repeats a lost one."""
+        spawn_logged_task(
+            "memory_index_chat",
+            index_chat(conversation_id, user_id),
+            conversation_id=conversation_id,
+        )
 
     async def _fold(self, conversation_id: str, user_id: str) -> None:
         try:

@@ -618,10 +618,7 @@ propagate. If the empty value genuinely *is* the right answer, catch the specifi
 exception that means that — `except ValueError` is a decision; `except Exception`
 is a blanket.
 
-**Allowlist:** keyed `<path>::<enclosing function>`, so an unrelated edit above a
-handler does not shift it and fire a false alarm. It grandfathers ten probe/parse
-sites that predate the rule. Like the `no-service-classes` allowlist it is a
-ratchet — remove an entry when the site is fixed, never add one.
+**No allowlist.**
 
 ---
 
