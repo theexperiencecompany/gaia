@@ -6,6 +6,9 @@ import {
   FINISH_RETRY_LABEL,
   FINISHING_MESSAGE,
   PLAN_CHECK_FAILED_MESSAGE,
+  REACH_LINE,
+  REACH_NO_LABEL,
+  REACH_YES_LABEL,
   STILL_CHECKING_PLAN_MESSAGE,
   STILL_FINISHING_MESSAGE,
   STILL_SAVING_MESSAGE,
@@ -26,6 +29,7 @@ import { PaymentStep } from "@/features/billing/PaymentStep";
 import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
+import { useReach } from "../hooks/useReach";
 import type { OnboardingPorts } from "../onboarding-ports";
 import { ownWordsPromptAt } from "../own-words-prompt";
 import { useCue } from "../rehearsal";
@@ -35,6 +39,7 @@ import { Conversation } from "./Conversation";
 import { OnboardingHeader } from "./OnboardingHeader";
 import { OnboardingIntro } from "./OnboardingIntro";
 import { QuestionAnswers } from "./QuestionAnswers";
+import { QuietLinks } from "./QuietLinks";
 import { Turn } from "./Turn";
 
 /** iPad reads better in a column than across the glass. */
@@ -100,6 +105,11 @@ function Closing({ flow, ports, planCheck }: ClosingProps) {
   const { stage, answersSave, submission } = flow;
   const [saves, setSaves] = useState(0);
   const [finishes, setFinishes] = useState(0);
+  const finish = () => {
+    setFinishes(finishes + 1);
+    submission.submit();
+  };
+  const reach = useReach(stage === "chat", ports.reach, finish);
   const retry = FINISH_RETRY_LABEL;
 
   if (stage === "questions")
@@ -148,10 +158,6 @@ function Closing({ flow, ports, planCheck }: ClosingProps) {
       />
     );
 
-  const finish = () => {
-    setFinishes(finishes + 1);
-    submission.submit();
-  };
   if (submission.status === "error")
     return (
       <ClosingTurn
@@ -159,6 +165,30 @@ function Closing({ flow, ports, planCheck }: ClosingProps) {
         lines={[FINISH_FAILED_MESSAGE]}
         action={{ label: retry, testID: "onboarding-finish", onPress: finish }}
       />
+    );
+  if (submission.status === "idle" && reach.canAsk === null)
+    return <ClosingTurn revealKey="finish" lines={null} />;
+  if (submission.status === "idle" && reach.canAsk)
+    return (
+      <ClosingTurn
+        revealKey="reach"
+        lines={[ANSWERS_SAVED_LINE, REACH_LINE]}
+        action={
+          reach.isAsking
+            ? undefined
+            : {
+                label: REACH_YES_LABEL,
+                testID: "onboarding-reach-yes",
+                onPress: reach.accept,
+              }
+        }
+      >
+        {reach.isAsking ? null : (
+          <QuietLinks
+            links={[{ label: REACH_NO_LABEL, onPress: reach.decline }]}
+          />
+        )}
+      </ClosingTurn>
     );
   if (submission.status === "idle")
     return (

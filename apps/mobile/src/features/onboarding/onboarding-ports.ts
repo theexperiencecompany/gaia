@@ -14,6 +14,15 @@ export interface PlanStatus {
   check: () => Promise<unknown>;
 }
 
+/** Asking to send notifications. */
+export interface ReachPort {
+  /** Whether the system would still show its prompt. */
+  canAsk: () => Promise<boolean>;
+  /** Settles once they have answered the system. */
+  accept: () => Promise<void>;
+  decline: () => Promise<void>;
+}
+
 /** Everything onboarding needs from outside, so /dev/onboarding can run it with no server. */
 export interface OnboardingPorts {
   user: UserProfile;
@@ -25,6 +34,7 @@ export interface OnboardingPorts {
   onSaved: () => void;
   report: (step: ReportedOnboardingStep) => Promise<unknown>;
   plan: PlanStatus;
+  reach: ReachPort;
   complete: (request: OnboardingRequest) => Promise<OnboardingResponse>;
   onFinished: () => void;
   onSignOut: () => void;

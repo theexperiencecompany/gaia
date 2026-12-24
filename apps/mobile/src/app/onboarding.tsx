@@ -13,6 +13,7 @@ import { markOnboarded } from "@/features/onboarding/mark-onboarded";
 import { onboardingApi } from "@/features/onboarding/onboarding-api";
 import type { PlanStatus } from "@/features/onboarding/onboarding-ports";
 import { onboardingProgress } from "@/features/onboarding/onboarding-progress";
+import { reachPort } from "@/features/onboarding/reach-port";
 import {
   accountQuery,
   subscriptionStatusQuery,
@@ -69,6 +70,7 @@ function Onboarding({ user, account }: OnboardingProps) {
         onSaved: () =>
           void cache.invalidateQueries({ queryKey: accountQuery.queryKey }),
         plan,
+        reach: reachPort,
         onFinished: () => void openChat(),
         onSignOut: () => void signOut(),
         onContactSupport: () => router.push("/settings/help"),
