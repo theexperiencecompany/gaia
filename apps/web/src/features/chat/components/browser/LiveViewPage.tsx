@@ -3,8 +3,6 @@
 import { Spinner } from "@heroui/react";
 import { Alert01Icon } from "@icons";
 import { useHandoffDecision } from "@shared/cards/useHandoffDecision";
-import { AnimatePresence } from "motion/react";
-import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
@@ -33,8 +31,6 @@ const STREAM_LABEL: Partial<
   connecting: { label: "Reconnecting…", dot: "bg-warning" },
   live: { label: "Live, you're in control", dot: "bg-success" },
 };
-
-const COVER_FADE = { duration: 0.3, ease: "easeOut" } as const;
 
 function hostOf(url: string | null): string | null {
   if (!url) return null;
@@ -124,37 +120,31 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
                 </div>
               )}
             </div>
-            <AnimatePresence initial={false}>
-              {covered && (
-                <m.div
-                  key="cover"
-                  className="absolute inset-0 z-20 bg-inherit"
-                  exit={{ opacity: 0 }}
-                  transition={COVER_FADE}
-                >
-                  {lost ? (
-                    <LiveNotice
-                      icon={<Alert01Icon className="size-8 text-ink-muted" />}
-                      title="Connection lost"
-                      body="Check your internet, then try again."
-                      action={
-                        <GaiaButton
-                          variant="default-solid"
-                          onPress={live.redial}
-                        >
-                          Try again
-                        </GaiaButton>
-                      }
-                    />
-                  ) : (
-                    <LiveNotice
-                      icon={<Spinner size="lg" color="current" />}
-                      title="Opening the browser…"
-                    />
-                  )}
-                </m.div>
+            {/* Plain CSS: the motion bundle can load after the page is live, and a fade waiting on it never ends. */}
+            <div
+              aria-hidden={!covered}
+              className={`absolute inset-0 z-20 bg-inherit transition-all duration-300 ${
+                covered ? "" : "invisible opacity-0"
+              }`}
+            >
+              {lost ? (
+                <LiveNotice
+                  icon={<Alert01Icon className="size-8 text-ink-muted" />}
+                  title="Connection lost"
+                  body="Check your internet, then try again."
+                  action={
+                    <GaiaButton variant="default-solid" onPress={live.redial}>
+                      Try again
+                    </GaiaButton>
+                  }
+                />
+              ) : (
+                <LiveNotice
+                  icon={<Spinner size="lg" color="current" />}
+                  title="Opening the browser…"
+                />
               )}
-            </AnimatePresence>
+            </div>
           </>
         )}
       </main>

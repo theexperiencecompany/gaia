@@ -64,6 +64,20 @@ describe("the full-page live view", () => {
     expect(screen.getByText("Stop task").closest("[inert]")).toBeNull();
   });
 
+  // Regression: the fade waited on the motion bundle, so a page live before it loaded stayed covered.
+  it("lifts the cover without waiting for any animation to load", () => {
+    live.shown = false;
+    const { rerender } = render(page());
+    const cover = () => screen.queryByText(OPENING)?.closest("[aria-hidden]");
+    expect(cover()?.getAttribute("aria-hidden")).toBe("false");
+
+    live.shown = true;
+    rerender(page());
+
+    expect(cover()?.getAttribute("aria-hidden")).toBe("true");
+    expect(cover()?.className).toContain("invisible");
+  });
+
   it.each([
     ["I’m done", "completed", "All done here"],
     ["Stop task", "cancelled", "Task stopped"],
@@ -140,7 +154,9 @@ describe("the full-page live view", () => {
     render(page());
 
     expect(screen.getByText("Reconnecting…")).toBeTruthy();
-    expect(screen.queryByText(OPENING)).toBeNull();
+    expect(
+      screen.getByText(OPENING).closest('[aria-hidden="true"]'),
+    ).toBeTruthy();
   });
 });
 
