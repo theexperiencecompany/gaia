@@ -17,7 +17,7 @@ interface LiveScreenProps {
  * the stream is live, what it is waiting on. Every surface (chat card, side
  * panel, the bot user's live page) renders the screen through this.
  */
-export function LiveScreen({ live, interactive }: LiveScreenProps) {
+export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
   return (
     <>
       {/* h-auto keeps the element at the frame's own aspect ratio (the canvas

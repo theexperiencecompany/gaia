@@ -11,8 +11,8 @@
  */
 
 import type { BotCommand, CommandExecuteParams } from "../types";
-import { sendChunked } from "../utils";
 import { handleConversationList } from "../utils/commands";
+import { sendChunked } from "../utils/delivery";
 
 /** `/conversations` command definition. */
 export const conversationsCommand: BotCommand = {
@@ -48,7 +48,7 @@ export const conversationsCommand: BotCommand = {
       // Text platforms: extract last numeric token from rawText
       // Handles both "/conversations 2" (rawText="2") and "/conversations list 2" (rawText="list 2")
       const tokens = rawText.trim().split(/\s+/);
-      const lastToken = tokens[tokens.length - 1];
+      const lastToken = tokens.at(-1);
       const parsed = Number(lastToken);
       if (Number.isInteger(parsed) && parsed > 0) {
         page = parsed;

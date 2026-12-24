@@ -175,7 +175,7 @@ export function IntegrationActions({
   onDelete,
   onPublish,
   onUnpublish,
-}: IntegrationActionsProps) {
+}: Readonly<IntegrationActionsProps>) {
   const queryClient = useQueryClient();
   const { isOwnIntegration, isForkedIntegration } =
     useIntegrationOwnership(integration);

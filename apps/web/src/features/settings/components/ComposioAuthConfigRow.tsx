@@ -25,7 +25,7 @@ export function ComposioAuthConfigRow({
   value,
   onChange,
   onSetUp,
-}: ComposioAuthConfigRowProps) {
+}: Readonly<ComposioAuthConfigRowProps>) {
   const isSetUp = row.auth_config_id !== null || value.trim() !== "";
   const inherited =
     row.source === "env" || row.source === "catalog"

@@ -182,13 +182,12 @@ function normalizeString(value: string): NormalizedValue {
   }
 
   // Handle Python TextContent string format: [TextContent(type='text', text='...')]
-  const textContentMatch = value.match(
-    /\[TextContent\([^)]*text='([\s\S]*)'\s*(?:,\s*\w+=\w+)*\)\]/,
-  );
+  const textContentMatch =
+    /\[TextContent\([^)]*text='([\s\S]*)'\s*(?:,\s*\w+=\w+)*\)\]/.exec(value);
   if (textContentMatch) {
     const extracted = textContentMatch[1]
-      .replace(/''/g, "'")
-      .replace(/\\'/g, "'");
+      .replaceAll("''", "'")
+      .replaceAll("\\'", "'");
     return normalizeExtractedText(extracted);
   }
 

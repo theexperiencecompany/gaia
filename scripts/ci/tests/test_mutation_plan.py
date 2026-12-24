@@ -975,6 +975,7 @@ class TestReuse:
 
 
 BATCH_BRANCH = "gitea-mq/batch/7"
+MANUAL_BRANCH = "feat/x"
 
 
 def _ci_run(
@@ -989,7 +990,11 @@ def _ci_run(
 
 
 def _history(
-    tmp_path: Path, runs: list[dict[str, object]] | None, fake_status: int = 200
+    tmp_path: Path,
+    runs: list[dict[str, object]] | None,
+    fake_status: int = 200,
+    manual: list[dict[str, object]] | None = None,
+    **env_overrides: str,
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """Run `mutation.py history` against the fake GitHub; return it and the run ids `gh run download` was asked for."""
     scripts = tmp_path / "scripts" / "ci"
@@ -1008,9 +1013,16 @@ def _history(
             Reply(status=fake_status, body={"workflow_runs": runs or []}),
             query={"event": "push", "status": "completed"},
         )
+        fake.on(
+            "GET",
+            "actions/workflows/ci.yml/runs",
+            Reply(body={"workflow_runs": manual or []}),
+            query={"event": "workflow_dispatch", "status": "completed", "branch": MANUAL_BRANCH},
+        )
         env = fake.env(
             PATH=f"{bin_dir}:{os.environ['PATH']}",
             MUTATION_HISTORY_DIR=str(tmp_path / "history"),
+            **env_overrides,
         )
         done = subprocess.run(
             [sys.executable, str(scripts / "mutation.py"), "history"],
@@ -1038,15 +1050,43 @@ def test_history_reads_the_newest_completed_batch_runs_and_nothing_else(tmp_path
     ]
     done, asked = _history(tmp_path, runs)
     assert done.returncode == 0, done.stderr
-    assert asked == ["97", "96", "95", "94", "93"]
+    # They download side by side, so in no set order.
+    assert sorted(asked, reverse=True) == ["97", "96", "95", "94", "93"]
     assert (tmp_path / "history").is_dir()
+
+
+@pytest.mark.parametrize(
+    ("event", "asked_for"),
+    [("workflow_dispatch", ["97", "51"]), ("push", ["97"])],
+    ids=["a manual run reads its branch's own", "the queue never trusts a manual run"],
+)
+def test_history_of_a_manual_run_adds_its_own_branch(
+    tmp_path: Path, event: str, asked_for: list[str]
+) -> None:
+    manual = [
+        _ci_run(52, "someone-elses-branch"),
+        _ci_run(51, MANUAL_BRANCH, conclusion="failure"),
+        _ci_run(50, MANUAL_BRANCH, conclusion="cancelled"),
+        _ci_run(49, MANUAL_BRANCH, repo="someone/fork"),
+    ]
+
+    done, asked = _history(
+        tmp_path,
+        [_ci_run(97, BATCH_BRANCH)],
+        manual=manual,
+        GITHUB_EVENT_NAME=event,
+        GITHUB_REF_NAME=MANUAL_BRANCH,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert sorted(asked, reverse=True) == asked_for
 
 
 def test_history_with_no_batch_run_yet_plans_from_the_estimates(tmp_path: Path) -> None:
     done, asked = _history(tmp_path, [_ci_run(1, "master")])
     assert done.returncode == 0, done.stderr
     assert asked == []
-    assert "0 batch run(s)" in done.stdout
+    assert "0 earlier run(s)" in done.stdout
 
 
 def test_history_warns_and_plans_from_the_estimates_when_github_is_unreadable(
@@ -1055,7 +1095,7 @@ def test_history_warns_and_plans_from_the_estimates_when_github_is_unreadable(
     done, asked = _history(tmp_path, None, fake_status=404)
     assert done.returncode == 0, done.stderr
     assert asked == []
-    assert "::warning::mutation history: the batch runs are unreadable" in done.stdout
+    assert "::warning::mutation history: the earlier runs are unreadable" in done.stdout
 
 
 def test_every_shard_a_plan_makes_starts_at_once() -> None:
@@ -1065,4 +1105,6 @@ def test_every_shard_a_plan_makes_starts_at_once() -> None:
 
     max_parallel = workflow["jobs"]["test-mutation"]["strategy"]["max-parallel"]
 
-    assert max_parallel == MUTATION_WAVE == MAX_SHARDS
+    # A manual run takes fewer, so it never holds the machines a merge waits for.
+    manual, everywhere_else = re.findall(r"\d+", max_parallel)
+    assert int(manual) < int(everywhere_else) == MUTATION_WAVE == MAX_SHARDS

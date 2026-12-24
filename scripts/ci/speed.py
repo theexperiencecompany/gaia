@@ -33,6 +33,8 @@ QUEUE_BRANCH_PREFIX = "gitea-mq/"
 PRODUCTION_BRANCH = "master"
 # The job that puts a backend release live; a master run without it deployed nothing.
 DEPLOY_JOB_SUFFIX = "trigger-deploy / deploy"
+# The label `mise pr:ship` adds.
+SHIPPED_LABEL = "merge-queue"
 MAX_LANDED = 6
 FETCH_WORKERS = 6
 
@@ -73,6 +75,26 @@ def _timings(kind: str, run: Json, jobs: Sequence[Json]) -> dict[str, float]:
     return seconds
 
 
+def _shipped_to_merged(gh: GitHub, repo: str, sha: str) -> dict[str, float]:
+    """Time the PR a master commit merged from its first `mise pr:ship`; empty when it was not shipped."""
+    for pull in gh.get_list(f"repos/{repo}/commits/{sha}/pulls"):
+        if pull.get("merge_commit_sha") != sha:
+            continue
+        events = gh.get_list(
+            f"repos/{repo}/issues/{field_of(pull, 'number', int)}/events?per_page=100"
+        )
+        shipped = [
+            text_of(event, "created_at")
+            for event in events
+            if event.get("event") == "labeled"
+            and text_of(field_of(event, "label", dict), "name") == SHIPPED_LABEL
+        ]
+        if shipped:
+            merged = text_of(pull, "merged_at")
+            return {ci_speed.SHIPPED_TO_MERGED: _seconds(min(shipped), merged)}
+    return {}
+
+
 def _runs_until(gh: GitHub, repo: str, last: Json, kind: str) -> list[Run]:
     """Return the green runs of a kind up to and including last, oldest first."""
     picked: list[Json] = []
@@ -90,7 +112,11 @@ def _runs_until(gh: GitHub, repo: str, last: Json, kind: str) -> list[Run]:
     def timed(run: Json) -> Run:
         run_id = field_of(run, "id", int)
         jobs = gh.collect(f"repos/{repo}/actions/runs/{run_id}/jobs?per_page=100", "jobs")
-        return Run(text_of(run, "html_url"), text_of(run, "head_sha"), _timings(kind, run, jobs))
+        sha = text_of(run, "head_sha")
+        seconds = _timings(kind, run, jobs)
+        if kind == ci_speed.DEPLOY:
+            seconds |= _shipped_to_merged(gh, repo, sha)
+        return Run(text_of(run, "html_url"), sha, seconds)
 
     with ThreadPoolExecutor(FETCH_WORKERS) as pool:
         return list(pool.map(timed, reversed(picked)))
@@ -185,9 +211,7 @@ def cmd_check(args: list[str]) -> int:
     issues = _issues(gh, repo)
     tracked = {key for key, issue in issues.items() if text_of(issue, "state") == "open"}
     found = [
-        slow
-        for slow in ci_speed.slowdowns(kind, runs, _accepted(issues))
-        if slow.key not in tracked
+        slow for slow in ci_speed.slowdowns(runs, _accepted(issues)) if slow.key not in tracked
     ]
     reported: list[tuple[Slowdown, str, Sequence[str]]] = []
     for slow in found:

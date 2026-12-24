@@ -37,7 +37,7 @@ export default function WorkflowIcons({
   spacing = "-space-x-1.5 ",
   showBackground = true,
   loading,
-}: WorkflowIconsProps) {
+}: Readonly<WorkflowIconsProps>) {
   const serverIcon = useWorkflowIconElement(icon, iconColor, iconSize);
   const categoryProps = {
     steps,

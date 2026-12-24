@@ -142,7 +142,7 @@ if (isMain) {
 
   const rest = new REST().setToken(token);
 
-  (async () => {
+  void (async () => {
     try {
       deployLogger.info("deploy_commands_started", {
         command_count: commands.length,

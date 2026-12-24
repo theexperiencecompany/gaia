@@ -23,7 +23,7 @@ export function TriggerTagInput({
   validate,
   formatTag,
   description,
-}: TriggerTagInputProps) {
+}: Readonly<TriggerTagInputProps>) {
   const [input, setInput] = useState("");
   const inputId = useId();
 

@@ -8,6 +8,11 @@ name: Web build
 
 on:
   workflow_call:
+    inputs:
+      queue_verified:
+        description: The merge queue booted and checked this exact tree minutes ago (a verified master push), so only build it
+        type: boolean
+        default: false
 
 jobs:
   cf-build:
@@ -20,6 +25,11 @@ jobs:
     # no environment (production refuses every branch but master).
     environment: ${{ (github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && 'production' || '' }}
     steps:
+      # The build writes 6,267 pages twice (.next, then .open-next) and the runner's disk
+      # takes 250 MB/s, so the whole checkout lives in memory.
+      - name: Keep the workspace in memory
+        run: sudo mount -t tmpfs -o "size=12g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE"
+        working-directory: /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
@@ -30,6 +40,8 @@ jobs:
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          filter: "{./apps/web}..."
 
       - uses: ./.github/actions/restore-nextjs-cache
 
@@ -113,10 +125,14 @@ jobs:
       # every dynamic route 500s with a green build (2026-10-23). Here, not in
       # deploy-prod, so a PR and the merge queue fail on it before it lands.
       # The browser half runs e2e's pinned Chromium, so it downloads that build.
+      # Not again on the push that ships it (85 s): the queue ran this on the same tree, and
+      # deploy-web.yml reads the live site once it is out.
       - name: Install the e2e browser
+        if: ${{ !inputs.queue_verified }}
         run: pnpm exec e2e-web install chromium
 
       - name: Smoke the built worker (real routes must render and hydrate)
+        if: ${{ !inputs.queue_verified }}
         run: bash scripts/ci/smoke-worker.sh
 
       - name: Upload bundle artifact

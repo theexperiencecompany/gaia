@@ -14,7 +14,7 @@ import re
 import threading
 
 from doc_shape import mapping, sequence
-from lib import nx_affected
+from lib import nx_affected, only_checks
 import pytest
 import yaml
 
@@ -154,7 +154,7 @@ def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
 def test_checks_sharing_the_services_take_turns_beside_the_rest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    gates = ["api:db-check", "api:db-lint"]
+    gates = ["api:db-check", "api:db-splinter"]
     beside = threading.Barrier(2, timeout=10)
     running: list[str] = []
     overlapped: list[str] = []
@@ -191,7 +191,7 @@ def test_every_check_that_takes_the_test_services_shares_them() -> None:
     checks = {task: check for task, check in nx_affected.checks().items() if task in takes}
 
     assert {task for task, check in checks.items() if check.shares != "test-services"} == set()
-    assert len(checks) >= 6
+    assert len(checks) >= 5
 
 
 def test_a_one_command_check_starts_in_its_directory_without_nx() -> None:
@@ -343,6 +343,56 @@ def _jobs(event: str, tier: str = "fast") -> list[str]:
     selection = nx_affected.Selection(tasks={task: [] for task in SHIP_CHECKS})
     jobs: list[str] = json.loads(nx_affected.outputs(selection, event, None, tier)["jobs"])
     return jobs
+
+
+@pytest.mark.usefixtures("ship_checks")
+def test_a_job_an_earlier_manual_run_passed_is_dropped_with_its_tasks() -> None:
+    """Coverage gates on the task, and has nothing to combine when test-python did not run."""
+    selection = nx_affected.Selection(tasks={"ci:ruff": [], "ci:test-mutation": [], "x:build": []})
+
+    published = nx_affected.outputs(
+        selection, "workflow_dispatch", None, "full", frozenset({"lint-python"})
+    )
+
+    assert json.loads(published["jobs"]) == ["test-mutation"]
+    assert json.loads(published["tasks"]) == ["ci:test-mutation", "x:build"]
+
+
+def _only(*names: str) -> dict[str, object]:
+    selection = nx_affected.Selection(tasks={task: [] for task in SHIP_CHECKS})
+    published = nx_affected.outputs(selection, "merge_group", None, "full", only=list(names))
+    return {key: json.loads(value) for key, value in published.items()}
+
+
+@pytest.mark.usefixtures("ship_checks")
+@pytest.mark.parametrize(
+    ("names", "jobs", "tasks"),
+    [
+        pytest.param(["lint-python"], ["lint-python"], ["ci:ruff"], id="a-plain-job"),
+        pytest.param(
+            ["mutation (shard 2/3 (4 modules) (services))", "quality-gate"],
+            ["test-mutation"],
+            ["ci:test-mutation"],
+            id="a-shard-and-the-gate-that-repeats-it",
+        ),
+        pytest.param(["detect"], [], [], id="detect-runs-anyway"),
+    ],
+)
+def test_a_run_limited_to_some_checks_starts_only_their_jobs(
+    names: list[str], jobs: list[str], tasks: list[str]
+) -> None:
+    published = _only(*names)
+
+    assert published["jobs"] == jobs
+    assert published["tasks"] == tasks
+
+
+@pytest.mark.usefixtures("ship_checks")
+@pytest.mark.parametrize("name", ["coverage", "quality-gate", "no such (", "ruff"])
+def test_a_check_no_job_answers_to_fails_the_run(name: str) -> None:
+    """Running nothing would read as a pass, and clear the PR that broke it."""
+    with pytest.raises(only_checks.UnknownCheckError):
+        _only(name)
 
 
 @pytest.mark.usefixtures("ship_checks")

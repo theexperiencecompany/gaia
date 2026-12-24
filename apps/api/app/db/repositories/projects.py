@@ -51,7 +51,7 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
         # pragma: no mutate end
         created = await self._one(insert_inbox)
         if created is not None:
-            await self._after_write([created], [])
+            await self._after_write([created])
             return created
         existing = await self.get_default_inbox(user_id)
         if existing is None:

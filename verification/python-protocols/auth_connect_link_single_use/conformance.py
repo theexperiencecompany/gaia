@@ -35,7 +35,7 @@ async def replay(behaviour: Behaviour) -> None:
             elif step.action == "open_link":
                 await scheduler.step(str(step.arguments[0]), "redis.getdel")
             elif step.action == "preview":
-                await service.preview_connect_code(code)
+                await service.preview_connect_code(code, None)
             else:
                 await redis.delete(key)
 

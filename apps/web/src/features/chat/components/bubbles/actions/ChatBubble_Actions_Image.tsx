@@ -16,7 +16,7 @@ export default function ChatBubble_Actions_Image({
   fullWidth = false,
   setOpenImage,
   image_data,
-}: ChatBubbleActionsImageProps) {
+}: Readonly<ChatBubbleActionsImageProps>) {
   const downloadFromSrc = async () => {
     try {
       // Get current date and time for filename
@@ -50,7 +50,7 @@ export default function ChatBubble_Actions_Image({
       downloadLink.click();
 
       // Cleanup
-      document.body.removeChild(downloadLink);
+      downloadLink.remove();
       window.URL.revokeObjectURL(blobUrl);
     } catch (error) {
       console.error("Error downloading image:", error);

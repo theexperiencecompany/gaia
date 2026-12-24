@@ -13,7 +13,7 @@ interface LiveKeyboardProps {
  * Raises a phone's keyboard by hand, for a field a tap did not open it on: one inside
  * another site's frame, which the host cannot see. It types into LiveScreen's hidden input.
  */
-export function LiveKeyboard({ live, className }: LiveKeyboardProps) {
+export function LiveKeyboard({ live, className }: Readonly<LiveKeyboardProps>) {
   return (
     <GaiaButton
       shape="pill"

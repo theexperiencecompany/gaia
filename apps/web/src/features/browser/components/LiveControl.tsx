@@ -33,14 +33,14 @@ export function LiveControl({
   docked = false,
   tools,
   children,
-}: {
+}: Readonly<{
   control: LiveControlState;
   /** Phone and tablet: the page fills the height left above the bar. */
   docked?: boolean;
   /** What else the docked bar offers, such as the phone's keyboard. */
   tools?: ReactNode;
   children: ReactNode;
-}) {
+}>) {
   const areaRef = useRef<HTMLDivElement>(null);
   const screen = (
     <>
@@ -76,7 +76,7 @@ export function LiveControl({
   );
 }
 
-function DrivingGlow({ visible }: { visible: boolean }) {
+function DrivingGlow({ visible }: Readonly<{ visible: boolean }>) {
   return (
     <AnimatePresence>
       {visible && (
@@ -100,10 +100,10 @@ type HeldControl = Exclude<LiveControlState, { kind: "none" }>;
 function FloatingBar({
   control,
   areaRef,
-}: {
+}: Readonly<{
   control: HeldControl;
   areaRef: RefObject<HTMLDivElement | null>;
-}) {
+}>) {
   return (
     <m.div
       role="status"
@@ -127,10 +127,10 @@ function FloatingBar({
 function DockedBar({
   control,
   tools,
-}: {
+}: Readonly<{
   control: LiveControlState;
   tools: ReactNode;
-}) {
+}>) {
   const held = control.kind === "none" ? null : control;
   return (
     <div
@@ -146,7 +146,7 @@ function DockedBar({
   );
 }
 
-function WhoHoldsIt({ control }: { control: HeldControl }) {
+function WhoHoldsIt({ control }: Readonly<{ control: HeldControl }>) {
   const driving = control.kind === "driving";
   return (
     <>
@@ -172,7 +172,7 @@ function WhoHoldsIt({ control }: { control: HeldControl }) {
   );
 }
 
-function ControlActions({ control }: { control: HeldControl }) {
+function ControlActions({ control }: Readonly<{ control: HeldControl }>) {
   if (control.kind === "waiting") return control.actions;
   return (
     <GaiaButton

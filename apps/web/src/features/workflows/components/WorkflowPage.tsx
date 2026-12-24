@@ -208,8 +208,8 @@ export default function WorkflowPage() {
       }
     };
 
-    loadExploreWorkflows();
-    loadCommunityWorkflows();
+    void loadExploreWorkflows();
+    void loadCommunityWorkflows();
   }, []);
 
   // Open the modal from a deep link (`?id=`), reacting ONLY to a genuine
@@ -233,7 +233,7 @@ export default function WorkflowPage() {
 
   const handleWorkflowDeleted = useCallback(
     (_workflowId: string) => {
-      refetch();
+      void refetch();
     },
     [refetch],
   );
@@ -262,6 +262,24 @@ export default function WorkflowPage() {
   const handleCommunityWorkflowClick = (slug: string) => {
     router.push(`/use-cases/${slug}`);
   };
+
+  let exploreBody: ReactNode = null;
+  if (isLoadingExplore) {
+    exploreBody = <WorkflowListSkeleton />;
+  } else if (exploreWorkflows.length > 0) {
+    exploreBody = (
+      <UseCaseSection
+        options={{
+          centered: false,
+          hideUserWorkflows: true,
+          disableCentering: true,
+          noMaxWidth: true,
+        }}
+        dummySectionRef={pageRef}
+        exploreWorkflows={exploreWorkflows}
+      />
+    );
+  }
 
   return (
     <div
@@ -296,20 +314,7 @@ export default function WorkflowPage() {
       {renderSection(
         "Explore & Discover",
         "See what's possible with real examples that actually work!",
-        isLoadingExplore ? (
-          <WorkflowListSkeleton />
-        ) : exploreWorkflows.length > 0 ? (
-          <UseCaseSection
-            options={{
-              centered: false,
-              hideUserWorkflows: true,
-              disableCentering: true,
-              noMaxWidth: true,
-            }}
-            dummySectionRef={pageRef}
-            exploreWorkflows={exploreWorkflows}
-          />
-        ) : null,
+        exploreBody,
         undefined,
         exploreWorkflowsTotal,
       )}

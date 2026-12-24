@@ -49,7 +49,7 @@ interface LiveViewPageProps {
  * the bar with the screen (I'm done / Stop task); a token link answers nothing.
  * On a phone or tablet the page takes the size of the screen above that bar.
  */
-export function LiveViewPage({ code, token }: LiveViewPageProps) {
+export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   const touch = useMediaQuery(TOUCH_SCREEN_QUERY);
   const live = useLiveBrowser(liveSocketUrl(code, token), true);
   const screenRef = useFitToScreen(live.fitTo, touch);

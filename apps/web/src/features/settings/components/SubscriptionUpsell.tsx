@@ -15,9 +15,9 @@ interface SubscriptionUpsellProps {
 /** The settings plan page for someone without an active subscription. */
 export function SubscriptionUpsell({
   hasEverSubscribed,
-}: SubscriptionUpsellProps) {
+}: Readonly<SubscriptionUpsellProps>) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
-  const copy = paywallCopyFor(hasEverSubscribed);
+  const copy = paywallCopyFor({ hasEverSubscribed });
 
   return (
     <SettingsPage>

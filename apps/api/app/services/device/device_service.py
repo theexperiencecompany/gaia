@@ -352,6 +352,17 @@ async def get_active_device(device_id: str) -> Device | None:
         return device
 
 
+async def active_device_ids(device_ids: list[str]) -> set[str]:
+    """Return which of device_ids are still paired; an unknown or revoked one is left out."""
+    if not device_ids:
+        return set()
+    async with get_db_session() as session:
+        rows = await session.execute(
+            select(Device.id).where(Device.id.in_(device_ids), Device.status == DeviceStatus.ACTIVE)
+        )
+        return set(rows.scalars())
+
+
 async def register_device_server(
     user_id: str,
     device_id: str,

@@ -66,11 +66,9 @@ export const showRateLimitToast = ({
 }: RateLimitToastProps = {}) => {
   // Determine the appropriate icon and styling based on error type
   const isUpgradeRequired = Boolean(planRequired && showUpgradeButton);
-  const Icon = isUpgradeRequired
-    ? CheckmarkBadge01Icon
-    : resetTime
-      ? Timer02Icon
-      : Alert01Icon;
+  let Icon = Alert01Icon;
+  if (isUpgradeRequired) Icon = CheckmarkBadge01Icon;
+  else if (resetTime) Icon = Timer02Icon;
 
   const planName = planRequired ? formatPlanName(planRequired) : undefined;
 

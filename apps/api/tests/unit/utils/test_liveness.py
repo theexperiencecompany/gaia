@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 
 import pytest
 
+from app.utils.background_tasks import drain_background_tasks
 from app.utils.liveness import keep_proving
 from tests.helpers import captured_wide_event
 
@@ -64,3 +65,17 @@ async def test_the_beat_stops_once_its_holder_ends() -> None:
     await asyncio.wait({beat}, timeout=5)
 
     assert beat.cancelled()
+
+
+async def test_a_shutdown_does_not_wait_for_a_beat() -> None:
+    async def alive() -> bool:
+        return True
+
+    holder = await _hold(alive)
+    await asyncio.sleep(0)
+
+    async with asyncio.timeout(1):
+        assert await drain_background_tasks(30) == 0
+
+    assert not holder.done()
+    holder.cancel()

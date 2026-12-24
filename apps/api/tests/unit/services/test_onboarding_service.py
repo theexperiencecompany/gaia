@@ -50,6 +50,7 @@ from app.services.onboarding.intelligence_job import (
 from app.services.onboarding.onboarding_service import (
     complete_onboarding,
     complete_onboarding_on_platform_link,
+    get_own_onboarding_status,
     get_user_onboarding_status,
     record_onboarding_step,
     reset_onboarding,
@@ -1164,6 +1165,21 @@ class TestIsIntelligenceJobLive:
 
 
 class TestGetUserOnboardingStatus:
+    @pytest.mark.parametrize("has_used", [True, False])
+    async def test_says_whether_the_user_has_used_gaia(
+        self, mock_repo: MagicMock, has_used: bool, sample_user_id: str
+    ) -> None:
+        mock_repo.get.return_value = UserDocument.model_validate(
+            {"email": "user@example.com", "id": sample_user_id}
+        )
+        with patch(f"{SERVICE}.conversation_repository") as conversations:
+            conversations.has_used_gaia = AsyncMock(return_value=has_used)
+            result = await get_own_onboarding_status(sample_user_id)
+
+        assert result.has_used_gaia is has_used
+        conversations.has_used_gaia.assert_awaited_once_with(sample_user_id)
+        mock_repo.get.assert_awaited_once_with(sample_user_id)
+
     async def test_returns_status(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(
             {
@@ -1632,6 +1648,10 @@ class TestOnboardingServiceLogPins:
                     "preferences": {"profession": "Engineer", "response_style": "casual"},
                     "first_message_conversation_id": "conv-9",
                     GETTING_STARTED_CONVERSATION_ID_FIELD: "conv-started",
+                    "steps_reached": {
+                        "paid_reveal_seen": "2025-01-01T00:01:00Z",
+                        "started": "2025-01-01T00:00:00Z",
+                    },
                 },
             }
         )
@@ -1646,6 +1666,7 @@ class TestOnboardingServiceLogPins:
         # Separately addressable: this is the id the web redirects into, and it
         # must not be shadowed by the legacy holo-card one.
         assert status.getting_started_conversation_id == "conv-started"
+        assert status.steps_reached == ["started", "paid_reveal_seen"]
 
     async def test_get_status_generic_error_raises_500_with_exact_detail(
         self, mock_repo: MagicMock, sample_user_id: str

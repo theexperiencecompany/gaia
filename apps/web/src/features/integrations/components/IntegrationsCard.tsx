@@ -8,6 +8,7 @@ import {
   integrationConnectionState,
 } from "@shared/utils";
 import type React from "react";
+import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -48,6 +49,25 @@ const IntegrationItem: React.FC<{
     onConnect(integration.id);
   };
 
+  let connectionAction: ReactNode;
+  if (isConnected) {
+    connectionAction = <span className="h-2 w-2 rounded-full bg-success" />;
+  } else if (integration.instanceSetupRequired) {
+    connectionAction = <InstanceSetupNotice />;
+  } else {
+    connectionAction = (isAvailable || needsAttention) && (
+      <GaiaButton
+        size="sm"
+        variant="secondary"
+        className="text-xs"
+        onPress={handleConnectClick}
+      >
+        {needsAttention && <RedoIcon width={16} height={16} />}
+        {CONNECT_ACTION_LABEL[state]}
+      </GaiaButton>
+    );
+  }
+
   return (
     <div
       className={`flex min-h-12 items-center overflow-hidden ${ITEM_SIZE_CLASSES[size]} bg-zinc-800/40 transition hover:bg-zinc-700`}
@@ -82,25 +102,7 @@ const IntegrationItem: React.FC<{
 
       {/* Inline status: a colored dot when connected, otherwise the action
           button (pending reads as Retry, expired as Reconnect, never Connect). */}
-      <div className="flex shrink-0 items-center">
-        {isConnected ? (
-          <span className="h-2 w-2 rounded-full bg-success" />
-        ) : integration.instanceSetupRequired ? (
-          <InstanceSetupNotice />
-        ) : (
-          (isAvailable || needsAttention) && (
-            <GaiaButton
-              size="sm"
-              variant="secondary"
-              className="text-xs"
-              onPress={handleConnectClick}
-            >
-              {needsAttention && <RedoIcon width={16} height={16} />}
-              {CONNECT_ACTION_LABEL[state]}
-            </GaiaButton>
-          )
-        )}
-      </div>
+      <div className="flex shrink-0 items-center">{connectionAction}</div>
     </div>
   );
 };

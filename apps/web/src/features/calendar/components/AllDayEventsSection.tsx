@@ -2,7 +2,7 @@
 
 import { UnfoldLessIcon, UnfoldMoreIcon } from "@icons";
 import type { Virtualizer } from "@tanstack/react-virtual";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import type { GoogleCalendarEvent } from "@/types/features/calendarTypes";
 
 interface AllDayEventsSectionProps {
@@ -248,6 +248,119 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
       : 0;
   const containerHeight = maxRow * 29;
 
+  let eventRows: ReactNode;
+  if (isExpanded) {
+    if (multiDayEvents.length > 0) {
+      eventRows = (
+        <div
+          className="relative max-h-28 overflow-x-hidden overflow-y-auto"
+          style={{
+            width: `${calculatedWidth}px`,
+          }}
+        >
+          {/* Inner content container with proper height */}
+          <div
+            className="relative py-2"
+            style={{
+              height: `${containerHeight + 16}px`,
+            }}
+          >
+            {/* Column borders - full height to match scrollable content */}
+            <div className="pointer-events-none absolute inset-0 flex">
+              {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
+                <div
+                  key={`border-${virtualColumn.index}`}
+                  className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
+                  style={{
+                    width: `${virtualColumn.size}px`,
+                    transform: `translateX(${virtualColumn.start}px)`,
+                    scrollSnapAlign: "start",
+                  }}
+                />
+              ))}
+            </div>
+
+            {multiDayEvents.map((eventPos) => (
+              <MultiDayEventBar
+                key={eventPos.event.id}
+                eventPos={eventPos}
+                columnWidth={columnWidth}
+                getEventColor={getEventColor}
+                onEventClick={onEventClick}
+              />
+            ))}
+          </div>
+        </div>
+      );
+    } else {
+      eventRows = (
+        <div
+          className="relative py-2"
+          style={{ width: `${calculatedWidth}px` }}
+        >
+          {/* Column borders */}
+          <div className="pointer-events-none absolute inset-0 flex">
+            {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
+              <div
+                key={`border-${virtualColumn.index}`}
+                className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
+                style={{
+                  width: `${virtualColumn.size}px`,
+                  transform: `translateX(${virtualColumn.start}px)`,
+                  scrollSnapAlign: "start",
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      );
+    }
+  } else if (multiDayEvents.length > 0) {
+    eventRows = (
+      <div
+        className="relative flex"
+        style={{ width: `${calculatedWidth}px`, height: "40px" }}
+      >
+        {columnVirtualizer.getVirtualItems().map((virtualColumn) => {
+          const index = virtualColumn.index;
+          const count = eventCountsByDay[index];
+          return (
+            <div
+              key={virtualColumn.key}
+              className="absolute top-0 left-0 flex flex-shrink-0 items-center justify-center border-r border-zinc-800 px-2 py-2 text-xs text-zinc-400"
+              style={{
+                width: `${virtualColumn.size}px`,
+                transform: `translateX(${virtualColumn.start}px)`,
+                scrollSnapAlign: "start",
+              }}
+            >
+              {count > 0 ? `${count} event${count !== 1 ? "s" : ""}` : ""}
+            </div>
+          );
+        })}
+      </div>
+    );
+  } else {
+    eventRows = (
+      <div className="relative py-2" style={{ width: `${calculatedWidth}px` }}>
+        {/* Column borders */}
+        <div className="pointer-events-none absolute inset-0 flex">
+          {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
+            <div
+              key={`border-${virtualColumn.index}`}
+              className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
+              style={{
+                width: `${virtualColumn.size}px`,
+                transform: `translateX(${virtualColumn.start}px)`,
+                scrollSnapAlign: "start",
+              }}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="sticky top-[37px] z-[12] flex min-w-fit flex-shrink-0 border-b border-zinc-800 bg-primary-bg">
       {/* Time Label Column */}
@@ -276,112 +389,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
       </button>
 
       {/* All-day events container */}
-      {isExpanded ? (
-        multiDayEvents.length > 0 ? (
-          <div
-            className="relative max-h-28 overflow-x-hidden overflow-y-auto"
-            style={{
-              width: `${calculatedWidth}px`,
-            }}
-          >
-            {/* Inner content container with proper height */}
-            <div
-              className="relative py-2"
-              style={{
-                height: `${containerHeight + 16}px`,
-              }}
-            >
-              {/* Column borders - full height to match scrollable content */}
-              <div className="pointer-events-none absolute inset-0 flex">
-                {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
-                  <div
-                    key={`border-${virtualColumn.index}`}
-                    className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
-                    style={{
-                      width: `${virtualColumn.size}px`,
-                      transform: `translateX(${virtualColumn.start}px)`,
-                      scrollSnapAlign: "start",
-                    }}
-                  />
-                ))}
-              </div>
-
-              {multiDayEvents.map((eventPos) => (
-                <MultiDayEventBar
-                  key={eventPos.event.id}
-                  eventPos={eventPos}
-                  columnWidth={columnWidth}
-                  getEventColor={getEventColor}
-                  onEventClick={onEventClick}
-                />
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div
-            className="relative py-2"
-            style={{ width: `${calculatedWidth}px` }}
-          >
-            {/* Column borders */}
-            <div className="pointer-events-none absolute inset-0 flex">
-              {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
-                <div
-                  key={`border-${virtualColumn.index}`}
-                  className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
-                  style={{
-                    width: `${virtualColumn.size}px`,
-                    transform: `translateX(${virtualColumn.start}px)`,
-                    scrollSnapAlign: "start",
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        )
-      ) : multiDayEvents.length > 0 ? (
-        <div
-          className="relative flex"
-          style={{ width: `${calculatedWidth}px`, height: "40px" }}
-        >
-          {columnVirtualizer.getVirtualItems().map((virtualColumn) => {
-            const index = virtualColumn.index;
-            const count = eventCountsByDay[index];
-            return (
-              <div
-                key={virtualColumn.key}
-                className="absolute top-0 left-0 flex flex-shrink-0 items-center justify-center border-r border-zinc-800 px-2 py-2 text-xs text-zinc-400"
-                style={{
-                  width: `${virtualColumn.size}px`,
-                  transform: `translateX(${virtualColumn.start}px)`,
-                  scrollSnapAlign: "start",
-                }}
-              >
-                {count > 0 ? `${count} event${count !== 1 ? "s" : ""}` : ""}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div
-          className="relative py-2"
-          style={{ width: `${calculatedWidth}px` }}
-        >
-          {/* Column borders */}
-          <div className="pointer-events-none absolute inset-0 flex">
-            {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
-              <div
-                key={`border-${virtualColumn.index}`}
-                className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
-                style={{
-                  width: `${virtualColumn.size}px`,
-                  transform: `translateX(${virtualColumn.start}px)`,
-                  scrollSnapAlign: "start",
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      {eventRows}
     </div>
   );
 };

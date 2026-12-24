@@ -26,6 +26,8 @@ class IdIssuer(StrEnum):
 
     CHAT_PLATFORM = "chat platform"
     DODO = "Dodo"
+    APPLE = "App Store"
+    SELLER = "seller the row names"
     E2B = "E2B"
     BROWSER_HOST = "browser host"
     COMPOSIO = "Composio"
@@ -69,6 +71,8 @@ DECLARED = "declared_kind"
 RECORDED = "recorded_fact"
 #: The column.info key that marks a column the self-host CLI reads and writes itself.
 CLI_OWNED = "cli_owned"
+#: The column.info key that marks a column the next release drops.
+LEAVING = "leaving"
 
 
 @dataclass(frozen=True)
@@ -145,3 +149,18 @@ def cli_owned(meaning: str) -> CliOwnedOptions:
         "info": {CLI_OWNED: True},
         "comment": f"{meaning}; read and written by the self-host CLI (packages/cli/src/upgrades/record.ts)",
     }
+
+
+class LeavingOptions(TypedDict):
+    """The mapped_column keyword arguments that declare a column the next release drops."""
+
+    info: dict[str, object]
+
+
+def leaving() -> LeavingOptions:
+    """Declare a column no code uses any more, dropped once the release before this one is gone.
+
+    Migrations run while the old release still serves, and it selects the column by name: a drop
+    in the release that stops using it fails every read of the table until the rollout ends.
+    """
+    return {"info": {LEAVING: True}}
