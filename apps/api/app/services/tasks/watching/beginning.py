@@ -34,6 +34,8 @@ class Watching:
 
     watch: TaskWatch
     keys: frozenset[str] = field(default_factory=frozenset)
+    #: What it says now, which a limit already passed keeps out of the watch.
+    says: str | None = None
 
 
 async def begin_watching(asked: WatchTriggerInput) -> Watching:
@@ -47,6 +49,7 @@ async def begin_watching(asked: WatchTriggerInput) -> Watching:
     return Watching(
         watch.model_copy(update={"last_value": _start_value(watch, seen)}),
         frozenset(item.key for item in seen.items),
+        seen.value,
     )
 
 
