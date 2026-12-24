@@ -1,17 +1,11 @@
 import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useRef } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown02Icon } from "@/components/icons";
+import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import {
   FloatingFooter,
@@ -43,9 +37,6 @@ interface ChatThreadProps {
   inputRef: RefObject<TextInputRef | null>;
 }
 
-const SCROLL_FOLLOW_GAP_MS = 70;
-const AT_BOTTOM_THRESHOLD = 96;
-
 /** The scrolling thread, new-chat hero, jump-to-bottom pill and glass composer. */
 export function ChatThread({
   rows,
@@ -63,57 +54,21 @@ export function ChatThread({
   const focusComposer = () => inputRef.current?.focus();
   const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
-  const atBottomRef = useRef(true);
-  const lastFollowRef = useRef(0);
-  const [showJump, setShowJump] = useState(false);
+  const { scrollProps, hasLeft, goToEnd } = useFollowEnd(listRef, rows);
   const insets = useSafeAreaInsets();
   const topPadding = useHeaderSpace();
   const footerSpace = useFooterSpace();
 
-  // Follow the stream: tokens grow the last row without changing list length,
-  // so watch `rows`; throttled and only while parked at the bottom.
-  useEffect(() => {
-    if (!atBottomRef.current) return;
-    const now = Date.now();
-    const wait = Math.max(
-      0,
-      SCROLL_FOLLOW_GAP_MS - (now - lastFollowRef.current),
-    );
-    const timer = setTimeout(() => {
-      lastFollowRef.current = Date.now();
-      listRef.current?.scrollToEnd({ animated: false });
-    }, wait);
-    return () => clearTimeout(timer);
-  }, [rows]);
-
-  // The keyboard, or a growing message, takes room from the thread: stay at its end.
-  const followEnd = () => {
-    if (atBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const distance =
-      contentSize.height - contentOffset.y - layoutMeasurement.height;
-    const atBottom = distance < AT_BOTTOM_THRESHOLD;
-    if (atBottom === atBottomRef.current) return;
-    atBottomRef.current = atBottom;
-    setShowJump(!atBottom);
-  };
-
   const handleSend = () => {
-    atBottomRef.current = true;
-    setShowJump(false);
     onSend();
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 40);
+    setTimeout(goToEnd, 40);
   };
 
   const handleSuggestion = (text: string) => {
     onSuggestion(text);
     requestAnimationFrame(() => {
       inputRef.current?.focus();
-      setShowJump(false);
-      atBottomRef.current = true;
+      goToEnd();
     });
   };
 
@@ -222,9 +177,8 @@ export function ChatThread({
           keyExtractor={keyExtractor}
           getItemType={getItemType}
           renderItem={renderItem}
-          onScroll={handleScroll}
+          {...scrollProps}
           scrollEventThrottle={16}
-          onContentSizeChange={followEnd}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -246,17 +200,13 @@ export function ChatThread({
       )}
 
       <FloatingFooter space={footerSpace}>
-        {showJump && hasRows ? (
+        {hasLeft && hasRows ? (
           <View style={styles.jumpWrap} pointerEvents="box-none">
             <GlassIconButton
               icon={ArrowDown02Icon}
               size={38}
               iconSize={18}
-              onPress={() => {
-                atBottomRef.current = true;
-                setShowJump(false);
-                listRef.current?.scrollToEnd({ animated: true });
-              }}
+              onPress={goToEnd}
               accessibilityLabel="Scroll to latest message"
               testID="scroll-to-bottom"
             />
