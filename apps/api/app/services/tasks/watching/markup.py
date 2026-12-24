@@ -1,0 +1,330 @@
+"""Reading a web page into lines: what a person sees, and what the page tells search engines about itself."""
+
+from collections.abc import Iterator
+from dataclasses import replace
+from html import unescape
+import json
+import re
+from typing import Final
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
+
+from lxml import etree, html
+from lxml.html import HtmlElement
+
+from app.services.tasks.watching.numbers import tidy, whole_prices
+from app.services.tasks.watching.page import LINE_MAX_CHARS, Line, Page, data_lines, words_of
+from app.utils.url_safety import HTTP_SCHEMES
+
+_NOT_READ: Final = frozenset(
+    [
+        "script",
+        "style",
+        "noscript",
+        "template",
+        "svg",
+        "iframe",
+        "title",
+        "object",
+        "canvas",
+        "video",
+        "audio",
+    ]
+)
+#: What stands in a line of text; anything else starts a line of its own.
+_IN_A_LINE: Final = frozenset(
+    [
+        "a",
+        "abbr",
+        "b",
+        "bdi",
+        "bdo",
+        "big",
+        "br",
+        "cite",
+        "code",
+        "data",
+        "del",
+        "dfn",
+        "em",
+        "font",
+        "i",
+        "img",
+        "ins",
+        "kbd",
+        "label",
+        "mark",
+        "output",
+        "picture",
+        "q",
+        "s",
+        "samp",
+        "small",
+        "source",
+        "span",
+        "strike",
+        "strong",
+        "sub",
+        "sup",
+        "time",
+        "tt",
+        "u",
+        "var",
+        "wbr",
+    ]
+)
+#: Around everything; a page that leaves out its body tag may have all of it in its head.
+_WHOLE_PAGE: Final = frozenset({"html", "head", "body"})
+_HEADINGS: Final = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+_CROSSED_OUT: Final = frozenset({"s", "del", "strike"})
+_NAMED_IN: Final = ("id", "class", "itemprop", "data-testid", "data-test", "data-qa", "name")
+#: The parts of an address that change from one visit to the next.
+_TRACKING = re.compile(
+    r"^(utm_|fbclid|gclid|ref|src|cid|sid|session|_|position|algo|spm|scm|tracking)", re.IGNORECASE
+)
+_SEPARATES: Final = " |·•,/\n\t\r"
+_META = re.compile(r"price|avail|stock|og:title|currency")
+_LD_TYPE: Final = "application/ld+json"
+_LD_ROOT: Final = "ld:"
+#: What JSON-LD says that is about search engines and not about the thing.
+_LD_NOISE = re.compile(
+    r"description|image|review|articlebody|logo|breadcrumb|sameas|itemlistelement|potentialaction"
+    r"|\.url|@id|@context|gtin|mpn",
+    re.IGNORECASE,
+)
+_LD_LINES_MAX: Final = 400
+_DATA_LINES_MAX: Final = 200
+_FEED_TYPES: Final = frozenset(
+    {"application/rss+xml", "application/atom+xml", "application/feed+json"}
+)
+_FEEDS_MAX: Final = 5
+_NAMES_FROM: Final = 3
+_NAMES_MAX: Final = 24
+_NAME_MAX_CHARS: Final = 23
+_HEADING_MAX_CHARS: Final = 80
+#: A box this small holds one thing: a name with its state, or one row of a table.
+_ROW_LINES: Final = range(2, 9)
+_ROW_MAX_CHARS: Final = 160
+_DEEPEST: Final = 200
+
+
+def read_markup(text: str, url: str) -> Page:
+    """Read a page as served or as drawn; one with nothing to read comes back without lines."""
+    parser = html.HTMLParser(encoding="utf-8", huge_tree=True)
+    try:
+        root = html.document_fromstring(text.encode("utf-8", "replace"), parser=parser)
+    except (etree.ParserError, ValueError):
+        return Page(url, "", ())
+    title = tidy(root.findtext(".//title") or "")
+    shown = _Reader(url)
+    shown.read(root)
+    data = [*_meta(root, title), *_described(root)][:_DATA_LINES_MAX]
+    return Page(url, title, (*data, *shown.lines), feeds=tuple(_feeds(root, url)))
+
+
+def same_address(href: str | None, base: str) -> str | None:
+    """Return where a link leads, written one way whatever tracking hangs on it; None when nowhere."""
+    if not href:
+        return None
+    try:
+        parts = urlsplit(urljoin(base, href.strip()))
+        query = urlencode(sorted((k, v) for k, v in parse_qsl(parts.query) if not _tracks(k)))
+    except ValueError:
+        return None
+    if parts.scheme not in HTTP_SCHEMES or href.startswith("#"):
+        return None
+    host = parts.netloc.lower().removeprefix("www.")
+    return urlunsplit(("https", host, parts.path.rstrip("/") or "/", query, ""))
+
+
+def _tracks(name: str) -> bool:
+    return _TRACKING.match(name) is not None
+
+
+def _feeds(root: HtmlElement, url: str) -> Iterator[str]:
+    found = (
+        urljoin(url, link.get("href", ""))
+        for link in root.iter("link")
+        if link.get("type", "").lower() in _FEED_TYPES and link.get("href")
+    )
+    yield from list(dict.fromkeys(found))[:_FEEDS_MAX]
+
+
+def _meta(root: HtmlElement, title: str) -> Iterator[Line]:
+    for tag in root.iter("meta"):
+        named = (tag.get("property") or tag.get("itemprop") or tag.get("name") or "").lower()
+        said = tidy(tag.get("content") or "")
+        if said and _META.search(named):
+            yield Line(
+                said[:LINE_MAX_CHARS],
+                f"meta:{named}",
+                names=words_of(named),
+                heading=title[:_HEADING_MAX_CHARS],
+            )
+
+
+def _described(root: HtmlElement) -> Iterator[Line]:
+    """Yield what a page's JSON-LD says about the thing it shows."""
+    for script in root.iter("script"):
+        if script.get("type", "").lower() != _LD_TYPE:
+            continue
+        said = script.text or ""
+        for written in (said, unescape(said)):
+            try:
+                described = json.loads(written)
+            except ValueError:
+                continue
+            lines = data_lines(described, _LD_ROOT, limit=_LD_LINES_MAX)
+            # One page describes one thing: its variants are told apart by their names, not by rows.
+            yield from (replace(line, row=-1) for line in lines if not _LD_NOISE.search(line.path))
+            break
+
+
+def _is_hidden(tag: HtmlElement) -> bool:
+    style = tag.get("style", "").replace(" ", "").lower()
+    return tag.get("hidden") is not None or "display:none" in style or "visibility:hidden" in style
+
+
+def _names(tag: HtmlElement) -> frozenset[str]:
+    """Return the plain words that name a tag and the two around it."""
+    words: set[str] = set()
+    here: HtmlElement | None = tag
+    for _ in range(_NAMES_FROM):
+        if here is None or not isinstance(here.tag, str):
+            break
+        for attribute in _NAMED_IN:
+            words |= words_of(here.get(attribute, ""))
+        here = here.getparent()
+    return frozenset(sorted(w for w in words if len(w) <= _NAME_MAX_CHARS)[:_NAMES_MAX])
+
+
+def _path(tag: HtmlElement) -> str:
+    tags: list[str] = []
+    here: HtmlElement | None = tag
+    while here is not None and isinstance(here.tag, str) and here.tag not in _WHOLE_PAGE:
+        tags.append(here.tag)
+        here = here.getparent()
+    return "/".join(reversed(tags))
+
+
+class _Reader:
+    """Walks a page once, gathering its lines in the order they are read."""
+
+    def __init__(self, url: str) -> None:
+        self.lines: list[Line] = []
+        self._url = url
+        self._heading = ""
+        self._rows = 0
+        self._inline: dict[HtmlElement, bool] = {}
+
+    def read(self, tag: HtmlElement, link: str | None = None, depth: int = 0) -> None:
+        """Read a block and all in it; a small block's lines become one row."""
+        if not isinstance(tag.tag, str) or tag.tag in _NOT_READ or _is_hidden(tag):
+            return
+        if depth > _DEEPEST:
+            return
+        start = len(self.lines)
+        self._read_children(tag, link, depth)
+        if tag.tag in _HEADINGS and len(self.lines) > start:
+            said = " ".join(line.text for line in self.lines[start:])
+            self._heading = said[:_HEADING_MAX_CHARS]
+        self._make_row(start)
+
+    def _make_row(self, start: int) -> None:
+        own = self.lines[start:]
+        is_small = len(own) in _ROW_LINES and sum(len(x.text) for x in own) <= _ROW_MAX_CHARS
+        if is_small and all(line.row < 0 for line in own):
+            self.lines[start:] = [replace(line, row=self._rows) for line in own]
+            self._rows += 1
+
+    def _read_children(self, tag: HtmlElement, link: str | None, depth: int) -> None:
+        if tag.tag == "a":
+            link = same_address(tag.get("href"), self._url) or link
+        text = _Text(self, tag, link)
+        text.say(tag.text)
+        are_apart = _are_links_apart(tag)
+        for child in tag:
+            if isinstance(child.tag, str) and not self._is_inline(child):
+                text.end()
+                self.read(child, link, depth + 1)
+            elif are_apart and child.tag == "a":
+                text.end()
+                text.add(child)
+                text.end()
+            elif isinstance(child.tag, str):
+                text.add(child)
+            text.say(child.tail)
+        text.end()
+
+    def _is_inline(self, tag: HtmlElement) -> bool:
+        """Whether a tag and all in it read as part of a line."""
+        known = self._inline.get(tag)
+        if known is None:
+            known = (
+                not isinstance(tag.tag, str)
+                or tag.tag in _NOT_READ
+                or (
+                    (tag.tag in _IN_A_LINE or "-" in tag.tag)
+                    and all(self._is_inline(child) for child in tag)
+                )
+            )
+            self._inline[tag] = known
+        return known
+
+    def link_in(self, tag: HtmlElement) -> str | None:
+        return next(
+            (to for a in tag.iter("a") if (to := same_address(a.get("href"), self._url))), None
+        )
+
+    def add(self, said: str, owner: HtmlElement, link: str | None) -> None:
+        words = whole_prices(tidy(said))
+        if any(char.isalnum() for char in words):
+            self.lines.append(
+                Line(
+                    words[:LINE_MAX_CHARS], _path(owner), link, _names(owner), heading=self._heading
+                )
+            )
+
+
+class _Text:
+    """The line being read, its pieces gathered until a block ends it."""
+
+    def __init__(self, reader: _Reader, tag: HtmlElement, link: str | None) -> None:
+        self._reader, self._tag, self._link = reader, tag, link
+        self._pieces: list[str] = []
+        self._owner = tag
+        self._own_link: str | None = None
+
+    def say(self, words: str | None) -> None:
+        if words and words.strip():
+            self._pieces.append(words)
+            self._owner = self._tag
+
+    def add(self, tag: HtmlElement) -> None:
+        words = _inline_words(tag)
+        if words:
+            self._owner = self._tag if self._pieces else tag
+            self._pieces.append(words)
+            self._own_link = self._own_link or self._reader.link_in(tag)
+
+    def end(self) -> None:
+        if self._pieces:
+            self._reader.add(" ".join(self._pieces), self._owner, self._own_link or self._link)
+        self._pieces, self._owner, self._own_link = [], self._tag, None
+
+
+def _inline_words(tag: HtmlElement) -> str:
+    """Return what an inline tag says, marking what it crosses out."""
+    if not isinstance(tag.tag, str) or tag.tag in _NOT_READ or _is_hidden(tag):
+        return ""
+    pieces = [tag.text or ""]
+    for child in tag:
+        pieces += [_inline_words(child), child.tail or ""]
+    words = tidy(" ".join(pieces))
+    return f"~{words}~" if words and tag.tag in _CROSSED_OUT else words
+
+
+def _are_links_apart(tag: HtmlElement) -> bool:
+    """Whether a tag is a row of links, each a line of its own, and not a sentence with links in it."""
+    links = [child for child in tag if child.tag == "a"]
+    around = [tag.text, *(child.tail for child in tag)]
+    return len(links) > 1 and not any((words or "").strip(_SEPARATES) for words in around)
