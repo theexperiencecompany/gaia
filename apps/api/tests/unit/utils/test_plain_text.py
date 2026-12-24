@@ -14,6 +14,10 @@ from app.utils.plain_text import cut_at_word, plain_text
         ("one\ntwo", "one two"),
         ("Run this:\n\n```sh\nmise dev\n```", "Run this:\nmise dev"),
         ("before\n\n---\n\nafter", "before\nafter"),
+        ("<b>Pay</b> the <i>rent</i>", "Pay the rent"),
+        ("one<br>two<BR/>three", "one two three"),
+        ("<div>\n<p>Pay rent</p><p>today</p>\n</div>", "Pay rent today"),
+        ("Type `<b>` here", "Type <b> here"),
         ("", ""),
     ],
 )

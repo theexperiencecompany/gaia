@@ -263,6 +263,11 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
         posted = not isinstance(target, InApp) and await _send_to_place(
             user, target, brief, plan, card
         )
+        if isinstance(target, Phone) and not posted:
+            target = await resolve_proactive_target(user.id, skip_phone=True)
+            posted = not isinstance(target, InApp) and await _send_to_place(
+                user, target, brief, plan, card
+            )
         platform: list[DeliveryChannelType] = [target.channel] if posted else []
         done.append((DeliveryStep.CHAT, platform))
         reached += platform

@@ -74,7 +74,7 @@ def _two_linked_user() -> UserDocument:
 def phone() -> Iterator[AsyncMock]:
     """No phone of the user's has notifications on, unless a test says so."""
     with patch.object(
-        device_token_repository, "has_active_since", AsyncMock(return_value=False)
+        device_token_repository, "list_active_since", AsyncMock(return_value=[])
     ) as reachable:
         yield reachable
 
@@ -335,14 +335,14 @@ class TestResolveProactiveTarget:
     async def test_a_phone_seen_in_the_last_month_is_where_the_user_is_reached(
         self, phone: AsyncMock
     ) -> None:
-        phone.return_value = True
+        phone.return_value = ["ExponentPushToken[a]"]
         with patch.object(user_repository, "get", AsyncMock(return_value=_two_linked_user())):
             assert await resolve_proactive_target(USER_ID) == Phone()
 
         phone.assert_awaited_once_with(USER_ID, datetime.now(UTC) - timedelta(days=30))
 
     async def test_passing_over_the_phone_finds_the_first_chat_app(self, phone: AsyncMock) -> None:
-        phone.return_value = True
+        phone.return_value = ["ExponentPushToken[a]"]
         with patch.object(user_repository, "get", AsyncMock(return_value=_two_linked_user())):
             picked = await resolve_proactive_target(USER_ID, skip_phone=True)
 
