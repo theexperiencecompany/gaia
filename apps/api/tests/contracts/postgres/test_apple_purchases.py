@@ -560,6 +560,49 @@ async def test_a_refund_of_the_first_accounts_purchase_does_not_move_it_back(
     assert await _rows(pg_engine, told) == [(second,)]
 
 
+@pytest.mark.parametrize(
+    "left_over",
+    [
+        ("DID_FAIL_TO_RENEW", 4, {"gracePeriodExpiresDate": ms(ENDS)}),
+        ("DID_CHANGE_RENEWAL_STATUS", 1, {"autoRenewStatus": 0}),
+        ("DID_CHANGE_RENEWAL_PREF", 1, {"autoRenewProductId": YEARLY}),
+    ],
+    ids=["a grace period", "a cancel", "a change of cycle"],
+)
+@pytest.mark.parametrize("ended", [True, False])
+async def test_a_newly_paid_period_drops_what_was_said_about_the_last_one(
+    pg_engine: AsyncEngine,
+    make_user: MakeUser,
+    apple: FakeApple,
+    left_over: tuple[str, int, dict[str, object]],
+    ended: bool,
+) -> None:
+    """The phone reports it before Apple does, and used to leave "your last payment failed" up."""
+    kind, status, renewal = left_over
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    await _notify(apple, user_id, kind, 2, status, renewal=renewal_info(**renewal))
+    if ended:
+        await _notify(apple, user_id, "EXPIRED", 3, status=2)
+
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 4, **NEXT)))
+
+    assert await _rows(pg_engine, STATE) == [("active", False, False, None)]
+
+
+async def test_restoring_the_same_period_keeps_the_cancel(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    off = renewal_info(autoRenewStatus=0)
+    await _notify(apple, user_id, "DID_CHANGE_RENEWAL_STATUS", 2, renewal=off)
+
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 3)))
+
+    assert await _rows(pg_engine, STATE) == [("active", True, False, None)]
+
+
 async def test_a_renewal_the_phone_reports_first_is_counted_once(
     make_user: MakeUser, apple: FakeApple, captured: MagicMock
 ) -> None:
