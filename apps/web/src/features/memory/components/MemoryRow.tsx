@@ -120,7 +120,7 @@ export function MemoryRow({
               <Chip.Label
                 className={toneVariants({
                   tone: "muted",
-                  className: "px-1.5 text-xs",
+                  className: "text-xs",
                 })}
               >
                 {memory.category_path}
@@ -137,7 +137,7 @@ export function MemoryRow({
                 <Chip.Label
                   className={toneVariants({
                     tone: "muted",
-                    className: "px-1.5 text-xs",
+                    className: "text-xs",
                   })}
                 >
                   v{memory.version}

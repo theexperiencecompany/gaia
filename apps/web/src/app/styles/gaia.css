@@ -218,7 +218,8 @@
 
   /* inputVariants({ variant: "bare" }): v2 flat fields whose wrapper was made transparent, unpadded and ringless. */
   .input.gaia-input-bare,
-  .textarea.gaia-input-bare {
+  .textarea.gaia-input-bare,
+  .input-group.gaia-input-bare {
     padding: 0;
     border: none;
     border-radius: 0;
@@ -713,11 +714,19 @@
   }
 
   /* tableVariants({ surface }): card is v2's default Table wrapper, a 16px
-     padded panel card; plain is v2's removed wrapper. */
+     padded panel card; plain is v2's removed wrapper; flush is a card whose
+     rows run to its edges. */
   .table-root.gaia-table-card {
     padding: var(--gaia-table-card-padding);
     border-radius: var(--gaia-radius-lg);
     background-color: var(--color-panel);
+  }
+  .table-root.gaia-table-flush {
+    --gaia-table-cell-padding-x: 1rem;
+    --gaia-table-cell-padding-y: 1rem;
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--gaia-radius-lg);
   }
   .table-root.gaia-table-plain {
     padding: 0;
