@@ -415,8 +415,6 @@ const config: KnipConfig = {
         // Workspace package + UI deps resolved via pnpm workspace hoisting.
         "@gaia/shared",
         "class-variance-authority",
-        // In the native build ahead of the screens that use it; drop once one imports it.
-        "react-native-keyboard-controller",
         // React Native CLI — invoked as a binary by Expo/RN tooling.
         "@react-native-community/cli",
       ],
