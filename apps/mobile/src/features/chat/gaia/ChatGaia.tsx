@@ -13,6 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Mascot } from "@/features/mascot/components/Mascot";
+import type { Gaze } from "@/features/mascot/components/MascotCanvas";
 import type { Place } from "@/features/mascot/place";
 import type { FooterSpace } from "@/ui/FloatingFooter";
 import { layout } from "@/ui/theme";
@@ -23,9 +24,14 @@ import { SLOT_SIZES, type Slot, type SlotName } from "./slots";
 LogBox.ignoreLogs([/LayoutMetrics/, /not a valid argument for measure/]);
 
 /** Drawn as large as it ever gets here and scaled from there, so it is never drawn again. */
-const DRAWN_PT = 136;
+const DRAWN_PT = 152;
 /** Where a finger on GAIA is a poke. In the header a tap opens the wardrobe, and by a line it scrolls. */
-const POKEABLE: ReadonlySet<SlotName> = new Set(["hero", "ask"]);
+const POKEABLE: ReadonlySet<SlotName> = new Set([
+  "hero",
+  "writing",
+  "steps",
+  "ask",
+]);
 /** Beside a line that scrolls out under the header or the message box, it goes out over this many points. */
 const EDGE = 24;
 /** The rows of a thread at rest keep at least this far from both, and are seen in full there. */
@@ -112,6 +118,8 @@ function useFlight(
 interface ChatGaiaProps {
   look: MascotLook;
   activity: MascotActivity;
+  /** Where it looks; left out, it glances around by itself. */
+  gaze?: Gaze;
   /** Where it belongs now. */
   slot: Slot | undefined;
   /** Where it was on the screen before this one. */
@@ -125,6 +133,7 @@ interface ChatGaiaProps {
 export function ChatGaia({
   look,
   activity,
+  gaze,
   slot,
   from,
   footer,
@@ -152,6 +161,7 @@ export function ChatGaia({
           isAlive={isAlive}
           isTouchable={isPokeable}
           activity={activity}
+          gaze={gaze}
         />
       </Animated.View>
     </Animated.View>

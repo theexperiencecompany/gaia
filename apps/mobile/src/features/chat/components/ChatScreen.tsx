@@ -21,6 +21,7 @@ import {
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
+import { useNewChatContent } from "@/features/chat/new-chat/useNewChatContent";
 import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
 import { takeLeftPlace } from "@/features/mascot/left-place";
 import { useOfferOnOpen } from "@/features/notifications/useOfferOnOpen";
@@ -127,7 +128,6 @@ export function ChatScreen() {
     showConversation(null);
     setDrawerOpen(false);
     setDraft("");
-    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const handleSelectChat = (id: string) => {
@@ -136,6 +136,14 @@ export function ChatScreen() {
     setDrawerOpen(false);
     setDraft("");
   };
+
+  const newChat = useNewChatContent(
+    session !== null && activeId === null && isInFront,
+    (text) => {
+      setDraft(text);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    },
+  );
 
   if (!session) return null;
 
@@ -173,6 +181,7 @@ export function ChatScreen() {
         onDecide={(approvalId, decision, feedback) =>
           sendDecision(approvalId, decision, { feedback })
         }
+        newChat={newChat}
         mascot={mascot}
         activity={activity}
         gaiaFrom={gaiaFrom}

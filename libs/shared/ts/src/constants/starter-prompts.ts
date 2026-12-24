@@ -237,8 +237,12 @@ const shuffleArray = <T>(array: T[]): T[] => {
   return shuffled;
 };
 
-/** Pick the three new-chat starter prompts for a user's profession. */
-export function pickStarterPrompts(
+/** Asks for one job done now, not a tour: "what can you do" drew feature lists. */
+export const FIRST_JOB_PROMPT =
+  "What's one thing you can take care of for me today? Start on it.";
+
+/** Every starter prompt for a user's profession: the three to open on, then the rest shuffled. */
+export function shuffleStarterPrompts(
   profession: string | null | undefined,
 ): StarterPrompt[] {
   const archetype = getArchetype(profession ?? undefined);
@@ -265,5 +269,12 @@ export function pickStarterPrompts(
     if (anchor) picked[picked.length - 1] = anchor;
   }
 
-  return shuffleArray(picked);
+  const rest = eligible.filter((prompt) => !picked.includes(prompt));
+  return [...shuffleArray(picked), ...shuffleArray(rest)];
 }
+
+/** Pick the three new-chat starter prompts for a user's profession. */
+export const pickStarterPrompts = (
+  profession: string | null | undefined,
+): StarterPrompt[] =>
+  shuffleStarterPrompts(profession).slice(0, STARTER_PROMPT_COUNT);

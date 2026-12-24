@@ -14,6 +14,12 @@ import {
   type ChatStateName,
   isChatState,
 } from "@/features/chat/dev/chat-states";
+import {
+  isNewChatState,
+  madeUpNewChat,
+  NEW_CHAT_STATES,
+  type NewChatStateName,
+} from "@/features/chat/dev/new-chat-states";
 import { useMadeUpChat } from "@/features/chat/dev/useMadeUpChat";
 import { tapOnFirstChip } from "@/features/chat/gaia/first-chat";
 import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
@@ -22,14 +28,25 @@ import { DEV_SCREENS } from "@/lib/constants";
 import type { TextInputRef } from "@/ui/SearchField";
 import { colors, fonts } from "@/ui/theme";
 
-function MadeUpChat({ state }: { state: ChatStateName }) {
+type StateName = ChatStateName | NewChatStateName;
+
+function MadeUpChat({ state }: { state: StateName }) {
   const router = useRouter();
   const mascot = useMyMascot();
   const [gaiaFrom] = useState(takeLeftPlace);
   const isInFront = useIsFocused();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<TextInputRef>(null);
-  const { moment, isBusy, send, stop, decide } = useMadeUpChat(state);
+  const { moment, isBusy, send, stop, decide } = useMadeUpChat(
+    isNewChatState(state) ? undefined : state,
+  );
+  // Picked once: the suggestions are shuffled anew each time.
+  const [newChat] = useState(() =>
+    madeUpNewChat(isNewChatState(state) ? state : undefined, (key) => {
+      if (key === "set_up_gaia") router.push("/wardrobe");
+      else inputRef.current?.focus();
+    }),
+  );
   return (
     <ChatStage
       rows={withWorkingLine([...moment.rows], moment.working ?? null)}
@@ -51,13 +68,14 @@ function MadeUpChat({ state }: { state: ChatStateName }) {
       inputRef={inputRef}
       asks={moment.asks ?? []}
       onDecide={decide}
+      newChat={newChat}
       mascot={mascot}
       activity={moment.activity}
       gaiaFrom={gaiaFrom}
       isGaiaAlive={isInFront}
       onOpenWardrobe={() => router.push("/wardrobe")}
       onOpenSidebar={() => router.replace("/dev/chat")}
-      onNewChat={() => router.replace("/dev/chat?state=new")}
+      onNewChat={() => router.replace("/dev/chat?state=new-day")}
     />
   );
 }
@@ -67,12 +85,13 @@ export default function ChatPreview() {
   const router = useRouter();
   const { state } = useLocalSearchParams<{ state?: string }>();
   if (!DEV_SCREENS) return <Redirect href="/" />;
-  if (isChatState(state)) return <MadeUpChat key={state} state={state} />;
+  if (isChatState(state) || isNewChatState(state))
+    return <MadeUpChat key={state} state={state} />;
   return (
     <SafeAreaView style={styles.page}>
       <FlatList
         contentContainerStyle={styles.list}
-        data={Object.keys(CHAT_STATES)}
+        data={[...Object.keys(CHAT_STATES), ...Object.keys(NEW_CHAT_STATES)]}
         keyExtractor={(name) => name}
         renderItem={({ item }) => (
           <Pressable

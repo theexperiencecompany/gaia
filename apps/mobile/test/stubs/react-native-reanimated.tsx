@@ -42,6 +42,7 @@ export const interpolate = () => 1;
 export const interpolateColor = () => "#000000";
 /** How a thing enters is never seen here. */
 export const FadeIn = undefined;
+export const FadeInDown = undefined;
 export const Easing = {
   bezier: () => undefined,
   inOut: () => undefined,

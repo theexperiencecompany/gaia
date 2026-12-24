@@ -13,7 +13,14 @@ import Animated, {
 } from "react-native-reanimated";
 
 /** Every place GAIA can be in the chat, with how wide its ball is there. */
-export const SLOT_SIZES = { ask: 92, work: 46, hero: 132, header: 48 } as const;
+export const SLOT_SIZES = {
+  ask: 92,
+  work: 46,
+  hero: 132,
+  writing: 150,
+  steps: 104,
+  header: 48,
+} as const;
 
 export type SlotName = keyof typeof SLOT_SIZES;
 

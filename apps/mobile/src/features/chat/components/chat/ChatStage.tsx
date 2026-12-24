@@ -4,6 +4,10 @@ import { View } from "react-native";
 import { ChatGaia } from "@/features/chat/gaia/ChatGaia";
 import { SlotsProvider, useSlots } from "@/features/chat/gaia/slots";
 import { useArrival } from "@/features/chat/gaia/useArrival";
+import {
+  type NewChatContent,
+  useNewChat,
+} from "@/features/chat/new-chat/useNewChat";
 import type { Place } from "@/features/mascot/place";
 import { useFooterSpace } from "@/ui/FloatingFooter";
 import { themedStyles } from "@/ui/theme";
@@ -12,7 +16,10 @@ import { ChatThread, type ChatThreadProps } from "./ChatThread";
 
 interface ChatStageProps extends ChatThreadProps {
   mascot: Mascot;
+  /** What GAIA does while there are messages. */
   activity: MascotActivity;
+  /** What a chat with none shows. */
+  newChat: NewChatContent;
   /** Where GAIA was on the screen before this one; it comes from there. */
   gaiaFrom?: Place;
   /** Not while another screen covers this one. */
@@ -26,6 +33,7 @@ interface ChatStageProps extends ChatThreadProps {
 export function ChatStage({
   mascot,
   activity,
+  newChat: content,
   gaiaFrom,
   isGaiaAlive,
   onOpenWardrobe,
@@ -37,13 +45,16 @@ export function ChatStage({
   const footerSpace = useFooterSpace();
   const { open, slot } = useSlots();
   const arrival = useArrival(gaiaFrom !== undefined);
+  const newChat = useNewChat(content, thread.draft, isGaiaAlive);
+  const isNew = thread.rows.length === 0 && thread.emptyMode === "new";
+  const act = isNew ? newChat.act : { activity, gaze: undefined };
   return (
     <SlotsProvider value={open}>
       <View style={styles.root} testID="chat-screen">
-        <ChatThread {...thread} footerSpace={footerSpace} />
+        <ChatThread {...thread} footerSpace={footerSpace} newChat={newChat} />
         <ChatHeader
           name={mascot.name}
-          hasGaia={thread.rows.length > 0 || thread.emptyMode === "loading"}
+          hasGaia={!isNew}
           isAway={slot?.name === "work" || slot?.name === "ask"}
           onOpenWardrobe={onOpenWardrobe}
           onOpenSidebar={onOpenSidebar}
@@ -51,7 +62,8 @@ export function ChatStage({
         />
         <ChatGaia
           look={mascot}
-          activity={arrival ?? activity}
+          activity={arrival ?? act.activity}
+          gaze={act.gaze}
           slot={slot}
           from={gaiaFrom}
           footer={footerSpace}

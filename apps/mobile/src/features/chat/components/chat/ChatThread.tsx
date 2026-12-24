@@ -4,12 +4,13 @@ import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
 import { useRef } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown02Icon } from "@/components/icons";
 import type { Decide } from "@/features/chat/gaia/asks";
 import { WorkingRow } from "@/features/chat/gaia/WorkingRow";
 import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
+import { NewChatPage } from "@/features/chat/new-chat/NewChatPage";
+import type { NewChat } from "@/features/chat/new-chat/useNewChat";
 import {
   FloatingFooter,
   type FooterSpace,
@@ -22,7 +23,6 @@ import { colors, fonts } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
-import { NewChatHero } from "./NewChatHero";
 import { UserBubble } from "./UserBubble";
 
 export interface ChatThreadProps {
@@ -57,12 +57,12 @@ export function ChatThread({
   asks,
   onDecide,
   footerSpace,
-}: ChatThreadProps & { footerSpace: FooterSpace }) {
+  newChat,
+}: ChatThreadProps & { footerSpace: FooterSpace; newChat: NewChat }) {
   const focusComposer = () => inputRef.current?.focus();
   const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
   const { scrollProps, hasLeft, goToEnd } = useFollowEnd(listRef, rows);
-  const insets = useSafeAreaInsets();
   const topPadding = useHeaderSpace();
 
   const handleSend = () => {
@@ -176,7 +176,11 @@ export function ChatThread({
 
   return (
     <View style={styles.flex}>
-      {hasRows ? (
+      {emptyMode === "loading" && !hasRows ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.textMuted} />
+        </View>
+      ) : hasRows ? (
         <FlashList
           ref={listRef}
           data={rows as ChatListRow[]}
@@ -193,16 +197,11 @@ export function ChatThread({
           testID="chat-thread-list"
         />
       ) : (
-        <View style={[styles.flex, { paddingTop: insets.top }]}>
-          {emptyMode === "loading" ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={colors.textMuted} />
-            </View>
-          ) : (
-            <NewChatHero onSuggestion={handleSuggestion} />
-          )}
-          <FooterSpacer {...footerSpace} />
-        </View>
+        <NewChatPage
+          chat={newChat}
+          footerSpace={footerSpace}
+          onSuggestion={handleSuggestion}
+        />
       )}
 
       <FloatingFooter space={footerSpace}>
@@ -225,6 +224,7 @@ export function ChatThread({
           onStop={onStop}
           busy={busy}
           inputRef={inputRef}
+          onCaretAt={hasRows ? undefined : newChat.onCaretAt}
           asks={asks}
           onDecide={onDecide}
         />

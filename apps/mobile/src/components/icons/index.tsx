@@ -88,6 +88,7 @@ export function getGaiaIcon(name: string): GaiaIconComponent | undefined {
 }
 
 export const Add01Icon = registry.Add01Icon;
+export const AiBrain01Icon = registry.AiBrain01Icon;
 export const AiBrainIcon = registry.AiBrainIcon;
 export const AiChat02Icon = registry.AiChat02Icon;
 export const AiChipIcon = registry.AiChipIcon;
@@ -194,8 +195,10 @@ export const Folder02Icon = registry.Folder02Icon;
 export const FolderFileStorageIcon = registry.FolderFileStorageIcon;
 export const FolderIcon = registry.FolderIcon;
 export const FullScreenIcon = registry.FullScreenIcon;
+export const Github01Icon = registry.Github01Icon;
 export const GithubIcon = registry.GithubIcon;
 export const GitPullRequestIcon = registry.GitPullRequestIcon;
+export const GlobalIcon = registry.GlobalIcon;
 export const Globe02Icon = registry.Globe02Icon;
 export const GlobeIcon = registry.GlobeIcon;
 export const GoogleIcon = registry.GoogleIcon;
@@ -251,6 +254,7 @@ export const BowTieIcon = registry.BowTieIcon;
 export const HatIcon = registry.HatIcon;
 export const HeadphonesIcon = registry.HeadphonesIcon;
 export const MaskTheater01Icon = registry.MaskTheater01Icon;
+export const QuillWrite01Icon = registry.QuillWrite01Icon;
 export const SunglassesIcon = registry.SunglassesIcon;
 export const PaintBrush01Icon = registry.PaintBrush01Icon;
 export const PencilEdit01Icon = registry.PencilEdit01Icon;
@@ -295,6 +299,7 @@ export const SunsetIcon = registry.SunsetIcon;
 export const Tag01Icon = registry.Tag01Icon;
 export const Target01Icon = registry.Target01Icon;
 export const Target02Icon = registry.Target02Icon;
+export const TaskAddIcon = registry.TaskAddIcon;
 export const TaskDailyIcon = registry.TaskDailyIcon;
 export const TaskDone01Icon = registry.TaskDone01Icon;
 export const TaskEdit01Icon = registry.TaskEdit01Icon;

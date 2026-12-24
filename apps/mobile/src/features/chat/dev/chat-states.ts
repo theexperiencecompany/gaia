@@ -252,7 +252,6 @@ const staying = (moment: ChatMoment | undefined): ChatMoment[] =>
 /** Every state of the chat, by the name that opens it: /dev/chat?state= */
 export const CHAT_STATES = {
   idle: () => [rest(HISTORY)],
-  new: () => [rest([])],
   first: () => [rest([FIRST_CHAT])],
   turn: () =>
     turnFor("Find me a dentist for Saturday", HISTORY.slice(0, 4), "dentist"),
@@ -286,6 +285,9 @@ export const CHAT_STATES = {
     ]),
   ],
 } satisfies Record<string, () => ChatMoment[]>;
+
+/** An empty chat, opened on one of the made-up days below. */
+export const NOTHING_YET = (): ChatMoment[] => [rest([])];
 
 export type ChatStateName = keyof typeof CHAT_STATES;
 export const isChatState = (name: string | undefined): name is ChatStateName =>

@@ -27,6 +27,8 @@ export interface ComposerProps {
   busy: boolean;
   inputRef?: RefObject<TextInput | null>;
   /** The approvals GAIA waits for; the box asks the first of them instead. */
+  /** Where the caret is in the message. */
+  onCaretAt?: (index: number) => void;
   asks: readonly ApprovalRequestData[];
   onDecide: Decide;
 }
@@ -57,6 +59,7 @@ export function Composer({
   onStop,
   busy,
   inputRef,
+  onCaretAt,
   asks,
   onDecide,
 }: ComposerProps) {
@@ -90,6 +93,9 @@ export function Composer({
         accessibilityLabel="Message GAIA"
         value={ask ? answer.change : value}
         onChangeText={ask ? answer.write : onChangeText}
+        onSelectionChange={({ nativeEvent }) =>
+          onCaretAt?.(nativeEvent.selection.start)
+        }
         placeholder={
           ask ? "Or tell me what to change" : "What can I do for you today?"
         }

@@ -6,15 +6,16 @@ import {
   CHAT_STATES,
   type ChatMoment,
   type ChatStateName,
+  NOTHING_YET,
   turnFor,
 } from "./chat-states";
 
 const ANSWER_MS = 500;
 
 /** A chat with no server behind it: it plays one state, and answers whatever is sent or decided. */
-export function useMadeUpChat(state: ChatStateName) {
+export function useMadeUpChat(state: ChatStateName | undefined) {
   const [play, setPlay] = useState<{ moments: ChatMoment[]; nth: number }>(
-    () => ({ moments: CHAT_STATES[state](), nth: 0 }),
+    () => ({ moments: state ? CHAT_STATES[state]() : NOTHING_YET(), nth: 0 }),
   );
   const [sent, setSent] = useState(0);
   const moment = play.moments[play.nth];
@@ -31,7 +32,7 @@ export function useMadeUpChat(state: ChatStateName) {
     return () => clearTimeout(timer);
   }, [moment]);
 
-  if (!moment) throw new Error(`Nothing is written for ${state}`);
+  if (!moment) throw new Error("Nothing is written for this chat");
   const start = (moments: ChatMoment[]) => setPlay({ moments, nth: 0 });
   const decide: Decide = async (approvalId, decision) => {
     await new Promise((resolve) => setTimeout(resolve, ANSWER_MS));

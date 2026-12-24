@@ -1,5 +1,5 @@
 import { cleanup } from "@testing-library/react";
-import { createElement, useEffect } from "react";
+import { createContext, createElement, useEffect } from "react";
 import { afterEach, vi } from "vitest";
 import { phoneModules } from "./phone";
 import { useRoute } from "./router";
@@ -42,6 +42,9 @@ vi.mock("react-native-gesture-handler", () => {
     GestureDetector: ({ children }: { children: unknown }) => children,
   };
 });
+vi.mock("react-native-drawer-layout", () => ({
+  DrawerGestureContext: createContext(undefined),
+}));
 vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
 vi.mock("sonner-native", () => ({
   toast: { error: () => undefined, success: () => undefined },
