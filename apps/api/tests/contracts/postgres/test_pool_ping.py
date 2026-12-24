@@ -38,7 +38,7 @@ async def test_only_a_connection_idle_past_the_limit_is_pinged(
 ) -> None:
     monkeypatch.setattr(postgresql, "PING_AFTER_IDLE_SECONDS", idle_limit)
     # A stopped clock: a connection idle for exactly the limit is pinged.
-    stopped = SimpleNamespace(monotonic=lambda: 1.0, perf_counter=time.perf_counter)
+    stopped = SimpleNamespace(monotonic=lambda: 1_000.0, perf_counter=time.perf_counter)
     monkeypatch.setattr(postgresql, "time", stopped)
     dialect = engine.sync_engine.dialect
     with patch.object(dialect, "do_ping", wraps=dialect.do_ping) as ping:
