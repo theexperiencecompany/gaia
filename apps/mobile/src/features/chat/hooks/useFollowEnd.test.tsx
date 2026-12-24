@@ -36,6 +36,8 @@ function openThread() {
         props().onContentSizeChange();
         vi.advanceTimersByTime(200);
       }),
+    touch: () => act(() => props().onTouchStart()),
+    untouch: () => act(() => props().onTouchEnd()),
     press: () => act(() => props().onScrollBeginDrag()),
     move: (by: number) =>
       act(() => {
@@ -67,6 +69,17 @@ describe("following a reply as it is written", () => {
     thread.grow();
     thread.grow();
     expect(thread.distance()).toBe(100);
+  });
+
+  // React Native hands a tap to a list that scrolls under it, and the button never hears of it.
+  it("stands still under a tap, then catches up", () => {
+    const thread = openThread();
+    thread.touch();
+    thread.grow();
+    expect(thread.distance()).toBe(40);
+    thread.untouch();
+    expect(thread.distance()).toBe(0);
+    expect(thread.result.current.hasLeft).toBe(false);
   });
 
   it("does not pull back someone who scrolled up a little", () => {

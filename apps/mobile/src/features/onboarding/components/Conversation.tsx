@@ -124,6 +124,9 @@ export function Conversation({
           style={styles.thread}
           contentContainerStyle={{ paddingTop: headerSpace }}
           keyboardShouldPersistTaps="handled"
+          // Else a tap is lost whenever the thread moves under it: React Native gives the touch
+          // to a scroll view that scrolls, also when the app scrolls it.
+          disableScrollViewPanResponder
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={1}

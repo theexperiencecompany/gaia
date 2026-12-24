@@ -1,5 +1,11 @@
 import type { FlashListRef } from "@shopify/flash-list";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -19,6 +25,7 @@ type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 /**
  * Keeps a thread at its end while it grows, unless they scrolled away. While a finger moves it,
  * or it still glides from one, the thread is theirs: following then would take it from them.
+ * A tap needs it to stand still too, since React Native hands a touch to a view that scrolls.
  */
 export function useFollowEnd<Row>(
   listRef: RefObject<FlashListRef<Row> | null>,
@@ -26,6 +33,7 @@ export function useFollowEnd<Row>(
 ) {
   const isFollowing = useRef(true);
   const isTheirs = useRef(false);
+  const isTouched = useRef(false);
   const lastFollow = useRef(0);
   const [hasLeft, setHasLeft] = useState(false);
 
@@ -35,8 +43,12 @@ export function useFollowEnd<Row>(
     setHasLeft(!follows);
   };
   const followEnd = () => {
-    if (isFollowing.current && !isTheirs.current)
+    if (isFollowing.current && !isTheirs.current && !isTouched.current)
       listRef.current?.scrollToEnd({ animated: false });
+  };
+  const lift = () => {
+    isTouched.current = false;
+    followEnd();
   };
   /** Takes the view to the end and keeps it there, wherever they were. */
   const goToEnd = () => {
@@ -49,17 +61,17 @@ export function useFollowEnd<Row>(
     followEnd();
   };
 
+  const follow = useEffectEvent(followEnd);
   // Tokens grow the last row without changing the list's length, so watch the rows.
   useEffect(() => {
     if (!isFollowing.current) return;
     const wait = Math.max(0, FOLLOW_GAP_MS - (Date.now() - lastFollow.current));
     const timer = setTimeout(() => {
       lastFollow.current = Date.now();
-      if (isFollowing.current && !isTheirs.current)
-        listRef.current?.scrollToEnd({ animated: false });
+      follow();
     }, wait);
     return () => clearTimeout(timer);
-  }, [rows, listRef]);
+  }, [rows]);
 
   const scrollProps = {
     onScroll: ({ nativeEvent }: ScrollEvent) => {
@@ -69,6 +81,11 @@ export function useFollowEnd<Row>(
       if (distance < AT_END) setFollowing(true);
       else if (isTheirs.current || distance >= LEFT_BEHIND) setFollowing(false);
     },
+    onTouchStart: () => {
+      isTouched.current = true;
+    },
+    onTouchEnd: lift,
+    onTouchCancel: lift,
     onScrollBeginDrag: () => {
       isTheirs.current = true;
     },
