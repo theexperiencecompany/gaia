@@ -7,6 +7,7 @@ The phone's sign-in sheet has neither: its callback hands a one-time code to the
 finishes under its own session.
 """
 
+from collections.abc import Mapping
 import hashlib
 import hmac
 import secrets
@@ -30,6 +31,7 @@ from app.models.outbox_models import Owed, ProviderAccountRevoke
 from app.models.user_models import AuthenticatedUser
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.mcp.mcp_client import get_mcp_client
+from app.services.mcp.mcp_token_store import oauth_browser_cookie
 from app.services.mcp.oauth_callback import complete_oauth
 from app.services.oauth.composio_callback import (
     ConnectionCompleted,
@@ -59,12 +61,13 @@ def note_unrecognised(*, entry: str, integration_id: str, signed_in: bool, refus
 
 
 async def starter_may_finish(
-    state: OAuthStateData, visitor: AuthenticatedUser | None, nonce: str | None
+    state: OAuthStateData, visitor: AuthenticatedUser | None, cookies: Mapping[str, str]
 ) -> bool:
-    """Whether a Composio callback goes on; a refused one is removed at Composio and logged.
+    """Whether a sign-in's callback goes on; a refused one is logged, and what it opened at Composio removed.
 
     With the check off everyone goes on, and only the log says who would not have.
     """
+    nonce = cookies.get(oauth_browser_cookie(state["integration_id"]))
     opened_link = nonce is not None and hmac.compare_digest(
         state["browser_proof"], browser_proof(nonce)
     )
@@ -88,6 +91,8 @@ async def starter_may_finish(
 async def _discard(state: OAuthStateData) -> None:
     """Have Composio forget the account a refused sign-in opened; one GAIA already holds is left alone."""
     account_id = state["connected_account_id"]
+    if not account_id:
+        return
     record = await get_account_record(state["user_id"], state["integration_id"])
     if record is not None and record.find_provider_account(account_id):
         return

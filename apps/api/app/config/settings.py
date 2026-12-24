@@ -39,6 +39,7 @@ from app.constants.files import S3AddressingStyle
 from app.constants.integrations import COMPOSIO_CALLBACK_PATH
 from app.constants.llm import DevLLMApi
 from app.constants.log_tags import LogTag
+from app.constants.platform_links import Platform, platform_callback_path
 from app.constants.search import (
     CRAWL4AI_DEFAULT_MAX_BROWSERS,
     CRAWL4AI_MIN_MAX_BROWSERS,
@@ -398,7 +399,7 @@ class Settings(BrowserHostSettings):
     @property
     def DISCORD_OAUTH_REDIRECT_URI(self) -> str:
         """Discord OAuth callback URL."""
-        return f"{self.HOST}/api/v1/platform-auth/discord/callback"
+        return f"{self.HOST}{platform_callback_path(Platform.DISCORD)}"
 
     @computed_field
     @property
@@ -408,7 +409,7 @@ class Settings(BrowserHostSettings):
             return (
                 "https://redirectmeto.com/http://localhost:8000/api/v1/platform-auth/slack/callback"
             )
-        return f"{self.HOST}/api/v1/platform-auth/slack/callback"
+        return f"{self.HOST}{platform_callback_path(Platform.SLACK)}"
 
     # Code mode (sandbox scripts calling GAIA tools via /sandbox/execute).
     # Both unset = code mode ships dark: bash injects no execute token. The callback

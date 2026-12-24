@@ -222,4 +222,6 @@ async def test_an_mcp_sign_in_goes_through_gaias_link_when_asked(through_link: b
         )
 
     assert result.redirect_url == (link if through_link else provider).return_value
+    if through_link:
+        link.assert_awaited_once_with("u1", "linear", None)
     assert (link.await_count, provider.await_count) == ((1, 0) if through_link else (0, 1))

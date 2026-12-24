@@ -1,12 +1,14 @@
 import type { ConnectLinkPreviewResponse } from "@shared/api/generated";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { LinkButton } from "@/components/shared/LinkButton";
+import { RaisedButton } from "@/components/ui/raised-button";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { getQueryClient } from "@/lib/queryClient";
 
 import { CONNECT_LINK_PATH } from "../constants/connect";
+import { ConnectLinkLogos } from "./ConnectLinkLogos";
 
 /** Sign out here, sign in to the other account, and come back to the link, which is still unspent. */
 function SwitchAccountButton() {
@@ -16,6 +18,8 @@ function SwitchAccountButton() {
       variant="default-soft"
       size="lg"
       fullWidth
+      shape="sm"
+      className="h-11 text-sm"
       onPress={() => logout(CONNECT_LINK_PATH)}
     >
       Switch account
@@ -34,26 +38,42 @@ export function ConnectLinkOtherAccount({
   preview: ConnectLinkPreviewResponse;
   signedInAs: string;
 }) {
+  const router = useRouter();
+  const account = preview.account_email;
   return (
     <>
-      <h1 className="mb-3 text-xl font-semibold text-white">
+      <ConnectLinkLogos preview={preview} />
+      <h1 className="mb-2 text-balance text-xl font-semibold text-white">
         This link is for another GAIA account
       </h1>
-      <p className="mb-3 text-sm text-zinc-300">
-        It was made by{" "}
-        <span className="font-medium text-white">{preview.account_email}</span>.
+      <p className="mb-4 text-pretty wrap-break-word text-sm text-zinc-300">
+        It connects {preview.integration_name} to{" "}
+        {account ? (
+          <span className="font-medium text-white">{account}</span>
+        ) : (
+          "a different account"
+        )}
+        .
+        <br />
         You&apos;re signed in as{" "}
-        <span className="font-medium text-white">{signedInAs}</span>. To connect
-        your {preview.integration_name} to that account, switch to it first.
+        <span className="font-medium text-white">{signedInAs}</span>.
       </p>
-      <p className="mb-6 text-sm text-zinc-300">
-        Don&apos;t recognise that address? Stop here. Nothing has been
-        connected.
+      <p className="mb-6 text-balance wrap-break-word text-sm text-zinc-500">
+        {account
+          ? `If you don't know ${account}, don't connect.`
+          : "If you didn't ask for this link, don't connect."}
       </p>
       <div className="flex flex-col gap-2">
-        <LinkButton href="/" variant="primary" size="lg" fullWidth>
+        {/* routed, not linked: RaisedButton is a <button>, invalid inside <a> */}
+        <RaisedButton
+          type="button"
+          size="lg"
+          color="#00bbff"
+          className="w-full font-medium"
+          onClick={() => router.push("/")}
+        >
           Don&apos;t connect
-        </LinkButton>
+        </RaisedButton>
         <QueryClientProvider client={getQueryClient()}>
           <SwitchAccountButton />
         </QueryClientProvider>
