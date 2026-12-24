@@ -88,7 +88,7 @@ async def test_a_judge_that_agrees_does_not_let_it_run() -> None:
 async def test_a_silent_run_may_tell_them_something_without_asking_whether_it_may() -> None:
     """Regression: with no words of theirs it asked, by message, whether it could message them."""
     judge = _Judge()
-    message = {"title": "Rent", "message": "Your rent is due today"}
+    message: dict[str, object] = {"title": "Rent", "message": "Your rent is due today"}
     tells = JudgedCall(
         "send_notification", "Tell the user", message, "Tell the user", only_tells_them=True
     )
