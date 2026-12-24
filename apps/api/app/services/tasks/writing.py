@@ -11,7 +11,6 @@ from app.constants.tasks import (
     TASK_CHECKLIST_MAX,
     TASK_TRIGGERS_MAX,
     WATCH_LASTS,
-    WEBHOOK_TOKEN_BYTES,
     TaskAssignee,
     TaskDelivery,
     TaskOrigin,
@@ -532,7 +531,8 @@ def _time_left_at(trigger: TaskTriggerDocument, timezone: str, start: datetime) 
     if trigger.cron is None or trigger.status is TriggerStatus.ENDED:
         return None
     zone = trigger.timezone or timezone
-    at = next_time(trigger.cron, zone, start - timedelta(seconds=1))
+    # A cron names whole minutes, and the time looked for may be start itself.
+    at = next_time(trigger.cron, zone, start - timedelta(minutes=1))
     if trigger.expires_at is not None and at >= trigger.expires_at:
         return None
     is_due_before = trigger.next_fire_at is not None and trigger.next_fire_at < start
@@ -727,7 +727,7 @@ async def _give_link(stored: TaskTriggerDocument, trigger: WebhookTriggerInput) 
     """Give a webhook trigger a link nobody can guess, and keep its secret encrypted."""
     await task_trigger_repository.add_webhook(
         stored.id,
-        path_token=secrets.token_urlsafe(WEBHOOK_TOKEN_BYTES),
+        path_token=secrets.token_urlsafe(),
         signing=trigger.signing,
         secret=await _sealed_secret(trigger),
     )

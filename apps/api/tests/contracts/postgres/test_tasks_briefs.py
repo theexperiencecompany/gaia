@@ -27,18 +27,21 @@ from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
+from app.models.agent_config import AgentConfigurableView
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import TaskDocument
 from app.models.user_models import UserDocument
 from app.services.briefing import held, schedule
 from app.services.briefing.clock import resolve_clock
 from app.services.briefing.work import read_work
+from app.services.question_service import ask_question
 from app.services.system_workflows import provisioner
 from app.services.system_workflows.provisioner import (
     provision_briefing_tasks,
     provision_built_in_tasks,
     reset_to_default,
 )
+from app.services.tasks import talking
 from app.services.user_timezone import set_user_timezone
 from app.services.workflow.trigger_service import TriggerService
 from app.utils.errors import AppError
@@ -288,6 +291,28 @@ async def test_what_was_done_is_told_by_who_did_it(world: World) -> None:
     reads = await read_work(ME, world.now - DAY)
     assert [t.id for t in reads.completed.user] == [mine]
     assert reads.completed.gaia == []
+    assert (await read_work(ME, world.now + DAY)).completed.docs == []
+
+
+async def test_the_brief_knows_when_a_day_ends_for_them_and_what_gaia_asks(world: World) -> None:
+    day = {"on": "2027-01-05", "timezone": "America/New_York"}
+    dated = await world.make(assignee="user", title="Tax", due=day)
+    asking = await world.make(title="Book it")
+    view = AgentConfigurableView(
+        execution_mode="background",
+        task_run_id="run",
+        active_task_id=asking,
+        conversation_id=await talking.open_chat(ME, asking),
+        user_id=ME,
+    )
+    await ask_question(view, ME, "Window or aisle?", about="the seat", choices=("Window",))
+    reads = await read_work(ME, world.now)
+    assert [(t.id, t.due_at) for t in reads.open_own] == [
+        # Due all that day, so late only once it is over there.
+        (dated, datetime(2027, 1, 6, 4, 59, tzinfo=UTC))
+    ]
+    (blocked,) = reads.tracked_work(world.now).blocked
+    assert (blocked.id, blocked.question) == (asking, "Window or aisle?")
 
 
 async def test_runs_are_counted_by_day_without_gaias_own(world: World) -> None:

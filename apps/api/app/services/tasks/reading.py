@@ -239,7 +239,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
 
 def _latest_run(task: TaskDocument, run: LatestRun) -> TaskLatestRun:
     return TaskLatestRun(
-        **run.model_dump(exclude={"task_id", "run_count"}),
+        **run.model_dump(),
         is_unseen_failure=run.status == _FAILED and run.id != task.seen_run_id,
     )
 
@@ -248,9 +248,7 @@ def trigger_response(trigger: TaskTriggerDocument) -> TaskTriggerResponse:
     """Render a trigger for the page, its gate as the one line the user reads."""
     gate = trigger.gate
     return TaskTriggerResponse(
-        **trigger.model_dump(
-            include=set(TaskTriggerResponse.model_fields) - {"only_if", "webhook_url"}
-        ),
+        **trigger.model_dump(),
         only_if=gate.display_condition if gate is not None and gate.enabled else None,
         webhook_url=_WEBHOOK_URL.format(host=settings.HOST, token=trigger.webhook.path_token)
         if trigger.webhook is not None
@@ -260,7 +258,7 @@ def trigger_response(trigger: TaskTriggerDocument) -> TaskTriggerResponse:
 
 def _run(run: TaskRunDocument) -> TaskRunResponse:
     return TaskRunResponse(
-        **run.model_dump(include=set(TaskRunResponse.model_fields) - {"calls"}),
+        **run.model_dump(),
         calls=steps_of(run.trace),
     )
 
