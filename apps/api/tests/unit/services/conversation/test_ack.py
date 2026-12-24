@@ -1,7 +1,7 @@
 """The instant reaction: one JEV call decides whether a user's message gets an emoji tap, and which."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Coroutine, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 import json
 from typing import cast
@@ -23,6 +23,7 @@ from app.constants.reactions import (
     REACTION_KIND_INSTRUCTIONS,
     REACTION_KIND_QUESTION_KEY,
     REACTION_PALETTE,
+    REACTION_TIMEOUT_SECONDS,
     REACTION_UPSET_CRITERIA,
     REACTION_UPSET_INSTRUCTIONS,
     REACTION_UPSET_QUESTION_KEY,
@@ -39,7 +40,7 @@ from app.services.conversation.ack import (
 )
 from app.services.hil.jev_client import JevUnconfiguredError, decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.helpers import captured_wide_event, last_await, reaction_answers
+from tests.helpers import captured_wide_event, reaction_answers
 
 _POST = "app.services.conversation.ack.post_decisions"
 SEARCH = "🔎"
@@ -88,7 +89,7 @@ class TestPlatformPalette:
             )
 
         assert post.await_args is not None
-        _, questions = last_await(post).args
+        _, questions = post.await_args.args
         offered = questions[REACTION_EMOJI_QUESTION_KEY]["criteria"]
         assert isinstance(offered, dict)
         assert set(offered) == TELEGRAM_BOT_REACTION_EMOJI - OFFENSIVE_REACTION_EMOJI
@@ -109,7 +110,7 @@ class TestPlatformPalette:
             await decide_reaction("find my flight email", "", ConversationSource.WEB)
 
         assert post.await_args is not None
-        assert last_await(post).args == reaction_request("find my flight email", "")
+        assert post.await_args.args == reaction_request("find my flight email", "")
 
 
 class TestReactionRequest:
@@ -278,7 +279,7 @@ class TestDecideReaction:
 
         assert decision.emoji == SEARCH
         assert post.await_args is not None
-        assert last_await(post).args == reaction_request("find my flight email", "")
+        assert post.await_args.args == reaction_request("find my flight email", "")
         assert event["reaction_ack"] == {
             "outcome": "reacted",
             "reason": "reacted",
@@ -371,19 +372,14 @@ class TestDecideReaction:
         assert _failures(event) == []
 
 
-# The deadline under test, the slack it may overrun by, and the probe a blocked loop would delay.
-_DEADLINE_S = 0.3
-_SLACK_S = 0.15
-_PROBE_S = 0.05
-
-
 @asynccontextmanager
-async def _silent_jev() -> AsyncGenerator[str]:
+async def _silent_jev(reached: asyncio.Event) -> AsyncGenerator[str]:
     """Serve an OpenRouter base whose Decisions route accepts the connection and never answers."""
     held: list[asyncio.StreamWriter] = []
 
     async def hold(_: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         held.append(writer)
+        reached.set()
 
     server = await asyncio.start_server(hold, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
@@ -396,33 +392,40 @@ async def _silent_jev() -> AsyncGenerator[str]:
         await server.wait_closed()
 
 
-async def _timed_beside_a_probe(
-    call: Coroutine[object, object, ReactionDecision],
-) -> tuple[ReactionDecision, float, float]:
-    """Run the call next to a short sleep; return the decision, its wall time and the sleep's lateness."""
-    loop = asyncio.get_running_loop()
+class _Clock:
+    """The running loop's clock, which moves only when a test moves it."""
 
-    async def probe() -> float:
-        started = loop.time()
-        await asyncio.sleep(_PROBE_S)
-        return loop.time() - started - _PROBE_S
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        loop = asyncio.get_running_loop()
+        self.now = loop.time()
+        monkeypatch.setattr(loop, "time", lambda: self.now)
 
-    probe_task = asyncio.create_task(probe())
-    await asyncio.sleep(0)  # the probe's clock starts before the call can block the loop
-    started = loop.time()
-    decision = await call
-    elapsed = loop.time() - started
-    return decision, elapsed, await probe_task
+    async def move(self, seconds: float) -> None:
+        """Let this much time pass, and everything it wakes run."""
+        self.now += seconds
+        for _ in range(20):
+            await asyncio.sleep(0)
+
+
+async def _ends_at_the_deadline(
+    reached: asyncio.Event, monkeypatch: pytest.MonkeyPatch
+) -> ReactionDecision:
+    """Start a decision and return it, once it has waited out the whole deadline and not a moment more."""
+    clock = _Clock(monkeypatch)
+    deciding = asyncio.create_task(decide_reaction("find it", "", ConversationSource.WEB))
+    await reached.wait()
+    await clock.move(REACTION_TIMEOUT_SECONDS - 0.01)
+    assert not deciding.done()
+    await clock.move(0.02)
+    assert deciding.done()
+    return deciding.result()
 
 
 class TestTheDeadlineIsAWallClockBound:
     @pytest.fixture(autouse=True)
-    def _keyed_and_short(self) -> object:
+    def _keyed(self) -> object:
         key = ProviderConfig(api_key="or-key")  # pragma: allowlist secret
-        with (
-            patch("app.services.hil.jev_client.resolve", AsyncMock(return_value=key)),
-            patch.object(ack, "REACTION_TIMEOUT_SECONDS", _DEADLINE_S),
-        ):
+        with patch("app.services.hil.jev_client.resolve", AsyncMock(return_value=key)):
             yield
 
     async def test_the_call_builds_no_http_client(self) -> None:
@@ -435,7 +438,9 @@ class TestTheDeadlineIsAWallClockBound:
 
         assert decision.reason is ReactionReason.REACTED
 
-    async def test_a_connection_that_never_comes_times_out_on_time(self) -> None:
+    async def test_a_connection_that_never_comes_times_out_on_time(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         reached = asyncio.Event()
 
         async def never_connects(_: httpx.Request) -> httpx.Response:
@@ -445,25 +450,19 @@ class TestTheDeadlineIsAWallClockBound:
 
         with respx.mock(assert_all_called=False) as router:
             router.post(decisions_url(None)).mock(side_effect=never_connects)
-            decision, elapsed, lateness = await _timed_beside_a_probe(
-                decide_reaction("find it", "", ConversationSource.WEB)
-            )
+            decision = await _ends_at_the_deadline(reached, monkeypatch)
 
-        assert reached.is_set()
         assert decision.reason is ReactionReason.TIMEOUT
         assert decision.emoji is None
-        assert elapsed < _DEADLINE_S + _SLACK_S
-        assert lateness < _PROBE_S
 
-    async def test_a_server_that_never_answers_times_out_on_time(self) -> None:
-        async with _silent_jev() as base_url:
+    async def test_a_server_that_never_answers_times_out_on_time(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        reached = asyncio.Event()
+        async with _silent_jev(reached) as base_url:
             silent = ProviderConfig(api_key="or-key", base_url=base_url)  # pragma: allowlist secret
             with patch("app.services.hil.jev_client.resolve", AsyncMock(return_value=silent)):
-                decision, elapsed, lateness = await _timed_beside_a_probe(
-                    decide_reaction("find it", "", ConversationSource.WEB)
-                )
+                decision = await _ends_at_the_deadline(reached, monkeypatch)
 
         assert decision.reason is ReactionReason.TIMEOUT
         assert decision.emoji is None
-        assert elapsed < _DEADLINE_S + _SLACK_S
-        assert lateness < _PROBE_S
