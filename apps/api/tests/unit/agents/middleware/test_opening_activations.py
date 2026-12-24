@@ -65,6 +65,14 @@ async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
     assert _opened(await _first_reply(["gmail", "todos"], thread)) == ["todos"]
 
 
+async def test_a_word_added_before_the_first_step_still_opens_the_runs_apps() -> None:
+    """The steps of an earlier request are not this run's: it has taken none yet."""
+    earlier = [HumanMessage("earlier", id="old"), AIMessage("done")]
+    added = as_interjection(InboxEntry(id="e1", text="only unread", tag=AgentTag.USER_INTERJECTION))
+
+    assert _opened(await _first_reply(["gmail"], [*earlier, TASK, added])) == ["gmail"]
+
+
 @pytest.mark.parametrize(
     ("opens_with", "thread"),
     [
