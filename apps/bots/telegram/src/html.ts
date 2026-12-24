@@ -48,6 +48,10 @@ export async function sendHtml<Sent = Message.TextMessage>(
   }
 }
 
+/** True when an edit changed nothing: the message already shows it. */
+export const isNotModified = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes("message is not modified");
+
 /**
  * Edit a message as Telegram HTML, recovering from the one resend-fixable failure.
  * "message is not modified" is a no-op success; an HTML parse rejection retries as
@@ -64,9 +68,7 @@ export async function editHtml(
   try {
     await edit(html, { parse_mode: "HTML" });
   } catch (e) {
-    if (e instanceof Error && e.message.includes("message is not modified")) {
-      return;
-    }
+    if (isNotModified(e)) return;
     if (!isTelegramHtmlParseError(e)) {
       onError(e);
       throw e;

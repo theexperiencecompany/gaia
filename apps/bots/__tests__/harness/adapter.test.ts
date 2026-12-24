@@ -25,6 +25,7 @@
 import {
   type ChatRequest,
   GaiaApiError,
+  type LivePhotos,
   type PlatformName,
 } from "@gaia/shared/bots";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -400,6 +401,42 @@ describe("HarnessAdapter — outbound delivery", () => {
         contentType: "image/png",
       }),
     ]);
+  });
+});
+
+describe("HarnessAdapter — live photo", () => {
+  it("records one photo, and each later frame as an edit of it", async () => {
+    const recorder = new TranscriptRecorder("telegram");
+    const adapter = new HarnessAdapter(resolveEmulation("telegram"), recorder);
+    const { livePhotos } = adapter as unknown as { livePhotos: LivePhotos };
+    const frame = (n: number) => ({
+      url: `https://cdn.gaia.test/${n}.jpg`,
+      caption: `Step ${n}`,
+      download: async () => ({
+        data: Buffer.alloc(n),
+        mime: "image/jpeg",
+        filename: `${n}.jpg`,
+        caption: `Step ${n}`,
+      }),
+    });
+
+    const photo = await livePhotos.post("dev-telegram-42", frame(1));
+    await photo.replace(frame(2));
+
+    const [posted, edited] = recorder.getEvents();
+    expect(posted).toMatchObject({
+      type: "outbound-attachment",
+      destinationId: "dev-telegram-42",
+      text: "Step 1",
+      bytes: 1,
+    });
+    expect(edited).toMatchObject({
+      type: "photo-edit",
+      messageId: (posted as { messageId?: string }).messageId,
+      text: "Step 2",
+      bytes: 2,
+    });
+    expect((posted as { messageId?: string }).messageId).toBeDefined();
   });
 });
 
