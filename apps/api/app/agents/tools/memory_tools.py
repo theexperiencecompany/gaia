@@ -21,6 +21,7 @@ from app.constants.memory import (
     MemorySourceType,
     ReconcileOutcome,
 )
+from app.db.memory_scope import RecallScope, TimeWindow
 from app.decorators import with_doc
 from app.decorators.rate_limiting import build_rate_limit_card
 from app.memory.engine import memory_engine
@@ -174,6 +175,24 @@ def _format_entry_line(index: int, entry: MemoryEntry) -> str:
     return f"{index}. {entry_to_note(entry)}\n   ({', '.join(details)})"
 
 
+_SINCE_ARG = "Earliest day to search, as YYYY-MM-DD; omit for no limit"
+_UNTIL_ARG = "Latest day to search, as YYYY-MM-DD; omit for no limit"
+
+
+def _time_window(since: str | None, until: str | None) -> TimeWindow:
+    """Read the tool's two days; raise ValueError naming the format when one is not a date."""
+    try:
+        window = TimeWindow(
+            since=date_type.fromisoformat(since) if since else None,
+            until=date_type.fromisoformat(until) if until else None,
+        )
+    except ValueError as error:
+        raise ValueError("since and until must be dates written as YYYY-MM-DD") from error
+    if window.since and window.until and window.since > window.until:
+        raise ValueError("since must not be after until")
+    return window
+
+
 def _resolve_doc_type(doc_type: str) -> MemoryDocType | None:
     """Map a friendly or canonical document name onto MemoryDocType."""
     return _DOC_TYPE_ALIASES.get(doc_type.strip().lower().removesuffix(".md"))
@@ -262,12 +281,17 @@ async def search_memory(
         str | None,
         "Optional folder to search within (e.g. 'relationships'); includes subfolders",
     ] = None,
+    since: Annotated[str | None, _SINCE_ARG] = None,
+    until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
     user_id = get_user_id(config)
 
     try:
         result = await memory_engine.recall(
-            user_id, query, limit=limit or DEFAULT_RECALL_LIMIT, category_prefix=folder
+            user_id,
+            query,
+            limit=limit or DEFAULT_RECALL_LIMIT,
+            scope=RecallScope(folder=folder, window=_time_window(since, until)),
         )
     except Exception as e:
         log.error(
@@ -384,11 +408,15 @@ async def forget_memory(
 async def search_journal(
     config: RunnableConfig,
     query: Annotated[str, "What to look for in past activity"],
+    since: Annotated[str | None, _SINCE_ARG] = None,
+    until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
     user_id = get_user_id(config)
 
     try:
-        hits = await memory_engine.recall_episodes(user_id, query)
+        hits = await memory_engine.recall_episodes(
+            user_id, query, window=_time_window(since, until)
+        )
     except Exception as e:
         log.error(
             "memory_tool_failed",
@@ -425,17 +453,22 @@ async def search_journal(
 async def search_conversations(
     config: RunnableConfig,
     query: Annotated[str, "What to look for verbatim in past conversations"],
+    since: Annotated[str | None, _SINCE_ARG] = None,
+    until: Annotated[str | None, _UNTIL_ARG] = None,
 ) -> str:
     """Search raw past-conversation transcripts for verbatim details.
 
     Use when the user references something specific from an earlier chat that
     memory search does not surface, such as "that list you gave me", "the exact move
-    you suggested", or "what did we say about X", and quote the matching passage.
+    you suggested", or "what did we say about X", and quote the matching passage. When they name a time
+    ("last week", "in March"), pass since and until.
     """
     user_id = get_user_id(config)
 
     try:
-        hits = await memory_engine.recall_transcripts(user_id, query)
+        hits = await memory_engine.recall_transcripts(
+            user_id, query, window=_time_window(since, until)
+        )
     except Exception as e:
         log.error(
             "memory_tool_failed",

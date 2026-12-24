@@ -27,6 +27,7 @@ from app.constants.memory import (
     MemoryKind,
     MemoryRelationType,
 )
+from app.db.memory_scope import RecallScope
 from app.db.tables.memory import MemoryRecord
 from app.memory.pg_store._session import escape_like
 from app.memory.pg_store.memories import (
@@ -43,9 +44,9 @@ from app.memory.pg_store.memories import (
     get_facts_for_consolidation,
     get_folder_tree,
     get_memories_by_ids,
-    get_memories_for_entities,
     get_memory,
     get_recent_facts,
+    get_sibling_memories,
     insert_memories,
     list_memories,
     mark_forgotten,
@@ -594,80 +595,42 @@ class TestFtsSearch:
 
 
 # ---------------------------------------------------------------------------
-# get_memories_for_entities
+# get_sibling_memories
 # ---------------------------------------------------------------------------
 
 
-class TestGetMemoriesForEntities:
-    async def test_empty_entity_ids_returns_empty_without_touching_session(self) -> None:
-        session = MagicMock()
-        with _patched_memory_session(session) as patched:
-            result = await get_memories_for_entities(USER, [], [], 5)
-
-        assert result == []
+class TestGetSiblingMemories:
+    async def test_no_sources_returns_empty_without_touching_the_session(self) -> None:
+        with _patched_memory_session(MagicMock()) as patched:
+            assert await get_sibling_memories(USER, [], [uuid.uuid4()], 5) == []
         patched.assert_not_called()
 
-    async def test_joins_links_orders_by_importance_and_deduplicates(self) -> None:
-        entity_a = uuid.uuid4()
-        entity_b = uuid.uuid4()
-        rows = [make_record()]
+    async def test_finds_live_memories_sharing_an_entity_in_one_query(self) -> None:
+        source, excluded, rows = uuid.uuid4(), uuid.uuid4(), [make_record()]
         session = MagicMock()
         session.execute = AsyncMock(return_value=_scalars_result(rows))
         with _patched_memory_session(session):
-            got = await get_memories_for_entities(USER, [entity_a, entity_b], [], 3)
+            got = await get_sibling_memories(
+                USER, [source], [excluded], 3, scope=RecallScope(kinds=[MemoryKind.FACT])
+            )
 
         assert got == rows
         (stmt,) = _executed_stmts(session)
         sql, params = _compiled(stmt)
-        assert "SELECT DISTINCT" in sql
-        assert "JOIN memory_entity_links ON memory_entity_links.memory_id = memories.id" in sql
-        assert "memory_entity_links.entity_id IN" in sql
+        assert (
+            "memories.id IN (SELECT memory_entity_links.memory_id \nFROM memory_entity_links \n"
+            "WHERE memory_entity_links.entity_id IN (SELECT memory_entity_links.entity_id" in sql
+        )
+        assert params["memory_id_1"] == [source]
+        assert "memories.id NOT IN" in sql
+        assert params["id_1"] == [source, excluded]
+        assert params["kind_1"] == ["fact"]
         assert "ORDER BY memories.importance DESC, memories.created_at DESC" in sql
-        assert "LIMIT" in sql
         assert "memories.user_id = %(user_id_1)s" in sql
         assert "memories.is_latest IS true" in sql
         assert "memories.is_forgotten IS false" in sql
         assert "memories.forget_after IS NULL OR memories.forget_after >" in sql
-        assert params["entity_id_1"] == [entity_a, entity_b]
-        assert params["user_id_1"] == USER
-        assert params["param_1"] == 3
-
-    async def test_excludes_memory_ids(self) -> None:
-        exclude_a = uuid.uuid4()
-        exclude_b = uuid.uuid4()
-        session = MagicMock()
-        session.execute = AsyncMock(return_value=_scalars_result([]))
-        with _patched_memory_session(session):
-            await get_memories_for_entities(USER, [uuid.uuid4()], [exclude_a, exclude_b], 3)
-
-        (stmt,) = _executed_stmts(session)
-        sql, params = _compiled(stmt)
-        assert "memories.id NOT IN" in sql
-        assert params["id_1"] == [exclude_a, exclude_b]
-
-    async def test_filters_by_kinds(self) -> None:
-        session = MagicMock()
-        session.execute = AsyncMock(return_value=_scalars_result([]))
-        with _patched_memory_session(session):
-            await get_memories_for_entities(USER, [uuid.uuid4()], [], 3, kinds=["fact"])
-
-        (stmt,) = _executed_stmts(session)
-        sql, params = _compiled(stmt)
-        assert "memories.kind IN" in sql
-        assert params["kind_1"] == ["fact"]
-
-    async def test_category_prefix_matches_folder_or_subtree(self) -> None:
-        session = MagicMock()
-        session.execute = AsyncMock(return_value=_scalars_result([]))
-        with _patched_memory_session(session):
-            await get_memories_for_entities(USER, [uuid.uuid4()], [], 3, category_prefix="work")
-
-        (stmt,) = _executed_stmts(session)
-        sql, params = _compiled(stmt)
-        assert "memories.category_path = %(category_path_1)s" in sql
-        assert "memories.category_path LIKE %(category_path_2)s ESCAPE" in sql
-        assert params["category_path_1"] == "work"
-        assert params["category_path_2"] == "work/%"
+        assert (params["user_id_1"], params["param_1"]) == (USER, 3)
 
 
 # ---------------------------------------------------------------------------
@@ -978,55 +941,44 @@ class TestBackfillAgendaExpiry:
 
 
 class TestFastCandidates:
-    """The fast lane's one query: semantic hits, then pins, then OR-matched words."""
+    """The fast lane's one query: pins, then OR-matched words."""
 
-    SEMANTIC = uuid.UUID(int=1)
     PINNED = uuid.UUID(int=2)
 
-    async def test_matches_any_source_ranks_semantic_then_pinned_then_words(self) -> None:
+    async def test_ranks_pinned_then_words(self) -> None:
         record = make_record()
         session = MagicMock()
         session.execute = AsyncMock(return_value=_all_result([(record, "0.4")]))
         with _patched_memory_session(session):
-            hits = await fast_candidates(
-                USER, ["flight", "berlin"], [str(self.PINNED)], 7, semantic_ids=[str(self.SEMANTIC)]
-            )
+            hits = await fast_candidates(USER, ["flight", "berlin"], [str(self.PINNED)], 7)
 
         assert hits == [(record, 0.4)]
         (stmt,) = _executed_stmts(session)
         sql, params = _compiled(stmt)
-        assert sql.startswith("SELECT memories.id, memories.user_id")
         assert "ts_rank_cd(memories.search_tsv, to_tsquery(" in sql.split("FROM")[0]
-        assert params["to_tsquery_1"] == "english"
-        assert params["to_tsquery_2"] == "flight | berlin"
-        assert params["id_1"] == [self.SEMANTIC]
-        assert params["id_2"] == [self.PINNED]
-        assert params["param_1"] == self.SEMANTIC
-        assert params["param_2"] == 7
-        assert params["user_id_1"] == USER
+        assert (params["to_tsquery_1"], params["to_tsquery_2"]) == ("english", "flight | berlin")
+        assert params["id_1"] == [self.PINNED]
+        assert (params["param_1"], params["user_id_1"]) == (7, USER)
         assert (
-            "(memories.id IN (__[POSTCOMPILE_id_1]) OR memories.id IN (__[POSTCOMPILE_id_2]) "
-            "OR (memories.search_tsv @@ to_tsquery(" in sql
+            "(memories.id IN (__[POSTCOMPILE_id_1]) OR (memories.search_tsv @@ to_tsquery(" in sql
         )
         assert (
-            "ORDER BY array_position(CAST(ARRAY[%(param_1)s::UUID] AS UUID[]), memories.id) "
-            "ASC NULLS LAST, memories.id IN (__[POSTCOMPILE_id_2]) DESC, "
+            "ORDER BY memories.id IN (__[POSTCOMPILE_id_1]) DESC, "
             "ts_rank_cd(memories.search_tsv, to_tsquery(" in sql
         )
         assert "memories.user_id = %(user_id_1)s" in sql
         assert "memories.is_latest IS true AND memories.is_forgotten IS false" in sql
         assert "memories.forget_after IS NULL OR memories.forget_after >" in sql
-        assert sql.rstrip().endswith("memories.importance DESC \n LIMIT %(param_2)s")
+        assert sql.rstrip().endswith("memories.importance DESC \n LIMIT %(param_1)s")
 
-    async def test_without_words_or_semantic_hits_only_pins_match_unranked(self) -> None:
+    async def test_without_words_only_pins_match_unranked(self) -> None:
         session = MagicMock()
         session.execute = AsyncMock(return_value=_all_result([]))
         with _patched_memory_session(session):
-            assert await fast_candidates(USER, [], [], 3, semantic_ids=[]) == []
+            assert await fast_candidates(USER, [], [], 3) == []
 
         (stmt,) = _executed_stmts(session)
         sql, params = _compiled(stmt)
         assert "to_tsquery" not in sql
-        assert "array_position" not in sql
         assert params["param_1"] == 0.0
-        assert "ORDER BY memories.id IN (__[POSTCOMPILE_id_2]) DESC, %(param_1)s DESC" in sql
+        assert "ORDER BY memories.id IN (__[POSTCOMPILE_id_1]) DESC, %(param_1)s DESC" in sql

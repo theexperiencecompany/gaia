@@ -6,6 +6,7 @@ from typing import TypedDict
 from sqlalchemy import insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.db.memory_scope import TimeWindow
 from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry
 from app.memory.pg_store._session import LIKE_ESCAPE_CHAR, escape_like, memory_session
 
@@ -127,10 +128,10 @@ async def search_episode_entries(
     user_id: str,
     tokens: list[str],
     *,
-    since: date_type,
+    window: TimeWindow,
     limit: int,
 ) -> list[tuple[date_type, EpisodeEntry]]:
-    """Return journal entries since since matching ANY query token, newest day first.
+    """Return journal entries in the window matching ANY query token, newest day first.
 
     Lines are matched with ILIKE; the indexed user_id + date filter bounds the scan to the
     days in the window.
@@ -142,7 +143,7 @@ async def search_episode_entries(
         .join(MemoryEpisodeEntry, MemoryEpisodeEntry.episode_id == MemoryEpisode.id)
         .where(
             MemoryEpisode.user_id == user_id,
-            MemoryEpisode.date >= since,
+            *window.covers_day(MemoryEpisode.date),
             or_(
                 *[
                     MemoryEpisodeEntry.text.ilike(

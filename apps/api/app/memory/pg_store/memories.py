@@ -11,8 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import cast as typing_cast
 import uuid
 
-from sqlalchemy import ARRAY, ColumnElement, Select, cast, func, literal, or_, select, update
-from sqlalchemy.dialects.postgresql import UUID, array as pg_array
+from sqlalchemy import ColumnElement, Select, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.memory import (
@@ -26,6 +25,7 @@ from app.constants.memory import (
     MemoryShelfLife,
 )
 from app.db.live_parents import live_parents
+from app.db.memory_scope import EVERYTHING, RecallScope
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.memory import MemoryEntityLink, MemoryRecord
 from app.db.typed_sql import typed_sql
@@ -288,7 +288,9 @@ async def list_memories(
         return list(result.scalars().all()), total
 
 
-async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryRecord, float]]:
+async def fts_search(
+    user_id: str, query: str, limit: int, *, scope: RecallScope = EVERYTHING
+) -> list[tuple[MemoryRecord, float]]:
     """Weighted full-text search over live memories, best match first.
 
     Uses websearch_to_tsquery so user-style queries (quoted phrases,
@@ -306,6 +308,7 @@ async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryR
                 MemoryRecord.is_forgotten.is_(False),
                 _not_expired_clause(),
                 MemoryRecord.search_tsv.op("@@")(tsquery),
+                *scope.filters(),
             )
             .order_by(rank.desc())
             .limit(limit)
@@ -313,42 +316,22 @@ async def fts_search(user_id: str, query: str, limit: int) -> list[tuple[MemoryR
         return [(row[0], float(row[1])) for row in result.all()]
 
 
-# as_uuid only shapes result rows; this type is used only to cast a bound array.
-_UUID_ARRAY = ARRAY(UUID(as_uuid=True))  # pragma: no mutate — bind-only cast
-
-
 async def fast_candidates(
-    user_id: str,
-    tokens: list[str],
-    pinned_ids: list[str],
-    limit: int,
-    *,
-    semantic_ids: list[str],
+    user_id: str, tokens: list[str], pinned_ids: list[str], limit: int
 ) -> list[tuple[MemoryRecord, float]]:
-    """Live memories that are semantic hits, pinned, or share any token, in that order.
+    """Live memories that are pinned or share any token, in that order.
 
     Tokens OR-match (fts_search ANDs every term, so a chat turn matched nothing)
-    and must be bare words (letters, marks, digits). Liveness is re-checked here, so neither a pin
-    nor a held vector resurrects a forgotten, superseded or expired memory.
+    and must be bare words (letters, marks, digits). Liveness is re-checked here,
+    so a pin never resurrects a forgotten, superseded or expired memory.
     """
-    semantic_uuids = [uuid.UUID(memory_id) for memory_id in semantic_ids]
-    semantic = MemoryRecord.id.in_(semantic_uuids)
     pinned = MemoryRecord.id.in_([uuid.UUID(memory_id) for memory_id in pinned_ids])
-    matched = [semantic, pinned]
+    matched = [pinned]
     rank: ColumnElement[float] = literal(0.0)
     if tokens:
         tsquery = func.to_tsquery("english", " | ".join(tokens))
         matched.append(MemoryRecord.search_tsv.op("@@")(tsquery))
         rank = typed_sql(func.ts_rank_cd(MemoryRecord.search_tsv, tsquery))
-    semantic_first = (
-        (
-            func.array_position(cast(pg_array(semantic_uuids), _UUID_ARRAY), MemoryRecord.id)
-            .asc()
-            .nulls_last(),
-        )
-        if semantic_uuids
-        else ()
-    )
     async with memory_session() as session:
         result = await session.execute(
             select(MemoryRecord, rank)
@@ -359,49 +342,38 @@ async def fast_candidates(
                 _not_expired_clause(),
                 or_(*matched),
             )
-            .order_by(*semantic_first, pinned.desc(), rank.desc(), MemoryRecord.importance.desc())
+            .order_by(pinned.desc(), rank.desc(), MemoryRecord.importance.desc())
             .limit(limit)
         )
         return [(row[0], float(row[1])) for row in result.all()]
 
 
-async def get_memories_for_entities(
+async def get_sibling_memories(
     user_id: str,
-    entity_ids: list[uuid.UUID],
-    exclude_memory_ids: list[uuid.UUID],
+    source_ids: list[uuid.UUID],
+    exclude_ids: list[uuid.UUID],
     limit: int,
     *,
-    kinds: list[str] | None = None,
-    category_prefix: str | None = None,
+    scope: RecallScope = EVERYTHING,
 ) -> list[MemoryRecord]:
-    """Live memories linked to any of the entities, most important first.
+    """Live memories naming any person, place or thing the source memories name, most important first.
 
-    Powers 1-hop graph expansion in recall: the entities on the top results
-    pull in sibling memories that mention the same people/places/projects.
-    kinds and category_prefix mirror the filters applied to the base
-    results so siblings never bypass the caller's search scope.
+    Powers 1-hop graph expansion in recall, within the scope of the search it expands.
     """
-    if not entity_ids:
+    if not source_ids:
         return []
+    entities = select(MemoryEntityLink.entity_id).where(MemoryEntityLink.memory_id.in_(source_ids))
+    linked = select(MemoryEntityLink.memory_id).where(MemoryEntityLink.entity_id.in_(entities))
     query = (
         _active_memories_query(user_id)
-        .join(MemoryEntityLink, MemoryEntityLink.memory_id == MemoryRecord.id)
-        .where(MemoryEntityLink.entity_id.in_(entity_ids))
-        .distinct()
+        .where(
+            MemoryRecord.id.in_(linked),
+            MemoryRecord.id.not_in([*source_ids, *exclude_ids]),
+            *scope.filters(),
+        )
         .order_by(MemoryRecord.importance.desc(), MemoryRecord.created_at.desc())
         .limit(limit)
     )
-    if exclude_memory_ids:
-        query = query.where(MemoryRecord.id.not_in(exclude_memory_ids))
-    if kinds:
-        query = query.where(MemoryRecord.kind.in_(kinds))
-    if category_prefix:
-        query = query.where(
-            (MemoryRecord.category_path == category_prefix)
-            | MemoryRecord.category_path.like(
-                f"{escape_like(category_prefix)}/%", escape=LIKE_ESCAPE_CHAR
-            )
-        )
     async with memory_session() as session:
         result = await session.execute(query)
         return list(result.scalars().all())

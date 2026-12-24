@@ -1925,7 +1925,7 @@ class TestShelfLifeRouting:
             patch.object(
                 memory_vectors,
                 "nearest_memories",
-                AsyncMock(return_value=[(str(open_row.id), 0.99)]),
+                AsyncMock(return_value=[(open_row, 0.99)]),
             ),
             patch.object(ingestion, "forget_memory", AsyncMock(return_value=True)) as forget,
         ):
@@ -2100,7 +2100,6 @@ class TestCloseResolvedAgendaItems:
         boundaries.nearest_memories.return_value = [
             (str(row.id), HOSTED_EMBEDDING_MODEL.same_item_similarity - 0.01)
         ]
-        boundaries.get_memories_by_ids.return_value = [row]
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
         boundaries.forget_memory.assert_not_awaited()
@@ -2108,9 +2107,8 @@ class TestCloseResolvedAgendaItems:
     async def test_a_match_exactly_at_the_threshold_is_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
         boundaries.nearest_memories.return_value = [
-            (str(row.id), HOSTED_EMBEDDING_MODEL.same_item_similarity)
+            (row, HOSTED_EMBEDDING_MODEL.same_item_similarity)
         ]
-        boundaries.get_memories_by_ids.return_value = [row]
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 1
 
@@ -2120,29 +2118,10 @@ class TestCloseResolvedAgendaItems:
         row = self._agenda_row()
         boundaries.nearest_memories.side_effect = [
             [("no-match", 0.1)],
-            [(str(row.id), 0.95)],
+            [(row, 0.95)],
         ]
-        boundaries.get_memories_by_ids.return_value = [row]
 
         assert await ingestion._close_resolved_agenda_items(USER, ["vague", "shipped it"]) == 1
-
-    async def test_the_matched_row_is_fetched_for_this_user_by_id(
-        self, boundaries: Boundaries
-    ) -> None:
-        row = self._agenda_row()
-        boundaries.nearest_memories.return_value = [(str(row.id), 0.95)]
-        boundaries.get_memories_by_ids.return_value = [row]
-
-        await ingestion._close_resolved_agenda_items(USER, ["shipped it"])
-
-        assert last_await(boundaries.get_memories_by_ids).args == (USER, [str(row.id)])
-
-    async def test_a_match_whose_row_is_gone_closes_nothing(self, boundaries: Boundaries) -> None:
-        boundaries.nearest_memories.return_value = [("vanished", 0.95)]
-        boundaries.get_memories_by_ids.return_value = []
-
-        assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
-        boundaries.forget_memory.assert_not_awaited()
 
     async def test_a_match_outside_the_agenda_folder_does_not_stop_the_scan(
         self, boundaries: Boundaries
@@ -2152,10 +2131,9 @@ class TestCloseResolvedAgendaItems:
         ordinary = make_row(content="sam likes green tea", category_path="preferences")
         agenda = self._agenda_row()
         boundaries.nearest_memories.side_effect = [
-            [(str(ordinary.id), 0.95)],
-            [(str(agenda.id), 0.95)],
+            [(ordinary, 0.95)],
+            [(agenda, 0.95)],
         ]
-        boundaries.get_memories_by_ids.side_effect = [[ordinary], [agenda]]
 
         closed = await ingestion._close_resolved_agenda_items(USER, ["tea", "shipped it"])
 
@@ -2168,8 +2146,7 @@ class TestCloseResolvedAgendaItems:
         self, boundaries: Boundaries
     ) -> None:
         row = self._agenda_row()
-        boundaries.nearest_memories.return_value = [(str(row.id), 0.95)]
-        boundaries.get_memories_by_ids.return_value = [row]
+        boundaries.nearest_memories.return_value = [(row, 0.95)]
 
         await ingestion._close_resolved_agenda_items(USER, ["shipped the billing migration"])
 
@@ -2183,10 +2160,9 @@ class TestCloseResolvedAgendaItems:
         first = self._agenda_row("ship the billing migration")
         second = self._agenda_row("file the tax return")
         boundaries.nearest_memories.side_effect = [
-            [(str(first.id), 0.95)],
-            [(str(second.id), 0.95)],
+            [(first, 0.95)],
+            [(second, 0.95)],
         ]
-        boundaries.get_memories_by_ids.side_effect = [[first], [second]]
 
         assert await ingestion._close_resolved_agenda_items(USER, ["one", "two"]) == 2
 
@@ -2194,8 +2170,7 @@ class TestCloseResolvedAgendaItems:
         self, boundaries: Boundaries
     ) -> None:
         row = self._agenda_row()
-        boundaries.nearest_memories.return_value = [(str(row.id), 0.95)]
-        boundaries.get_memories_by_ids.return_value = [row]
+        boundaries.nearest_memories.return_value = [(row, 0.95)]
         boundaries.forget_memory.return_value = False
 
         assert await ingestion._close_resolved_agenda_items(USER, ["shipped it"]) == 0
@@ -2212,8 +2187,7 @@ class TestRetainAgendaSideEffects:
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             agenda_updates=[AgendaUpdate(item="ship the billing migration", resolved=True)]
         )
-        boundaries.nearest_memories.return_value = [(str(open_row.id), 0.95)]
-        boundaries.get_memories_by_ids.return_value = [open_row]
+        boundaries.nearest_memories.return_value = [(open_row, 0.95)]
 
         await retain(
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
