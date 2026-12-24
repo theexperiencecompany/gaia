@@ -23,7 +23,11 @@ import { applyLaunchAtLogin } from "./launch-at-login";
 let tray: Tray | null = null;
 
 function trayImage(): Electron.NativeImage {
-  return nativeImage.createFromPath(resourcePath("icons/24x24.png"));
+  const isMac = process.platform === "darwin";
+  return nativeImage.createFromPath(
+    // macOS colours a "Template" image to suit the menu bar.
+    resourcePath(isMac ? "icons/trayTemplate.png" : "icons/24x24.png"),
+  );
 }
 
 const DEVICE_LABEL =
