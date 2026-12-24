@@ -49,7 +49,7 @@ def query_embeds_to(vector: Sequence[float]) -> Generator[None]:
 pytestmark = pytest.mark.memory
 
 #: These judge what the semantic step finds; a shared CI runner can miss the
-#: 0.19s production deadline. The deadline is unit-tested in tests/unit/memory.
+#: production deadline. The deadline is unit-tested in tests/unit/memory.
 _PATIENT_SEMANTIC_BUDGET_SECONDS = 30.0
 
 

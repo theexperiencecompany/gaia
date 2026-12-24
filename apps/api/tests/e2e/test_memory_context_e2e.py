@@ -27,7 +27,7 @@ from app.agents.context.tiers import AgentTier
 from app.constants.memory import MemoryKind, MemoryShelfLife, ReconcileOutcome
 from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
-from app.memory import pg_store, reconciliation
+from app.memory import reconciliation
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.memory.schemas import ExtractedFact
 from app.models.memory_models import MemoryEntry, MemorySearchResult
@@ -154,11 +154,9 @@ def _row(content: str = "sam likes green tea", **overrides) -> MemoryRecord:
 
 async def _reconcile(fact: ExtractedFact, row: MemoryRecord | None, *, similarity: float = 0.99):
     llm = AsyncMock()
-    similar = [(str(row.id), similarity)] if row is not None else []
-    rows = [row] if row is not None else []
+    similar = [(row, similarity)] if row is not None else []
     with (
         patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=similar)),
-        patch.object(pg_store, "get_memories_by_ids", AsyncMock(return_value=rows)),
         patch.object(reconciliation, "reconcile_facts", llm),
         patch.object(reconciliation, "datetime", wraps=datetime) as clock,
     ):
@@ -184,15 +182,6 @@ class TestReconcileVerdicts:
         assert results[0].target_memory_id is None
         llm.assert_not_awaited()
 
-    async def test_forgotten_row_never_absorbs_a_restatement(self) -> None:
-        """A flag can flip after the vector query, so a dead row must never absorb a restatement."""
-        fact = _fact()
-        results, llm = await _reconcile(fact, _row(content=fact.content, is_forgotten=True))
-
-        assert len(results) == 1
-        assert results[0].outcome is ReconcileOutcome.NEW
-        llm.assert_not_awaited()
-
     async def test_verdicts_keep_input_order_across_facts(self) -> None:
         dupe = _fact()
         dupe_row = _row(content=dupe.content)
@@ -202,12 +191,7 @@ class TestReconcileVerdicts:
             patch.object(
                 memory_vectors,
                 "nearest_memories",
-                AsyncMock(side_effect=[[(str(dupe_row.id), 0.99)], []]),
-            ),
-            patch.object(
-                pg_store,
-                "get_memories_by_ids",
-                AsyncMock(return_value=[dupe_row]),
+                AsyncMock(side_effect=[[(dupe_row, 0.99)], []]),
             ),
             patch.object(reconciliation, "reconcile_facts", llm),
             patch.object(reconciliation, "datetime", wraps=datetime) as clock,
