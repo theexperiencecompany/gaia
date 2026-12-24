@@ -3007,9 +3007,7 @@ class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
 
         state = _finish_refused_beside(beside)
 
-        assert _after_finish_task("end_turn", nudges=False, turn_ending=ends)(state, config) == (
-            goes_to
-        )
+        assert _after_finish_task("end_turn", ends)(state, config) == (goes_to)
         assert read_with == [config]
 
     def test_the_graphs_finish_node_ends_on_the_question_beside_it(self) -> None:
@@ -3024,11 +3022,8 @@ class TestTheToolsNodeEndsATurnOnlyAfterACallThatEndsIt:
         state = _finish_refused_beside("react")
         alone = _make_state(messages=state["messages"][-1:])
 
-        assert _after_finish_task("end_turn", nudges=False, turn_ending=None)(state, {}) == "agent"
-        assert (
-            _after_finish_task("end_turn", nudges=False, turn_ending=_ends_on_react)(alone, {})
-            == "agent"
-        )
+        assert _after_finish_task("end_turn", None)(state, {}) == "agent"
+        assert _after_finish_task("end_turn", _ends_on_react)(alone, {}) == "agent"
 
     def test_without_turn_endings_the_tools_node_always_returns_to_the_model(self) -> None:
         builder = MagicMock()
