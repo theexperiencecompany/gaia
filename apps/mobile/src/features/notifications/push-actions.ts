@@ -47,4 +47,5 @@ export const actOnPush = createPushActions({
     ),
   say: (message) => void toast(message),
   sayFailed: (message) => void toast.error(message),
+  onError: (what, error) => console.warn(`[notifications] ${what}:`, error),
 });

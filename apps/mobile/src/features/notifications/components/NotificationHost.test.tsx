@@ -1,8 +1,14 @@
 import type { PushData } from "@gaia/shared/api/generated";
+import { PUSH_ACTION } from "@gaia/shared/notifications/pushActions";
 import { act, render } from "@testing-library/react";
 import { AppState } from "react-native";
-import { beforeEach, expect, it, vi } from "vitest";
-import { useConversationListStore } from "@/features/chat/chat-stores";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  chatPersistence,
+  useConversationListStore,
+  useLiveConversationStore,
+} from "@/features/chat/chat-stores";
+import { useDraftStore } from "@/features/chat/draft-store";
 import { notePath, updater } from "@/features/updates/self-updater";
 import { isHeld } from "@/lib/holds";
 import { useSessionStore } from "@/lib/session";
@@ -31,6 +37,9 @@ vi.mock("expo-notifications", async () => {
     AndroidNotificationVisibility: {},
     setNotificationHandler: () => undefined,
     getPermissionsAsync: async () => ({ granted: false, canAskAgain: false }),
+    unregisterForNotificationsAsync: async () => undefined,
+    dismissAllNotificationsAsync: async () => undefined,
+    setBadgeCountAsync: async () => true,
     clearLastNotificationResponse: () => phone.tap(null),
     useLastNotificationResponse: () =>
       useSyncExternalStore(
@@ -58,13 +67,16 @@ const pushTo = (where: Partial<PushData>): PushData => ({
   opens: "chat",
   ...where,
 });
-const tap = (push: PushData) =>
+const press = (push: PushData, actionIdentifier: string, userText?: string) =>
   act(() =>
     phone.tap({
-      actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
+      actionIdentifier,
+      userText,
       notification: { request: { identifier: "p1", content: { data: push } } },
     }),
   );
+const tap = (push: PushData) =>
+  press(push, "expo.modules.notifications.actions.DEFAULT");
 /** The saved sign-in was read. */
 const restoreSession = () =>
   act(async () =>
@@ -74,6 +86,18 @@ const restoreSession = () =>
       user: { id: "ada", email: "ada@example.test", name: "Ada" },
     }),
   );
+
+const listLisbon = () =>
+  useConversationListStore.getState().upsertConversations([
+    {
+      id: LISBON,
+      title: "Lisbon trip",
+      isUnread: true,
+      awaitingApproval: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+  ]);
 
 let version = 0;
 /** Whether a newly downloaded version takes over, as it asks to every second. */
@@ -97,15 +121,7 @@ it("keeps a tap from an update while the sign-in is read and its chat is fetched
     goOffline = () => reject(new TypeError("Network request failed"));
   });
   vi.stubGlobal("fetch", () => offline);
-  useConversationListStore.getState().upsertConversations([
-    {
-      id: LISBON,
-      title: "Lisbon trip",
-      awaitingApproval: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    },
-  ]);
+  listLisbon();
   render(<NotificationHost />);
 
   tap(pushTo({ conversation_id: LISBON }));
@@ -138,4 +154,53 @@ it("does not restart under the page a tap opened until it is closed", async () =
 
   await act(async () => close());
   expect(restartsForUpdate()).toBe(true);
+});
+
+describe("Reply on a notification", () => {
+  const reply = async () => {
+    listLisbon();
+    render(<NotificationHost />);
+    press(pushTo({ conversation_id: LISBON }), PUSH_ACTION.REPLY, "Yes, book");
+    await restoreSession();
+  };
+  const sentTo = (id: string) =>
+    Object.values(
+      useLiveConversationStore.getState().conversations[id]?.sends ?? {},
+    ).map(({ body }) => body);
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useLiveConversationStore.getState().discard(LISBON);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Network request failed");
+    });
+  });
+
+  it("sends the words alone into its chat, also when the chat cannot be marked read", async () => {
+    await reply();
+    await vi.waitFor(() =>
+      expect(sentTo(LISBON)).toEqual([
+        expect.objectContaining({
+          text: "Yes, book",
+          reply_to: null,
+          file_ids: [],
+          selected_tool: null,
+        }),
+      ]),
+    );
+    expect(useDraftStore.getState().drafts).toEqual({});
+  });
+
+  it("keeps the words in the message box of a new chat when its chat cannot be restored", async () => {
+    vi.spyOn(chatPersistence, "restore").mockRejectedValue(
+      new Error("disk I/O error"),
+    );
+    await reply();
+    await vi.waitFor(() =>
+      expect(useDraftStore.getState().drafts).toEqual({ "": "Yes, book" }),
+    );
+    expect(useConversationListStore.getState().activeConversationId).toBeNull();
+    expect(sentTo(LISBON)).toEqual([]);
+  });
 });
