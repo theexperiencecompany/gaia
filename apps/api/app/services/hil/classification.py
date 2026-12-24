@@ -68,7 +68,7 @@ async def is_tool_destructive(
         flag = registry.is_tool_destructive(tool_name)
         if flag is None:
             # A toolkit registers in a process on first use; its reviewed list decides anyway.
-            flag = _curated_flag(tool_name)
+            flag = curated_flag(tool_name)
         if flag is not None:
             return flag
         return await _classify_unknown_tool(registry, tool_name, tool_name, description)
@@ -84,7 +84,7 @@ async def is_tool_destructive(
         return True
 
 
-def _curated_flag(tool_name: str) -> bool | None:
+def curated_flag(tool_name: str) -> bool | None:
     """Return the reviewed verdict for a Composio slug, or None when its integration is uncurated."""
     integration = get_integration_by_tool_slug(tool_name)
     if integration is None or integration.destructive_tools is None:

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, time, timedelta
 import json
+from typing import Any
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -19,9 +21,15 @@ from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import at, ensure_postgres_conversation
 
 from app.agents.tools import task_tools
-from app.agents.tools.task_tools import create_task, get_task, list_tasks, start_task_when
+from app.agents.tools.task_tools import (
+    create_task,
+    get_task,
+    list_tasks,
+    start_task_when,
+    update_task,
+)
 from app.db.repositories.task_triggers import task_trigger_repository
-from app.db.repositories.tasks import task_repository
+from app.db.repositories.tasks import TaskRepository, task_repository
 from app.schemas.tasks import TaskCreateRequest
 from app.services.tasks import threads
 from app.services.tasks.making import make_task
@@ -173,3 +181,22 @@ async def test_the_same_to_do_twice_is_one_and_another_users_is_not_theirs(
     assert at(first, "result") == "Created."
     assert at(again, "result") == "They already have this one; nothing was added."
     assert at(again, "task", "id") == at(first, "task", "id")
+
+
+async def test_lines_added_in_one_step_are_all_kept(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for #2668: one step made a call for each line, and only the last one was saved."""
+    add = TaskRepository.add_checklist_items
+
+    async def _add_slowly(repository: TaskRepository, *line: Any) -> None:
+        # Its transaction is still open when the next one writes, unless that one has to wait.
+        await add(repository, *line)
+        await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(TaskRepository, "add_checklist_items", _add_slowly)
+    task = await world.make(title="Pack for Lisbon")
+    lines = ["Passport", "Charger", "Sun cream"]
+    await asyncio.gather(*(_says(update_task, task_id=task, add_steps=[line]) for line in lines))
+    kept = await task_repository.checklist(task)
+    assert sorted(line.title for line in kept) == sorted(lines)

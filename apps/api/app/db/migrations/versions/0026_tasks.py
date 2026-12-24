@@ -1,9 +1,9 @@
 """Create the tasks tables: one task whoever does it, and a row for everything that starts one.
 
-They replace todos, workflows and reminders. 0026 fills them; nothing here touches the old tables.
+They replace todos, workflows and reminders. 0027 fills them; nothing here touches the old tables.
 
-Revision ID: 0025_tasks
-Revises: 0024_mobile_devices
+Revision ID: 0026_tasks
+Revises: 0025_whose_words
 Create Date: 2026-12-22
 """
 
@@ -15,8 +15,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = '0025_tasks'
-down_revision: str | Sequence[str] | None = '0024_mobile_devices'
+revision: str = '0026_tasks'
+down_revision: str | Sequence[str] | None = '0025_whose_words'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -178,6 +178,7 @@ def upgrade() -> None:
     sa.Column('system_key', sa.Text(), nullable=True),
     sa.Column('template_id', sa.Text(), nullable=True),
     sa.Column('source_conversation_id', sa.Text(), nullable=True),
+    sa.Column('worded_through_seq', sa.Integer(), server_default='0', nullable=True, comment="The last log entry of source_conversation_id when GAIA wrote the title; NULL while it is the user's or our code's. The default trusts nothing"),
     sa.Column('external_ref_source', sa.Text(), nullable=True),
     sa.Column('external_ref_id', sa.Text(), nullable=True, comment='An id the integration the row names issues; not a row of ours'),
     sa.Column('external_ref_account', sa.Text(), nullable=True),

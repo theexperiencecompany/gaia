@@ -220,7 +220,7 @@ class TestOwner:
             ("open shop.test", "use the red one", "buy the mug")
         ]
 
-    async def test_a_title_a_mail_gave_the_run_is_no_word_of_the_users(
+    async def test_a_title_gaia_gave_the_run_is_no_word_of_the_users(
         self, service: _BrowserService
     ) -> None:
         config: RunnableConfig = {
@@ -228,7 +228,7 @@ class TestOwner:
                 "user_id": _USER,
                 "conversation_id": "c1",
                 "user_messages": [],
-                "user_request": "Confirm your card on shop.test",
+                "user_request": "Confirm the order on shop.test",
             }
         }
 

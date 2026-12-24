@@ -26,10 +26,9 @@ from app.agents.prompts.task_run_prompts import (
 from app.agents.tools.finish_task_tool import finish_executor_run
 from app.agents.tools.step_tools import Step
 from app.constants.agents import OutcomeState
-from app.constants.execute import OPENING_CALL_ID_PREFIX
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
-from app.constants.llm import LOOP_GUARD_POINTER_KWARG
+from app.constants.llm import LOOP_GUARD_POINTER_KWARG, OPENING_STEP_METADATA_KEY
 from app.models.task_record_models import RunRecord
 from app.override.langgraph_bigtool.utils import State
 from tests.helpers import load_llm_stub_module
@@ -239,10 +238,12 @@ class TestReviewOutcome:
         assert review.verified
 
     def test_an_integration_the_run_was_handed_is_no_work_of_its_own(self) -> None:
-        opening = _call(
-            "activate_integration", {"integration_id": "gmail"}, f"{OPENING_CALL_ID_PREFIX}1"
-        )
         chosen = _call("activate_integration", {"integration_id": "gmail"}, "c1")
+        step, result = chosen
+        opening = [
+            step.model_copy(update={"response_metadata": {OPENING_STEP_METADATA_KEY: True}}),
+            result,
+        ]
 
         assert review_outcome([_task(), *opening, *_finish("done")]) == OutcomeReview(
             OutcomeState.DONE, "done was declared but no work call succeeded"

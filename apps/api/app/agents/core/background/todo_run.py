@@ -143,6 +143,8 @@ class TodoRunRequest:
     #: A new run starts from an empty executor thread; an approval resume
     #: continues the thread the parked run left.
     fresh_thread: bool
+    #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
+    their_words: tuple[str, ...]
     #: The task run the calls are recorded under.
     task_run_id: str
     #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.

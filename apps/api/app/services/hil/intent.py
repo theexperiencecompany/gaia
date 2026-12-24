@@ -67,6 +67,8 @@ class JudgedCall:
     summary: str
     tool_schema: dict[str, object] | None = None
     grounded_targets: tuple[str, ...] = ()
+    #: What the tool does leaves nobody else reached and nothing the user cannot undo (containment.py).
+    can_be_contained: bool = False
 
 
 # What auto mode decided about one call: accept runs it, ask registers the normal

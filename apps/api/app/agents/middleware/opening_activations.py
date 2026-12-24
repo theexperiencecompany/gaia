@@ -18,7 +18,8 @@ from app.agents.core.delegation_window import running_turn_start
 from app.agents.core.subagents.integration_activation import still_active
 from app.agents.middleware.executor import ModelCallHandler
 from app.agents.middleware.runtime_adapter import GaiaAgentState
-from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME, OPENING_CALL_ID_PREFIX
+from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.llm import OPENING_STEP_METADATA_KEY
 from shared.py.wide_events import log
 
 
@@ -46,8 +47,11 @@ class OpeningActivationsMiddleware(AgentMiddleware):
             ToolCall(
                 name=ACTIVATE_INTEGRATION_TOOL_NAME,
                 args={"integration_id": integration_id},
-                id=f"{OPENING_CALL_ID_PREFIX}{uuid4().hex}",
+                id=f"call_{uuid4().hex}",
             )
             for integration_id in opening
         ]
-        return ModelResponse(result=[AIMessage(content="", tool_calls=calls)])
+        step = AIMessage(
+            content="", tool_calls=calls, response_metadata={OPENING_STEP_METADATA_KEY: True}
+        )
+        return ModelResponse(result=[step])

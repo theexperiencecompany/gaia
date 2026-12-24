@@ -34,9 +34,9 @@ from shared.py.wide_events import log
 
 MAX_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_PATCH_BYTES = 2 * 1024 * 1024
-# Re-applying a patch to fresh content is cheap and safe; beyond this the
-# notes are churning under the agent and it should re-read and decide.
-_EDIT_MAX_ATTEMPTS = 3
+# Each lost race is another write that landed: a run files both notes and the todo's own
+# update in one step, about eight writes. Beyond that it should re-read and decide.
+_EDIT_MAX_ATTEMPTS = 10
 
 
 @dataclass(frozen=True)
