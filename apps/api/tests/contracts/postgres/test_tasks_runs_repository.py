@@ -115,7 +115,7 @@ READS = {
     "to try again": Find(
         lambda limit: runs.due_retries(NOW, limit=limit),
         [{**RETRY, "retry_at": NOW - DAY}, {**RETRY, **THEIR_RUN, "retry_at": NOW}],
-        [{"retry_at": NOW + MINUTE}, {"retry_at": None}],
+        [{"task_id": MINE_TOO, "retry_at": NOW + MINUTE}, {"retry_at": None}],
         is_limited=True,
     ),
 }
