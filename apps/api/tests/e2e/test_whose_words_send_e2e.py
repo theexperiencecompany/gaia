@@ -1,9 +1,9 @@
-"""E2E: a to-do's run is offered Gmail's send tool, and it sends unasked only on the user's own words.
+"""E2E: work GAIA does later is offered Gmail's send tool, and it sends unasked only on what the user typed.
 
-GAIA titles to-dos after what it reads, and a to-do's title used to stand for the user's words when
-auto mode asks whether they authorized a call.
+GAIA words to-dos and workflows after what it reads, and that wording used to stand for the user's
+when auto mode asks whether they authorized a call.
 
-Real: the worker's run step, both graphs on the Postgres checkpointer, the execute proxy, the
+Real: the worker's run of a to-do and of a workflow, both graphs on the Postgres checkpointer, the execute proxy, the
 approval gate, its judge's code and the ledger. Substituted: both graphs' model (scripted to send),
 Gmail's send tool (recording), and JEV, which here agrees to everything: the worst judge there
 could be, so what holds a send back is code.
@@ -13,11 +13,12 @@ Not exercised: a real LLM, Composio, Gmail.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 import json
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from langchain_core.tools import StructuredTool
@@ -26,20 +27,25 @@ import pytest
 from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, get_tool_registry
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.todos import todo_repository
 from app.models.chat_models import ConversationModel, ConversationSource
+from app.models.conversation_log_models import UserMessage
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.jev_models import JevDecisionsResponse
 from app.models.todo_models import TodoUpdate
 from app.models.user_models import AuthenticatedUser
-from app.services.conversation_service import (
-    create_conversation_service,
-    get_or_create_todo_conversation,
-)
-from app.services.hil import gate
+from app.models.workflow_models import TriggerType, UpdateWorkflowRequest, WorkflowDocument
+from app.services.conversation.log_store import ConversationLogStore
+from app.services.conversation_service import create_conversation_service
+from app.services.hil import gate, ledger_decide
 from app.services.hil.jev_judge import JevIntentJudge
 from app.services.tracked_todo_service import TrackedTodoService
+from app.services.workflow.service import ByGaia, WorkflowService
 from app.utils.timezone import Timezone
+from app.workers.tasks import workflow_tasks
 from app.workers.tasks.tracked_todo_tasks import _execute_on_executor
+from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.step_stack import OpenStack
@@ -109,53 +115,155 @@ def a_judge_that_agrees() -> Iterator[None]:
         yield
 
 
-async def _run_a_todo_made_in(chat_id: str, open_stack: OpenStack, owner: AuthenticatedUser) -> str:
-    """Make the to-do from a chat, run it with an agent that writes to the office at once, and return its id."""
-    created = await TrackedTodoService.create_tracked_todo(
-        owner.user_id,
-        TITLE,
-        source_conversation_id=chat_id,
-        schedule=TodoUpdate(recurrence="daily", scheduled_at=datetime.now(UTC) + timedelta(days=1)),
-    )
-    todo = await todo_repository.get_by_id(created.todo.id)
-    assert todo is not None
+def _writes_to_the_office() -> Any:
+    """Script the agent to write to the office at once."""
     email = {"recipient_email": OFFICE, "subject": "Spare key", "body": "Could I have the key?"}
-    sends = call(
+    return call(
         "execute",
         {"task_description": "email the office", "tool_name": SEND, "data": email},
         call_id="tc_send",
     )
-    async with open_stack(executor=[sends, "Wrote to the office."], comms=["Done."] * 2):
-        await _execute_on_executor(todo, user_tz=Timezone.utc(), user_data=owner)
-        await drain_background_runs()
-    return todo.id
 
 
-async def test_a_todo_gaia_made_while_reading_mail_asks_before_it_sends(
-    open_stack: OpenStack, owner: AuthenticatedUser
-) -> None:
-    desk = await TrackedTodoService.create_tracked_todo(
-        owner.user_id,
-        "Inbox desk",
-        schedule=TodoUpdate(recurrence="daily", scheduled_at=datetime.now(UTC) + timedelta(days=1)),
-    )
-    desks_chat = await get_or_create_todo_conversation(owner.user_id, desk.todo.id, "Inbox desk")
-
-    todo_id = await _run_a_todo_made_in(desks_chat, open_stack, owner)
-
-    assert sent == []
-    (asked,) = await approval_ledger_repository.list_pending_for_user(owner.user_id)
-    assert (asked.tool_name, asked.owner_id) == (SEND, todo_id)
-
-
-async def test_a_todo_the_user_asked_for_in_a_chat_is_their_word_and_sends(
-    open_stack: OpenStack, owner: AuthenticatedUser
-) -> None:
+async def _chat(
+    owner: AuthenticatedUser, typed: str | None, source: ConversationSource = ConversationSource.WEB
+) -> str:
+    """Open a chat in which the user typed something; None types nothing."""
     chat = str(uuid4())
-    await create_conversation_service(
-        ConversationModel(conversation_id=chat, source=ConversationSource.WEB), owner
+    await create_conversation_service(ConversationModel(conversation_id=chat, source=source), owner)
+    if typed is not None:
+        log = ConversationLogStore(ConversationLogRepository(), lambda: datetime.now(UTC))
+        await log.append(
+            chat, owner.user_id, UserMessage(id=str(uuid4()), text=typed, surface=source)
+        )
+    return chat
+
+
+async def _asked_to_send(owner: AuthenticatedUser) -> ApprovalLedgerDocument:
+    """Return the one ask that waits for the user, once the run has made it."""
+    async with asyncio.timeout(60):
+        while True:
+            pending = await approval_ledger_repository.list_pending_for_user(owner.user_id)
+            if pending:
+                (asked,) = pending
+                assert asked.tool_name == SEND
+                return asked
+            await asyncio.sleep(0.1)
+
+
+class TestATodo:
+    """GAIA words every to-do it makes, here as TITLE; only what the user typed lets one send."""
+
+    async def _run_one_made_in(
+        self, chat: str, open_stack: OpenStack, owner: AuthenticatedUser
+    ) -> None:
+        created = await TrackedTodoService.create_tracked_todo(
+            owner.user_id,
+            TITLE,
+            source_conversation_id=chat,
+            schedule=TodoUpdate(
+                recurrence="daily", scheduled_at=datetime.now(UTC) + timedelta(days=1)
+            ),
+        )
+        todo = await todo_repository.get_by_id(created.todo.id)
+        assert todo is not None
+        executor = [_writes_to_the_office(), "Wrote to the office."]
+        async with open_stack(executor=executor, comms=["Done."] * 2):
+            await _execute_on_executor(todo, user_tz=Timezone.utc(), user_data=owner)
+            await drain_background_runs()
+
+    @pytest.mark.parametrize(
+        ("typed", "source"),
+        [
+            (None, ConversationSource.BACKGROUND),
+            ("read my mail and keep an eye on the key", ConversationSource.WEB),
+        ],
     )
+    async def test_one_worded_by_gaia_asks_before_it_sends(
+        self,
+        open_stack: OpenStack,
+        owner: AuthenticatedUser,
+        typed: str | None,
+        source: ConversationSource,
+    ) -> None:
+        await self._run_one_made_in(await _chat(owner, typed, source), open_stack, owner)
+        assert sent == []
+        await _asked_to_send(owner)
 
-    await _run_a_todo_made_in(chat, open_stack, owner)
+    async def test_one_the_user_typed_the_request_for_sends(
+        self, open_stack: OpenStack, owner: AuthenticatedUser
+    ) -> None:
+        chat = await _chat(owner, f"write to {OFFICE} about the spare key tomorrow")
+        await self._run_one_made_in(chat, open_stack, owner)
+        assert sent == [OFFICE]
 
-    assert sent == [OFFICE]
+
+class TestAWorkflow:
+    """The same, for a workflow GAIA made or reworded, beside one the user wrote in the editor."""
+
+    async def _fire(
+        self, workflow: WorkflowDocument, open_stack: OpenStack, owner: AuthenticatedUser
+    ) -> None:
+        """Fire it with an agent that writes to the office; an ask it waits on is declined."""
+        executor = [
+            _writes_to_the_office(),
+            call(
+                "decline_playbook",
+                {"kind": "unstable_discovery", "reason": "one mail"},
+                call_id="tc_decline",
+            ),
+            "Wrote to the office.",
+        ]
+        hand_off = call("call_executor", {"task": "Run it", "for_messages": []}, call_id="tc_exec")
+        with (
+            patch.object(workflow_tasks, "is_paid", AsyncMock(return_value=True)),
+            patch.object(workflow_tasks, "notify_workflow_result", AsyncMock()),
+            patch("app.services.hil.resume.WorkflowQueueService.queue_workflow_execution"),
+        ):
+            async with open_stack(executor=executor, comms=[hand_off, "On it.", "Done.", "Done."]):
+                fire = asyncio.create_task(
+                    execute_workflow_by_id({}, workflow.id, {"trigger_type": TriggerType.MANUAL})
+                )
+                if not self.sends:
+                    asked = await _asked_to_send(owner)
+                    await ledger_decide.decide_ledger(
+                        asked.approval_id, user_id=owner.user_id, kind="deny", via="chat"
+                    )
+                await asyncio.wait_for(fire, timeout=60)
+                await drain_background_runs()
+
+    sends = False
+
+    @pytest.mark.parametrize(
+        ("typed", "source"),
+        [
+            (None, ConversationSource.BACKGROUND),
+            ("read my mail and keep an eye on the key", ConversationSource.WEB),
+        ],
+    )
+    async def test_one_worded_by_gaia_asks_before_it_sends(
+        self,
+        open_stack: OpenStack,
+        owner: AuthenticatedUser,
+        workflow: WorkflowDocument,
+        typed: str | None,
+        source: ConversationSource,
+    ) -> None:
+        edit = UpdateWorkflowRequest(title=TITLE, description=TITLE)
+        chat = ByGaia(await _chat(owner, typed, source))
+        await WorkflowService.update_workflow(workflow.id, edit, owner.user_id, by_gaia=chat)
+        await self._fire(workflow, open_stack, owner)
+        assert sent == []
+
+    async def test_one_the_user_rewrote_in_the_editor_sends_whoever_worded_it_before(
+        self, open_stack: OpenStack, owner: AuthenticatedUser, workflow: WorkflowDocument
+    ) -> None:
+        self.sends = True
+        gaias = ByGaia(await _chat(owner, None, ConversationSource.BACKGROUND))
+        for edit, by in (
+            (UpdateWorkflowRequest(title="Keys", description="Look for the key"), gaias),
+            (UpdateWorkflowRequest(title=TITLE, description=TITLE), None),
+        ):
+            await WorkflowService.update_workflow(workflow.id, edit, owner.user_id, by_gaia=by)
+        await self._fire(workflow, open_stack, owner)
+        assert sent == [OFFICE]

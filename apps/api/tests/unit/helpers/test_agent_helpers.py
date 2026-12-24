@@ -1,7 +1,6 @@
 """Comprehensive tests for app/helpers/agent_helpers.py."""
 
 from collections.abc import Iterator
-import inspect
 from typing import ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
@@ -26,7 +25,6 @@ from app.helpers.agent_helpers import (
     AgentTurn,
     _build_agent_callbacks,
     _stamp_langfuse,
-    background_authorization,
     build_agent_config,
 )
 from app.models.agent_config import AgentConfigurable
@@ -822,66 +820,6 @@ class TestBuildAgentConfig:
         assert config["configurable"]["conversation_source"] == "telegram"
         assert config["configurable"]["source_category"] == "bot"
         assert config["metadata"]["source_channel"] == "telegram"
-
-
-# ---------------------------------------------------------------------------
-# build_initial_state
-# ---------------------------------------------------------------------------
-
-
-class TestBackgroundAuthorization:
-    """Schedule text authorizes background runs the way words authorize live turns."""
-
-    def test_interactive_runs_pass_through_untouched(self) -> None:
-        turns = ["send it"]
-        assert (
-            background_authorization(
-                turns,
-                execution_mode="interactive",
-                workflow_title="Morning briefing",
-            )
-            is turns
-        )
-
-    def test_workflow_definition_is_appended_as_standing_authorization(self) -> None:
-        out = background_authorization(
-            ["Execute workflow: Morning briefing"],
-            execution_mode="background",
-            workflow_title="Morning briefing",
-            workflow_description="Emails my calendar and top emails",
-        )
-        assert out[0] == "Execute workflow: Morning briefing"
-        assert out[1] == "Scheduled workflow: Morning briefing. Emails my calendar and top emails"
-
-    @pytest.mark.parametrize(
-        ("title", "description", "expected"),
-        [
-            ("Morning briefing", "", "Scheduled workflow: Morning briefing"),
-            ("", "Emails my calendar", "Scheduled workflow. Emails my calendar"),
-        ],
-    )
-    def test_either_display_field_alone_still_authorizes(
-        self, title: str, description: str, expected: str
-    ) -> None:
-        out = background_authorization(
-            ["run it"],
-            execution_mode="background",
-            workflow_title=title,
-            workflow_description=description,
-        )
-        assert out == ["run it", expected]
-
-    def test_generated_content_never_authorizes(self) -> None:
-        # Steps and execution prompts may be LLM-generated (GeneratedStep), so the
-        # function does not even accept them — only human-written display fields
-        # travel. A generated step naming a recipient grounds nothing.
-        params = set(inspect.signature(background_authorization).parameters)
-        assert "workflow_steps" not in params
-        assert "workflow_prompt" not in params
-
-    def test_a_run_with_no_schedule_text_is_unchanged(self) -> None:
-        turns = ["health check"]
-        assert background_authorization(turns, execution_mode="background") is turns
 
 
 # ---------------------------------------------------------------------------

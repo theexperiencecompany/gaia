@@ -32,7 +32,6 @@ from app.agents.core.background.todo_run import (
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.llm.lane import AgentRole
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
@@ -577,7 +576,7 @@ class TestTheExecutorThreadReset:
         assert last_await(seams.release).args[0] == "run-conv"
 
 
-async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_are_cut() -> None:
+async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_whole() -> None:
     built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
     with patch.object(todo_run, "build_agent_config", built):
         await _todo_run_configurable(replace(REQUEST, their_words=()), "stream-1")
@@ -588,10 +587,9 @@ async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_are_cut
         answered = last_await(built).kwargs["turn"]
 
     # Memory still searches by the todo's name; only what may let a call run is left out.
+    # A long message is as likely to end on "but send nothing yet" as to start on it.
     assert (nobody.user_messages, nobody.user_request) == ([], "Watch the Acme thread")
-    todo, answer = answered.user_messages
-    assert todo == "Tracked todo: Pay rent"
-    assert len(answer) < 2 * HIL_JUDGE_MAX_TURN_CHARS
+    assert answered.user_messages == ["Tracked todo: Pay rent", "y" * 9_000]
 
 
 async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> None:

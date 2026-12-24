@@ -122,6 +122,9 @@ class TodoRow(Base):
     observations_content: Mapped[str | None] = mapped_column(Text)
     log_content: Mapped[str | None] = mapped_column(Text)
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
+    worded_through_seq: Mapped[int | None] = mapped_column(
+        Integer, comment="The last log entry of source_conversation_id when GAIA made the todo"
+    )
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     external_ref_account: Mapped[str | None] = mapped_column(Text)

@@ -722,6 +722,8 @@ class TodoDocument(UserScopedDocument):
     # The chat that created this tracked todo, captured at creation. None for todos
     # created outside a chat (onboarding/REST).
     source_conversation_id: str | None = None
+    #: That chat's last log entry when it was made: what the user typed up to there asked for it.
+    worded_through_seq: int | None = None
     # Set only at insert, never updated: the unique index keys on it while the todo is open.
     external_ref: ExternalRef | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -793,6 +795,7 @@ class TodoUpdate(BaseModel):
     observations_content: str | None = None
     log_content: str | None = None
     source_conversation_id: str | None = None
+    worded_through_seq: int | None = None
 
 
 class ProjectDocument(UserScopedDocument):

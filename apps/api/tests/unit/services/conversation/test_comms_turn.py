@@ -70,6 +70,8 @@ from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 MODULE = "app.services.conversation.comms_turn"
 PRESENCE_NOTE = "app.agents.context.presence_note"
 
+WORKFLOW_WORDS = ("Scheduled workflow: Morning brief. Brief me",)
+
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
 
 CLAIM = StepClaim(conversation_id=CONVERSATION, user_id=USER, epoch=4)
@@ -100,6 +102,7 @@ class Seams:
     log: MagicMock
     owner: AsyncMock
     target: AsyncMock
+    workflow_words: AsyncMock
 
 
 @pytest.fixture
@@ -134,6 +137,7 @@ def seams() -> Iterator[Seams]:
             f"{MODULE}.resolve_proactive_target",
             AsyncMock(return_value=InApp()),
         ) as target,
+        patch(f"{MODULE}.words_for_workflow", AsyncMock(return_value=WORKFLOW_WORDS)) as words,
     ):
         conversations.get_todo_id = AsyncMock(return_value=None)
         conversations.connected_app_grant_id = AsyncMock(return_value=None)
@@ -153,6 +157,7 @@ def seams() -> Iterator[Seams]:
             log,
             owner,
             target,
+            words,
         )
 
 
@@ -190,10 +195,12 @@ async def test_a_workflow_fire_never_borrows_the_chats_words_or_replies(seams: S
         logged(3, settled("s1", ["u0"], 1)),
     ]
 
-    await build_comms_turn(CLAIM, _batch(4, [fired("f1")]))
+    fire = fired("f1")
+    await build_comms_turn(CLAIM, _batch(4, [fire]))
 
+    seams.workflow_words.assert_awaited_once_with(fire.run.workflow.id, USER)
     agent_turn = last_await(seams.agent_config).kwargs["turn"]
-    assert "text u0" not in agent_turn.user_messages
+    assert agent_turn.user_messages == list(WORKFLOW_WORDS)
     assert agent_turn.recent_conversation == []
     seams.log.read_after.assert_not_awaited()
 
@@ -320,8 +327,7 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     agent_turn = last_await(seams.agent_config).kwargs["turn"]
     assert agent_turn.workflow_id == "wf_1"
     assert agent_turn.user_request == query
-    assert any("Morning brief" in line for line in agent_turn.user_messages)
-    assert any("Brief me" in line for line in agent_turn.user_messages)
+    assert agent_turn.user_messages == list(WORKFLOW_WORDS)
     configurable = turn.config["configurable"]
     assert configurable["stream_id"] == "ex_7"
     assert configurable["workflow_id"] == "wf_1"

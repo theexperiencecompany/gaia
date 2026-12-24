@@ -5116,7 +5116,7 @@ class TestResumeTrackedTodo:
         # Its own thread too: a reset would drop the very thread it continues.
         assert request.fresh_thread is False
         assert request.user is run.user
-        assert request.their_words == ("Tracked todo: Check the deploy",)
+        assert request.their_words == ("Tracked todo: Learn from your connected apps",)
         run = request.todo_run
         assert (run.todo_id, run.trigger_type, run.runs_once, run.title, run.message_class) == (
             "d7071d09ca908f903e13d1b4",
@@ -5765,7 +5765,7 @@ class TestContinueTrackedTodo:
             False,
         )
         assert request.user.user_id == "user-7"
-        assert request.their_words == ("Tracked todo: Check the deploy",)
+        assert request.their_words == ("Tracked todo: Learn from your connected apps",)
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
 

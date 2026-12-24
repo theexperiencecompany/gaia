@@ -1483,7 +1483,8 @@ class TestUpdateWorkflowGate:
             WORKFLOW_ID, _make_update_request(title="Renamed"), USER_ID
         )
 
-        assert self._written(repo) == {"title": "Renamed"}
+        # Renamed by the user, so it is worded by them.
+        assert self._written(repo) == {"title": "Renamed", "worded_through_seq": None}
 
     async def test_a_trigger_rebuilt_from_the_editor_keeps_the_gate(self, repo: AsyncMock) -> None:
         request = _make_update_request(

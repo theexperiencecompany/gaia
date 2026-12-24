@@ -880,8 +880,10 @@ class WorkflowDocument(Workflow, StoredDocument):
     deactivated_at: datetime | None = None
     #: None on a workflow created before origins were recorded.
     created_via: WorkflowOrigin | None = None
-    #: The chat the agent created it from.
+    #: The chat GAIA last wrote its title and description in.
     source_conversation_id: str | None = None
+    #: That chat's last log entry then; None while they are as the user or our code wrote them.
+    worded_through_seq: int | None = None
     #: When an event last matched its integration trigger, to within the write throttle.
     trigger_last_event_at: datetime | None = None
 
@@ -960,6 +962,8 @@ class WorkflowUpdate(BaseModel):
     created_by: str | None = None
     blocked_on_integrations: list[str] | None = None
     last_playbook_discard: PlaybookDiscard | None = None
+    source_conversation_id: str | None = None
+    worded_through_seq: int | None = None
 
 
 @dataclass(slots=True, frozen=True)

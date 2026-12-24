@@ -23,6 +23,7 @@ from gaia_db_migration.mapping.automation import (
     workflow_schedule_in_trigger,
     workflow_steps_today,
     workflow_trigger_today,
+    workflow_wording,
 )
 from gaia_db_migration.mapping.briefings import (
     refuse_legacy_schedule,
@@ -581,6 +582,14 @@ def test_a_workflows_origin_is_named_where_its_fields_say() -> None:
     assert workflow_origin({"system_workflow_key": "gmail:triage"})["created_via"] == "system"
     assert workflow_origin({"source_todo_id": "t1"})["created_via"] == "todo_requested"
     assert workflow_origin({"title": "Mine"}) == {"title": "Mine"}
+
+
+def test_only_a_workflow_known_to_be_the_users_or_codes_is_worded_by_them() -> None:
+    theirs = {"created_via": "user_created"}
+    assert workflow_wording(theirs) == {**theirs, "worded_through_seq": None}
+    # Left to the column's default, which trusts nothing.
+    for unknown in ({"title": "Mine"}, {"created_via": "chat_agent"}):
+        assert workflow_wording(unknown) == unknown
 
 
 def test_a_completed_todo_without_its_time_takes_its_last_update() -> None:

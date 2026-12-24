@@ -27,7 +27,6 @@ from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
     AgentTurn,
-    background_authorization,
     build_agent_config,
     recent_conversation,
     recent_user_messages,
@@ -53,6 +52,7 @@ from app.services.conversation.turns_before import turns_before
 from app.services.conversation.workspace import schedule_last_active_touch
 from app.services.delivery.chat_channel import proactive_surface, resolve_proactive_target
 from app.services.delivery.presence import presence_before
+from app.services.hil.their_words import words_for_workflow
 from app.services.quiet_hours import message_class
 from app.utils.auth_utils import require_owner
 from app.utils.user_preferences_utils import onboarding_preferences
@@ -129,7 +129,9 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 execution_mode=mode,
                 source=source.value,
                 user_messages=(
-                    _workflow_authorization(fired) if fired else recent_user_messages(before, texts)
+                    list(await words_for_workflow(fired.workflow.id, claim.user_id))
+                    if fired
+                    else recent_user_messages(before, texts)
                 ),
                 # A workflow fire is authorized by its own words alone, never the chat's.
                 recent_conversation=[] if fired else recent_conversation(before, texts),
@@ -236,16 +238,6 @@ def _workflow_run(batch: Batch) -> WorkflowRun | None:
     """Return the workflow run a batch answers; a fire is always batched alone."""
     first = batch.waking[0].entry
     return first.run if isinstance(first, WorkflowFired) else None
-
-
-def _workflow_authorization(run: WorkflowRun) -> list[str]:
-    """Return what authorizes the run's gated calls: its workflow's own title and description."""
-    return background_authorization(
-        [],
-        execution_mode="background",
-        workflow_title=run.workflow.title,
-        workflow_description=run.workflow.description,
-    )
 
 
 def _stamp_workflow_run(configurable: AgentConfigurable, run: WorkflowRun) -> None:
