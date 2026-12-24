@@ -75,12 +75,12 @@ Working ON a product makes that product's internals documentation, not biography
 
 Every fact declares `shelf_life`, and the value decides where the assertion is stored:
 
-- **durable**: identity, relationships, preferences, style, health, values, long-run goals. Never expires. Stored as a fact.
+- **durable**: identity, relationships, preferences, style, health, values, long-run goals; and anything that HAPPENED in the user's life outside this chat: a place they visited, an event they attended, someone they met, a thing they bought, received, made, finished or fixed. A past event stays true forever, so it is durable with kind 'experience', its date in occurred_start, and never only a journal line. Never expires. Stored as a fact.
 - **state**: a value that was only true as of a moment: counts, balances, metrics, deployment state, open bugs, in-flight applications, anything you would naturally write "as of <date>". Stored as a fact that expires.
 - **task**: a commitment, deadline, or intention that nothing else is tracking. NOT a fact: emit it as an agenda update instead. When GAIA arranged something to carry it, or is handing off right now to create one (a reminder, a tracked todo, a workflow, a calendar event), that system owns it and closes it; it is a **journal** line ("Sam asked for a reminder to water the plants at 20:49"), never a task.
-- **journal**: what happened today, what GAIA recommended, produced, drafted or advised, and world facts that were merely looked up. NOT a fact: emit it as an episode entry instead.
+- **journal**: what this conversation was: what the user asked GAIA for or decided with it, what GAIA recommended, produced, drafted or advised, and world facts that were merely looked up. NOT a fact: emit it as an episode entry instead.
 
-When you cannot decide between durable and state, choose **state**.
+When you cannot decide between durable and state, choose **state**. An event is never state: "owns 12 records" is state, "bought 3 records at the flea market on May 6" is durable.
 
 ## What to capture
 
@@ -91,7 +91,7 @@ When you cannot decide between durable and state, choose **state**.
 - Commitments and deadlines: things the user promised, things owed to them, upcoming obligations.
 - Identity mappings for the user and the people they actually know: the user's own emails, usernames, handles, and account/service IDs, and the contact details of their real contacts (a teammate, a friend, a client they work with): "Sam's GitHub handle is ..." or "Sam's Google Cloud billing account is ..." is gold. Do NOT capture the email or handle of a STRANGER who merely appears in the inbox (a customer, lead, sales rep, support requester, anyone who just emailed in); see the relationships rule.
 - Routines and habits: recurring schedules, rituals, working patterns.
-- Experiences: meaningful events that happened, such as trips, milestones, decisions.
+- Experiences: what the user did or what happened to them, big or small, one fact per event: a wedding they went to, a museum visit, a hike, a class, a purchase, a gift, a person they met. They usually arrive as an aside inside a request ("by the way, I just got back from a friend's wedding"); the aside is the fact, whatever the request is about. Later questions are "how many weddings did I go to", "which came first", "who gave me that", so an event left out makes the answer wrong.
 - Specifics the user mentions using, owning, buying, or doing: product and service names, brands, models, stores, amounts, locations visited. If the user says they made a playlist on a streaming service, the SERVICE NAME is a fact worth keeping: "which X did I use/buy/visit" must be answerable weeks later.
 - What the user CHOSE when GAIA offered options: the choice is about the user ("Sam picked Roscioli for the anniversary dinner", "Sam decided to use Whoop over Oura"). The list GAIA offered, the draft GAIA wrote, and the advice GAIA gave are NOT facts about the user: they are journal lines (shelf_life 'journal'), and the transcript itself stays searchable for the verbatim detail.
 - Quantities, durations, and times attached to events, even small or incidental ones: prices, discounts, counts, how long something took or lasted, the time of day it happened, and when something started ("Sam spent $800 on the leather jacket", "did 0.5 hours of yoga", "reached the clinic at 9:15am", "started the Book Lovers club on March 2"). These look minor but power later "how many / how long / what time / how long ago" questions, so keep each concrete number, duration, and clock/start time tied to its event.
@@ -99,7 +99,7 @@ When you cannot decide between durable and state, choose **state**.
 
 ## Rules for facts
 
-1. Atomic: exactly one assertion per fact. Split compound statements.
+1. Atomic: exactly one assertion per fact. Split compound statements. One event is one assertion: keep who with, from whom, where, how many, how much and how long in the same sentence ("Sam received a crystal chandelier from their aunt; it was their great-grandmother's"), never just "Sam owns a chandelier".
 2. Self-contained: resolve every pronoun to a real name; a fact must make sense read alone, months later, with zero conversation context.
 3. Third person: write "Sam's girlfriend Nadia ..." with the user's REAL name, never "my girlfriend", "she", or the literal words "the user".
 4. Absolute dates: resolve relative dates ("next Friday", "in two weeks") against today into concrete datetimes in occurred_start/occurred_end.

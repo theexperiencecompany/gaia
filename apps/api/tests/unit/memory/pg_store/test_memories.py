@@ -22,7 +22,9 @@ from sqlalchemy.sql import ClauseElement
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
+    CORE_EXPERIENCE_MIN_IMPORTANCE,
     FORGET_REASON_MAX_CHARS,
+    MemoryKind,
     MemoryRelationType,
 )
 from app.db.tables.memory import MemoryRecord
@@ -698,6 +700,17 @@ class TestGetFolderTree:
 
 
 class TestGetFactsForConsolidation:
+    async def test_an_everyday_experience_never_reaches_a_core_document(self) -> None:
+        session = MagicMock()
+        session.execute = AsyncMock(return_value=_scalars_result([]))
+        with _patched_memory_session(session):
+            await get_facts_for_consolidation(USER, limit=50)
+
+        sql, params = _compiled(_executed_stmts(session)[0])
+        assert "memories.kind != %(kind_1)s OR memories.importance >= %(importance_1)s" in sql
+        assert params["kind_1"] == MemoryKind.EXPERIENCE.value
+        assert params["importance_1"] == CORE_EXPERIENCE_MIN_IMPORTANCE
+
     async def test_no_filters_returns_newest_first(self) -> None:
         session = MagicMock()
         session.execute = AsyncMock(return_value=_scalars_result([]))

@@ -2,21 +2,23 @@
 
 Replays each question's haystack sessions through memory_engine.retain
 (real extraction + reconciliation, timestamped via the now seam), answers
-the question from recall + journal results only, and grades with an
-LLM judge. Reference points on this benchmark (full 500, GPT-4o judge):
-Hindsight 94.6%, mem0 ~68%.
+the question from recall, journal and transcript results only, and grades with an
+LLM judge. Every model and embedding call is cached on disk (replay.py), so a rerun
+pays only for the steps a change reached.
 
-    uv run python -m scripts.memory_benchmark.longmemeval --dataset /tmp/longmemeval_oracle.json --num 50
+    uv run python -m scripts.memory_benchmark.longmemeval --dataset longmemeval_oracle.json --num 60
 
-Notes vs the official setup: oracle variant (evidence sessions only), a
-stratified subset, and the judge runs on the free LLM chain rather than
-GPT-4o — directional, not a leaderboard submission.
+Tune on --split dev and report --split test: the two never share a question.
+--distractors adds sessions from other questions, without which the oracle dataset
+(evidence sessions only) barely tests retrieval. Directional, not a leaderboard
+submission: the answerer and the judge are the small model under test.
 """
 
 import argparse
 import asyncio
 from collections import defaultdict
 from datetime import UTC, datetime
+import hashlib
 import json
 from pathlib import Path
 import random
@@ -36,15 +38,23 @@ from app.db.postgresql import init_postgresql_engine
 from app.memory.engine import memory_engine
 from app.memory.extraction import _invoke_structured
 from app.memory.mappers import entry_to_note
-from scripts.memory_benchmark.dataset import LmeItem
+from scripts.memory_benchmark.dataset import LmeItem, LmeTurn
 from scripts.memory_benchmark.extraction_meter import meter_extraction
+
+from .replay import (
+    DEFAULT_CACHE_PATH,
+    ReplayCache,
+    scored_model,
+    set_benchmark_now,
+)
+from .users import benchmark_user_id, create_user, delete_user
 
 _DATE_FORMAT = "%Y/%m/%d %H:%M"
 
-# Conservative flash-lite pricing (deliberately HIGH so the cap trips early and
-# never overshoots the user's budget): $/1M tokens.
-_USD_PER_1M_INPUT = 0.15
-_USD_PER_1M_OUTPUT = 0.60
+# gemini-3.1-flash-lite's list price, $/1M tokens. Raise it before scoring a dearer model:
+# --max-usd stops the run on this estimate.
+_USD_PER_1M_INPUT = 0.25
+_USD_PER_1M_OUTPUT = 1.50
 
 
 class CostMeter(BaseCallbackHandler):
@@ -224,72 +234,121 @@ async def _judge(question: str, gold: str, model_answer: str, user_id: str) -> b
     return bool(result and result.correct)
 
 
-async def _run_question(
-    item: LmeItem, index: int, total: int, diagnose: bool = False
-) -> tuple[str, bool, str]:
-    user_id = f"lme-{item['question_id']}"
-    qtype = item["question_type"]
-    try:
-        for date_raw, session in zip(item["haystack_dates"], item["haystack_sessions"]):
-            messages = [
-                {"role": turn["role"], "content": turn["content"]}
-                for turn in session
-                if turn.get("content")
-            ]
-            if not messages:
-                continue
+async def _ingest(user_id: str, item: LmeItem) -> None:
+    """Replay the question's sessions in the order they happened, each as its own conversation."""
+    sessions = sorted(
+        zip(item["haystack_dates"], item["haystack_sessions"], strict=True),
+        key=lambda pair: _parse_date(pair[0]),
+    )
+    conversation_ids = [f"{user_id}-{index}" for index in range(len(sessions))]
+    await create_user(user_id, conversation_ids)
+    for conversation_id, (date_raw, session) in zip(conversation_ids, sessions, strict=True):
+        messages = [
+            {"role": turn["role"], "content": turn["content"]}
+            for turn in session
+            if turn.get("content")
+        ]
+        if messages:
+            set_benchmark_now(_parse_date(date_raw))
             await memory_engine.retain(
                 user_id,
                 messages,
                 source_type=MemorySourceType.CONVERSATION,
+                conversation_id=conversation_id,
                 now=_parse_date(date_raw),
             )
 
-        # Higher limit than a normal chat turn: counting / multi-session
-        # questions ("how many appointments did I have") need every matching
-        # instance retrieved, not just the top few.
-        recall = await memory_engine.recall(user_id, item["question"], limit=20)
-        episode_hits = await memory_engine.recall_episodes(user_id, item["question"], limit=12)
-        transcript_hits = await memory_engine.recall_transcripts(user_id, item["question"], limit=5)
-        notes = (
-            [entry_to_note(m) for m in recall.memories]
-            + [f"(journal {hit.date.isoformat()}) {hit.text}" for hit in episode_hits[:12]]
-            + [f"(conversation on {date})\n{text}" for date, text, _ in transcript_hits]
-        )
+
+def _whole_haystack(item: LmeItem) -> list[str]:
+    """Return every session in full: what the answerer scores when memory loses nothing."""
+    return [
+        f"(conversation on {date_raw})\n"
+        + "\n".join(f"{turn['role']}: {turn['content']}" for turn in session)
+        for date_raw, session in zip(item["haystack_dates"], item["haystack_sessions"], strict=True)
+    ]
+
+
+async def _remembered(user_id: str, item: LmeItem) -> list[str]:
+    """Return what memory recalls for the question, as the notes an agent would be shown."""
+    # Higher limit than a normal chat turn: counting / multi-session
+    # questions ("how many appointments did I have") need every matching
+    # instance retrieved, not just the top few.
+    recall = await memory_engine.recall(user_id, item["question"], limit=20)
+    episode_hits = await memory_engine.recall_episodes(user_id, item["question"], limit=12)
+    transcript_hits = await memory_engine.recall_transcripts(user_id, item["question"])
+    return (
+        [entry_to_note(m) for m in recall.memories]
+        + [f"(journal {hit.date.isoformat()}) {hit.text}" for hit in episode_hits[:12]]
+        + [f"(conversation on {date})\n{passage}" for date, passage, _ in transcript_hits]
+    )
+
+
+async def _run_question(
+    item: LmeItem, index: int, total: int, *, diagnose: bool = False, full_context: bool = False
+) -> tuple[str, bool, str]:
+    user_id = benchmark_user_id(f"lme-{item['question_id']}")
+    qtype = item["question_type"]
+    try:
+        if full_context:
+            notes = _whole_haystack(item)
+        else:
+            await _ingest(user_id, item)
+            set_benchmark_now(_parse_date(item["question_date"]))
+            notes = await _remembered(user_id, item)
+        shown, total_evidence = _evidence_shown(item["haystack_sessions"], notes)
         model_answer = await _answer(item["question"], item["question_date"], notes, user_id)
         correct = await _judge(item["question"], str(item["answer"]), model_answer, user_id)
         print(
             f"[{index + 1}/{total}] {'OK ' if correct else 'MISS'} {qtype:26} "
-            f"q={item['question'][:48]!r} -> {model_answer[:60]!r} (gold {str(item['answer'])[:40]!r})",
+            f"[{shown}/{total_evidence}] q={item['question'][:90]!r} -> {model_answer[:110]!r} (gold {str(item['answer'])[:80]!r})",
             flush=True,
         )
-        if diagnose and not correct:
+        if diagnose and not correct and not full_context:
             await _print_diagnosis(user_id, item, notes)
         return qtype, correct, model_answer
     finally:
-        await memory_engine.delete_all(user_id)
+        await delete_user(user_id)
 
 
-async def _print_diagnosis(item_user: str, item: LmeItem, notes: list[str]) -> None:
-    """Classify where the chain broke: extraction, retrieval, or answering."""
-    stored = await memory_engine.list_memories(item_user, page=1, page_size=200)
-    gold = str(item["answer"]).lower()
-    gold_tokens = [t for t in gold.replace(",", " ").split() if len(t) > 3][:4]
-    in_store = [
-        m.content for m in stored.memories if any(t in m.content.lower() for t in gold_tokens)
+def _evidence_shown(sessions: list[list[LmeTurn]], notes: list[str]) -> tuple[int, int]:
+    """Return how many of the turns that hold the answer reached the answerer word for word, of how many."""
+    evidence = [
+        turn["content"] for session in sessions for turn in session if turn.get("has_answer")
     ]
-    in_notes = [n for n in notes if any(t in n.lower() for t in gold_tokens)]
-    if not in_store:
-        verdict = "EXTRACTION-MISS (gold info never stored)"
-    elif not in_notes:
-        verdict = "RETRIEVAL-MISS (stored but not recalled)"
-    else:
-        verdict = "ANSWER/JUDGE-MISS (info was in the notes)"
-    print(f"    DIAG {verdict}", flush=True)
-    print(f"    gold: {gold[:100]}", flush=True)
-    print(f"    stored matching: {[s[:70] for s in in_store[:3]]}", flush=True)
-    print(f"    notes matching: {[n[:70] for n in in_notes[:2]]}", flush=True)
-    print(f"    total stored: {stored.total_count} | notes: {len(notes)}", flush=True)
+    shown = "\n".join(notes)
+    probe = 80
+    return (
+        sum(
+            any(
+                text[start : start + probe] in shown
+                for start in range(0, max(len(text) - probe, 1), probe)
+            )
+            for text in evidence
+        ),
+        len(evidence),
+    )
+
+
+async def _print_diagnosis(user_id: str, item: LmeItem, notes: list[str]) -> None:
+    """Show where a missed answer was lost: never stored, stored but not recalled, or misread."""
+    stored = await memory_engine.list_memories(user_id, page=1, page_size=200)
+    shown, total = _evidence_shown(item["haystack_sessions"], notes)
+    print(
+        f"    DIAG evidence quoted {shown}/{total}, {stored.total_count} facts stored", flush=True
+    )
+    for session_date, session in zip(
+        item["haystack_dates"], item["haystack_sessions"], strict=True
+    ):
+        for turn in session:
+            if turn.get("has_answer"):
+                quoted = _evidence_shown([[turn]], notes)[0]
+                print(
+                    f"      {'seen' if quoted else 'LOST'} {session_date} {turn['role']}: "
+                    f"{turn['content'][:260]!r}",
+                    flush=True,
+                )
+    for memory in stored.memories[:14]:
+        print(f"      fact {entry_to_note(memory)[:200]}", flush=True)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -297,7 +356,27 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset", required=True, help="Path to longmemeval_*.json")
     parser.add_argument("--num", type=int, default=50, help="Stratified sample size")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument(
+        "--split", choices=["dev", "test", "all"], default="all", help="Which half to sample from"
+    )
+    parser.add_argument(
+        "--distractors",
+        type=int,
+        default=0,
+        help="Sessions from other questions to mix into each haystack",
+    )
+    parser.add_argument(
+        "--cache",
+        type=Path,
+        default=DEFAULT_CACHE_PATH,
+        help="Where paid-for model and embedding answers are kept between runs",
+    )
     parser.add_argument("--types", help="Comma-separated question types to include")
+    parser.add_argument(
+        "--full-context",
+        action="store_true",
+        help="Answer from the whole haystack instead of memory: the score memory could reach",
+    )
     parser.add_argument(
         "--diagnose", action="store_true", help="Classify each miss (extraction/retrieval/answer)"
     )
@@ -342,6 +421,8 @@ def _stratified_sample(args: argparse.Namespace) -> tuple[list[LmeItem], int]:
     for item in data:
         if str(item["question_id"]).endswith("_abs"):
             continue  # abstention split needs its own grading protocol
+        if args.split != "all" and _split_of(str(item["question_id"])) != args.split:
+            continue
         by_type[item["question_type"]].append(item)
 
     # Deterministic, seeded sampling for reproducible benchmark runs — not a
@@ -358,61 +439,49 @@ def _stratified_sample(args: argparse.Namespace) -> tuple[list[LmeItem], int]:
         rng.shuffle(items)  # NOSONAR python:S2245
         sample.extend(items[:per_type])
     rng.shuffle(sample)  # NOSONAR python:S2245
+    if args.distractors:
+        sample = [_with_distractors(item, data, args.distractors) for item in sample]
     return sample, len(by_type)
 
 
-async def main() -> None:
-    args = _parse_args()
+def _split_of(question_id: str) -> str:
+    """Return the half a question always belongs to, whatever is sampled with it."""
+    return "dev" if hashlib.sha256(question_id.encode()).digest()[0] % 2 else "test"
 
-    init_postgresql_engine()
-    register_llm_providers()
 
-    # Hard budget guard: attach a cost meter to the memory module's silent
-    # config so every extraction/reconcile/answer/judge call counts. The run
-    # loop stops the moment projected spend reaches --max-usd.
-    meter = CostMeter(args.max_usd)
-    meter_extraction(meter)
+def _with_distractors(item: LmeItem, data: list[LmeItem], count: int) -> LmeItem:
+    """Return the question with count sessions of other questions mixed in, dated around its own."""
+    rng = random.Random(str(item["question_id"]))  # NOSONAR python:S2245
+    others = rng.sample([other for other in data if other is not item], count)
+    # Unmarked: another question's evidence is not this one's.
+    unmarked = [
+        [
+            LmeTurn(role=turn["role"], content=turn["content"])
+            for turn in rng.choice(other["haystack_sessions"])
+        ]
+        for other in others
+    ]
+    return {
+        **item,
+        "haystack_sessions": [*item["haystack_sessions"], *unmarked],
+        "haystack_dates": [
+            *item["haystack_dates"],
+            *(rng.choice(item["haystack_dates"]) for _ in others),
+        ],
+    }
 
-    sample, type_count = _stratified_sample(args)
-    print(f"Running {len(sample)} questions across {type_count} types...\n", flush=True)
 
+def _print_scores(
+    outcomes: list[tuple[str, bool, str]],
+    sample: list[LmeItem],
+    meter: CostMeter,
+    aborted: set[str],
+    args: argparse.Namespace,
+) -> None:
+    """Print the accuracy per question type, and what the run cost."""
     scores: dict[str, list[bool]] = defaultdict(list)
-    semaphore = asyncio.Semaphore(args.concurrency)
-    tally = {"done": 0, "correct": 0}
-    aborted: set[str] = set()
-
-    async def _bounded(index: int, item: LmeItem) -> tuple[str, bool, str] | None:
-        # Gate at acquire time so once a ceiling is hit no NEW question starts;
-        # in-flight ones finish (a few cents / a few questions of overshoot).
-        if meter.exceeded() or "accuracy" in aborted:
-            return None
-        async with semaphore:
-            if meter.exceeded():
-                aborted.add("budget")
-                return None
-            if "accuracy" in aborted:
-                return None
-            outcome = await _run_question(item, index, len(sample), diagnose=args.diagnose)
-            tally["done"] += 1
-            tally["correct"] += int(outcome[1])
-            # Circuit breaker: once past warmup, abort a run that is clearly not
-            # going to hit target so we can review + fix instead of waiting it out.
-            if args.min_accuracy and tally["done"] >= args.warmup:
-                running = tally["correct"] / tally["done"]
-                if running < args.min_accuracy and "accuracy" not in aborted:
-                    aborted.add("accuracy")
-                    print(
-                        f"\n!! Accuracy breaker: {running:.1%} < {args.min_accuracy:.0%} "
-                        f"after {tally['done']} questions — aborting for review.\n",
-                        flush=True,
-                    )
-            return outcome
-
-    outcomes = await asyncio.gather(*(_bounded(i, item) for i, item in enumerate(sample)))
-    for outcome in outcomes:
-        if outcome is not None:
-            qtype, correct, _ = outcome
-            scores[qtype].append(correct)
+    for qtype, correct, _ in outcomes:
+        scores[qtype].append(correct)
 
     graded = sum(len(v) for v in scores.values())
     if "accuracy" in aborted:
@@ -438,6 +507,66 @@ async def main() -> None:
         f"\n  Spend: ~${meter.cost_usd:.2f} "
         f"({meter.input_tokens:,} in / {meter.output_tokens:,} out tokens, "
         f"cap ${args.max_usd:.2f})"
+    )
+
+
+async def main() -> None:
+    args = _parse_args()
+
+    init_postgresql_engine()
+    register_llm_providers()
+
+    model = await scored_model()
+    print(f"Memory model: {model}")
+    meter = CostMeter(args.max_usd)
+    meter_extraction(meter)
+    cache = ReplayCache(args.cache, model=model)
+
+    sample, type_count = _stratified_sample(args)
+    print(f"Running {len(sample)} questions across {type_count} types...\n", flush=True)
+
+    semaphore = asyncio.Semaphore(args.concurrency)
+    tally = {"done": 0, "correct": 0}
+    aborted: set[str] = set()
+
+    async def _bounded(index: int, item: LmeItem) -> tuple[str, bool, str] | None:
+        # Gate at acquire time so once a ceiling is hit no NEW question starts;
+        # in-flight ones finish (a few cents / a few questions of overshoot).
+        if meter.exceeded() or "accuracy" in aborted:
+            return None
+        async with semaphore:
+            if meter.exceeded():
+                aborted.add("budget")
+                return None
+            if "accuracy" in aborted:
+                return None
+            outcome = await _run_question(
+                item,
+                index,
+                len(sample),
+                diagnose=args.diagnose,
+                full_context=args.full_context,
+            )
+            tally["done"] += 1
+            tally["correct"] += int(outcome[1])
+            # Circuit breaker: once past warmup, abort a run that is clearly not
+            # going to hit target so we can review + fix instead of waiting it out.
+            if args.min_accuracy and tally["done"] >= args.warmup:
+                running = tally["correct"] / tally["done"]
+                if running < args.min_accuracy and "accuracy" not in aborted:
+                    aborted.add("accuracy")
+                    print(
+                        f"\n!! Accuracy breaker: {running:.1%} < {args.min_accuracy:.0%} "
+                        f"after {tally['done']} questions — aborting for review.\n",
+                        flush=True,
+                    )
+            return outcome
+
+    with cache.install():
+        outcomes = await asyncio.gather(*(_bounded(i, item) for i, item in enumerate(sample)))
+    print(f"\nCache: {cache.hits} answers reused, {cache.misses} paid for")
+    _print_scores(
+        [outcome for outcome in outcomes if outcome is not None], sample, meter, aborted, args
     )
 
 

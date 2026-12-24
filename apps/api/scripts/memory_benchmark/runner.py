@@ -1,69 +1,43 @@
 """Benchmark runner: retain turns then probe, one fresh user_id per scenario.
 
-Temporal injection:
-  ingestion.retain captures datetime.now(UTC) at the top of the
-  function — there is no occurred_at parameter.  We monkeypatch
-  app.memory.ingestion.datetime so that each turn is stamped at
-  base_date + timedelta(days=day_offset).  The patch is applied
-  per-turn and restored immediately after, keeping the surrounding async
-  machinery unaffected.
+Each session runs at base_date + its day_offset on the engine's benchmark clock
+(replay.benchmark_clock), and the probes at the day of the last one.
 """
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import UTC, datetime, timedelta
 import time
-from typing import Self, override
-import unittest.mock
-import uuid
 
 from app.constants.memory import MemorySourceType
 from app.memory import ingestion
 from app.memory.engine import memory_engine
 from app.models.memory_models import MemorySearchResult
 
-from .dataset import SCENARIOS, Probe, ProbeResult, Scenario
+from .dataset import Probe, ProbeResult, Scenario
+from .replay import set_benchmark_now
+from .users import benchmark_user_id, create_user, delete_user
+
+#: Scenarios run at once: enough to be quick, few enough for a laptop database.
+SCENARIO_CONCURRENCY = 8
 
 BASE_DATE = datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)  # base "today" for all runs
 
-# How many scenarios to run in a single benchmark pass.
-# All 40+ scenarios are defined in dataset.py; set this lower to stay inside
-# the 8-minute wall-clock budget (ingestion is ~3-5 s per turn due to LLM calls).
-MAX_SCENARIOS = 40
-
-
-def _make_fake_datetime(target: datetime) -> type:
-    """Return a drop-in replacement for the datetime class used in ingestion.py.
-
-    datetime.now(UTC) must return target while everything else
-    (datetime.fromisoformat, datetime.utcnow, etc.) delegates to the
-    real class.
-    """
-
-    class _FakeDatetime(datetime):
-        @classmethod
-        @override
-        def now(cls, tz: tzinfo | None = None) -> Self:
-            zone = tz if tz is not None else target.tzinfo
-            return cls.combine(target.date(), target.time(), zone)
-
-    return _FakeDatetime
-
 
 async def _retain_at(
-    user_id: str,
-    messages: list[dict[str, str]],
-    turn_date: datetime,
+    user_id: str, conversation_id: str, messages: list[dict[str, str]], turn_date: datetime
 ) -> None:
-    """Retain a single-turn message list, stamped at turn_date."""
-    fake_dt = _make_fake_datetime(turn_date)
-    with unittest.mock.patch.object(ingestion, "datetime", fake_dt):
-        await ingestion.retain(
-            user_id=user_id,
-            messages=messages,
-            source_type=MemorySourceType.CONVERSATION,
-        )
+    """Retain one conversation as if it happened at turn_date."""
+    set_benchmark_now(turn_date)
+    await ingestion.retain(
+        user_id=user_id,
+        messages=messages,
+        source_type=MemorySourceType.CONVERSATION,
+        conversation_id=conversation_id,
+        now=turn_date,
+    )
 
 
 def _extract_text(result: MemorySearchResult) -> str:
@@ -72,8 +46,14 @@ def _extract_text(result: MemorySearchResult) -> str:
 
 
 def _score_probe(recalled_text: str, probe: Probe) -> tuple[bool, list[str], list[str]]:
-    """Return (passed, missing_terms, forbidden_found)."""
+    """Return (passed, missing_terms, forbidden_found).
+
+    A DISTRACTOR_ROBUSTNESS probe is judged on the first result alone: Jake's age may come
+    back when Marcus's is asked for, as long as Marcus's comes first.
+    """
     lower = recalled_text.lower()
+    if probe.get("first_result_only"):
+        lower = lower.split(" | ", 1)[0]
 
     missing = [term for term in probe["must_contain"] if term.lower() not in lower]
     forbidden = [term for term in probe["must_not_contain"] if term.lower() in lower]
@@ -91,10 +71,12 @@ def _score_probe(recalled_text: str, probe: Probe) -> tuple[bool, list[str], lis
 
 async def run_scenario(scenario: Scenario) -> list[ProbeResult]:
     """Run one scenario end-to-end with an isolated user_id."""
-    user_id = str(uuid.uuid4())
+    user_id = benchmark_user_id(str(scenario["id"]))
+    offsets = sorted({turn.get("day_offset", 0) for turn in scenario["turns"]})
     results: list[ProbeResult] = []
 
     try:
+        await create_user(user_id, [f"{user_id}-{offset}" for offset in offsets])
         # ── Ingestion phase ──────────────────────────────────────────────
         # Group consecutive turns that share the same day_offset into one
         # retain() call (realistic: a whole conversation in one session).
@@ -108,14 +90,16 @@ async def run_scenario(scenario: Scenario) -> list[ProbeResult]:
             if offset != current_offset:
                 # Flush previous session
                 turn_date = BASE_DATE + timedelta(days=current_offset)
-                await _retain_at(user_id, session_messages, turn_date)
+                await _retain_at(
+                    user_id, f"{user_id}-{current_offset}", session_messages, turn_date
+                )
                 session_messages = []
                 current_offset = offset
             session_messages.append({"role": turn["role"], "content": turn["content"]})
 
         if session_messages and current_offset is not None:
             turn_date = BASE_DATE + timedelta(days=current_offset)
-            await _retain_at(user_id, session_messages, turn_date)
+            await _retain_at(user_id, f"{user_id}-{current_offset}", session_messages, turn_date)
 
         # ── Probe phase ──────────────────────────────────────────────────
         for probe in scenario["probes"]:
@@ -168,32 +152,24 @@ async def run_scenario(scenario: Scenario) -> list[ProbeResult]:
         # Best-effort teardown of the throwaway benchmark user; a failure here
         # must not mask the probe results the caller is about to read.
         with suppress(Exception):
-            await memory_engine.delete_all(user_id=user_id)
+            await delete_user(user_id)
 
     return results
 
 
-async def run_all_scenarios(
-    scenarios: list[Scenario] | None = None,
-    max_scenarios: int = MAX_SCENARIOS,
-) -> list[ProbeResult]:
-    """Run all (or a capped subset of) scenarios sequentially and return results."""
-    pool = scenarios if scenarios is not None else SCENARIOS
-    pool = pool[:max_scenarios]
+async def run_all_scenarios(scenarios: list[Scenario]) -> list[ProbeResult]:
+    """Run scenarios a few at a time and return every probe's result, in scenario order."""
+    slots = asyncio.Semaphore(SCENARIO_CONCURRENCY)
 
-    all_results: list[ProbeResult] = []
-    total = len(pool)
-    for idx, scenario in enumerate(pool, 1):
-        print(f"  [{idx:02d}/{total:02d}] {scenario['id']} ({scenario['category']}) …", flush=True)
-        t0 = time.perf_counter()
-        results = await run_scenario(scenario)
-        elapsed = time.perf_counter() - t0
-        passed = sum(1 for r in results if r["passed"])
-        total_probes = len(results)
-        print(
-            f"         → {passed}/{total_probes} probes passed  ({elapsed:.1f}s)",
-            flush=True,
-        )
-        all_results.extend(results)
+    async def run(scenario: Scenario) -> list[ProbeResult]:
+        async with slots:
+            results = await run_scenario(scenario)
+        passed = sum(1 for result in results if result["passed"])
+        print(f"  {scenario['id']} ({scenario['category']}): {passed}/{len(results)}", flush=True)
+        return results
 
-    return all_results
+    return [
+        result
+        for results in await asyncio.gather(*(run(scenario) for scenario in scenarios))
+        for result in results
+    ]

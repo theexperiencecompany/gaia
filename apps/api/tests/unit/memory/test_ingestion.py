@@ -36,6 +36,7 @@ from app.constants.memory import (
     TRANSCRIPT_CHUNK_OVERLAP_CHARS,
     TRANSCRIPT_CHUNK_QUESTION_CHARS,
     TRANSCRIPT_CHUNKS_PER_INGEST_CAP,
+    TRANSCRIPT_USER_CHUNK_MIN_CHARS,
     MemoryDocType,
     MemoryEntityType,
     MemoryKind,
@@ -540,6 +541,44 @@ class TestStoreConversationChunks:
             USER, [], conversation_id="c", local_now=datetime(2026, 1, 1, tzinfo=UTC)
         )
         boundaries.upsert_conversation_chunks.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_the_users_own_words_are_also_stored_apart_from_the_reply(
+        self, boundaries: Boundaries
+    ) -> None:
+        """A long reply drowned the aside it answered, so searching for the aside found nothing."""
+        said = "How do I clean oak? By the way, my aunt Meera gave me her chandelier."
+        await ingestion._store_conversation_chunks(
+            USER,
+            [{"role": "user", "content": said}, {"role": "gaia", "content": "Use beeswax."}],
+            conversation_id="c",
+            local_now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        assert boundaries.chunk_documents == [
+            f"user: {said}",
+            f"user: {said}\ngaia: Use beeswax.",
+        ]
+
+    @pytest.mark.parametrize(
+        ("turns", "chunks"),
+        [
+            ([("user", "x" * (TRANSCRIPT_USER_CHUNK_MIN_CHARS - 7)), ("gaia", "ok")], 1),
+            ([("user", "x" * (TRANSCRIPT_USER_CHUNK_MIN_CHARS - 6)), ("gaia", "ok")], 2),
+            ([("user", "x" * 200)], 1),
+            ([("gaia", "x" * 200), ("tool", "ok")], 1),
+        ],
+        ids=["too short to mean anything", "just long enough", "no reply", "no user"],
+    )
+    async def test_the_users_words_are_stored_apart_only_when_that_adds_something(
+        self, boundaries: Boundaries, turns: list[tuple[str, str]], chunks: int
+    ) -> None:
+        await ingestion._store_conversation_chunks(
+            USER,
+            [{"role": role, "content": content} for role, content in turns],
+            conversation_id="c",
+            local_now=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        assert len(boundaries.chunk_documents) == chunks
 
     async def test_a_long_exchange_is_split_into_overlapping_windows_that_open_with_the_question(
         self, boundaries: Boundaries
@@ -1360,11 +1399,11 @@ class TestRetainSingle:
     async def test_follow_ups_are_scheduled_for_the_stored_fact(
         self, boundaries: Boundaries
     ) -> None:
-        fact = make_fact("went to berlin", kind=MemoryKind.EXPERIENCE, category_path="life")
+        fact = make_fact("lives in berlin", category_path="life")
         boundaries.reconcile.return_value = [make_reconciled(fact)]
         with patch.object(ingestion, "row_to_entry", return_value=MagicMock()):
             await retain_single(
-                USER, "went to berlin", category_path="life", source_type=MemorySourceType.MANUAL
+                USER, "lives in berlin", category_path="life", source_type=MemorySourceType.MANUAL
             )
         boundaries.invalidate_caches.assert_awaited_once_with(USER)
         boundaries.schedule_vfs_sync.assert_called_once_with(USER)
@@ -2059,7 +2098,7 @@ class TestCloseResolvedAgendaItems:
     async def test_a_match_below_the_threshold_is_not_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
         boundaries.nearest_memories.return_value = [
-            (str(row.id), HOSTED_EMBEDDING_MODEL.reconcile_similarity - 0.01)
+            (str(row.id), HOSTED_EMBEDDING_MODEL.same_item_similarity - 0.01)
         ]
         boundaries.get_memories_by_ids.return_value = [row]
 
@@ -2069,7 +2108,7 @@ class TestCloseResolvedAgendaItems:
     async def test_a_match_exactly_at_the_threshold_is_closed(self, boundaries: Boundaries) -> None:
         row = self._agenda_row()
         boundaries.nearest_memories.return_value = [
-            (str(row.id), HOSTED_EMBEDDING_MODEL.reconcile_similarity)
+            (str(row.id), HOSTED_EMBEDDING_MODEL.same_item_similarity)
         ]
         boundaries.get_memories_by_ids.return_value = [row]
 
