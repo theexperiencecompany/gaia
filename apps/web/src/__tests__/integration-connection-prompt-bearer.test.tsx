@@ -120,6 +120,19 @@ describe("IntegrationConnectionPrompt — inline token entry", () => {
     );
   });
 
+  it("is ready again, with no error, once the desktop app has opened the sign-in", async () => {
+    connectIntegration.mockResolvedValue({ status: "opened" });
+    integrations = [oauthIntegration()];
+    renderCard("custom-oauth");
+
+    fireEvent.click(screen.getByRole("button", { name: /connect/i }));
+
+    await waitFor(() => expect(connectIntegration).toHaveBeenCalled());
+    const button = await screen.findByRole("button", { name: "Connect" });
+    expect(button.hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByText(/failed/i)).toBeNull();
+  });
+
   it("shows a loading header (from the streamed name) until the catalog resolves", () => {
     integrations = [];
     renderCard("custom-bearer");

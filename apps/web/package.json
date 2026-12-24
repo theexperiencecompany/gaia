@@ -159,7 +159,7 @@
     "remark-parse": "^11.0.0",
     "remark-smartypants": "^3.0.2",
     "remark-supersub": "^1.0.0",
-    "sanitize-html": "^2.18.1",
+    "sanitize-html": "^2.18.2",
     "server-only": "^0.0.1",
     "sharp": "^0.35.5",
     "sileo": "^0.1.4",
