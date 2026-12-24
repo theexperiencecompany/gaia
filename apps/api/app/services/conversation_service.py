@@ -491,7 +491,7 @@ async def mark_conversation_as_unread(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Conversation not found or update failed",
         )
-
+    await refresh_badge(user_id)
     return ConversationActionResponse(
         message="Conversation marked as unread",
         conversation_id=conversation_id,

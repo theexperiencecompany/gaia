@@ -77,13 +77,16 @@ describe("Sending a chat message", () => {
 
     const input = screen.getByTestId("composer-input");
     await input.tap();
-    await input.fill("[[say:Your flight is on time.]]");
+    // Held back, so the reply lands after the app is closed.
+    await input.fill("[[wait:8000]][[say:Your flight is on time.]]");
     await screen.getByTestId("composer-send-button").tap();
     await expect(input).toHaveValue("");
     await device.closeApp();
 
     await expect
-      .poll(async () => (await unreadChats(request, account)).length)
+      .poll(async () => (await unreadChats(request, account)).length, {
+        timeout: 30_000,
+      })
       .toBe(1);
     const [title] = await unreadChats(request, account);
 

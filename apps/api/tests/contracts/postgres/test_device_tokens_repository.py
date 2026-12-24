@@ -55,6 +55,19 @@ async def _register(
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
 
+async def _active(repo: DeviceTokensRepository, user_id: str) -> list[str]:
+    held = [
+        await repo.get(token, user_id=user_id)
+        for token in (
+            TOKEN,
+            SECOND_TOKEN,
+            "ExponentPushToken[another-phone]",
+            "ExponentPushToken[cccccccccccccccccccccc]",
+        )
+    ]
+    return [device.token for device in held if device is not None and device.is_active]
+
+
 class TestDeviceTokensRepository:
     async def test_a_new_token_is_stored_with_exactly_the_documented_fields(self, repo, pg_engine):
         before = datetime.now(UTC)
@@ -101,7 +114,7 @@ class TestDeviceTokensRepository:
 
         assert await _register(repo, SECOND_TOKEN, device_id="iphone-15") is False
 
-        assert sorted(await repo.list_active_tokens(USER)) == sorted(
+        assert sorted(await _active(repo, USER)) == sorted(
             [SECOND_TOKEN, "ExponentPushToken[another-phone]"]
         )
 
@@ -110,14 +123,14 @@ class TestDeviceTokensRepository:
 
         assert await _register(repo, SECOND_TOKEN, device_id="iphone-15") is True
 
-        assert await repo.list_active_tokens(OTHER) == []
+        assert await _active(repo, OTHER) == []
 
     async def test_a_late_sign_out_leaves_the_next_person_on_the_phone(self, repo):
         await _register(repo, TOKEN, user_id=OTHER, device_id="iphone-15")
 
         assert await repo.delete_for_device(USER, "iphone-15") is False
 
-        assert await repo.list_active_tokens(OTHER) == [TOKEN]
+        assert await _active(repo, OTHER) == [TOKEN]
 
     async def test_other_phones_are_counted_without_this_one(self, repo):
         await _register(repo, TOKEN, device_id="iphone-15")
@@ -205,23 +218,6 @@ class TestDeviceTokensRepository:
         assert await repo.count_for_user(OTHER) == 1
         assert await repo.count_for_user(NOBODY) == 0
 
-    async def test_list_active_tokens_returns_only_that_users_active_tokens(self, repo):
-        await _register(repo, TOKEN)
-        await _register(repo, SECOND_TOKEN)
-        await _register(repo, "ExponentPushToken[cccccccccccccccccccccc]", user_id=OTHER)
-        await repo.deactivate([SECOND_TOKEN])
-
-        assert await repo.list_active_tokens(USER) == [TOKEN]
-        assert await repo.list_active_tokens(NOBODY) == []
-
-    async def test_tokens_can_be_asked_for_by_platform(self, repo):
-        await _register(repo, TOKEN, platform=PlatformType.IOS)
-        await _register(repo, SECOND_TOKEN, platform=PlatformType.ANDROID)
-
-        assert await repo.list_active_tokens(USER, platform=PlatformType.IOS) == [TOKEN]
-        assert await repo.list_active_tokens(USER, platform=PlatformType.ANDROID) == [SECOND_TOKEN]
-        assert sorted(await repo.list_active_tokens(USER)) == sorted([TOKEN, SECOND_TOKEN])
-
     async def test_deactivate_marks_the_named_tokens_inactive_across_users(self, repo):
         third = "ExponentPushToken[cccccccccccccccccccccc]"
         await _register(repo, TOKEN)
@@ -230,19 +226,19 @@ class TestDeviceTokensRepository:
 
         await repo.deactivate([SECOND_TOKEN, third, "ExponentPushToken[never-registered]"])
 
-        assert await repo.list_active_tokens(USER) == [TOKEN]
-        assert await repo.list_active_tokens(OTHER) == []
+        assert await _active(repo, USER) == [TOKEN]
+        assert await _active(repo, OTHER) == []
         kept = await repo.get(third, user_id=OTHER)
         assert kept is not None and kept.is_active is False
 
     async def test_registering_a_deactivated_token_again_reactivates_it(self, repo):
         await _register(repo)
         await repo.deactivate([TOKEN])
-        assert await repo.list_active_tokens(USER) == []
+        assert await _active(repo, USER) == []
 
         await _register(repo)
 
-        assert await repo.list_active_tokens(USER) == [TOKEN]
+        assert await _active(repo, USER) == [TOKEN]
 
     async def test_deleting_the_user_takes_their_tokens(self, repo):
         await _register(repo)
@@ -273,8 +269,14 @@ class TestDeviceTokensRepository:
             await repo.deactivate([TOKEN])
         now = datetime.now(UTC)
 
-        assert await repo.has_active_since(USER, now - timedelta(minutes=1)) is in_reach
+        reached = await repo.list_active_since(USER, now - timedelta(minutes=1))
+        assert reached == ([TOKEN] if in_reach else [])
         held = await repo.get(TOKEN, user_id=USER)
         assert held is not None
-        assert await repo.has_active_since(USER, held.updated_at) is False
-        assert await repo.has_active_since(OTHER, now - timedelta(minutes=1)) is False
+        for platform, tokens in ((PlatformType.IOS, reached), (PlatformType.ANDROID, [])):
+            asked = await repo.list_active_since(
+                USER, now - timedelta(minutes=1), platform=platform
+            )
+            assert asked == tokens
+        assert await repo.list_active_since(USER, held.updated_at) == []
+        assert await repo.list_active_since(OTHER, now - timedelta(minutes=1)) == []

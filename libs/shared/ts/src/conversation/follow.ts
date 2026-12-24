@@ -207,5 +207,8 @@ export function createConversationFollower(
     connections.get(conversationId)?.wake?.();
   };
 
-  return { open, wake };
+  const isOpen = (conversationId: string): boolean =>
+    connections.has(conversationId);
+
+  return { open, wake, isOpen };
 }

@@ -2,6 +2,7 @@
 import type { ConversationSyncRow } from "@shared/api/generated";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatApi } from "@/features/chat/api/chatApi";
+import { isConversationOpen } from "@/features/chat/live/connection";
 import { db } from "@/lib/db/chatDb";
 import { applySyncedConversations } from "@/services/syncService";
 import { useChatStore } from "@/stores/chatStore";
@@ -12,6 +13,7 @@ vi.mock("@/features/chat/api/chatApi", () => ({
 
 vi.mock("@/features/chat/live/connection", () => ({
   applyConversationPages: vi.fn(),
+  isConversationOpen: vi.fn(() => true),
 }));
 
 vi.mock("@/lib/db/chatDb", () => ({
@@ -76,6 +78,18 @@ describe("a conversation the server marked unread", () => {
       vi.mocked(db.putConversationsBulk).mock.calls[0][0][0].isUnread,
     ).toBe(false);
     expect(chatApi.markAsRead).toHaveBeenCalledWith("c1");
+  });
+
+  it("stays unread once its view is left, as from Settings, though it was the last one opened", async () => {
+    useChatStore.getState().setActiveConversationId("c1");
+    vi.mocked(isConversationOpen).mockReturnValueOnce(false);
+
+    await applySyncedConversations([noticedRow("c1")]);
+
+    expect(
+      vi.mocked(db.putConversationsBulk).mock.calls[0][0][0].isUnread,
+    ).toBe(true);
+    expect(chatApi.markAsRead).not.toHaveBeenCalled();
   });
 
   it("stays unread on screen while the user is in another window, so their phone can ring", async () => {

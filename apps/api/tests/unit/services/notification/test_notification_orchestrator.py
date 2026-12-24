@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call as mock_call, patch
 
 import pytest
 
@@ -36,7 +36,7 @@ from app.models.notification.notification_models import (
 )
 from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.notification.channels.email import PlainEmail
-from app.services.notification.orchestrator import NotificationOrchestrator
+from app.services.notification.orchestrator import NotificationOrchestrator, Notified
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -846,8 +846,8 @@ class TestNotifyNextPlace:
 
     @pytest.mark.parametrize(
         ("target", "sent_on"),
-        [(TELEGRAM, ["telegram"]), (Phone(), None), (InApp(), None)],
-        ids=["chat-app", "another-phone", "app-only"],
+        [(TELEGRAM, ["telegram"]), (InApp(), None)],
+        ids=["chat-app", "app-only"],
     )
     async def test_it_goes_to_a_chat_app_and_never_back_to_the_phone(
         self, target: ProactiveTarget, sent_on: list[str] | None
@@ -861,34 +861,20 @@ class TestNotifyNextPlace:
             patch(
                 f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=target)
             ) as resolve,
-            patch.object(orchestrator, "notify", AsyncMock()) as notify,
+            patch.object(
+                orchestrator, "notify", AsyncMock(return_value=Notified(MagicMock(), None))
+            ) as notify,
         ):
             await orchestrator.notify_next_place("n1", "u1")
 
         storage.get_notification.assert_awaited_once_with("n1", "u1")
-        resolve.assert_awaited_once_with("u1", skip_phone=False)
+        resolve.assert_awaited_once_with(request.user_id, skip_phone=True)
         channels = [
             [channel.channel_type for channel in call.args[0].channels]
             for call in notify.await_args_list
         ]
         assert channels == ([] if sent_on is None else [sent_on])
         assert all(call.args[0].id == request.id for call in notify.await_args_list)
-
-    async def test_news_no_phone_could_be_sent_passes_over_one_still_in_reach(self) -> None:
-        request = _make_request(channels=[ChannelConfig(channel_type="mobile")])
-        storage = MagicMock(
-            get_notification=AsyncMock(return_value=MagicMock(original_request=request))
-        )
-        orchestrator = NotificationOrchestrator(email_renderers={}, storage=storage)
-        with (
-            patch(
-                f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=TELEGRAM)
-            ) as resolve,
-            patch.object(orchestrator, "notify", AsyncMock()),
-        ):
-            await orchestrator.notify_next_place("n1", "u1", skip_phone=True)
-
-        resolve.assert_awaited_once_with("u1", skip_phone=True)
 
     async def test_a_notification_the_user_deleted_goes_nowhere(self) -> None:
         storage = MagicMock(get_notification=AsyncMock(return_value=None))
@@ -900,6 +886,82 @@ class TestNotifyNextPlace:
             await orchestrator.notify_next_place("n1", "u1")
 
         notify.assert_not_awaited()
+
+
+class TestNotifyWhenThePhoneFails:
+    """A phone that takes nothing at once, with no job left to notice, must not leave the news in the inbox alone."""
+
+    @staticmethod
+    async def _notify(
+        phone: ChannelDeliveryStatus, *, next_place: ProactiveTarget, named: bool = False
+    ) -> tuple[Notified, list[tuple[str, ...]]]:
+        request = _make_request(
+            channels=[ChannelConfig(channel_type=NotificationChannel.MOBILE)] if named else []
+        )
+        orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
+        claims: list[tuple[str, ...]] = []
+
+        async def claim(_: NotificationRequest, channels: list[str]) -> list[str]:
+            claims.append(tuple(channels))
+            return channels
+
+        async def route(asked: NotificationRequest) -> tuple[list[str], ProactiveTarget | None]:
+            if asked.channels:
+                return [channel.channel_type for channel in asked.channels], None
+            return ["mobile"], Phone()
+
+        async def deliver(_: NotificationRequest, adapter: str) -> ChannelDeliveryStatus:
+            if adapter == "mobile":
+                return phone
+            return ChannelDeliveryStatus(
+                channel_type=NotificationChannel.TELEGRAM, status=NotificationStatus.DELIVERED
+            )
+
+        with (
+            patch.object(
+                orchestrator, "channel_adapters", {"mobile": "mobile", "telegram": "telegram"}
+            ),
+            patch.object(orchestrator, "_route", route),
+            patch.object(orchestrator, "_claim", claim),
+            patch.object(orchestrator, "_deliver_via_channel", deliver),
+            patch.object(
+                orchestrator, "_record_outcomes", AsyncMock(return_value=_make_record(request))
+            ),
+            patch(
+                f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=next_place)
+            ) as resolve,
+        ):
+            notified = await orchestrator.notify(request)
+        for call in resolve.await_args_list:
+            assert call == mock_call(request.user_id, skip_phone=True)
+        return notified, claims
+
+    @pytest.mark.parametrize("skipped", [True, False], ids=["no-phone-left", "failed"])
+    async def test_the_news_goes_to_the_next_chat_app(self, skipped: bool) -> None:
+        phone = ChannelDeliveryStatus(
+            channel_type=NotificationChannel.MOBILE,
+            status=NotificationStatus.FAILED,
+            skipped=skipped,
+        )
+        notified, claims = await self._notify(phone, next_place=TELEGRAM)
+        assert (notified.target, claims) == (TELEGRAM, [("mobile",), ("telegram",)])
+
+    async def test_with_no_chat_app_it_stays_in_the_inbox(self) -> None:
+        phone = ChannelDeliveryStatus(
+            channel_type=NotificationChannel.MOBILE, status=NotificationStatus.FAILED
+        )
+        notified, claims = await self._notify(phone, next_place=InApp())
+        assert (notified.target, claims) == (Phone(), [("mobile",)])
+
+    @pytest.mark.parametrize(
+        ("status", "named"),
+        [(NotificationStatus.DELIVERED, False), (NotificationStatus.FAILED, True)],
+        ids=["the-phone-has-it", "asked-for-by-name"],
+    )
+    async def test_it_goes_nowhere_else(self, status: NotificationStatus, named: bool) -> None:
+        phone = ChannelDeliveryStatus(channel_type=NotificationChannel.MOBILE, status=status)
+        _, claims = await self._notify(phone, next_place=TELEGRAM, named=named)
+        assert claims == [("mobile",)]
 
 
 class TestNotifyHeld:
