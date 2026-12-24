@@ -83,6 +83,7 @@ class TestDeviceTokensRepository:
             at=LONG_AGO,
         )
 
+        assert await _register(repo) is False
         is_new = await _register(repo, platform=PlatformType.ANDROID, device_id="pixel-9")
 
         assert is_new is True
@@ -110,6 +111,13 @@ class TestDeviceTokensRepository:
         assert await _register(repo, SECOND_TOKEN, device_id="iphone-15") is True
 
         assert await repo.list_active_tokens(OTHER) == []
+
+    async def test_a_late_sign_out_leaves_the_next_person_on_the_phone(self, repo):
+        await _register(repo, TOKEN, user_id=OTHER, device_id="iphone-15")
+
+        assert await repo.delete_for_device(USER, "iphone-15") is False
+
+        assert await repo.list_active_tokens(OTHER) == [TOKEN]
 
     async def test_other_phones_are_counted_without_this_one(self, repo):
         await _register(repo, TOKEN, device_id="iphone-15")
