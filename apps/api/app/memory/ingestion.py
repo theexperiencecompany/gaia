@@ -18,7 +18,9 @@ from typing import TypedDict, Unpack, cast
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
+    AGENDA_INJECTED_ITEM_CAP,
     AGENDA_ITEM_TTL_DAYS,
+    AGENDA_OVERDUE_GRACE_DAYS,
     CATEGORY_PATH_MAX_DEPTH,
     DEFAULT_MEMORY_IMPORTANCE,
     EPISODE_ENTRY_DEDUPE_RATIO,
@@ -206,23 +208,28 @@ _SHELF_LIFE_TTL_DAYS: dict[MemoryShelfLife, int] = {
 }
 
 
-def _forget_after(shelf_life: MemoryShelfLife, since: datetime | None) -> datetime | None:
+def _forget_after(
+    shelf_life: MemoryShelfLife, since: datetime | None, due: datetime | None = None
+) -> datetime | None:
     """When a row stops being live — derived from shelf life, never from the LLM.
 
     The extractor used to pick expiry dates itself and almost never did (19 of
     1,028 production rows carried one), so every count, balance and connection
     status it stored stayed live forever.
     """
+    if shelf_life is MemoryShelfLife.TASK and due is not None:
+        return due + timedelta(days=AGENDA_OVERDUE_GRACE_DAYS)
     ttl_days = _SHELF_LIFE_TTL_DAYS.get(shelf_life)
     if ttl_days is None:
         return None
     return (since or datetime.now(UTC)) + timedelta(days=ttl_days)
 
 
-def _agenda_fact(item: str) -> ExtractedFact:
+def _agenda_fact(item: str, due: datetime | None) -> ExtractedFact:
     """Build an agenda item as a memory row: a task-shelf-life fact in the agenda folder."""
     return ExtractedFact(
         content=item,
+        occurred_start=due,
         kind=MemoryKind.FACT,
         shelf_life=MemoryShelfLife.TASK,
         category_path=AGENDA_CATEGORY_PATH,
@@ -239,19 +246,21 @@ def _route_by_shelf_life(batch: ExtractedMemoryBatch) -> tuple[ExtractedMemoryBa
     """
     facts: list[ExtractedFact] = []
     episode_entries = list(batch.episode_entries)
-    agenda_items = [update.item for update in batch.agenda_updates if not update.resolved]
+    agenda_items = [
+        (update.item, update.due) for update in batch.agenda_updates if not update.resolved
+    ]
     resolved = [update.item for update in batch.agenda_updates if update.resolved]
 
     for fact in batch.facts:
         match fact.shelf_life:
             case MemoryShelfLife.TASK:
-                agenda_items.append(fact.content)
+                agenda_items.append((fact.content, fact.occurred_start))
             case MemoryShelfLife.JOURNAL:
                 episode_entries.append(fact.content)
             case _:
                 facts.append(fact)
 
-    facts.extend(_agenda_fact(item) for item in agenda_items)
+    facts.extend(_agenda_fact(item, due) for item, due in agenda_items)
     return ExtractedMemoryBatch(facts=facts, episode_entries=episode_entries), resolved
 
 
@@ -302,6 +311,7 @@ class _IngestContext:
     recent_facts: list[str]
     local_now: datetime
     journaled_today: list[str]
+    open_agenda: list[str]
 
 
 async def _load_ingest_context(user_id: str, now: datetime) -> _IngestContext:
@@ -310,11 +320,13 @@ async def _load_ingest_context(user_id: str, now: datetime) -> _IngestContext:
     recent_facts = await pg_store.get_recent_facts(user_id, limit=RECENT_FACTS_LIMIT)
     local_now = (await resolve_user_timezone(user_id)).localize(now)
     today_episode = await pg_store.get_episode(user_id, local_now.date())
+    agenda = await pg_store.get_agenda_memories(user_id, limit=AGENDA_INJECTED_ITEM_CAP)
     return _IngestContext(
         folder_tree=folder_tree,
         recent_facts=recent_facts,
         local_now=local_now,
         journaled_today=[entry_text(entry) for entry in journal_entries(today_episode)],
+        open_agenda=[row.content for row in agenda],
     )
 
 
@@ -401,6 +413,7 @@ async def retain(
             folder_tree=_format_folder_tree(context.folder_tree),
             recent_facts=context.recent_facts,
             journaled_today=context.journaled_today,
+            open_agenda=context.open_agenda,
             extraction_hints=options.get("extraction_hints"),
             current_date=local_now,
         ),
@@ -645,7 +658,9 @@ async def _apply_reconciled(
                     user_id,
                     mentioned_at=mentioned_at or datetime.now(UTC),
                     shelf_life=item.fact.shelf_life,
-                    forget_after=_forget_after(item.fact.shelf_life, mentioned_at),
+                    forget_after=_forget_after(
+                        item.fact.shelf_life, mentioned_at, item.fact.occurred_start
+                    ),
                 )
             continue
         record = _build_record(
@@ -951,7 +966,7 @@ def _build_record(
         "category_path": _clamp_category_path(fact.category_path),
         "occurred_start": fact.occurred_start,
         "occurred_end": fact.occurred_end,
-        "forget_after": _forget_after(fact.shelf_life, mentioned_at),
+        "forget_after": _forget_after(fact.shelf_life, mentioned_at, fact.occurred_start),
         "importance": fact.importance,
         "source_type": source_type.value,
         "source_conversation_id": conversation_id,

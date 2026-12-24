@@ -164,9 +164,15 @@ class AgendaUpdate(BaseModel):
             "The open loop itself, phrased as the commitment: 'Sam owes the "
             "landlord a signed lease by March 3', not 'Sam mentioned the lease'. "
             "Self-contained and in third person, like a fact. When closing an "
-            "item, phrase it as the ORIGINAL commitment so it can be matched "
-            "against what is already on the agenda."
+            "item, copy its line from the open agenda you were given."
         )
+    )
+    due: StatedDatetime | None = Field(
+        default=None,
+        description=(
+            "The day it must be done by, or the day it happens, as an absolute date resolved "
+            "against today: 'by Friday', 'on March 3', 'tomorrow'. Null when none was said."
+        ),
     )
     resolved: bool = Field(
         description=(

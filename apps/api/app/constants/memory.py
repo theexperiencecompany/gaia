@@ -201,6 +201,8 @@ STATE_FACT_TTL_DAYS = 60
 # useless long after it, but an undated intention deserves a longer leash than
 # a state value before the sweep drops it.
 AGENDA_ITEM_TTL_DAYS = 90
+# How long a dated item outlives its day: long enough to ask how it went, or hear it slipped.
+AGENDA_OVERDUE_GRACE_DAYS = 7
 # Category folder every agenda item files under (it is also a real folder in
 # the taxonomy the extraction prompt offers).
 AGENDA_CATEGORY_PATH = "agenda"

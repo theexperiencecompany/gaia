@@ -125,7 +125,9 @@ Write 3-8 terse past-tense journal lines for today's diary. Write from the USER'
 
 ## Agenda updates
 
-List open loops this conversation opened or closed: new commitments, deadlines, things GAIA owes the user, or previously open items now resolved. Leave empty if nothing changed. Finishing a connection, sign-in or account setup GAIA just offered is never an open loop (rule 12). Neither is anything a reminder, tracked todo, workflow or calendar event carries, whether GAIA already created it or is handing it off right now to create it (a call_executor task asking for a reminder or a tracked todo counts, as in "remind me at 5" or "keep an eye on X and tell me"): that system fires it, shows it and closes it, so a copy here only goes stale. Record it as a journal line instead.
+List open loops this conversation opened or closed: new commitments, deadlines, things GAIA owes the user, or previously open items now resolved. Give the day it is due whenever one was said. Leave empty if nothing changed.
+
+You are given the agenda as it stands. Close an item (resolved, copying its line exactly) as soon as the conversation shows it is over: the user did it, someone else did, it was cancelled, it went another way, or it no longer matters. "Sent the invoice this morning" closes "Sam owes Acme the March invoice" though nobody mentions an agenda. Never open an item the agenda already holds, however it is worded: that is one loop, not two. Finishing a connection, sign-in or account setup GAIA just offered is never an open loop (rule 12). Neither is anything a reminder, tracked todo, workflow or calendar event carries, whether GAIA already created it or is handing it off right now to create it (a call_executor task asking for a reminder or a tracked todo counts, as in "remind me at 5" or "keep an eye on X and tell me"): that system fires it, shows it and closes it, so a copy here only goes stale. Record it as a journal line instead.
 
 """
     + _FOLDER_GUIDANCE

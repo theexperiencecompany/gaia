@@ -11,12 +11,13 @@ from datetime import UTC, datetime, timedelta
 from typing import cast as typing_cast
 import uuid
 
-from sqlalchemy import ColumnElement, Select, func, literal, or_, select, update
+from sqlalchemy import ColumnElement, Interval, Select, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
     AGENDA_ITEM_TTL_DAYS,
+    AGENDA_OVERDUE_GRACE_DAYS,
     CORE_EXPERIENCE_MIN_IMPORTANCE,
     EXPIRY_SWEEP_BATCH_SIZE,
     FORGET_REASON_MAX_CHARS,
@@ -37,6 +38,7 @@ from app.memory.pg_store._session import (
 )
 
 _EXPIRY_FORGET_REASON = "expired"
+_DUPLICATE_FORGET_REASON = "duplicate"
 
 
 def _not_expired_clause() -> ColumnElement[bool]:
@@ -425,12 +427,16 @@ async def get_facts_for_consolidation(
 
 
 async def get_agenda_memories(user_id: str, limit: int) -> list[MemoryRecord]:
-    """Live agenda rows, most important first then newest — what agenda.md renders."""
+    """Live agenda rows, the soonest due first, then undated ones most important and newest first."""
     async with memory_session() as session:
         result = await session.execute(
             _active_memories_query(user_id)
             .where(MemoryRecord.category_path == AGENDA_CATEGORY_PATH)
-            .order_by(MemoryRecord.importance.desc(), MemoryRecord.created_at.desc())
+            .order_by(
+                MemoryRecord.occurred_start.asc().nulls_last(),
+                MemoryRecord.importance.desc(),
+                MemoryRecord.created_at.desc(),
+            )
             .limit(limit)
         )
         return list(result.scalars().all())
@@ -463,6 +469,71 @@ class SweptMemory:
 
     user_id: str
     memory_id: str
+
+
+async def expire_overdue_agenda() -> int:
+    """Bring each dated agenda item's expiry forward to its own day plus the grace, returning the count.
+
+    Items stored before an item kept its date were given a flat 90 days whatever they were due.
+    """
+    due = func.coalesce(MemoryRecord.occurred_end, MemoryRecord.occurred_start) + literal(
+        timedelta(days=AGENDA_OVERDUE_GRACE_DAYS), Interval()
+    )
+    async with memory_session() as session:
+        result = await session.execute(
+            update(MemoryRecord)
+            .where(
+                MemoryRecord.is_forgotten.is_(False),
+                MemoryRecord.category_path == AGENDA_CATEGORY_PATH,
+                MemoryRecord.occurred_start.is_not(None),
+                MemoryRecord.forget_after > due,
+            )
+            .values(forget_after=due)
+        )
+        await session.commit()
+        return rowcount(result)
+
+
+async def merge_identical_memories() -> list[SweptMemory]:
+    """Forget all but one of each user's word-for-word identical live memories; return the forgotten.
+
+    The same words about another day are another event, and stay. The one that lives longest
+    is kept, the oldest of those that tie. The rest are only marked, with reason "duplicate", so nothing is lost if that was wrong.
+    """
+    text_key = func.lower(func.btrim(MemoryRecord.content, " .!?"))
+    ranked = (
+        select(
+            MemoryRecord.id,
+            func.row_number()
+            .over(
+                partition_by=(MemoryRecord.user_id, text_key, MemoryRecord.occurred_start),
+                order_by=(
+                    MemoryRecord.forget_after.desc().nulls_first(),
+                    MemoryRecord.created_at,
+                    MemoryRecord.id,
+                ),
+            )
+            .label("copy"),
+        )
+        .where(
+            MemoryRecord.is_latest.is_(True),
+            MemoryRecord.is_forgotten.is_(False),
+            _not_expired_clause(),
+        )
+        .subquery()
+    )
+    async with memory_session() as session:
+        result = await session.execute(
+            update(MemoryRecord)
+            .where(MemoryRecord.id.in_(select(ranked.c.id).where(ranked.c.copy > 1)))
+            .values(is_forgotten=True, forget_reason=_DUPLICATE_FORGET_REASON)
+            .returning(MemoryRecord.user_id, MemoryRecord.id)
+        )
+        await session.commit()
+        return [
+            SweptMemory(user_id=owner, memory_id=str(memory_id))
+            for owner, memory_id in result.all()
+        ]
 
 
 async def sweep_expired_memories(user_id: str | None = None) -> list[SweptMemory]:

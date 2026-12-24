@@ -17,6 +17,8 @@ class TestSweepExpiredMemoriesTask:
     def _patches(swept: list[SweptMemory]) -> dict[str, AsyncMock | MagicMock]:
         return {
             "backfill": AsyncMock(return_value=0),
+            "overdue": AsyncMock(return_value=0),
+            "merge": AsyncMock(return_value=[]),
             "sweep": AsyncMock(return_value=swept),
             "count": AsyncMock(return_value=3),
             "set_count": AsyncMock(return_value=None),
@@ -29,7 +31,9 @@ class TestSweepExpiredMemoriesTask:
     async def _run_with(mocks: dict[str, AsyncMock | MagicMock]) -> str:
         with (
             patch.object(pg_store, "backfill_agenda_expiry", mocks["backfill"]),
+            patch.object(pg_store, "expire_overdue_agenda", mocks["overdue"]),
             patch.object(pg_store, "sweep_expired_memories", mocks["sweep"]),
+            patch.object(pg_store, "merge_identical_memories", mocks["merge"]),
             patch.object(pg_store, "count_live_memories", mocks["count"]),
             patch.object(memory_sweep_tasks, "set_cached_live_count", mocks["set_count"]),
             patch.object(memory_sweep_tasks, "render_agenda_document", mocks["render"]),
@@ -55,11 +59,16 @@ class TestSweepExpiredMemoriesTask:
             order.append("sweep")
             return []
 
+        def overdue() -> int:
+            order.append("overdue")
+            return 0
+
+        mocks["overdue"].side_effect = overdue
         mocks["backfill"].side_effect = backfill
         mocks["sweep"].side_effect = sweep
         await self._run_with(mocks)
 
-        assert order == ["backfill", "sweep"]
+        assert order == ["backfill", "overdue", "sweep"]
 
     async def test_summary_reaches_the_wide_event_and_the_return_value(self) -> None:
         """The outcome is reported twice (wide event and ARQ result), and both must carry the real counts."""
@@ -70,12 +79,25 @@ class TestSweepExpiredMemoriesTask:
                 SweptMemory(user_id="u1", memory_id="m3"),
             ]
         )
+        mocks["overdue"].return_value = 4
+        mocks["merge"].return_value = [SweptMemory(user_id="u3", memory_id="m4")]
         result = await self._run_with(mocks)
 
-        assert result == "expired=3 users=2"
+        assert result == "expired=3 users=3"
         mocks["log"].set.assert_called_once_with(
-            memory_sweep={"memories_expired": 3, "users_repaired": 2}
+            memory_sweep={
+                "memories_expired": 3,
+                "duplicates_merged": 1,
+                "agenda_items_redated": 4,
+                "users_repaired": 3,
+            }
         )
+
+    async def test_a_user_whose_duplicates_were_merged_is_repaired_too(self) -> None:
+        mocks = self._patches(swept=[])
+        mocks["merge"].return_value = [SweptMemory(user_id="u9", memory_id="m1")]
+        await self._run_with(mocks)
+        mocks["render"].assert_awaited_once_with("u9")
 
     async def test_each_affected_user_s_views_are_repaired(self) -> None:
         mocks = await self._run(

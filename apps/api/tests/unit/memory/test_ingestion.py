@@ -23,7 +23,9 @@ import pytest
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
+    AGENDA_INJECTED_ITEM_CAP,
     AGENDA_ITEM_TTL_DAYS,
+    AGENDA_OVERDUE_GRACE_DAYS,
     CATEGORY_PATH_MAX_DEPTH,
     DEFAULT_MEMORY_IMPORTANCE,
     EPISODE_ENTRY_DEDUPE_RATIO,
@@ -152,6 +154,7 @@ class Boundaries:
     get_folder_tree: AsyncMock
     get_recent_facts: AsyncMock
     get_episode: AsyncMock
+    get_agenda: AsyncMock
     get_memories_by_ids: AsyncMock
     insert_memories: AsyncMock
     supersede_memory: AsyncMock
@@ -219,6 +222,7 @@ def boundaries() -> Any:
         "get_folder_tree": AsyncMock(return_value=[]),
         "get_recent_facts": AsyncMock(return_value=[]),
         "get_episode": AsyncMock(return_value=None),
+        "get_agenda_memories": AsyncMock(return_value=[]),
         "get_memories_by_ids": AsyncMock(return_value=[]),
         "supersede_memory": AsyncMock(return_value=None),
         "reaffirm_memory": AsyncMock(return_value=None),
@@ -274,6 +278,7 @@ def boundaries() -> Any:
             get_folder_tree=patches["get_folder_tree"],
             get_recent_facts=patches["get_recent_facts"],
             get_episode=patches["get_episode"],
+            get_agenda=patches["get_agenda_memories"],
             get_memories_by_ids=patches["get_memories_by_ids"],
             insert_memories=insert_mock,
             supersede_memory=patches["supersede_memory"],
@@ -1482,6 +1487,39 @@ class TestRetain:
         assert boundaries.chunk_documents == ["user: new"]
         assert last_await(boundaries.extract_memories).args[0] == turns
 
+    @pytest.mark.regression
+    async def test_the_extractor_is_shown_the_open_agenda_it_is_asked_to_close(
+        self, boundaries: Boundaries
+    ) -> None:
+        """It was told to close open items by their wording, which it had never seen."""
+        boundaries.get_agenda.return_value = [make_row(content="Sam owes Acme an invoice")]
+        await retain(
+            USER,
+            [{"role": "user", "content": "sent the invoice"}],
+            source_type=MemorySourceType.CONVERSATION,
+        )
+        context = last_await(boundaries.extract_memories).kwargs["context"]
+        assert context.open_agenda == ["Sam owes Acme an invoice"]
+        boundaries.get_agenda.assert_awaited_once_with(USER, limit=AGENDA_INJECTED_ITEM_CAP)
+
+    async def test_an_agenda_item_keeps_the_day_it_is_due(self, boundaries: Boundaries) -> None:
+        due = datetime(2026, 9, 3, tzinfo=UTC)
+        boundaries.extract_memories.return_value = ExtractedMemoryBatch(
+            agenda_updates=[AgendaUpdate(item="Sam owes the lease", due=due, resolved=False)]
+        )
+        boundaries.reconcile.side_effect = lambda _user, facts, embeddings, **_: [
+            make_reconciled(fact, embedding=embedding)
+            for fact, embedding in zip(facts, embeddings, strict=True)
+        ]
+        await retain(
+            USER,
+            [{"role": "user", "content": "the lease is due on the 3rd"}],
+            source_type=MemorySourceType.CONVERSATION,
+        )
+        (row,) = boundaries.inserted_records
+        assert row.occurred_start == due
+        assert row.forget_after == due + timedelta(days=AGENDA_OVERDUE_GRACE_DAYS)
+
     async def test_agenda_only_extraction_rewrites_the_agenda_document(
         self, boundaries: Boundaries
     ) -> None:
@@ -2054,6 +2092,15 @@ class TestForgetAfter:
         assert ingestion._forget_after(MemoryShelfLife.TASK, NOW) == NOW + timedelta(
             days=AGENDA_ITEM_TTL_DAYS
         )
+
+    def test_a_dated_agenda_item_expires_a_grace_after_its_day(self) -> None:
+        due = NOW + timedelta(days=2)
+        assert ingestion._forget_after(MemoryShelfLife.TASK, NOW, due) == due + timedelta(
+            days=AGENDA_OVERDUE_GRACE_DAYS
+        )
+
+    def test_a_date_does_not_expire_anything_but_an_agenda_item(self) -> None:
+        assert ingestion._forget_after(MemoryShelfLife.DURABLE, NOW, NOW) is None
 
     def test_an_expiry_taken_from_the_clock_is_utc_aware(self) -> None:
         # A naive expiry compares as garbage against the timezone-aware

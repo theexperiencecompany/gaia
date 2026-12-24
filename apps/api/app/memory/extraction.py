@@ -146,6 +146,7 @@ class ExtractionContext:
     recent_facts: list[str]
     current_date: datetime
     journaled_today: list[str] | None = None
+    open_agenda: list[str] | None = None
     extraction_hints: str | None = None
 
 
@@ -172,6 +173,11 @@ async def extract_memories(
         if context.journaled_today
         else "(empty)"
     )
+    agenda_section = (
+        "\n".join(f"- {item}" for item in context.open_agenda)
+        if context.open_agenda
+        else "(nothing open)"
+    )
     # The system prompt is deliberately user-agnostic (formatting the name in
     # meant no user's traffic could warm another's: measured 87% zero cache
     # hits). The name rides the volatile tail instead.
@@ -183,6 +189,7 @@ async def extract_memories(
         f"The user in this transcript (`user:`) is {context.user_name}. "
         "Write every fact using this real name.\n"
         f"Today is {context.current_date:%A, %d %B %Y}.\n"
+        f"## The user's open agenda\n{agenda_section}\n"
         "## Today's journal so far (do NOT repeat these events, even reworded)\n"
         f"{journal_section}\n"
         + EXTRACTION_FOLDER_TREE_BLOCK.format(folder_tree=context.folder_tree or "(no folders yet)")
