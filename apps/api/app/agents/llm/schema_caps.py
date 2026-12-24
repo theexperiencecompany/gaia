@@ -1,6 +1,6 @@
 """What a provider that holds a reply to its schema does with it: the caps it cuts at, the shapes it refuses."""
 
-from pydantic import JsonValue
+from pydantic import BaseModel, JsonValue
 
 #: A held string ends mid-sentence at maxLength, a held list at maxItems. Code checks them after.
 _SIZE_CAPS = frozenset({"maxLength", "maxItems"})
@@ -8,6 +8,14 @@ _SIZE_CAPS = frozenset({"maxLength", "maxItems"})
 _NAMED_SUBSCHEMAS = frozenset({"properties", "patternProperties", "$defs", "definitions"})
 #: Keywords whose value is data, never a schema.
 _DATA = frozenset({"enum", "const", "default", "examples"})
+
+
+class _Node(BaseModel):
+    """What makes one node of a schema holdable: its fields, and which of them must be there."""
+
+    type: JsonValue = None
+    properties: JsonValue = None
+    required: JsonValue = None
 
 
 def without_size_caps(schema: JsonValue) -> JsonValue:
@@ -40,12 +48,11 @@ def not_holdable(schema: JsonValue, path: str = "") -> list[str]:
     if not isinstance(schema, dict):
         return []
     spots: list[str] = []
-    properties = schema.get("properties")
-    if isinstance(properties, dict):
-        required = schema.get("required")
-        needed = required if isinstance(required, list) else []
-        spots = [f"{path}.{name} is not required" for name in properties if name not in needed]
-    elif schema.get("type") == "object":
+    here = _Node.model_validate(schema)
+    if isinstance(here.properties, dict):
+        needed = here.required if isinstance(here.required, list) else []
+        spots = [f"{path}.{name} is not required" for name in here.properties if name not in needed]
+    elif here.type == "object":
         spots = [f"{path or 'it'} is an open map"]
     for key, node in schema.items():
         if key in _DATA:

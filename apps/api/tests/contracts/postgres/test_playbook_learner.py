@@ -258,9 +258,11 @@ async def test_the_runs_are_shown_whole_on_the_users_clock_inside_a_fence(
     model.says = [{"is_worth_it": False, "steps": []}]
     skill = _call("read", {"path": "/workspace/skills/orders/skill.md"}, "how orders work")
     notes = _call("read", {"path": "/workspace/notes.md"}, "x" * 700)
+    # Another app's tool may call a list its path.
+    moved = _call("PING", {"path": ["a", "b"]}, '{"ok": true}')
     await _ran(1, changed={"trace": [_call("PING", {}, '{"ok": true}')]})
     await _ran(2, changed={"trace": [_call("PING", {}, '{"ok": true}')]})
-    await learn_from(await _ran(3, changed={"trace": [skill, notes, *_day(3, 0)]}))
+    await learn_from(await _ran(3, changed={"trace": [skill, moved, notes, *_day(3, 0)]}))
 
     (prompt,) = model.asked
     shown = prompt[prompt.index("THE TASK, in") :].splitlines()
@@ -276,6 +278,7 @@ async def test_the_runs_are_shown_whole_on_the_users_clock_inside_a_fence(
         "THE RUNS",
         fence,
         "RUN1, begun Friday 2026-12-04 14:30",
+        ping.replace('"args": {}', '"args": {"path": ["a", "b"]}') % 1,
         '{"call": "run1.read#1", "tool": "read", "args": {"path": "/workspace/notes.md"}, '
         '"returned": "str", "begins": "' + "x" * 600 + '\\u2026"}',
         '{"call": "run1.FETCH_ORDERS#1", "tool": "FETCH_ORDERS", "args": {"since": "2026-12-04"}, '
