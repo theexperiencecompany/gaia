@@ -21,7 +21,8 @@ async def their_words(
     todo: TodoDocument, answered: QuestionAnsweredPayload | None = None
 ) -> tuple[str, ...]:
     """Return the to-do as they asked for it, then what they answered; empty when they said neither."""
-    asked_for = (f"Tracked todo: {todo.title.strip()}",) if await _asked_for(todo) else ()
+    title = todo.title.strip()
+    asked_for = (f"Tracked todo: {title}",) if title and await _asked_for(todo) else ()
     answers = (answered.answer,) if answered is not None and answered.in_their_words else ()
     return asked_for + answers
 
