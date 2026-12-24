@@ -31,10 +31,10 @@ const ONLY = arg("only")?.split(",");
 const WORKERS = Number(arg("workers", Math.min(8, availableParallelism())));
 const DIR = join(OUT, "screens");
 const THEMES = ["light", "dark"];
-const WIDTH = 1440;
-const HEIGHT = 900;
+/** Each page is looked at as a window on a computer and as a phone's browser. */
+const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
 /** A page that hangs is one page not seen, never a run that does not end. */
-const PAGE_MS = 60_000;
+const PAGE_MS = 150_000;
 /** Past this a page is its footer again, and Chromium tiles the picture. */
 const MAX_HEIGHT = 9000;
 const POPUPS = '[aria-haspopup]:not([aria-haspopup="false"]),[data-slot="select-trigger"]';
@@ -130,13 +130,19 @@ const excused = (f, page) => ALLOWED.some((a) => a.rule === f.rule && a.match.te
 
 const hasLeft = (page) => new URL(page.url()).origin !== new URL(BASE).origin;
 
+/** A page torn down mid-question may be on its way out of the app. */
+const left = async (page) => {
+  for (let i = 0; i < 30 && !page.isClosed() && !hasLeft(page); i += 1) await new Promise((r) => setTimeout(r, 100));
+  return !page.isClosed() && hasLeft(page);
+};
+
 async function record(page, target, state, scope, how) {
   for (const theme of THEMES) {
     if (hasLeft(page)) return;
     await setTheme(page, theme);
     const { file, findings } = await look(page, theme, scope, how);
     const name = `${process.pid}-${String(shots.length).padStart(4, "0")}.png`;
-    shots.push({ page: target.key, state, theme, name, findings: findings.filter((f) => !excused(f, target.key)) });
+    shots.push({ page: target.size === "phone" ? `${target.key} (phone)` : target.key, width: SIZES[target.size].width, state, theme, name, findings: findings.filter((f) => !excused(f, target.key)) });
     writeFileSync(join(DIR, name), file);
   }
 }
@@ -152,13 +158,13 @@ async function hoverAll(page, on) {
   return cdp;
 }
 
-async function grow(page) {
+async function grow(page, { width, height: least }) {
   const height = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll("body *")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight + e.getBoundingClientRect().top)));
-  await page.setViewportSize({ width: WIDTH, height: Math.min(MAX_HEIGHT, Math.max(HEIGHT, Math.ceil(height))) });
+  await page.setViewportSize({ width, height: Math.min(MAX_HEIGHT, Math.max(least, Math.ceil(height))) });
 }
 
 async function open(page, target) {
-  await page.setViewportSize({ width: WIDTH, height: HEIGHT });
+  await page.setViewportSize(SIZES[target.size]);
   const res = await page.goto(BASE + target.url, { waitUntil: "domcontentloaded", timeout: 45_000 });
   if ((res?.status() ?? 0) >= 400) throw new Error(`HTTP ${res.status()}`);
   await page.addStyleTag({ content: "nextjs-portal,[data-theme-tweaker]{display:none!important}" });
@@ -168,17 +174,34 @@ async function open(page, target) {
   await finish(page);
 }
 
+/** Marks every control that opens something, in document order, so the marks are the same after a reload. */
+async function openable(page, target) {
+  for (const step of openersOf(target.key)) {
+    const button = await resolveStep(page, step);
+    if (await button.isVisible().catch(() => false)) await button.evaluate((e) => e.setAttribute("data-review-opener", ""));
+  }
+  return page.evaluate(([popups, folds_, bars]) => [...document.querySelectorAll(`${popups},${folds_},[data-review-opener]`)].filter((e) => e.matches(`${popups},[data-review-opener]`) || e.closest(bars)).flatMap((e, n) => {
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return [];
+    e.setAttribute("data-review-trigger", String(n));
+    const label = (e.getAttribute("aria-label") || e.innerText || "").replace(/[\d\s]+/g, " ").trim().slice(0, 40);
+    return [{ n, label, id: `${e.tagName}|${label}|${String(e.className).slice(0, 80)}` }];
+  }), [POPUPS, FOLDS, BARS]);
+}
+
 async function visit(page, target) {
   await open(page, target);
-  await grow(page);
+  await grow(page, SIZES[target.size]);
   await settle(page, 6000);
-  await grow(page);
+  await grow(page, SIZES[target.size]);
   await finish(page);
   await record(page, target, "page");
-  const cdp = await hoverAll(page, true);
-  await record(page, target, "everything hovered", undefined, { hovered: true });
-  await cdp.detach();
-  await page.setViewportSize({ width: WIDTH, height: HEIGHT });
+  // A finger does not hover.
+  if (target.size === "desktop") {
+    const cdp = await hoverAll(page, true);
+    await record(page, target, "everything hovered", undefined, { hovered: true });
+    await cdp.detach();
+  }
+  await page.setViewportSize(SIZES[target.size]);
 
   // A sign-in page sends the visitor on by itself; what it showed until then has been judged.
   if (hasLeft(page)) return;
@@ -191,26 +214,18 @@ async function visit(page, target) {
   if (folds) {
     await settle(page, 2500);
     if (new URL(page.url()).pathname === new URL(BASE + target.url).pathname) {
-      await grow(page);
+      await grow(page, SIZES[target.size]);
       await finish(page);
       await record(page, target, "everything unfolded");
     }
     await open(page, target);
   }
 
-  for (const step of openersOf(target.key)) {
-    const button = await resolveStep(page, step);
-    if (await button.isVisible().catch(() => false)) await button.evaluate((e) => e.setAttribute("data-review-opener", ""));
-  }
-  const triggers = await page.evaluate(([popups, folds_, bars]) => [...document.querySelectorAll(`${popups},${folds_},[data-review-opener]`)].filter((e) => e.matches(`${popups},[data-review-opener]`) || e.closest(bars)).flatMap((e, n) => {
-    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return [];
-    e.setAttribute("data-review-trigger", String(n));
-    const label = (e.getAttribute("aria-label") || e.innerText || "").replace(/[\d\s]+/g, " ").trim().slice(0, 40);
-    return [{ n, label, id: `${e.tagName}|${label}|${String(e.className).slice(0, 80)}` }];
-  }), [POPUPS, FOLDS, BARS]);
-  for (const { n, label, id } of await claim(triggers)) {
+  for (const { n, label } of await claim((await openable(page, target)).map((t) => ({ ...t, id: `${target.size}|${t.id}` })))) {
     const state = `open "${label || "unnamed"}"`;
     try {
+      // A click may lead away, and Escape closes a page that is itself a window.
+      if (new URL(page.url()).pathname !== new URL(BASE + target.url).pathname) { await open(page, target); await openable(page, target); }
       // Mounted in light, as a third-party part that reads the theme once would be.
       await setTheme(page, "light");
       const trigger = page.locator(`[data-review-trigger="${n}"]`);
@@ -219,7 +234,7 @@ async function visit(page, target) {
       await trigger.click({ timeout: 2000 }).catch(() => trigger.press("Enter", { timeout: 2000 }));
       await settle(page, 2500);
       await finish(page);
-      if (new URL(page.url()).pathname !== new URL(BASE + target.url).pathname) { await open(page, target); break; }
+      if (new URL(page.url()).pathname !== new URL(BASE + target.url).pathname) continue;
       const isOverlay = await page.evaluate((selector) => [...document.querySelectorAll(selector)].some((e) => e.checkVisibility({ visibilityProperty: true })), OVERLAY_SELECTOR);
       await record(page, target, state, isOverlay ? OVERLAY_SELECTOR : undefined);
       await page.keyboard.press("Escape");
@@ -239,11 +254,11 @@ const claim = (triggers) => (triggers.length ? ask({ claim: triggers }) : []);
 async function work(browser) {
   const contexts = {};
   for (let job = await ask({ next: true }); job; job = await ask({ next: true })) {
-    contexts[job.user] ??= await newContext(browser, { vp: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 }, user: job.user, seed, cacheDir: join(OUT, "netcache"), log: { blocked: new Set(), fetched: new Set() }, theme: "light" });
+    contexts[job.user] ??= await newContext(browser, { vp: { ...SIZES.desktop, deviceScaleFactor: 1 }, user: job.user, seed, cacheDir: join(OUT, "netcache"), log: { blocked: new Set(), fetched: new Set() }, theme: "light" });
     const page = await contexts[job.user].newPage();
     let late;
     const deadline = new Promise((_, stop) => { late = setTimeout(() => stop(new Error(`not done in ${PAGE_MS / 1000}s`)), PAGE_MS); });
-    try { await Promise.race([job.bugs ? prove(page, job) : visit(page, job), deadline]); } catch (e) { if (!hasLeft(page)) failures.push(`${job.key}: ${String(e.message).split("\n")[0]}`); }
+    try { await Promise.race([job.bugs ? prove(page, job) : visit(page, job), deadline]); } catch (e) { if (!(await left(page))) failures.push(`${job.key} (${job.size}): ${String(e.message).split("\n")[0]}`); }
     clearTimeout(late);
     await within(3000, page.close().catch(() => {}));
   }
@@ -275,7 +290,7 @@ if (IS_WORKER) {
 
 const plants = PLANTED.flatMap((bug, index) => (bug.themes ?? THEMES).map((theme) => ({ index, theme, page: bug.page })));
 const half = Math.ceil(plants.length / 2);
-const jobs = [...[plants.slice(0, half), plants.slice(half)].map((bugs) => ({ key: "planted bugs", url: bugs[0].page, user: "review", bugs })), ...targets.toSorted((a, b) => Number(b.user === "review") - Number(a.user === "review"))];
+const jobs = [...[plants.slice(0, half), plants.slice(half)].map((bugs) => ({ key: "planted bugs", size: "desktop", url: bugs[0].page, user: "review", bugs })), ...targets.toSorted((a, b) => Number(b.user === "review") - Number(a.user === "review")).flatMap((t) => Object.keys(SIZES).map((size) => ({ ...t, size })))];
 const opened = new Set();
 await Promise.all(Array.from({ length: Math.min(WORKERS, jobs.length) }, () => new Promise((done) => {
   const child = fork(fileURLToPath(import.meta.url), argv);
@@ -298,7 +313,7 @@ for (const shot of shots) for (const f of shot.findings) {
 const findings = [...seen.values()].sort((a, b) => a.rule.localeCompare(b.rule));
 writeFileSync(join(DIR, "findings.json"), JSON.stringify(findings.map((f) => ({ ...f, where: [...f.where] })), null, 1));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-writeFileSync(join(DIR, "index.html"), `<!doctype html><meta charset=utf8><title>Every screen</title><style>body{font:14px system-ui;margin:24px;background:#888}main{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}figure{margin:0;background:#fff;padding:8px;border-radius:8px}.shot{position:relative;max-height:900px;overflow:auto}.shot img{width:100%;display:block}.shot i{position:absolute;outline:2px solid red}</style><main>${shots.sort((a, b) => a.page.localeCompare(b.page) || a.name.localeCompare(b.name)).map((s) => `<figure><figcaption>${esc(s.page)} · ${esc(s.state)} · ${s.theme}${s.findings.length ? ` · ${s.findings.length} broken` : ""}</figcaption><div class=shot><img loading=lazy src="${s.name}">${s.findings.filter((f) => f.at).map((f) => `<i title="${esc(`${f.rule} ${f.detail}`)}" style="left:${(f.at[0] / WIDTH) * 100}%;top:calc(${f.at[1]} * 100cqw / ${WIDTH});width:${((f.at[2] - f.at[0]) / WIDTH) * 100}%"></i>`).join("")}</div></figure>`).join("")}</main>`);
+writeFileSync(join(DIR, "index.html"), `<!doctype html><meta charset=utf8><title>Every screen</title><style>body{font:14px system-ui;margin:24px;background:#888}main{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}figure{margin:0;background:#fff;padding:8px;border-radius:8px}.shot{position:relative;max-height:900px;overflow:auto}.shot img{width:100%;display:block}.shot i{position:absolute;outline:2px solid red}</style><main>${shots.sort((a, b) => a.page.localeCompare(b.page) || a.name.localeCompare(b.name)).map((s) => `<figure><figcaption>${esc(s.page)} · ${esc(s.state)} · ${s.theme}${s.findings.length ? ` · ${s.findings.length} broken` : ""}</figcaption><div class=shot><img loading=lazy src="${s.name}">${s.findings.filter((f) => f.at).map((f) => `<i title="${esc(`${f.rule} ${f.detail}`)}" style="left:${(f.at[0] / s.width) * 100}%;top:calc(${f.at[1]} * 100cqw / ${s.width});width:${((f.at[2] - f.at[0]) / s.width) * 100}%"></i>`).join("")}</div></figure>`).join("")}</main>`);
 
 for (const m of missed) console.log(`NOT CAUGHT  ${m}`);
 for (const f of failures) console.log(`NOT SEEN    ${f}`);

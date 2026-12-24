@@ -16,7 +16,7 @@ export function PricingCardFeatures({
   return (
     <div className="flex flex-1 flex-col gap-2.5 px-6 pt-2 pb-5">
       {!!featuresHeading && (
-        <span className="mb-1 text-sm font-medium text-ink-faint">
+        <span className="mb-1 text-sm font-medium text-ink-muted">
           {featuresHeading}
         </span>
       )}
