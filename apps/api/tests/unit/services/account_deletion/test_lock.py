@@ -32,6 +32,7 @@ from app.services.triggers.base import TriggerHandler
 from app.tasks import reminder_tasks
 from app.utils import auth_utils
 from app.utils.auth_utils import build_user_context
+from app.utils.errors import AppError
 from app.utils.timezone import Timezone
 from app.workers.tasks import tracked_todo_tasks, user_tasks, workflow_tasks
 from tests.conftest import _create_test_app
@@ -157,7 +158,7 @@ async def test_a_public_route_sees_a_locked_account_as_a_visitor() -> None:
 
 
 async def test_no_socket_opens_for_a_locked_account() -> None:
-    with pytest.raises(WebSocketException, match="being deleted"):
+    with pytest.raises(WebSocketException, match=": account is being deleted$"):
         auth._require_ws_user_id(SIGNED_IN)
 
 
@@ -205,6 +206,19 @@ class TestNothingRuns:
         moved = last_await(advance)
         assert moved.args == (todo, "UTC")
         assert abs(moved.kwargs["one_time_rerun_at"] - rerun) < timedelta(seconds=5)
+
+    async def test_a_due_todo_asks_with_its_owners_timezone(self) -> None:
+        todo = make_todo("Watch the deploy", user_id=UID, recurrence="0 9 * * *")
+        home = Timezone.parse("Asia/Kolkata")
+        with (
+            patch.object(
+                tracked_todo_tasks, "_load_user_with_tz", AsyncMock(return_value=(SIGNED_IN, home))
+            ),
+            patch.object(tracked_todo_tasks, "_advance_schedule", AsyncMock()) as advance,
+        ):
+            result = await tracked_todo_tasks._owner_ready_to_run(todo, None, [])
+        assert result == f"skipped:{todo.id} (account being deleted)"
+        assert last_await(advance).args == (todo, "Asia/Kolkata")
 
     async def test_an_event_fires_no_todo(self) -> None:
         todo, staying = make_todo("Reply to Ana", user_id=UID), make_todo("Pay", user_id="b" * 24)
@@ -308,6 +322,23 @@ async def test_a_one_time_reminder_due_meanwhile_is_over(scheduler: SimpleNamesp
     await reminder_scheduler.process_task_execution("6812f0b3c9a14e2b7d5a91dd")
 
     assert scheduler.update.await_args.args[1].value == "completed"
+
+
+async def test_the_refusal_says_how_to_get_the_account_back() -> None:
+    with pytest.raises(AppError) as refused:
+        await get_current_user(SIGNED_IN)
+    assert refused.value.status_code == 403
+    assert refused.value.to_dict() == {
+        "message": "This account is being deleted",
+        "fix": "Restore it to use GAIA again",
+        "code": ACCOUNT_BEING_DELETED,
+    }
+
+
+async def test_a_public_route_knows_an_open_account_and_a_stranger() -> None:
+    user = AuthenticatedUser(user_id=UID)
+    assert await auth.get_optional_user(_request(authenticated=True, user=user)) is user
+    assert await auth.get_optional_user(_request(authenticated=False)) is None
 
 
 async def test_an_open_account_is_let_through() -> None:

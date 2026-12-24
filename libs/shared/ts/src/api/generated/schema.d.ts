@@ -10739,7 +10739,7 @@ export interface components {
         };
         /**
          * DeletionEnds
-         * @description What of this person's a deletion ends that restoring does not bring back.
+         * @description What of this person's a deletion ends, and what of it restoring brings back.
          */
         DeletionEnds: {
             /**
@@ -10754,8 +10754,13 @@ export interface components {
              */
             apps: boolean;
             /**
+             * Pro Until
+             * @description When the days already paid for run out: restoring brings Pro back until then. Null when none are left
+             */
+            pro_until: string | null;
+            /**
              * Subscription
-             * @description Whether it ends a subscription GAIA can cancel
+             * @description Whether it stops a subscription GAIA can cancel from renewing
              */
             subscription: boolean;
         };

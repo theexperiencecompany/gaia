@@ -349,7 +349,7 @@ async def delete_user_workspace(user_id: str) -> None:
     A host with no mount point keeps no workspaces. One whose mount is away raises
     JuiceFSUnavailable: the files are still there, only out of reach.
     """
-    ensure_safe_path_id(user_id, label="user_id")
+    ensure_safe_path_id(user_id)
 
     def _delete() -> None:
         if not _mount_root().exists():

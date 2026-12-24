@@ -36,7 +36,7 @@ def _deletion(user_id: str, *, erase_after: datetime) -> AccountDeletionDocument
         erase_after=erase_after,
         surface=DeletionSurface.WEB,
         plan=PlanType.PRO,
-        ended_subscription=True,
+        had_subscription=True,
         connected_apps=["gmail"],
     )
 

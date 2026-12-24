@@ -39,7 +39,7 @@ def _claimed(user_id: str, attempts: int = 1) -> AccountDeletionDocument:
         erase_after=ASKED,
         surface=DeletionSurface.WEB,
         plan=PlanType.FREE,
-        ended_subscription=False,
+        had_subscription=False,
         attempts=attempts,
     )
 
