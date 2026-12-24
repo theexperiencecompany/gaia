@@ -23,6 +23,7 @@ from app.services.delivery.chat_channel import (
     InApp,
     Phone,
     ProactiveTarget,
+    phone_replaces,
     pick_place,
     proactive_destination,
     proactive_surface,
@@ -234,6 +235,41 @@ class TestPickPlace:
             )
             is None
         )
+
+
+PHONE_FIRST = [NotificationChannel.MOBILE, NotificationChannel.SLACK, NotificationChannel.TELEGRAM]
+
+
+class TestPhoneReplaces:
+    @pytest.mark.parametrize(
+        ("priority", "linked", "preferences", "replaced"),
+        [
+            pytest.param(PHONE_FIRST, LINKED, {}, "slack", id="the-first-app"),
+            pytest.param(
+                PHONE_FIRST, LINKED, {"slack": False}, "telegram", id="not-one-switched-off"
+            ),
+            pytest.param(PHONE_FIRST, {}, {}, None, id="no-chat-app"),
+            pytest.param(
+                [NotificationChannel.SLACK, NotificationChannel.MOBILE],
+                LINKED,
+                {},
+                None,
+                id="the-phone-is-lower",
+            ),
+        ],
+    )
+    def test_names_the_app_whose_messages_move_to_a_phone(
+        self,
+        priority: Sequence[str],
+        linked: dict[str, PlatformLinkEntry],
+        preferences: dict[str, bool],
+        replaced: str | None,
+    ) -> None:
+        found = phone_replaces(list(priority), linked, preferences, phone_reachable=False)
+        assert found == replaced
+
+    def test_nothing_moves_when_another_phone_already_gets_them(self) -> None:
+        assert phone_replaces(list(PHONE_FIRST), LINKED, {}, phone_reachable=True) is None
 
 
 class TestPickPlaceRefusesNonBotSources:

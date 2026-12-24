@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChatChannelOrder } from "../api/generated";
 import {
   createNotificationOffer,
   NEVER_OFFERED,
@@ -20,6 +21,8 @@ function phone() {
     userId: "ada" as string | undefined,
     permission: "undecided" as PushPermission,
     answer: "granted" as PushPermission,
+    replaces: null as ChatChannelOrder["phone_replaces"],
+    isOnline: true,
     shown: vi.fn(),
     asked: vi.fn(),
     turnOff: async (userId: string) =>
@@ -37,6 +40,14 @@ function phone() {
       it.asked();
       it.permission = it.answer;
       return it.permission;
+    },
+    readOrder: async () => {
+      if (!it.isOnline) throw new Error("offline");
+      return {
+        priority: ["mobile", "slack"],
+        phone_reachable: false,
+        phone_replaces: it.replaces,
+      };
     },
     showOffer: it.shown,
   });
@@ -124,6 +135,32 @@ describe("opening the app", () => {
     it.userId = "grace";
     await opening;
     expect(it.shown).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a yes changes", () => {
+  it.each([
+    ["telegram", "I'll message you here instead of Telegram."],
+    ["imessage", "I'll message you here instead of iMessage."],
+    // No chat app, or one kept above the phone: the server names none.
+    [null, null],
+  ] as const)("says whose place the phone takes (%s)", async (app, line) => {
+    const it = phone();
+    it.replaces = app;
+    await it.offer.offerOnOpen();
+    expect(it.shown).toHaveBeenCalledExactlyOnceWith(line);
+    expect(await it.offer.movesHere()).toBe(line);
+  });
+
+  it("asks at the next opening instead when it cannot tell", async () => {
+    const it = phone();
+    it.isOnline = false;
+    await expect(it.offer.offerOnOpen()).rejects.toThrow("offline");
+    expect(it.shown).not.toHaveBeenCalled();
+
+    it.isOnline = true;
+    await it.offer.offerOnOpen();
+    expect(it.shown).toHaveBeenCalledOnce();
   });
 });
 

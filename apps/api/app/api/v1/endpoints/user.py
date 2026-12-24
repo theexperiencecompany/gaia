@@ -38,8 +38,7 @@ from app.models.user_models import (
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import (
-    get_chat_channel_priority,
-    is_phone_reachable,
+    read_channel_order,
     set_chat_channel_priority,
 )
 from app.services.mobile_device_service import sign_out_phone
@@ -460,14 +459,7 @@ async def read_chat_channel_priority(
 ) -> ChatChannelOrder:
     """The order GAIA picks the one place it reaches the user on."""
     log.set(user={"id": user_id}, operation="read_chat_channel_priority")
-    # Validated, not cast: the stored strings are checked against the ChatChannel
-    # set the same way a request body is.
-    return ChatChannelOrder.model_validate(
-        {
-            "priority": await get_chat_channel_priority(user_id),
-            "phone_reachable": await is_phone_reachable(user_id),
-        }
-    )
+    return await read_channel_order(user_id)
 
 
 @router.patch("/chat-channel-priority")
@@ -477,15 +469,13 @@ async def update_chat_channel_priority(
 ) -> ChatChannelOrder:
     """Reorder where GAIA reaches the user first.
 
-    The stored list is the validated one (duplicates collapsed), and it is echoed
+    The stored list is the validated one (duplicates collapsed), and it is read
     back so the UI shows what was saved rather than what was sent.
     """
     log.set(user={"id": user_id}, operation="update_chat_channel_priority")
     await set_chat_channel_priority(user_id, body.priority)
     log.audit("chat channel priority updated", actor=user_id, priority=body.priority)
-    return ChatChannelOrder(
-        priority=body.priority, phone_reachable=await is_phone_reachable(user_id)
-    )
+    return await read_channel_order(user_id)
 
 
 # evlog-map-disable-next-line audit -- read-only preference lookup, no state change to audit
