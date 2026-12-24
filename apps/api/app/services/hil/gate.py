@@ -65,6 +65,7 @@ from app.services.conversation.work_log import (
 from app.services.hil.bridge import (
     announce_approval,
 )
+from app.services.hil.containment import can_be_contained
 from app.services.hil.describe import describe_call
 from app.services.hil.draft_send import (
     SentDraft,
@@ -570,6 +571,7 @@ def _judged_call(
             args=call.args,
             summary=summary,
             tool_schema=tool_schema(tool),
+            can_be_contained=can_be_contained(call.name, call.args, mcp_tool_identity(tool)),
         )
     return draft_send_call(sent.draft, summary)
 

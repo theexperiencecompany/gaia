@@ -890,6 +890,19 @@ class TestLedgerAutoMode:
 
         assert last_await(gate_seams.judge).kwargs["assistant"].conversation == ()
 
+    async def test_the_judge_is_told_what_the_tool_itself_rules_out(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        await gate.decide_tool_call(gated_request())
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is False
+
+        gate_seams.gated_tool.side_effect = None
+        gate_seams.gated_tool.return_value = make_tool("send_notification")
+        told = {"title": "Done", "message": "Ready"}
+        await gate.decide_tool_call(gated_request(name="send_notification", args=told))
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is True
+
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams
     ) -> None:

@@ -152,15 +152,45 @@ class TestCalendar:
         assert described.headline == "Delete an event from your calendar"
         assert described.details == []
 
+    def test_a_change_says_what_will_be_different(self) -> None:
+        args: dict[str, object] = {
+            "event_id": "e1",
+            "calendar_id": "primary",
+            "start_datetime": "2026-11-20T15:00:00",
+            "attendees": ["ravi@a.example"],
+            "send_updates": "none",
+        }
+
+        described = describe("GOOGLECALENDAR_CUSTOM_PATCH_EVENT", args, "Google Calendar")
+
+        assert described.headline == "Change an event in your calendar"
+        assert {d.label: d.value for d in described.details} == {
+            "Starts": "Fri 3 pm",
+            "Guests": "ravi@a.example",
+            "Mail to guests": "none",
+        }
+
 
 class TestDescribeAction:
     def test_a_curated_tool_is_named_by_what_it_does_whatever_its_arguments(self) -> None:
         assert describe_action("GMAIL_SEND_EMAIL", "Gmail") == "Send an email"
 
-    def test_an_unmapped_tool_is_named_from_its_slug_and_app(self) -> None:
-        assert describe_action("LINEAR_CREATE_LINEAR_ISSUE", "Linear") == (
-            "Create linear issue in Linear"
-        )
+    @pytest.mark.parametrize(
+        ("tool", "app", "named"),
+        [
+            ("LINEAR_CREATE_LINEAR_ISSUE", "Linear", "Create linear issue in Linear"),
+            ("GOOGLECALENDAR_EVENTS_MOVE", "Google Calendar", "Events move in Google Calendar"),
+            ("MICROSOFT_TEAMS_ARCHIVE_TEAM", "Microsoft Teams", "Archive team in Microsoft Teams"),
+            ("GOOGLE_MAPS_GEOCODE", "google_maps", "Geocode in google_maps"),
+            # The app is named once, and only its own name is dropped.
+            ("SLACK_SLACK_SEND", "Slack", "Slack send in Slack"),
+            ("TWITTER_CUSTOM_BATCH_FOLLOW", "X", "Twitter batch follow in X"),
+        ],
+    )
+    def test_an_unmapped_tool_is_named_from_its_slug_and_app(
+        self, tool: str, app: str, named: str
+    ) -> None:
+        assert describe_action(tool, app) == named
 
 
 class TestFallback:

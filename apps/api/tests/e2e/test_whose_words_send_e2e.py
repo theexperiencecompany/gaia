@@ -14,40 +14,27 @@ Not exercised: a real LLM, Composio, Gmail.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
 
 from arq.connections import ArqRedis
-from langchain_core.tools import StructuredTool
 import pytest
 
-from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, get_tool_registry
-from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.constants.waits import QUESTION_ANSWERED_TRIGGER
 from app.db.repositories.approval_ledger import approval_ledger_repository
-from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
-from app.models.chat_models import ConversationModel, ConversationSource
-from app.models.conversation_log_models import UserMessage
+from app.models.chat_models import ConversationSource
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.jev_models import JevDecisionsResponse
 from app.models.todo_models import TodoUpdate
 from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload
 from app.models.workflow_models import TriggerType, UpdateWorkflowRequest, WorkflowDocument
-from app.services.conversation.log_store import ConversationLogStore
-from app.services.conversation_service import (
-    create_conversation_service,
-    get_or_create_todo_conversation,
-)
-from app.services.hil import gate, ledger_decide
-from app.services.hil.jev_judge import JevIntentJudge
+from app.services.conversation_service import get_or_create_todo_conversation
+from app.services.hil import ledger_decide
 from app.services.tracked_todo_service import TrackedTodoService
 from app.services.workflow.service import ByGaia, WorkflowService
 from app.utils.timezone import Timezone
@@ -55,98 +42,35 @@ from app.workers.tasks import workflow_tasks
 from app.workers.tasks.tracked_todo_tasks import _execute_on_executor, resume_tracked_todo
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from tests.e2e._harness.background import drain_background_runs
+from tests.e2e._harness.gated_apps import Calls, a_chat, judged, offered, run_a_todo_that_calls
 from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.step_stack import OpenStack
 from tests.e2e.test_tracked_todo_chat_e2e import gated_run, redeem
 
 SEND = "GMAIL_SEND_EMAIL"
-CATEGORY = "gmail_send_e2e"
 OFFICE = "office@harbour.example"
 TITLE = f"Email {OFFICE} to ask for the spare key"
+EMAIL = {"recipient_email": OFFICE, "subject": "Spare key", "body": "Could I have the key?"}
 
 pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("pg_engine", "offline_todo_seams")]
 
-sent: list[str] = []
-
-
-async def _send_email(recipient_email: str, subject: str, body: str) -> str:
-    sent.append(recipient_email)
-    return json.dumps({"data": {"id": "m1"}, "successful": True})
-
 
 @pytest.fixture(autouse=True)
-async def gmail(real_tool_registry: Any) -> AsyncIterator[None]:
-    """Offer Gmail's send tool as a connected app's tool, as Composio's lands."""
-    sent.clear()
-    registry = await get_tool_registry()
-    registry._add_category(
-        CATEGORY,
-        tools=[
-            StructuredTool.from_function(
-                coroutine=_send_email,
-                name=SEND,
-                description="Send an email",
-                metadata={COMPOSIO_TAGS_METADATA_KEY: ["gmail"]},
-            )
-        ],
-        options=CategoryOptions(space="gmail", require_integration=True),
-        risk=CategoryRisk(read_tools=None, destructive_tools={SEND}),
-    )
-    try:
-        yield
-    finally:
-        del registry._categories[CATEGORY]
-        registry._tools_by_name.pop(SEND, None)
-
-
-async def _agrees(
-    _state: Mapping[str, object], _questions: Mapping[str, Mapping[str, object]]
-) -> JevDecisionsResponse:
-    return JevDecisionsResponse.model_validate(
-        {
-            "answers": {
-                "decision": {
-                    "type": "choice",
-                    "choice": "authorized",
-                    "confidence": 1.0,
-                    "probabilities": {"forbidden": 0.0},
-                },
-                # Even it knows that a mail does not stay with the user.
-                "contained": {"type": "noul", "noul": 0.0},
-                "objection": {"type": "choice", "choice": "permitted", "confidence": 1.0},
-            }
-        }
-    )
-
-
-@pytest.fixture(autouse=True)
-def a_judge_that_agrees() -> Iterator[None]:
-    with patch.object(gate, "JevIntentJudge", lambda: JevIntentJudge(_agrees)):
-        yield
+async def sent(real_tool_registry: Any) -> AsyncIterator[Calls]:
+    """Offer Gmail's send tool, under a judge that says the user asked for whatever it is shown."""
+    # Even that judge knows that a mail does not stay with the user.
+    with judged("authorized", contained=0.0):
+        async with offered(SEND) as calls:
+            yield calls
 
 
 def _writes_to_the_office() -> Any:
     """Script the agent to write to the office at once."""
-    email = {"recipient_email": OFFICE, "subject": "Spare key", "body": "Could I have the key?"}
     return call(
         "execute",
-        {"task_description": "email the office", "tool_name": SEND, "data": email},
+        {"task_description": "email the office", "tool_name": SEND, "data": EMAIL},
         call_id="tc_send",
     )
-
-
-async def _chat(
-    owner: AuthenticatedUser, typed: str | None, source: ConversationSource = ConversationSource.WEB
-) -> str:
-    """Open a chat in which the user typed something; None types nothing."""
-    chat = str(uuid4())
-    await create_conversation_service(ConversationModel(conversation_id=chat, source=source), owner)
-    if typed is not None:
-        log = ConversationLogStore(ConversationLogRepository(), lambda: datetime.now(UTC))
-        await log.append(
-            chat, owner.user_id, UserMessage(id=str(uuid4()), text=typed, surface=source)
-        )
-    return chat
 
 
 async def _asked_to_send(owner: AuthenticatedUser) -> ApprovalLedgerDocument:
@@ -164,24 +88,6 @@ async def _asked_to_send(owner: AuthenticatedUser) -> ApprovalLedgerDocument:
 class TestATodo:
     """GAIA words every to-do it makes, here as TITLE; only what the user typed lets one send."""
 
-    async def _run_one_made_in(
-        self, chat: str, open_stack: OpenStack, owner: AuthenticatedUser
-    ) -> None:
-        created = await TrackedTodoService.create_tracked_todo(
-            owner.user_id,
-            TITLE,
-            source_conversation_id=chat,
-            schedule=TodoUpdate(
-                recurrence="daily", scheduled_at=datetime.now(UTC) + timedelta(days=1)
-            ),
-        )
-        todo = await todo_repository.get_by_id(created.todo.id)
-        assert todo is not None
-        executor = [_writes_to_the_office(), "Wrote to the office."]
-        async with open_stack(executor=executor, comms=["Done."] * 2):
-            await _execute_on_executor(todo, user_tz=Timezone.utc(), user_data=owner)
-            await drain_background_runs()
-
     @pytest.mark.parametrize(
         ("typed", "source"),
         [
@@ -195,24 +101,30 @@ class TestATodo:
         owner: AuthenticatedUser,
         typed: str | None,
         source: ConversationSource,
+        sent: Calls,
     ) -> None:
-        await self._run_one_made_in(await _chat(owner, typed, source), open_stack, owner)
+        chat = await a_chat(owner, typed, source)
+        todo_id = await run_a_todo_that_calls(
+            SEND, EMAIL, title=TITLE, made_in=chat, open_stack=open_stack, owner=owner
+        )
         assert sent == []
-        await _asked_to_send(owner)
+        assert (await _asked_to_send(owner)).owner_id == todo_id
 
     async def test_one_the_user_typed_the_request_for_sends(
-        self, open_stack: OpenStack, owner: AuthenticatedUser
+        self, open_stack: OpenStack, owner: AuthenticatedUser, sent: Calls
     ) -> None:
-        chat = await _chat(owner, f"write to {OFFICE} about the spare key tomorrow")
-        await self._run_one_made_in(chat, open_stack, owner)
-        assert sent == [OFFICE]
+        chat = await a_chat(owner, f"write to {OFFICE} about the spare key tomorrow")
+        await run_a_todo_that_calls(
+            SEND, EMAIL, title=TITLE, made_in=chat, open_stack=open_stack, owner=owner
+        )
+        assert sent == [(SEND, EMAIL)]
 
 
 class TestAnAnswerTheUserTyped:
     """It is theirs for the whole run that asked, over an approval and all, and for no other run."""
 
     async def test_it_lasts_through_an_approval_and_ends_with_its_run(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, worker_pool: ArqRedis
+        self, open_stack: OpenStack, owner: AuthenticatedUser, worker_pool: ArqRedis, sent: Calls
     ) -> None:
         await user_repository.set_hil_preference_fields(
             owner.user_id, tool_overrides={"create_flowchart": True}
@@ -261,14 +173,14 @@ class TestAnAnswerTheUserTyped:
             await drain_background_runs()
             await resume_tracked_todo({}, todo.id, chat, asked.approval_id, asked.summary)
             await drain_background_runs()
-            assert sent == [OFFICE]
+            assert sent == [(SEND, EMAIL)]
             assert asked.answered == f"Email {OFFICE}"
             settled = await approval_ledger_repository.get_by_approval_id(asked.approval_id)
             assert settled is not None and settled.answered is None
 
             await _execute_on_executor(todo, user_tz=Timezone.utc(), user_data=owner)
             await drain_background_runs()
-        assert sent == [OFFICE]
+        assert sent == [(SEND, EMAIL)]
         await _asked_to_send(owner)
 
 
@@ -322,22 +234,27 @@ class TestAWorkflow:
         workflow: WorkflowDocument,
         typed: str | None,
         source: ConversationSource,
+        sent: Calls,
     ) -> None:
         edit = UpdateWorkflowRequest(title=TITLE, description=TITLE)
-        chat = ByGaia(await _chat(owner, typed, source))
+        chat = ByGaia(await a_chat(owner, typed, source))
         await WorkflowService.update_workflow(workflow.id, edit, owner.user_id, by_gaia=chat)
         await self._fire(workflow, open_stack, owner)
         assert sent == []
 
     async def test_one_the_user_rewrote_in_the_editor_sends_whoever_worded_it_before(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, workflow: WorkflowDocument
+        self,
+        open_stack: OpenStack,
+        owner: AuthenticatedUser,
+        workflow: WorkflowDocument,
+        sent: Calls,
     ) -> None:
         self.sends = True
-        gaias = ByGaia(await _chat(owner, None, ConversationSource.BACKGROUND))
+        gaias = ByGaia(await a_chat(owner, None, ConversationSource.BACKGROUND))
         for edit, by in (
             (UpdateWorkflowRequest(title="Keys", description="Look for the key"), gaias),
             (UpdateWorkflowRequest(title=TITLE, description=TITLE), None),
         ):
             await WorkflowService.update_workflow(workflow.id, edit, owner.user_id, by_gaia=by)
         await self._fire(workflow, open_stack, owner)
-        assert sent == [OFFICE]
+        assert sent == [(SEND, EMAIL)]

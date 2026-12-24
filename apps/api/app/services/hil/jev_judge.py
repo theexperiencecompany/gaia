@@ -405,7 +405,8 @@ def _standing_decision(
 def _runs_contained(verdict: JevVerdict, case: JevCase, *, contained_line: float) -> bool:
     """Whether the call's effect is contained enough to run, with no recent denial of this tool."""
     return (
-        bool(case.user_messages)
+        case.call.can_be_contained
+        and bool(case.user_messages)
         and verdict.contained is not None
         and verdict.contained >= contained_line
         and case.history.denied_recent == 0
