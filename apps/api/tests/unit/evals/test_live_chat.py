@@ -278,7 +278,9 @@ class TestDelegation:
             "tool_calls_data",
             {"tool_name": "create_todo", "tool_call_id": "t1", "inputs": {"title": "milk"}},
         )
-        reader = read(shown(user()), insert(work(2, WorkStatus.DONE, timeline=tool_timeline((call, call)))))
+        reader = read(
+            shown(user()), insert(work(2, WorkStatus.DONE, timeline=tool_timeline((call, call))))
+        )
 
         turn = reader.turn()
         assert turn.tools == ["tool_calls_data", "create_todo"]
@@ -304,7 +306,8 @@ class TestDelegation:
             },
         )
         reader = read(
-            shown(user()), insert(work(2, WorkStatus.DONE, timeline=tool_timeline((announced, completed))))
+            shown(user()),
+            insert(work(2, WorkStatus.DONE, timeline=tool_timeline((announced, completed)))),
         )
 
         assert called_tools(reader.turn().tool_data) == [
@@ -325,7 +328,9 @@ class TestDelegation:
                 "output": '{"success": true}',
             },
         )
-        reader = read(shown(user()), insert(work(2, WorkStatus.DONE, timeline=tool_timeline((call,)))))
+        reader = read(
+            shown(user()), insert(work(2, WorkStatus.DONE, timeline=tool_timeline((call,))))
+        )
 
         assert called_tools(reader.turn().tool_data) == [
             {
