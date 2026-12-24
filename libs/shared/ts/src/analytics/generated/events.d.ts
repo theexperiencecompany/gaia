@@ -121,6 +121,7 @@ export type ServerEventName =
   | "reminder:deleted"
   | "reminder:paused"
   | "reminder:resumed"
+  | "reminder:snoozed"
   | "reminder:updated"
   | "search:performed"
   | "session:artifact_pinned"
@@ -1161,12 +1162,12 @@ export interface EventProperties {
   "notification:push_disabled": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "notification:push_enabled": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "platform": "ios" | "android";
   };
   "notification:read": {
@@ -1363,6 +1364,11 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "reminder:resumed": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "reminder:snoozed": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";

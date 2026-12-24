@@ -6320,6 +6320,25 @@
             "title": "Phone Reachable",
             "type": "boolean"
           },
+          "phone_replaces": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mobile",
+                  "whatsapp",
+                  "telegram",
+                  "discord",
+                  "slack",
+                  "imessage"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Replaces"
+          },
           "priority": {
             "items": {
               "enum": [
@@ -27998,6 +28017,22 @@
           }
         },
         "title": "SlackNewMessageConfig",
+        "type": "object"
+      },
+      "SnoozeReminderRequest": {
+        "description": "Which firing of the reminder to put off.",
+        "properties": {
+          "notification_id": {
+            "description": "The notification the reminder arrived as",
+            "minLength": 1,
+            "title": "Notification Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id"
+        ],
+        "title": "SnoozeReminderRequest",
         "type": "object"
       },
       "SocialProfile": {
@@ -53533,6 +53568,79 @@
         ]
       }
     },
+    "/api/v1/reminders/{reminder_id}/snooze": {
+      "post": {
+        "description": "Send a reminder that just fired again an hour later; asking twice about one firing sends it once.",
+        "operationId": "reminders_snooze_reminder_endpoint",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "title": "Reminder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeReminderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Snooze Reminder Endpoint",
+        "tags": [
+          "Reminders"
+        ]
+      }
+    },
     "/api/v1/sandbox/execute": {
       "post": {
         "operationId": "sandbox_sandbox_execute",
@@ -58546,7 +58654,7 @@
         ]
       },
       "patch": {
-        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is echoed\nback so the UI shows what was saved rather than what was sent.",
+        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is read\nback so the UI shows what was saved rather than what was sent.",
         "operationId": "user_update_chat_channel_priority",
         "requestBody": {
           "content": {

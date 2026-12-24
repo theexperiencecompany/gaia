@@ -1,21 +1,18 @@
-import { NOTIFICATION_CHANNEL_LABELS } from "@gaia/shared/constants/channels";
-import { formatHour } from "@gaia/shared/utils";
 import { View } from "react-native";
 import { toast } from "sonner-native";
 import { Button } from "@/components/card-kit/button";
 import { Text } from "@/components/card-kit/elements";
 import { RaisedButton } from "@/components/card-kit/raised-button";
-import { Sheet } from "@/components/card-kit/sheet";
 import { Notification01Icon } from "@/components/icons";
-import { useQuietHours } from "@/features/settings/hooks/useQuietHours";
-import { useReachPlaces } from "@/features/settings/hooks/useReachPlaces";
-import { acceptNotifications, useOfferStore } from "../offer";
+import { SafeAreaView } from "@/components/safe-area-view";
+import { PageSheet } from "@/ui/PageSheet";
+import { notificationOffer, useOfferStore } from "../offer";
 
 const close = () => useOfferStore.setState({ isOpen: false });
 
 function agree(): void {
   close();
-  acceptNotifications().catch((error: unknown) => {
+  notificationOffer.accept().catch((error: unknown) => {
     console.warn("[notifications] could not be turned on:", error);
     toast.error("Couldn't turn on notifications", {
       description: "You can try again in Settings, Notifications.",
@@ -23,54 +20,37 @@ function agree(): void {
   });
 }
 
-function OfferText() {
-  const { hours } = useQuietHours();
-  const { places } = useReachPlaces();
-  const chatApp = places?.[0];
-  return (
-    <View className="items-center gap-4 px-4 pt-10" testID="offer-sheet">
-      <Notification01Icon size={40} className="text-accent" />
-      <Text className="text-center text-xl font-semibold">
-        Want me to tell you when it's done?
-      </Text>
-      <Text className="text-center text-base text-zinc-400">
-        I'll buzz this phone for reminders, finished work and anything that
-        needs your OK.
-        {hours?.enabled
-          ? ` I stay quiet from ${formatHour(hours.start_hour)} to ${formatHour(hours.end_hour)}.`
-          : ""}
-      </Text>
-      {chatApp && chatApp !== "mobile" ? (
-        <Text className="text-center text-base text-zinc-400">
-          {`I'll message you here instead of ${NOTIFICATION_CHANNEL_LABELS[chatApp]}. You can change that in Settings.`}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
 /** What notifications are for, said before the system's prompt, which it shows only once. */
 export function OfferSheet() {
-  const isOpen = useOfferStore((state) => state.isOpen);
+  const { isOpen, movesHere } = useOfferStore();
   return (
-    <Sheet
-      title="Notifications"
-      isOpen={isOpen}
-      onClose={close}
-      trailing={
-        <Button variant="ghost" inset="none" onPress={close}>
-          <Text>Not now</Text>
-        </Button>
-      }
-      footer={
-        <RaisedButton
-          testID="offer-continue"
-          label="Continue"
-          onPress={agree}
-        />
-      }
-    >
-      <OfferText />
-    </Sheet>
+    <PageSheet isOpen={isOpen} onClose={close} testID="offer-sheet">
+      <SafeAreaView edges={["bottom"]} className="flex-1 bg-zinc-900">
+        <View className="flex-1 items-center justify-center gap-4 px-8">
+          <Notification01Icon size={48} className="text-accent" />
+          <Text className="text-center text-2xl font-semibold">
+            Can I reach you on this phone?
+          </Text>
+          <Text className="text-center text-base text-zinc-400">
+            I'll only buzz when something's done, due, or needs you.
+          </Text>
+          {movesHere ? (
+            <Text className="text-center text-base text-zinc-400">
+              {movesHere}
+            </Text>
+          ) : null}
+        </View>
+        <View className="gap-3 p-4">
+          <RaisedButton
+            testID="offer-yes"
+            label="Yes, reach me"
+            onPress={agree}
+          />
+          <Button variant="ghost" fullWidth onPress={close}>
+            <Text>Not now</Text>
+          </Button>
+        </View>
+      </SafeAreaView>
+    </PageSheet>
   );
 }

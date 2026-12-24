@@ -34,6 +34,7 @@ WEB: dict[str, object] = {
 }
 WEB_SERVER: dict[str, object] = {"actor": "user", "trigger": "interactive", "surface": "web"}
 WEBHOOK: dict[str, object] = {"actor": "agent", "trigger": "webhook", "surface": "worker"}
+PHONE: dict[str, object] = {"actor": "user", "trigger": "interactive", "surface": "mobile"}
 BOT: dict[str, object] = {"actor": "user", "trigger": "interactive", "surface": "bot"}
 # The agent acts in the run tree the user's request started.
 AGENT_WEB: dict[str, object] = {**WEB, "actor": "agent"}
@@ -107,6 +108,8 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
         },
     ),
     ("payment:succeeded", {**WEBHOOK, "payment_id": "pay_e2e_1", "currency": "USD", "amount": 20}),
+    ("notification:push_enabled", {**PHONE, "platform": "ios"}),
+    ("notification:push_disabled", PHONE),
     (
         "chat:message_submitted",
         {

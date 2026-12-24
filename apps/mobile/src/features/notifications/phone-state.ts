@@ -1,4 +1,7 @@
-import { NEVER_OFFERED, type NotificationOffers } from "@gaia/shared/settings";
+import {
+  NEVER_OFFERED,
+  type NotificationOffers,
+} from "@gaia/shared/notifications/offer";
 import * as SecureStore from "expo-secure-store";
 
 /** What this phone remembers about one person's notifications here. */

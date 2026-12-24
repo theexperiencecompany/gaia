@@ -1,0 +1,11 @@
+# What `deploy.sh web-smoke` reads from the website after its deploy. One wrong on every attempt
+# alerts, so a page belongs here only when it renders without the API. Fields as in
+# prod-smoke-targets.toml; scripts = true also loads every script the page names. The pages match
+# scripts/ci/smoke-worker.sh, which checks the build before the merge.
+targets = [
+  { name = "home", base = "web", path = "/", gate = "fail", html = "<title>GAIA", scripts = true },
+  { name = "pricing", base = "web", path = "/pricing", gate = "fail", html = "<title>GAIA Pricing", scripts = true },
+  { name = "login", base = "web", path = "/login", gate = "fail", html = "<title>Login | GAIA", scripts = true },
+  { name = "contact", base = "web", path = "/contact", gate = "fail", html = "<title>Contact the GAIA Team", scripts = true },
+  { name = "app", base = "web", path = "/c/00000000-0000-0000-0000-000000000000", gate = "fail", html = "<title>GAIA", scripts = true },
+]

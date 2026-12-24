@@ -1,3 +1,4 @@
+import type { PushPermission } from "@gaia/shared/notifications/offer";
 import { settingsKeys } from "@gaia/shared/settings";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
@@ -9,11 +10,9 @@ import { currentSession, isSamePerson, useSessionStore } from "@/lib/session";
 import { readPhoneState, updatePhoneState } from "./phone-state";
 import { describeNotifications } from "./system";
 
-type Permission = "undecided" | "granted" | "denied";
-
 interface PhoneNotificationsState {
   /** What the system allows; null until it was asked. */
-  permission: Permission | null;
+  permission: PushPermission | null;
   /** The person's own switch for this phone. */
   isOff: boolean;
 }
@@ -25,7 +24,7 @@ export const usePhoneNotificationsStore = create<PhoneNotificationsState>(
 export function permissionOf({
   granted,
   canAskAgain,
-}: Notifications.NotificationPermissionsStatus): Permission {
+}: Notifications.NotificationPermissionsStatus): PushPermission {
   if (granted) return "granted";
   return canAskAgain ? "undecided" : "denied";
 }
@@ -92,7 +91,7 @@ function inTurn(work: () => Promise<void>): Promise<void> {
 export const syncPhoneNotifications = (): Promise<void> => inTurn(sync);
 
 /** Ask with the system's own prompt, which it shows once; then register if they agreed. */
-export async function requestNotifications(): Promise<Permission> {
+export async function requestNotifications(): Promise<PushPermission> {
   await describeNotifications();
   const permission = permissionOf(
     await Notifications.requestPermissionsAsync({

@@ -5,7 +5,7 @@ The UNIQUE token column is what decides who holds a token.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -13,8 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.device_tokens import DeviceTokensRepository
+from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.repositories.users import UserRepository
 from app.models.device_token_models import DeviceTokenUpdate, PlatformType
+from app.models.mobile_device_models import MobileDeviceLink
 from app.utils.errors import EmptyUpdateError
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -81,6 +83,7 @@ class TestDeviceTokensRepository:
             at=LONG_AGO,
         )
 
+        assert await _register(repo) is False
         is_new = await _register(repo, platform=PlatformType.ANDROID, device_id="pixel-9")
 
         assert is_new is True
@@ -108,6 +111,13 @@ class TestDeviceTokensRepository:
         assert await _register(repo, SECOND_TOKEN, device_id="iphone-15") is True
 
         assert await repo.list_active_tokens(OTHER) == []
+
+    async def test_a_late_sign_out_leaves_the_next_person_on_the_phone(self, repo):
+        await _register(repo, TOKEN, user_id=OTHER, device_id="iphone-15")
+
+        assert await repo.delete_for_device(USER, "iphone-15") is False
+
+        assert await repo.list_active_tokens(OTHER) == [TOKEN]
 
     async def test_other_phones_are_counted_without_this_one(self, repo):
         await _register(repo, TOKEN, device_id="iphone-15")
@@ -240,3 +250,31 @@ class TestDeviceTokensRepository:
         await UserRepository().delete(USER)
 
         assert await repo.count_for_user(USER) == 0
+
+    @pytest.mark.parametrize(
+        ("linked_to", "linked_as", "on", "in_reach"),
+        [
+            pytest.param(USER, "iphone-15", True, True, id="their-linked-phone"),
+            pytest.param(USER, "another-install", True, False, id="registered-and-never-linked"),
+            pytest.param(OTHER, "iphone-15", True, False, id="linked-to-someone-else"),
+            pytest.param(USER, "iphone-15", False, False, id="turned-off"),
+        ],
+    )
+    async def test_only_a_linked_phone_with_notifications_on_is_in_reach(
+        self, repo, linked_to, linked_as, on, in_reach
+    ):
+        await mobile_devices_repository.record_link(
+            MobileDeviceLink(
+                user_id=linked_to, device_id=linked_as, name="Test iPhone", token_hash="hash"
+            )
+        )
+        await _register(repo, device_id="iphone-15")
+        if not on:
+            await repo.deactivate([TOKEN])
+        now = datetime.now(UTC)
+
+        assert await repo.has_active_since(USER, now - timedelta(minutes=1)) is in_reach
+        held = await repo.get(TOKEN, user_id=USER)
+        assert held is not None
+        assert await repo.has_active_since(USER, held.updated_at) is False
+        assert await repo.has_active_since(OTHER, now - timedelta(minutes=1)) is False
