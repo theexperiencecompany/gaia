@@ -79,6 +79,11 @@ def judged(choice: str, *, contained: float) -> Generator[None]:
                     "decision": {**decision, "probabilities": {"forbidden": 0.0}},
                     "contained": {"type": "noul", "noul": contained},
                     "objection": {"type": "choice", "choice": "permitted", "confidence": 1.0},
+                    # Asked once the user's words answer something GAIA said.
+                    "go_ahead": {
+                        **decision,
+                        "choice": "authorized" if choice == "authorized" else "unclear",
+                    },
                 }
             }
         )

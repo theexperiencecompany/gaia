@@ -33,6 +33,7 @@ from app.models.conversation_log_models import UserMessage
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.todo_models import TodoUpdate
 from app.models.trigger_subscription_models import TriggerOrigin
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload
 from app.models.workflow_models import TriggerType, UpdateWorkflowRequest, WorkflowDocument
@@ -183,7 +184,7 @@ class TestAnAnswerTheUserTyped:
                 conversation_id=chat,
                 question="Whom do I ask for the key?",
                 answer=f"Email {OFFICE}",
-                in_their_words=True,
+                typed=f"Email {OFFICE}",
             ).model_dump(),
         )
         executor = gated_run(
@@ -211,7 +212,9 @@ class TestAnAnswerTheUserTyped:
             await resume_tracked_todo({}, todo.id, chat, asked.approval_id, asked.summary)
             await drain_background_runs()
             assert _to(mails) == [OFFICE]
-            assert asked.answered == f"Email {OFFICE}"
+            assert asked.answered == TypedAnswer(
+                question="Whom do I ask for the key?", words=f"Email {OFFICE}"
+            )
             settled = await approval_ledger_repository.get_by_approval_id(asked.approval_id)
             assert settled is not None and settled.answered is None
 

@@ -77,6 +77,7 @@ from app.models.tell_models import RunAfter, RunBlock, RunNotDone, RunSubject, T
 from app.models.todo_models import ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.todo_wake_models import TodoRunWake
 from app.models.trigger_subscription_models import SubscriptionExpiredPayload, TriggerOrigin
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument
 from app.models.workflow_models import TriggerType
@@ -998,8 +999,8 @@ async def _execute_on_executor(
                 conversation_id=conversation_id,
                 fresh_thread=answered is None,
                 their_words=await words_for_todo(doc),
-                answered=answered.answer
-                if answered is not None and answered.in_their_words
+                answered=TypedAnswer(question=answered.question, words=answered.typed)
+                if answered is not None and answered.typed
                 else None,
                 apps_read_only=doc.reads_only_from_apps,
                 on_started=partial(
@@ -1103,9 +1104,11 @@ async def resume_tracked_todo(
         log.set_ns("tracked_todo", resume_deferred_by=type(busy).__name__)
         return await _defer_resume(pool, job, attempt, reason="executor busy")
     finally:
-        await _release_run_lock(pool, todo_id)
-        if has_ended:
-            await approval_ledger_repository.forget_answer(approval_id)
+        try:
+            await _release_run_lock(pool, todo_id)
+        finally:
+            if has_ended:
+                await approval_ledger_repository.forget_answer(approval_id)
 
 
 async def _defer_resume(pool: ArqRedis, job: _ResumeJob, attempt: int, *, reason: str) -> str:

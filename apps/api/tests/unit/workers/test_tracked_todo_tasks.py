@@ -149,6 +149,7 @@ from app.models.trigger_subscription_models import (
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitMetPayload
 from app.models.workflow_models import TriggerType
@@ -337,7 +338,7 @@ def _answered() -> TriggerOrigin:
             conversation_id=TODO_CHAT_ID,
             question=QUESTION_TEXT,
             answer="Use Tasks.",
-            in_their_words=True,
+            typed="the tasks one",
         ).model_dump(),
     )
 
@@ -1804,7 +1805,8 @@ class TestAnAnswerContinuesTheRunThatAsked:
         assert request.fresh_thread is False
         assert request.task == question_answered_brief(QUESTION_TEXT, "Use Tasks.")
         # Nobody is known to have asked for the todo, so the answer is all they said.
-        assert (request.their_words, request.answered) == (TheirWords(), "Use Tasks.")
+        assert request.their_words == TheirWords()
+        assert request.answered == TypedAnswer(question=QUESTION_TEXT, words="the tasks one")
 
     async def test_any_other_wake_starts_a_new_run(self):
         met = TriggerOrigin(
@@ -5016,7 +5018,7 @@ def _approved_ledger_row() -> Generator[None]:
         fingerprint="fp-ap_1",
         tool_name="GMAIL_SEND_EMAIL",
         args={},
-        answered="Use Tasks.",
+        answered=TypedAnswer(question=QUESTION_TEXT, words="Use Tasks."),
         summary="Send briefing",
         created_at=datetime.now(UTC) - timedelta(hours=2, minutes=5),
     )
@@ -5126,7 +5128,7 @@ class TestResumeTrackedTodo:
         assert request.user is run.user
         # What they had typed for the todo is read again; what they answered came with the approval.
         assert request.their_words == TheirWords(("Tracked todo: Learn from your connected apps",))
-        assert request.answered == "Use Tasks."
+        assert request.answered == TypedAnswer(question=QUESTION_TEXT, words="Use Tasks.")
         # Its run is over, so the answer it was carried for goes.
         run.forgotten.assert_awaited_once_with("ap_1")
         run = request.todo_run
@@ -5137,6 +5139,17 @@ class TestResumeTrackedTodo:
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
+
+    async def test_the_answer_goes_even_when_the_lock_cannot_be_released(self) -> None:
+        run = self._build()
+        with (
+            self._patched(run),
+            patch(f"{MODULE}._release_run_lock", AsyncMock(side_effect=ConnectionError("redis"))),
+            pytest.raises(ConnectionError),
+        ):
+            await resume_tracked_todo({}, "todo-1", "conv-parked", "ap_1", "Send briefing")
+
+        run.forgotten.assert_awaited_once_with("ap_1")
 
     async def test_a_resume_says_the_approval_woke_it(self) -> None:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
@@ -5742,7 +5755,7 @@ def _paused_run() -> PausedTodoRun:
         ),
         paused_stream_id="s-paused",
         root_request_id="root-1",
-        answered="Use Tasks.",
+        answered=TypedAnswer(question=QUESTION_TEXT, words="Use Tasks."),
     )
 
 
@@ -5790,7 +5803,8 @@ class TestContinueTrackedTodo:
         )
         assert request.user.user_id == "user-7"
         assert request.their_words == TheirWords(("Tracked todo: Learn from your connected apps",))
-        assert request.answered == paused.answered == "Use Tasks."
+        assert request.answered == paused.answered
+        assert paused.answered == TypedAnswer(question=QUESTION_TEXT, words="Use Tasks.")
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
 

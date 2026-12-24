@@ -5,7 +5,9 @@ import hashlib
 import json
 
 from app.constants.log_tags import LogTag
+from app.constants.waits import ANSWERED_CONTEXT_KEY
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK
+from app.models.typed_answer import TypedAnswer
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log
@@ -54,6 +56,7 @@ class WorkflowQueueService:
         context: dict[str, object] | None = None,
         *,
         defer_until: datetime | None = None,
+        answered: TypedAnswer | None = None,
     ) -> bool:
         """Queue workflow execution as a background task, now or at defer_until.
 
@@ -62,11 +65,15 @@ class WorkflowQueueService:
         rejects a same-id job). keep_result=0 frees the id once the run
         finishes, so a later legitimate re-run is never blocked.
         """
+        # What they typed may let the run act unasked: it comes in as answered, never in a caller's bag.
+        carried = {k: v for k, v in (context or {}).items() if k != ANSWERED_CONTEXT_KEY}
+        if answered is not None:
+            carried[ANSWERED_CONTEXT_KEY] = answered.model_dump()
         try:
             pool = await RedisPoolManager.get_pool()
 
             dedup_payload = json.dumps(
-                {"workflow_id": workflow_id, "user_id": user_id, "context": context or {}},
+                {"workflow_id": workflow_id, "user_id": user_id, "context": carried},
                 sort_keys=True,
                 default=str,
             )
@@ -79,7 +86,7 @@ class WorkflowQueueService:
                 pool,
                 EXECUTE_WORKFLOW_TASK,
                 workflow_id,
-                context or {},
+                carried,
                 _job_id=job_id,
                 _defer_until=defer_until,
             )

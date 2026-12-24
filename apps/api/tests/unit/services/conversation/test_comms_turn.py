@@ -41,6 +41,7 @@ from app.models.conversation_log_models import (
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.presence_models import PresenceSnapshot
 from app.models.trigger_gate_models import QuietHoursBypass
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.conversation.comms_turn import build_comms_turn
@@ -318,7 +319,9 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
                     "quiet_hours": QuietHoursBypass(reason="the service is down"),
                     "playbook_fallback": "the agent",
                     "approval_ticket": "APPROVAL_READY ap_1: the user approved it.",
-                    "answered": "the blue one",
+                    "answered_in_their_words": TypedAnswer(
+                        question="Which one?", words="the blue one"
+                    ),
                 }
             )
         }
@@ -338,7 +341,11 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
     assert agent_turn.workflow_id == "wf_1"
     assert agent_turn.user_request == query
     assert agent_turn.user_messages == [*WORKFLOW_WORDS.typed, "the blue one"]
-    assert agent_turn.answered == "the blue one"
+    assert agent_turn.recent_conversation[-2:] == [
+        {"speaker": "assistant", "text": "Which one?"},
+        {"speaker": "user", "text": "the blue one"},
+    ]
+    assert agent_turn.answered == TypedAnswer(question="Which one?", words="the blue one")
     configurable = turn.config["configurable"]
     assert configurable["stream_id"] == "ex_7"
     assert configurable["workflow_id"] == "wf_1"
