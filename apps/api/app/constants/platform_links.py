@@ -68,3 +68,8 @@ DAY_ZERO_HELLO_HELD_JOB_ID = "day_zero_hello:{user_id}:{platform}:held:{held}"
 
 # The web page where chat apps are linked and unlinked; mirrors libs/shared/ts/src/constants/routes.ts.
 LINKED_ACCOUNTS_SETTINGS_PATH = "/settings/linked-accounts"
+
+
+def platform_callback_path(platform: str) -> str:
+    """Return where a chat app's sign-in comes back; its connect link's cookie is scoped to it."""
+    return f"/api/v1/platform-auth/{platform}/callback"
