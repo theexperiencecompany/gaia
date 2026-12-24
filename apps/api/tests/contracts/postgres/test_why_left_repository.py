@@ -32,7 +32,7 @@ async def test_only_the_first_answer_is_kept(repo: WhyLeftRepository) -> None:
     token = await repo.token_for(USER)
 
     assert await repo.record_answer(token, WhyLeftReason.TOO_EXPENSIVE) == USER
-    assert await repo.record_answer(token, WhyLeftReason.JUST_LOOKING) is None
+    assert await repo.record_answer(token, WhyLeftReason.NOT_NOW) is None
     stored = await repo.get_by_token(token)
     assert stored is not None and stored.reason is WhyLeftReason.TOO_EXPENSIVE
-    assert await repo.record_answer("unknown", WhyLeftReason.JUST_LOOKING) is None
+    assert await repo.record_answer("unknown", WhyLeftReason.NOT_NOW) is None

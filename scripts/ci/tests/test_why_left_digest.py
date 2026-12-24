@@ -39,8 +39,8 @@ def test_a_day_with_answers_posts_the_totals_and_keeps_them_out_of_the_log(
 
     assert code == 0
     [text] = posts
-    assert text.index("• too expensive: 7") < text.index("• the payment broke: 1")
-    assert "too expensive" not in capfd.readouterr().out
+    assert text.index("• it costs too much: 7") < text.index("• the payment didn't go through: 1")
+    assert "costs too much" not in capfd.readouterr().out
 
 
 def test_a_day_without_answers_posts_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

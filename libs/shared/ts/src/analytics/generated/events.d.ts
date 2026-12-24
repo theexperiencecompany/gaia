@@ -1184,7 +1184,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "reason": "too_expensive" | "unsure_what_it_does" | "payment_failed" | "just_looking";
+    "reason": "too_expensive" | "unsure_what_it_does" | "payment_failed" | "not_now";
   };
   "onboarding:checkout_retried": {
     "reason": "declined" | "confirmation_timeout";

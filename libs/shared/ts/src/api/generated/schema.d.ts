@@ -3621,7 +3621,7 @@ export interface paths {
         put?: never;
         /**
          * Send Why Left
-         * @description Record the answer once and thank the person.
+         * @description Record the first answer, act on the one pressed, and show where it leads.
          */
         post: operations["nurture_send_why_left"];
         delete?: never;
@@ -22403,7 +22403,7 @@ export interface components {
          * @description The one-tap answers to "What stopped you?".
          * @enum {string}
          */
-        WhyLeftReason: "too_expensive" | "unsure_what_it_does" | "payment_failed" | "just_looking";
+        WhyLeftReason: "too_expensive" | "unsure_what_it_does" | "payment_failed" | "not_now";
         /**
          * WorkCancelled
          * @description Everything one stop cancelled; all empty when the conversation was idle.

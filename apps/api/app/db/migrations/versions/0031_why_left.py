@@ -29,7 +29,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "reason IN ('just_looking', 'payment_failed', 'too_expensive', 'unsure_what_it_does')",
+            "reason IN ('not_now', 'payment_failed', 'too_expensive', 'unsure_what_it_does')",
             name=op.f("user_why_left_reason_check"),
         ),
         sa.CheckConstraint("token <> ''", name=op.f("user_why_left_token_nonblank_check")),

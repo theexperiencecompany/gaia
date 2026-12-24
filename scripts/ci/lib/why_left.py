@@ -18,10 +18,10 @@ GROUP BY properties.reason
 
 #: The catalog's WhyLeftReason values, in the order and words the email offers them.
 LABELS = {
-    "too_expensive": "too expensive",
-    "unsure_what_it_does": "didn't get what it does",
-    "payment_failed": "the payment broke",
-    "just_looking": "just looking",
+    "too_expensive": "it costs too much",
+    "unsure_what_it_does": "not sure what it does",
+    "payment_failed": "the payment didn't go through",
+    "not_now": "not now",
 }
 
 

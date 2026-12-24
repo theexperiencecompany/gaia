@@ -7,6 +7,7 @@ predicates, context builders and templates are the production ones.
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from html import unescape
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -14,16 +15,22 @@ import time_machine
 
 from app.config.settings import settings
 from app.models.nurture_models import NurtureHistoryEntry, NurtureState
-from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
+from app.models.payment_models import (
+    PlanDuration,
+    PlanResponse,
+    PlanTier,
+    SubscriptionDocument,
+    SubscriptionStatus,
+)
 from app.models.user_models import UserDocument
 from app.services.email import EmailMessage
 from app.services.nurture.service import run_nurture_sequence
 from app.services.providers.provider_credentials_service import ProviderConfig
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-READY = "your inbox is still waiting"
-WHY = "what stopped you?"
-STOPPED = "you were almost done"
+READY = "What GAIA would do with your inbox"
+WHY = "Still thinking about it?"
+STOPPED = "Two questions left"
 OLD_SUBJECTS = {
     "Give GAIA one real job today",
     "Two minutes to finish setting up GAIA",
@@ -137,8 +144,13 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
     monkeypatch.setattr(settings, "ENV", "production")
     monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "s" * 32)
     service = "app.services.nurture.service"
+
+    async def plan(cycle: PlanDuration) -> PlanResponse:
+        return _plan(cycle)
+
     with (
         patch(f"{service}.send_email", new=send),
+        patch("app.services.nurture.context_builders.payment_service.get_pro_plan", new=plan),
         patch(f"{service}.capture"),
         patch(f"{service}.log"),
         patch(
@@ -165,6 +177,22 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
         ),
     ):
         yield world
+
+
+def _plan(cycle: PlanDuration) -> PlanResponse:
+    return PlanResponse(
+        id="6812f0b3c9a14e2b7d5a91ff",
+        dodo_product_id="pdt_1",
+        name="Pro",
+        amount=3000 if cycle == PlanDuration.MONTHLY else 30000,
+        currency="USD",
+        duration=cycle,
+        features=[],
+        is_active=True,
+        created_at=SIGNUP,
+        updated_at=SIGNUP,
+        plan_type=PlanTier.PRO,
+    )
 
 
 class TestNeverPaid:
@@ -314,23 +342,62 @@ class TestRunningTwice:
 
 
 class TestWhatTheEmailSays:
-    async def test_the_first_names_their_first_need_and_opens_onboarding(
+    async def test_the_inbox_email_shows_a_first_morning_and_the_catalogue_price(
         self, world: World
     ) -> None:
         await world.run_at(_morning(1))
         [message] = world.sent
-        assert message.subject == "your inbox is still waiting"
-        assert "Hey Priya," in message.html
-        assert "Give it one morning with your inbox" in message.html
-        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in message.html
-        assert "Pick up where you left off" in message.html and "Unsubscribe" in message.html
+        html = unescape(message.html)
+        assert message.subject == "What GAIA would do with your inbox"
+        assert "Hey Priya," in html and "You said your inbox is out of control." in html
+        assert "47 emails came in overnight" in html and "reply ready" in html
+        assert "An example. $30 a month, cancel anytime." in html
+        assert "Do this with my inbox" in html and "Unsubscribe" in html
+        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in html
         assert message.reply_to == "aryan@heygaia.io"
 
-    async def test_without_a_picked_need_it_is_the_setup_that_waits(self, world: World) -> None:
+    @pytest.mark.parametrize(
+        ("need", "subject", "opening", "button"),
+        [
+            (
+                "calendar",
+                "What GAIA would do with your meetings",
+                "You said you walk into meetings cold.",
+                "Do this with my meetings",
+            ),
+            (
+                "reminders",
+                "What GAIA would do with your reminders",
+                'You picked "Things I keep forgetting".',
+                "Do this with my reminders",
+            ),
+            (
+                "founder_competitors",
+                "What GAIA would do with your week",
+                'You picked "Competitors I never track".',
+                "Do this with my week",
+            ),
+        ],
+    )
+    async def test_each_group_of_needs_gets_its_own_version(
+        self, world: World, need: str, subject: str, opening: str, button: str
+    ) -> None:
+        world.preferences = {"profession": "founder", "needs": [need]}
+        await world.run_at(_morning(1))
+        [message] = world.sent
+        html = unescape(message.html)
+        assert message.subject == subject
+        assert opening in html and button in html
+        assert "47 emails" not in html
+
+    async def test_without_a_picked_need_nothing_claims_what_they_picked(
+        self, world: World
+    ) -> None:
         world.preferences = {"profession": "founder", "other_need": "<b>taxes</b>"}
         await world.run_at(_morning(1))
         [message] = world.sent
-        assert message.subject == "your setup is still waiting"
+        assert message.subject == "What GAIA would do with your week"
+        assert "You told me what you want off your plate." in message.html
         assert "taxes" not in message.html
 
     async def test_without_a_name_the_greeting_drops_it(self, world: World) -> None:
@@ -339,34 +406,56 @@ class TestWhatTheEmailSays:
         assert "Hey," in world.sent[0].html and "None" not in world.sent[0].html
 
     @pytest.mark.parametrize(
-        ("saved", "short"),
+        ("saved", "subject", "line"),
         [
-            ({"profession": "founder"}, "two questions short"),
-            ({"profession": "founder", "needs": ["inbox"]}, "one question short"),
+            (
+                {"profession": "founder"},
+                "Two questions left",
+                "You told me what you do and stopped there. Two questions left, "
+                "then GAIA can start working for you.",
+            ),
+            (
+                {"profession": "founder", "needs": ["inbox"]},
+                "One question left",
+                'You picked "Inbox out of control" and stopped there. One question left, '
+                "then GAIA can start sorting your inbox.",
+            ),
+            (
+                {"profession": "founder", "other_need": "<i>taxes</i>"},
+                "One question left",
+                'You picked "<i>taxes</i>" and stopped there. One question left, '
+                "then GAIA can start working on it.",
+            ),
         ],
     )
-    async def test_the_stopped_email_says_how_short_they_stopped(
-        self, world: World, saved: dict[str, object], short: str
+    async def test_the_stopped_email_counts_what_is_left_and_names_the_pick(
+        self, world: World, saved: dict[str, object], subject: str, line: str
     ) -> None:
         world.stop_after_q1()
         world.preferences = saved
         await world.run_at(_morning(1))
-        html = world.sent[0].html
-        assert short in html and "Finish setting up" in html
-        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in html
+        [message] = world.sent
+        assert message.subject == subject
+        assert "<i>" not in message.html
+        assert line in " ".join(unescape(message.html).split())
+        assert "Finish, 30 seconds" in message.html
+        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in message.html
 
-    async def test_second_email_has_a_button_per_answer_without_the_id_or_address(
+    async def test_second_email_has_a_link_per_answer_without_the_id_or_address(
         self, world: World
     ) -> None:
         await world.run_at(_morning(1))
         await world.run_at(_morning(3))
-        html = world.sent[1].html
+        html = unescape(world.sent[1].html)
         links = [part.split('"')[0] for part in html.split('href="')[1:] if "why-left" in part]
         assert [link.split("reason=")[1] for link in links] == [
             "too_expensive",
             "unsure_what_it_does",
             "payment_failed",
-            "just_looking",
+            "not_now",
         ]
         assert all("/opaque-token?" in link for link in links)
         assert not any(USER_ID in link or "priya" in link for link in links)
+        for said in ("It costs too much", "See the yearly price", "No more emails from me"):
+            assert said in html
+        assert "student" not in html and "one minute" not in html

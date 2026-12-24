@@ -35250,7 +35250,7 @@
           "too_expensive",
           "unsure_what_it_does",
           "payment_failed",
-          "just_looking"
+          "not_now"
         ],
         "title": "WhyLeftReason",
         "type": "string"
@@ -51157,7 +51157,7 @@
         ]
       },
       "post": {
-        "description": "Record the answer once and thank the person.",
+        "description": "Record the first answer, act on the one pressed, and show where it leads.",
         "operationId": "nurture_send_why_left",
         "parameters": [
           {

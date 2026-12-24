@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from html import unescape
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import AsyncClient
@@ -9,7 +10,9 @@ import pytest
 
 from app.api.v1.middleware.auth import WorkOSAuthMiddleware
 from app.api.v1.middleware.entitlement_allowlist import is_free_path
+from app.config.settings import settings
 from app.models.nurture_models import WhyLeftDocument
+from app.models.payment_models import PlanDuration
 from app.models.user_models import (
     OnboardingPreferences,
     OnboardingStatusResponse,
@@ -54,7 +57,11 @@ async def test_opening_the_link_shows_the_answer_and_records_nothing(
     response = await unauthed_client.get(PATH)
 
     assert response.status_code == 200
-    assert "The payment broke" in response.text and 'method="post"' in response.text
+    assert (
+        "The payment didn't go through" in unescape(response.text)
+        and "Try again" in response.text
+        and 'method="post"' in response.text
+    )
     assert answers["reason"] is None
     assert USER_ID not in response.text
 
@@ -63,7 +70,7 @@ async def test_the_button_records_once_and_invites_them_to_say_more(
     unauthed_client: AsyncClient, answers: dict[str, object]
 ) -> None:
     first = await unauthed_client.post(PATH)
-    second = await unauthed_client.post(PATH.replace("payment_failed", "just_looking"))
+    second = await unauthed_client.post(PATH.replace("payment_failed", "unsure_what_it_does"))
 
     assert first.status_code == second.status_code == 200
     assert "mailto:aryan@heygaia.io" in first.text
@@ -79,7 +86,7 @@ async def test_the_button_records_once_and_invites_them_to_say_more(
 async def test_an_unknown_link_records_nothing(
     unauthed_client: AsyncClient, answers: dict[str, object]
 ) -> None:
-    response = await unauthed_client.post("/api/v1/nurture/why-left/guess?reason=just_looking")
+    response = await unauthed_client.post("/api/v1/nurture/why-left/guess?reason=not_now")
 
     assert response.status_code == 404
     assert answers["reason"] is None
@@ -101,6 +108,61 @@ def test_the_pages_are_open_to_who_never_paid() -> None:
 def test_the_pages_need_no_session() -> None:
     middleware = WorkOSAuthMiddleware(AsyncMock())
     assert any(PATH.startswith(prefix) for prefix in middleware.exclude_paths)
+
+
+@pytest.fixture
+def account() -> Iterator[dict[str, AsyncMock]]:
+    """Fake the plan catalogue and the channel preference write."""
+
+    async def plan(cycle: PlanDuration) -> MagicMock:
+        return MagicMock(amount=3000 if cycle == PlanDuration.MONTHLY else 30000, currency="USD")
+
+    with (
+        patch(
+            "app.services.notification.unsubscribe.user_repository.set_channel_preferences",
+            new_callable=AsyncMock,
+        ) as prefs,
+        patch("app.api.v1.endpoints.nurture.payment_service.get_pro_plan", new=plan),
+    ):
+        yield {"prefs": prefs}
+
+
+@pytest.mark.parametrize(
+    ("reason", "shown", "target"),
+    [
+        ("too_expensive", "Paid yearly it is $300. Paid monthly it is $30 a month.", "/onboarding"),
+        ("unsure_what_it_does", "See it work", ""),
+        ("payment_failed", "I'll fix it with you", "/onboarding"),
+    ],
+)
+async def test_every_answer_leads_somewhere_and_keeps_their_emails_on(
+    unauthed_client: AsyncClient,
+    answers: dict[str, object],
+    account: dict[str, AsyncMock],
+    reason: str,
+    shown: str,
+    target: str,
+) -> None:
+    response = await unauthed_client.post(PATH.replace("payment_failed", reason))
+
+    text = unescape(response.text)
+    assert shown in text
+    assert f'href="{settings.FRONTEND_URL}{target}"' in text
+    account["prefs"].assert_not_awaited()
+
+
+async def test_not_now_turns_the_emails_off_even_after_another_answer(
+    unauthed_client: AsyncClient, answers: dict[str, object], account: dict[str, AsyncMock]
+) -> None:
+    not_now = PATH.replace("payment_failed", "not_now")
+    await unauthed_client.get(not_now)
+    account["prefs"].assert_not_awaited()
+
+    await unauthed_client.post(PATH)
+    response = await unauthed_client.post(not_now)
+
+    assert "No more emails from me" in response.text
+    account["prefs"].assert_awaited_once_with(USER_ID, {"email": False})
 
 
 async def test_part_way_answers_are_stored_for_the_next_device(client: AsyncClient) -> None:

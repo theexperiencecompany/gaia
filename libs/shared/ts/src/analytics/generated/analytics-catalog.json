@@ -5918,7 +5918,7 @@
               "too_expensive",
               "unsure_what_it_does",
               "payment_failed",
-              "just_looking"
+              "not_now"
             ],
             "title": "WhyLeftReason",
             "type": "string"

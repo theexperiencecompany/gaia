@@ -19,18 +19,30 @@
   >
     {% if invalid %}
     <p>This link is not valid. Reply to my email instead, I read every one.</p>
-    {% elif thanks %} {% if payment_failed %}
-    <p>Thank you, and sorry about that.</p>
+    {% elif message %}
+    <p>{{ message }}</p>
+    {% if contact_email %}
+    <p><a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>
+    {% endif %}
+    {% if link_url %}
     <p>
-      Tell me what happened and I will sort it out: reply to my email, or write to
-      <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
+      <a
+        href="{{ link_url }}"
+        style="
+          display: inline-block;
+          background-color: #00bbff;
+          color: #ffffff;
+          padding: 10px 20px;
+          border-radius: 4px;
+          text-decoration: none;
+        "
+        >{{ link_label }}</a
+      >
     </p>
-    {% else %}
-    <p>Thank you. I read every one.</p>
     {% endif %}
     <p>Aryan</p>
     {% else %}
-    <p>You picked: <strong>{{ answer }}</strong></p>
+    <p>You picked: <strong>{{ answer.label }}</strong></p>
     <form method="post">
       <button
         type="submit"
@@ -44,7 +56,7 @@
           cursor: pointer;
         "
       >
-        Send my answer
+        {{ answer.leads_to }}
       </button>
     </form>
     {% endif %}

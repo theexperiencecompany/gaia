@@ -20,7 +20,6 @@ from app.constants.notifications import (
     EXPO_TOKEN_PATTERN,
     MAX_DEVICES_PER_USER,
     DeliveryChannelType,
-    NotificationChannel,
 )
 from app.db.repositories.users import user_repository
 from app.models.device_token_models import (
@@ -49,7 +48,10 @@ from app.services import device_token_service
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
 from app.services.notification.channel_preferences import fetch_channel_preferences
-from app.services.notification.unsubscribe import verify_unsubscribe_token
+from app.services.notification.unsubscribe import (
+    disable_email_channel,
+    verify_unsubscribe_token,
+)
 from app.services.notification_service import notification_service
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import (
@@ -117,14 +119,10 @@ async def unsubscribe_from_emails(token: Annotated[str, Query()]) -> Response:
     log.set(user={"id": user_id}, operation="unsubscribe_email_one_click")
     # Built before the write, so a token signed for a non-user id fails before it unsubscribes anyone.
     user = UserId(user_id)
-    await _disable_email_channel(user_id)
+    await disable_email_channel(user_id)
     log.set(outcome="success")
     capture(user, NotificationUnsubscribed())
     return Response(status_code=200)
-
-
-async def _disable_email_channel(user_id: str) -> None:
-    await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
 
 
 @router.get(

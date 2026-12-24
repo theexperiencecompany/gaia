@@ -196,7 +196,7 @@ class WhyLeftReason(StrEnum):
     TOO_EXPENSIVE = "too_expensive"
     UNSURE_WHAT_IT_DOES = "unsure_what_it_does"
     PAYMENT_FAILED = "payment_failed"
-    JUST_LOOKING = "just_looking"
+    NOT_NOW = "not_now"
 
 
 class NurtureReasonGiven(ServerEvent):

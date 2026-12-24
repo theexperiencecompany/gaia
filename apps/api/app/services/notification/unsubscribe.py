@@ -10,6 +10,8 @@ from __future__ import annotations
 from itsdangerous import BadSignature, URLSafeSerializer
 
 from app.config.settings import settings
+from app.constants.notifications import NotificationChannel
+from app.db.repositories.users import user_repository
 from app.utils.configured import configured
 
 _SALT = "email-unsubscribe"
@@ -44,3 +46,8 @@ def verify_unsubscribe_token(token: str) -> str | None:
     except BadSignature:
         return None
     return decoded if isinstance(decoded, str) else None
+
+
+async def disable_email_channel(user_id: str) -> None:
+    """Turn the user's email channel off: the write behind every "stop emailing me"."""
+    await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
