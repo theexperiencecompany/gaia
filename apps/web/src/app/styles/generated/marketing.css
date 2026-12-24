@@ -350,6 +350,7 @@
 @source "../../../../../../libs/shared/ts/src/markdown/math.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/plugins.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/remarkBareListMarker.ts";
+@source "../../../../../../libs/shared/ts/src/settings/accountDeletion.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";

@@ -144,6 +144,17 @@ targets.push({
   file: "apps/web/src/app/[locale]/(main)/settings/devices/approve/page.tsx",
 });
 
+targets.push({
+  key: "/c (account being deleted)",
+  url: "/c",
+  label: "the restore screen of a locked account",
+  pattern: "/c",
+  group: "main",
+  area: "app",
+  user: "leaving",
+  file: "apps/web/src/app/[locale]/(main)/c/page.tsx",
+});
+
 const keys = new Set();
 for (const t of targets) {
   if (keys.has(t.key)) throw new Error(`duplicate target key ${t.key}`);
