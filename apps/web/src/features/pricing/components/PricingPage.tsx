@@ -46,7 +46,7 @@ export default function PricingPage({
             priority
             width={PRICING_WALLPAPER.width}
             height={PRICING_WALLPAPER.height}
-            className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-80 light:opacity-70"
+            className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-55"
           />
           {/* Above the photo but below the fade, so the grain stops where the
             wallpaper does instead of speckling the solid background. Heavier

@@ -109,7 +109,16 @@ async function look(page, theme, scope, how) {
     const still = JSON.stringify(found) === JSON.stringify(after);
     found = after;
     if (still) break;
-    if (i === 5) throw new Error("never held still long enough to be judged");
+    // A demo that never stops: what stayed the same from one read to the next is judged, the moving part is not.
+    if (i === 5) {
+      const before = await page.evaluate(collect, scope);
+      for (const [part, items] of Object.entries(found)) {
+        if (!["boxes", "texts", "icons", "marks"].includes(part)) continue;
+        const same = new Set(before[part].map((x) => JSON.stringify(x)));
+        found[part] = items.filter((x) => same.has(JSON.stringify(x)));
+      }
+      break;
+    }
     await settle(page, 4000);
     await finish(page);
     found = await page.evaluate(collect, scope);
@@ -159,6 +168,26 @@ async function hoverAll(page, on) {
 }
 
 async function grow(page, { width, height: least }) {
+  // On a page that scrolls as a whole, what is sized by the window (a hero, a fixed backdrop) keeps the size a
+  // visitor sees; an app screen scrolls inside its window-sized shell, which has to grow.
+  await page.evaluate(() => {
+    if (innerHeight > 1000 || document.documentElement.scrollHeight < innerHeight + 50) return;
+    const sized = /[\s:-]h-(screen|[sdl]vh)|\[[^\]]*\dvh/;
+    const kept = [];
+    for (const e of document.querySelectorAll("body *")) {
+      const style = getComputedStyle(e);
+      const isBackdrop = style.position === "fixed" && e.getBoundingClientRect().height > innerHeight * 0.8;
+      if (!isBackdrop && !sized.test(` ${e.className}`)) continue;
+      const { paddingTop, paddingBottom, marginTop, marginBottom } = style;
+      const height = `${e.getBoundingClientRect().height}px`;
+      kept.push([e, { paddingTop, paddingBottom, marginTop, marginBottom, ...(/h-(screen|[sdl]vh|\[)/.test(e.className) || isBackdrop ? { height, minHeight: height, maxHeight: "none" } : {}), ...(isBackdrop ? { bottom: "auto" } : {}) }]);
+    }
+    // Read first and written after, so pinning one does not resize the next.
+    for (const [e, style] of kept) {
+      const grows = /(^|[\s:])min-h-/.test(e.className);
+      Object.assign(e.style, style, grows ? { height: "" } : {});
+    }
+  });
   const height = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll("body *")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight + e.getBoundingClientRect().top)));
   await page.setViewportSize({ width, height: Math.min(MAX_HEIGHT, Math.max(least, Math.ceil(height))) });
 }
@@ -169,7 +198,7 @@ async function open(page, target) {
   if ((res?.status() ?? 0) >= 400) throw new Error(`HTTP ${res.status()}`);
   await page.addStyleTag({ content: "nextjs-portal,[data-theme-tweaker]{display:none!important}" });
   const ready = READY.find((r) => r.page.test(target.url));
-  if (ready) await page.getByText(ready.text).first().waitFor({ timeout: 20_000 });
+  if (ready) await page.locator(ready.selector).first().waitFor({ timeout: 20_000 });
   await settle(page);
   await finish(page);
 }
@@ -221,14 +250,19 @@ async function visit(page, target) {
     await open(page, target);
   }
 
-  for (const { n, label } of await claim((await openable(page, target)).map((t) => ({ ...t, id: `${target.size}|${t.id}` })))) {
+  const markAgain = async () => { await open(page, target); return openable(page, target); };
+  for (const { n: first, label, id } of await claim((await openable(page, target)).map((t) => ({ ...t, id: `${target.size}|${t.id}` })))) {
+    let n = first;
+    const reopen = async () => { n = (await markAgain()).find((t) => id.endsWith(`|${t.id}`))?.n ?? -1; };
     const state = `open "${label || "unnamed"}"`;
     try {
       // A click may lead away, and Escape closes a page that is itself a window.
-      if (new URL(page.url()).pathname !== new URL(BASE + target.url).pathname) { await open(page, target); await openable(page, target); }
+      if (new URL(page.url()).pathname !== new URL(BASE + target.url).pathname) await reopen();
       // Mounted in light, as a third-party part that reads the theme once would be.
       await setTheme(page, "light");
-      const trigger = page.locator(`[data-review-trigger="${n}"]`);
+      const mark = () => page.locator(`[data-review-trigger="${n}"]`);
+      if (!(await mark().isVisible().catch(() => false))) { await reopen(); await setTheme(page, "light"); }
+      const trigger = mark();
       if (!(await trigger.isVisible().catch(() => false))) { failures.push(`${target.key} ${state}: gone before it could be opened`); continue; }
       // Something floats over a few of them: the keyboard opens those.
       await trigger.click({ timeout: 2000 }).catch(() => trigger.press("Enter", { timeout: 2000 }));

@@ -32,3 +32,10 @@ test("a faded icon counts at rest, not while a control fades under the pointer",
   assert.deepEqual(rules({ icons: [icon] }, SHEET), ["a faded icon"]);
   assert.deepEqual(rules({ icons: [icon] }, SHEET, "light", { hovered: true }), []);
 });
+
+test("words on a gradient answer to the pixels round them", () => {
+  const sky = { width: 200, height: 200, at: (x) => [40, 120 + Math.floor(x / 2), 255] };
+  const run = (colour) => ({ ...FOUND, texts: [{ cls: "", text: "hi", left: 10, top: 60, right: 190, bottom: 80, large: true, colour }] });
+  assert.equal(judge(run([90, 110, 170, 1]), sky, "light").length, 1);
+  assert.equal(judge(run([10, 10, 20, 1]), sky, "light").length, 0);
+});

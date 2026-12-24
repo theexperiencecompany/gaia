@@ -11,5 +11,8 @@ export const WINDOWS = [
   { page: /^\/c$/, open: { role: "button", name: "Contact Support", nth: 0 } },
 ];
 
-/** A page that opens on an animation is looked at once these words are on it. */
-export const READY = [{ page: /^\/onboarding$/, text: "what do you do for work" }];
+/** A page that first shows something else (an intro, an empty chat) is looked at once this is on it. */
+export const READY = [
+  { page: /^\/onboarding$/, selector: "text=what do you do for work" },
+  { page: /^\/c\/5eed/, selector: ".imessage-bubble" },
+];

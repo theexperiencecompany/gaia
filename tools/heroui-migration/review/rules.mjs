@@ -140,7 +140,7 @@ export function collect(scopeSelector) {
     const opacity = faint(el);
     const size = Number.parseFloat(style.fontSize);
     const [r, g, b, a] = rgba(style.color);
-    texts.push({ cls: name(el), text: walker.currentNode.textContent.trim().slice(0, 40), ...place(box), colour: [r, g, b, a * opacity], media: Boolean(el.closest(".on-media,.bg-void")), large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700) });
+    texts.push({ cls: name(el), text: walker.currentNode.textContent.trim().slice(0, 40), ...place(box), colour: [r, g, b, a * opacity], media: Boolean(el.closest(".on-media,.bg-void,:root:has([data-photo-hero]) [data-nav-clear]")), large: size >= 24 || (size >= 18.6 && Number(style.fontWeight) >= 700) });
   }
 
   const probe = document.body.appendChild(document.createElement("i"));
@@ -176,6 +176,17 @@ function mainShade(picture, { left, top, right, bottom }) {
   return best ? { rgb: best.rgb, share: best.n / total } : null;
 }
 
+/** The middle of the contrasts words have with the pixels in their box; their own strokes are the lowest of them. */
+function middleContrast(run, picture) {
+  const ratios = [];
+  for (let y = Math.max(0, Math.floor(run.top)); y < Math.min(picture.height, run.bottom); y += 2)
+    for (let x = Math.max(0, Math.floor(run.left)); x < Math.min(picture.width, run.right); x += 2) {
+      const back = picture.at(x, y);
+      ratios.push(contrast(over(run.colour, back), back));
+    }
+  return ratios.sort((a, b) => a - b)[Math.floor(ratios.length * 0.6)] ?? 21;
+}
+
 /** Every broken rule on one window. `picture` is { width, height, at(x, y) => [r, g, b] } in CSS pixels. */
 export function judge(found, picture, theme, { hovered = false } = {}) {
   const broken = [];
@@ -205,14 +216,17 @@ export function judge(found, picture, theme, { hovered = false } = {}) {
     if (pair) say("an icon wears the word's darker shade", icon, hex(icon.colour.slice(0, 3)));
   }
   for (const mark of found.marks) {
+    const middle = picture.at((mark.left + mark.right) / 2, (mark.top + mark.bottom) / 2);
+    // Scrolled under something else.
+    if (mark.colour[3] > 0.99 && apart(middle, mark.colour.slice(0, 3)) > BOX_STEP) continue;
     const back = picture.at(mark.left - 3, mark.top + 2);
     if (contrast(over(mark.colour, back), back) < MARK_CONTRAST) say("a chart mark is hard to see", mark, `${hex(mark.colour.slice(0, 3))} on ${hex(back)}`);
   }
   for (const run of found.texts) {
     const back = mainShade(picture, run);
-    // Over a photo no one shade is "behind" the words.
-    if (!back || back.share < 0.35) continue;
-    const ratio = contrast(over(run.colour, back.rgb), back.rgb);
+    if (!back) continue;
+    // Over a gradient or a photo no one shade is behind the words, so half the pixels round them must do.
+    const ratio = back.share < 0.35 ? middleContrast(run, picture) : contrast(over(run.colour, back.rgb), back.rgb);
     // What is always dark is held to dark's bar; a control fading under the pointer is not being read.
     const bar = READABLE[hovered ? "hovered" : run.media ? "dark" : theme][run.large ? "large" : "body"];
     if (ratio < bar) say("text is hard to read", run, `${ratio.toFixed(2)} of ${bar} on ${hex(back.rgb)}`);

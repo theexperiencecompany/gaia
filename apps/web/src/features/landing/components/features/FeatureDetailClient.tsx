@@ -79,7 +79,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
         <div className="relative z-10 px-6">
           <Link
             href="/features"
-            className="flex items-center gap-1 py-1 text-xs text-ink-faint transition-colors hover:text-ink-body"
+            className="flex items-center gap-1 py-1 text-xs text-ink-body transition-colors hover:text-ink-strong"
           >
             <CircleArrowLeft02Icon width={16} height={16} /> All features
           </Link>
@@ -107,7 +107,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.2 }}
-            className="text-lg md:text-xl font-light leading-relaxed text-ink-body max-w-2xl mx-auto mb-10"
+            className="text-lg md:text-xl font-light leading-relaxed text-ink-strong max-w-2xl mx-auto mb-10"
           >
             {feature.subheadline}
           </m.p>
