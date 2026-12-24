@@ -10,12 +10,13 @@ behind the paywall; a failed confirmation tells someone who just paid that they 
 
 Code (apps/api/app/services/payments/subscription_events.py apply_subscription_event, one unit of
 work; apps/api/app/db/repositories/subscriptions.py), one Postgres statement per step:
-  read      get_by_dodo_id(lock=True)   SELECT ... FOR UPDATE; waits for a report holding the row,
+  read      get_by_seller_id(lock=True)   SELECT ... FOR UPDATE; waits for a report holding the row,
             then reads what that one committed. A row not committed yet reads as absent
   insert    create_if_absent            INSERT ... ON CONFLICT DO NOTHING RETURNING; waits for an
             uncommitted insert of the same subscription, then inserts nothing if it committed
-  update    apply_update_by_dodo_id     the changed fields and the clock, or the clock alone
-  owe       outbox_repository.add       only when the status changed or the row is new
+  update    apply_update_by_seller_id     the changed fields and the clock, or the clock alone
+  owe       outbox_repository.add       only when the status changed or the row is new; its lock
+            on the user's moves is never waited for here, as the row is already held
   finish    COMMIT
 The two reports are "old" (at 1) and "new" (at 2); a row that already exists is active, at 0. A
 crash is the process dying where the report is: the server rolls back and frees the row. Not

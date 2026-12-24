@@ -410,6 +410,57 @@
         "title": "ApiCallConfig",
         "type": "object"
       },
+      "ApplePurchaseOutcome": {
+        "description": "What a purchase did for the signed-in user.",
+        "enum": [
+          "active",
+          "not_active",
+          "belongs_to_other_account"
+        ],
+        "title": "ApplePurchaseOutcome",
+        "type": "string"
+      },
+      "ApplePurchaseResponse": {
+        "description": "Whether a purchase unlocked Pro for the signed-in user, and who has it if not.",
+        "properties": {
+          "other_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Masked email of the account that has it",
+            "title": "Other Account"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ApplePurchaseOutcome",
+            "description": "What the purchase did for this user"
+          }
+        },
+        "required": [
+          "outcome",
+          "other_account"
+        ],
+        "title": "ApplePurchaseResponse",
+        "type": "object"
+      },
+      "AppleWebhookPayload": {
+        "description": "The body Apple posts: one signed payload.",
+        "properties": {
+          "signedPayload": {
+            "title": "Signedpayload",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signedPayload"
+        ],
+        "title": "AppleWebhookPayload",
+        "type": "object"
+      },
       "ApprovalDecider": {
         "description": "Who approved or denied: the user, or auto mode's intent judge.",
         "enum": [
@@ -6236,7 +6287,11 @@
           "pricing_card",
           "payment_retry",
           "checkout_resume",
-          "onboarding"
+          "onboarding",
+          "mobile_onboarding",
+          "mobile_settings",
+          "mobile_paywall",
+          "mobile_limit_card"
         ],
         "title": "CheckoutSource",
         "type": "string"
@@ -10299,36 +10354,6 @@
         ],
         "title": "DisplayState",
         "type": "string"
-      },
-      "DodoWebhookAckResponse": {
-        "description": "Acknowledgement returned to Dodo once a webhook has been accepted.",
-        "properties": {
-          "event_type": {
-            "title": "Event Type",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "processing_status": {
-            "title": "Processing Status",
-            "type": "string"
-          },
-          "status": {
-            "const": "success",
-            "default": "success",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "event_type",
-          "processing_status",
-          "message"
-        ],
-        "title": "DodoWebhookAckResponse",
-        "type": "object"
       },
       "DormantTodosNotification": {
         "additionalProperties": false,
@@ -20729,6 +20754,36 @@
         "title": "PaymentVerificationResponse",
         "type": "object"
       },
+      "PaymentWebhookAckResponse": {
+        "description": "Acknowledgement returned to a seller once a webhook has been accepted.",
+        "properties": {
+          "event_type": {
+            "title": "Event Type",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "processing_status": {
+            "title": "Processing Status",
+            "type": "string"
+          },
+          "status": {
+            "const": "success",
+            "default": "success",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_type",
+          "processing_status",
+          "message"
+        ],
+        "title": "PaymentWebhookAckResponse",
+        "type": "object"
+      },
       "PendingApprovalRef": {
         "description": "A live approval parked against this todo \u2014 the UI's jump link to the\nconversation holding the card. Oldest live row wins; terminal rows never\nappear here.",
         "properties": {
@@ -21268,6 +21323,18 @@
             "title": "Amount",
             "type": "integer"
           },
+          "apple_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "App Store product, or null where it is not sold in the app",
+            "title": "Apple Product Id"
+          },
           "created_at": {
             "description": "Creation timestamp",
             "format": "date-time",
@@ -21358,6 +21425,7 @@
           "max_users",
           "features",
           "is_active",
+          "apple_product_id",
           "created_at",
           "updated_at"
         ],
@@ -21613,6 +21681,47 @@
           "postmarks"
         ],
         "title": "PostmarksResponse",
+        "type": "object"
+      },
+      "PrepareApplePurchaseRequest": {
+        "description": "What the user chose before Apple's sheet opens.",
+        "properties": {
+          "billing_cycle": {
+            "$ref": "#/components/schemas/PlanDuration",
+            "description": "Billing cycle to buy"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CheckoutSource",
+            "description": "Where in the app the purchase was started"
+          }
+        },
+        "required": [
+          "billing_cycle",
+          "source"
+        ],
+        "title": "PrepareApplePurchaseRequest",
+        "type": "object"
+      },
+      "PreparedApplePurchase": {
+        "description": "What the phone hands Apple to buy Pro for this user.",
+        "properties": {
+          "account_token": {
+            "description": "Names the buyer to Apple; pass it unchanged",
+            "format": "uuid",
+            "title": "Account Token",
+            "type": "string"
+          },
+          "product_id": {
+            "description": "App Store product to buy",
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "account_token"
+        ],
+        "title": "PreparedApplePurchase",
         "type": "object"
       },
       "Priority": {
@@ -23688,6 +23797,21 @@
           "name"
         ],
         "title": "ReconnectAccount",
+        "type": "object"
+      },
+      "RecordApplePurchaseRequest": {
+        "description": "A purchase as the phone holds it.",
+        "properties": {
+          "signed_transaction": {
+            "description": "The transaction Apple signed (JWS)",
+            "title": "Signed Transaction",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signed_transaction"
+        ],
+        "title": "RecordApplePurchaseRequest",
         "type": "object"
       },
       "RecordTarget": {
@@ -26488,6 +26612,15 @@
         "title": "SelfPairResponse",
         "type": "object"
       },
+      "Seller": {
+        "description": "Who charges for a subscription.",
+        "enum": [
+          "dodo",
+          "apple"
+        ],
+        "title": "Seller",
+        "type": "string"
+      },
       "SendDraftResponse": {
         "description": "Response for ``POST /gmail/drafts/{draft_id}/send``.",
         "properties": {
@@ -28263,8 +28396,20 @@
         "type": "object"
       },
       "SubscriptionDocument": {
-        "description": "A subscription as stored in the subscriptions table.\n\nGlobal (webhook updates key on dodo_subscription_id with no user in scope); user_id is a\nplain field. id is the row id the status endpoint has always returned. Every field Dodo\nhands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.",
+        "description": "A subscription as stored in the subscriptions table.\n\nGlobal (webhook updates key on the seller's id with no user in scope); user_id is a\nplain field. id is the row id the status endpoint has always returned. Every field a seller\nhands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.",
         "properties": {
+          "apple_original_transaction_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Apple Original Transaction Id"
+          },
           "cancel_at_next_billing_date": {
             "default": false,
             "title": "Cancel At Next Billing Date",
@@ -28322,15 +28467,39 @@
             "title": "Discount Id"
           },
           "dodo_subscription_id": {
-            "minLength": 1,
-            "title": "Dodo Subscription Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dodo Subscription Id"
+          },
+          "grace_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grace Until"
           },
           "id": {
             "default": "",
             "pattern": "^(?:[0-9a-f]{24})?$",
             "title": "Id",
             "type": "string"
+          },
+          "is_test_purchase": {
+            "default": false,
+            "title": "Is Test Purchase",
+            "type": "boolean"
           },
           "last_event_at": {
             "anyOf": [
@@ -28355,6 +28524,17 @@
               }
             ],
             "title": "Next Billing Date"
+          },
+          "next_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Product Id"
           },
           "payment_frequency_count": {
             "anyOf": [
@@ -28391,6 +28571,19 @@
               }
             ],
             "title": "Previous Billing Date"
+          },
+          "price_amount": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Amount"
           },
           "product_id": {
             "anyOf": [
@@ -28475,10 +28668,35 @@
           }
         },
         "required": [
-          "dodo_subscription_id",
           "user_id"
         ],
         "title": "SubscriptionDocument",
+        "type": "object"
+      },
+      "SubscriptionPrice": {
+        "description": "What this person pays each period, in their own currency.",
+        "properties": {
+          "amount": {
+            "description": "Price in the currency's minor unit",
+            "title": "Amount",
+            "type": "integer"
+          },
+          "billing_cycle": {
+            "$ref": "#/components/schemas/PlanDuration",
+            "description": "How often it is charged"
+          },
+          "currency": {
+            "description": "ISO 4217 currency code",
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency",
+          "billing_cycle"
+        ],
+        "title": "SubscriptionPrice",
         "type": "object"
       },
       "SubscriptionResolution": {
@@ -34176,6 +34394,17 @@
       "UserSubscriptionStatus": {
         "description": "Response model for user subscription status.",
         "properties": {
+          "also_paying": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Seller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A second seller this person is paying at the same time"
+          },
           "can_downgrade": {
             "default": true,
             "description": "Whether user can downgrade",
@@ -34246,6 +34475,17 @@
             ],
             "description": "Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null"
           },
+          "next_billing_cycle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanDuration"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cycle a pending plan change moves to at the renewal"
+          },
           "plan_type": {
             "anyOf": [
               {
@@ -34256,6 +34496,28 @@
               }
             ],
             "description": "Legacy field - check current_plan"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What this person pays, which can differ from the catalogue"
+          },
+          "seller": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Seller"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who charges for the current or latest subscription"
           },
           "status": {
             "anyOf": [
@@ -34295,6 +34557,10 @@
           "can_downgrade",
           "has_ever_subscribed",
           "latest_subscription",
+          "seller",
+          "price",
+          "next_billing_cycle",
+          "also_paying",
           "has_subscription",
           "plan_type",
           "status"
@@ -52150,6 +52416,180 @@
         ]
       }
     },
+    "/api/v1/payments/apple/prepare": {
+      "post": {
+        "description": "Return what the phone needs to open Apple's sheet; 409 when the user already pays.",
+        "operationId": "payments_prepare_apple_purchase_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareApplePurchaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedApplePurchase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Pro is not sold in the app here"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Active subscription exists"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Prepare Apple Purchase Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/apple/transactions": {
+      "post": {
+        "description": "Take a purchase from the phone that made or restored it.",
+        "operationId": "payments_record_apple_purchase_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordApplePurchaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplePurchaseResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Apple did not sign this purchase"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Pro is not sold in the app here"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Apple could not be reached"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Record Apple Purchase Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
     "/api/v1/payments/checkout-session": {
       "post": {
         "description": "Mint the Dodo checkout session the embedded overlay opens.\n\nAuthenticated but deliberately not gated behind Pro \u2014 a user without a\nsubscription calling this is the whole point of the paid-only flow.",
@@ -52816,6 +53256,108 @@
         ]
       }
     },
+    "/api/v1/payments/webhooks/apple": {
+      "post": {
+        "description": "Handle an App Store server notification; Apple's signature is what authenticates it.",
+        "operationId": "payments_handle_apple_webhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppleWebhookPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentWebhookAckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid webhook signature"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Pro is not sold in the app here"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Could not verify the signature"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Handle Apple Webhook",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
     "/api/v1/payments/webhooks/dodo": {
       "post": {
         "description": "Handle incoming webhooks from Dodo Payments with signature verification.",
@@ -52854,7 +53396,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DodoWebhookAckResponse"
+                  "$ref": "#/components/schemas/PaymentWebhookAckResponse"
                 }
               }
             },

@@ -565,6 +565,8 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     DODO_PAYMENTS_API_KEY: str | None = None
     DODO_PAYMENTS_BASE_URL: str | None = None
+    # The app's numeric Apple ID, from App Store Connect; unset, nothing Apple signed is accepted.
+    APPLE_APP_ID: int | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
