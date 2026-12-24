@@ -78,7 +78,7 @@ export function TriggerAutocomplete({
   triggerSchemas,
   isLoading,
   integrationStatusMap,
-}: TriggerAutocompleteProps) {
+}: Readonly<TriggerAutocompleteProps>) {
   const { filterValue, setFilterValue, selectedSchema, groupedTriggers } =
     useTriggerFilter(selectedTrigger, triggerSchemas);
   const normalizedSelectedKey = selectedSchema?.slug ?? selectedTrigger;

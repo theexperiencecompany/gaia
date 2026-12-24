@@ -8,7 +8,7 @@ interface CollapseProps {
 }
 
 /** Fades a card's body in and out with its header's toggle. */
-export function Collapse({ isOpen, children }: CollapseProps) {
+export function Collapse({ isOpen, children }: Readonly<CollapseProps>) {
   return (
     <AnimatePresence initial={false}>
       {isOpen && (
@@ -35,7 +35,12 @@ interface PopInProps {
   children: ReactNode;
 }
 
-export function PopIn({ index, className, style, children }: PopInProps) {
+export function PopIn({
+  index,
+  className,
+  style,
+  children,
+}: Readonly<PopInProps>) {
   return (
     <m.div
       className={className}

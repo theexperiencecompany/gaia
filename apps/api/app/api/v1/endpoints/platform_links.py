@@ -1,7 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
+from app.api.v1.middleware.client_type import request_connect_entry
 from app.constants.cache import PLATFORM_LINK_TOKEN_PREFIX
+from app.constants.integrations import ConnectEntry
 from app.constants.platform_links import (
     CHAT_LINK_PLATFORMS,
     PLATFORM_LINK_CODE_FEATURE_KEY,
@@ -10,6 +14,7 @@ from app.constants.platform_links import (
 from app.db.redis import redis_cache
 from app.decorators import enforce_rate_limit
 from app.models.bot_models import LinkTokenRecord
+from app.models.oauth_models import ConnectStart
 from app.models.platform_models import (
     DisconnectPlatformResponse,
     GetPlatformLinksResponse,
@@ -60,9 +65,9 @@ def _require_user_id(current_user: AuthenticatedUser) -> str:
     return user_id
 
 
-@router.get("", response_model=GetPlatformLinksResponse)
+@router.get("", responses=error_responses({401: "Not authenticated"}))
 async def get_platform_links(
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> GetPlatformLinksResponse:
     """Get user's connected platform accounts."""
     if not current_user:
@@ -80,9 +85,9 @@ async def get_platform_links(
 
 # Declared before /{platform}: FastAPI matches in definition order, so the
 # parameterized route would otherwise swallow this literal path.
-@router.post("/code")
+@router.post("/code", responses=error_responses({401: "Not authenticated"}))
 async def mint_link_code(
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> MintPlatformLinkCodeResponse:
     """Mint a single-use code that links the user on their first bot message.
 
@@ -116,11 +121,13 @@ async def mint_link_code(
     )
 
 
-@router.post("/{platform}")
+@router.post(
+    "/{platform}", responses=error_responses({400: "Bad Request", 401: "Not authenticated"})
+)
 async def link_platform(
     platform: str,
     body: LinkPlatformRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> LinkPlatformResponse:
     """Link a platform account to the authenticated GAIA user.
 
@@ -216,10 +223,12 @@ async def link_platform(
 # The unlink is audited inside platform_link_service.disconnect_platform_account
 # (shared with the agent tool path) so every entry point writes one audit trail.
 # evlog-map-disable-next-line audit -- audited in disconnect_platform_account
-@router.delete("/{platform}")
+@router.delete(
+    "/{platform}", responses=error_responses({400: "Invalid platform", 401: "Not authenticated"})
+)
 async def disconnect_platform(
     platform: str,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> DisconnectPlatformResponse:
     """Disconnect a platform from user account."""
     if not current_user:
@@ -240,7 +249,7 @@ async def disconnect_platform(
 @router.post("/{platform}/conversation")
 async def open_platform_chat_endpoint(
     platform: str,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> PlatformConversationResponse:
     """Open the DM chat of a linked Telegram, WhatsApp or iMessage account."""
     user_id = _require_user_id(current_user)
@@ -264,8 +273,9 @@ async def open_platform_chat_endpoint(
 )
 async def initiate_platform_connect(
     platform: str,
+    request: Request,
     body: InitiatePlatformConnectRequest,
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> InitiatePlatformConnectResponse:
     """Initiate platform connection via OAuth or manual instructions.
 
@@ -282,7 +292,14 @@ async def initiate_platform_connect(
     user_id = _require_user_id(current_user)
     log.set(user={"id": user_id}, operation="initiate_platform_connect", platform=platform)
 
-    result = await start_platform_connect(user_id, platform, phone=body.phone)
+    entry = request_connect_entry(request)
+    result = await start_platform_connect(
+        user_id,
+        platform,
+        phone=body.phone,
+        # The apps open it in a browser with no session, where only GAIA's own link is recognised.
+        start=ConnectStart(entry=entry, through_link=entry is not ConnectEntry.WEB),
+    )
     log.set(outcome="success", auth_type=result.auth_type)
     capture(
         UserId(user_id),

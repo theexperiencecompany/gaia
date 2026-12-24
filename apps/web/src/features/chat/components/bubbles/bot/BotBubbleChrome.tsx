@@ -20,7 +20,9 @@ import FollowUpActions from "./FollowUpActions";
 
 /** The GAIA logo, absolutely pinned to the avatar lane; it fades in with the
  *  last part of the turn (`delaySeconds`). */
-export function BotBubbleAvatar({ delaySeconds }: { delaySeconds: number }) {
+export function BotBubbleAvatar({
+  delaySeconds,
+}: Readonly<{ delaySeconds: number }>) {
   return (
     <m.div
       className="absolute bottom-0 left-0 z-5 transition duration-900"

@@ -94,7 +94,13 @@ class Sandbox:
 def sandbox(tmp_path: Path) -> Iterator[Sandbox]:
     scripts = tmp_path / "scripts" / "ci"
     (scripts / "lib").mkdir(parents=True)
-    for name in ("pytest.sh", "lib/log.sh", "lib/test_slices.py", "lib/github.py"):
+    for name in (
+        "pytest.sh",
+        "lib/log.sh",
+        "lib/test_slices.py",
+        "lib/only_checks.py",
+        "lib/github.py",
+    ):
         shutil.copy(CI / name, scripts / name)
     (scripts / "lib" / "test-slices.json").write_text(json.dumps({"slices": SLICES}))
     for file in (*UNIT_FILES, "tests/unit/a/conftest.py", "tests/real/test_bridge.py"):
@@ -255,3 +261,34 @@ def test_a_slices_verdict_records_the_seconds_each_test_file_took(tmp_path: Path
     )
 
     assert json.loads((tmp_path / "timings.json").read_text()) == {"tests/unit/test_x.py": 3.75}
+
+
+def _python_slices(result: subprocess.CompletedProcess[str]) -> list[str]:
+    assert result.returncode == 0, result.stderr
+    outputs = dict(line.split("=", 1) for line in result.stdout.splitlines())
+    names: list[str] = json.loads(outputs["python_slices"])
+    return names
+
+
+def test_a_run_limited_to_one_slice_runs_the_whole_pool_that_may_hold_its_tests(
+    sandbox: Sandbox,
+) -> None:
+    pooled = sandbox.run("slices", ONLY_CHECKS='["test-python (unit-b)"]')
+    alone = sandbox.run("slices", ONLY_CHECKS='["lint-python", "test-python (bridge)"]')
+
+    assert _python_slices(pooled) == ["unit-a", "unit-b"]
+    assert _python_slices(alone) == ["bridge"]
+
+
+def test_a_run_limited_to_other_checks_keeps_every_slice_planned(sandbox: Sandbox) -> None:
+    result = sandbox.run("slices", ONLY_CHECKS='["web-build / cf-build"]')
+
+    assert _python_slices(result) == ["unit-a", "unit-b", "bridge"]
+
+
+def test_a_slice_that_does_not_exist_fails_the_run(sandbox: Sandbox) -> None:
+    """Planning nothing for it would read as a pass."""
+    result = sandbox.run("slices", ONLY_CHECKS='["test-python (gone)"]')
+
+    assert result.returncode != 0
+    assert "no slice of the gate is named gone" in result.stderr

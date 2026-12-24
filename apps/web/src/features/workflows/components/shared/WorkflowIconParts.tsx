@@ -22,12 +22,12 @@ export function CustomIconTile({
   iconColor,
   className,
   showBackground,
-}: {
+}: Readonly<{
   iconElement: ReactNode;
   iconColor?: string | null;
   className: string;
   showBackground: boolean;
-}) {
+}>) {
   return (
     <div className={`flex min-h-8 items-center ${className}`}>
       <div className="relative flex min-w-8 items-center justify-center">
@@ -62,7 +62,7 @@ export function StepCategoryIcons({
   spacing,
   showBackground,
   loading,
-}: StepCategoryIconsProps) {
+}: Readonly<StepCategoryIconsProps>) {
   const { getIntegrationIconUrl } = useIntegrationLookup();
   // De-duplicate categories, preserving first-seen order.
   const categories = [...new Set(steps.map((step) => step.category))];

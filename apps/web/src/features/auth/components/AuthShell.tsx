@@ -21,7 +21,11 @@ interface AuthShellProps {
  * RedirectLoader): time-of-day wallpaper behind a frosted zinc card with the
  * GAIA wordmark and an Inter heading.
  */
-export function AuthShell({ title, subtitle, children }: AuthShellProps) {
+export function AuthShell({
+  title,
+  subtitle,
+  children,
+}: Readonly<AuthShellProps>) {
   const [timeOfDay] = useState<TimeOfDay>(() => getTimeOfDay());
 
   return (

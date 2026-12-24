@@ -35,8 +35,6 @@ const (
 	// the other frees deploys stuck at their environment.
 	cancels  = "cancel-superseded"
 	unwedges = "deploy.sh unwedge"
-	// timer is the workflow that runs the second one on a schedule.
-	timer = "deploy-unwedge.yml"
 )
 
 // size is how much happens in one search, set by PIPELINE_CASE.
@@ -45,12 +43,16 @@ type size struct {
 	// Busy: the search begins with the first merge's backend deploy under way,
 	// and the second's web deploy while its images still build.
 	Busy bool
+	// Both: it begins with one run deploying the backend and the web app, a
+	// merge before it superseded.
+	Both bool
 }
 
 var limit = map[string]size{
 	"":         {Merges: 3},
 	"dispatch": {Merges: 1, Dispatches: 1},
 	"stuck":    {Merges: 2, Stuck: 1},
+	"both":     {Merges: 2, Stuck: 1, Both: true},
 	"rerun":    {Merges: 2, Reruns: 1},
 	"busy":     {Merges: 3, Busy: true},
 }[os.Getenv("PIPELINE_CASE")]
@@ -128,6 +130,11 @@ func Init() {
 		Groups: map[string]*gha.Slot{}, Vars: map[string]string{"USERCONTENT_WORKER_DEPLOY": "true"}, Slow: slow, OnCancel: cancelled, Late: late, Enter: enter,
 	}
 	w.Live = map[Part]int{API: 0, Web: 0, LinkPages: 0}
+	if limit.Both {
+		w.Commits = []Part{API}
+		merge(Web)
+		until(1, "deploy-web/deploy-production", "deploy-unwedge")
+	}
 	if limit.Busy {
 		merge(API)
 		until(1, "trigger-build/trigger-deploy/deploy", "")
@@ -234,39 +241,17 @@ func can() (steps []move) {
 			return append(moves(r, nil), move{r, ""})
 		}
 	}
-	looks := 0
 	for _, r := range w.Actions.Runs {
 		if !r.Done {
 			steps = moves(r, steps)
 		}
-		if r.File == timer {
-			looks++
-		}
-	}
-	// The timer goes off again and again. Once per stuck deploy is enough here:
-	// by then the deploy has waited past the limit.
-	if stuck() && looks < len(w.Stuck) && gha.Exists(timer) {
-		steps = append(steps, move{nil, timer})
 	}
 	return steps
-}
-
-func stuck() bool {
-	return slices.ContainsFunc(w.Actions.Runs, func(r *gha.Run) bool {
-		return !r.Done && slices.ContainsFunc(r.Paths(), func(p string) bool { return r.Jobs[p].State == gha.Stuck })
-	})
 }
 
 type move struct {
 	run *gha.Run
 	job string
-}
-
-func (m move) String() string {
-	if m.run == nil {
-		return "the timer starts " + m.job
-	}
-	return fmt.Sprintf("run %d: %s", m.run.ID, m.job)
 }
 
 func moves(r *gha.Run, to []move) []move {
@@ -291,13 +276,9 @@ func Continue() {
 	if len(all) > 1 {
 		names := make([]string, len(all))
 		for i, m := range all {
-			names[i] = m.String()
+			names[i] = fmt.Sprintf("run %d: %s", m.run.ID, m.job)
 		}
 		m = all[slices.Index(names, tla.Choose("next", names...))]
-	}
-	if m.run == nil {
-		w.Actions.Start(m.job, "schedule", master, 0, nil)
-		return
 	}
 	if m.job != "" {
 		step(m.run, m.job, m.run.Jobs[m.job])
@@ -511,7 +492,7 @@ func EverythingShips() bool {
 	}
 	var last *gha.Run
 	for _, r := range w.Actions.Runs {
-		if r.Ref == master && r.File != timer {
+		if r.Ref == master {
 			last = r
 		}
 	}

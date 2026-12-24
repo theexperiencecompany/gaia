@@ -1,5 +1,7 @@
 """The app-wide limit: each request counts against its caller's bucket, on every routed path."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, FastAPI
 from httpx import ASGITransport, AsyncClient
 from limits import RateLimitItemPerMinute
@@ -331,7 +333,7 @@ async def test_the_token_never_signs_anyone_in() -> None:
     app.state.limiter = rate_limiter.build_limiter("memory://")
 
     @app.get("/api/v1/user/me")
-    async def me(user: AuthenticatedUser = Depends(get_current_user)) -> _Payload:
+    async def me(user: Annotated[AuthenticatedUser, Depends(get_current_user)]) -> _Payload:
         return _Payload(count=len(user.user_id))
 
     async with _client(app) as web:

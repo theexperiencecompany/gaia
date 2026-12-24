@@ -121,6 +121,7 @@ export type ServerEventName =
   | "reminder:deleted"
   | "reminder:paused"
   | "reminder:resumed"
+  | "reminder:snoozed"
   | "reminder:updated"
   | "search:performed"
   | "session:artifact_pinned"
@@ -1161,12 +1162,12 @@ export interface EventProperties {
   "notification:push_disabled": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "notification:push_enabled": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "platform": "ios" | "android";
   };
   "notification:read": {
@@ -1254,7 +1255,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "checkout_flow": "redirect" | "overlay";
+    "checkout_flow": "redirect" | "overlay" | "app_store";
     "quantity"?: number;
     "source"?: string;
     "billing_cycle"?: string;
@@ -1264,6 +1265,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "payment_id": string;
     "currency": string;
     "amount"?: number;
@@ -1275,6 +1277,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "payment_id": string;
     "currency": string;
     "amount"?: number;
@@ -1363,6 +1366,11 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
   "reminder:resumed": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "reminder:snoozed": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
@@ -1588,6 +1596,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "plan_name": "Pro";
     "currency": string;
@@ -1607,6 +1616,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "product_id": string;
     "billing_interval": string;
@@ -1615,6 +1625,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "product_id": string;
     "billing_interval": string;
@@ -1627,6 +1638,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "status": "failed" | "on_hold";
     "product_id": string;
@@ -1645,6 +1657,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "seller": "dodo" | "apple";
     "subscription_id": string;
     "product_id": string;
     "billing_interval": string;

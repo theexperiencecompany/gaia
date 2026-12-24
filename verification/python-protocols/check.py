@@ -28,7 +28,8 @@ from harness.mutants import Mutant
 from harness.selection import areas_to_check
 from harness.tlc import PASSED, SetupError, Verdict, check_model, require_java
 from harness.traces import Behaviour, leaf_behaviours
-from tla_py.tlc_jar import TlcJarError, find_jar
+from tla_py.release_cache import ReleaseError
+from tla_py.tlc_jar import find_jar
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -80,7 +81,7 @@ def main() -> None:
     try:
         require_java()
         jar = find_jar()
-    except (SetupError, TlcJarError) as error:
+    except (SetupError, ReleaseError) as error:
         print(f"verification-python-protocols can't run: {error}")
         sys.exit(1)
 

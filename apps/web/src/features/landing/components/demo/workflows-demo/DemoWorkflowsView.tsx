@@ -19,11 +19,11 @@ function DemoWorkflowIcons({
   steps,
   iconSize = 25,
   maxIcons = 3,
-}: {
+}: Readonly<{
   steps: Array<{ category: string }>;
   iconSize?: number;
   maxIcons?: number;
-}) {
+}>) {
   const categories = [...new Set(steps.map((s) => s.category))];
   const displayIcons = categories.slice(0, maxIcons);
 
@@ -75,7 +75,7 @@ function DemoWorkflowCard({
   triggerLabel,
   variant = "user",
   creatorName,
-}: {
+}: Readonly<{
   title: string;
   description: string;
   steps: Array<{ category: string; title?: string }>;
@@ -84,7 +84,7 @@ function DemoWorkflowCard({
   triggerLabel?: string;
   variant?: "user" | "community";
   creatorName?: string;
-}) {
+}>) {
   return (
     <div className="group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl bg-zinc-800/50 p-4 transition-all select-none cursor-pointer hover:bg-zinc-700/50">
       <div className="flex items-start justify-between">

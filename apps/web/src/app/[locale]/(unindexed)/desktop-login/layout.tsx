@@ -12,8 +12,8 @@ export const metadata: Metadata = generatePageMetadata({
 
 export default function DesktopLoginLayout({
   children,
-}: {
+}: Readonly<{
   children: React.ReactNode;
-}) {
+}>) {
   return <>{children}</>;
 }

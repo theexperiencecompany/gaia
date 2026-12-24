@@ -1,7 +1,7 @@
 """Admit the phone as a place news is sent to, and the standing chat that keeps it.
 
-Revision ID: 0025_phone_is_a_place
-Revises: 0024_mobile_devices
+Revision ID: 0027_phone_is_a_place
+Revises: 0026_seller_overlap_effect
 Create Date: 2026-12-23
 """
 
@@ -23,8 +23,8 @@ _PURPOSES = (
     "workflow_execution",
 )
 
-revision: str = "0025_phone_is_a_place"
-down_revision: str | Sequence[str] | None = "0024_mobile_devices"
+revision: str = "0027_phone_is_a_place"
+down_revision: str | Sequence[str] | None = "0026_seller_overlap_effect"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

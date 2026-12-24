@@ -57,14 +57,14 @@ const formatFileSize = (bytes: number): string => {
   const k = 1024;
   const sizes = ["Bytes", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`;
+  return `${Number.parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`;
 };
 
 /**
  * Thumbnail for one attached image. Owns its object URL lifecycle: the URL is
  * created per file and revoked when the file is replaced or removed.
  */
-function AttachmentPreview({ file }: { file: File }) {
+function AttachmentPreview({ file }: Readonly<{ file: File }>) {
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -112,7 +112,7 @@ export default function ContactSupportModal(props: ContactSupportModalProps) {
 function SelfHostedSupportModal({
   isOpen,
   onOpenChange,
-}: Pick<ContactSupportModalProps, "isOpen" | "onOpenChange">) {
+}: Readonly<Pick<ContactSupportModalProps, "isOpen" | "onOpenChange">>) {
   return (
     <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
       <Modal.Backdrop variant="blur">
@@ -141,7 +141,7 @@ function SupportRequestModal({
   isOpen,
   onOpenChange,
   initialValues,
-}: ContactSupportModalProps) {
+}: Readonly<ContactSupportModalProps>) {
   const {
     formData,
     isSubmitting,

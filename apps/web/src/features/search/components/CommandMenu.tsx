@@ -165,7 +165,10 @@ function MenuSectionsList({
   );
 }
 
-export default function CommandMenu({ open, onOpenChange }: CommandMenuProps) {
+export default function CommandMenu({
+  open,
+  onOpenChange,
+}: Readonly<CommandMenuProps>) {
   const router = useRouter();
   const { modifierKeyName } = usePlatform();
   const { isPaid, isUnknown } = useIsPaid();

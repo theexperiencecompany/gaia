@@ -6,6 +6,8 @@ path for GDPR/erasure requests. It removes the user from every store that holds
 their data, in an order that revokes external access first and deletes the login
 identity last (so a re-login cannot resurrect the account mid-teardown):
 
+0. Dodo          — end every subscription it could still charge; refused, nothing is deleted.
+                   Apple's only the buyer can end: the script names it, so tell them first
 1. Composio      — revoke OAuth grants (Gmail/Calendar/... access is cut first)
 2. E2B           — kill the user's sandboxes
 3. Link content  — the bytes of every snapshot the user's shared links pinned,
@@ -66,14 +68,17 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
 from app.db.repositories.link_reports import link_report_repository
 from app.db.repositories.short_links import short_link_repository
+from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.support_requests import support_request_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.payment_models import Seller, SubscriptionDocument
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
 from app.models.user_models import UserDocument
 from app.services.briefing.edition_image import delete_edition
 from app.services.links.content import delete_snapshot
+from app.services.payments.dodo_cancel import CHARGEABLE_STATUSES, cancel_all_for_deletion
 from app.services.platform_link_service import linked_platforms_of
 from app.utils.auth_utils import bot_user_cache_key
 from app.utils.email_utils import canonical_email
@@ -98,6 +103,24 @@ async def _resolve_user(email: str) -> UserDocument:
     if user is None:
         sys.exit("ABORT: no user has this email")
     return user
+
+
+async def _billed_subscriptions(uid: str) -> list[SubscriptionDocument]:
+    """The subscriptions a seller could still charge the user for."""
+    return [
+        subscription
+        for subscription in await subscription_repository.list_for_user(uid)
+        if subscription.status in CHARGEABLE_STATUSES
+    ]
+
+
+async def _stop_billing(uid: str) -> None:
+    """End the user's Dodo subscriptions, or stop here: the rows naming them go with the account."""
+    try:
+        ended = await cancel_all_for_deletion(uid)
+    except Exception as e:
+        sys.exit(f"ABORT: nothing deleted, Dodo could still charge this user: {e!r}")
+    _step("dodo", f"ended {ended} subscription(s)")
 
 
 async def _pg_inventory(uid: str) -> dict[str, int]:
@@ -169,6 +192,10 @@ async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: st
     edition_keys = await briefing_repository.edition_keys_of(uid)
     workos_users = (await workos.user_management.list_users(email=args.email)).data
 
+    billed = await _billed_subscriptions(uid)
+    print("billing:", [(s.seller.value, s.seller_id, s.status.value) for s in billed] or "none")
+    if any(subscription.seller is Seller.APPLE for subscription in billed):
+        print("  WARNING: Apple keeps charging until the buyer cancels with Apple; tell them first")
     print("postgres:", await _pg_inventory(uid) or "none")
     print(f"redis: {len(redis_keys)} keys")
     print(f"juicefs: {jfs_path} exists={jfs_path.exists()}")
@@ -383,6 +410,7 @@ async def _run(args: argparse.Namespace) -> int:
         return 0
 
     print("\n=== deleting ===")
+    await _stop_billing(uid)
     # Order matters: external access is revoked first, data stores next, and
     # the login identity last (see module docstring).
     await _revoke_external_access(d)

@@ -562,7 +562,7 @@
     "regression-proof": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane lint-python/regression-proof \"$(bash scripts/ci/changes.sh base-rev --change)\""
+        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane verify-contracts/regression-proof \"$(bash scripts/ci/changes.sh base-rev --change)\""
       },
       "cache": false,
       "inputs": [
@@ -574,7 +574,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-python",
+          "job": "verify-contracts",
           "check": "regression-proof",
           "area": "tests",
           "events": ["pull_request", "merge_group"]

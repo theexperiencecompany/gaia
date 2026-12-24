@@ -278,7 +278,7 @@ function VoiceSessionInner({
         console.error("[VoiceControlBar] failed to sync conversation", e);
       }
     };
-    sync();
+    void sync();
   }, [discoveredConversationId, conversationDescription]);
 
   // Single ready-check timer from session start. The ref keeps the check on

@@ -16,10 +16,10 @@ interface KeyboardShortcutsModalProps {
 function ShortcutCategory({
   title,
   shortcuts,
-}: {
+}: Readonly<{
   title: string;
   shortcuts: KeyboardShortcut[];
-}) {
+}>) {
   if (shortcuts.length === 0) return null;
 
   return (
@@ -50,7 +50,7 @@ function ShortcutCategory({
 export default function KeyboardShortcutsModal({
   isOpen,
   onOpenChange,
-}: KeyboardShortcutsModalProps) {
+}: Readonly<KeyboardShortcutsModalProps>) {
   const createShortcuts = getShortcutsByCategory("create");
   const navigationShortcuts = getShortcutsByCategory("navigation");
   const generalShortcuts = getShortcutsByCategory("general");

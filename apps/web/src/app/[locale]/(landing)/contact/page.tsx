@@ -34,13 +34,13 @@ export const metadata: Metadata = generatePageMetadata({
 
 export default async function ContactPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{
     type?: string;
     title?: string;
     description?: string;
   }>;
-}) {
+}>) {
   const params = await searchParams;
   const validTypes = Object.values(SUPPORT_REQUEST_TYPES) as string[];
   const initialType =

@@ -1,5 +1,6 @@
 import type {
   AddIntegrationResponse,
+  ConnectHandbackResponse,
   ConnectIntegrationRequest,
   ConnectIntegrationResponse,
   MyIntegrationItem,
@@ -15,16 +16,20 @@ export async function fetchIntegrations(): Promise<MyIntegrationItem[]> {
 
 export const connectIntegration = (
   id: string,
-  request: ConnectIntegrationRequest,
+  request: Partial<ConnectIntegrationRequest>,
 ) =>
   api.post<ConnectIntegrationResponse>(
     `/integrations/connect/${encodeURIComponent(id.toLowerCase())}`,
-    request,
+    { ...request, return_to: "phone" },
   );
+
+/** Finish a sign-in this app started, with the code its last page handed back. */
+export const finishConnect = (code: string) =>
+  api.post<ConnectHandbackResponse>("/integrations/connect-handback", { code });
 
 /** Add a community integration to the user's own. */
 export const addIntegration = (id: string) =>
   api.post<AddIntegrationResponse>(
     `/integrations/public/${encodeURIComponent(id)}/add`,
-    {},
+    { return_to: "phone" },
   );

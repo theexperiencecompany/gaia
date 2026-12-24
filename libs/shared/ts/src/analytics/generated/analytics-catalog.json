@@ -6356,19 +6356,20 @@
       "class": "PaymentCheckoutStarted",
       "owner": "server",
       "domain": "payment",
-      "description": "A user started a Dodo checkout, by redirect or the embedded overlay.",
+      "description": "A user started to buy Pro: a Dodo checkout, by redirect or overlay, or Apple's sheet.",
       "previous_names": [],
       "budget_per_user_day": 20,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user started a Dodo checkout, by redirect or the embedded overlay.",
+        "description": "A user started to buy Pro: a Dodo checkout, by redirect or overlay, or Apple's sheet.",
         "properties": {
           "checkout_flow": {
             "enum": [
               "redirect",
-              "overlay"
+              "overlay",
+              "app_store"
             ],
             "title": "Checkout Flow",
             "type": "string"
@@ -6446,6 +6447,14 @@
         "additionalProperties": false,
         "description": "Dodo reported a failed payment for a GAIA user.",
         "properties": {
+          "seller": {
+            "enum": [
+              "dodo",
+              "apple"
+            ],
+            "title": "Seller",
+            "type": "string"
+          },
           "payment_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Payment Id",
@@ -6507,6 +6516,7 @@
           }
         },
         "required": [
+          "seller",
           "payment_id",
           "currency"
         ],
@@ -6519,15 +6529,23 @@
       "class": "PaymentSucceeded",
       "owner": "server",
       "domain": "payment",
-      "description": "Dodo reported a successful payment for a GAIA user.",
+      "description": "A seller reported a successful payment for a GAIA user.",
       "previous_names": [],
       "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "Dodo reported a successful payment for a GAIA user.",
+        "description": "A seller reported a successful payment for a GAIA user.",
         "properties": {
+          "seller": {
+            "enum": [
+              "dodo",
+              "apple"
+            ],
+            "title": "Seller",
+            "type": "string"
+          },
           "payment_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Payment Id",
@@ -6589,6 +6607,7 @@
           }
         },
         "required": [
+          "seller",
           "payment_id",
           "currency"
         ],
@@ -7110,6 +7129,24 @@
         "description": "A user resumed a paused reminder.",
         "properties": {},
         "title": "ReminderResumed",
+        "type": "object"
+      }
+    },
+    {
+      "event": "reminder:snoozed",
+      "class": "ReminderSnoozed",
+      "owner": "server",
+      "domain": "reminder",
+      "description": "A user asked for a reminder that just fired again an hour later.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user asked for a reminder that just fired again an hour later.",
+        "properties": {},
+        "title": "ReminderSnoozed",
         "type": "object"
       }
     },
@@ -8450,6 +8487,14 @@
         "additionalProperties": false,
         "description": "A subscription became active.",
         "properties": {
+          "seller": {
+            "enum": [
+              "dodo",
+              "apple"
+            ],
+            "title": "Seller",
+            "type": "string"
+          },
           "subscription_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
@@ -8542,6 +8587,7 @@
           }
         },
         "required": [
+          "seller",
           "subscription_id",
           "plan_name",
           "currency"
@@ -8582,6 +8628,14 @@
         "additionalProperties": false,
         "description": "A subscription was cancelled, now or at the next billing date.",
         "properties": {
+          "seller": {
+            "enum": [
+              "dodo",
+              "apple"
+            ],
+            "title": "Seller",
+            "type": "string"
+          },
           "subscription_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
@@ -8599,6 +8653,7 @@
           }
         },
         "required": [
+          "seller",
           "subscription_id",
           "product_id",
           "billing_interval"
@@ -8621,6 +8676,14 @@
         "additionalProperties": false,
         "description": "A subscription expired and the user fell back to the free plan.",
         "properties": {
+          "seller": {
+            "enum": [
+              "dodo",
+              "apple"
+            ],
+            "title": "Seller",
+            "type": "string"
+          },
           "subscription_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
@@ -8638,6 +8701,7 @@
           }
         },
         "required": [
+          "seller",
           "subscription_id",
           "product_id",
           "billing_interval"
@@ -8700,6 +8764,14 @@
         "additionalProperties": false,
         "description": "A subscription's renewal failed or Dodo put it on hold, so the user lost Pro.",
         "properties": {
+          "seller": {
+            "enum": [
+              "dodo",
+              "apple"
+            ],
+            "title": "Seller",
+            "type": "string"
+          },
           "subscription_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
@@ -8725,6 +8797,7 @@
           }
         },
         "required": [
+          "seller",
           "subscription_id",
           "status",
           "product_id",
@@ -8832,6 +8905,14 @@
         "additionalProperties": false,
         "description": "A subscription renewed for another billing period.",
         "properties": {
+          "seller": {
+            "enum": [
+              "dodo",
+              "apple"
+            ],
+            "title": "Seller",
+            "type": "string"
+          },
           "subscription_id": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
             "title": "Subscription Id",
@@ -8879,6 +8960,7 @@
           }
         },
         "required": [
+          "seller",
           "subscription_id",
           "product_id",
           "billing_interval",

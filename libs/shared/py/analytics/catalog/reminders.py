@@ -12,6 +12,7 @@ __all__ = [
     "ReminderDeleted",
     "ReminderPaused",
     "ReminderResumed",
+    "ReminderSnoozed",
     "ReminderUpdated",
 ]
 
@@ -43,6 +44,13 @@ class ReminderResumed(ServerEvent):
     """A user resumed a paused reminder."""
 
     event: ClassVar[str] = "reminder:resumed"
+    budget_per_user_day: ClassVar[int] = 50
+
+
+class ReminderSnoozed(ServerEvent):
+    """A user asked for a reminder that just fired again an hour later."""
+
+    event: ClassVar[str] = "reminder:snoozed"
     budget_per_user_day: ClassVar[int] = 50
 
 
