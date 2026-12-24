@@ -6,7 +6,12 @@ import { useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
 
 const { go } = useRoute.getState();
-const router = { replace: go, push: go, back: () => undefined };
+const router = {
+  replace: go,
+  push: go,
+  dismissTo: go,
+  back: () => undefined,
+};
 
 // React Native measures rows against the thread; here every row is somewhere, 100 tall.
 Object.assign(HTMLElement.prototype, {
