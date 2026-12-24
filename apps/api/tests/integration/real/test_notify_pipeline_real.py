@@ -59,6 +59,7 @@ from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation_service import get_or_create_todo_conversation
+from app.services.delivery.chat_channel import phones_in_reach
 from app.services.hil import notify
 from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
@@ -360,7 +361,7 @@ async def test_a_reminder_for_a_phone_that_uninstalled_the_app_goes_to_the_chat_
 
     (wake,) = delivered.bot_messages
     assert OutboundMessageEnvelope.model_validate(wake).destination_id == TELEGRAM_USER_ID
-    assert await device_token_repository.list_active_tokens(LINKED_OID) == []
+    assert await phones_in_reach(LINKED_OID) == []
     assert len(await _notifications(LINKED_OID)) == 1
 
 

@@ -60383,7 +60383,7 @@
         ]
       },
       "patch": {
-        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is echoed\nback so the UI shows what was saved rather than what was sent.",
+        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is read\nback so the UI shows what was saved rather than what was sent.",
         "operationId": "user_update_chat_channel_priority",
         "requestBody": {
           "content": {

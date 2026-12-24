@@ -441,6 +441,16 @@ class TestHowARunEnds:
 
         assert world.delivered_to() == ORCHESTRATED
 
+    async def test_a_brief_the_phone_did_not_take_goes_to_the_next_chat_app(
+        self, world: World
+    ) -> None:
+        world.chat, world.next_chat = Phone(), CHAT
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        world.post.assert_awaited_once()
+        assert world.delivered_to() == [*ORCHESTRATED, CHAT.channel]
+
     async def test_a_user_reached_nowhere_else_gets_the_brief_in_the_app_alone(
         self, world: World
     ) -> None:

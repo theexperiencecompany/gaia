@@ -44,14 +44,8 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         inserted = await self._scalars(statement)
         return bool(inserted[0])
 
-    async def list_active_tokens(self, user_id: str) -> list[str]:
-        """Every active token this user holds; reads the token column alone, as a push needs nothing else."""
-        return await self._distinct(
-            "token", DeviceTokenRow.user_id == user_id, DeviceTokenRow.is_active.is_(True)
-        )
-
-    async def has_active_since(self, user_id: str, since: datetime) -> bool:
-        """Whether a phone linked to the user has an active token registered or renewed after since.
+    async def list_active_since(self, user_id: str, since: datetime) -> list[str]:
+        """Every active token of a phone linked to the user, registered or renewed after since.
 
         The app before the rebuild registered phones it never linked: those take no news.
         """
@@ -59,7 +53,8 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
             MobileDeviceRow.user_id == DeviceTokenRow.user_id,
             MobileDeviceRow.device_id == DeviceTokenRow.device_id,
         )
-        return await self._exists(
+        return await self._distinct(
+            "token",
             linked,
             DeviceTokenRow.user_id == user_id,
             DeviceTokenRow.is_active.is_(True),
@@ -73,7 +68,7 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         )
 
     async def deactivate(self, tokens: Sequence[str]) -> None:
-        """Mark tokens inactive, whoever holds them, so list_active_tokens stops returning them."""
+        """Mark tokens inactive, whoever holds them, so list_active_since stops returning them."""
         await self._rowcount(
             sql_update(DeviceTokenRow)
             .where(DeviceTokenRow.token.in_(list(tokens)))

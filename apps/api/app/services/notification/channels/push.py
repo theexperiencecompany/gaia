@@ -36,7 +36,6 @@ from app.constants.push_policy import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.device_tokens import device_token_repository
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice
 from app.models.notification.details_models import (
@@ -51,6 +50,7 @@ from app.models.notification.notification_models import ChannelDeliveryStatus, N
 from app.models.push_models import PushData, PushMessage
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation_service import SystemChat, log_in_system_conversation
+from app.services.delivery.chat_channel import phones_in_reach
 from app.services.notification.channels.base import ChannelAdapter
 from app.services.notification.channels.external import (
     notice_origin,
@@ -138,7 +138,7 @@ class PushChannelAdapter(ChannelAdapter[PhoneNews]):
     @override
     async def deliver(self, content: PhoneNews, user_id: str) -> ChannelDeliveryStatus:
         """Log the Notice, then hand the push to the job that sends it and retries; a skip with no phone."""
-        if not await device_token_repository.list_active_tokens(user_id):
+        if not await phones_in_reach(user_id):
             return self._skipped("push: no registered device")
         message = content.message
         if content.notice is not None:
@@ -229,7 +229,10 @@ async def _may_sound(user_id: str) -> bool:
 async def _keep_in_standing_chat(user_id: str, notice: Notice) -> str:
     """Log notice in the user's From GAIA chat, opening it once, and return the chat's id."""
     # Locked, so two first messages at once never open two chats.
-    async with DistributedLock(f"{FROM_GAIA_LOCK_PREFIX}{user_id}", **FROM_GAIA_LOCK_TIMING).hold():
+    lock = DistributedLock(f"{FROM_GAIA_LOCK_PREFIX}{user_id}", **FROM_GAIA_LOCK_TIMING)
+    async with lock.hold() as held:
+        if not held:
+            raise RuntimeError("the lock on the user's From GAIA chat could not be taken")
         existing = await conversation_repository.find_system_conversation(
             user_id, SystemPurpose.FROM_GAIA
         )

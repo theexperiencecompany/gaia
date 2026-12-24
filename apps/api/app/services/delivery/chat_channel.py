@@ -21,7 +21,7 @@ from app.constants.notifications import (
 )
 from app.db.repositories.device_tokens import device_token_repository
 from app.db.repositories.users import user_repository
-from app.models.chat_channel_models import CHAT_CHANNEL_VALUES
+from app.models.chat_channel_models import CHAT_CHANNEL_VALUES, ChatChannelOrder
 from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
 from app.models.platform_models import PlatformLinkEntry
 from app.models.user_models import UserDocument
@@ -51,12 +51,6 @@ def resolve_channel_priority(stored: Sequence[str] | None) -> list[str]:
             placed = NotificationChannel.MOBILE in cleaned
             return cleaned if placed else [NotificationChannel.MOBILE, *cleaned]
     return list(DEFAULT_CHAT_CHANNEL_PRIORITY)
-
-
-async def get_chat_channel_priority(user_id: str) -> list[str]:
-    """Return the order the settings UI shows: the user's own, or the default."""
-    user = await user_repository.get(user_id)
-    return resolve_channel_priority(user.chat_channel_priority if user else None)
 
 
 async def set_chat_channel_priority(user_id: str, priority: Sequence[str]) -> None:
@@ -180,10 +174,28 @@ def channel_for(user: UserDocument, source: ConversationSource) -> ChatChannel |
     return _reachable(source.value, linked_platforms_of(user))
 
 
-async def is_phone_reachable(user_id: str) -> bool:
-    """Whether a phone of the user's has notifications on and opened the app lately."""
-    return await device_token_repository.has_active_since(
+async def phones_in_reach(user_id: str) -> list[str]:
+    """Return the push tokens of the user's phones that have notifications on and opened the app lately."""
+    return await device_token_repository.list_active_since(
         user_id, datetime.now(UTC) - PHONE_REACHABLE_FOR
+    )
+
+
+async def is_phone_reachable(user_id: str) -> bool:
+    """Whether the user has a phone in reach."""
+    return bool(await phones_in_reach(user_id))
+
+
+async def read_channel_order(user_id: str) -> ChatChannelOrder:
+    """Return the order the settings show: the user's own or the default, and whether a phone is in reach."""
+    user = await user_repository.get(user_id)
+    # Validated, not cast: the stored strings are checked against the ChatChannel
+    # set the same way a request body is.
+    return ChatChannelOrder.model_validate(
+        {
+            "priority": resolve_channel_priority(user.chat_channel_priority if user else None),
+            "phone_reachable": await is_phone_reachable(user_id),
+        }
     )
 
 
