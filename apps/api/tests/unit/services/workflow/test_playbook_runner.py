@@ -3726,7 +3726,9 @@ class TestEmptyWherePreviousHadItems:
                 "list_events",
                 {"items": []},
                 [
-                    _past_run(self.ANOTHER_TOOL),
+                    _past_run(
+                        RecordedCall(tool_name="send_email", result_digest='{"items": [1, 2, 3]}')
+                    ),
                     _past_run(had_two, mode=RunMode.AGENT),
                     _past_run(self.HAD_ONE),
                 ],

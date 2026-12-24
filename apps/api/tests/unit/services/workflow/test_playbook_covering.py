@@ -136,10 +136,11 @@ class TestOneCall:
             "note| rows.1.0 would be 'week 49', but the run sent 'week 50'"
         ]
 
-    def test_an_argument_the_run_left_out_was_sent_empty(self) -> None:
+    @pytest.mark.parametrize("nothing", [None, ""])
+    def test_an_argument_the_run_left_out_was_sent_empty(self, nothing: str | None) -> None:
         steps = [FETCH, _step("NOTE", "note", text="$steps.orders.note")]
 
-        assert _told(steps, _fetched({"note": None, "until": "c"}), _call("NOTE")) == []
+        assert _told(steps, _fetched({"note": nothing, "until": "c"}), _call("NOTE")) == []
 
     def test_a_step_through_execute_is_the_tool_it_runs(self) -> None:
         through = _step(

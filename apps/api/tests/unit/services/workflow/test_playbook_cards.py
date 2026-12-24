@@ -37,9 +37,9 @@ PLAYBOOK = PlaybookDocument(
 )
 
 
-def _no_ui(asked_for: set[str | None]) -> Callable[[str, str], Awaitable[tuple[None, None]]]:
+def _no_ui(asked_for: list[str | None]) -> Callable[[str, str], Awaitable[tuple[None, None]]]:
     async def resolve(tool_name: str, user_id: str) -> tuple[None, None]:
-        asked_for.add(user_id)
+        asked_for.append(user_id)
         return None, None
 
     return resolve
@@ -57,15 +57,11 @@ async def test_the_cards_name_the_tools_that_ran_and_the_account_they_ran_as() -
         RecordedCall(tool_name="create_todo", args={"title": "x"}, result_digest="made"),
     ]
 
-    asked_for: set[str | None] = set()
-
-    async def _owner(user_id: str | None, tool_name: str) -> None:
-        asked_for.add(user_id)
+    asked_for: list[str | None] = []
 
     with (
         patch("app.agents.core.agent_utils.get_tool_registry", return_value=ToolRegistry()),
         patch("app.agents.core.agent_utils._resolve_mcp_ui_metadata", _no_ui(asked_for)),
-        patch("app.agents.core.agent_utils.mcp_tool_owner", _owner),
     ):
         cards = await build_playbook_tool_data(trace, USER_ID, PLAYBOOK)
 
@@ -88,7 +84,8 @@ async def test_the_cards_name_the_tools_that_ran_and_the_account_they_ran_as() -
     ]
     ids = {card["tool_call_id"] for card in shown}
     assert len(ids) == 3 and "None" not in ids
-    assert asked_for == {USER_ID}
+    # The user's own tools are looked through for each card, the one that leads included.
+    assert asked_for == [USER_ID] * 3
 
 
 async def test_a_call_with_no_card_leaves_the_ones_after_it() -> None:

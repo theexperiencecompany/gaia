@@ -252,9 +252,7 @@ class _Walk:
 
     def _resolved(self, value: object, item: object = _UNKNOWN) -> object:
         """Return what a value would have been in this run; _UNKNOWN when the record was cut."""
-        context = RunContext(
-            user=self.user, now=self.run.started, trigger={}, steps=self.steps, item=item
-        )
+        context = RunContext(user=self.user, now=self.run.started, steps=self.steps, item=item)
         reads = {
             token.group("path").removeprefix(".").partition(".")[0]
             for token in placeholder_tokens(value)

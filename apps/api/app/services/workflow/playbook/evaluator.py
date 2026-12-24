@@ -102,7 +102,7 @@ class RunContext:
     #: Timezone-aware, in the task's own zone — ``$now``/``$today`` are the
     #: user's clock, not the worker's.
     now: datetime
-    trigger: Mapping[str, object]
+    trigger: Mapping[str, object] = field(default_factory=dict)
     #: Empty until steps run; defaulted so construction sites carry no dead
     #: placeholder arguments.
     steps: Mapping[str, StepResult] = field(default_factory=dict)

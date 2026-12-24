@@ -237,10 +237,11 @@ class TestHowAReplayIsJudged:
     ) -> None:
         written = await _written()
 
-        await self._replayed(
+        note = await self._replayed(
             task, run, PlaybookRunResult(ok=False, failure="nothing settles it", unsettled=True)
         )
 
+        assert isinstance(note, str) and "nothing settles it" in note
         assert await _kept() == written
         assert await _noted() == ("replay_fallback", "replay_stopped", written.playbook_id)
 
