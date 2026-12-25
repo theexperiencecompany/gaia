@@ -26,14 +26,14 @@ from app.services.tasks.engine import shortcuts
 from app.services.tasks.engine.shortcuts import Replayed, replay
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.runner import PlaybookRunResult, ReplayFire
-from shared.py.conversation_wire import ReplyOutcome
+from shared.py.conversation_wire import ReplyOutcome, ToolDataEntry
 from tests.factories import make_authenticated_user, stable_object_id
 from tests.unit.services.conversation.log_helpers import todo_run
 
 ME, TASK = stable_object_id("me"), stable_object_id("task")
 AT = datetime(2026, 12, 1, 9, tzinfo=UTC)
 READ = RecordedCall(tool_name="GMAIL_FETCH")
-CARDS = [{"tool_name": "email_fetch_data", "data": {}}]
+CARDS = [ToolDataEntry(tool_name="email_fetch_data", data={})]
 A_TASK = TaskDocument(
     id=TASK, user_id=ME, title="Log orders", body="Log every order", assignee=TaskAssignee.GAIA
 )

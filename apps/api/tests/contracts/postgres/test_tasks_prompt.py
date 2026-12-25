@@ -77,7 +77,7 @@ FENCE = "<<fence>>"
 WATCH = TaskWatch.model_validate(
     {
         "sentence": "this lamp drops below 40",
-        "template": "value",
+        "template": "threshold",
         "source": {"rung": "page", "label": "Lamp", "url": "https://shop.example"},
         "condition": {"direction": "below", "value": 40},
         "every_minutes": 60,
@@ -147,7 +147,9 @@ async def _on(task: TaskDocument, kind: TriggerKind, **fields: object) -> TaskTr
     )
 
 
-def _event(trigger_id: str, because: str | None = None, **payload: object) -> TaskEventDocument:
+def _event(
+    trigger_id: str, payload: dict[str, object], because: str | None = None
+) -> TaskEventDocument:
     return TaskEventDocument(
         id=new_object_id(),
         user_id=ME,
@@ -347,9 +349,9 @@ async def test_news_is_told_as_data_from_outside_with_what_started_it() -> None:
     mail = await _on(task, TriggerKind.EVENT, trigger_name="gmail_new_message")
     link = await _on(task, TriggerKind.WEBHOOK)
     events = [
-        _event(mail.id, subject="Keys", gaia_account="work"),
-        _event(link.id, because="It could not wait", order=17, gaia_account="home"),
-        _event("taken away since", subject="Nothing"),
+        _event(mail.id, {"subject": "Keys", "gaia_account": "work"}),
+        _event(link.id, {"order": 17, "gaia_account": "home"}, because="It could not wait"),
+        _event("taken away since", {"subject": "Nothing"}),
     ]
 
     told, before, asks = await _told_of(task, *events)
@@ -372,7 +374,7 @@ async def test_news_that_could_wait_on_the_only_account_needs_no_word_on_either(
     task = await _task()
     mail = await _on(task, TriggerKind.EVENT, trigger_name="gmail_new_message")
 
-    told = await brief_run(task, await _now_running(task), [_event(mail.id, subject="Keys")])
+    told = await brief_run(task, await _now_running(task), [_event(mail.id, {"subject": "Keys"})])
 
     data = '[\n  {\n    "event": "gmail_new_message",\n    "data": {\n      "subject": "Keys"\n    }\n  }\n]'
     assert told.startswith(
@@ -392,8 +394,8 @@ async def test_news_longer_than_a_brief_may_be_says_how_much_is_left_out() -> No
 
     run = await _now_running(task)
 
-    whole = await brief_run(task, run, [_event(link.id, text=fits)])
-    longer = await brief_run(task, run, [_event(link.id, text=f"{fits}xx")])
+    whole = await brief_run(task, run, [_event(link.id, {"text": fits})])
+    longer = await brief_run(task, run, [_event(link.id, {"text": f"{fits}xx"})])
 
     assert "omitted" not in whole
     whole_text = json.dumps([{"event": "webhook", "data": {"text": f"{fits}xx"}}], indent=2)
@@ -407,7 +409,9 @@ async def test_a_task_that_waited_for_another_is_told_it_finished() -> None:
     task = await _task()
     follows = await _on(task, TriggerKind.TASK, after_task_id=(await _task("First")).id)
 
-    told = await brief_run(task, await _now_running(task), [_event(follows.id, task_id="first")])
+    told = await brief_run(
+        task, await _now_running(task), [_event(follows.id, {"task_id": "first"})]
+    )
 
     assert told.startswith(
         "The task this one waits for has finished. Execute this task: Chase the landlord\n\n"
@@ -429,11 +433,11 @@ async def test_a_watch_says_what_its_news_asks_for(payload: dict[str, object], a
     watch = await _on(task, TriggerKind.WATCH)
     await task_trigger_repository.add_watch(watch.id, WATCH)
 
-    *_, said = await _told_of(task, _event(watch.id, **payload))
+    *_, said = await _told_of(task, _event(watch.id, payload))
     assert said == [asks]
 
     *_, of_two = await _told_of(
-        await _again(task), _event(watch.id, **payload), _event(watch.id, **payload)
+        await _again(task), _event(watch.id, payload), _event(watch.id, payload)
     )
     assert of_two == [TRIGGERED_RELEVANCE_GUIDANCE]
 
@@ -451,7 +455,9 @@ async def test_an_agent_in_the_sandbox_is_never_noise_whatever_comes_with_it() -
     agent = await _on(task, TriggerKind.EVENT, trigger_name=SANDBOX_RUN_TRIGGER)
     mail = await _on(task, TriggerKind.EVENT, trigger_name="gmail_new_message")
 
-    *_, asks = await _told_of(task, _event(mail.id, subject="Hi"), _event(agent.id, kind="Stop"))
+    *_, asks = await _told_of(
+        task, _event(mail.id, {"subject": "Hi"}), _event(agent.id, {"kind": "Stop"})
+    )
 
     assert asks == [SANDBOX_RUN_EVENT_GUIDANCE]
 
