@@ -38,7 +38,7 @@ export function IntegrationAccountRenameModal({
         <Modal.Container>
           <Modal.Dialog>
             <Modal.CloseTrigger aria-label="Close" />
-            <Modal.Header className="pb-0">Rename account</Modal.Header>
+            <Modal.Header>Rename account</Modal.Header>
             <Modal.Body>
               <TextField
                 className={fieldVariants({ labelPlacement: "inside" })}
