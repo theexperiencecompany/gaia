@@ -8,12 +8,7 @@ interface AuthShellProps {
   children: ReactNode;
 }
 
-/**
- * Full-screen backdrop + centered glass card shared by the signup page and
- * the local-mode login page. Matches the existing auth surfaces (desktop-login,
- * RedirectLoader): blue gradient wallpaper behind a frosted zinc card with the
- * GAIA wordmark and an Inter heading.
- */
+/** The sign-in and sign-up pages of a self-hosted server: a frosted card on blue wallpaper. */
 export function AuthShell({
   title,
   subtitle,

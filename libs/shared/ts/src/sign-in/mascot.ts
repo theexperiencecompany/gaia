@@ -4,6 +4,7 @@ import { Alignment, Fit, Layout, Rive, RuntimeLoader } from "@rive-app/webgl2";
 
 /** Where the animated file and Rive's player are served from. */
 export interface MascotFiles {
+  /** Packed with `gzip -9n`: hosts send a .riv as it is, at nearly three times the size. */
   animation: string;
   player: string;
 }
@@ -16,7 +17,7 @@ export interface Activity {
   date?: { day: number; month: string };
 }
 
-export interface Mascot {
+export interface MascotHandle {
   act: (activity: Activity) => void;
   /** Where to look, each way from -1 to 1. */
   lookTowards: (x: number, y: number) => void;
@@ -29,12 +30,24 @@ export interface Mascot {
   sleep: () => void;
 }
 
-function open(canvas: HTMLCanvasElement, files: MascotFiles): Promise<Rive> {
+async function unpack(url: string): Promise<ArrayBuffer> {
+  const file = await fetch(url);
+  if (!file.ok || !file.body)
+    throw new Error(`GAIA's animation did not load: ${file.status}`);
+  const unpacked = file.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(unpacked).arrayBuffer();
+}
+
+async function open(
+  canvas: HTMLCanvasElement,
+  files: MascotFiles,
+): Promise<Rive> {
+  const buffer = await unpack(files.animation);
   RuntimeLoader.setWasmUrl(files.player);
   RuntimeLoader.setWasmFallbackUrl(null);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
-      src: files.animation,
+      buffer,
       canvas,
       artboard: "GAIA",
       stateMachine: "Mascot",
@@ -51,7 +64,7 @@ function open(canvas: HTMLCanvasElement, files: MascotFiles): Promise<Rive> {
 export async function wakeMascot(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
-): Promise<Mascot> {
+): Promise<MascotHandle> {
   const rive = await open(canvas, files);
   const settings = rive.viewModelInstance;
   if (!settings) throw new Error("GAIA's animation has no settings");

@@ -1,6 +1,5 @@
 """resolve_tool — the three-source resolution order and its miss behavior."""
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.tools import StructuredTool
@@ -10,6 +9,7 @@ from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, ToolRe
 from app.agents.tools.execute import resolver
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.models.execute_models import ToolEffect
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.execute.resolver"
@@ -170,12 +170,7 @@ class TestResolveTool:
         client = MagicMock()
         client.resolve_tool_owner = AsyncMock(return_value=None)
         service = MagicMock()
-
-        async def never_returns(_names: list[str]) -> list[MagicMock]:
-            await asyncio.sleep(5)
-            raise AssertionError("the lookup was left unbounded")
-
-        service.get_tools_by_name = never_returns
+        service.get_tools_by_name = never
         with (
             patch(f"{MODULE}.COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS", 0.01),
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=_registry_with({}))),

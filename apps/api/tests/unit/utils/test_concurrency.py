@@ -19,6 +19,7 @@ from app.utils.concurrency import (
     reset_captured_loop,
     run_on_captured_loop,
 )
+from tests._harness.waits import never
 
 
 @pytest.fixture(autouse=True)
@@ -75,12 +76,8 @@ class TestRunOnCapturedLoop:
     async def test_timeout_bounds_the_wait(self) -> None:
         capture_running_loop()
 
-        async def slow() -> str:
-            await asyncio.sleep(1.0)
-            return "late"
-
         with pytest.raises(TimeoutError):
-            await asyncio.to_thread(lambda: run_on_captured_loop(slow(), timeout=0.1))
+            await asyncio.to_thread(lambda: run_on_captured_loop(never(), timeout=0.1))
 
     async def test_refuses_to_block_the_captured_loop_itself(self) -> None:
         # Called ON the captured loop's own thread: run_coroutine_threadsafe would

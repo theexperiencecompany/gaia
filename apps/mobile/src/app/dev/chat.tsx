@@ -1,94 +1,116 @@
-import { Redirect, useLocalSearchParams } from "expo-router";
+import {
+  Redirect,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
-import { ChatHeader } from "@/features/chat/components/chat/ChatHeader";
-import { ChatThread } from "@/features/chat/components/chat/ChatThread";
-import type { ChatListRow } from "@/features/chat/components/chat/chat-rows";
+import { FlatList, Pressable, StyleSheet, Text } from "react-native";
+import { SafeAreaView } from "@/components/safe-area-view";
+import { ChatStage } from "@/features/chat/components/chat/ChatStage";
+import { withWorkingLine } from "@/features/chat/components/chat/chat-rows";
+import {
+  CHAT_STATES,
+  type ChatStateName,
+  isChatState,
+} from "@/features/chat/dev/chat-states";
+import {
+  isNewChatState,
+  madeUpNewChat,
+  NEW_CHAT_STATES,
+  type NewChatStateName,
+} from "@/features/chat/dev/new-chat-states";
+import { useMadeUpChat } from "@/features/chat/dev/useMadeUpChat";
+import { tapOnFirstChip } from "@/features/chat/gaia/first-chat";
+import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
+import { takeLeftPlace } from "@/features/mascot/left-place";
+import { DEV_SCREENS } from "@/lib/constants";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors } from "@/ui/theme";
+import { colors, fonts } from "@/ui/theme";
 
-const AT = "2026-12-24T09:30:00Z";
-const EXCHANGES = [
-  [
-    "What's on today?",
-    "Three meetings. Standup at 10, a call with Priya at 1, and the board at 4.",
-  ],
-  [
-    "Move the board to tomorrow",
-    "Done. It's tomorrow at 4 now, and I told everyone why.",
-  ],
-  [
-    "Draft a note to Priya about the launch",
-    "Here's a start:\n\nHi Priya, the launch is on track for Friday. Two things need you before then: the pricing page, and a yes on the email.\n\nWant me to send it?",
-  ],
-  ["Yes, send it", "Sent. I'll tell you when Priya answers."],
-  [
-    "Anything I'm forgetting?",
-    "Your passport runs out in March, and the renewal takes about six weeks. I can fill in the form tonight if you like.",
-  ],
-] as const;
+type StateName = ChatStateName | NewChatStateName;
 
-const ROWS = EXCHANGES.flatMap(([asked, answered], index): ChatListRow[] => [
-  {
-    type: "pending",
-    id: `asked-${index}`,
-    text: asked,
-    files: [],
-    tool: null,
-    failed: false,
-    at: AT,
-    withPrev: false,
-    withNext: false,
-  },
-  {
-    type: "ai",
-    id: `answered-${index}`,
-    bubbles: [answered],
-    timeline: { steps: [], cards: [], progress: null },
-    followUps: [],
-    streaming: false,
-    stopped: false,
-    failureLine: null,
-    canRetry: false,
-    imageUrl: null,
-    quote: null,
-    pinned: false,
-    at: AT,
-    isWork: false,
-    withPrev: false,
-    withNext: false,
-  },
-]);
-
-const nothing = () => undefined;
-
-/** The chat's thread, header and message box on made-up messages. `?screen=new` shows an empty one. */
-export default function ChatPreview() {
-  const { screen } = useLocalSearchParams<{ screen?: string }>();
+function MadeUpChat({ state }: { state: StateName }) {
+  const router = useRouter();
+  const mascot = useMyMascot();
+  const [gaiaFrom] = useState(takeLeftPlace);
+  const isInFront = useIsFocused();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<TextInputRef>(null);
-  if (!__DEV__) return <Redirect href="/" />;
+  const { moment, isBusy, send, stop, decide } = useMadeUpChat(
+    isNewChatState(state) ? undefined : state,
+  );
+  // Picked once: the suggestions are shuffled anew each time.
+  const [newChat] = useState(() =>
+    madeUpNewChat(isNewChatState(state) ? state : undefined, (key) => {
+      if (key === "set_up_gaia") router.push("/wardrobe");
+      else inputRef.current?.focus();
+    }),
+  );
   return (
-    <View style={styles.root}>
-      <ChatThread
-        rows={screen === "new" ? [] : ROWS}
-        emptyMode="new"
-        draft={draft}
-        onChangeDraft={setDraft}
-        onSend={() => setDraft("")}
-        onStop={nothing}
-        onReload={nothing}
-        onRetry={nothing}
-        onFollowUp={setDraft}
-        onSuggestion={setDraft}
-        busy={false}
-        inputRef={inputRef}
+    <ChatStage
+      rows={withWorkingLine([...moment.rows], moment.working ?? null)}
+      emptyMode="new"
+      draft={draft}
+      onChangeDraft={setDraft}
+      onSend={() => {
+        send(draft.trim());
+        setDraft("");
+      }}
+      onStop={stop}
+      onReload={() => undefined}
+      onRetry={() => send("Try again")}
+      onFollowUp={(action) => {
+        if (tapOnFirstChip(action, moment.rows) === "send") send(action);
+        else inputRef.current?.focus();
+      }}
+      onSuggestion={setDraft}
+      busy={isBusy}
+      inputRef={inputRef}
+      asks={moment.asks ?? []}
+      onDecide={decide}
+      newChat={newChat}
+      mascot={mascot}
+      activity={moment.activity}
+      gaiaFrom={gaiaFrom}
+      isGaiaAlive={isInFront}
+      onOpenWardrobe={() => router.push("/wardrobe")}
+      onOpenSidebar={() => router.replace("/dev/chat")}
+      onNewChat={() => router.replace("/dev/chat?state=new-day")}
+    />
+  );
+}
+
+/** The chat on made-up messages, one state at a time: `?state=turn`, or a list of them all. The chats button goes back to it. */
+export default function ChatPreview() {
+  const router = useRouter();
+  const { state } = useLocalSearchParams<{ state?: string }>();
+  if (!DEV_SCREENS) return <Redirect href="/" />;
+  if (isChatState(state) || isNewChatState(state))
+    return <MadeUpChat key={state} state={state} />;
+  return (
+    <SafeAreaView style={styles.page}>
+      <FlatList
+        contentContainerStyle={styles.list}
+        data={[...Object.keys(CHAT_STATES), ...Object.keys(NEW_CHAT_STATES)]}
+        keyExtractor={(name) => name}
+        renderItem={({ item }) => (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.replace(`/dev/chat?state=${item}`)}
+            style={styles.row}
+          >
+            <Text style={styles.name}>{item}</Text>
+          </Pressable>
+        )}
       />
-      <ChatHeader title="Today" onOpenSidebar={nothing} onNewChat={nothing} />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  page: { flex: 1, backgroundColor: colors.bg },
+  list: { padding: 16, gap: 8 },
+  row: { padding: 14, borderRadius: 14, backgroundColor: colors.surface },
+  name: { color: colors.text, fontFamily: fonts.medium, fontSize: 16 },
 });

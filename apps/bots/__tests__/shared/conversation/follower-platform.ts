@@ -224,16 +224,17 @@ export function answer(
   seq: number,
   replyId: string,
   text: string,
-  quoteOf: string | null = null,
+  quoted: { id: string; platformId: string } | null = null,
 ): ConversationFrame[] {
   const attempt = `a-${replyId}`;
-  const quote = quoteOf
-    ? { id: quoteOf, content: "", role: "user" as const }
-    : null;
+  const quote = quoted && {
+    quote: { id: quoted.id, content: "", role: "user" as const },
+    quote_platform_message_id: quoted.platformId,
+  };
   return [
-    insertFrame({ ...replyItem(replyId, seq, text.slice(0, 4)), quote }),
+    insertFrame({ ...replyItem(replyId, seq, text.slice(0, 4)), ...quote }),
     replyDelta(attempt, replyId, 0, text.slice(0, 4)),
     replyDelta(attempt, replyId, 1, text.slice(4)),
-    updateFrame({ ...replyItem(replyId, seq, text, "answered"), quote }),
+    updateFrame({ ...replyItem(replyId, seq, text, "answered"), ...quote }),
   ];
 }

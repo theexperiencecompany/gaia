@@ -3,12 +3,12 @@
 import { Chip, InputGroup, ListBox, Select, TextField } from "@heroui/react";
 import { SearchIcon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
+import { INTEGRATION_CATEGORIES } from "@shared/integrations";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fillVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { INTEGRATION_CATEGORIES } from "@/features/integrations/constants/categories";
 import { cn } from "@/lib/utils";
 
 const SORT_OPTIONS = [

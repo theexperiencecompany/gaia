@@ -9,16 +9,15 @@ its engine. The parent is SIGKILLed: both must be gone.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
-import time
 
 import psutil
 
+from tests._harness.waits import until_blocking
 from tests.integration.real.browser._stack.processes import API_ROOT, READY_SECONDS
 
 #: A stack process that starts a grandchild, then writes both pids: argv[1] is where.
@@ -54,15 +53,6 @@ def _alive(pid: int) -> bool:
         return False
 
 
-def _wait_for(condition: Callable[[], object], what: str, seconds: float) -> None:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if condition():
-            return
-        time.sleep(0.1)
-    raise AssertionError(f"{what} within {seconds}s")
-
-
 def test_a_hard_killed_test_process_takes_its_stack_processes_and_their_engines_along(
     tmp_path: Path,
 ) -> None:
@@ -74,10 +64,10 @@ def test_a_hard_killed_test_process_takes_its_stack_processes_and_their_engines_
     )
     try:
         # The parent cold-imports the app before it starts anything; a parent that dies doing so fails at once.
-        _wait_for(
+        until_blocking(
             lambda: (pids_file.exists() and pids_file.read_text()) or parent.poll() is not None,
-            "the stack process started",
-            READY_SECONDS,
+            "the stack process starting",
+            within=READY_SECONDS,
         )
         assert parent.poll() is None, f"the probe parent exited {parent.returncode} before starting"
         child, grandchild = (int(pid) for pid in pids_file.read_text().split())
@@ -86,10 +76,10 @@ def test_a_hard_killed_test_process_takes_its_stack_processes_and_their_engines_
         parent.send_signal(signal.SIGKILL)
         parent.wait()
 
-        _wait_for(
+        until_blocking(
             lambda: not _alive(child) and not _alive(grandchild),
-            "the stack process died",
-            _DEATH_SECONDS,
+            "the stack process dying",
+            within=_DEATH_SECONDS,
         )
     finally:
         if parent.poll() is None:

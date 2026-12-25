@@ -18,8 +18,8 @@ import {
   useLiveBrowser,
 } from "@/features/browser/hooks/useLiveBrowser";
 import useMediaQuery from "@/hooks/ui/useMediaQuery";
-import { LiveKeyboard } from "../bubbles/bot/LiveKeyboard";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
+import { LiveTools } from "../bubbles/bot/LiveTools";
 import { LapsedLinkPanel } from "./LapsedLinkPanel";
 import { LiveDecision } from "./LiveDecision";
 import { LiveEnded, type LiveEnding, LiveNotice } from "./LiveNotice";
@@ -101,7 +101,7 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
                 <LiveControl
                   control={control}
                   docked
-                  tools={live.status === "live" && <LiveKeyboard live={live} />}
+                  tools={live.status === "live" && <LiveTools live={live} />}
                 >
                   <div
                     ref={screenRef}

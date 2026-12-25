@@ -29,9 +29,9 @@ repos:
         # The edition-explorer asset bundle is one vendored file of base64
         # fonts and public-domain artwork (~530KB). Same rationale as the
         # lockfiles and i18n bundles already listed: generated/vendored bulk
-        # that is reviewed once, not edited by hand. The desktop opening's mascot
-        # animation and music are finished media, like the images.
-        exclude: ^(mcp\.txt|pnpm-lock\.yaml|apps/web/pnpm-lock\.yaml|apps/api/uv.lock|uv.lock|apps/api/openapi\.json|libs/shared/ts/src/api/generated/schema\.d\.ts|apps/web/public/.*|apps/desktop/src/first-launch/assets/.*|libs/shared/ts/src/sign-in/gaia\.riv|apps/api/app/services/briefing/editions/explorer/assets/assets\.json|.*\.(png|jpg|jpeg|gif|webp|svg)|.*/i18n/.*\.json)$
+        # that is reviewed once, not edited by hand. The mascot animation and
+        # the music of the desktop and phone openings are finished media, like the images.
+        exclude: ^(mcp\.txt|pnpm-lock\.yaml|apps/web/pnpm-lock\.yaml|apps/api/uv.lock|uv.lock|apps/api/openapi\.json|libs/shared/ts/src/api/generated/schema\.d\.ts|apps/web/public/.*|apps/mobile/assets/sounds/.*\.m4a|apps/mobile/assets/mascot/gaia\.riv|apps/desktop/src/first-launch/assets/.*|apps/api/app/services/briefing/editions/explorer/assets/assets\.json|.*\.(png|jpg|jpeg|gif|webp|svg)|.*/i18n/.*\.json)$
         priority: 0
       - id: check-ast
         exclude: ^(mcp\.txt|apps/web/pnpm-lock\.yaml|apps/api/uv.lock)$

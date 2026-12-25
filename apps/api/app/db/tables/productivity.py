@@ -42,6 +42,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.typed_sql import typed_sql
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
 from app.models.trigger_configs import TODO_TRIGGER_NAMES
@@ -134,7 +135,7 @@ class TodoRow(Base):
     activity_at: Mapped[datetime] = mapped_column(
         AwareDateTime(),
         nullable=False,
-        server_default=func.now(),
+        server_default=typed_sql(func.now()),
         comment="When the user or GAIA last acted on the todo; a note repair leaves it",
     )
 

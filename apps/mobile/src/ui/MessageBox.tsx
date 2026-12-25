@@ -23,6 +23,13 @@ const MAX_INPUT = 160;
 /** Any larger, and the hint and the third line no longer fit in it over a keyboard. */
 const MAX_TEXT_SCALE = 2;
 
+/** How a message's words are set. */
+export const INPUT_TEXT = {
+  fontFamily: fonts.regular,
+  fontSize: 17,
+  lineHeight: 23,
+} as const;
+
 interface SendButtonProps {
   isReady: boolean;
   onPress: () => void;
@@ -68,6 +75,7 @@ interface MessageBoxProps
     | "onSubmitEditing"
     | "submitBehavior"
     | "returnKeyType"
+    | "onSelectionChange"
   > {
   inputRef?: RefObject<TextInput | null>;
   /** What the message carries, over its words. */
@@ -123,12 +131,10 @@ const styles = StyleSheet.create({
   },
   // Its words decide the height. Told a height, iOS never says again that they outgrew it.
   input: {
+    ...INPUT_TEXT,
     minHeight: MIN_INPUT,
     maxHeight: MAX_INPUT,
     color: colors.text,
-    fontFamily: fonts.regular,
-    fontSize: 17,
-    lineHeight: 23,
     paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 4,

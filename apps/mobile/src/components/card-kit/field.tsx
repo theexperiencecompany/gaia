@@ -21,6 +21,8 @@ interface FieldProps {
   placeholder?: string;
   error?: string;
   isMultiline?: boolean;
+  /** A key or a password: hidden as it is typed, and left as it is. */
+  isSecret?: boolean;
   /** Return on a one-line field. */
   onSubmit?: () => void;
   className?: string;
@@ -33,6 +35,7 @@ export function Field({
   placeholder,
   error,
   isMultiline = false,
+  isSecret = false,
   onSubmit,
   className,
 }: FieldProps) {
@@ -63,6 +66,9 @@ export function Field({
           placeholder={placeholder}
           placeholderTextColor="#71717a"
           multiline={isMultiline}
+          secureTextEntry={isSecret}
+          autoCorrect={!isSecret}
+          autoCapitalize={isSecret ? "none" : "sentences"}
           textAlignVertical={isMultiline ? "top" : "center"}
           submitBehavior={isMultiline ? "newline" : "submit"}
           onSubmitEditing={onSubmit}

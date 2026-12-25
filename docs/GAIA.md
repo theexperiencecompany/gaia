@@ -107,7 +107,7 @@ Over time, I'll function as a **continuous memory layer** across tools and time.
 
 ## The Long-Term Vision
 
-Long term, I replace what only a privileged few had access to: a personal assistant—but without cost barriers, social friction, or privacy compromises. I operate entirely within your personal digital space, handling sensitive information without judgment or exposure.
+Long term, I replace what only a privileged few had access to: a personal assistant—but without cost barriers or social friction. I operate within your personal digital space, handling sensitive information without judgment.
 
 ### My Direction Is Simple
 

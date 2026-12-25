@@ -167,6 +167,14 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/catalog.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/categories.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/index.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/readIssue.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/removalCopy.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/toolEntries.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/useIntegrationCatalog.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/useIntegrationSearch.ts";
 @source "../../../../../../libs/shared/ts/src/settings/accountDeletion.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
@@ -202,12 +210,11 @@
 @source "../../../features/alternatives/data/getTranslatedAlternative.ts";
 @source "../../../features/auth/api/authApi.ts";
 @source "../../../features/auth/components/LoginModal.tsx";
-@source "../../../features/auth/hooks/handleAuthLogin.ts";
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";
 @source "../../../features/auth/hooks/useLoginModal.ts";
+@source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
-@source "../../../features/auth/utils/signupCta.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/categories.ts";
@@ -220,7 +227,6 @@
 @source "../../../features/guides/data/guidesData.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
-@source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/data/combosData.ts";
 @source "../../../features/integrations/data/getTranslatedCombo.ts";
@@ -244,9 +250,6 @@
 @source "../../../features/pricing/lib/dodoOverlay.ts";
 @source "../../../features/pricing/lib/pendingCheckout.ts";
 @source "../../../features/pricing/stores/checkoutOverlayStore.ts";
-@source "../../../features/settings/api/providersApi.ts";
-@source "../../../features/settings/api/queryKeys.ts";
-@source "../../../features/settings/hooks/useSetupStatus.ts";
 @source "../../../lib/docs-links/data/alternative-links.ts";
 @source "../../../lib/docs-links/data/compare-links.ts";
 @source "../../../lib/docs-links/data/learn-links.ts";

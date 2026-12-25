@@ -1,16 +1,17 @@
 import type { CheckoutSource, PlanDuration } from "@gaia/shared/api/generated";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
-import { Tick02Icon } from "@/components/icons";
-import { QuietLinks } from "@/features/onboarding/components/QuietLinks";
 import { webUrl } from "@/lib/constants";
 import { colors, fonts } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { PlanCard, PlanCardPlaceholder } from "./PlanCard";
+import { PlanFeatures } from "./PlanFeatures";
 import { PurchaseProgress } from "./PurchaseProgress";
 import { usePurchaseDesk, usePurchasePhase } from "./purchase-desk";
 import { PURCHASE_PROBLEMS } from "./purchase-problems";
+import { QuietLinks } from "./QuietLinks";
 import { usePlan } from "./usePlan";
 import { CYCLES, type PlanOption, usePlanOptions } from "./usePlanOptions";
 import { useRestore } from "./useRestore";
@@ -27,8 +28,9 @@ interface PlanOfferProps {
 export function PlanOffer({ source, onClose }: PlanOfferProps) {
   const { buy } = usePurchaseDesk();
   const phase = usePurchasePhase();
+  const router = useRouter();
   const { status } = usePlan();
-  const { options, features, isError, retry } = usePlanOptions();
+  const { options, features, status: plans, retry } = usePlanOptions();
   const { restore, isRestoring } = useRestore();
   const [cycle, setCycle] = useState<PlanDuration>("monthly");
 
@@ -37,7 +39,13 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
     phase.name !== "opening" &&
     phase.name !== "failed"
   )
-    return <PurchaseProgress phase={phase} onDone={onClose} />;
+    return (
+      <PurchaseProgress
+        phase={phase}
+        onDone={onClose}
+        onOpen={router.replace}
+      />
+    );
 
   const isBack = Boolean(status?.has_ever_subscribed);
   const chosen: PlanOption | undefined =
@@ -57,7 +65,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
           ))}
         </View>
       );
-    if (isError)
+    if (plans === "unreachable")
       return (
         <Text style={styles.body}>
           We couldn't load the plans. Check your connection and try again.
@@ -89,7 +97,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
           />
         </View>
       );
-    return isError ? (
+    return plans === "unreachable" ? (
       <RaisedButton
         isWide
         testID="plans-retry"
@@ -127,16 +135,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
           ) : null}
         </View>
 
-        {features.length > 0 ? (
-          <View style={styles.features}>
-            {features.map((feature) => (
-              <View key={feature} style={styles.feature}>
-                <Tick02Icon width={20} height={20} color={colors.accent} />
-                <Text style={styles.featureText}>{feature}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
+        {features.length > 0 ? <PlanFeatures features={features} /> : null}
 
         <View style={styles.links}>
           <QuietLinks
@@ -164,15 +163,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 17,
     lineHeight: 24,
-  },
-  features: { gap: 14 },
-  feature: { flexDirection: "row", gap: 12 },
-  featureText: {
-    flex: 1,
-    color: colors.text,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    lineHeight: 21,
   },
   choice: { gap: 14 },
   plans: { gap: 12 },

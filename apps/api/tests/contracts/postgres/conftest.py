@@ -10,13 +10,13 @@ the test ends, and a filtered read no index serves fails it (index_plans.py).
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 import uuid
 
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import until
 from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
 from tests.helpers import (
     create_test_engine,
@@ -131,22 +131,21 @@ def make_integration(pg_engine: AsyncEngine) -> MakeIntegration:
     return register
 
 
-async def await_lock_wait(engine: AsyncEngine) -> None:
-    """Return once some other session of this database is blocked on a lock."""
-    for _ in range(200):
+async def await_lock_wait(engine: AsyncEngine, *, longer_than: str = "0") -> None:
+    """Return once some other session of this database is blocked on a lock, for longer_than on the server's clock."""
+
+    async def waiting() -> object:
         async with engine.connect() as connection:
-            waiting = (
-                await connection.execute(
-                    text(
-                        "SELECT count(*) FROM pg_stat_activity"
-                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
-                    )
-                )
-            ).scalar()
-        if waiting:
-            return
-        await asyncio.sleep(0.01)
-    raise AssertionError("no session ever waited on a lock")
+            return await connection.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid)"
+                    " WHERE datname = current_database() AND NOT granted"
+                    " AND clock_timestamp() - waitstart > CAST(CAST(:longer_than AS text) AS interval)"
+                ),
+                {"longer_than": longer_than},
+            )
+
+    await until(waiting, "a session waiting on a lock", every=0.01)
 
 
 @pytest.fixture
