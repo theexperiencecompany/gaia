@@ -14,7 +14,7 @@
     "calbot alternative",
     "ai scheduling assistant email"
   ],
-  "intro": "Carly started as CalBot, a scheduling assistant you CC on email, and has grown into a platform of AI agents. Each agent has its own name, email address, integrations and permissions, and you reach it by email, SMS, Slack, its dashboard chat or from Claude and ChatGPT over MCP. Its catalog spans CRMs, accounting, support desks and hundreds more apps, and teams can add business calling and an AI receptionist. GAIA is one personal assistant rather than a set of agents. It triages your inbox, manages your calendar and tasks, remembers your preferences, runs workflows triggered by your tools and is reachable from iMessage, WhatsApp, Telegram, Slack and Discord as well as its web and desktop apps. GAIA does not make or answer phone calls.",
+  "intro": "Carly started as CalBot, a scheduling assistant you CC on email, and has grown into a platform of AI agents. Each agent has its own name, email address, integrations and permissions, and you reach it by email, SMS, Slack, its dashboard chat or from Claude and ChatGPT over MCP. Its catalog spans CRMs, accounting, support desks and hundreds more apps, and its Organization plan includes business calling and an AI receptionist. GAIA is one personal assistant rather than a set of agents. It triages your inbox, manages your calendar and tasks, remembers your preferences, runs workflows triggered by your tools and is reachable from iMessage, WhatsApp, Telegram, Slack and Discord as well as its web and desktop apps. GAIA does not make or answer phone calls.",
   "rows": [
     {
       "feature": "Core approach",
@@ -24,7 +24,7 @@
     {
       "feature": "How you reach it",
       "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus a web app and a desktop app for macOS, Windows and Linux",
-      "competitor": "Email (CC your agent), SMS, Slack, a dashboard chat, a Chrome extension, and Claude or ChatGPT over MCP"
+      "competitor": "Email (CC your agent), SMS, Slack, dashboard chat, Chrome extension, Claude or ChatGPT over MCP, and WhatsApp on team plans"
     },
     {
       "feature": "Scheduling",
@@ -44,7 +44,7 @@
     {
       "feature": "Phone calls",
       "gaia": "No phone calls",
-      "competitor": "Business calling and an AI receptionist as paid add-ons for teams"
+      "competitor": "Business calling and an AI receptionist on Organization plans, paid for with credits"
     },
     {
       "feature": "Memory",
@@ -65,7 +65,7 @@
   "gaiaAdvantages": [
     "Text it from iMessage, WhatsApp, Telegram, Slack or Discord",
     "A web app and a desktop app for longer work",
-    "One subscription instead of credits that run out",
+    "One subscription with a monthly allowance",
     "Memory you can see, edit and delete",
     "Source-available, with self-hosting via Docker"
   ],
@@ -82,7 +82,7 @@
     },
     {
       "question": "Can GAIA answer phone calls like Carly?",
-      "answer": "No. GAIA does not make or answer phone calls. If you need an AI receptionist or business calling, Carly offers them as add-ons for teams."
+      "answer": "No. GAIA does not make or answer phone calls. If you need an AI receptionist or business calling, Carly includes them in its Organization plan."
     },
     {
       "question": "Can I CC GAIA on an email like Carly?",

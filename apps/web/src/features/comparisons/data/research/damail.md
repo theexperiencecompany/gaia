@@ -24,3 +24,15 @@ Source: https://github.com/gopkg-dev/damail
 
 ## Logo
 Google favicon service URL above (site has no apple-touch-icon fetched).
+
+## Rechecked 2026-12-25
+Status: Live. The page was close; it missed that DaMail pulls to-dos from mail and installs as an app, and gave a GAIA integration count.
+
+- DaMail is a self-hosted mail hub for all mailboxes. "DaMail is a self-hosted mail hub. It syncs every mailbox you own into one place and adds AI triage and automation." (https://github.com/gopkg-dev/damail)
+- It pulls out to-dos and bills. "It can sort mail, set priority, write summaries and pull out codes, bills and to-dos." (https://github.com/gopkg-dev/damail)
+- AI is off by default. "AI is off by default." (https://github.com/gopkg-dev/damail)
+- Agent mail waits for approval by default. "By default, mail an agent writes waits for your approval." (https://github.com/gopkg-dev/damail)
+- Notification targets include Telegram, Web Push and webhooks. "notifications to Bark, WeCom, DingTalk, Feishu, Telegram, Web Push (UnifiedPush) or a webhook" (https://github.com/gopkg-dev/damail)
+- MIT licensed. "MIT license" (https://github.com/gopkg-dev/damail)
+- Installs as an app with desktop notifications. "Install as an app With desktop notifications" (https://damail.app/)
+- MCP and REST API access. "AI agents get safe access through MCP and a REST API" (https://damail.app/docs)
