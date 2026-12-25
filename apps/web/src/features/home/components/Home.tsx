@@ -18,6 +18,7 @@ import { TaskRows } from "@/features/tasks/components/TaskRows";
 import { taskPath } from "@/features/tasks/constants";
 import { useTaskActions, useTasks } from "@/features/tasks/hooks/useTasks";
 import { groupsOf, isAsking } from "@/features/tasks/model/askModel";
+import { isListed, isYours } from "@/features/tasks/model/taskModel";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 import { sorted } from "@/features/tasks/model/viewModel";
 import { useHeader } from "@/hooks/layout/useHeader";
@@ -27,7 +28,7 @@ import { useRouter } from "@/i18n/navigation";
 export function Home() {
   const router = useRouter();
   const { setHeader } = useHeader();
-  const { hasCalendar, events, minute } = useToday();
+  const { events, minute } = useToday();
   const { tasks, isPending } = useTasks({ search: "", includeDone: false });
   const { toggleDone, keep } = useTaskActions();
   const [isNew, setIsNew] = useState(false);
@@ -61,7 +62,7 @@ export function Home() {
 
   const asks = groupsOf(tasks.filter(isAsking)).flatMap(({ items }) => items);
   const rest = sorted(
-    tasks.filter((task) => !isAsking(task) && !task.parentId),
+    tasks.filter((task) => !isAsking(task) && isListed(task)),
     "due",
   );
   const isOpen = (task: Task) =>
@@ -69,11 +70,11 @@ export function Home() {
   const lists = [
     {
       title: "Your to-dos",
-      tasks: rest.filter((task) => task.assignee === "you" && isOpen(task)),
+      tasks: rest.filter((task) => isYours(task) && isOpen(task)),
     },
     {
       title: "What GAIA is doing",
-      tasks: rest.filter((task) => task.assignee === "gaia" && isOpen(task)),
+      tasks: rest.filter((task) => !isYours(task) && isOpen(task)),
     },
     {
       title: "Done today",
@@ -88,18 +89,11 @@ export function Home() {
       <div className="flex flex-col gap-6 pt-6 lg:min-h-0">
         <HomeGreeting
           asks={asks}
-          meetingsLeft={
-            hasCalendar
-              ? events.filter((event) => event.from > minute).length
-              : undefined
-          }
+          meetingsLeft={events?.filter((event) => event.from > minute).length}
           isReady={!isPending}
         />
-        <div
-          inert={!hasCalendar}
-          className={hasCalendar ? undefined : "opacity-40"}
-        >
-          <HomeDay events={events} minute={minute} />
+        <div inert={!events} className={events ? undefined : "opacity-40"}>
+          <HomeDay events={events ?? []} minute={minute} />
         </div>
       </div>
       <div className="no-scrollbar pt-6 pb-24 lg:min-h-0 lg:overflow-y-auto">

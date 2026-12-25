@@ -206,7 +206,7 @@ export default function NewTaskModal({
                 <div>
                   <PropertyRow
                     label="Who"
-                    hint="Me: it goes on your plate and GAIA reminds you. GAIA: GAIA does it and tells you when it's done."
+                    hint="Me: it goes in your to-dos and GAIA reminds you. GAIA: GAIA does it and tells you when it's done."
                   >
                     <div className="-ml-1">
                       <Segmented

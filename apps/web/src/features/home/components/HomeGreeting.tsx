@@ -24,7 +24,7 @@ export function HomeGreeting({
   isReady,
 }: {
   asks: AskItem[];
-  /** Unset while there is no calendar to read. */
+  /** Unset until a calendar was read. */
   meetingsLeft?: number;
   /** What waits is known, so nothing is said that a second later is not so. */
   isReady: boolean;

@@ -12,7 +12,7 @@ import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 /** As many events as a day's column could ever hold. */
 const EVENTS_READ = 50;
 
-/** Today's meetings and the minute it is; no meetings while there is no calendar to read. */
+/** Today's meetings and the minute it is; unset until a calendar was read, so a day is never called free unseen. */
 export function useToday() {
   const now = useNow();
   const { getIntegrationStatus } = useIntegrations();
@@ -23,13 +23,13 @@ export function useToday() {
   const { data } = useUpcomingEventsQuery(EVENTS_READ, {
     enabled: hasCalendar,
   });
-  const { data: calendars } = useCalendarsQuery({ enabled: hasCalendar });
+  // Only for the colours, so it is never asked of a calendar that cannot be read.
+  const { data: calendars } = useCalendarsQuery({ enabled: Boolean(data) });
   const events = useMemo(
-    () => eventsOf(data ?? [], calendars ?? [], now),
+    () => data && eventsOf(data, calendars ?? [], now),
     [data, calendars, now],
   );
   return {
-    hasCalendar,
     events,
     minute: now.getHours() * 60 + now.getMinutes(),
   };

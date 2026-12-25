@@ -34,6 +34,7 @@ import {
   QUICK_REPLIES_ID,
 } from "@/features/tasks/model/askModel";
 import type { AskItem } from "@/features/tasks/model/askModel.types";
+import { isListed, isYours } from "@/features/tasks/model/taskModel";
 import type { Assignee, Task } from "@/features/tasks/model/taskModel.types";
 import {
   appsIn,
@@ -155,13 +156,9 @@ export default function TasksBoard({
   const shown = tasks.filter((task) => matchesView(task, view));
   const askGroups = groupsOf(shown.filter(isAsking));
   const needsYou = askGroups.flatMap((group) => group.items);
-  const topLevel = shown.filter((task) => !task.parentId);
-  const mine = topLevel.filter(
-    (task) => task.assignee === "you" && !isAsking(task),
-  );
-  const gaias = topLevel.filter(
-    (task) => task.assignee === "gaia" && !isAsking(task),
-  );
+  const topLevel = shown.filter(isListed);
+  const mine = topLevel.filter((task) => isYours(task) && !isAsking(task));
+  const gaias = topLevel.filter((task) => !isYours(task) && !isAsking(task));
   const at = isDetails ? -1 : needsYou.findIndex((item) => item.id === openId);
   const asked = needsYou[at];
   const onStepTo = (item?: AskItem) => item && (() => open(item));
@@ -195,6 +192,7 @@ export default function TasksBoard({
       >
         <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
           <h1 className="sr-only">Tasks</h1>
+          <TasksMovedBanner tasks={tasks} />
           <div className="flex items-center justify-between gap-3 px-2">
             {needsYou.length > 0 && (
               <SectionHeading
@@ -240,8 +238,6 @@ export default function TasksBoard({
               )}
             </div>
           </div>
-
-          <TasksMovedBanner tasks={tasks} />
 
           {isPending && <LoadingRows />}
 

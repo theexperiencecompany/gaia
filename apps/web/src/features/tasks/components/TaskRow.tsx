@@ -10,7 +10,7 @@ import TaskCheckbox from "@/features/tasks/components/TaskCheckbox";
 import { TaskGlyph } from "@/features/tasks/components/TaskGlyph";
 import { WhenChip } from "@/features/tasks/components/WhenChip";
 import { needLabel, offLabel } from "@/features/tasks/model/statusModel";
-import { takesPriority } from "@/features/tasks/model/taskModel";
+import { isYours, takesPriority } from "@/features/tasks/model/taskModel";
 import type { Priority, Task } from "@/features/tasks/model/taskModel.types";
 import { cn } from "@/lib/utils";
 
@@ -32,12 +32,11 @@ const PRIORITY_TAG: Record<
 };
 
 /**
- * The one rule for the leading mark: every subtask gets a checkbox, and a
- * top-level task GAIA owns shows what it is doing.
+ * The one rule for the leading mark: every subtask and whatever is yours to do
+ * gets a checkbox, and a top-level task GAIA works on shows what it is doing.
  */
 function Leading({ task, onToggleDone }: TaskRowProps) {
-  if (task.assignee === "gaia" && !task.parentId)
-    return <TaskGlyph task={task} />;
+  if (!isYours(task) && !task.parentId) return <TaskGlyph task={task} />;
   const isDone = task.state === "done";
   return (
     <TaskCheckbox
@@ -45,7 +44,7 @@ function Leading({ task, onToggleDone }: TaskRowProps) {
       isSelected={isDone}
       onChange={() => onToggleDone(task)}
       priority={task.priority}
-      isSubtask={Boolean(task.parentId)}
+      isSubtask={Boolean(task.parentId) && task.assignee === "you"}
       className="pointer-events-auto"
     />
   );
