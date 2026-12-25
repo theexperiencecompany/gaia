@@ -10,6 +10,7 @@ import Image from "next/image";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import { preload } from "react-dom";
 import { authApi } from "@/features/auth/api/authApi";
+import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 
 const FILES = {
   animation: new URL("@shared/sign-in/gaia.riv.gz", import.meta.url).href,
@@ -17,7 +18,8 @@ const FILES = {
 };
 
 function explain(error: unknown): { ok: false; message: string } {
-  const isAnswer = error instanceof ApiError && error.status !== undefined;
+  const isAnswer =
+    error instanceof ApiError && error.status !== TRANSPORT_FAILURE_STATUS;
   const message = isAnswer
     ? explainRefusal(error.status, error.envelope ?? undefined)
     : OFFLINE;
