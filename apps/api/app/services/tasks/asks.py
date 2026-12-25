@@ -4,17 +4,19 @@ from collections.abc import Sequence
 from datetime import datetime, tzinfo
 
 from app.config.oauth_config import get_integration_by_id
-from app.constants.tasks import AskGroup, TaskFlag, TaskNeed
+from app.constants.hil import GMAIL_SENDING_TOOLS
+from app.constants.tasks import READ_WITHIN, AskGroup, TaskFlag, TaskNeed
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.waits import wait_repository
+from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.task_ask_models import AskDraft, KeptAsk
+from app.models.task_ask_models import AskAction, AskDraft, KeptAsk
 from app.models.task_models import TaskApp, TaskAsk, TaskDocument
 from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskAskResponse
-from app.services.conversation.work_log import logged_request
+from app.services.conversation.work_log import logged_requests
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
 
 #: What happened and what the user is asked, where only code can know it; {app} is the app it needs.
@@ -25,11 +27,15 @@ _TO_PUT_RIGHT = {
     TaskNeed.BROKEN_LINK: ("The task this waited for was deleted.", "Choose when it starts?"),
 }
 _UNNAMED_APP = "an app it uses"
+#: The same for several calls a task stopped at.
+_MANY_MAILS = ("{count} emails are ready to send.", "Check them?")
+_MANY_THINGS = ("GAIA wants to do {count} things.", "Check them?")
+_WHAT_FOR = "For “{title}”."
 _AFTER_A_MAIL = "If {name} hasn't answered by {day}, I'll remind you."
 
 
 async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
-    """Return what each task is asking: an approval first, since it is one press away, then a question, then a mail to send."""
+    """Return what each task is asking: an approval first, since it is one press away, then a question, then what is ready."""
     kept = await task_ask_repository.of_open_tasks(user_id)
     put_off = {id_ for id_, ask in kept.items() if ask.remind_at and ask.remind_at > now}
     asks = {
@@ -37,36 +43,61 @@ async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
         for id_, ask in kept.items()
         if ask.draft is not None and ask.send_at is None and id_ not in put_off
     }
+    for id_, ask in (await task_ask_repository.to_read(user_id, now - READ_WITHIN)).items():
+        asks[id_] = _of_result(ask)
     for wait in await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED):
         if wait.waiter is not WaiterKind.CHAT and wait.waiter_id not in put_off:
             asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id))
-    for task_id, approval in (await approval_ledger_repository.pending_by_task(user_id)).items():
-        asks[task_id] = await _of_approval(task_id, approval)
+    for task_id, approvals in (await approval_ledger_repository.pending_by_task(user_id)).items():
+        asks[task_id] = await _of_approvals(task_id, approvals)
     return asks
 
 
-async def _of_approval(task_id: str, approval: ApprovalLedgerDocument) -> TaskAsk:
-    """Return a call GAIA stopped at, as its card in the chat describes it."""
-    asked = await logged_request(approval.conversation_id, approval.user_id, approval.approval_id)
+async def _of_approvals(task_id: str, approvals: Sequence[ApprovalLedgerDocument]) -> TaskAsk:
+    """Return the calls GAIA stopped at as one ask, each as its card in the chat describes it."""
+    oldest = approvals[0]
+    asked: dict[str, ApprovalRequested] = {}
+    for chat_id, ids in _by_chat(approvals).items():
+        asked |= await logged_requests(chat_id, oldest.user_id, ids)
+    happened, prompt = None, f"{oldest.summary}?"
+    if len(approvals) > 1:
+        are_mails = all(each.tool_name in GMAIL_SENDING_TOOLS for each in approvals)
+        happened, prompt = _MANY_MAILS if are_mails else _MANY_THINGS
+        happened = happened.format(count=len(approvals))
     return TaskAsk(
         task_id=task_id,
         kind=TaskNeed.APPROVAL,
-        id=approval.approval_id,
-        prompt=f"{approval.summary}?",
-        details=asked.description.details if asked is not None else [],
-        asked_at=approval.created_at,
+        id=oldest.approval_id,
+        happened=happened,
+        prompt=prompt,
+        actions=[
+            AskAction(
+                id=each.approval_id,
+                headline=each.summary,
+                details=asked[each.approval_id].description.details
+                if each.approval_id in asked
+                else [],
+            )
+            for each in approvals
+        ],
+        asked_at=oldest.created_at,
     )
 
 
+def _by_chat(approvals: Sequence[ApprovalLedgerDocument]) -> dict[str, list[str]]:
+    chats: dict[str, list[str]] = {}
+    for each in approvals:
+        chats.setdefault(each.conversation_id, []).append(each.approval_id)
+    return chats
+
+
 def _of_draft(ask: KeptAsk) -> TaskAsk:
-    if ask.created_at is None:
-        raise ValueError(f"the ask of task {ask.task_id} has no time")
     return TaskAsk(
         task_id=ask.task_id,
         kind=TaskNeed.DRAFT,
         id=ask.task_id,
         prompt=ask.question,
-        asked_at=ask.created_at,
+        asked_at=_time_of(ask),
         happened=ask.happened,
         because=ask.because,
         mail=ask.mail,
@@ -75,6 +106,24 @@ def _of_draft(ask: KeptAsk) -> TaskAsk:
         commits=ask.commits,
         problem=ask.problem,
     )
+
+
+def _of_result(ask: KeptAsk) -> TaskAsk:
+    return TaskAsk(
+        task_id=ask.task_id,
+        kind=TaskNeed.READ,
+        id=ask.task_id,
+        prompt=ask.question,
+        asked_at=_time_of(ask),
+        happened=ask.happened,
+        result=ask.result,
+    )
+
+
+def _time_of(ask: KeptAsk) -> datetime:
+    if ask.created_at is None:
+        raise ValueError(f"the ask of task {ask.task_id} has no time")
+    return ask.created_at
 
 
 def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
@@ -141,7 +190,8 @@ def shown_ask(
             choices=[],
         )
     return TaskAskResponse(
-        **ask.model_dump(exclude={"task_id", "asked_at"}),
+        **ask.model_dump(exclude={"task_id", "asked_at", "because"}),
+        because=_WHAT_FOR.format(title=task.title) if len(ask.actions) > 1 else ask.because,
         group=_group_of(task, ask),
         after=_after(ask.draft, zone, now) if ask.draft is not None else None,
     )
@@ -150,6 +200,8 @@ def shown_ask(
 def _group_of(task: TaskDocument, ask: TaskAsk) -> AskGroup:
     if ask.kind is TaskNeed.CONNECT:
         return AskGroup.FIX
+    if ask.kind is TaskNeed.READ:
+        return AskGroup.LOOK
     if ask.kind is TaskNeed.DRAFT and TaskFlag.WAITING_FOR_REPLY in task.flags:
         return AskGroup.FOLLOW_UP
     is_plain_reply = ask.kind is TaskNeed.DRAFT and not ask.commits

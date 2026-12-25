@@ -54,6 +54,7 @@ const NEEDS: Record<Exclude<Need, "reconnect" | "connect">, string> = {
   approval: "Needs approval",
   question: "Has a question",
   draft: "Ready to send",
+  read: "Ready to read",
   blind: "Can't check it",
   broken_link: "Nothing starts it",
 };

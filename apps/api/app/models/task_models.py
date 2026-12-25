@@ -29,9 +29,8 @@ from app.constants.tasks import (
 from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
-from app.models.hil_models import ApprovalDetail
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_ask_models import AskDraft, AskFact, AskMail
+from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail
 from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import TriggerGate
@@ -592,6 +591,8 @@ class RunResult(BaseModel):
     conversation_id: str | None = None
     #: How the user heard about it; None when there was nothing to tell.
     delivery: TaskDelivery | None = None
+    #: What it told them, as they read it; None when there was nothing to tell.
+    told: str | None = None
     #: What carried it; None leaves what the run already says.
     run_mode: RunMode | None = None
     #: It stopped to wait for the user, so nothing that follows the task starts yet.
@@ -641,8 +642,8 @@ class TaskAsk(BaseModel):
     kind: TaskNeed
     id: str
     prompt: str
-    #: What a call does, in labelled lines, when that is what the user allows.
-    details: list[ApprovalDetail] = Field(default_factory=list)
+    #: What GAIA does once they allow it; each is allowed or refused by itself.
+    actions: list[AskAction] = Field(default_factory=list)
     choices: list[str] = Field(default_factory=list)
     asked_at: datetime
     #: One sentence on what it is about; None when only the question is known.
@@ -651,6 +652,8 @@ class TaskAsk(BaseModel):
     mail: AskMail | None = None
     facts: list[AskFact] = Field(default_factory=list)
     draft: AskDraft | None = None
+    #: What GAIA made, when it is there to be read.
+    result: str | None = None
     #: A yes binds the user to something.
     commits: bool = False
     #: The app whose sign-in answers it.

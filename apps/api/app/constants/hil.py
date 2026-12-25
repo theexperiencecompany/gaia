@@ -80,6 +80,10 @@ HIL_JUDGE_MAX_TURN_CHARS = 800
 HIL_JUDGE_MAX_ARGS_CHARS = 1500
 # A draft send names only an id, so the judge reads the draft itself: the email it sends.
 GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
+#: Every call that puts a mail in somebody's inbox.
+GMAIL_SENDING_TOOLS = frozenset(
+    {GMAIL_SEND_DRAFT_TOOL, "GMAIL_SEND_EMAIL", "GMAIL_REPLY_TO_THREAD"}
+)
 HIL_JUDGE_MAX_PRIOR_CALLS = 8
 HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 

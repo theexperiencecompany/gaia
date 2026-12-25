@@ -8,7 +8,11 @@ import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
 import { FullPageButton } from "@/features/tasks/components/asks/FullPageButton";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import { canWait, mainButton } from "@/features/tasks/model/askButtons";
+import {
+  canWait,
+  denyButton,
+  mainButton,
+} from "@/features/tasks/model/askButtons";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** A question up to this long is read whole in the list. */
@@ -26,6 +30,7 @@ export function AskCard({
   const [words, setWords] = useState<string>();
   const answer = useAskAnswer(task);
   const main = mainButton(task, answer, words);
+  const deny = denyButton(task, answer);
 
   return (
     <div
@@ -66,15 +71,15 @@ export function AskCard({
             {main.label}
           </GaiaButton>
         )}
-        {ask.kind === "approval" && (
+        {deny && (
           <GaiaButton
             size="sm"
             className="text-sm"
             variant="default-solid"
             isDisabled={answer.isBusy}
-            onPress={() => void answer.decide("deny")}
+            onPress={deny.onPress}
           >
-            No
+            {deny.label}
           </GaiaButton>
         )}
         {ask.draft && (

@@ -98,6 +98,12 @@ async def deliver(
     return TaskDelivery.NOW
 
 
+async def as_read(user_id: str, write_up: str) -> str:
+    """Return a run's message as one text the user can read again later, its links real."""
+    message = await resolve_link_placeholders(user_id, write_up)
+    return "\n\n".join(split_message_bubbles(message))
+
+
 @unit_of_work
 async def owe_result(task: TaskDocument, lines: Sequence[str], owed: TaskMessage) -> None:
     """Have what a fixed job found reach the user the way the task says: in today's brief, now, or not at all.

@@ -169,6 +169,13 @@ class TaskAskPutOff(ServerEvent):
     budget_per_user_day: ClassVar[int] = 300
 
 
+class TaskResultRead(ServerEvent):
+    """A user said they read what GAIA made for a task."""
+
+    event: ClassVar[str] = "task:result_read"
+    budget_per_user_day: ClassVar[int] = 300
+
+
 class TaskInboxDeskProvisioned(ServerEvent):
     """The user's Inbox desk exists and its first morning run is armed."""
 

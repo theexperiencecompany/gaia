@@ -9301,6 +9301,24 @@
       }
     },
     {
+      "event": "task:result_read",
+      "class": "TaskResultRead",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user said they read what GAIA made for a task.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user said they read what GAIA made for a task.",
+        "properties": {},
+        "title": "TaskResultRead",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:template_copied",
       "class": "TemplateCopied",
       "owner": "server",
