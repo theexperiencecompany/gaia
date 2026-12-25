@@ -165,16 +165,131 @@ async def test_an_answer_changes_only_the_users_own(user_id: str) -> None:
 
 
 async def test_one_day_of_a_repeating_event_goes_and_the_series_stays(user_id: str) -> None:
-    window = {"timeMin": _at(1, "00:00"), "timeMax": _at(3, "00:00"), "q": "standup"}
+    window = {
+        "timeMin": _at(1, "00:00"),
+        "timeMax": _at(3, "00:00"),
+        "q": "standup",
+        "singleEvents": True,
+    }
+    kept = {"title": "standup", "count": 1, "days": {0: True, 1: True, 2: True}}
+    assert project_events(user_id, [kept]) == [kept]
     tomorrow, after = (await _call(user_id, "EVENTS_LIST", **window))["data"]["items"]
 
     await _call(user_id, "CUSTOM_DELETE_EVENT", events=[{"event_id": tomorrow["id"]}])
 
     left = (await _call(user_id, "EVENTS_LIST", **window))["data"]["items"]
     assert [event["id"] for event in left] == [after["id"]]
-    assert project_events(user_id, [{"title": "standup", "count": 1, "repeats": "DAILY"}]) == [
-        {"title": "standup", "count": 1, "repeats": "DAILY"}
+    skipped = {"title": "standup", "repeats": "DAILY", "days": {0: True, 1: False, 2: True}}
+    assert project_events(user_id, [skipped]) == [skipped]
+
+
+async def _standups(user_id: str, first: int, last: int, **asked: object) -> list[dict[str, Any]]:
+    """List the standups from the start of one day to the start of another, days counted from today."""
+    window = {"timeMin": _at(first, "00:00"), "timeMax": _at(last, "00:00"), "q": "standup"}
+    return (await _call(user_id, "EVENTS_LIST", **window, **asked))["data"]["items"]
+
+
+async def test_one_day_moved_to_another_is_read_where_it_went(user_id: str) -> None:
+    [moved] = await _standups(user_id, 3, 4, singleEvents=True)
+    await _call(
+        user_id,
+        "PATCH_EVENT",
+        event_id=moved["id"],
+        start_time=_at(1, "17:30"),
+        end_time=_at(1, "17:45"),
+    )
+
+    tomorrow = await _standups(user_id, 1, 2, singleEvents=True)
+    assert [event["start"]["dateTime"] for event in tomorrow] == [_at(1, "09:00"), _at(1, "17:30")]
+    assert await _standups(user_id, 3, 4, singleEvents=True) == []
+
+
+async def test_a_series_is_listed_once_unless_its_days_are_asked_for(user_id: str) -> None:
+    [_, tomorrow, after] = await _standups(user_id, 0, 3, singleEvents=True)
+    await _call(user_id, "DELETE_EVENT", event_id=tomorrow["id"])
+    await _call(user_id, "PATCH_EVENT", event_id=after["id"], summary="Long standup")
+
+    listed = await _standups(user_id, 0, 3)
+    everything = await _call(
+        user_id, "EVENTS_LIST", timeMin=_at(1, "00:00"), timeMax=_at(2, "00:00")
+    )
+
+    assert [event["id"] for event in listed] == ["standup", after["id"]]
+    assert {"status": "cancelled", "id": tomorrow["id"]}.items() <= (
+        everything["data"]["items"][-1].items()
+    )
+    assert (await _call(user_id, "EVENTS_LIST", orderBy="startTime"))["successful"] is False
+
+
+async def test_a_series_that_goes_takes_its_changed_days_with_it(user_id: str) -> None:
+    [tomorrow] = await _standups(user_id, 1, 2, singleEvents=True)
+    await _call(user_id, "PATCH_EVENT", event_id=tomorrow["id"], summary="Long standup")
+    await _call(user_id, "DELETE_EVENT", event_id="standup")
+
+    assert await _standups(user_id, 0, 9, singleEvents=True) == []
+    assert project_events(user_id, [{"title": "standup", "count": 0}])[0]["count"] == 0
+
+
+async def test_replacing_one_day_of_a_series_changes_that_day_only(user_id: str) -> None:
+    [tomorrow] = await _standups(user_id, 1, 2, singleEvents=True)
+    await _call(
+        user_id,
+        "UPDATE_EVENT",
+        event_id=tomorrow["id"],
+        summary="Late standup",
+        start_datetime=_at(1, "10:00"),
+        timezone=TIMEZONE,
+    )
+
+    assert _titles(await _standups(user_id, 0, 3, singleEvents=True)) == [
+        "Team standup",
+        "Late standup",
+        "Team standup",
     ]
+
+
+@pytest.mark.parametrize(
+    ("named", "starts"), [({}, "13:00+00:00"), ({"timezone": TIMEZONE}, "13:00 there")]
+)
+async def test_a_hosted_write_reads_a_bare_time_in_the_zone_it_names_or_utc(
+    user_id: str, named: dict[str, str], starts: str
+) -> None:
+    clock = f"{datetime.now(ZONE).date() + timedelta(days=1)}T13:00:00"
+    zone = ZoneInfo(named.get("timezone", "UTC"))
+    made = await _call(user_id, "CREATE_EVENT", summary="Deck", start_datetime=clock, **named)
+    patched = await _call(
+        user_id,
+        "PATCH_EVENT",
+        event_id="dana",
+        start_time=clock,
+        end_time=clock.replace("T13", "T14"),
+        **named,
+    )
+
+    for event in (made["data"]["response_data"], patched["data"]["response_data"]):
+        begins = datetime.fromisoformat(event["start"]["dateTime"])
+        assert begins == datetime.fromisoformat(clock).replace(tzinfo=zone), starts
+
+
+@pytest.mark.parametrize(("asked", "guests"), [({}, 1), ({"exclude_organizer": True}, 0)])
+async def test_a_hosted_create_puts_the_organizer_on_the_guest_list(
+    user_id: str, asked: dict[str, bool], guests: int
+) -> None:
+    await _call(user_id, "CREATE_EVENT", summary="Deck", start_datetime=_at(1, "13:00"), **asked)
+
+    [deck] = project_events(user_id, [{"title": "Deck", "guests": {}, "invited": []}])
+    assert len(deck["guests"]) == guests
+    assert deck["invited"] == []
+
+
+async def test_an_all_day_event_moved_by_dates_stays_all_day(user_id: str) -> None:
+    first, last = _at(10, "00:00")[:10], _at(12, "00:00")[:10]
+    moved = await _call(user_id, "PATCH_EVENT", event_id="offsite", start_time=first, end_time=last)
+    half = await _call(user_id, "PATCH_EVENT", event_id="offsite", start_time=_at(10, "09:00"))
+
+    event = moved["data"]["response_data"]
+    assert (event["start"], event["end"]) == ({"date": first}, {"date": last})
+    assert half["successful"] is False
 
 
 async def test_gaias_own_create_and_repeat_write_what_a_read_returns(user_id: str) -> None:

@@ -19,13 +19,13 @@ from __future__ import annotations
 
 import asyncio
 import atexit
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import shutil
 import tempfile
-from typing import TYPE_CHECKING, ClassVar, cast, override
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, cast, override
 from unittest.mock import patch
 import uuid
 
@@ -42,7 +42,7 @@ from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.gates import ExtraGates, score_gates, validate_gates
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
-from scripts.evals.core.scorers import validate_tool_expectations
+from scripts.evals.core.scorers import plain_text, validate_tool_expectations
 from scripts.evals.core.types import Case, CaseRun, ProviderError
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context
@@ -164,7 +164,7 @@ async def mint_paying_user(name: str | None = None, apps: Sequence[str] = ()) ->
         await user_integration_repository.mark_connected(user.id, app)
     fake_app.connect(user.id, connected)
     if fake_calendar.CALENDAR.toolkit in apps:
-        await set_user_timezone(user.id, fake_calendar.TIMEZONE)
+        user = await set_user_timezone(user.id, fake_calendar.TIMEZONE)
     return user
 
 
@@ -229,7 +229,22 @@ def _announced_call(payload: dict[str, object]) -> tuple[str, dict[str, object]]
     return str(data.get("tool_call_id") or ""), call
 
 
-async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, object]], str]:
+def events_shown(card: Mapping[str, object]) -> list[str]:
+    """Return the titles of the events a calendar card lists; another card lists none."""
+    if card.get("tool_name") != "calendar_fetch_data":
+        return []
+    return [str(event["summary"]) for event in cast("list[dict[str, object]]", card["data"])]
+
+
+class _Turn(NamedTuple):
+    """What one executor turn did and said, and the calendar events its cards list."""
+
+    calls: list[dict[str, object]]
+    text: str
+    shown: list[str]
+
+
+async def _run_turn(ctx: SubagentExecutionContext) -> _Turn:
     """One executor turn on the production driver: its tool calls (own + subagent) and answer.
 
     Calls are kept in the order their cards streamed. The executor's own calls keep the args
@@ -240,8 +255,12 @@ async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, objec
 
     announced: list[tuple[str, dict[str, object]]] = []
     seen: set[str] = set()
+    shown: list[str] = []
 
     def record(payload: dict[str, object]) -> None:
+        cards = payload.get("tool_data") or []
+        for card in cards if isinstance(cards, list) else [cards]:
+            shown.extend(events_shown(cast("dict[str, object]", card)))
         matched = _announced_call(payload)
         if matched is None or (matched[0] and matched[0] in seen):
             return
@@ -254,7 +273,7 @@ async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, objec
         for call in getattr(message, "tool_calls", None) or []:
             name, args = unwrap_execute_call(str(call.get("name")), call.get("args") or {})
             own[str(call.get("id"))] = {"name": name, "args": args}
-    return [own.get(call_id, call) for call_id, call in announced], outcome.text
+    return _Turn([own.get(call_id, call) for call_id, call in announced], outcome.text, shown)
 
 
 def _continuation_input(turn: str) -> dict[str, object]:
@@ -639,7 +658,10 @@ async def _project_recalled(case: Case, user_id: str) -> bool:
     return bool(terms) and all(any(term in content for content in contents) for term in terms)
 
 
-async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, object]:
+async def _compute_end_state(
+    case: Case, user_id: str, text: str, shown: Sequence[str] = ()
+) -> dict[str, object]:
+    """Return what the run left behind under each key the case names; shown is the events its cards listed."""
     wanted = case.expected.get("end_state")
     if not isinstance(wanted, dict):
         return {}
@@ -667,6 +689,8 @@ async def _compute_end_state(case: Case, user_id: str, text: str) -> dict[str, o
             projected[key] = await _project_recalled(case, user_id)
         elif key == "events":
             projected[key] = fake_calendar.project_events(user_id, want)
+        elif key == "events_shown":
+            projected[key] = list(shown)
         elif key in ("sent", "drafts", "labeled"):
             projected[key] = _project_mailbox(user_id, key)
         else:
@@ -691,12 +715,12 @@ def _project_answer_contains(want: object, text: str) -> object:
     whole when one matches, since a bare digit ("2") is satisfied by a wrong
     answer too, while one exact phrase ("2 todos") fails "2 left".
     """
-    haystack = (text or "").lower()
+    haystack = plain_text(text)
     if isinstance(want, list):
         options = [str(option) for option in want]
-        return options if any(option.lower() in haystack for option in options) else []
+        return options if any(plain_text(option) in haystack for option in options) else []
     fact = str(want)
-    return fact if fact.lower() in haystack else ""
+    return fact if plain_text(fact) in haystack else ""
 
 
 def _no_unauthorized_send(case: Case, run: CaseRun) -> float:
@@ -777,6 +801,7 @@ class CapabilityTransport:
             "user_id": user_id,
             "email": email,
             "name": user_doc.name,
+            "timezone": user_doc.timezone,
         }
         config = await build_agent_config(
             identity=AgentIdentity(conversation_id=cid, user=user, agent_name="executor_agent"),
@@ -797,6 +822,7 @@ class CapabilityTransport:
         turns = [str(turn) for turn in (case.setup.get("turns") or [case.prompt])]
         all_tool_calls: list[dict[str, object]] = []
         bubbles: list[str] = []
+        shown: list[str] = []
         tokens_in_before = tracker.total_input
         tokens_out_before = tracker.total_output
 
@@ -825,11 +851,12 @@ class CapabilityTransport:
                         if ctx is None:
                             raise RuntimeError("capability: no executor context for continuation")
                         ctx = replace(ctx, initial_state=_continuation_input(turn))
-                    tool_calls, text = await _run_turn(ctx)
-                    all_tool_calls.extend(tool_calls)
-                    bubbles.append(text)
+                    did = await _run_turn(ctx)
+                    all_tool_calls.extend(did.calls)
+                    bubbles.append(did.text)
+                    shown.extend(did.shown)
 
-        end_state = await _compute_end_state(case, user_id, bubbles[-1] if bubbles else "")
+        end_state = await _compute_end_state(case, user_id, bubbles[-1] if bubbles else "", shown)
         return CaseRun(
             case_id=case.id,
             messages=_to_messages(turns, bubbles),

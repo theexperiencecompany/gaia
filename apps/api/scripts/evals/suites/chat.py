@@ -26,14 +26,18 @@ if TYPE_CHECKING:
 TURN_TIMEOUT_S = 240
 
 
+def _cards(entries: Iterable[LoggedEntry]) -> list[dict[str, object]]:
+    """Return every card the log shows, in order."""
+    return [dict(card) for logged in entries for card in getattr(logged.entry, "tool_data", ())]
+
+
 def calls_in(entries: Iterable[LoggedEntry]) -> list[dict[str, object]]:
     """Return every tool call the log shows a card for, in order, once each."""
     calls: dict[str, dict[str, object]] = {}
-    for logged in entries:
-        for card in getattr(logged.entry, "tool_data", ()):
-            announced = capability._announced_call({"tool_data": dict(card)})
-            if announced is not None:
-                calls.setdefault(announced[0] or uuid.uuid4().hex, announced[1])
+    for card in _cards(entries):
+        announced = capability._announced_call({"tool_data": card})
+        if announced is not None:
+            calls.setdefault(announced[0] or uuid.uuid4().hex, announced[1])
     return list(calls.values())
 
 
@@ -64,7 +68,12 @@ class ChatTransport(capability.CapabilityTransport):
             case_id=case.id,
             messages=capability._to_messages(turns, answers),
             tool_calls=calls_in(entries),
-            end_state=await capability._compute_end_state(case, user.user_id, answers[-1]),
+            end_state=await capability._compute_end_state(
+                case,
+                user.user_id,
+                answers[-1],
+                [title for card in _cards(entries) for title in capability.events_shown(card)],
+            ),
             text=answers[-1],
             # A reply the runtime could not write is an outage, not a wrong answer.
             error=failures[0].value if failures else None,

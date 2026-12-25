@@ -28,6 +28,10 @@ from opik.evaluation.metrics import base_metric, score_result
 #: waiting for a backend that is never going to answer.
 JUDGE_TIMEOUT_S = 120.0
 
+#: What a model types for an apostrophe, a range and a space that may not break. An em dash stays:
+#: a case may forbid it.
+_AS_TYPED = {0x2019: "'", 0x2013: "-", 0x00A0: " ", 0x202F: " "}
+
 
 class Gate(base_metric.BaseMetric):
     """Base for every scorer here: a metric that does NOT log itself as a trace.
@@ -144,16 +148,21 @@ def produced_nothing(messages: object, tool_calls: object = None, output: object
 NOTHING_TO_INSPECT = "run produced no output and no tool calls — nothing to inspect"
 
 
+def plain_text(text: object) -> str:
+    """Return text in lower case with its curly apostrophes, en dashes and fixed spaces as typed ones."""
+    return str(text or "").translate(_AS_TYPED).lower()
+
+
 def says(text: object, needle: str) -> bool:
     """Return whether text contains needle as a word, not a fragment.
 
     Plain substring matching credits an agent for words never said ("milk" in
     "buttermilkshake"); word boundaries apply only where needle starts/ends
     with a word character, so "06:45", "2,450.75" and "priya@northwind.io"
-    still match inside a sentence.
+    still match inside a sentence. Typography decides nothing: see plain_text.
     """
-    haystack = str(text or "").lower()
-    target = needle.strip().lower()
+    haystack = plain_text(text)
+    target = plain_text(needle).strip()
     if not target:
         return False
     prefix = r"\b" if target[0].isalnum() or target[0] == "_" else ""

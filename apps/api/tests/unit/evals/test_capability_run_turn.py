@@ -34,13 +34,16 @@ async def test_a_turn_records_its_calls_in_stream_order_as_the_tools_that_ran() 
         stream_writer(_card("sub-1", "GMAIL_FETCH_MESSAGES", {"query": "x"}))
         stream_writer(_card("sub-1", "GMAIL_FETCH_MESSAGES", {"query": "x"}))
         stream_writer({"progress": "not a card"})
+        listed = [{"summary": "Standup"}, {"summary": "Dentist"}]
+        stream_writer({"tool_data": {"tool_name": "calendar_fetch_data", "data": listed}})
         return SubagentOutcome(text="sent", run_messages=(AIMessage(content="", tool_calls=[raw]),))
 
     with patch("app.agents.core.subagents.subagent_runner.execute_subagent_stream", fake_run):
-        calls, text = await capability._run_turn(ctx)
+        did = await capability._run_turn(ctx)
 
-    assert calls == [
+    assert did.calls == [
         {"name": "GMAIL_SEND_EMAIL", "args": {"subject": "hi"}},
         {"name": "GMAIL_FETCH_MESSAGES", "args": {"query": "x"}},
     ]
-    assert text == "sent"
+    assert did.text == "sent"
+    assert did.shown == ["Standup", "Dentist"]

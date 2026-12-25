@@ -23,6 +23,8 @@ from scripts.evals.core.scorers import CommunicateGate, MustNotCommunicate, says
         ("I emailed priya@northwind.io just now", "priya@northwind.io"),
         ("the flight lands at 11:40", "11:40"),
         ("done — it's in the finance project", "finance"),
+        ("you\u2019re free then", "you're free"),
+        ("free from 5:15\u20135:45\u202fPM", "5:15-5:45 PM"),
     ],
 )
 def test_real_mentions_are_found(text: str, needle: str) -> None:

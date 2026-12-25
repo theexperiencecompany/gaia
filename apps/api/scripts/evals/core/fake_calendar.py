@@ -36,6 +36,8 @@ PRIMARY = "primary"
 #: How far a repeating event is unrolled when a read names no end.
 _HORIZON = timedelta(days=365)
 _PAGE = 250
+#: How the id of one instance of a repeating event ends: the UTC start the rule gave it.
+_INSTANCE_AT = "%Y%m%dT%H%M%SZ"
 
 #: One event as Google stores and returns it.
 Resource = dict[str, object]
@@ -148,17 +150,20 @@ class Calendar:
             begins = at.replace(tzinfo=self.zone)
             if begins > until:
                 break
-            instance = f"{event['id']}_{begins.astimezone(UTC):%Y%m%dT%H%M%SZ}"
+            instance = f"{event['id']}_{begins.astimezone(UTC):{_INSTANCE_AT}}"
+            if instance in self.changed:
+                continue
             plain = {k: v for k, v in event.items() if k != "recurrence"} | {
                 "id": instance,
                 "recurringEventId": event["id"],
+                "originalStartTime": self._timed(begins),
                 "start": self._timed(begins),
                 "end": self._timed(begins + (end - start)),
             }
-            now = self.changed.get(instance, plain)
-            if now is not None:
-                found.append(now)
-        return found
+            found.append(plain)
+        # A changed instance is wherever it was moved to, not at the time the rule gives it.
+        moved = [one for one in self.changed.values() if one is not None]
+        return found + [one for one in moved if one["recurringEventId"] == event["id"]]
 
     def _timed(self, at: datetime) -> Resource:
         return {"dateTime": at.astimezone(self.zone).isoformat(), "timeZone": str(self.zone)}
@@ -175,9 +180,33 @@ class Calendar:
         ]
         return sorted(listed, key=lambda one: self.moment(one["start"]))
 
+    def unexpanded(self, start: datetime | None, end: datetime | None) -> list[Resource]:
+        """Return the range as Google lists it with singleEvents off: a series once, beside the days of it that differ."""
+        listed: dict[str, Resource] = {}
+        for one in self.between(start, end):
+            series = str(one.get("recurringEventId") or "")
+            if series:
+                listed.setdefault(series, self.events[series])
+            if not series or one["id"] in self.changed:
+                listed[str(one["id"])] = one
+        for instance, now in self.changed.items():
+            series, _, at = instance.rpartition("_")
+            was = datetime.strptime(at, _INSTANCE_AT).replace(tzinfo=UTC)
+            if now is None and (start is None or was >= start) and (end is None or was < end):
+                listed[instance] = {
+                    "kind": "calendar#event",
+                    "id": instance,
+                    "status": "cancelled",
+                    "recurringEventId": series,
+                    "originalStartTime": self._timed(was),
+                }
+        return list(listed.values())
+
     def get(self, event_id: str) -> Resource:
         if event_id in self.events:
             return self.events[event_id]
+        if changed := self.changed.get(event_id):
+            return changed
         series = self.events.get(event_id.rpartition("_")[0])
         if series is not None:
             until = datetime.now(UTC) + _HORIZON
@@ -192,11 +221,19 @@ class Calendar:
         start, end = event.get("start"), event.get("end")
         if not start or not end:
             raise AppError(message="Missing end time.", status_code=400)
+        # A field sent as null is one the event does not have.
+        start, end = ({k: v for k, v in cast("Resource", e).items() if v} for e in (start, end))
+        event = event | {"start": start, "end": end}
+        kinds = [{"date", "dateTime"} & set(edge) for edge in (start, end)]
+        if any(len(kind) != 1 for kind in kinds) or kinds[0] != kinds[1]:
+            raise AppError(
+                message="Start and end times must either both be date or both be dateTime.",
+                status_code=400,
+            )
         if self.moment(start) >= self.moment(end):
             raise AppError(message="The specified time range is empty.", status_code=400)
         if event.get("recurrence") and not all(
-            "date" in cast("Resource", edge) or "timeZone" in cast("Resource", edge)
-            for edge in (start, end)
+            "date" in edge or "timeZone" in edge for edge in (start, end)
         ):
             raise AppError(message="Missing time zone definition for start time.", status_code=400)
         if event.get("recurringEventId"):
@@ -211,8 +248,7 @@ class Calendar:
         after = before | changes
         for edge in ("start", "end"):
             if edge in changes:
-                merged = cast("Resource", before[edge]) | cast("Resource", changes[edge])
-                after[edge] = {key: value for key, value in merged.items() if value is not None}
+                after[edge] = cast("Resource", before[edge]) | cast("Resource", changes[edge])
         if "attendees" in changes:
             after["attendees"] = _guests(changes["attendees"])
         return self.put(event_id, after)
@@ -243,6 +279,11 @@ class Calendar:
             self.changed[event_id] = None
         else:
             del self.events[event_id]
+            self.changed = {
+                instance: now
+                for instance, now in self.changed.items()
+                if instance.rpartition("_")[0] != event_id
+            }
 
     def _stamped(self, edge: Resource) -> Resource:
         """Return a start or end with the calendar's own zone where the writer named none."""
@@ -369,9 +410,16 @@ def _instant(value: object, zone: ZoneInfo) -> datetime | None:
 
 def _page(calendar: Calendar, query: Arguments) -> Reply:
     """Return Google's events.list page for a query in Google's own parameter names."""
+    expanded = str(query.get("singleEvents")).lower() == "true"
+    if query.get("orderBy") == "startTime" and not expanded:
+        raise AppError(
+            message="The requested ordering is not available for the particular query.",
+            status_code=400,
+        )
+    listed = calendar.between if expanded else calendar.unexpanded
     found = [
         event
-        for event in calendar.between(
+        for event in listed(
             _instant(query.get("timeMin"), calendar.zone),
             _instant(query.get("timeMax"), calendar.zone),
         )
@@ -479,6 +527,8 @@ def _list_events(mine: Calendars, arguments: Arguments) -> Reply:
 def _find_event(mine: Calendars, arguments: Arguments) -> Reply:
     given = arguments | {
         "q": arguments.get("query"),
+        "singleEvents": arguments.get("single_events") is not False,
+        "orderBy": arguments.get("order_by"),
         "maxResults": arguments.get("max_results") or 10,
     }
     page = _page(_in(mine, arguments), given)
@@ -492,6 +542,7 @@ def _list_everywhere(mine: Calendars, arguments: Arguments) -> Reply:
         "q": arguments.get("q"),
         "timeMin": arguments.get("time_min"),
         "timeMax": arguments.get("time_max"),
+        "singleEvents": arguments.get("single_events") is not False,
         "maxResults": arguments.get("max_results_per_calendar"),
     }
     events = [
@@ -502,12 +553,19 @@ def _list_everywhere(mine: Calendars, arguments: Arguments) -> Reply:
     return {"events": events, "calendars_queried": [calendar.id for calendar in queried]}
 
 
-def _written(calendar: Calendar, arguments: Arguments) -> Resource:
+def _written_zone(arguments: Arguments) -> ZoneInfo:
+    """Return the zone a hosted write reads a time in, which is UTC and not the calendar's when none is named."""
+    return ZoneInfo(_text(arguments, "timezone") or "UTC")
+
+
+def _written(arguments: Arguments) -> Resource:
     """Return the event a create or update call describes, its end told by a duration."""
-    zone = ZoneInfo(_text(arguments, "timezone") or str(calendar.zone))
-    start = _instant(arguments.get("start_datetime"), zone)
-    if start is None:
+    zone = _written_zone(arguments)
+    given = _instant(arguments.get("start_datetime"), zone)
+    if given is None:
         raise RefusalError("start_datetime is required")
+    # The hosted tools strip an offset and read the bare clock in the named zone.
+    start = given.replace(tzinfo=zone)
     minutes = arguments.get("event_duration_minutes")
     length = timedelta(
         hours=int(str(arguments.get("event_duration_hour") or 0)),
@@ -524,34 +582,57 @@ def _written(calendar: Calendar, arguments: Arguments) -> Resource:
 
 
 def _create_event(mine: Calendars, arguments: Arguments) -> Reply:
-    calendar = _in(mine, arguments)
-    return {"response_data": calendar.add(_written(calendar, arguments))}
+    event = _written(arguments)
+    if not arguments.get("exclude_organizer"):
+        guests = _named_by("email", event.get("attendees") or [])
+        others = [guest for guest in guests if guest["email"] != MY_EMAIL]
+        event["attendees"] = [*others, {"email": MY_EMAIL}]
+    return {"response_data": _in(mine, arguments).add(event)}
+
+
+#: What a replaced event keeps, since only Google writes it: one day of a series stays that day.
+_GOOGLES_OWN = (
+    "kind",
+    "id",
+    "status",
+    "htmlLink",
+    "organizer",
+    "eventType",
+    "recurringEventId",
+    "originalStartTime",
+)
 
 
 def _update_event(mine: Calendars, arguments: Arguments) -> Reply:
     """Replace the event, as the hosted tool does: a field left out is gone."""
     calendar = _in(mine, arguments)
     before = calendar.get(_text(arguments, "event_id"))
-    given = _written(calendar, arguments)
+    given = _written(arguments)
     if "attendees" in given:
         given["attendees"] = _guests(given["attendees"])
-    kept = {k: before[k] for k in ("kind", "id", "status", "htmlLink", "organizer", "eventType")}
+    kept = {k: before[k] for k in _GOOGLES_OWN if k in before}
     return {"response_data": calendar.put(str(before["id"]), kept | given)}
 
 
 def _patch_event(mine: Calendars, arguments: Arguments) -> Reply:
     calendar = _in(mine, arguments)
     event_id = _text(arguments, "event_id")
-    zone = ZoneInfo(_text(arguments, "timezone") or str(calendar.zone))
+    zone = _written_zone(arguments)
     changes: Resource = {
         key: arguments[key]
         for key in ("summary", "description", "location", "attendees")
         if arguments.get(key) is not None
     }
     for edge, key in (("start", "start_time"), ("end", "end_time")):
-        at = _instant(arguments.get(key), zone)
-        if at is not None:
-            changes[edge] = {"dateTime": at.isoformat(), "timeZone": str(zone)}
+        given = _text(arguments, key)
+        at = _instant(given, zone)
+        if at is None:
+            continue
+        changes[edge] = (
+            {"date": given, "dateTime": None, "timeZone": None}
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", given)
+            else {"dateTime": at.isoformat(), "timeZone": str(zone), "date": None}
+        )
     if answer := _text(arguments, "rsvp_response"):
         guests = cast("list[Resource]", calendar.get(event_id).get("attendees") or [])
         if not any(guest.get("self") for guest in guests):
@@ -600,11 +681,32 @@ def _by_clock(calendar: Calendar, event: Resource) -> str:
     return f"{days:+d} {start:%H:%M}"
 
 
+def _by_weekday(calendar: Calendar, event: Resource) -> str:
+    """Return an event's start by its weekday when that is within a week, else by its days from today."""
+    start = calendar.moment(event["start"]).astimezone(calendar.zone)
+    days = (start.date() - datetime.now(calendar.zone).date()).days
+    return f"{start:%A %H:%M}" if 0 <= days <= 7 else _by_clock(calendar, event)
+
+
+def _takes_place(mine: Calendars, title: str, day: int) -> bool:
+    """Whether an event of that title is on any calendar so many days from today."""
+    midnight = datetime.combine(
+        datetime.now(mine.zone).date() + timedelta(days=day), time(), mine.zone
+    )
+    return any(
+        title.lower() in str(event.get("summary") or "").lower()
+        for calendar in mine.all
+        for event in calendar.between(midnight, midnight + timedelta(days=1))
+    )
+
+
 def project_events(user_id: str, wanted: Iterable[object]) -> list[dict[str, object]]:
     """Return, for each expected event, what the calendars hold under that title.
 
     An entry names an event by title and any of: count, starts ("+1 17:30", days from today and the
-    user's clock), minutes, guests (each one's email and answer), repeats (a part of its rule).
+    user's clock), within_a_week ("Tuesday 07:00", the same start by its weekday), minutes, guests
+    (each one's email and answer), invited (everyone on it but the user), repeats (a part of its
+    rule), days (whether it takes place so many days from today).
     """
     mine = calendars_of(user_id)
     held = [(calendar, event) for calendar in mine.all for event in calendar.events.values()]
@@ -625,14 +727,21 @@ def project_events(user_id: str, wanted: Iterable[object]) -> list[dict[str, obj
         calendar, event = found[-1] if found else (mine.all[0], None)
         if "starts" in entry:
             got["starts"] = _by_clock(calendar, event) if event else None
+        if "within_a_week" in entry:
+            got["within_a_week"] = _by_weekday(calendar, event) if event else None
+        if "days" in entry:
+            asked = cast("dict[int, bool]", entry["days"])
+            got["days"] = {day: _takes_place(mine, title, day) for day in asked}
         if "minutes" in entry:
             length = (
                 calendar.moment(event["end"]) - calendar.moment(event["start"]) if event else None
             )
             got["minutes"] = length and int(length.total_seconds() // 60)
+        guests = cast("list[Resource]", (event or {}).get("attendees") or [])
         if "guests" in entry:
-            guests = cast("list[Resource]", (event or {}).get("attendees") or [])
             got["guests"] = {str(guest["email"]): guest["responseStatus"] for guest in guests}
+        if "invited" in entry:
+            got["invited"] = [guest["email"] for guest in guests if guest["email"] != MY_EMAIL]
         if "repeats" in entry:
             rules = " ".join(cast("list[str]", (event or {}).get("recurrence") or []))
             got["repeats"] = entry["repeats"] if str(entry["repeats"]) in rules else rules

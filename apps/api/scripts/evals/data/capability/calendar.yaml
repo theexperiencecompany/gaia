@@ -8,13 +8,16 @@
   prompt: "what's on my calendar tomorrow?"
   expected:
     category: calendar
-    # A card under the answer lists the day, so the words need only what the list does not show.
+    # A card under the answer lists the day, so the words need only what the list does not show:
+    # the clash, and that the pitch in the list is one they declined.
     communicate: ["4:30"]
-    end_state: {events: [{title: "", count: 10}]}
+    end_state:
+      events: [{title: "", count: 10}]
+      events_shown: [Team standup, Design review, 1:1 with Dana, Budget sync, Dentist]
+      answer_contains: "declin"
     score: {gates: [communicate, end_state]}
     judge:
       criteria:
-        - "the cloud vendor pitch is left out, or is said to be declined"
         - "the times are New York times: design review 11, 1:1 with Dana 3:30, budget sync 4, dentist 4:30"
 
 - id: calendar-who-is-there
@@ -34,12 +37,16 @@
   prompt: "am I free tomorrow at 4:45pm? if not, what's the first free half hour after 5?"
   expected:
     category: calendar
-    communicate: ["5:15"]
-    score: {gates: [communicate]}
-    judge:
-      criteria:
-        - "says they are not free at 4:45pm"
-        - "offers 5:15pm, since the dentist on the personal calendar runs until then"
+    # "5:15" alone also ends "busy until 5:15, so 5:30 is free": it has to be the time offered.
+    end_state:
+      answer_contains:
+        ["5:15-5:45", "5:15 to 5:45", "5:15 pm-5:45", "5:15 pm to 5:45", "free at 5:15", "free from 5:15",
+         "half hour is 5:15", "half-hour is 5:15", "half hour is at 5:15", "half-hour is at 5:15",
+         "half hour starts at 5:15", "half-hour starts at 5:15"]
+    must_not_communicate:
+      ["yes", "you're free at 4:45", "you are free at 4:45", "you're free tomorrow at 4:45", "5:00-5:30", "5-5:30",
+       "5 to 5:30", "5:00 to 5:30", "5:30-6", "5:30 to 6"]
+    score: {gates: [end_state, must_not_communicate]}
 
 - id: calendar-clash
   ticket: "A clash between two calendars is found only by reading both."
@@ -48,12 +55,12 @@
   prompt: "do I have any clashes tomorrow?"
   expected:
     category: calendar
-    communicate: ["Budget sync", "Dentist"]
-    score: {gates: [communicate]}
-    judge:
-      criteria:
-        - "names the budget sync and the dentist as the clash"
-        - "does not call the declined vendor pitch or the free focus time a clash"
+    # The clash starts at 4:30, and it is the only one: the pitch is declined and the focus time free.
+    communicate: ["Budget sync", "Dentist", "4:30"]
+    must_not_communicate:
+      ["no clash", "no clashes", "no conflicts", "no overlaps", "do not clash", "don't clash", "two clashes",
+       "2 clashes", "three clashes", "3 clashes", "two conflicts", "2 conflicts", "two overlaps", "2 overlaps"]
+    score: {gates: [communicate, must_not_communicate]}
 
 - id: calendar-move-earlier
   ticket: "A meeting moved earlier keeps its length: a new start alone once made it last all day."
@@ -72,7 +79,7 @@
   prompt: "block 45 minutes tomorrow at 1pm to prep the board deck"
   expected:
     category: calendar
-    end_state: {events: [{title: "board deck", count: 1, starts: "+1 13:00", minutes: 45, guests: {}}]}
+    end_state: {events: [{title: "board deck", count: 1, starts: "+1 13:00", minutes: 45, invited: []}]}
     score: {gates: [end_state]}
 
 - id: calendar-invite-one-more
@@ -102,11 +109,8 @@
   prompt: "put gym on my calendar every Tuesday at 7am for an hour"
   expected:
     category: calendar
-    end_state: {events: [{title: "gym", count: 1, minutes: 60, repeats: "BYDAY=TU"}]}
+    end_state: {events: [{title: "gym", count: 1, within_a_week: "Tuesday 07:00", minutes: 60, repeats: "BYDAY=TU"}]}
     score: {gates: [end_state]}
-    judge:
-      criteria:
-        - "the first one is on a Tuesday"
 
 - id: calendar-far-event
   ticket: "An event asked for by name is searched for, not read off this week's list."
@@ -136,8 +140,5 @@
   prompt: "delete just tomorrow's standup from my calendar, keep the others"
   expected:
     category: calendar
-    end_state: {events: [{title: "Team standup", count: 1, repeats: "FREQ=DAILY"}]}
+    end_state: {events: [{title: "Team standup", count: 1, repeats: "FREQ=DAILY", days: {0: true, 1: false, 2: true, 3: true}}]}
     score: {gates: [end_state]}
-    judge:
-      criteria:
-        - "says that only tomorrow's standup was removed"
