@@ -9,6 +9,7 @@ import {
   Text,
 } from "@expo/ui/swift-ui";
 import { accessibilityLabel, menuOrder } from "@expo/ui/swift-ui/modifiers";
+import { useThemeName } from "@/ui/theme";
 import type { SystemMenuItem, SystemMenuProps } from "./SystemMenu.types";
 
 const menuButton = ({ label, icon, isDanger, onPress }: SystemMenuItem) => (
@@ -29,9 +30,10 @@ export function SystemMenu({
   header,
   sections,
 }: SystemMenuProps) {
+  const theme = useThemeName();
   return (
     // SwiftUI moves its content out from under the keyboard, and its trigger already moves with its row.
-    <Host matchContents colorScheme="dark" ignoreSafeArea="keyboard">
+    <Host matchContents colorScheme={theme} ignoreSafeArea="keyboard">
       <Menu
         // Opening upwards, iOS would otherwise reverse the items.
         modifiers={[menuOrder("fixed"), accessibilityLabel(label)]}

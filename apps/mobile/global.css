@@ -1,31 +1,10 @@
 @import "tailwindcss";
 @import "uniwind";
-/* The shared colours (libs/shared/ts/src/styles/colors.css), split by theme; metro.config.js writes it. */
+/* The shared colours and the phone's own (theme.css), split by theme; metro.config.js writes it. */
 @import "./generated/theme.css";
 
 @source "../../libs/shared/ts/src/cards";
+@source "../../libs/shared/ts/src/icons/tool-icon-config.ts";
 
-/* Web's dark values under web's names (apps/web/src/app/styles/tokens.css), so a shared card's classes resolve alike. */
-@theme {
-  --color-background: #000000;
-  --color-foreground: #ecedee;
-  --color-surface: #18181b;
-  --color-muted: #a1a1aa;
-  --color-border: hsl(216 34% 17%);
-
-  --color-accent: #00bbff;
-  --color-accent-foreground: #000000;
-  --color-primary: #00bbff;
-  --color-primary-foreground: #000000;
-
-  /* The purple of web's gaia-hue-secondary chips. */
-  --color-secondary: #ae7ede;
-
-  --color-success: #17c964;
-  --color-warning: #f5a524;
-  --color-warning-100: #62420e;
-  --color-warning-400: #f5a524;
-  --color-warning-500: #f7b750;
-  --color-warning-700: #fbdba7;
-  --color-danger: #f31260;
-}
+/* Made from a card's divide-line as it is drawn (native-classes.ts), so written nowhere Tailwind reads. */
+@source inline("border-line");

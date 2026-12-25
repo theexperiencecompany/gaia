@@ -13,7 +13,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { DarkTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { HeroUINativeProviderRaw } from "heroui-native/provider-raw";
@@ -30,6 +30,7 @@ import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { DevMenuItems } from "@/features/dev-menu/DevMenuItems";
 import { markOpened } from "@/features/first-launch/lib/first-open";
+import { ROOM_COLOUR } from "@/features/first-launch/lib/layout";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
 import { ServerMark } from "@/features/test-people/ServerMark";
 import { SelfUpdate } from "@/features/updates/SelfUpdate";
@@ -37,13 +38,14 @@ import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { hideSplash, holdSplash } from "@/lib/splash";
-import { colors } from "@/ui/theme";
+// Applies the saved theme as it loads, before anything draws.
+import "@/lib/theme-preference";
+import { useColors, useThemeName } from "@/ui/theme";
 
 /** What stands in for any screen that breaks. */
 export { CrashScreen as ErrorBoundary } from "@/components/CrashScreen";
 
 holdSplash();
-SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 
 const LOGIN_PATIENCE_MS = 1500;
 
@@ -55,13 +57,15 @@ function PurchaseUpdates() {
   return null;
 }
 
-/** Without one, the navigator is white behind screens that fade into each other. */
-const THEME = {
-  ...DarkTheme,
-  colors: { ...DarkTheme.colors, background: colors.bg },
-};
-
 export default function RootLayout() {
+  const theme = useThemeName();
+  const colors = useColors();
+  const base = theme === "light" ? DefaultTheme : DarkTheme;
+  /** Without one, the navigator shows its own background behind screens that fade into each other. */
+  const navigatorTheme = {
+    ...base,
+    colors: { ...base.colors, background: colors.bg },
+  };
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -87,6 +91,11 @@ export default function RootLayout() {
     });
     return () => subscription.remove();
   }, []);
+
+  // The window behind the app, seen while a screen slides or the keyboard moves.
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+  }, [colors.bg]);
 
   const status = useSessionStore((state) => state.status);
 
@@ -127,7 +136,7 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <QueryClientProvider client={queryClient}>
             <HeroUINativeProviderRaw config={HEROUI}>
-              <ThemeProvider value={THEME}>
+              <ThemeProvider value={navigatorTheme}>
                 <Stack
                   screenOptions={{
                     headerShown: false,
@@ -137,7 +146,11 @@ export default function RootLayout() {
                   }}
                 >
                   <Stack.Screen name="index" />
-                  <Stack.Screen name="login" />
+                  {/* Its room, so nothing pale shows before it is drawn or once it is over. */}
+                  <Stack.Screen
+                    name="login"
+                    options={{ contentStyle: { backgroundColor: ROOM_COLOUR } }}
+                  />
                   <Stack.Screen
                     name="onboarding"
                     options={{ gestureEnabled: false }}
@@ -181,10 +194,10 @@ export default function RootLayout() {
               </ThemeProvider>
               <PurchaseUpdates />
               <ServerMark />
-              <StatusBar style="light" />
+              <StatusBar style={theme === "light" ? "dark" : "light"} />
               <NotificationHost />
               <ActionSheetHost />
-              <Toaster theme="dark" position="top-center" />
+              <Toaster theme={theme} position="top-center" />
               <SelfUpdate />
               <DevMenuItems />
             </HeroUINativeProviderRaw>

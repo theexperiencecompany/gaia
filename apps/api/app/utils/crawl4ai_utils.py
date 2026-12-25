@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 import contextlib
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
+import time
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit, urlunsplit
 
@@ -17,9 +18,13 @@ from app.constants.browser import BrowserEngine, BrowserProvider
 from app.constants.log_tags import LogTag
 from app.constants.search import (
     BROWSER_RUN_MAX_CONCURRENT_PAGES,
+    CRAWL4AI_BLOCKED_PREFIX,
     CRAWL4AI_CLOSE_TIMEOUT_SECONDS,
     CRAWL4AI_PROCESSING_MARGIN_SECONDS,
     CRAWL4AI_WAIT_UNTIL,
+    CRAWL_ENGINE_BROWSER_RUN,
+    PAGE_READ_REASON_MAX_CHARS,
+    PageReadOutcome,
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.concurrency import loop_bound_semaphore
@@ -406,6 +411,61 @@ async def _recover_with_single_url_crawls(
     return contents, errors
 
 
+@dataclass(frozen=True, slots=True)
+class _PageRead:
+    """How one page's read ended: its text, or why there is none."""
+
+    outcome: PageReadOutcome
+    content: str | None = None
+    error: str | None = None
+
+
+async def _read_page(
+    url: str, run_config: CrawlerRunConfig, params: CrawlBatchParams, timeout_seconds: float
+) -> _PageRead:
+    """Read one page with a crawler of its own; every failure but a cancellation is an outcome."""
+    context_name = params.context_name
+    try:
+        async with managed_crawler(context_name=context_name) as crawler:
+            result = await asyncio.wait_for(
+                crawler.arun(url=url, config=run_config), timeout=timeout_seconds
+            )
+    except TimeoutError:
+        error = f"{context_name} timed out after {timeout_seconds:.0f}s"
+        return _PageRead(PageReadOutcome.TIMED_OUT, error=error)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.TOOL} per-URL fetch failed",
+            context_name=context_name,
+            error_type=type(e).__name__,
+        )
+        return _PageRead(PageReadOutcome.FAILED, error=f"{context_name} error: {e}")
+    content, error = _extract_content_or_error(
+        result=result,
+        context_name=context_name,
+        max_content_chars=params.max_content_chars,
+    )
+    if content is not None:
+        return _PageRead(PageReadOutcome.READ, content=content)
+    blocked = error is not None and error.startswith(CRAWL4AI_BLOCKED_PREFIX)
+    return _PageRead(PageReadOutcome.BLOCKED if blocked else PageReadOutcome.FAILED, error=error)
+
+
+def _log_page_read(url: str, context_name: str, read: _PageRead, *, seconds: float) -> None:
+    """Write one line per page read: which engine, how it ended and how long it took; the host only, never the URL."""
+    engine = CRAWL_ENGINE_BROWSER_RUN if _on_browser_run() else settings.BROWSER_ENGINE.value
+    log.info(
+        f"{LogTag.TOOL} page read",
+        engine=engine,
+        outcome=read.outcome.value,
+        host=urlsplit(url).hostname,
+        reader=context_name,
+        duration_ms=round(seconds * 1000),
+        content_chars=len(read.content or ""),
+        reason=(read.error or "").replace(url, "<url>")[:PAGE_READ_REASON_MAX_CHARS],
+    )
+
+
 async def _batch_fetch_per_url(
     urls: Sequence[str],
     *,
@@ -434,33 +494,13 @@ async def _batch_fetch_per_url(
 
     async def fetch(url: str) -> None:
         async with sem, get_browser_semaphore():
-            try:
-                async with managed_crawler(context_name=context_name) as crawler:
-                    result = await asyncio.wait_for(
-                        crawler.arun(url=url, config=run_config), timeout=per_url_timeout
-                    )
-            except TimeoutError:
-                errors[url] = f"{context_name} timed out after {per_url_timeout:.0f}s"
-                return
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.TOOL} per-URL fetch failed",
-                    context_name=context_name,
-                    error_type=type(e).__name__,
-                )
-                errors[url] = f"{context_name} error: {e}"
-                return
-            content, error = _extract_content_or_error(
-                result=result,
-                context_name=context_name,
-                max_content_chars=params.max_content_chars,
-            )
-            if content is not None:
-                contents[url] = content
-            elif error is not None:
-                errors[url] = error
+            started = time.monotonic()
+            read = await _read_page(url, run_config, params, per_url_timeout)
+        _log_page_read(url, context_name, read, seconds=time.monotonic() - started)
+        if read.content is not None:
+            contents[url] = read.content
+        elif read.error is not None:
+            errors[url] = read.error
 
     tasks = [asyncio.ensure_future(fetch(url)) for url in urls]
     try:
@@ -471,6 +511,8 @@ async def _batch_fetch_per_url(
         for url in urls:
             if url not in contents and url not in errors:
                 errors[url] = f"{context_name} batch timed out after {total_timeout_seconds:.0f}s"
+                cut_off = _PageRead(PageReadOutcome.TIMED_OUT, error=errors[url])
+                _log_page_read(url, context_name, cut_off, seconds=total_timeout_seconds)
     return contents, errors
 
 
