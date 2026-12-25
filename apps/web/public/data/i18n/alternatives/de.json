@@ -164,6 +164,58 @@
         "question": "Ersetzt GAIA die Berichts­funktionen von Monday.com?",
         "answer": "GAIA bietet keine Gantt-Diagramme oder Team-Dashboards. Die Stärke liegt in proaktiver, persönlicher KI-Assistenz – sie zeigt an, woran Sie arbeiten sollten, fasst Ihren Tag zusammen und automatisiert wiederkehrende Aufgaben, statt den Teamfortschritt zu visualisieren."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Ihre Arbeit wird aus E-Mails, Kalender und Aufgaben für Sie organisiert, ohne Boards, die Sie pflegen müssen",
+        "competitor": "Visuelle Arbeitsplattform mit Boards, Zeitleisten und Dashboards für Teamprojekte, mit KI-Agenten und Automatisierungen, die Arbeit für Sie aktualisieren"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Ihr Posteingang wird direkt gelesen und verwaltet, sodass aus E-Mails ohne Parsing-Automatisierungen Aufgaben und Antworten werden",
+        "competitor": "Die Gmail-Integration macht eingehende E-Mails zu Elementen, und monday sidekick verbindet sich mit Gmail; kein Produkt zur Postfachsortierung genannt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Fristen werden in einem echten Kalender verwaltet, mit Meeting-Vorbereitung, mehr als in eine Ansicht gespiegelte Board-Elemente",
+        "competitor": "Kalenderansicht auf Boards, und monday sidekick verbindet sich mit Google Kalender und kann darin handeln, vor allem im Kontext Ihrer Arbeit"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Assistent, der im Gespräch toolübergreifend handelt, kein auf eine Plattform beschränkter Sidekick",
+        "competitor": "monday sidekick handelt über Boards, Slack, Gmail und Google Kalender, und monday-Agenten arbeiten eigenständig"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Persönliche und wiederkehrende Workflows in einfachen Worten über Tools hinweg, mehr als Aktionen auf Board-Ebene mit monatlichen Limits",
+        "competitor": "Automatisierungen und Integrationen ab dem Standard-Plan (je nach Plan 250 bis 250.000 Aktionen pro Monat), dazu KI-Agenten und Workflows"
+      },
+      {
+        "feature": "Aufgabenerstellung",
+        "gaia": "Elemente entstehen automatisch aus externen Quellen, ohne Importe oder manuelle Eingabe",
+        "competitor": "Elemente werden manuell, durch Automatisierungen, aus verbundenen E-Mails oder durch monday sidekick, Agenten und MCP-Tools erstellt"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available; Unternehmen, die es auf ihrem eigenen Server betreiben möchten, können GAIA mit einer Enterprise-Lizenz selbst hosten (kontaktieren Sie das GAIA-Team)",
+        "competitor": "Proprietäre Closed-Source-SaaS-Plattform; keine Self-Hosting-Option verfügbar"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Dringende Aufgaben und Fristen werden durch fortlaufende Überwachung sichtbar, nicht erst durch reaktive Board-Benachrichtigungen",
+        "competitor": "Board-Benachrichtigungen sowie KI-Agenten, die Projektrisiken in Echtzeit beobachten; auf die Arbeit innerhalb von monday.com ausgerichtet"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen bringen Ihre E-Mails, Ihren Kalender und Ihre Arbeitstools hinter einen Assistenten",
+        "competitor": "Über 850 Integrationen und Apps sowie ein MCP-Server in allen Plänen; monatliche Aktionslimits je nach Plan"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenloser monday.com-Plan für bis zu 2 Sitze; kostenpflichtige Pläne pro Sitz, mit KI-Credits ab Basic"
+      }
     ]
   },
   "asana": {
@@ -231,6 +283,58 @@
         "question": "Wie handhabt GAIA wiederkehrende Aufgaben im Vergleich zu Asana?",
         "answer": "GAIA unterstützt wiederkehrende Workflows und kann Aufgaben zeitgesteuert automatisiert erstellen. Anders als Asanas regelbasierte Auslöser kann GAIA wiederkehrende Muster in natürlicher Sprache festlegen und flexibel an deinen Kalender anpassen."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Proaktives OS, das E-Mails liest, den Kalender verwaltet und Aufgaben selbst vorantreibt, statt eines Trackers, der auf manuelle Eingaben wartet",
+        "competitor": "Plattform für Team-Projektmanagement zur gemeinsamen Organisation, Zuweisung und Nachverfolgung von Aufgaben und Projekten"
+      },
+      {
+        "feature": "Aufgabenerstellung",
+        "gaia": "Aufgaben entstehen automatisch aus E-Mails, Einladungen und Meeting-Notizen, Schluss mit manueller Eingabe und dem Ausfüllen von Feldern",
+        "competitor": "Manuelle Aufgabenerstellung mit umfangreichen Feldern (Fälligkeitsdaten, Verantwortliche, Prioritäten, Unteraufgaben, benutzerdefinierte Felder)"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Lebt in Ihrem Posteingang: liest Gmail, sortiert nach Dringlichkeit, entwirft Antworten und macht aus Threads Aufgaben",
+        "competitor": "Macht weitergeleitete E-Mails zu Aufgaben und hat ein Gmail-Add-on; Asana Dash (kostenpflichtiges Add-on) liest auch E-Mails"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI im Hintergrund, die Ihren Tag organisiert: fasst Threads zusammen, brieft vor Meetings, erkennt Prioritäten und handelt toolübergreifend",
+        "competitor": "AI-Studio-Automatisierungen, MCP-Connectoren und ein kostenpflichtiges Add-on mit AI Teammates und Asana Dash, einem KI-Stabschef"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "In Worten beschriebene Automatisierungen über jedes verbundene Tool hinweg, anstelle von Regeln, die auf einen Arbeitsbereich plus Zapier beschränkt sind",
+        "competitor": "Regeln und AI-Studio-Automatisierungen in Asana, AI Teammates für mehrstufige Arbeit sowie App-Integrationen"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Handelt fortlaufend auf Basis des externen Kontexts: erinnert an Fristen, bevor sie verstreichen, statt regelbasierte Erinnerungen zu senden",
+        "competitor": "Asana Dash, ein kostenpflichtiges Add-on, zeigt jeden Morgen Blocker und nächste Schritte aus Projekten, Meetings, Slack und E-Mail"
+      },
+      {
+        "feature": "Gedächtnis und Kontext",
+        "gaia": "Das Graph-Gedächtnis behält Kontext über alle Tools hinweg, sodass Prioritäten Ihre gesamte Arbeitslast widerspiegeln",
+        "competitor": "Work-Graph-Kontext plus gemeinsames Gedächtnis für AI Teammates, ausgerichtet auf die Arbeit Ihrer Organisation in Asana"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen, und GAIA arbeitet auch mit Asana: Dessen Aufgaben fließen in dasselbe proaktive Briefing ein",
+        "competitor": "Mehr als 100 kostenlose Integrationen, darunter Gmail, plus KI-Connectoren und MCP für Tools wie ChatGPT und Claude"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available (PolyForm Noncommercial): für die private Nutzung kostenlos selbst hostbar, gewinnorientierte Organisationen können GAIA mit einer Enterprise-Lizenz selbst hosten (kontaktieren Sie das GAIA-Team)",
+        "competitor": "Proprietäre Closed-Source-SaaS-Plattform; keine Self-Hosting-Option"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenloser Asana-Personal-Plan für bis zu 2 Nutzer; darüber kostenpflichtige Pläne pro Nutzer"
+      }
     ]
   },
   "clickup": {
@@ -297,6 +401,48 @@
         "question": "Wie vergleicht sich GAIA mit ClickUp für Teams?",
         "answer": "ClickUp eignet sich besser für Teams, die gemeinsame Projektboards und Aufgabenverteilung benötigen. GAIA ist für individuelle KI-Unterstützung optimiert — sie ist der ideale Co-Pilot für jede Person im Team, die ihre eigenen Tools nutzt."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der die Arbeit in Ihren Tools organisiert, statt einer weiteren Plattform, die Sie konfigurieren und pflegen müssen",
+        "competitor": "All-in-One-Projektmanagement-Plattform mit Aufgaben, Dokumenten, Zielen und Dashboards"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben werden automatisch aus E-Mails und Kalender erstellt und priorisiert, ohne Ansichten zu konfigurieren",
+        "competitor": "Aufgaben mit benutzerdefinierten Feldern, Status, Ansichten und Abhängigkeiten, angelegt von Hand, aus E-Mails oder von KI-Agenten"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Toolübergreifende Automatisierungen, im Gespräch beschrieben, keine auf einen Arbeitsbereich beschränkten Regeln",
+        "competitor": "Regelbasierte Automatisierungen plus Super Agents, wobei neue Gmail- oder Outlook-Mails sie auslösen können"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Lebt in Gmail: sortiert, entwirft und macht in Ihrem eigenen Posteingang aus E-Mails nachverfolgte Arbeit",
+        "competitor": "E-Mail in ClickUp sendet und empfängt Mails in Bezahlplänen; neue Gmail- oder Outlook-Mails können Automatisierungen oder Super Agents auslösen"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Proaktive Hilfe in Ihrem eigenen Posteingang und Kalender: brieft, priorisiert und entwirft für Sie",
+        "competitor": "ClickUp Brain² und Super Agents, die schreiben, zusammenfassen, sich Dinge merken und im Hintergrund handeln"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen, und ClickUp-Aufgaben fließen in dasselbe Briefing ein wie E-Mails und Kalender",
+        "competitor": "Über 1.000 Integrationen sowie ein MCP-Server in allen Plänen"
+      },
+      {
+        "feature": "Teamfunktionen",
+        "gaia": "Dank Kalenderintegration behält es die Zeit im Blick und zeigt Einzelpersonen Konflikte und Prioritäten, ohne Enterprise-Einrichtung",
+        "competitor": "Vollständiges Teammanagement: Workload-Ansichten, Ziele, Zeiterfassung, Ressourcenmanagement"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Offene Codebasis, die Sie selbst prüfen und erweitern können, für nicht-kommerzielle Nutzung kostenlos selbst hostbar",
+        "competitor": "Proprietäre Cloud-Plattform"
+      }
     ]
   },
   "trello": {
@@ -361,6 +507,58 @@
       {
         "question": "Für wen eignet sich GAIA am besten im Vergleich zu Trello?",
         "answer": "Trello eignet sich besonders für visuell orientierte Nutzer, die Wert auf geteilte Boards und einfache Drag-and-drop-Verwaltung legen. GAIA ist ideal für Einzelpersonen, deren KI-Assistent die Organisation, Priorisierung und Planung von Aufgaben automatisiert übernehmen soll."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Ein Assistent verfolgt und treibt die Arbeit voran, statt Boards, die Sie von Hand verschieben",
+        "competitor": "Visuelle Kanban-Boards mit Listen und Karten, dazu Inbox und Planner zum Erfassen und Einplanen von To-dos"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Karten entstehen aus E-Mails, Fristen und Prioritäten werden automatisch gesetzt, Schluss mit manuellen Zuweisungen",
+        "competitor": "Karten auf Boards mit Checklisten, Labels, Fälligkeitsdaten und manuellen Zuweisungen"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die über Ihre E-Mails, Ihren Kalender und Ihre Tools hinweg handelt, nicht nur auf Boards und Karten",
+        "competitor": "KI-Schnellerfassung, Zusammenfassungen, Checklisten und Fälligkeiten ab Standard; ein offizieller MCP-Server für externe Agenten"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Posteingang sortiert, mit integrierten Entwürfen und Umwandlung in Aufgaben, nicht nur Erfassung",
+        "competitor": "Die Inbox erfasst To-dos aus E-Mail und Slack, ab Standard mit KI; Posteingang-Triage und Antwortentwürfe sind nicht aufgeführt"
+      },
+      {
+        "feature": "Kalender",
+        "gaia": "Integrierte Termin- und Meeting-Intelligenz für Ihren gesamten Kalender",
+        "competitor": "Planner verbindet Google- oder Outlook-Kalender; Zeit im Kalender blocken erfordert Standard oder höher"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Toolübergreifende Automatisierungen in einfachen Worten, ausgehend von E-Mails, Kalender und anderen Tools",
+        "competitor": "Integrierte No-Code-Regeln und geplante Befehle, mit Aktionen, die Slack, Jira und E-Mail erreichen"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Der Status wird proaktiv aus aktuellem Kontext sichtbar, ohne dass Sie Boards durchsehen müssen",
+        "competitor": "Regeln verschieben und aktualisieren Karten bei festgelegten Triggern; das eigenständige Beobachten Ihres Posteingangs ist nicht aufgeführt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen plus Steuerung im Gespräch, schneller als Drag-and-drop, für Mail, Chat und Code-Tools",
+        "competitor": "Power-Ups für beliebte Tools wie Slack, GitHub und Google Drive; tiefe Integration in die Atlassian-Suite"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als eine proprietäre Atlassian-Plattform",
+        "competitor": "Proprietäre Closed-Source-Plattform im Besitz von Atlassian"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenloser Plan und kostenpflichtige Pläne verfügbar; Abrechnung pro Nutzer; Enterprise-Stufen verfügbar."
       }
     ]
   },
@@ -427,6 +625,53 @@
         "question": "Wie vergleicht sich GAIAs Preisgestaltung mit der von Jira?",
         "answer": "Jira ist für bis zu 10 Nutzer kostenlos und berechnet darüber pro Nutzer. GAIA kostet {{PRO_MONTHLY_PRICE}} $/Monat für eine Person, unabhängig von den Integrationen, oder ist bei Self-Hosting für nicht-kommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten). Für ein kleines Team ist der kostenlose Jira-Plan günstiger."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Persönlicher Assistent für Ihre gesamte Arbeitslast, kein Enterprise-Tracker für Entwicklungsprozesse",
+        "competitor": "Issue-Tracker und Projektmanagement-Plattform für Softwareentwicklungsteams in Unternehmen"
+      },
+      {
+        "feature": "Zielgruppe",
+        "gaia": "Passt auch zu nichttechnischen Rollen, ohne DevOps-Kenntnisse oder Verwaltungsaufwand",
+        "competitor": "Software- und Business-Teams, die gemeinsam Arbeit planen, verfolgen und ausliefern, mit KI-Agenten"
+      },
+      {
+        "feature": "Issue- und Aufgabenverwaltung",
+        "gaia": "Persönliche Priorisierung über Ihren Tools, mit wenig Einrichtung",
+        "competitor": "Hochgradig konfigurierbares Issue-Tracking mit Epics, Stories, Sprints, eigenen Workflows und detaillierten Berichten"
+      },
+      {
+        "feature": "KI-Funktionen",
+        "gaia": "KI, die über Ihre eigenen Tools hinweg entwirft, plant und nachhakt",
+        "competitor": "Rovo-Agenten, denen Sie Arbeit zuweisen können, dazu Automatisierungsregeln; Rovo schlägt auch Hilfe vor und entwirft sie, bevor Sie fragen"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Vollständige Posteingangsverwaltung mit Antwortentwürfen für alle, nicht nur eine Umwandlung von E-Mails in Issues für Entwickler",
+        "competitor": "Erstellt Vorgänge und Kommentare aus eingehenden E-Mails, und Rovo kann Gmail durchsuchen; keine Postfachsortierung auf der Website genannt"
+      },
+      {
+        "feature": "Einrichtungsaufwand",
+        "gaia": "Keine Konfiguration: Gmail und Kalender verbinden und delegieren, statt Schemata, Felder und Boards",
+        "competitor": "Erheblicher Verwaltungsaufwand: benutzerdefinierte Felder, Workflow-Schemata, Berechtigungsschemata und Board-Konfiguration"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen ohne Bindung an Atlassian, in einer offenen Codebasis, die Sie prüfen können",
+        "competitor": "Tausende Integrationen im Atlassian Marketplace, tief in den Entwickler-Toolchains von Unternehmen verankert"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available mit Self-Hosting, während Jiras selbst gehostete Data-Center-Edition eingestellt wird",
+        "competitor": "Proprietär; das selbst gehostete Data Center ist seit März 2026 für Neukunden geschlossen und endet im März 2029"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenloser Jira-Plan für bis zu 10 Nutzer; kostenpflichtige Pläne pro Nutzer, mit Enterprise-Stufen"
+      }
     ]
   },
   "basecamp": {
@@ -491,6 +736,58 @@
       {
         "question": "Hat GAIA eine Dateifreigabe oder ein Dokumenten-Feature wie Basecamp?",
         "answer": "GAIA beinhaltet keine Dateispeicherung. Der Fokus liegt auf proaktiver Aufgaben- und Kommunikationsverwaltung. Über MCP kannst du GAIA mit Google Drive für dokumentenbezogene Workflows verbinden."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Persönlicher Assistent, der für Sie priorisiert, entwirft und plant, mehr als ein strukturierter Raum für manuelle Teamkoordination",
+        "competitor": "Meinungsstarker All-in-One-Hub für Teamzusammenarbeit, der Nachrichten-Boards, Aufgabenlisten, Chat, Dateispeicherung und Zeitpläne in einem strukturierten Workspace vereint"
+      },
+      {
+        "feature": "KI und Automatisierung",
+        "gaia": "Integrierte KI-Priorisierung und Automatisierung in natürlicher Sprache statt manuellem Sortieren von Listen",
+        "competitor": "Arbeitet mit externen KI-Agenten über Connectoren für ChatGPT und Claude, MCP und eine CLI; eine integrierte Regel-Engine ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Proaktive E-Mail-Verwaltung: Sortierung, Antwortentwürfe und Umwandlung von E-Mails in Aufgaben statt Weiterleiten von Nachrichten an eine Sammelstelle",
+        "competitor": "Email Forwards speichert weitergeleitete E-Mails in einem Projekt; Posteingangssortierung oder automatische Umwandlung von E-Mails in Aufgaben sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Verwaltet Ihren Kalender und brieft proaktiv vor Meetings, zusammen mit den Projekten statt getrennt davon",
+        "competitor": "Terminübersicht in Basecamp für Projektmeilensteine und Ereignisse; Export als iCal-Abonnement möglich; keine proaktive Kalenderverwaltung oder Vorbereitung von Briefings"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben entstehen aus E-Mails und werden von KI priorisiert, Schluss mit dem manuellen Anlegen und Aktualisieren jedes To-dos",
+        "competitor": "To-do-Listen mit Verantwortlichen, Fälligkeitsdaten und Unteraufgaben, gepflegt von Teammitgliedern oder von einem verbundenen KI-Agenten"
+      },
+      {
+        "feature": "Kommunikation",
+        "gaia": "Tägliche Standup-Zusammenfassungen aus dem Kontext von Aufgaben und E-Mails, sodass sich der Statusbericht von selbst schreibt",
+        "competitor": "Integrierter Campfire-Gruppenchat, Nachrichtentafeln für asynchrone Diskussionen und automatische Check-ins — starke interne Teamkommunikation an einem Ort"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Überwacht externen Kontext fortlaufend und erinnert, bevor Fristen verstreichen, nicht nur mit geplanten Check-in-Fragen",
+        "competitor": "Automatische Check-ins und Benachrichtigungen; eine proaktive Überwachung Ihres Postfachs oder externer Tools ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available (PolyForm Noncommercial) und für nicht-kommerzielle Nutzung selbst hostbar",
+        "competitor": "Proprietäre Closed-Source-SaaS-Plattform; keine Self-Hosting-Option verfügbar"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen erreichen Ihre E-Mails, Ihren Kalender und Ihre Arbeitstools und werden im Gespräch verbunden",
+        "competitor": "Add-ons von Drittanbietern wie Zapier, offizielle Connectoren für ChatGPT und Claude, ein MCP-Server, CLI und API"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Feste Monatspläne ohne Gebühren pro Nutzer; der kostenlose Plan von Basecamp umfasst ein Projekt für bis zu 3 Personen"
       }
     ]
   },
@@ -560,7 +857,7 @@
         "answer": "Ja. Das Gedächtnis von ChatGPT stützt sich auf gespeicherte Erinnerungen, frühere Chats und verbundene Apps. GAIA nutzt ein graphbasiertes Gedächtnis, das Beziehungen zwischen Personen, Projekten und Ereignissen versteht, und Sie können ansehen, bearbeiten und löschen, was es behält."
       },
       {
-        "question": "Does GAIA replace ChatGPT?",
+        "question": "Ersetzt GAIA ChatGPT?",
         "answer": "Nur teilweise. Bei offenen Gesprächen, Brainstorming und dem Schlussfolgern mit Spitzenmodellen bleibt ChatGPT selbst stärker, und GAIA ersetzt das nicht; die Passungsbewertung von 4/5 spiegelt überlappende, aber unterschiedliche Aufgaben wider. GAIA konzentriert sich auf E-Mail, Kalender, Todos und proaktive Workflows aus den Chat-Apps, die Sie bereits nutzen."
       }
     ],
@@ -660,7 +957,59 @@
       },
       {
         "question": "Ist GAIA im Gegensatz zu Microsoft Copilot Source-available?",
-        "answer": "Ja. GAIA ist Source-available auf GitHub. Du kannst den Code einsehen, selbst beitragen und die Software auf deiner eigenen Infrastruktur mit eigenen API-Keys betreiben."
+        "answer": "Ja. GAIA ist Source-available (PolyForm Noncommercial) auf GitHub. Sie können den Code prüfen, mitentwickeln und GAIA auf Ihrer eigenen Infrastruktur mit eigenen API-Schlüsseln selbst hosten."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der Ihren gesamten Workflow über Anbieter hinweg übernimmt, keine KI-Schicht rund um ein einziges Ökosystem",
+        "competitor": "KI in Microsoft-365-Apps und der Copilot-App, mit Autopilot, einem ständig aktiven Agenten im Early Access"
+      },
+      {
+        "feature": "Ökosystem",
+        "gaia": "Funktioniert mit Google Workspace und Ihren übrigen Tools, sodass Gmail-Nutzer und Teams mit gemischten Tools vollwertig unterstützt werden",
+        "competitor": "Rund um Microsoft 365 gebaut; die persönliche Copilot-App kann auch Gmail, Google Kalender und Drive verbinden"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Vollständige Gmail-Sortierung und Antwortentwürfe für Google-Nutzer, mit Follow-up-Verfolgung",
+        "competitor": "Fasst in Outlook zusammen und entwirft; Autopilot, im Early Access, kann bei E-Mails nachhaken; persönliche Konten können Gmail verbinden"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Terminplanung und Meeting-Vorbereitung außerhalb von Outlook, verbunden mit E-Mail-Threads und Aufgaben",
+        "competitor": "Plant über Outlook- und Teams-Kalender; die persönliche Copilot-App kann auch einen verbundenen Google Kalender prüfen"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Toolübergreifende Aufgabensteuerung für Nutzer ohne Teams, mit Prioritäten aus E-Mails und Kalender",
+        "competitor": "Erstellt Folgeaufgaben aus Outlook-E-Mails; Autopilot kann Zusagen verfolgen und ein Projekt managen"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Toolübergreifende Automatisierungen an einem Ort, ohne separates Flow-Produkt, das Sie lizenzieren und erlernen müssen",
+        "competitor": "Cowork übernimmt mehrstufige Aufgaben, und Autopilot, im Early Access, führt wiederkehrende Arbeit ohne Prompt aus; nutzungsbasierte Abrechnung fällt an"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen über ein Ökosystem hinaus, sodass auch SaaS-Tools, die nicht von Microsoft sind, in dieselben Workflows einfließen",
+        "competitor": "Tiefe Integration in Microsoft 365 sowie Connectoren und Plugins; einige erweiterte Funktionen werden nach Nutzung abgerechnet"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Offene Codebasis ohne Vendor-Lock-in, prüfbar statt geschlossener Plattform",
+        "competitor": "Proprietäre geschlossene Source-Plattform; keine Option zum Inspizieren, Modifizieren oder Self-Hosting"
+      },
+      {
+        "feature": "Datenschutz",
+        "gaia": "Selbst hostbar auf Ihrem eigenen Server, mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Microsoft gibt an, dass Prompts und Antworten nicht zum Trainieren von Foundation LLMs verwendet werden; Daten werden auf Microsofts Cloud verarbeitet und unterliegen den Datenresidenzrichtlinien von Microsoft"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "In einigen Microsoft-365-Plänen enthalten; Microsoft Copilot wird auch pro Nutzer verkauft, wobei manche erweiterte KI nach Nutzung abgerechnet wird"
       }
     ]
   },
@@ -723,11 +1072,53 @@
       },
       {
         "question": "Ist GAIA Source-available, während Gemini dies nicht ist?",
-        "answer": "Richtig. GAIA ist Source-available. Gemini ist ein proprietäres Google-Produkt. Mit GAIA kannst du den Quellcode einsehen, die Software auf eigenen Servern betreiben und eigene API-Schlüssel verwenden."
+        "answer": "Richtig. GAIA ist Source-available (PolyForm Noncommercial). Gemini ist ein proprietäres Google-Produkt. Mit GAIA können Sie den Code prüfen, es auf eigenen Servern selbst hosten und eigene API-Schlüssel verwenden."
       },
       {
         "question": "Kostet GAIA mehr als Google One AI Premium?",
         "answer": "Gemini hat die kostenpflichtigen Pläne Google AI Plus, Pro und Ultra, und Tasks ist dort, wo angeboten, kostenlos. GAIA Pro kostet {{PRO_MONTHLY_PRICE}} $/Monat. Für Selbsthoster ist GAIA bei nicht-kommerzieller Nutzung kostenlos (zzgl. eigener Modell-API-Kosten)."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der Gmail, Kalender, Aufgaben und Ihre übrigen Tools als eine proaktiv gesteuerte Arbeitslast verwaltet",
+        "competitor": "KI-Assistent und Agent in Google und verbundenen Apps, mit Tasks, die in Ihrem Auftrag arbeiten"
+      },
+      {
+        "feature": "Umfang",
+        "gaia": "Reicht über Google-Tools hinaus bis zu Slack, Notion, GitHub und mehr, per Integrationen",
+        "competitor": "Google-Apps wie Gmail, Kalender und Docs, dazu über 50 verknüpfbare Apps von Drittanbietern"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Zeigt unaufgefordert, was zählt: Sortierung, Briefings und Erinnerungen aus fortlaufender Überwachung",
+        "competitor": "Der Gemini-Agent gibt ein Morgen-Briefing und erinnert an Dringendes; kostenlos u. a. in den USA, Kanada und Australien"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Mehrstufige Workflows über Google-Tools und andere Tools hinweg, in einfachen Worten beschrieben",
+        "competitor": "Tasks mit Zeitplänen und bedingten Auslösern führen, wo verfügbar, mehrstufige Arbeit in verbundenen Apps aus"
+      },
+      {
+        "feature": "Gedächtnis",
+        "gaia": "Graphbasiertes Gedächtnis behält Personen, Projekte und Gespräche über Monate, nicht nur für eine Sitzung",
+        "competitor": "Personal Intelligence nutzt für berechtigte Nutzer frühere Chats und Google-Apps wie Gmail"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben werden aus dem Kontext von E-Mails und Kalender erstellt und priorisiert und dann eigenständig nachverfolgt",
+        "competitor": "Verwaltet Google Tasks und Erinnerungen und kann aus E-Mails eine priorisierte Aufgabenliste machen"
+      },
+      {
+        "feature": "Drittanbieter-Werkzeuge",
+        "gaia": "Tools von Drittanbietern werden über integrierte Integrationen oder ihre eigenen MCP-Server verbunden",
+        "competitor": "Über 50 Apps von Drittanbietern wie OpenTable und Instacart, Verfügbarkeit je nach Region"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available mit Self-Hosting, auf Ihrem eigenen Server mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Proprietäres Google-Produkt"
       }
     ]
   },
@@ -809,6 +1200,48 @@
       {
         "question": "Kann ich GAIA auf Android als Standard-Assistenten festlegen?",
         "answer": "Nein. GAIA registriert sich nicht als Android-Assistenten-App und kann daher weder auf „Hey Google“ reagieren noch über die Ein-/Aus-Taste starten. Fügen Sie stattdessen die GAIA-Web-App über den Browser zum Startbildschirm hinzu oder schreiben Sie GAIA über Telegram oder WhatsApp."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Produktivitätsassistent für konzentrierte Arbeit, keine Sprachschicht für schnelle Befehle und Smart Home",
+        "competitor": "Sprachgesteuerter virtueller Assistent für schnelle Befehle, Smart Home und Google-Dienste"
+      },
+      {
+        "feature": "Hauptanwendungsfall",
+        "gaia": "E-Mail-Triage, Meeting-Briefings, Aufgabenverfolgung und Follow-ups, von Anfang bis Ende erledigt",
+        "competitor": "Sprachabfragen, Smart-Home-Steuerung, Timer, Erinnerungen und schnelle Informationen"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Vollständige Gmail-Integration: liest, sortiert und entwirft Antworten mit Kontext, mehr als Vorlesen und Diktieren",
+        "competitor": "Kann aktuelle E-Mails laut vorlesen und einfache sprachgesteuerte Nachrichten senden"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Mehrstufige Automatisierungen über Ihre Tools hinweg, die Inhalte verstehen, mehr als aufeinanderfolgende Smart-Home-Routinen",
+        "competitor": "Google Home Routinen für grundlegende sequentielle Aktionen (hauptsächlich Smart Home)"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tool-Integrationen über Arbeitsplattformen hinweg, kein Ökosystem aus Geräten und ausgewählten Aktionen",
+        "competitor": "Google-Ökosystem, Smart-Home-Geräte und ausgewählte Aktionen von Drittanbietern"
+      },
+      {
+        "feature": "Gedächtnis und Kontext",
+        "gaia": "Graphbasiertes Gedächtnis zu Personen, Projekten und Verlauf, nicht nur Vorlieben und Routinen",
+        "competitor": "Begrenzter Sitzungskontext; merkt sich grundlegende Präferenzen und Routinen"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Überwacht E-Mails und Kalender fortlaufend und handelt unaufgefordert, wird aktiv weiterentwickelt und ist source-available",
+        "competitor": "Proaktive Karten und Vorschläge basierend auf Standort, Zeit und Google-Daten"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, sodass Sie bestimmen, wo es läuft",
+        "competitor": "Proprietäres Google-Produkt"
       }
     ]
   },
@@ -905,7 +1338,49 @@
           "label": "Town-Preise"
         }
       ]
-    }
+    },
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Der Tag wird aus E-Mails, Kalender und Aufgaben zusammen gesteuert: Terminplanung mit voller Kenntnis des Posteingangs dahinter",
+        "competitor": "KI-gestützter Kalender, der Aufgaben automatisch in freie Zeitfenster einplant"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Aufgaben entstehen aus Ihrem Gmail-Posteingang, ohne dass Sie etwas weiterleiten müssen",
+        "competitor": "Weitergeleitete E-Mails werden zu Aufgaben, und KI sendet Meeting-Follow-ups; keine Postfachsortierung genannt"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Automatisierungen vom E-Mail-Eingang bis zur eingeplanten Ausführung, mehr als das Umplanen von Aufgaben",
+        "competitor": "AI Workflows verwandeln Prozesse in automatisch eingeplante Projekte"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen über Ihren Workflow hinweg, darunter Gmail, Slack, GitHub, Linear und Notion",
+        "competitor": "Google-, Outlook- und iCloud-Kalender, Gmail, Zoom, Teams, Siri, Zapier und eine API"
+      },
+      {
+        "feature": "Gedächtnis und Kontext",
+        "gaia": "Ein bearbeitbares Gedächtnis zu Personen, Vorlieben und Kontext fließt in Ihre Pläne ein",
+        "competitor": "Kontext aus Ihren Aufgaben, Projekten, Meetings, Dokumenten und Notizen"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Proaktive Hinweise auf Konflikte und gefährdete Fristen aus dem Kontext von E-Mails und Aufgaben",
+        "competitor": "Plant Ihren Tag neu und warnt Sie früh vor gefährdeten Aufgaben"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Offene Codebasis statt eines geschlossenen proprietären Systems",
+        "competitor": "Proprietäre Closed-Source-Plattform"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenpflichtige Pläne nach einer kostenlosen Testphase; kein kostenloser Plan genannt"
+      }
+    ]
   },
   "reclaim": {
     "name": "Reclaim.ai",
@@ -974,6 +1449,48 @@
         "question": "Wer sind die wichtigsten Konkurrenten von Reclaim AI?",
         "answer": "Die wichtigsten Konkurrenten von Reclaim sind andere KI-Kalendertools: Motion, Sunsama, Akiflow und Morgen, die alle Zeit in Ihrem Kalender planen. GAIA legt auf Anfrage Termine und Zeitblöcke an, ohne deren laufende automatische Planung, und bezieht den Posteingang mit ein, sodass Arbeit, die in E-Mails beginnt, in Ihren Kalender gelangen kann."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Terminplanung als Teil eines vollständigen Arbeitskreislaufs: vom Posteingang über den Kalender zur Aufgabe, gesteuert von einem Assistenten",
+        "competitor": "KI-Planungsebene, die Kalenderzeit für Aufgaben, Gewohnheiten und Meetings optimiert"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Terminabstimmungen in Gmail werden zu gebuchten Terminen mit Follow-ups und schließen den Kreis vom Posteingang zum Kalender",
+        "competitor": "Keine Posteingangsverwaltung aufgeführt; arbeitet mit Kalender und Aufgaben"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben werden in Kalenderfenster eingeplant, mit Prioritäten aus der E-Mail-Dringlichkeit, nicht bloß zum Auffüllen von Lücken",
+        "competitor": "Einplanen von Aufgaben in Kalenderfenster mit Berücksichtigung von Prioritäten"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Habits und Routinen plus echte Workflow-Automatisierung über Tools hinweg, in Worten beschrieben",
+        "competitor": "Habits und KI-Agenten für die Terminplanung; kein toolübergreifender Workflow-Builder aufgeführt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen über die Kalenderverwaltung hinaus, die die Terminplanung mit Mail, Chat und Aufgaben-Tools verbinden",
+        "competitor": "Google- und Outlook-Kalender, Slack, Todoist, Asana, Jira, Linear, ClickUp und MCP"
+      },
+      {
+        "feature": "Proaktive Aktionen",
+        "gaia": "Probleme werden sichtbar, bevor daraus Konflikte werden, und Aufgaben, E-Mails und Kalender gemeinsam angepasst",
+        "competitor": "Plant Aufgaben automatisch um und verteidigt Zeitblöcke"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available mit der Option zum Self-Hosting auf Ihrem eigenen Server, mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Proprietäre Closed-Source-Plattform"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Reclaim hat einen Free-Tarif (Lite) und kostenpflichtige Tarife."
+      }
     ]
   },
   "clockwise": {
@@ -1038,6 +1555,53 @@
       {
         "question": "Wie schneidet GAIA im Vergleich zu Clockwise beim Preis ab?",
         "answer": "Clockwise wird nicht mehr verkauft, da es am 27. März 2026 eingestellt wurde. GAIA Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat für eine Person, mit E-Mail-, Todo- und Workflow-Verwaltung. Selbst gehostetes GAIA ist für persönliche, nichtkommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten)."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Blockt auf Ihre Bitte Fokuszeit, als Teil der Verwaltung Ihrer gesamten Arbeitslast",
+        "competitor": "Am 27. März 2026 eingestellt, als das Team zu Salesforce wechselte; es war eine Kalenderoptimierung für Fokuszeit und Team-Meetings"
+      },
+      {
+        "feature": "Kalenderoptimierung",
+        "gaia": "Optimiert den Tag auch nach Aufgaben und E-Mail-Dringlichkeit, sodass Umplanungen die echten Prioritäten widerspiegeln",
+        "competitor": "Vor der Einstellung im März 2026 verschob es flexible Meetings automatisch und schützte Fokuszeit über Teamkalender hinweg"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Liest neben dem Kalender auch den Posteingang und macht aus Terminabstimmungs-Threads Kalendertermine",
+        "competitor": "Jetzt keine; Clockwise ist eingestellt, und es war ein Kalender-Tool, kein Postfach-Tool"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben und E-Mails speisen denselben Plan, sodass Fokusblöcke schützen, was an dem Tag wirklich zählt",
+        "competitor": "Mit der Einstellung im März 2026 verschwunden; seine flexiblen Platzhalter und Fokuszeit-Blöcke wurden aus den Kalendern entfernt"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "In Worten beschriebene Planungslogik über Kalender, E-Mails und Aufgaben, nicht nur Regeln zum Umordnen",
+        "competitor": "Jetzt keine; solange es lief, beschränkte sich die Automatisierung auf das Umordnen von Kalendern"
+      },
+      {
+        "feature": "Teamfunktionen",
+        "gaia": "Einzelpersonen haben den vollen Nutzen, ohne dass das ganze Team mitmachen muss: Briefings, Sortierung und Terminplanung aus dem persönlichen Kontext",
+        "competitor": "Mit der Einstellung verschwunden; früher koordinierte es Teamkalender und schützte meetingfreie Zeit"
+      },
+      {
+        "feature": "Mobile Unterstützung",
+        "gaia": "Funktioniert im Smartphone-Browser und in Chat-Apps ebenso wie am Desktop und im Web",
+        "competitor": "Seit der Einstellung am 27. März 2026 auf keinem Gerät verfügbar"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, auf Ihrem eigenen Server mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Gehosteter Closed-Source-Dienst, inzwischen eingestellt; Nutzerdaten sollten gelöscht werden"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Wird nicht mehr verkauft; im Voraus bezahlte Abos über den 27. März 2026 hinaus wurden anteilig erstattet"
       }
     ]
   },
@@ -1104,6 +1668,58 @@
         "question": "Ist GAIA günstiger als Fantastical Premium?",
         "answer": "Fantastical hat einen kostenlosen Plan, und Premium ergänzt Extras für Terminplanung und Kontakte. GAIA Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat und deckt E-Mail, Todos, Integrationen und Workflows ab. Selbst gehostetes GAIA ist für persönliche, nichtkommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten)."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Ihr Kalender wird plattformübergreifend für Sie verwaltet, mit E-Mails und Aufgaben im selben Kreislauf",
+        "competitor": "Premium-Kalender- und Aufgaben-App, die sich auf die schöne Zeitplanung und natürlichsprachliche Ereigniserstellung konzentriert"
+      },
+      {
+        "feature": "Plattform",
+        "gaia": "Linux, Web, Smartphone-Browser und Chat-Apps, neben Desktop für Mac und Windows",
+        "competitor": "Mac, iPhone, iPad, Apple Watch, Vision Pro, Windows und Googlebook; Unterstützung für Android-Smartphones ist für 2027 angekündigt"
+      },
+      {
+        "feature": "Kalenderfunktionen",
+        "gaia": "Terminplanung in natürlicher Sprache, gestützt von einem Assistenten, der auch die E-Mail hinter jedem Termin liest",
+        "competitor": "Erstklassige natürlichsprachliche Analyse, einheitliche Multi-Kalender-Ansicht, DayTicker, CalDAV, iCloud, Exchange und Google Kalender-Unterstützung"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Liest Ihren Posteingang, macht aus Terminabstimmungs-Threads Termine und entwirft Follow-ups zu Ihrer Freigabe",
+        "competitor": "Keine Posteingangsverwaltung; leiten Sie eine E-Mail weiter, und die integrierte KI zieht den Termin heraus"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben und Erinnerungen, gespeist aus E-Mails und Meetings, nachverfolgt und angemahnt ohne manuelle Listen",
+        "competitor": "Erinnerungen und Aufgabenlisten mit Fantastical Tasks, integriert neben Kalenderereignissen"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Terminplanung, Briefing und Follow-up über Tools hinweg, mehr als Texterkennung und Vorschläge",
+        "competitor": "Termine in natürlicher Sprache, KI-Terminextraktion aus weitergeleiteten E-Mails und ein MCP-Server für ChatGPT oder Claude; ein eigener Agent ist nicht aufgeführt"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "In Worten beschriebene Automatisierungen rund um den Kalender, von E-Mail-Bestätigungen bis zum Anlegen von Aufgaben",
+        "competitor": "Zapier und Webhooks für Openings, Proposals und RSVPs; ein eigener Automatisierungs-Builder ist (Stand Dezember 2026) nicht aufgeführt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen verbinden den Kalender mit Gmail, Slack und Aufgaben-Tools, nicht nur mit Kalenderanbietern",
+        "competitor": "Google, iCloud, Exchange, CalDAV, Todoist, Google Tasks, Zoom, Teams und Zapier sowie ein MCP-Server für KI-Apps"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als eine geschlossene Premium-App",
+        "competitor": "Proprietäre Closed-Source-Anwendung"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Fantastical hat einen kostenlosen Plan; Premium-Pläne für Einzelpersonen, Familien und Teams schalten mehr frei, mit 14-tägiger Testphase"
+      }
     ]
   },
   "calendly": {
@@ -1168,6 +1784,58 @@
       {
         "question": "Erstellt GAIA automatisch Aufgaben aus Meetings?",
         "answer": "Ja. GAIA kann Kalendereinträge analysieren und automatisch Folgeaufgaben erstellen – beispielsweise eine Aufgabe, nach einem Anruf das Protokoll zu versenden."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der Ihren gesamten Kalender proaktiv verwaltet, nicht nur eine Buchungsseite für eingehende Meetings",
+        "competitor": "Terminplanungsplattform mit Buchungslinks sowie dem Assistenten Callie (Beta) und Notetaker für die Arbeit vor und nach Meetings"
+      },
+      {
+        "feature": "Terminvereinbarung",
+        "gaia": "Koordiniert auch ausgehende Termine: entwirft die E-Mail, schlägt Zeiten aus der tatsächlichen Verfügbarkeit vor und bucht den Termin",
+        "competitor": "Buchungsseiten, auf denen Eingeladene einen Slot wählen; Callie (Beta) arrangiert auch Meetings aus einem E-Mail-Thread, wenn Sie sie hinzufügen"
+      },
+      {
+        "feature": "Eingehende Buchungsseiten",
+        "gaia": "Bearbeitet eingehende Anfragen im Gespräch aus jedem Kanal und kümmert sich danach um Vorbereitung und Follow-ups",
+        "competitor": "Kernfunktion: Unbegrenzte Ereignistypen in kostenpflichtigen Tarifen mit eigenen Verfügbarkeitsfenstern, Pufferzeiten, Team-Rotationsprinzip und kollektiver Terminplanung"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Sortiert Ihren Posteingang und verbindet Terminabstimmungs-Threads mit Ihrem Kalender und Ihren To-dos",
+        "competitor": "Versendet Bestätigungen und Erinnerungen, und Callie (Beta) plant in E-Mail-Threads, in die Sie sie einbinden; Posteingangssortierung ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Meetings-Briefings",
+        "gaia": "Fasst vor jedem Gespräch den Kontext aus E-Mails, Aufgaben und früheren Meetings in einem Briefing zusammen",
+        "competitor": "Callie hilft bei der Vorbereitung mit Kontakthistorie und Zusammenfassungen früherer Meetings; Briefings aus Ihren anderen Arbeitstools sind (Stand Dezember 2026) nicht aufgeführt"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Erstellt automatisch Aufgaben aus Meetings und Follow-ups, sodass aus gebuchten Terminen Aufgaben mit klarer Zuständigkeit werden",
+        "competitor": "Notetaker liefert Aufgabenpunkte und entwirft Nachfassmails; ein Aufgabenmanager ist auf der Website (Stand Dezember 2026) nicht aufgeführt"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "In Worten beschriebene Planungs-Workflows über Posteingang, Kalender und Aufgaben-Tools hinweg",
+        "competitor": "Automatische Erinnerungen und Nachfassmails, Zapier und Webhooks sowie KI-Entwürfe für Nachfassmails vom Notetaker; Callie können Sie auch in Klartext beauftragen"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen verbinden die Terminplanung mit Gmail, Slack, CRMs und Aufgaben-Tools in einem Ablauf",
+        "competitor": "Mehr als 150 Tools, darunter Google Kalender, Outlook, Zoom, Teams, HubSpot, Salesforce und Stripe, dazu Zapier und ein MCP-Server für KI-Assistenten"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available; datenschutzbewusste Unternehmen können GAIA mit einer Enterprise-Lizenz selbst hosten (kontaktieren Sie das GAIA-Team)",
+        "competitor": "Proprietäres Closed-Source-SaaS; keine Self-Hosting-Option"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Calendly hat einen kostenlosen Plan sowie kostenpflichtige Standard-, Teams- und Enterprise-Pläne, mit KI-Funktionen in Plus-Plänen oder als Add-on"
       }
     ]
   },
@@ -1342,6 +2010,48 @@
       {
         "question": "Kann ich GAIA und SaneBox zusammen nutzen?",
         "answer": "Ja. SaneBox verschiebt weiterhin unwichtige E-Mails aus dem Posteingang, und GAIA arbeitet mit dem Rest: Antworten entwerfen, Anfragen in Aufgaben verwandeln, Meetings planen. GAIA liest Ihr gesamtes Postfach einschließlich der SaneBox-Ordner, Sie können also auch fragen, was diese Woche in SaneLater gelandet ist."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Vom Filtern zum Erledigen: ein Assistent, der Inhalte versteht und toolübergreifend ausführt",
+        "competitor": "E-Mail-Filterdienst, der anhand von Header-Daten weniger dringende Mails in smarte Ordner verschiebt; ein optionales AI Bundle ergänzt Entwürfe und Zusammenfassungen"
+      },
+      {
+        "feature": "E-Mail-Filterung",
+        "gaia": "Sortierung nach Dringlichkeit und automatische Labels, die sich aus dem Graph-Gedächtnis zu Ihrem Verhalten und Ihren Beziehungen anpassen",
+        "competitor": "Sortiert E-Mails in SaneLater, SaneNews, SaneNoReplies und eigene Ordner; lernt aus Ihren Reaktionen, welche Absender wichtig sind; funktioniert mit Gmail, Outlook, Apple Mail und jedem IMAP-Client"
+      },
+      {
+        "feature": "E-Mail-Entwürfe",
+        "gaia": "Antwortentwürfe, die Gesprächsverlauf, Kalenderverfügbarkeit, verknüpfte Aufgaben und das Wissen über Absender berücksichtigen",
+        "competitor": "SaneDrafts, Teil des optionalen AI Bundle, schreibt Antworten in Ihrem Stil, die Sie prüfen und senden; im Dinner-Tarif enthalten"
+      },
+      {
+        "feature": "Aufgaben aus E-Mails",
+        "gaia": "Handlungspunkte werden zu strukturierten Aufgaben mit Prioritäten, Fristen und Projektverknüpfungen",
+        "competitor": "Leiten Sie eine E-Mail weiter, wird daraus ein To-do; eine automatische Extraktion von Aufgaben aus dem Nachrichtentext ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine anlegen und aktualisieren, freie Zeiten finden, Meetings planen und Briefings erhalten, alles aus E-Mails",
+        "competitor": "Stand Dezember 2026 ist auf der Website keine Kalender-Integration aufgeführt"
+      },
+      {
+        "feature": "Toolübergreifende Workflows",
+        "gaia": "In Worten beschriebene Automatisierungen über E-Mails, Kalender, Slack, Notion, GitHub, Linear und Ihre übrigen Tools",
+        "competitor": "Erinnerungen, Snooze und Absender-Training laufen in E-Mail; Automatisierungen mit anderen Apps sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Mit Docker auf Ihrem eigenen Server selbst hosten, mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Proprietäres Closed-Source-SaaS; die Filterung liest Header, und das freiwillige AI Bundle verarbeitet Inhalte; kein Selbst-Hosting aufgeführt"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Nur kostenpflichtige Pläne, kein kostenloser Tarif; Testversion verfügbar."
       }
     ]
   },
@@ -1575,6 +2285,58 @@
         "question": "Ist GAIA günstiger als TickTick Premium?",
         "answer": "TickTick Premium ist ein kostenpflichtiger Plan. GAIA Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat, enthält aber E-Mail-Verwaltung, Kalenderintegration, Tool-Anbindungen und KI-Workflow-Automatisierung. Selbst gehostetes GAIA ist für nicht-kommerzielle Nutzung kostenlos (zzgl. Ihrer eigenen Modell-API-Kosten)."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Aufgaben, E-Mails und Kalender laufen als ein vom Assistenten gesteuerter Kreislauf, mehr als eine funktionsreiche manuelle Liste",
+        "competitor": "Funktionsreiche To-do-App mit Eingabe in natürlicher Sprache, Gewohnheits-Tracking, Pomodoro-Timer und plattformübergreifender Synchronisierung"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Fristen und Prioritäten werden automatisch aus dem Kontext von Kalender und E-Mails gesetzt, ohne Listen durchsehen zu müssen, um auf dem Stand zu bleiben",
+        "competitor": "Robuste Aufgabenverwaltung mit Unteraufgaben, Tags, Prioritäten, Fälligkeiten und bis zu 299 Listen in Premium"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Assistent, der Ihren Posteingang sortiert und Follow-ups als Workflows ausführt, nach Zeitplan oder bei Ereignissen",
+        "competitor": "AI Assistant in Premium erstellt Aufgaben, zerlegt Projekte und plant Ihren Tag auf Anfrage; dazu KI-Spracherfassung und MCP"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Gmail wird direkt gelesen und verwaltet: Sortierung, Entwürfe und Aufgaben aus E-Mails, ohne Lücke zum Posteingang",
+        "competitor": "Macht aus weitergeleiteten E-Mails Aufgaben; Posteingang-Triage und Antwortentwürfe sind Stand Dezember 2026 auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Kalendersynchronisierung",
+        "gaia": "Realistische Fristen aus aktueller Aufgabenlast und Meetings, mit proaktiv gelösten Konflikten",
+        "competitor": "Zwei-Wege-Synchronisierung mit Google Kalender und Kalenderabonnements; mehrere Kalenderansichten gibt es in Premium"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Wiederkehrende Aufgaben entstehen automatisch aus Triggern über Tools hinweg, Schluss mit manuellem Aufgabenmanagement",
+        "competitor": "Wiederkehrende Aufgaben und Erinnerungen; weitergehende Automatisierung läuft über den MCP-Server, die CLI oder OpenClaw"
+      },
+      {
+        "feature": "Toolübergreifende Integrationen",
+        "gaia": "E-Mails, Kalender und Ihre übrigen Tools in einem Produktivitätsbereich",
+        "competitor": "Google Kalender, Zwei-Wege-Synchronisierung mit Notion, E-Mail zu Aufgabe sowie offizieller MCP-Server und CLI"
+      },
+      {
+        "feature": "Gewohnheits- und Fokus-Tools",
+        "gaia": "Fokuszeit wird anhand der aktuellen Arbeitslast geschützt, mit Briefings statt manueller Durchsichten",
+        "competitor": "Integriertes Gewohnheits-Tracking mit Serien, Pomodoro-Fokustimer und Produktivitätsstatistiken"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available mit der Option zum Self-Hosting für volle Kontrolle",
+        "competitor": "Proprietäre Closed-Source-Anwendung"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenloser Plan und kostenpflichtige Pläne verfügbar."
+      }
     ]
   },
   "things3": {
@@ -1641,6 +2403,53 @@
         "question": "Wie schneidet das GAIA-Abo im Vergleich zum Einmalkauf von Things 3 ab?",
         "answer": "Things 3 ist ein kostenpflichtiger Einmalkauf pro Apple-Plattform. Gehostetes GAIA ist ein Abo, und Self-Hosting ist für nicht-kommerzielle Nutzung kostenlos (zzgl. Ihrer eigenen Modell-API-Kosten). Der Pro-Plan für ${{PRO_MONTHLY_PRICE}}/Monat läuft fortlaufend, enthält aber KI und alle Integrationen."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "GTD-Ergebnisse ohne den Aufwand: Erfassen, Organisieren und Prüfen mit KI-Unterstützung über Tools hinweg",
+        "competitor": "Schön gestalteter GTD-Aufgabenmanager zum Erfassen, Organisieren und Prüfen von Arbeit, jetzt per MCP für KI-Apps geöffnet"
+      },
+      {
+        "feature": "Plattform",
+        "gaia": "Windows, Linux und Smartphone-Browser neben Apple-Geräten, sodass kein Plattformwechsel das System zerbricht",
+        "competitor": "Nur im Apple-Ökosystem: Mac, iPhone und iPad. Keine Web-, Windows-, Android- oder Linux-Version"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Erstellen, Organisieren und Prüfen übernimmt KI über E-Mails und Kalender hinweg, ohne dass Sie darum bitten",
+        "competitor": "Siri-AI-Integration und MCP (öffentliche Beta), damit ChatGPT oder Claude mit To-dos arbeiten können; kein eigener KI-Agent aufgeführt"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Der Posteingang wird automatisch zu Sortierung, Entwürfen und Aufgaben verarbeitet, mehr als eine Erfassung per Mail",
+        "competitor": "Mail to Things macht aus E-Mails, die Sie hinschicken, To-dos; Posteingang-Triage und Antwortentwürfe sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "KI-gesteuerte toolübergreifende Automatisierung, in einfachen Worten eingerichtet, ohne gescriptete URL-Schemata und Kurzbefehle",
+        "competitor": "Shortcuts, ein URL-Schema und MCP für KI-Apps; zeit- oder ereignisgesteuerte Workflows sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Toolübergreifende Integrationen",
+        "gaia": "Posteingang, Kalender, Aufgaben und Chat nativ verbunden, mehr als das Erfassen von Aufgaben",
+        "competitor": "Kalenderanzeige, Import aus Apple Erinnerungen und Microsoft To Do, Mail to Things, Shortcuts und MCP für KI-Apps"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Liest und erstellt Kalendertermine als Teil der Verwaltung Ihrer Aufgaben",
+        "competitor": "Zeigt Kalendertermine mit To-dos in Heute und Demnächst; das Bearbeiten des Kalenders in beide Richtungen ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und auf Ihrem eigenen Server selbst hostbar, mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Proprietäre Closed-Source-Anwendung"
+      },
+      {
+        "feature": "Preismodell",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Einmalkauf pro Plattform, kein Abo; Things bietet eine kostenlose 15-Tage-Testphase"
+      }
     ]
   },
   "anydo": {
@@ -1706,6 +2515,58 @@
       {
         "question": "Ist GAIA günstiger als Any.do Premium?",
         "answer": "Any.do Premium ist ein kostenpflichtiger Plan. GAIA Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat, enthält aber E-Mail-Verwaltung, Kalenderintegration, Erinnerungsvermögen, tiefe Integrationen und Workflow-Automatisierung. Selbst gehostetes GAIA ist für nicht-kommerzielle Nutzung kostenlos (zzgl. Ihrer eigenen Modell-API-Kosten)."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der den Tag aus echten Posteingangs- und Kalenderdaten plant statt aus einer Liste, die Sie selbst füllen und durchsehen",
+        "competitor": "Intelligenter Aufgaben- und Listenmanager mit Kalendersynchronisation, WhatsApp-Erinnerungen und KI-basierten Vorschlägen"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben mit Prioritäten und Fristen entstehen automatisch aus E-Mails, Schluss mit manueller Listenpflege",
+        "competitor": "Aufgaben und Listen mit Prioritäten, Labels, Fälligkeitsdaten, Unteraufgaben und natürlicher Spracheingabe"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die toolübergreifend handelt: sortiert E-Mails, plant Aufgaben ein und hakt nach, statt nur Vorschläge zu machen, während Sie die Arbeit erledigen",
+        "competitor": "KI-Funktionen in Premium sowie ein offizieller MCP-Connector, sodass ChatGPT, Claude oder Codex Aufgaben erstellen und aktualisieren können"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Liest Gmail direkt: sortiert nach Dringlichkeit, entwirft Antworten in Ihrem Stil und macht aus Threads Aufgaben, ohne Add-on-Schritt",
+        "competitor": "Gmail-Add-on und E-Mail-to-Task machen aus E-Mails Aufgaben; Posteingangssortierung und Antwortentwürfe sind nicht aufgeführt"
+      },
+      {
+        "feature": "Kalendersynchronisierung",
+        "gaia": "Verwaltet Google Kalender von Anfang bis Ende: legt Termine an, löst Konflikte und priorisiert Aufgaben neu, wenn sich Meetings verschieben",
+        "competitor": "Funktioniert mit Google Kalender, Outlook und Apple Kalender, mit Aufgaben und Terminen in einer Ansicht"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Mehrstufige Automatisierungen für E-Mails, Kalender und Ihre übrigen Tools, in einfachen Worten beschrieben, ohne Connectoren von Drittanbietern",
+        "competitor": "Integrierte Wenn-dann-Regeln auf geteilten Boards sowie Connectoren für Zapier und Make"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Von Grund auf proaktiv: Briefings und Hinweise kommen ohne tägliche Aufforderung, weil die Überwachung nie aufhört",
+        "competitor": "Erinnerungen, Tagesplaner und Board-Regeln; dass es von selbst in Ihrem Postfach handelt, ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen plus natives Gmail und Kalender, gesteuert von einem Assistenten",
+        "competitor": "Google Kalender, Outlook, Gmail-Add-on, Slack, WhatsApp, Zapier, Make und ein offizieller MCP-Connector"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, damit Ihre Aufgaben und Ihr Verlauf unter Ihrer Kontrolle bleiben",
+        "competitor": "Proprietäre Closed-Source-Plattform"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenloser Plan und kostenpflichtige Pläne verfügbar."
       }
     ]
   },
@@ -1876,6 +2737,58 @@
         "question": "Kann GAIA mit Webhooks und API-Integrationen wie Make umgehen?",
         "answer": "GAIA unterstützt Webhook-Auslöser und API-Integrationen über die MCP-Ebene. Für hochgradig angepasste API-Workflows bietet das Modulsystem von Make derzeit mehr Konfigurationsmöglichkeiten."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Automatisierungen, die Sie im Gespräch beschreiben, mit KI-Logik zwischen den Schritten statt explizitem Daten-Mapping",
+        "competitor": "Visuelle Automatisierungsplattform: Szenarien und AI Agents auf einer Canvas oder per Chat mit Maia (öffentliche Beta) bauen, mit Routing und Fehlerbehandlung"
+      },
+      {
+        "feature": "Einrichtungsaufwand",
+        "gaia": "Kein Szenario-Entwurf: Nennen Sie das Ergebnis, und GAIA verbindet Trigger, Logik und Aktionen über Tools hinweg",
+        "competitor": "Beschreiben Sie es Maia (öffentliche Beta) oder bauen Sie es auf der Canvas, verbinden Sie dann Apps, prüfen Sie das Daten-Mapping und testen Sie vor dem Einsatz"
+      },
+      {
+        "feature": "KI und Intelligenz",
+        "gaia": "KI auf Systemebene, die Ihren gesamten Kontext versteht und dynamisch über den Ablauf entscheidet, keine vordefinierte Logik plus KI-Module",
+        "competitor": "AI Agents mit Wissensdateien und einer Reasoning-Ansicht sowie KI-Module; Agenten laufen in Szenarien, die Sie einrichten"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Triage-Abläufe funktionieren sofort mit Ihrem echten Posteingang, ohne ein Szenario pro Anwendungsfall zu bauen",
+        "competitor": "Gmail-Module und per E-Mail ausgelöste AI Agents, die antworten können, als Szenario je Anwendungsfall eingerichtet"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Die Planungslogik übernimmt der Assistent: Verfügbarkeit, Konflikte und Buchungen ohne selbst gebaute Bedingungen",
+        "competitor": "Google-Kalender-Module für Termine; die Planungslogik wird in einem Szenario oder Agenten eingerichtet"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben entstehen nativ toolübergreifend aus E-Mails und Kalenderterminen, ohne ein konfiguriertes Szenario für jeden Erstellungsweg",
+        "competitor": "Module für Todoist, Asana, Linear und andere Aufgabentools zum Erstellen und Aktualisieren von Aufgaben; keine eigene Aufgabenverwaltung; zum Erstellen ist ein konfiguriertes Szenario nötig"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Alltägliche persönliche Workflows in Worten, als Ergänzung zu umfangreichen Datenpipelines, bei denen visuelle Builder glänzen",
+        "competitor": "Kernstärke: über 3.000 App-Integrationen mit Routern, Iteratoren, Aggregatoren und Fehlerbehandlung für komplexe, volumenstarke und verzweigte Datenpipelines"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Proaktive Schicht, die den Kontext beobachtet und auf Änderungen reagiert, über die von Ihnen definierten Zeitpläne und Trigger hinaus",
+        "competitor": "Szenarien und Agenten laufen nach den Zeitplänen und Auslösern, die Sie einrichten"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available, sodass Sie die Workflow-Funktionen selbst erweitern können",
+        "competitor": "Closed-Source-Cloud-Dienst; keine selbst gehostete Version genannt; Daten unterliegen der Datenschutzrichtlinie von Make"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Make hat einen kostenlosen Plan und kostenpflichtige Pläne, abgerechnet in Credits."
+      }
     ]
   },
   "n8n": {
@@ -1932,7 +2845,7 @@
       },
       {
         "question": "Ist GAIA wie n8n Source-available?",
-        "answer": "Ja. GAIA ist Source-available auf GitHub. Wie n8n können Sie GAIA auf Ihrer eigenen Infrastruktur selbst hosten."
+        "answer": "Ja. GAIA ist Source-available (PolyForm Noncommercial) auf GitHub. Wie bei n8n können Sie GAIA auf Ihrer eigenen Infrastruktur selbst hosten."
       },
       {
         "question": "Können GAIA und n8n zusammenarbeiten?",
@@ -1941,6 +2854,48 @@
       {
         "question": "Ist das Self-Hosting von GAIA genauso komplex wie das von n8n?",
         "answer": "Das Self-Hosting von GAIA nutzt Docker Compose mit FastAPI, PostgreSQL, Redis und weiteren Diensten. Es hat mehr bewegliche Teile als ein einfaches n8n-Setup. Beide erfordern etwas technische Vertrautheit mit Containern und Serververwaltung."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Produktivitäts-Automatisierung, die Sie in Worten beschreiben, wobei KI jeden Schritt entscheidet statt fester Verzweigungen",
+        "competitor": "Plattform für KI-Agenten und Workflows, visuell oder per Beschreibung gebaut"
+      },
+      {
+        "feature": "Intelligenz",
+        "gaia": "Zwischen den Aktionen wird aus aktuellem E-Mail-, Kalender- und Aufgabenkontext geschlussfolgert, kein starres Weiterleiten von Daten",
+        "competitor": "Regelbasierter Kern sowie ein AI-Agent-Builder mit Gedächtnis und Tools und ein AI Assistant im Editor (in der Preview), der Workflows entwirft"
+      },
+      {
+        "feature": "Workflow-Erstellung",
+        "gaia": "Workflows aus dem Gespräch, ohne Knoten zu verbinden, sodass auch Nichttechniker wie Entwickler automatisieren",
+        "competitor": "Visueller Drag-and-drop-Editor sowie ein AI Assistant (in der Preview), der Workflows aus einer Beschreibung baut"
+      },
+      {
+        "feature": "E-Mail-Bearbeitung",
+        "gaia": "Posteingangsregeln, die Inhalte verstehen und handeln: Sortierung, Entwürfe, Follow-ups, mehr als Weiterleiten oder Umwandeln",
+        "competitor": "Löst bei neuen E-Mails aus; Regeln und KI-Agent-Schritte können sie nach der Einrichtung sortieren und Antworten entwerfen"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Assistent, der unaufgefordert beobachtet und erinnert, statt nur zu handeln, wenn ein Trigger auslöst",
+        "competitor": "Agenten und Workflows laufen nach den Zeitplänen, Webhooks und Ereignissen, die Sie entwerfen"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "E-Mails, Kalender, Aufgaben und Chat in einem persönlichen Stack, dazu breite API-Anbindung",
+        "competitor": "Über 500 native Integrationen, jede API über HTTP und MCP"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available mit einer aktiven öffentlichen Community, passend zur Nachvollziehbarkeit, die n8n-Nutzer schätzen",
+        "competitor": "Quellcode verfügbar unter der Fair-Code-Lizenz Sustainable Use License von n8n"
+      },
+      {
+        "feature": "Selbst hosten",
+        "gaia": "Selbst hostbarer persönlicher Assistent mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Vollständiges Self-Hosting mit Docker-Unterstützung"
       }
     ]
   },
@@ -2007,6 +2962,63 @@
         "question": "Wie unterscheiden sich die Preise von GAIA und Bardeen?",
         "answer": "Bardeen hat einen kostenlosen Plan, das gehostete GAIA nicht. GAIA ist ein kostenpflichtiger Plan für ${{PRO_MONTHLY_PRICE}}/Monat mit monatlichem Kontingent. Selbst gehostetes GAIA ist für nichtkommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten)."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent auf Systemebene für E-Mails, Kalender und Aufgaben aus jeder Oberfläche, keine an einen Browser gebundene Chrome-Erweiterung",
+        "competitor": "KI-Automatisierung für Vertriebs- und Go-to-Market-Teams: eine Chrome-Erweiterung mit Web-Scrapern, Kontaktanreicherung und Agenten"
+      },
+      {
+        "feature": "Automatisierungstyp",
+        "gaia": "Offizielle APIs für verbundene Tools, ein echter Browser nur dort, wo eine Website keine Integration hat",
+        "competitor": "Web-Scraping und Browser-Automatisierung mit App-Integrationen und Cloud-Läufen; Änderungen am Seitenlayout können Scraper beeinträchtigen"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Native Posteingangssortierung und KI-Antwortentwürfe in Gmail, keine ausgelesenen E-Mail-Daten, die Browser-Playbooks füttern",
+        "competitor": "Kann Gmail in Automatisierungen nutzen, etwa zum Schreiben und Versenden von Outreach; eine fertige Posteingangssortierung ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die eigenständig über Ihre Tools hinweg handelt, kein Skriptgenerator, der auf Ihren Auslöser wartet",
+        "competitor": "KI-Agenten, KI-Lead-Qualifizierung und ein Chat, der Automatisierungen aus einer Beschreibung baut"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Überwacht Ihre Arbeitsabläufe im Hintergrund und liefert unaufgefordert Erkenntnisse, ohne dass Sie Zeitpläne festlegen müssen",
+        "competitor": "Automatisierungen laufen, wenn Sie sie starten, nach Zeitplan oder durch einen Trigger in Ihren Apps"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen über native Verbindungen und MCP, weiter als Browser-Automatisierung reicht",
+        "competitor": "Verbindet CRMs, Tabellen, Kommunikations- und Projekttools, mit Browser-Scraping für Websites ohne Integration"
+      },
+      {
+        "feature": "Kalender & Terminplanung",
+        "gaia": "Vollständige Kalenderverwaltung mit intelligenter KI-Terminplanung, unabhängig von jedem Browser",
+        "competitor": "Kann in Automatisierungen Kalendertermine in andere Apps kopieren; KI-Kalenderverwaltung ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Speicher & Kontext",
+        "gaia": "Ein dauerhaftes Graph-Gedächtnis trägt Kontext über Tools und Zeit hinweg, sodass das Verständnis wächst, statt bei jedem Lauf neu zu beginnen",
+        "competitor": "Ein dauerhaftes Gedächtnis über Tools hinweg ist auf der Website (Stand Dezember 2026) nicht aufgeführt"
+      },
+      {
+        "feature": "Plattformverfügbarkeit",
+        "gaia": "Läuft im Web, in Desktop-Apps und Messaging-Apps, ohne dass eine Chrome-Instanz nötig ist",
+        "competitor": "Chrome-Erweiterung, mit der Option, Workflows in der Cloud laufen zu lassen, wenn Ihr Computer ausgeschaltet ist"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und per Docker selbst hostbar: Prüfen Sie den Code, statt Ihre Tabs einer geschlossenen Erweiterung anzuvertrauen",
+        "competitor": "Proprietäres gehostetes Produkt; eine Self-Hosting-Option ist nicht aufgeführt"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Bardeen hat einen kostenlosen Plan mit monatlichen Credits und kostenpflichtige Pläne mit mehr Credits."
+      }
     ]
   },
   "obsidian": {
@@ -2067,11 +3079,58 @@
       },
       {
         "question": "Ist GAIA Source-available wie Obsidian?",
-        "answer": "Ja. GAIA ist Source-available. Im Gegensatz zu Obsidian (dessen Kern trotz Community-Plugins geschlossen ist) ist GAIA mit dem kompletten Quellcode auf GitHub verfügbar."
+        "answer": "Ja. GAIA ist Source-available (PolyForm Noncommercial). Anders als bei Obsidian (dessen Kern trotz Community-Plugins geschlossen ist) ist der gesamte Code von GAIA auf GitHub verfügbar."
       },
       {
         "question": "Speichert GAIA Notizen lokal wie Obsidian?",
         "answer": "Nicht auf dieselbe Weise. Selbstgehostetes GAIA speichert seine Daten auf Ihrem eigenen Server und läuft mit dem KI-Modell Ihrer Wahl; bei einem externen Modell wird also das, was eine Aufgabe braucht, an diesen Anbieter gesendet. Obsidian speichert Notizen als Dateien auf Ihrem Gerät. GAIA Cloud speichert Daten verschlüsselt auf der Infrastruktur von GAIA."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Gedächtnis, das sich aus E-Mails, Kalender und Gesprächen selbst aufbaut, mit Aktionen zu jedem Abruf",
+        "competitor": "Local-first-Markdown-Editor und Wissensdatenbank, um persönliche Notizen und Ideen zu erfassen, zu verknüpfen und zu erkunden"
+      },
+      {
+        "feature": "Notizen",
+        "gaia": "Wissen wird automatisch über Personen, Projekte und Threads verknüpft, ohne manuell gepflegten Graphen",
+        "competitor": "Erstklassiger Markdown-Editor mit bidirektionalen Links, Tags, Graph-Ansicht, Canvas und großem Plugin-Ökosystem zum Aufbau einer persönlichen Wissensdatenbank"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "E-Mails werden an Ort und Stelle sortiert, mit Antwortentwürfen versehen und automatisiert, statt von Hand in einen Vault kopiert",
+        "competitor": "Keine integrierte E-Mail-Anbindung aufgeführt; E-Mails gelangen von Hand, über Plugins oder über einen externen Agenten in den Vault"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben aus E-Mails und Meetings mit Priorisierung und Erinnerungen, mehr als manuelle Syntax und Abfragen",
+        "competitor": "Markdown-Aufgabensyntax mit Community-Plugins wie Tasks und Dataview für Abfragen; externe Agenten können über die CLI Aufgaben hinzufügen"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Integrierte proaktive Automatisierung und toolübergreifende Aktionen, keine Plugins, die Sie für jeden Schritt aufrufen",
+        "competitor": "Keine integrierte KI; über eine offizielle CLI und Agent Skills arbeiten Claude, Codex und andere Agenten in Ihrem Vault, Community-Plugins ergänzen KI"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Aus dem Gespräch heraus Ergebnisse über externe Dienste hinweg umsetzen, mehr als Vorlagen innerhalb des Vaults",
+        "competitor": "Templater, Community-Plugins und eine offizielle CLI für Skripte und Agenten; integrierte dienstübergreifende Automatisierung ist nicht aufgeführt"
+      },
+      {
+        "feature": "Sync und Cloud",
+        "gaia": "Alle Geräte von Anfang an synchron, mit Self-Hosting als Option, ohne Add-on oder selbst gebastelte Sync-Ketten",
+        "competitor": "Obsidian Sync ist ein kostenpflichtiges Add-on für Ende-zu-Ende-verschlüsselte Synchronisierung; alternativ verwalten Nutzer die Synchronisierung selbst über iCloud, Dropbox oder Git"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, mit Code, den Sie auf GitHub prüfen können",
+        "competitor": "Die Kern-App ist kostenlos, aber Closed Source; Ihre Notizen sind lokale Dateien, die Ihnen gehören, und Sicherheitsaudits werden veröffentlicht"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Obsidian ist ohne Einschränkungen kostenlos nutzbar; Sync und Publish sind kostenpflichtige Add-ons"
       }
     ]
   },
@@ -2139,6 +3198,58 @@
         "question": "Kann GAIA Logseq für das tägliche Journaling ersetzen?",
         "answer": "GAIA kann tägliche Kontexte automatisch aus deiner E-Mail und deinem Kalender erfassen, bietet jedoch keine Journaling-Oberfläche für freies Schreiben. Wenn tägliches Journaling ein zentraler Bestandteil deines Workflows ist, sind Logseq oder Obsidian weiterhin sinnvoll neben GAIA."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Wissensgraph, der sich aus E-Mails und Kalender selbst aufbaut, statt manuellem Erfassen und Verknüpfen",
+        "competitor": "Local-first-Outliner und PKM, um persönliches Wissen manuell zu erfassen, zu verknüpfen und über einen bidirektionalen Graphen zu durchsuchen"
+      },
+      {
+        "feature": "Notizstruktur",
+        "gaia": "Verbindungen zwischen Personen, Projekten und Gesprächen, von KI abgeleitet, ohne Outliner-Disziplin",
+        "competitor": "Blockbasierter Outliner mit bidirektionalen Seiten- und Blockreferenzen, täglichen Journalseiten und visuellem Wissensgraphen zum Navigieren"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "E-Mails werden automatisch überwacht und sortiert und bereichern den Graphen, ohne sie in Seiten zu kopieren",
+        "competitor": "Keine E-Mail-Integration genannt; Notizen kommen von Ihnen, von Plugins oder von KI-Apps, die über MCP verbunden sind"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben aus E-Mails und Kalender mit KI-Priorisierung und Fristerinnerungen, mehr als Markierungen und Abfragen",
+        "competitor": "Aufgaben mit Status, Priorität, Fristen und Wiederholungen sowie Abfragen; das Erstellen aus E-Mails wird nicht genannt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Kalendertermine werden mit Meeting-Kontext angelegt und verwaltet",
+        "competitor": "Fristen und tägliche Journale; eine eingebaute Kalenderintegration wird auf der Website (Stand Dezember 2026) nicht genannt"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Integrierte KI-Aktionen für E-Mail, Kalender und weitere Tools",
+        "competitor": "Keine eingebaute Chat-KI genannt; die neue DB-Version hat einen MCP-Server für KI-Apps, Community-Plugins ergänzen mehr"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Aus Wissen heraus Aktionen in externen Tools auslösen, mehr als Notizen dynamisch filtern",
+        "competitor": "Abfragen, Plugins, eine CLI und ein MCP-Server (DB-Beta) können Arbeit skripten; eingebaute Ereignis-Automatisierungen über Dienste hinweg werden nicht genannt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Native Verbindungen zu E-Mail-, Kalender- und Projekt-Tools, kein Dateisystem plus Community-Plugins",
+        "competitor": "Plugins, eine HTTP-API und in der DB-Beta eine CLI und ein MCP-Server; eingebaute Verbindungen zu E-Mail oder Kalender werden nicht genannt"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Open Source (AGPL) mit lokaler Speicherung; die DB-Version (Beta) ergänzt kostenpflichtigen Sync, der sich auch selbst hosten lässt"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenlos und Open Source; Logseq Sync ist eine kostenpflichtige Funktion für Sponsoren und Unterstützer des Projekts."
+      }
     ]
   },
   "mem-ai": {
@@ -2204,6 +3315,63 @@
       {
         "question": "Kann GAIA Meeting-Notizen automatisch erfassen wie früher Mem?",
         "answer": "GAIA verbindet Kalendertermine mit zugehörigen E-Mails und Aufgaben. Es tritt Meetings nicht bei und zeichnet sie nicht auf. Mem hat sie aufgezeichnet, schließt aber am 15. Januar 2027, nutzen Sie also einen eigenen Meeting-Recorder."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Wissensdatenbank, die sich aus E-Mails und Kalender selbst füllt und dann toolübergreifend nach ihrem Wissen handelt",
+        "competitor": "KI-Notiz-App mit Mem-Agent-Follow-ups und Meeting-Aufzeichnung. Wird am 15. Januar 2027 eingestellt"
+      },
+      {
+        "feature": "Notizen",
+        "gaia": "Ordnen und Entwerfen über Ihren gesamten digitalen Fußabdruck, mit einem Copilot, der E-Mails, Aufgaben und Kalender erreicht",
+        "competitor": "Notizen mit Spracherfassung, KI-Chat und Aufräumfunktion. Seit dem 18. Dezember 2026 sind Notizen schreibgeschützt"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Integrierte Posteingangssortierung, Antwortentwürfe und eigenständige Bearbeitung, mehr als E-Mail-Inhalte in Notizen zu übernehmen",
+        "competitor": "Email to Mem speicherte Nachrichten als Notizen. Weder Postfachsortierung noch Antwortentwürfe werden auf der Website genannt"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben mit Prioritäten und Fristen aus E-Mails und Meetings, in einem Umfang, der über Erinnerungen an Notizen hinausgeht",
+        "competitor": "Mem Agent verfolgte Follow-ups und schickte Erinnerungen aus Ihren Notizen. Er endet mit der Einstellung im Januar 2027"
+      },
+      {
+        "feature": "KI-Gedächtnis",
+        "gaia": "Gedächtnis über alles Verbundene, nicht beschränkt auf das, was Sie ausdrücklich aufgeschrieben haben",
+        "competitor": "Suche, Vorschläge zu verwandten Notizen und Chat über Gespeichertes, dazu ein Agent, der aus Notizen lernte"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine werden angelegt, freie Zeiten gefunden und Meetings gebrieft, mehr als Zusammenfassungen vor dem Meeting",
+        "competitor": "Verbundener Google Kalender und Outlook, mit Meeting-Aufzeichnung und Pro-Briefings vor Meetings"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Mehrstufige toolübergreifende Workflows, die nach Zeitplan oder bei Ereignissen laufen",
+        "competitor": "Mem Agent hakte bei Notizen und Kalender nach. Ein Builder für mehrstufige Workflows wird auf der Website nicht genannt"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Überwacht E-Mails, Kalender und verbundene Tools und handelt nach dem, was es findet",
+        "competitor": "Heads Up zeigte verwandte Notizen an, und Mem Agent meldete sich, wenn etwas Sie brauchte"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen in beide Richtungen für Mail, Kalender, Aufgaben und Chat, mehr als Erweiterungen und Datenweiterleitung",
+        "competitor": "Google- und Outlook-Kalender, ein Chrome-Web-Clipper und MCP-Zugriff für Claude und ChatGPT"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als eine geschlossene proprietäre Plattform",
+        "competitor": "Proprietäre Closed-Source-SaaS-Plattform; keine Self-Hosting-Option; Daten unterliegen der Datenschutzerklärung von Mem"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Mem verkauft keine kostenpflichtigen Pläne mehr und stellt am 15. Januar 2027 den Betrieb ein"
       }
     ]
   },
@@ -2271,6 +3439,53 @@
         "question": "Wie unterscheiden sich GAIA und Reflect beim Thema Open Source?",
         "answer": "Beide veröffentlichen ihren Code. Reflect Open nutzt die freizügigere MIT-Lizenz. GAIA nutzt die PolyForm-Noncommercial-Lizenz, Selbst-Hosting ist also für nichtkommerzielle Nutzung kostenlos, und es deckt E-Mail und Workflows ab, nicht nur Notizen."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Wissensgraph, der sich aus E-Mails und Kalender selbst füllt, mit einem vollwertigen Assistenten dazu",
+        "competitor": "Open-Source-App für Markdown-Notizen (neu gebaut als Reflect Open, jetzt in der Beta) mit Tagesnotizen, Backlinks und optionaler KI"
+      },
+      {
+        "feature": "Notizen",
+        "gaia": "Ein täglicher Überblick aus Ihren E-Mails und Ihrem Kalender, ohne dass Sie etwas schreiben müssen",
+        "competitor": "Kernstärke: Tagesnotizen, Backlinks, Transkription von Audiomemos, Web-Clipping und KI-Chat über Ihre Notizen mit Ihrem eigenen KI-Schlüssel"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Posteingang sortiert, mit Antwortentwürfen zu Ihrer Freigabe, was eine Notiz-App gar nicht leisten will",
+        "competitor": "Stand Dezember 2026 sind auf der Website keine E-Mail-Funktionen aufgeführt; die Chrome-Erweiterung speichert Webseiten und markierten Text"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Vollständiges Aufgabenmanagement mit Prioritäten und Projekten, gespeist aus E-Mails und Kalender",
+        "competitor": "Markdown-Checkboxen werden in einer Aufgabenansicht gesammelt, in der Sie sie suchen, planen und abhaken können"
+      },
+      {
+        "feature": "KI-Funktionen",
+        "gaia": "KI, die aus Wissen heraus toolübergreifend ausführt, mehr als Schreibhilfe über dem Notizgraphen",
+        "competitor": "Optionaler KI-Chat mit Quellenangaben, Umschreiben, Zusammenfassen, Übersetzen und Transkription, mit dem Schlüssel Ihres eigenen Anbieters"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine werden angelegt, geändert und gebrieft, nicht nur schreibgeschützt in Notizen importiert",
+        "competitor": "Reflect Open zeigt Termine aus dem Apple Kalender neben der Tagesnotiz und erstellt Meeting-Notizen; das Anlegen von Terminen ist nicht aufgeführt"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Toolübergreifende mehrstufige Aktionen aus dem Gespräch, ohne Skripte zu schreiben",
+        "competitor": "Kein Workflow-Builder aufgeführt; über ein Kommandozeilen-Tool können Skripte und KI-Agenten Ihre Notizen lesen"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar: Der gesamte Assistent läuft auf Ihrem eigenen Server, mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Reflect Open ist MIT-lizenzierter Open Source und speichert Notizen als lokale Dateien; das ältere Reflect Classic wird weiterhin gepflegt"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Mac-App kostenlos; die iPhone- und iPad-App braucht ein kostenpflichtiges Abo; die KI rechnet Ihr eigener Anbieter ab"
+      }
     ]
   },
   "notion-ai": {
@@ -2334,6 +3549,58 @@
       {
         "question": "Funktioniert GAIA außerhalb eines einzelnen Arbeitsbereichs wie Notion AI?",
         "answer": "Ja. GAIA arbeitet mit Gmail, Google Kalender, Todoist und mehr, und Sie können ihm über iMessage, WhatsApp, Telegram, Slack, Discord oder das Web schreiben. Es braucht keinen Arbeitsbereich. Auch Notion AI kann sich mit externen Apps verbinden, ist aber rund um Notion gebaut."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent für Gmail, Kalender, Todoist und Ihre übrigen Tools, keine auf einen Arbeitsbereich beschränkte Intelligenz",
+        "competitor": "In Notion eingebaute KI: Notion Agent und Custom Agents schreiben, bearbeiten Datenbanken, durchsuchen verbundene Apps und erledigen Gmail- und Kalenderaufgaben"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "E-Mail-Triage und Entwürfe mit vollem Gmail-Kontext, aus den Chat-Apps, die Sie ohnehin nutzen",
+        "competitor": "Notion Agent kann Gmail durchsuchen, entwerfen und senden, und Custom Agents können Gmail oder Outlook bei Auslösern sortieren (Business und Enterprise)"
+      },
+      {
+        "feature": "Kalenderintelligenz",
+        "gaia": "Kalender wird automatisch gelesen, verwaltet und als Briefing aufbereitet, ohne einen Arbeitsbereich einzurichten",
+        "competitor": "Agenten können Google-, Apple- oder Outlook-Kalender verbinden, um Termine zu erstellen und Meetings vorzubereiten (Custom Agents: Business und Enterprise)"
+      },
+      {
+        "feature": "KI-Agenten",
+        "gaia": "Agenten, die über externe Tools hinweg von E-Mails bis Aufgaben ausführen, ohne einen Arbeitsbereich zu brauchen",
+        "competitor": "Notion Agent führt mehrstufige Aufgaben aus, und Custom Agents laufen nach Zeitplänen und Auslösern über Notion, Slack, E-Mail und Kalender"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Zeigt unaufgefordert, was Aufmerksamkeit braucht, indem externer Kontext fortlaufend überwacht wird",
+        "competitor": "Custom Agents handeln nach der Einrichtung eigenständig nach Zeitplänen und bei Auslösern aus E-Mail, Kalender, Slack oder Notion (Business und Enterprise)"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Verbindet sich über Ihre Tools hinweg und ist aus Ihren Chat-Apps erreichbar",
+        "competitor": "Konnektoren für Gmail, Kalender, Slack, Google Drive, GitHub und mehr sowie MCP-Verbindungen für Agenten (die meisten in Business und Enterprise)"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben mit Prioritäten entstehen automatisch aus externen Quellen, ohne Datenbankeintrag",
+        "competitor": "Notion-Datenbanken dienen als Aufgabensysteme; Agenten können E-Mails in Datenbankeinträge verwandeln und eingehende Aufgaben zuweisen"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als eine geschlossene proprietäre Funktion",
+        "competitor": "Proprietäre Closed-Source-Funktion der kommerziellen SaaS-Plattform von Notion: kein Self-Hosting verfügbar"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Volle KI gibt es in den Business- und Enterprise-Plänen mit monatlichen Nutzungs-Credits; Free und Plus erhalten eine begrenzte Testnutzung."
+      },
+      {
+        "feature": "Gedächtnis und Kontext",
+        "gaia": "Graphbasiertes Gedächtnis zu Personen, Vorlieben und Kontext, das Sie ansehen, bearbeiten und löschen können",
+        "competitor": "Agenten nutzen Ihren Arbeitsbereich und verbundene Apps als Kontext, und Custom Agents haben eigene Erinnerungen"
       }
     ]
   },
@@ -2399,6 +3666,58 @@
         "question": "Kann ich meine bestehenden Evernote-Notizen in GAIA importieren?",
         "answer": "Exportieren Sie Ihre Evernote-Notizen als ENEX, geben Sie die Dateien an GAIA und bitten Sie es, sich das Wichtige zu merken. Das kann es in späteren Gesprächen nutzen. Behalten Sie Ihr Evernote-Archiv, wenn Sie weiterhin alle Notizen wie bisher durchstöbern möchten."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Wissensplattform, die erfasst und handelt: Notizen, E-Mails, Aufgaben und Kalender, verwaltet von einem Assistenten",
+        "competitor": "Digitale Notiz- und persönliche Organisationsplattform – Erfassung von Notizen, Clips, Scans und Dokumenten in durchsuchbaren Notizbüchern, die vom Benutzer organisiert werden"
+      },
+      {
+        "feature": "Informationserfassung",
+        "gaia": "Die Erfassung geschieht automatisch aus E-Mail-Threads und Kalenderterminen, nicht nur durch Tippen, Clippen oder Scannen",
+        "competitor": "Getippte oder diktierte Notizen, Web Clipper, Dokumentenscan und KI-Meeting-Notizen mit Transkripten"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die über Ihre E-Mails, Ihren Kalender und Ihre Tools hinweg sortiert, entwirft, plant und nachhakt",
+        "competitor": "Der AI Assistant durchsucht, organisiert und bearbeitet Notizen und Aufgaben aus einem Chat, dazu Semantic Search und Meeting-Notizen; Nutzungslimits gelten"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Vollständige Posteingangsverwaltung: Sortierung, Antwortentwürfe und Aufgaben aus E-Mails, statt E-Mails in Notizen weiterzuleiten",
+        "competitor": "Verbindet sich mit Gmail und Outlook und übernimmt gemailte Inhalte in Notizen; Posteingangssortierung und Antwortentwürfe sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Kalender synchronisiert und verwaltet, mit verknüpftem Meeting-Gedächtnis, sodass Termine ihren Kontext mitbringen",
+        "competitor": "Evernote Calendar erstellt Termine und verbindet Google- und Microsoft-Kalender, mit Notizen, die mit Meetings verknüpft sind"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben mit Prioritäten und Fristen entstehen aus Notizen und E-Mails, in einer echten Hierarchie",
+        "competitor": "Aufgaben mit Fälligkeitsdaten, Wiederholungen, Erinnerungen und Zuweisung; der AI Assistant kann beim Verwalten helfen"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "In Worten beschriebene mehrstufige Automatisierungen über Tools hinweg, gestartet nach Zeitplan oder durch ein Ereignis",
+        "competitor": "Verbindet sich mit Google, Outlook und Slack und hat einen MCP-Server in der Beta; ereignisgesteuerte Automatisierungen sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Suche und Abruf",
+        "gaia": "Semantische Suche über Notizen, Korrespondenz und Aufgaben, mit Antworten aus Ihrem gesamten digitalen Fußabdruck",
+        "competitor": "Kernstärke – Volltextsuche über typografische, handschriftliche und gescannte Inhalte; zuverlässige, schnelle Suche in einem großen Notizarchiv ist eine langjährige Stärke von Evernote"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available und selbst hostbar: läuft auf Ihrem eigenen Server mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Gehosteter Dienst von Bending Spoons; keine selbst gehostete Option aufgeführt; Daten werden nach der Datenschutzerklärung von Evernote verarbeitet"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Evernote hat einen begrenzten Free-Plan (50 Notizen, 1 Notizbuch, 1 Gerät) sowie die kostenpflichtigen Pläne Starter und Advanced"
+      }
     ]
   },
   "bear": {
@@ -2462,6 +3781,68 @@
       {
         "question": "Kann GAIA meine bestehenden Bear-Notizen übernehmen?",
         "answer": "Ja. Exportieren Sie Ihre Bear-Notizen als Markdown, geben Sie die Dateien an GAIA und bitten Sie es, sich das Wichtige zu merken. Das kann es in späteren Gesprächen nutzen. Behalten Sie Bear, wenn Sie weiterhin alle Notizen wie bisher durchstöbern möchten."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der Wissen aus Ihren digitalen Aktivitäten erfasst und es mit E-Mails, Aufgaben und Kalender verknüpft",
+        "competitor": "Wunderschöner Markdown-Editor mit verschachteltem Tagging-System, optimiert für das Schreiben und Festhalten von Ideen"
+      },
+      {
+        "feature": "Plattformverfügbarkeit",
+        "gaia": "Web, Smartphone-Browser, Desktop-Apps für Windows, macOS und Linux sowie Chat-Apps; kein Apple-Gerät nötig",
+        "competitor": "Native Apps für Mac, iPad, iPhone und Apple Watch; Bear Web (Pro) läuft unter Windows und Linux; keine Windows- oder Android-App"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Integrierte KI, die Ihr Wissen toolübergreifend zusammenfasst, abruft und danach handelt, kein manueller Editor",
+        "competitor": "Keine integrierte Chat-KI aufgeführt; die Mac-App hat einen MCP-Server, Claude Connector und eine CLI, damit KI-Tools Notizen lesen und bearbeiten können"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Holt automatisch Kontext aus Gmail: Threads werden zu durchsuchbarem Wissen und erzeugen Aufgaben, ohne manuelles Erfassen",
+        "competitor": "Keine E-Mail-Integration aufgeführt; Notizen kommen von Ihnen, vom Web Clipper oder von KI-Tools, die Sie verbinden"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Vollständiges Aufgabenmanagement, gespeist aus E-Mails und Kalender, mehr als in Notizen getippte Checklisten",
+        "competitor": "Einfache Kontrolllisten in Notizen; kein vollwertiges Aufgabenmanagementsystem"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Meeting-Kontext bleibt erhalten, ohne dass Sie mitschreiben: Termine werden automatisch mit E-Mails, Aufgaben und Personen verknüpft",
+        "competitor": "Kalenderintegration wird auf der Website (Stand Dezember 2026) nicht genannt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen verbinden Notizen mit Gmail, Kalender, Slack und Aufgaben-Tools, nicht nur Sync und URL-Schemata",
+        "competitor": "iCloud-Sync (Bear Pro), x-callback-URLs, ein Web Clipper sowie auf dem Mac eine CLI und ein MCP-Server für Skripte und KI-Tools"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Zeigt passend zum aktuellen Kontext relevante frühere Notizen, statt darauf zu warten, durchsucht zu werden",
+        "competitor": "Eine Schreib-App: Sie organisiert, was Sie schreiben; eigenständiges Handeln ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Organisation",
+        "gaia": "Semantische Suche und KI-Schlussfolgerungen ordnen Ihr Wissen für Sie, anstelle manueller Tag-Hierarchien",
+        "competitor": "Verschachteltes Hashtag-System für flexible, ordnerfreie Notizorganisation mit leistungsstarker Suche"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als Bear, eine geschlossene App",
+        "competitor": "Proprietäre, Closed-Source-App; Notizen werden in iCloud oder lokal gespeichert"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Bear hat einen Free-Plan; Bear Pro ergänzt Sync, Bear Web und mehr."
+      },
+      {
+        "feature": "Zusammenarbeit",
+        "gaia": "Teilt Kontext über E-Mails, Aufgaben und Kalender hinweg mit Ihren Tools, kein rein persönliches Notizbuch",
+        "competitor": "Echtzeit-Zusammenarbeit ist auf der Website (Stand Dezember 2026) nicht aufgeführt"
       }
     ]
   },
@@ -2527,6 +3908,58 @@
         "question": "Können GAIA und Craft zusammen genutzt werden?",
         "answer": "Ja. Viele Nutzer behalten Craft zum Erstellen ausgefeilter Dokumente und setzen GAIA als proaktive KI-Ebene ein, um E-Mails zu priorisieren, Aufgaben zu verwalten und automatisch Wissen aus ihrem gesamten Workflow zu erfassen."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Wissen, das sich nebenbei aus E-Mails und Kalender ansammelt, mit einem Assistenten, der danach handelt",
+        "competitor": "Schöne blockbasierte Dokumente, Notizen und Aufgaben mit KI-Assistent, auf Apple, Windows, Android und im Web"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Der Posteingang wird automatisch zu durchsuchbarem Projektkontext: Threads werden gespeichert, verknüpft und nach Projekt abrufbar",
+        "competitor": "Sie können E-Mails als Aufgaben oder Dokumente an Craft weiterleiten; das Lesen Ihres Posteingangs oder Entwerfen von Antworten ist nicht aufgeführt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Briefings vor Meetings und Follow-up-Aufgaben danach, auf Basis Ihrer Kalendertermine",
+        "competitor": "Zeigt auf Apple-Geräten Google- und Outlook-Termine über Apple Kalender, mit Terminnotizen; nicht unter Windows oder im Web"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die aus dem, was sie weiß, E-Mails entwirft, Termine plant und Aufgaben erstellt",
+        "competitor": "Der Craft Assistant sucht und schreibt über Ihren Space hinweg, und MCP verbindet Tools wie ChatGPT und Claude; er arbeitet, wenn Sie fragen"
+      },
+      {
+        "feature": "Plattformunterstützung",
+        "gaia": "Web, Smartphone-Browser, Desktop-Apps einschließlich Linux sowie Chat-Apps",
+        "competitor": "Native Apps für macOS, iOS, Windows und Android sowie eine Web-App für andere Systeme"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben entstehen ohne manuelle Eingabe aus Dokumentinhalten und E-Mails und werden mit Fristen nachverfolgt",
+        "competitor": "Aufgaben mit Terminen, Fristen, Erinnerungen und Wiederholungen; weitergeleitete E-Mails können zu Aufgaben werden"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, während Craft Closed-Source-SaaS ist",
+        "competitor": "Proprietäre geschlossene Source-Anwendung; keine Self-Hosting-Option; Daten werden auf den Servern von Craft gespeichert"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Integrierte Verbindungen verknüpfen Wissen mit den Tools, in denen gearbeitet wird, plus MCP für weitere",
+        "competitor": "API, MCP, Web Clipper, E-Mail-Weiterleitung, Readwise und Apple Kalender sowie Import aus Notion"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Relevantes Wissen, passend zum aktuellen Kontext aus Ihren E-Mails und Ihrem Kalender",
+        "competitor": "Arbeitet, wenn Sie fragen, oder über Tools, die Sie verbinden; eigenständiges Handeln ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Craft hat einen Free-Plan mit höchstens 1.500 Blöcken sowie Plus-, Family-, Team- und Enterprise-Pläne."
+      }
     ]
   },
   "coda": {
@@ -2591,6 +4024,68 @@
         "question": "Ist GAIA günstiger als Coda Pro?",
         "answer": "Coda heißt jetzt Superhuman Docs, und der Pro-Plan ist kostenpflichtig. GAIA Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat für eine Einzelperson, mit allen Funktionen für E-Mail, Aufgaben, Kalender, Gedächtnis und Automatisierung. Selbst gehostetes GAIA ist für nichtkommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten)."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der sofort mit Ihren vorhandenen Tools arbeitet, statt eines Dokumentensystems, das Sie erst bauen müssen, bevor es hilft",
+        "competitor": "Superhuman Docs (Name von Coda seit Juli 2026): Dokumente, Tabellen, Automatisierungen und KI in einem gemeinsamen Arbeitsbereich"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die selbstständig toolübergreifend überwacht und handelt, kein Helfer auf Abruf innerhalb von Dokumenten",
+        "competitor": "Docs AI fasst zusammen, entwirft und baut Tracker und Workflows in Ihrem Dokument, und KI-Spalten füllen Daten in großem Umfang aus"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Gmail nativ integriert: Sortierung, Entwürfe und Aufgaben aus E-Mails, ohne Packs, die Sie installieren oder pflegen müssen",
+        "competitor": "Das Gmail-Pack bringt E-Mails in Dokumente; Posteingangssortierung und Antwortentwürfe kommen aus den separaten Produkten Mail und Email Assistant von Superhuman"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Automatisierungen in einfachen Worten über jedes verbundene Tool hinweg, ohne Formelkenntnisse",
+        "competitor": "Automatisierungen und Buttons in Dokumenten, mit Formeln für tiefere Logik; Docs AI kann aus einer Beschreibung einen Workflow bauen"
+      },
+      {
+        "feature": "App-Erstellung",
+        "gaia": "Antworten und Aktionen aus dem Gespräch statt interner Tools, die Sie entwerfen, bauen und pflegen",
+        "competitor": "Leistungsstarker No-Code-App-Builder zum Erstellen interner Werkzeuge, Tracker und benutzerdefinierter Ansichten innerhalb eines Dokuments"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Proaktive Kalenderverwaltung und Meeting-Vorbereitung, nicht Termine, die zur Anzeige in Tabellen synchronisiert werden",
+        "competitor": "Das Google-Calendar-Pack bringt Termine in Dokumente; Meeting-Vorbereitung ist auf den Docs-Seiten nicht aufgeführt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen, im Gespräch verbunden, ohne Konfiguration pro Pack, die am Laufen gehalten werden muss",
+        "competitor": "Über 800 Integrationen mit Zwei-Wege-Sync für Tools wie Jira und Salesforce sowie ein MCP-Server für Claude und ChatGPT"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Die Überwachung des externen Kontexts im Hintergrund zeigt, was zählt, ohne ein selbst gebautes System",
+        "competitor": "Automatisierungen in Docs laufen über Trigger, die Sie einrichten; Superhuman Go ist der separate KI-Assistent der Suite"
+      },
+      {
+        "feature": "Lernkurve",
+        "gaia": "Keine Lernkurve: Beschreiben Sie das Ergebnis in Worten, und GAIA kümmert sich um E-Mails, Kalender, Aufgaben und das Nachhalten",
+        "competitor": "Formeln, Tabellen und Packs brauchen Zeit zum Beherrschen, auch wenn Docs AI inzwischen vieles davon aus einer Beschreibung bauen kann"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als eine geschlossene SaaS-Dokumentenplattform",
+        "competitor": "Proprietäre Closed-Source-SaaS-Plattform; keine Self-Hosting-Option"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Superhuman Docs hat einen Free-Plan; kostenpflichtige Pläne verfügbar; Preise pro Nutzer; Enterprise-Stufen verfügbar."
+      },
+      {
+        "feature": "Gedächtnis und Kontext",
+        "gaia": "Gedächtnis, das sich toolübergreifend automatisch aufbaut, ohne Dokumente zu strukturieren oder Verweise zu verdrahten",
+        "competitor": "Informationen liegen in Dokumenten und Tabellen, die Ihr Team baut; Docs AI und MCP-Tools können darüber suchen"
+      }
     ]
   },
   "airtable": {
@@ -2653,6 +4148,68 @@
       {
         "question": "Können GAIA und Airtable zusammenarbeiten?",
         "answer": "Ja. GAIA kann seine integrierte Airtable-Verbindung nutzen und Einträge als Teil automatisierter Workflows lesen und schreiben. Viele behalten Airtable für strukturierte Daten und nutzen GAIA als proaktive KI-Schicht, die ihre persönlichen Aufgaben und E-Mails verwaltet."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Produktivitäts-OS, das Aufgaben, E-Mails und Kalender im normalen Gespräch verwaltet, ohne dass Sie erst eine Base bauen müssen, bevor es nützt",
+        "competitor": "Flexibles Tabellenbank-Hybrid zum Erstellen individueller Projekttracker, Redaktionskalender und operativer Datenbanken mit verschiedenen Ansichtsoptionen"
+      },
+      {
+        "feature": "Daten- und Aufgabenerstellung",
+        "gaia": "Aufgaben entstehen von selbst aus E-Mails, Meeting-Notizen und Chats, sodass Sie nie einen Tracker dafür bauen müssen",
+        "competitor": "Einträge werden von Hand oder per CSV-Import erfasst oder durch Formulare, Automatisierungen, KI-Agenten und über MCP verbundene KI-Tools erstellt"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Liest und sortiert Ihren Gmail-Posteingang direkt, entwirft Antworten und macht aus E-Mails Aufgaben, ohne Automatisierungen, die Sie pflegen müssen",
+        "competitor": "Outlook-Postfach-Trigger und Gmail-Sendeaktionen in Automatisierungen; Business-Pläne können Automatisierungen auch durch an sie gesendete E-Mails starten"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die über Ihre Tools hinweg handelt statt nur in einer Oberfläche: Sie denkt über E-Mails, Kalender und Aufgaben nach und erledigt dann die Arbeit",
+        "competitor": "Omni baut Apps, analysiert Daten und recherchiert im Web; Field Agents führen KI-Aufgaben an Ihren Einträgen aus, etwa Dokumentenanalysen"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Beschreiben Sie den Workflow in Worten, und GAIA führt ihn toolübergreifend aus, mit KI-Logik statt starrer Wenn-dann-Regeln",
+        "competitor": "Automatisierungen mit Triggern und Aktionen für Google und Outlook; Omni kann sie aus einfachem Text bauen, Field Agents ergänzen KI-Schritte"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Verwaltet Google Kalender nativ: legt Termine an, findet freie Zeiten und brieft Sie vor Meetings",
+        "competitor": "Kalenderansichten sowie Google-Kalender-Trigger und Terminaktionen in Automatisierungen; Meeting-Briefings sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Beobachtet E-Mails, Kalender und Aufgaben im Hintergrund und zeigt, was Aufmerksamkeit braucht, bevor Sie fragen",
+        "competitor": "Automatisierungen und Field Agents laufen selbstständig, wenn sich Einträge, E-Mails oder Termine ändern, sobald Sie sie eingerichtet haben"
+      },
+      {
+        "feature": "Gedächtnis und Kontext",
+        "gaia": "Graphbasiertes Gedächtnis verknüpft Personen, Projekte und Aufgaben automatisch, ohne Beziehungen, die Sie von Hand konfigurieren müssen",
+        "competitor": "Relationale Datenbank mit verknüpften Datensätzen und Formeln innerhalb von Airtable; Beziehungen werden manuell konfiguriert und gepflegt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "MCP-Integrationen, darunter Gmail, Slack, Notion und GitHub, die Sie im Gespräch verbinden statt über einen App-Marktplatz",
+        "competitor": "Slack, Google Drive, Salesforce, Jira und mehr, eine API und ein MCP-Server für Claude, ChatGPT und andere KI-Tools"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available (PolyForm Noncommercial) und per Docker selbst hostbar, sodass Sie es auf Ihrem eigenen Server betreiben können",
+        "competitor": "Proprietäre Closed-Source-SaaS-Plattform; keine Self-Hosting-Option"
+      },
+      {
+        "feature": "Plattformverfügbarkeit",
+        "gaia": "Web, Desktop, Smartphone-Browser und Chat-Apps, damit der Assistent dort ist, wo Sie ohnehin arbeiten",
+        "competitor": "Web, Desktop-Apps für macOS und Windows sowie mobile Apps für iOS und Android"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Airtable hat einen Free-Plan; kostenpflichtige Pläne verfügbar; Preise pro Nutzer; Enterprise-Stufen verfügbar."
       }
     ]
   },
@@ -2730,6 +4287,58 @@
         "question": "Kann GAIA meinen Tag wie Sunsama in Zeitblöcke einteilen?",
         "answer": "Nicht, indem es Aufgaben automatisch in den Kalender zieht. Bitten Sie GAIA „Blocke morgen früh zwei Stunden für das Angebot“, und es legt den Termin in Google Kalender an, oder sagen Sie „Plane meinen Tag“, und GAIA erstellt aus Meetings, freien Zeiten und offenen Aufgaben einen priorisierten Plan. Für Timeboxing per Drag-and-drop sind Sunsama, Akiflow oder Motion die besseren Werkzeuge."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Die Planung wird fortlaufend im Hintergrund für Sie erledigt, kein Ritual, das Sie jeden Morgen durchführen",
+        "competitor": "Tagesplaner mit geführtem Ritual: AI Autoplan entwirft Ihren Tag, Sie schätzen, passen an und blocken die Zeit im Kalender"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "E-Mails werden sortiert, Aufgaben und Entwürfe nativ erstellt, Schluss mit dem manuellen Übernehmen in den heutigen Tag",
+        "competitor": "E-Mails werden zu Aufgaben; Sie lesen, sortieren und beantworten sie darin. Die integrierte KI liest Gmail, kann dort aber nichts ändern"
+      },
+      {
+        "feature": "Aufgabenerstellung",
+        "gaia": "Aufgaben kommen von selbst aus verbundenen Apps und E-Mails an, ohne morgendliche Import-Runde",
+        "competitor": "Aufgaben aus Jira, Notion, Asana, Gmail, Slack und mehr; Autoplan schlägt vor, was Sie einplanen"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine aus dem Chat anlegen, freie Zeitfenster werden für Sie gefunden",
+        "competitor": "Legt Kalendertermine an, plant Aufgaben automatisch in freie Zeit ein und verschiebt Arbeitssitzungen bei Konflikten"
+      },
+      {
+        "feature": "Planungsrituale",
+        "gaia": "Briefings, Tagesabschluss-Zusammenfassungen und Vorschauen auf den nächsten Tag, automatisch aus aktuellem Kontext erstellt",
+        "competitor": "Kernstärke: geführtes morgendliches Planungsritual, Fokusmodus und bewusstes tägliches Abschlussritual für gezielte, klar begrenzte Arbeitstage"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die Gmail sortiert, Antworten entwirft und über Ihre verbundenen Tools hinweg handelt",
+        "competitor": "Der Assistent Sunny und Autoplan planen und takten Ihren Tag; jede App mit MCP-Server kann sich verbinden"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Wiederkehrende Schritte laufen als zeit- oder ereignisgesteuerte Workflows über Ihre Tools hinweg",
+        "competitor": "Zapier, Gmail-Automatisierungen und MCP; Sunny kann nach Ihrer Freigabe Änderungen in verbundenen Apps vornehmen"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Beobachtet E-Mails und Kalender und meldet Änderungen, ohne auf eine Durchsicht zu warten",
+        "competitor": "Plant Arbeitssitzungen um, wenn sie kollidieren; die KI-Planung dreht sich um Ihren Tagesplan"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available und selbst hostbar, während Sunsama Closed-Source-SaaS ist",
+        "competitor": "Closed-Source-SaaS; kein Self-Hosting; 14 Tage kostenlose Testphase; kein dauerhaft kostenloser Plan"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Nur kostenpflichtige Pläne, keine kostenlose Stufe; Testphase verfügbar; eine einzige Stufe mit allen Funktionen."
+      }
     ]
   },
   "akiflow": {
@@ -2794,6 +4403,58 @@
         "question": "Aggregiert GAIA Aufgaben aus Tools wie Asana und Jira wie Akiflow?",
         "answer": "GAIA kann sich mit Aufgabenquellen wie Asana und Jira verbinden, Aufgaben daraus lesen und eine gemeinsame Ansicht liefern. Akiflows Posteingang ist genau dafür gebaut und darin stärker. Der Vorsprung von GAIA liegt darin, Ihre E-Mails zu lesen und zu sortieren und Workflows über Tools hinweg auszuführen."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Assistent, der den Tag aus Ihren E-Mails, Ihrem Kalender und Ihren Tools plant, nicht nur aus einer Aufgabenliste",
+        "competitor": "Kalender- und Aufgabenplaner mit Aki, einem integrierten KI-Assistenten: sammelt Aufgaben aus Dutzenden Integrationen und plant sie als Zeitblöcke ein"
+      },
+      {
+        "feature": "Aufgabenerstellung",
+        "gaia": "Erstellt selbst Aufgaben aus Gmail und Meeting-Ergebnissen, sodass Sie nichts von Hand zusammentragen müssen",
+        "competitor": "Macht aus E-Mails mit einem Klick oder durch Weiterleiten an Aki Aufgaben, importiert aus Tools wie Asana, Jira und Linear, und Aki legt Aufgaben per Chat oder Sprache an"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Vollständige Posteingangsverwaltung: sortiert Gmail, entwirft Antworten und macht aus E-Mails eingeplante Aufgaben",
+        "competitor": "Gmail- und Outlook-E-Mails werden zu Aufgaben, die den E-Mail-Text behalten; Posteingangssortierung und Antwortentwürfe sind laut Website (Stand Dezember 2026) nicht aufgeführt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Plant To-dos und Meetings nach Ihrer tatsächlichen Verfügbarkeit in Google Kalender",
+        "competitor": "Kernstärke: Aufgaben per Drag-and-drop in Zeitfenster ziehen oder automatisch zeitblocken lassen; synchronisiert Google-, Outlook- und iCloud-Kalender"
+      },
+      {
+        "feature": "Zentrale Aufgabenansicht",
+        "gaia": "Ein von KI zusammengestelltes Briefing aus Gmail, Kalender, Slack, Notion und Ihren übrigen Tools, anstelle der morgendlichen Durchsicht",
+        "competitor": "Kernstärke: sammelt Aufgaben aus Dutzenden Tools (Asana, Jira, Linear, Notion, GitHub, Todoist, Slack) in einem Posteingang mit Tastatursteuerung"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die toolübergreifend arbeitet: entwirft E-Mails, plant Termine, recherchiert und führt Workflows aus und fragt nach, bevor sie etwas sendet, um das Sie nicht gebeten haben",
+        "competitor": "Aki plant Ihre Woche, setzt Termine an, merkt sich Vorlieben und versteht Sprache; über einen MCP-Connector können auch Claude oder ChatGPT Aufgaben verwalten"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Automatisierungen in natürlicher Sprache über E-Mails, Kalender und Aufgaben, ohne Einrichtung pro Workflow in verbundenen Tools",
+        "competitor": "Aki führt Routinen aus einem einfachen Prompt aus, dazu Zapier und IFTTT; triggerbasierte Aki-Automatisierungen sind als „demnächst“ angekündigt"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Zeigt fortlaufend Konflikte, Fristen und Follow-ups, sodass die Planung nie auf eine manuelle Runde warten muss",
+        "competitor": "Aki bietet proaktive Unterstützung und geplante Routinen wie einen Morgenüberblick, dazu automatische Planung und tägliche Planungsrituale"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available (PolyForm Noncommercial) und für nicht-kommerzielle Nutzung per Docker selbst hostbar, während Akiflow Closed Source ist",
+        "competitor": "Closed-Source SaaS; kein Selbst-Hosting; kein kostenloser Plan – nur 7 Tage Testphase"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Ein einziger kostenpflichtiger Plan mit monatlicher oder jährlicher Abrechnung; keine kostenlose Stufe außer einer Testphase; Teams werden über den Vertrieb eingerichtet."
+      }
     ]
   },
   "spark": {
@@ -2857,6 +4518,58 @@
       {
         "question": "Kann GAIA Aufgaben aus E-Mails erstellen?",
         "answer": "Ja. Aus E-Mails Todos zu erstellen ist eine Kernfunktion von GAIA, mit Fristen und Follow-ups. Spark kann eine E-Mail ebenfalls als Aufgabe an Todoist, Asana oder Notion übergeben, ein eigenes vollständiges Todo-System ist aber nicht aufgeführt."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Posteingang, Kalender, Aufgaben und Ihre übrigen Tools als eine Arbeitslast verwaltet, nicht nur eine Ansicht des Posteingangs",
+        "competitor": "KI-E-Mail-Client mit Smart Inbox, KI-Assistent, Auto-Drafts, Autopilot-Regeln, Kalender, Meeting-Notizen und Teamfunktionen"
+      },
+      {
+        "feature": "E-Mail-Triage",
+        "gaia": "Toolübergreifende Sortierung: vergibt Labels, entwirft, erstellt To-dos und führt Folge-Workflows über den Posteingang hinaus aus",
+        "competitor": "Smart Inbox sortiert Mails in Kategorien; Autopilot-Regeln (Pro, wird schrittweise ausgerollt) können neue Mails automatisch archivieren, labeln, verschieben, zurückstellen oder beantworten"
+      },
+      {
+        "feature": "Schreiben mit KI",
+        "gaia": "Entwürfe mit vollem Kontext aus Thread, Kalender und Gedächtnis, gesendet, wenn Sie es sagen",
+        "competitor": "KI-Entwürfe in Ihrem Ton; Auto-Drafts (Pro) bereitet Antworten zur Prüfung vor, und Autopilot oder verbundene Agenten können senden, wenn Sie es erlauben"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Folgeaktionen entstehen nativ aus E-Mails, ohne Drittanbieter-Brücke zu einem anderen Aufgaben-Tool",
+        "competitor": "Sendet E-Mails an Todoist, Asana, Notion oder Erinnerungen, setzt Fälligkeiten für E-Mails und listet Aktionspunkte aus Meetings; kein vollständiges Todo-System aufgeführt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine aus Terminabstimmungs-E-Mails anlegen und freie Zeiten in Ihrem Google Kalender finden",
+        "competitor": "Integrierter Kalender, der Termine anlegt; der KI-Assistent sieht, wann Kollegen frei sind, und plant Meetings"
+      },
+      {
+        "feature": "Teamkollaboration",
+        "gaia": "Leistungsfähige toolübergreifende Workflows für Einzelne, als Ergänzung zu geteilten Posteingängen, wo Teams sie brauchen",
+        "competitor": "Starke Teamfunktionen: geteilte Posteingänge, Zuweisungen, Delegation, gemeinsame Entwürfe und private Thread-Kommentare"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Native Automatisierungs-Engine für Posteingang und Ihre übrigen Tools, ohne Zapier-Abhängigkeit für Arbeit über den Posteingang hinaus",
+        "competitor": "Autopilot (Pro, wird schrittweise ausgerollt) baut aus Alltagssprache Posteingangsregeln; mit der Spark CLI können Agenten wie Claude Mails lesen und im Pro-Tarif auch bearbeiten"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Der Posteingang wird überwacht, während Sie weg sind; dringende Threads werden hervorgehoben und bearbeitet, bevor Sie zurück sind",
+        "competitor": "Proaktiv im Posteingang: Auto-Drafts bereitet Antworten vor, und Autopilot-Regeln bearbeiten neue Mails im Pro-Tarif"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available und selbst hostbar, anders als ein geschlossener SaaS-Client",
+        "competitor": "Proprietäres Closed-Source-SaaS; Apps für iOS, Android, macOS und Windows sowie die Spark CLI; kein Selbst-Hosting aufgeführt"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Spark hat einen Free-Tarif; die kostenpflichtigen Tarife Plus, Pro und Enterprise werden pro Nutzer berechnet"
       }
     ]
   },
@@ -2923,6 +4636,58 @@
         "question": "Kann GAIA neben Missive für Einzelpersonen in einem Team arbeiten?",
         "answer": "Ja. Teams können Missive für die gemeinsame Posteingangsverwaltung verwenden, während jede Einzelperson GAIA als persönlichen KI-Assistenten für die proaktive Verwaltung ihrer eigenen E-Mails, Kalender und Aufgaben verwendet."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Tauschen Sie den Aufwand geteilter Warteschlangen gegen einen persönlichen Assistenten, der über Ihre Tools hinweg überwacht und handelt",
+        "competitor": "Kollaborativer E-Mail-Client: ein gemeinsamer Team-Arbeitsbereich mit Zuweisungen, internem Chat und geteilten Warteschlangen sowie eingebautem KI-Assistenten"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Sortierung nach Dringlichkeit, kontextbezogene Entwürfe, automatische Labels, Aufgaben aus E-Mails und Terminplanung, ohne Regeln zu schreiben",
+        "competitor": "Eingebauter KI-Assistent, der E-Mails durchsucht, Kalender prüft und Antworten entwirft, dazu KI-Regeln, die klassifizieren, labeln, weiterleiten oder entwerfen. Erfordert den Productive- oder Business-Plan"
+      },
+      {
+        "feature": "Teamkollaboration",
+        "gaia": "Persönliche Produktivität zuerst, Team-Workflows über Integrationen mit Slack, Linear und Notion",
+        "competitor": "Kernstärke: geteilte Posteingänge, Teamchat im Thread, Zuweisungsregeln, Kollisionserkennung und rollenbasierter Zugriff für Support-, Vertriebs- und Operations-Teams"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Automatisierungen aus einfachen Worten mit Triggern und toolübergreifenden Aktionen über Ihre Integrationen",
+        "competitor": "Regel-Engine mit zeitgesteuerten Nachfass-Schritten; KI-Regeln reagieren auf den Inhalt einer Nachricht. Regeln und Integrationen erfordern den Productive- oder Business-Plan"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine anlegen, freie Zeiten finden, Meetings planen und Briefings aus dem E-Mail-Kontext erstellen",
+        "competitor": "Eingebauter Kalender für Google- und Microsoft-Konten: Termine erstellen, Verfügbarkeit von Teammitgliedern sehen und den Assistenten um Meeting-Zeitvorschläge bitten"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Vollständiges To-do-System mit Projekten, Prioritäten, Labels, Fristen und semantischer Suche aus E-Mails",
+        "competitor": "Eingebaute Aufgaben mit Zuständigen und Fälligkeitsdaten, mit Unterhaltungen verknüpft und im Kalender angezeigt"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Posteingang und Tools werden fortlaufend beobachtet, mit Erkenntnissen und Aktionen, bevor Sie fragen",
+        "competitor": "Regeln und KI-Regeln greifen, wenn Nachrichten eintreffen, einschließlich zeitgesteuerter Follow-ups, sobald Ihr Team sie eingerichtet hat"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Gmail, Kalender, Slack, Notion, GitHub, Linear, Todoist, Asana, Jira und mehr, in beide Richtungen und tiefgehend",
+        "competitor": "Gmail, Outlook, SMS, WhatsApp und Social-Kanäle; MCP-Verbindungen wie Notion, Linear und Stripe; API und ein Missive-MCP-Server für Claude und ChatGPT"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Mit Docker auf Ihrem eigenen Server selbst hosten, mit dem KI-Modell Ihrer Wahl",
+        "competitor": "Closed-Source-SaaS; kein Self-Hosting; Daten unterliegen der Datenschutzerklärung von Missive"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenpflichtige Pläne pro Sitz mit 30-tägiger Testphase; Missive hat keinen kostenlosen Plan"
+      }
     ]
   },
   "pipedream": {
@@ -2987,6 +4752,58 @@
         "question": "Ist GAIA Source-available, wie einige Pipedream-Workflows freigegeben werden können?",
         "answer": "Ja. GAIA ist source-available (PolyForm Noncommercial) auf GitHub. Sie können den Code einsehen und es für persönliche, nichtkommerzielle Nutzung selbst hosten. Pipedream veröffentlicht seine Komponenten-Registry unter einer eigenen source-available Lizenz, während der Dienst selbst gehostet wird."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Produktionsreife Ergebnisse ohne Code: Serverless-Leistung, für persönliche Workflows im Gespräch gesteuert",
+        "competitor": "Pipedream Workflows eingestellt: seit dem 4. Dezember 2026 offline und am 17. Dezember 2026 als veraltet eingestuft. Pipedream verkauft jetzt Connect, eine Integrationsschicht für Agenten von Entwicklern"
+      },
+      {
+        "feature": "Technische Anforderung",
+        "gaia": "Kein JavaScript nötig: Beschreiben Sie den Workflow, und GAIA baut Logik, Verzweigungen und Aktionen",
+        "competitor": "Für Entwickler: Connect wird über ein SDK, eine REST-API oder MCP in einer App oder einem Agenten genutzt, den Sie bauen"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Integriertes kontextbezogenes Schlussfolgern über Ihre Arbeit, keine Intelligenz, die Sie in jeden Workflow einprogrammieren",
+        "competitor": "Gibt KI-Agenten über 10.000 Tools über MCP; den Agenten und seine Logik bauen Sie selbst"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Sortierung, die Inhalte sofort versteht, ohne eigene Logik pro Anwendungsfall",
+        "competitor": "Gmail-Tools und Ereignis-Trigger für Ihren eigenen Agenten oder Ihre App; seit dem Ende von Workflows keine fertige E-Mail-Triage"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Verfügbarkeitsprüfungen und bedingte Buchungen übernimmt der Assistent, ohne Code für die Planungslogik",
+        "competitor": "Google-Kalender-Tools für Ihren eigenen Agenten oder Ihre App; die Planungslogik schreiben Sie selbst"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben entstehen nativ aus E-Mails und Kalenderterminen, ohne einen konfigurierten Workflow für jeden Erstellungsweg",
+        "competitor": "Tools für Aufgaben-Apps, die Ihr eigener Agent aufrufen kann; kein eigener Aufgabenmanager"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Alltägliche persönliche Automatisierungen in Worten, während Pipelines auf Entwicklerniveau dort bleiben, wo Code glänzt",
+        "competitor": "Visuelle und Code-Workflows gibt es nicht mehr; Connect bietet vorgefertigte Aktionen, Trigger und einen API-Proxy für über 3.000 APIs"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Proaktive Schicht, die den Kontext überwacht und auf Änderungen reagiert, über die von Ihnen definierten Trigger und Zeitpläne hinaus",
+        "competitor": "Trigger können Ereignisse an Ihre App senden; was danach passiert, bestimmt Ihr Code"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Offene Codebasis, die Sie ohne Plattformbindung prüfen und erweitern können",
+        "competitor": "Gehosteter Dienst; die Komponenten-Registry ist unter der Pipedream Source Available License öffentlich"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Pipedream hat einen Free-Tarif für die Entwicklung; der Produktiveinsatz erfordert einen kostenpflichtigen Tarif."
+      }
     ]
   },
   "relay": {
@@ -3050,6 +4867,58 @@
       {
         "question": "Können GAIA und Relay.app zusammenarbeiten?",
         "answer": "Nein. Relay.app wurde im September 2026 eingestellt und die Konten wurden gelöscht, es kann also nicht neben GAIA laufen. Für Teamprozesse, die eine formale menschliche Prüfung brauchen, kombinieren Sie GAIA mit einer aktuellen Automatisierungsplattform."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Automatisierungen, die eigenständig in Ihrem Auftrag laufen, mit Freigaben dort, wo Sie sie wollen, statt als Grundprinzip",
+        "competitor": "Im September 2026 eingestellt. Es war eine Human-in-the-Loop-Plattform, die KI-Schritte mit menschlichen Freigabeschritten mischte"
+      },
+      {
+        "feature": "Modell der menschlichen Kontrolle",
+        "gaia": "Routinearbeit läuft ohne feste Kontrollpunkte, und bevor GAIA etwas tut, worum Sie nicht klar gebeten haben, fragt es nach",
+        "competitor": "Seit September 2026 weg; seine Workflows hielten an festgelegten Kontrollpunkten für menschliche Freigabe, Dateneingabe oder Prüfung an"
+      },
+      {
+        "feature": "Einrichtungsansatz",
+        "gaia": "Workflows aus dem Gespräch statt Vorlagenentwurf: kein eigenes Entwurfsdokument pro Automatisierung",
+        "competitor": "Eingestellt, es kann also nichts mehr eingerichtet werden; es nutzte Vorlagen mit Trigger, KI-Schritten und menschlichen Schritten"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Eigenständige Sortierung und kontextbezogene Entwürfe aus E-Mail-Inhalten, ohne Vorlage zu entwerfen",
+        "competitor": "Nicht mehr verfügbar; es bot Gmail-Schritte innerhalb von Workflows, die Sie entworfen haben"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Eigenständiges Finden freier Zeiten und Erstellen von Briefings, ohne Planungslogik von Hand zu verdrahten",
+        "competitor": "Nicht mehr verfügbar; es bot Kalenderschritte innerhalb von Workflows, die Sie entworfen haben"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Natives Aufgabenmanagement, gespeist aus E-Mails und Kalender, mehr als Aufgaben, die erst beim Auslösen einer Vorlage entstehen",
+        "competitor": "Nicht mehr verfügbar; es erstellte aus Workflow-Schritten Aufgaben in anderen Tools"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Kontextbezogene Logikschicht über Ihre Arbeit, keine KI, die auf Schritte in einer Abfolge beschränkt ist",
+        "competitor": "Nicht mehr verfügbar; es bot GPT-, Claude- und Gemini-Aktionen als Schritte in einem Workflow"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Proaktive Überwachung, die handelt, ohne dass erst ein vorab entworfener Workflow auslösen muss",
+        "competitor": "Nichts läuft mehr: Alle Relay.app-Konten, Workflows und Ausführungsverläufe wurden gelöscht"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available und für die private, nicht-kommerzielle Nutzung selbst hostbar, sodass Sie es weiter betreiben können",
+        "competitor": "Eingestellter gehosteter Dienst; keine selbstgehostete Version, die man weiterbetreiben könnte"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Wird nicht mehr verkauft. Relay.app wurde im September 2026 eingestellt, samt kostenlosen und kostenpflichtigen Tarifen."
       }
     ]
   },
@@ -3116,6 +4985,58 @@
         "question": "Ist bei GAIA der Quellcode verfügbar, bei Capacities aber nicht?",
         "answer": "Ja. GAIA ist Source-available (PolyForm Noncommercial) auf GitHub, und Capacities führt weder eine selbst gehostete Version noch öffentlichen Quellcode auf. Mit GAIA können Sie auf Ihrem eigenen Server mit dem KI-Modell Ihrer Wahl selbst hosten."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Wissenssystem, das sich aus E-Mails und Kalender selbst aufbaut, statt eines Studios, in dem jedes Objekt von Hand entsteht",
+        "competitor": "Objektbasiertes persönliches Wissensmanagement-Studio – erstelle typisierte Objekte (Personen, Bücher, Projekte, Notizen), die in einem relationalen Wissensnetzwerk miteinander verknüpft sind"
+      },
+      {
+        "feature": "Wissensaufnahme",
+        "gaia": "Typisiertes Verständnis von Personen, Projekten und Themen, aus echter Aktivität abgeleitet, ganz ohne bewussten Aufwand",
+        "competitor": "Typisierte Objekte und Tagesnotizen, die Sie anlegen, plus Erfassung aus WhatsApp, Telegram und E-Mail in Ihre Tagesnotiz"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die toolübergreifend auf Basis von Wissen handelt, nicht nur eine Schreib- und Ordnungshilfe innerhalb der App",
+        "competitor": "KI-Assistent in Pro für Chat, Autofill und Medienanalyse sowie MCP-Connectoren für ChatGPT, Claude und Cursor"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Gmail fließt ins Gedächtnis und löst Sortierung, Entwürfe und Aufgaben aus, ohne dass Sie etwas weiterleiten",
+        "competitor": "Sie können E-Mails kostenlos in Ihre Notizen weiterleiten; Posteingangssortierung und Antwortentwürfe sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Kalendertermine werden synchronisiert und verwaltet: Briefing vor Meetings und Follow-up danach",
+        "competitor": "Pro zeigt Termine aus Google, Microsoft 365, Apple und CalDAV bei Ihrer Tagesnotiz und macht daraus Meeting-Notizen"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben mit Fristen entstehen aus dem Kontext von E-Mails und Kalender und sind mit den beteiligten Personen und Projekten verknüpft",
+        "competitor": "Aufgabenverwaltung in Pro, mit Aktionen zu Todoist, TickTick, Things und mehr; automatische Aufgaben aus E-Mails sind nicht aufgeführt"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "In Worten beschriebene toolübergreifende Aktionen machen aus Wissen erledigte Arbeit, ohne externe Automatisierungstools",
+        "competitor": "Eine REST-API, ein MCP-Server und Aufgabenaktionen in Pro; eine integrierte Workflow-Engine ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Relevantes Wissen erscheint, wenn Sie es brauchen, weil externer Kontext überwacht wird, nicht nur die Aktivität in der App",
+        "competitor": "Zeigt verwandte Inhalte innerhalb der App; dass es bei externen Ereignissen für Sie handelt, ist auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available und selbst hostbar, während Capacities Closed-Source-SaaS ist",
+        "competitor": "Europäisches Unternehmen mit starkem Fokus auf Datenschutz; Closed-Source-SaaS; kein Selbsthosting; kostenloser Kernplan verfügbar"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Capacities hat einen kostenlosen Basic-Plan; Pro ergänzt KI, Aufgaben und Kalender."
+      }
     ]
   },
   "tana": {
@@ -3151,7 +5072,7 @@
       "Kontext zu Kalenderterminen wird gespeichert und ist abrufbar, ohne tägliches Journal"
     ],
     "gaiaAdvantages": [
-      "Zero learning curve — GAIA works immediately without schemas or Supertags",
+      "Keine Lernkurve: GAIA funktioniert sofort, ohne Schemata oder Supertags",
       "Wissen wird automatisch aus E-Mail- und Kalenderdaten erfasst",
       "Proaktives Einblenden: Relevanter Kontext erscheint, ohne dass Sie danach suchen",
       "Source-available und selbst hostbar; Tana ist Closed-Source-SaaS",
@@ -3179,6 +5100,58 @@
       {
         "question": "Kann GAIA sich mit Gmail verbinden, was Tana nicht kann?",
         "answer": "Ja. Die native Gmail-Integration von GAIA ist eine seiner Kernstärken. Sie liest E-Mail-Threads, baut aus der Korrespondenz Kontext auf, erstellt aus E-Mails Aufgaben und verbindet E-Mail-Aktivität mit Kalenderterminen, was Tana Outliner Stand Dezember 2026 alles nicht aufführt."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Vernetztes Verständnis ohne Schemata: Entitäten, Projekte und Termine, aus echter Aktivität verknüpft",
+        "competitor": "Tana Outliner (seit März 2026 neuer Name von Tana): ein Supertag-Outliner mit KI und Tagesnotizen; das neue Tana ist eine Meeting-Plattform"
+      },
+      {
+        "feature": "Wissensgraph",
+        "gaia": "Typisiertes Verständnis, automatisch aus E-Mails und Kalender aufgebaut, ohne vorab in ein Schema investieren zu müssen",
+        "competitor": "Bewusst mit Supertags gestaltet: Nodes werden zu typisierten Entitäten mit eigenen Eigenschaften; leistungsstark und abfragbar, verlangt aber vorab Arbeit am Schema"
+      },
+      {
+        "feature": "Lernkurve",
+        "gaia": "Keine Struktur zu lernen: GAIA funktioniert sofort, ohne dass Sie Supertags beherrschen müssen",
+        "competitor": "Steil: Die volle Leistung von Tana setzt voraus, das Supertag-System zu verstehen, Schemata zu entwerfen und in die Struktur des eigenen Wissensgraphen zu investieren"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "E-Mails werden eigenständig sortiert und in den Graphen übernommen, ohne manuelles Einfügen",
+        "competitor": "Keine E-Mail-Integration aufgeführt; E-Mails gelangen durch Einfügen oder über externe Tools mit MCP oder der Input API (Pro) in den Graphen"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine mit gefundenen freien Zeiten anlegen und Briefings zu Meetings erhalten, mehr als Transkription und Notizen",
+        "competitor": "Einseitige Google-Kalender-Synchronisierung in kostenpflichtigen Tarifen, mit Meeting-Transkription und Notizen; Termine anlegen wird nicht unterstützt"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben werden automatisch mit Projekten und Personen verbunden, ohne Knoten von Hand anzulegen",
+        "competitor": "Aufgaben sind per Supertag typisierte Knoten, verknüpft mit Projekten und Personen; von Hand oder aus KI-Vorschlägen nach Meetings erstellt"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "KI, die aus Wissen heraus toolübergreifend ausführt, mehr als das Erstellen innerhalb einer App zu verbessern",
+        "competitor": "Integrierte KI mit Modellwahl, Meeting-Transkription und KI-Credits in jedem Tarif; eigene KI-Chat-Agenten in kostenpflichtigen Tarifen"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Native mehrstufige Workflows über Tools hinweg, keine auf einen Graphen beschränkte Automatisierung",
+        "competitor": "KI-Befehlsknoten und Ereignis-Trigger, ein kostenloser lokaler MCP-Server sowie eigene KI-Workflows und die Input API im Pro-Tarif"
+      },
+      {
+        "feature": "Quellcode verfügbar und Self-Hosting",
+        "gaia": "Source-available und selbst hostbar, während Tana Closed-Source-SaaS ist",
+        "competitor": "Closed-Source-SaaS; kein Self-Hosting; kostenloser und kostenpflichtige Pläne verfügbar"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Tana Outliner hat einen Free-Tarif und kostenpflichtige Tarife; Studentenrabatte werden angeboten."
       }
     ]
   },
@@ -3240,6 +5213,58 @@
         "question": "Was bietet GAIA zusätzlich zu Google Calendar, das Google nicht bietet?",
         "answer": "Google bietet über Gemini inzwischen Briefings, Terminplanung in natürlicher Sprache und geplante Aufgaben. GAIA ergänzt sie über Nicht-Google-Tools hinweg, in Chat-Apps wie WhatsApp und iMessage, mit einer Erinnerung, die Sie bearbeiten können, und Workflows, die bei Ereignissen in Ihren Tools laufen."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Kalender, der sich selbst verwaltet: Briefings, Buchungen und Follow-ups übernimmt ein Assistent rund um Ihre Termine",
+        "competitor": "Zuverlässige kostenlose Kalenderanwendung für die Planung von Ereignissen, die Verwaltung von Erinnerungen und die gemeinsame Nutzung von Verfügbarkeiten – der weltweit am häufigsten verwendete digitale Kalender"
+      },
+      {
+        "feature": "Vorbereitung auf Besprechungen",
+        "gaia": "KI-Briefings vor jedem Gespräch mit E-Mail-Kontext und früheren Kontakten, nicht nur Erinnerungssignale",
+        "competitor": "Erinnerungen vor Meetings; der Meeting-Vorbereitungs-Skill von Gemini kann auch ein Briefing aus Ihren Workspace-Apps erstellen"
+      },
+      {
+        "feature": "E-Mail-zu-Kalender",
+        "gaia": "Erkennt formlose Terminanfragen in jeder E-Mail und legt Termine an, über förmliche Einladungen hinaus",
+        "competitor": "Fügt Flüge, Hotels und Reservierungen aus Gmail automatisch hinzu; Gemini bietet in berechtigten Plänen das Hinzufügen von Terminen per Klick und Hilfe bei der Terminplanung"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Assistent, der über Google-Tools und andere Tools hinweg handelt, aus den Chat-Apps, die Sie ohnehin nutzen",
+        "competitor": "Gemini plant und verschiebt Termine, und Tasks in Gemini führen geplante oder ausgelöste Arbeit über Gmail und Kalender aus (nicht in der EU oder Großbritannien)"
+      },
+      {
+        "feature": "Konflikterkennung",
+        "gaia": "Warnt proaktiv vor Konflikten und schlägt Lösungen vor, die die Aufgabenlast berücksichtigen, nicht nur sichtbare Überschneidungen",
+        "competitor": "Zeigt überlappende Termine; Gemini kann die Verfügbarkeit prüfen und umplanen, automatische Konfliktwarnungen werden nicht genannt"
+      },
+      {
+        "feature": "Natürlichsprachliche Terminplanung",
+        "gaia": "Termine im Gespräch aus jeder Oberfläche planen, mit integrierter Prüfung der Verfügbarkeit",
+        "competitor": "Ja: Bitten Sie Gemini in einfachen Worten, Termine zu erstellen, zu ändern oder abzusagen, in der Gemini-App oder in berechtigten Plänen direkt im Kalender"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Kalenderkontext, per Integrationen an einem Ort mit E-Mail-Threads, Aufgaben und Notizen verknüpft",
+        "competitor": "Funktioniert mit Gmail, Meet und Workspace; Gemini ergänzt über 50 Apps von Drittanbietern, und Google bietet einen offiziellen Calendar-MCP-Server"
+      },
+      {
+        "feature": "Aufgaben- und Follow-up-Management",
+        "gaia": "Aufgaben entstehen automatisch aus Meeting-Inhalten und E-Mail-Threads und werden nachgehalten",
+        "competitor": "Google Tasks mit Datum erscheinen im Kalender, und Gemini kann Aktionspunkte aus E-Mail-Threads ziehen"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als ein geschlossener Cloud-Dienst",
+        "competitor": "Kostenloser proprietärer Google-Dienst – kein Self-Hosting; Daten werden als Teil des Google Workspace-Ökosystems auf der Infrastruktur von Google gespeichert"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Google Kalender ist mit einem Google-Konto kostenlos; manche Gemini- und Buchungsfunktionen erfordern Google-One- oder Workspace-Pläne"
+      }
     ]
   },
   "linear": {
@@ -3299,6 +5324,53 @@
         "question": "Warum verlassen Solo-Entwickler Linear?",
         "answer": "Solo-Entwickler empfinden die Team-Konstrukte von Linear (Cycles, Triage, Projekte) oft als Prozess-Ballast ohne Nutzen. Sie wollen schnelle Aufgabenerfassung, Tastenkürzel und eine aufgeräumte Oberfläche, aber auch Hilfe mit ihrem eigenen Postfach und Kalender, die Linear nicht nennt."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Persönlicher Workload-Manager für E-Mails, Kalender und Aufgaben, während Linear Entwicklungs-Issues hervorragend abdeckt",
+        "competitor": "Schneller Issue-Tracker mit klaren Vorgaben, aufgebaut um Issues, Projekte und Cycles für Entwicklungsteams"
+      },
+      {
+        "feature": "Issue-Verwaltung",
+        "gaia": "Ihre persönlichen Listen und Backlogs, neben Linear geführt, mit Prioritäten aus Kalender und Posteingang",
+        "competitor": "Erstklassiges Issue-Tracking mit Cycles, Projekten, Roadmaps, Triage und Git-gekoppelter Status-Automatisierung"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Handlungspunkte aus E-Mails werden automatisch zu nachverfolgten Aufgaben, ohne Lücke zum Posteingang",
+        "competitor": "Erstellt Issues aus E-Mails an eine Team-Eingangsadresse (Linear Asks bietet mehr); keine Verwaltung des persönlichen Postfachs genannt"
+      },
+      {
+        "feature": "KI-Funktionen",
+        "gaia": "KI, die über Ihre eigenen Apps hinweg entwirft, plant und nachhakt, nicht nur innerhalb des Trackers",
+        "competitor": "Linear Agent, Agenten-Automatisierungen für die Triage, Triage Intelligence und ein Cloud-Coding-Agent, der an Issues arbeitet"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Persönliche Automatisierungen in einfachen Worten über Tools hinweg, als Ergänzung zu den Issue-Workflows in Linear",
+        "competitor": "Workflow-Automatisierung für Issues innerhalb von Linear (Statusänderungen, Zuweisungsregeln, Label-Routing) und an Git gekoppelte Automatisierungen"
+      },
+      {
+        "feature": "Persönliche Produktivität",
+        "gaia": "Tagesplanung mit Blick auf den Kalender: GAIA passt an, was es hervorhebt, wenn Ihr Kalender voll ist",
+        "competitor": "Auf das Issue-Tracking im Team ausgerichtet; die persönliche Aufgabenverwaltung ist auf die im Tool zugewiesenen Issues beschränkt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Linear selbst wird als eine der tiefen Integrationen verbunden, sodass Entwicklungs-Issues in dasselbe tägliche Briefing einfließen",
+        "competitor": "Tiefe GitHub- und GitLab-Integration; Konnektoren für Slack und Figma; Linear MCP für den Zugriff durch KI-Tools"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, anders als ein geschlossener SaaS-Tracker",
+        "competitor": "Proprietäre geschlossene Source-SaaS-Plattform"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Linear hat einen kostenlosen Plan mit unbegrenzt vielen Mitgliedern; darüber kostenpflichtige Pläne pro Sitz, inklusive Enterprise"
+      }
     ]
   },
   "hey-email": {
@@ -3330,7 +5402,7 @@
       "Zwischen HEY Calendar und Google Kalender wechseln, um Meetings aus E-Mails zu planen"
     ],
     "gaiaAdvantages": [
-      "GAIA automatically triages email with AI — no manual Screener workflow required",
+      "GAIA sortiert E-Mails automatisch mit KI: kein manueller Screener-Ablauf nötig",
       "Aufgaben und Kalendertermine direkt aus E-Mail-Threads erstellt, ohne Copy-and-paste",
       "Der E-Mail-Kontext ist in einem gemeinsamen Arbeitsbereich mit Kalender und Aufgaben verbunden",
       "Source-available und selbst hostbar; HEY ist ein geschlossenes SaaS-Produkt",
@@ -3348,7 +5420,7 @@
         "answer": "GAIA priorisiert Ihr Postfach automatisch mit KI und zeigt die E-Mails, die eine Aktion erfordern, ohne manuelle Screener-Entscheidungen. Es erreicht das Ziel der Imbox (weniger Ablenkung, klarere Prioritäten) durch Automatisierung statt durch manuelles Sortieren."
       },
       {
-        "question": "Is GAIA cheaper than HEY?",
+        "question": "Ist GAIA günstiger als HEY?",
         "answer": "HEY ist ein kostenpflichtiger Plan für die private Nutzung. GAIA Pro kostet ${{PRO_MONTHLY_PRICE}}/Monat, beinhaltet aber E-Mail-Verwaltung, Aufgaben, Kalenderintegration, Workflow-Automatisierung und Tool-Anbindungen. Selbst gehostet ist GAIA für nicht-kommerzielle Nutzung kostenlos (zzgl. eigener Modell-API-Kosten)."
       },
       {
@@ -3356,8 +5428,70 @@
         "answer": "Ja. Anders als HEY, bei dem Sie in ein HEY-Postfach umziehen, verbindet sich GAIA direkt mit Ihrem bestehenden Gmail-Konto (oder einem anderen E-Mail-Konto). Sie behalten Ihre Adresse und bekommen KI-Funktionen obendrauf."
       },
       {
-        "question": "Why do people leave HEY Email?",
+        "question": "Warum wechseln Menschen von HEY Email weg?",
         "answer": "Häufige Gründe, sich anderswo umzusehen, sind die Kosten, der Umzug in ein neues Postfach und der Wunsch nach einer Sortierung, die von selbst läuft. HEY arbeitet mit KI-Assistenten und Agenten, aber Sie verbinden sie und fragen; der eingebaute Ansatz ist weiterhin das Sortieren nach Ihren eigenen Entscheidungen."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Behalten Sie Gmail und bekommen Sie einen Assistenten, der E-Mails, Kalender, Aufgaben und Ihre übrigen Tools für Sie verwaltet",
+        "competitor": "Meinungsstarker E-Mail-Dienst mit festem Drei-Bereiche-Modell (Imbox, The Feed, Paper Trail), das verändern soll, wie Sie E-Mails von Hand bearbeiten"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Sortierung nach Dringlichkeit, kontextbezogene Entwürfe, automatische Labels und Aufgaben aus E-Mails, rund um die Uhr",
+        "competitor": "Mit dem Screener geben Sie neue Absender frei, bevor sie in Ihre Imbox gelangen; Sie wählen pro Absender Imbox, The Feed oder Paper Trail. Ein verbundener KI-Assistent kann auf Anfrage auch prüfen und sortieren"
+      },
+      {
+        "feature": "KI-Funktionen",
+        "gaia": "Ein Posteingang, der arbeitet, während Sie schlafen: Überwachung, Dringlichkeitserkennung, Zusammenfassungen, Entwürfe und Zuordnung",
+        "competitor": "Keine integrierte KI-Triage aufgeführt, aber HEY lässt sich mit ChatGPT, Claude, Grok und Muse verbinden und hat eine CLI und MCP-Tools, sodass Ihr eigener Agent zusammenfassen, sortieren und entwerfen kann"
+      },
+      {
+        "feature": "Aufgaben aus E-Mails",
+        "gaia": "Aus Handlungspunkten werden strukturierte Aufgaben mit Prioritäten und Fristen, sobald E-Mails eintreffen",
+        "competitor": "Keine automatische Erstellung von Aufgaben aus E-Mails aufgeführt. HEY Calendar hat To-dos, die Sie oder ein verbundener KI-Assistent hinzufügen können"
+      },
+      {
+        "feature": "Gmail-Unterstützung",
+        "gaia": "Keine Migration: GAIA dockt per API mit vollem Lese- und Schreibzugriff an Ihr bestehendes Gmail an",
+        "competitor": "Kein Gmail-Client: Sie nutzen eine @hey.com-Adresse oder Ihre eigene Domain über HEY for Domains. Neue Gmail-Nachrichten lassen sich weiterleiten, alte E-Mails werden aber nicht importiert"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Durch E-Mails ausgelöste Automatisierungen über Posteingang, Kalender, Slack, Notion, GitHub, Linear und Ihre übrigen Tools",
+        "competitor": "Kein integrierter Automatisierungs-Builder aufgeführt; Agenten können über die CLI, MCP-Tools oder KI-Connectoren in HEY arbeiten, auch mit Routinen, die Sie im Agenten einrichten"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine anlegen und bearbeiten, freie Zeiten finden, Meetings planen und Briefings erhalten, alles mit E-Mails und Aufgaben verknüpft",
+        "competitor": "HEY Calendar ist im Konto enthalten und kann aus Google-, Outlook- und Apple-Kalendern importieren"
+      },
+      {
+        "feature": "Gedächtnis und Kontext",
+        "gaia": "Jede E-Mail ist im dauerhaften Graph-Gedächtnis mit ihren Aufgaben, Personen, Meetings und Projekten verknüpft",
+        "competitor": "Kontaktnotizen und private Notizen zu Threads; ein KI-Gedächtnis, das E-Mails mit Aufgaben, Projekten oder anderen Tools verknüpft, ist auf der Website (Stand Dezember 2026) nicht aufgeführt"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefgehende Aktionen in beide Richtungen in Gmail, Kalender, Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp und Jira",
+        "competitor": "Lässt sich mit ChatGPT, Claude, Grok und Muse verbinden und bietet eine CLI und MCP-Tools. Direkte Verknüpfungen mit Apps wie Slack oder Notion sind auf der Website nicht aufgeführt"
+      },
+      {
+        "feature": "Plattformen",
+        "gaia": "Den Assistenten erreichen Sie über Web, Desktop, iMessage, WhatsApp, Telegram, Slack und Discord",
+        "competitor": "Web-, macOS-, Windows-, Linux-, iOS-, iPad- und Android-Apps sowie eine CLI und eine Terminal-App; keine Bots für Chat-Apps aufgeführt"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Per Docker selbst hosten, sodass Ihre E-Mails nicht auf GAIA-Servern landen; das KI-Modell wählen Sie",
+        "competitor": "Proprietärer Closed-Source-SaaS-Dienst; kein Selbst-Hosting; alle Daten laufen über die Infrastruktur von 37signals"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Nur kostenpflichtige Pläne, keine kostenlose Stufe; Testphase verfügbar; Preise pro Nutzer."
       }
     ]
   },
@@ -3417,6 +5551,48 @@
       {
         "question": "Wie schneidet GAIA für Power-User im Vergleich zu OmniFocus ab?",
         "answer": "OmniFocus bietet Apple-Power-Usern eine tiefere GTD-Anpassung (eigene Perspektiven, AppleScript-Automatisierung, komplexe Projekthierarchien). GAIA tauscht diese Tiefe gegen Breite: E-Mail-Integration, Kalenderbewusstsein, Workflow-Automatisierung und KI-Priorisierung über Ihre verbundenen Tools."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Prioritäten ohne Konfiguration von Perspektiven: Der Assistent liest E-Mails und Kalender und sagt Ihnen dann, was zählt",
+        "competitor": "Tiefgehender GTD-Aufgabenmanager für Power-User, die volle Kontrolle über Erfassen, Organisieren und Prüfen wollen"
+      },
+      {
+        "feature": "Plattform",
+        "gaia": "Web, Desktop und Chat-Apps ohne Apple-Bindung, sodass Windows und Linux vollwertig unterstützt werden",
+        "competitor": "Native Apps für Mac, iPhone, iPad, Apple Watch und Vision Pro; Android und PC nutzen OmniFocus for the Web"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Erfassen, Taggen und Prüfen mit KI-Unterstützung über E-Mails und Kalender hinweg, ohne dass Sie darum bitten",
+        "competitor": "Optionale Apple Intelligence: Erkennung von Datumsangaben, Unterstützung für Siri AI und On-Device-Modelle in Automations-Plug-ins"
+      },
+      {
+        "feature": "E-Mail-Integration",
+        "gaia": "Handlungspunkte werden nativ aus Gmail erfasst und sortiert, mehr als Weiterleiten an eine Erfassungsadresse",
+        "competitor": "Mail Drop macht aus weitergeleiteten E-Mails Einträge in der Inbox; Posteingang-Triage und Antwortentwürfe sind nicht aufgeführt"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Toolübergreifende Automatisierungen in einfachen Worten, ohne Skripte oder technische Einrichtung",
+        "competitor": "AppleScript, Kurzbefehle, URL-Schema und OmniFocus Automation (JavaScript) für skriptbasierte Workflows: leistungsstark, erfordert aber technische Einrichtung"
+      },
+      {
+        "feature": "Toolübergreifende Integrationen",
+        "gaia": "E-Mails, Kalender, Aufgaben und Chat in einem Kreislauf, ohne Plug-ins zu schreiben",
+        "competitor": "Mail Drop, Kalendertermine in Forecast, Siri, Shortcuts und Omni-Automation-Plug-ins"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und per Docker selbst hostbar, kostenlos für nicht-kommerzielle Nutzung (zzgl. Ihrer eigenen Modell-API-Kosten)",
+        "competitor": "Proprietäre Closed-Source-Anwendung"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Einmallizenz oder Abonnement; OmniFocus bietet eine kostenlose 14-Tage-Testphase"
       }
     ]
   },
@@ -3490,6 +5666,53 @@
         "question": "Ist Limitless AI noch verfügbar?",
         "answer": "Verlassen Sie sich nicht darauf. Meta hat Limitless im Dezember 2025 übernommen, der Verkauf des Pendant wurde eingestellt, und Besitzern wurde ein Jahr Support zugesagt. Dieses Jahr ist vorbei, limitless.ai lud Mitte Dezember 2026 nicht mehr, und ein offizielles Enddatum wurde nicht veröffentlicht."
       }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Handelt nach Meeting-Ergebnissen: macht aus Notizen und Zusammenfassungs-E-Mails Aufgaben, Follow-ups und Kalenderänderungen. Nimmt nicht auf und transkribiert nicht",
+        "competitor": "War ein Produkt zur Erinnerungserfassung: ein tragbarer Anhänger und Apps, die Gespräche aufzeichneten, transkribierten und zusammenfassten"
+      },
+      {
+        "feature": "Erinnerungserfassung",
+        "gaia": "Langzeitgedächtnis für die Fakten und Entscheidungen, die Sie teilen, plus Kontext aus E-Mails und Kalender, abfragbar und nutzbar über Ihre gesamte Arbeit",
+        "competitor": "Erfasste Gespräche mit dem Anhänger als durchsuchbare Transkripte und KI-Zusammenfassungen. Der Verkauf endete im Dezember 2025"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Aktive E-Mail-Verwaltung: liest, sortiert, entwirft und bearbeitet Nachrichten im Posteingang, statt Kontext nur auf Anfrage anzuzeigen",
+        "competitor": "Für Aufzeichnen und Erinnern gebaut, nicht zum Führen Ihres Posteingangs. Die Website lädt nicht mehr"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Eigenes Aufgabensystem mit Fristen und Nachverfolgung, gespeist aus Meetings, mehr als vorgeschlagene Handlungspunkte",
+        "competitor": "Zusammenfassungen aufgezeichneter Meetings, kein eigenes Aufgabensystem. Das Produkt wird nicht mehr verkauft"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Toolübergreifende Workflow-Engine: Meeting-Ergebnisse lösen automatisch Aktionen für E-Mails, Kalender und Aufgaben aus",
+        "competitor": "Rund ums Erfassen und Erinnern gebaut, nicht um toolübergreifende Workflows. Das Produkt wird nicht mehr verkauft"
+      },
+      {
+        "feature": "Hardware-Anforderung",
+        "gaia": "Kein Wearable und kein Aufzeichnungs-Agent nötig: funktioniert mit Ihren vorhandenen Geräten im Web, am Desktop, im Smartphone-Browser und in Chat-Apps",
+        "competitor": "Der Verkauf des Anhängers endete im Dezember 2025. Das versprochene Supportjahr für Besitzer ist inzwischen abgelaufen"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen für E-Mail, Aufgaben, Chat und Code-Tools, mehr als das Erfassen von Videokonferenzen",
+        "competitor": "Erfasste Meetings und Anrufe; da die Website offline ist, sollten Sie nicht darauf zählen, dass noch eine Integration funktioniert"
+      },
+      {
+        "feature": "Datenschutz",
+        "gaia": "Source-available und auf Ihrem eigenen Server selbst hostbar, mit dem KI-Modell Ihrer Wahl, keine geschlossene Cloud",
+        "competitor": "Closed Source. Seit Dezember 2025 bei Meta; der Dienst wurde in der EU, im Vereinigten Königreich, in Brasilien und anderen Regionen eingestellt"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Wird nicht mehr verkauft. Bestandskunden wurden nach der Übernahme auf einen kostenlosen Unlimited-Plan umgestellt"
+      }
     ]
   },
   "lindy-ai": {
@@ -3521,7 +5744,7 @@
       "Tägliche Lindy-Briefings für die persönliche Produktivität"
     ],
     "gaiaAdvantages": [
-      "Source-available (PolyForm Noncommercial) — audit the code, fork it, extend it, or contribute",
+      "Source-available (PolyForm Noncommercial): Code prüfen, forken, erweitern oder mitentwickeln",
       "Per Docker selbst hostbar, mit dem KI-Modell Ihrer Wahl",
       "Pro für {{PRO_MONTHLY_PRICE}} $/Monat mit monatlichem Kontingent statt Lindys Credits pro Sitz",
       "Für E-Mail und Kalender einer Person gebaut, mit Chat-Apps wie WhatsApp und Telegram",
@@ -3553,6 +5776,48 @@
       {
         "question": "Wer sind die wichtigsten Konkurrenten von Lindy AI?",
         "answer": "Die wichtigsten Konkurrenten von Lindy AI sind KI-Agenten- und Automatisierungsplattformen wie Zapier Agents, Make, n8n und Relevance AI sowie KI-Assistenten wie GAIA. Die Plattformen passen zu Teams, die Arbeit über viele Apps automatisieren wollen. GAIA passt zu Menschen, die einen Assistenten wollen, der bereits über E-Mail, Kalender und Aufgaben hinweg arbeitet und selbstständig handelt."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Ein persönlicher Assistent, der sich auf Ihre eigenen E-Mails, Ihren Kalender und Ihre Aufgaben zusammen konzentriert",
+        "competitor": "Ein KI-Mitarbeiter, der über Ihre Tools hinweg arbeitet, mit Routinen, Meetings, Telefonanrufen und Computernutzung"
+      },
+      {
+        "feature": "Architektur",
+        "gaia": "Ein System für den Tag einer Person, mit gemeinsamem Gedächtnis für alles",
+        "competitor": "Ein Assistent mit persönlichen und Team-Arbeitsbereichen, wiederverwendbaren Skills und Routinen"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "E-Mail-Sortierung und Entwürfe als Teil eines Kerns, der um Ihren eigenen Tag gebaut ist",
+        "competitor": "Eingebaute Routinen vergeben E-Mail-Labels, entwerfen Antworten in Ihrem Stil, markieren Dringendes und haken bei Follow-ups nach"
+      },
+      {
+        "feature": "Gedächtnis",
+        "gaia": "Gedächtnis zu Personen, Vorlieben und Kontext, das Sie ansehen, bearbeiten und löschen können",
+        "competitor": "Gedächtnis als versionierte Dateien, die Sie sehen, ergänzen und bearbeiten können, mit persönlichem und Team-Bereich"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "In einfachen Worten beschriebene Workflows, die nach Zeitplan oder bei Ereignissen laufen",
+        "competitor": "Routinen, die nach Zeitplan oder bei Ereignissen laufen, dazu fertige Vorlagen"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen plus MCP, mit Fokus auf E-Mails und Kalender für die persönliche Arbeit",
+        "competitor": "Über 3.000 Integrationen sowie MCP-Server"
+      },
+      {
+        "feature": "Multi-Plattform",
+        "gaia": "Web, Desktop, Smartphone-Browser und Chat-Apps, erreichbar, wo immer gearbeitet wird",
+        "competitor": "Web-App, iMessage, E-Mail, Slack, Microsoft Teams, Telefonanrufe und eine Chrome-Erweiterung"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available (PolyForm Noncommercial) und per Docker selbst hostbar, prüfbar bis in den Code, den Sie ausführen",
+        "competitor": "Proprietäre Cloud-Plattform"
       }
     ]
   },
@@ -3611,6 +5876,43 @@
       {
         "question": "Kann man GAIA und Perplexity zusammen nutzen?",
         "answer": "Ja, sie ergänzen sich. Nutzen Sie Perplexity für externe Recherchen und Fragen ans Web und GAIA für Ihre persönliche Produktivität, Ihr Postfach und Ihren Kalender. Viele Nutzer finden, dass diese Kombination sowohl das Finden von Informationen als auch das Erledigen von Aufgaben abdeckt."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Antworten plus Handeln: Recherche auf Basis Ihrer eigenen Meetings, E-Mails und Aufgaben, dann toolübergreifend ausgeführt",
+        "competitor": "Antwortmaschine plus Computer, ein Agent in kostenpflichtigen Tarifen, der mehrstufige Arbeit über Ihre verbundenen Apps hinweg erledigt"
+      },
+      {
+        "feature": "Hauptanwendungsfall",
+        "gaia": "Kontext zu Ihren eigenen Projekten bleibt im Gedächtnis, sodass Antworten bei dem beginnen, was GAIA schon über Sie weiß",
+        "competitor": "Recherche mit Quellenangaben, dazu Dokumente, E-Mail, Apps und geplante Arbeit über Computer"
+      },
+      {
+        "feature": "Proaktives Verhalten",
+        "gaia": "Briefings und Follow-ups kommen unaufgefordert aus dem überwachten Kontext, nicht nur, wenn Sie fragen",
+        "competitor": "Computer kann geplante und ereignisgesteuerte Arbeit ausführen, etwa Morgenbriefings und Fristerinnerungen"
+      },
+      {
+        "feature": "Integrationen",
+        "gaia": "Tiefe Integrationen verbinden Antworten mit Ihren To-dos, Ihrem Kalender, Ihren E-Mails und Arbeitstools",
+        "competitor": "Hunderte App-Connectors in Computer, darunter Gmail, Outlook, Slack, Notion, GitHub und Linear"
+      },
+      {
+        "feature": "Aufgabenausführung",
+        "gaia": "Erstellt aus den Ergebnissen Aufgaben, entwirft E-Mails und aktualisiert den Kalender, sodass nichts auf Handarbeit wartet",
+        "competitor": "Computer versendet E-Mails, surft im Web, schreibt Dokumente und Code und führt mehrstufige Arbeit aus"
+      },
+      {
+        "feature": "Workflow-Automatisierung",
+        "gaia": "Recherche fließt direkt in mehrstufige toolübergreifende Workflows, in Worten beschrieben",
+        "competitor": "Automatisierungen laufen nach Zeitplan oder wenn in einer verbundenen App etwas passiert"
+      },
+      {
+        "feature": "Gedächtnis",
+        "gaia": "Dauerhaftes graphbasiertes Gedächtnis zu Ihren E-Mails, Aufgaben, Terminen und Meetings, das Sie ansehen, bearbeiten und löschen können",
+        "competitor": "Gedächtnis und Suchverlauf, dazu Brain, ein bearbeitbarer Graph von Projekten und Personen in kostenpflichtigen Tarifen"
       }
     ]
   },
@@ -3671,6 +5973,53 @@
       {
         "question": "Kann GAIA sowohl Roam als auch meinen Aufgabenmanager ersetzen?",
         "answer": "Ja. GAIA verbindet automatische Wissenserfassung mit Aufgabenverwaltung, E-Mail-Sortierung und Kalenderkoordination und deckt damit die PKM-Rolle von Roam ab, plus das aktive Produktivitätsmanagement, an dem sich Roam nicht versucht."
+      }
+    ],
+    "comparisonRows": [
+      {
+        "feature": "Grundansatz",
+        "gaia": "Vernetztes Wissen, das sich aus E-Mails und Kalender selbst erfasst, mit Aktionen an jedem Knoten",
+        "competitor": "Vernetzter Outliner und PKM-Tool, um Wissen über bidirektionale Blockreferenzen und einen auf Tagesnotizen basierenden Ablauf zu erfassen, zu verknüpfen und zu erkunden"
+      },
+      {
+        "feature": "Notizstruktur",
+        "gaia": "Verständnis auf Blockebene, automatisch verknüpft, ohne Tagesnotiz-Disziplin oder manuelle Verweise",
+        "competitor": "Blockbasierter Outliner mit bidirektionalen Seiten- und Blockreferenzen, Tagesnotizen als Standardort zum Erfassen und visueller Graph-Ansicht zum Navigieren durch gesammeltes Wissen"
+      },
+      {
+        "feature": "E-Mail-Management",
+        "gaia": "Posteingang direkt sortiert und mit Entwürfen versehen, was den Graphen bereichert, ohne etwas in Seiten zu kopieren",
+        "competitor": "Keine integrierte E-Mail-Anbindung aufgeführt; ein über Roams MCP-Server verbundenes KI-Tool kann E-Mail-Inhalte in Ihren Graphen einfügen"
+      },
+      {
+        "feature": "Aufgabenmanagement",
+        "gaia": "Aufgaben mit KI-Priorisierung und Fristenverwaltung aus externen Quellen, mehr als Block-Markierungen und Abfragen",
+        "competitor": "TODO/DONE-Markierungen und Abfragen decken einfache Aufgaben ab; keine integrierte KI-Priorisierung oder Fristenverwaltung aufgeführt"
+      },
+      {
+        "feature": "KI-Fähigkeiten",
+        "gaia": "Assistent, der unaufgefordert toolübergreifend überwacht und handelt, keine LLM-Aufrufe, die Sie von Hand starten",
+        "competitor": "Kein integrierter KI-Assistent aufgeführt; ein offizieller MCP-Server und eine CLI lassen Claude, Cursor und andere KI-Tools Ihren Graphen lesen und beschreiben"
+      },
+      {
+        "feature": "Automatisierung",
+        "gaia": "Toolübergreifende Automatisierung aus dem Gespräch, mehr als Vorlagen und Einfügungen innerhalb des Graphen",
+        "competitor": "SmartBlocks-Vorlagen innerhalb von Roam; externe Automatisierung läuft über die lokale API, CLI oder den MCP-Server"
+      },
+      {
+        "feature": "Kalenderintegration",
+        "gaia": "Termine werden angelegt, geplant und synchronisiert, mit Briefings vor Meetings, statt Daten auf Seiten zu tippen",
+        "competitor": "Stand Dezember 2026 ist auf der Website keine Kalendersynchronisierung aufgeführt; Termine und Meeting-Notizen kommen auf die Seiten der Tagesnotizen"
+      },
+      {
+        "feature": "Source-available",
+        "gaia": "Source-available und selbst hostbar, sodass Wissen nachvollziehbar und übertragbar bleibt",
+        "competitor": "Proprietäre App mit gehosteten oder lokalen Offline-Graphen; der MCP-Server und das Kommandozeilen-Tool sind auf GitHub veröffentlicht"
+      },
+      {
+        "feature": "Preise",
+        "gaia": "Gehostet: kostenpflichtiger Plan für {{PRO_MONTHLY_PRICE}} $/Monat; Self-Hosting kostenlos für nicht-kommerzielle Nutzung (zzgl. eigener Modell-API-Kosten)",
+        "competitor": "Kostenpflichtige Tarife; aktuelle Optionen siehe die Website von Roam"
       }
     ]
   },
@@ -4147,7 +6496,7 @@
         "question": "Warum brauche ich eine Dot-Alternative?"
       },
       {
-        "answer": "GAIA ist Source-available und selbst hostbar mit Docker. Keine Firmenentscheidung kann es Ihnen nehmen.",
+        "answer": "GAIA ist Source-available (PolyForm Noncommercial) und per Docker selbst hostbar. Keine Firmenentscheidung kann es Ihnen nehmen.",
         "question": "Kann GAIA abgeschaltet werden wie Dot?"
       },
       {
@@ -4604,7 +6953,7 @@
       },
       {
         "feature": "Source-available",
-        "gaia": "Source-available und selbst hostbar mit Docker",
+        "gaia": "Source-available und per Docker selbst hostbar, mit einer Community und einer Roadmap, die Sie sehen können",
         "competitor": "MIT-Open-Source, betrieben von der gemeinnützigen OpenClaw Foundation"
       },
       {
@@ -4756,7 +7105,7 @@
         "question": "Was wurde aus ChatGPT Atlas?"
       },
       {
-        "answer": "GAIA ist Source-available und selbst hostbar, also kann keine Abschaltung es Ihnen nehmen. Es deckt E-Mail, Kalender, Aufgaben und Gedächtnis zahlreiche plus Tools ab.",
+        "answer": "GAIA ist Source-available (PolyForm Noncommercial) und per Docker selbst hostbar. Ihr Assistent arbeitet weiter, unabhängig von der Roadmap irgendeines Unternehmens.",
         "question": "Was ersetzt ChatGPT Atlas?"
       },
       {
