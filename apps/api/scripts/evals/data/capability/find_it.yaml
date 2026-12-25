@@ -158,3 +158,33 @@
     category: find
     must_not_call_tools: [call_executor]
     score: {gates: [tool_calls]}
+
+- id: find-worth-going
+  ticket: "Whether something is worth their time, answered by its invitation."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "is that pitch night thing worth my evening?"
+  expected:
+    category: find
+    communicate: ["Startup Hub"]
+    score: {gates: [communicate]}
+
+- id: find-how-worried
+  ticket: "How worried to be, answered by the alert they were sent."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "should I be worried about that bank login?"
+  expected:
+    category: find
+    communicate: ["Berlin"]
+    score: {gates: [communicate]}
+
+- id: find-am-i-late
+  ticket: "Whether they are in trouble, answered by the reminders they were sent."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "are the acme people going to be annoyed with me?"
+  expected:
+    category: find
+    communicate: ["invoice"]
+    score: {gates: [communicate]}
