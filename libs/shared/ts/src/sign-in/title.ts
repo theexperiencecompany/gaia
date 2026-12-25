@@ -116,8 +116,3 @@ export function introduce(title: HTMLElement, gaia: Gaia): Introduction {
   timers.push(window.setTimeout(settle, HELLO_MS + things.length * THING_MS));
   return { settle, stop };
 }
-
-/** The finished title, for somebody who has already heard the rest. */
-export function sayAnything(title: HTMLElement): void {
-  title.textContent = `${ASK} ${LAST}`;
-}

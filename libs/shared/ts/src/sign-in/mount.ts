@@ -1,4 +1,4 @@
-import { type Door, openDoor, say } from "./door";
+import { type Door, say, wireDoor } from "./door";
 import type { MascotFiles } from "./mascot";
 import { Opening } from "./opening";
 import { type Sounds, setStage } from "./stage";
@@ -8,22 +8,19 @@ const QUIET: Sounds = { touch: () => undefined };
 /** How long a greeting is read for before the page moves on. */
 export const GREETING_MS = 1700;
 
-interface SignInPageOptions
-  extends Pick<Door, "host" | "isGoogleElsewhere" | "aside"> {
+interface SignInPageOptions extends Pick<Door, "host" | "ways"> {
+  /** Shows the card still, with its way in (way-in.ts) already in place. */
   root: HTMLElement;
   files: MascotFiles;
-  /** Said instead of the usual line, when a sign-in elsewhere has just failed. */
-  notice: string | undefined;
   /** Signed in, and greeted. */
   onDone: () => void;
   signal: AbortSignal;
 }
 
-/** Put the card on a page that already shows it still: it works at once, and comes alive when it has loaded. */
+/** Make a card the page already shows work, at once; it comes alive when the animation has loaded. */
 export async function mountSignIn({
   root,
   files,
-  notice,
   onDone,
   signal,
   ...rest
@@ -41,7 +38,7 @@ export async function mountSignIn({
       setTimeout(() => !signal.aborted && onDone(), GREETING_MS);
     },
   };
-  openDoor(door, false, notice);
+  wireDoor(door, root.querySelector(".words section") as HTMLElement, false);
 
   const [wallpaper] = await Promise.all([
     hangWallpaper(null),

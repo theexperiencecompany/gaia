@@ -1,9 +1,10 @@
 /** GAIA's animated file on a canvas, in its everyday look. */
 
-import { Alignment, Fit, Layout, Rive, RuntimeLoader } from "@rive-app/webgl2";
+import type { Rive } from "@rive-app/webgl2";
 
 /** Where the animated file and Rive's player are served from. */
 export interface MascotFiles {
+  /** Packed with `gzip -9n`: hosts send a .riv as it is, at nearly three times the size. */
   animation: string;
   player: string;
 }
@@ -29,12 +30,29 @@ export interface Mascot {
   sleep: () => void;
 }
 
-function open(canvas: HTMLCanvasElement, files: MascotFiles): Promise<Rive> {
+async function unpack(url: string): Promise<ArrayBuffer> {
+  const file = await fetch(url);
+  if (!file.ok || !file.body)
+    throw new Error(`GAIA's animation did not load: ${file.status}`);
+  const unpacked = file.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(unpacked).arrayBuffer();
+}
+
+async function open(
+  canvas: HTMLCanvasElement,
+  files: MascotFiles,
+): Promise<Rive> {
+  // The player is most of the page's weight, and the card works before it is here.
+  const [player, buffer] = await Promise.all([
+    import("@rive-app/webgl2"),
+    unpack(files.animation),
+  ]);
+  const { Alignment, Fit, Layout, Rive, RuntimeLoader } = player;
   RuntimeLoader.setWasmUrl(files.player);
   RuntimeLoader.setWasmFallbackUrl(null);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
-      src: files.animation,
+      buffer,
       canvas,
       artboard: "GAIA",
       stateMachine: "Mascot",
