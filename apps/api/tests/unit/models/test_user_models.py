@@ -15,6 +15,7 @@ from app.models.user_models import (
     OnboardingRequest,
     UserDocument,
 )
+from app.services.notification.channel_preferences import wants_email
 
 # ---------------------------------------------------------------------------
 # OnboardingRequest.validate_timezone
@@ -209,14 +210,18 @@ class TestOnboardingPreferencesLanguage:
         assert OnboardingPreferences(language=raw).language is None
 
 
-def test_a_choice_only_a_newer_build_knows_is_left_out_and_the_account_still_loads() -> None:
-    account = {"id": "c6c289e49e9c05b214586038", "email": "user@example.com"}
+@pytest.mark.regression
+def test_an_account_loads_with_a_choice_only_a_newer_build_knows_and_keeps_it() -> None:
     topics = {"tips": False, "a_later_topic": False}
-
-    stored = UserDocument.model_validate({**account, "email_topic_prefs": topics})
-    signed_in = AuthenticatedUser.model_validate(
-        {"user_id": account["id"], "email_topic_prefs": topics}
+    stored = UserDocument.model_validate(
+        {
+            "id": "c6c289e49e9c05b214586038",
+            "email": "user@example.com",
+            "email_topic_prefs": topics,
+        }
     )
+    signed_in = AuthenticatedUser(user_id=stored.id, email_topic_prefs=stored.email_topic_prefs)
 
-    assert stored.email_topic_prefs == signed_in.email_topic_prefs == {EmailTopic.TIPS: False}
-    assert UserDocument.model_validate(account).email_topic_prefs is None
+    assert stored.email_topic_prefs == signed_in.email_topic_prefs == topics
+    assert not wants_email(stored, EmailTopic.TIPS)
+    assert wants_email(stored, EmailTopic.UPDATES)
