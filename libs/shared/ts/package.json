@@ -46,6 +46,7 @@
     "./todos": "./src/todos/index.ts",
     "./utils/dateUtils": "./src/utils/dateUtils.ts",
     "./utils/connectReturn": "./src/utils/connectReturn.ts",
+    "./utils/contrast": "./src/utils/contrast.ts",
     "./utils/firstName": "./src/utils/firstName.ts",
     "./utils/auth": "./src/utils/auth.ts",
     "./utils/sessionCookies": "./src/utils/sessionCookies.ts",
