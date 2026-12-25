@@ -593,7 +593,7 @@ async def test_a_named_page_that_does_not_say_it_yet_is_watched_for_the_day_it_d
     web: Web, setup: dict[str, object]
 ) -> None:
     web.put(SHOP, TERMS)
-    _set_up(web, **setup)
+    _set_up(web, label="An arbitration clause", **setup)
     web.model.says["task_watch_plan"] = {"search": "terms"}
     web.finds["terms"] = {"https://news.example/1": "Terms"}
     web.put("https://news.example/1", "", 403)
@@ -604,7 +604,9 @@ async def test_a_named_page_that_does_not_say_it_yet_is_watched_for_the_day_it_d
     whole = "tell me when it is said that disputes go to arbitration"
     assert read.watch.condition == WatchCondition(target=whole)
     source = read.watch.source
-    assert (source.rung, source.url, source.label) == (WatchRung.PAGE, SHOP, "Terms of use")
+    # Called what they asked about and not what the page is, or no news on it would be of that.
+    named = "An arbitration clause"
+    assert (source.rung, source.url, source.label) == (WatchRung.PAGE, SHOP, named)
 
     watcher = Watcher(watch_of(read.watch), web, datetime(2027, 1, 4, tzinfo=UTC))
     await watcher.begin(read_page(TERMS, SHOP))
@@ -613,6 +615,7 @@ async def test_a_named_page_that_does_not_say_it_yet_is_watched_for_the_day_it_d
     now = read_page(f"{TERMS}<p>{clause}</p>", SHOP)
     web.model.says["task_watch_news"] = {"line": line_at(now, clause), "happened": True}
     assert told(await watcher.sees(now)) == clause
+    assert f"has happened to {named} itself" in web.model.asked[-1][1]
 
 
 @pytest.mark.parametrize(
@@ -646,7 +649,7 @@ async def test_a_page_a_browser_has_to_draw_is_watched_whole_as_it_is_drawn(web:
     web.put(SHOP, TERMS.replace("<title>Terms of use</title>", ""))
     read = await _read(said="open to new members")
     assert read.watch is not None
-    assert (read.watch.source.rung, read.watch.source.label) == (WatchRung.PAGE, "Terms")
+    assert (read.watch.source.rung, read.watch.source.label) == (WatchRung.PAGE, "Desk")
 
 
 async def test_a_better_page_is_named_before_the_one_given_is_watched_whole(web: Web) -> None:

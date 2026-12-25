@@ -67,6 +67,9 @@ _PART_OF_A_LIST: Final = (
 class _NotThereYet(WatchReadResponse):
     """Nothing on a page says it or lists it, as far as the model can tell; some day something may."""
 
+    #: What they asked about, in a few words.
+    label: str
+
 
 async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) -> WatchReadResponse:
     """Return the watch a sentence describes with what it reads now, a question, or why it can't be watched."""
@@ -82,7 +85,7 @@ async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) ->
         # They named the page, so another one is theirs to choose.
         return WatchReadResponse(trouble=f"{answer.trouble}. It can be watched at {other}")
     if isinstance(answer, _NotThereYet):
-        whole = await _whole_page(user_id, asked.sentence, asked.url, now)
+        whole = await _whole_page(user_id, asked.sentence, asked.url, answer.label, now)
         if whole is not None:
             return whole
     is_searchable = elsewhere is not None and elsewhere.source.query is not None
@@ -90,15 +93,14 @@ async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) ->
 
 
 async def _whole_page(
-    user_id: str, sentence: str, url: str, now: datetime
+    user_id: str, sentence: str, url: str, label: str, now: datetime
 ) -> WatchReadResponse | None:
     """Watch a page they named for the day it says it: by its headline it is known, and all new on it is judged.
 
     None when nothing on the page would tell that it is still that page.
     """
     for rung in (WatchRung.PAGE, WatchRung.BROWSER):
-        site = _host(url)
-        source = WatchSource(rung=rung, label=site, site=site, url=url)
+        source = WatchSource(rung=rung, label=label, site=_host(url), url=url)
         page = await fetch(user_id, source)
         if isinstance(page, Unseen):
             continue
@@ -106,11 +108,10 @@ async def _whole_page(
         if at is None:
             continue
         pick = WatchPick(title=page.title, spots=spots_for(page, [at], None))
-        label = page.title or page.lines[at].text
         asked = WatchTriggerInput(
             sentence=sentence,
             template=WatchTemplate.STATE,
-            source=source.model_copy(update={"label": label, "pick": pick}),
+            source=source.model_copy(update={"pick": pick}),
             condition=WatchCondition(target=sentence),
             every_minutes=max(
                 WATCH_UNHURRIED_MINUTES, slowest_allowed(WatchTemplate.STATE, source)
@@ -215,7 +216,9 @@ async def _on_page(
     pick, not_there = _pick(setup, page), f"GAIA couldn't find it on {source.site or 'that page'}"
     if setup.kind == "elsewhere" or (pick is None and setup.kind != "uptime"):
         is_price = setup.kind == "number" or _ABOUT_MONEY.search(sentence) is not None
-        return (WatchReadResponse if is_price else _NotThereYet)(trouble=not_there)
+        if is_price:
+            return WatchReadResponse(trouble=not_there)
+        return _NotThereYet(trouble=not_there, label=setup.label)
     awaited = _awaited(sentence, setup)
     if awaited is not None and setup.is_true_now:
         return _so_already(setup.label, setup.value or awaited)
