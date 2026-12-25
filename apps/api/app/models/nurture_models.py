@@ -35,7 +35,6 @@ class WhyLeftDocument(OwnedDocument):
 
     token: NonBlankStr
     reason: WhyLeftReason | None = None
-    created_at: datetime | None = None
 
 
 class WhyLeftUpdate(BaseModel):
