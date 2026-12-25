@@ -29,7 +29,7 @@ vi.mock("@/hooks/useElectron", () => ({
 }));
 vi.mock("next/image", () => ({ default: () => null }));
 // jsdom draws nothing: the animation never arrives, and the card has to work without it.
-vi.mock("@rive-app/webgl2", () => ({}));
+vi.mock("@gaia/mascot-player", () => ({}));
 vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("no animation")));
 
 import { SignInCard } from "./SignInCard";

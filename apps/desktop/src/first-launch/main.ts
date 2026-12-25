@@ -11,7 +11,8 @@ import { Opening, SKIP_TO_MS } from "@gaia/shared/sign-in/opening";
 import { setStage } from "@gaia/shared/sign-in/stage";
 import { hangWallpaper } from "@gaia/shared/sign-in/wallpaper";
 import { clearWords, say } from "@gaia/shared/sign-in/words";
-import player from "@rive-app/webgl2/rive.wasm?url";
+import * as code from "@rive-app/webgl2";
+import wasm from "@rive-app/webgl2/rive.wasm?url";
 import type { FirstLaunchApi } from "../first-launch-api";
 import { Sound } from "./sound";
 
@@ -29,7 +30,7 @@ const host = window.firstLaunch;
 const sound = new Sound();
 const stage = setStage(
   document.querySelector("#sign-in") as HTMLElement,
-  { animation, player },
+  { animation, player: { code, wasm } },
   sound,
   // The page lives exactly as long as its window.
   new AbortController().signal,

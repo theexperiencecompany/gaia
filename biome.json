@@ -17,6 +17,7 @@
       "**/*.{js,jsx,ts,tsx,json,md,mdx,yml,yaml,html,css,scss,sass}",
       "!!apps/web/public/*",
       "apps/web/public/data",
+      "!!libs/mascot-player/player.min.js",
       "!!**/node_modules",
       "!!**/.next",
       "!!**/dist",
