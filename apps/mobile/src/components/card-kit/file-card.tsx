@@ -36,7 +36,7 @@ function FileTypeIcon({ extension }: { extension: string }) {
       </Svg>
       <Box className="h-full flex-col items-center justify-center gap-0.5 pt-1.5">
         <Glyph size={ICON_SIZE * 0.36} color="#FFFFFF" />
-        <Text className="text-[7px] leading-[8px] font-semibold uppercase text-white">
+        <Text className="text-[7px] leading-[8px] font-semibold uppercase text-on-dark">
           {extension}
         </Text>
       </Box>
@@ -60,7 +60,7 @@ export function FileCard({
   actions,
 }: FileCardProps) {
   return (
-    <Box className="flex w-full items-center rounded-2xl bg-zinc-800 pr-1.5">
+    <Box className="flex w-full items-center rounded-2xl bg-card pr-1.5">
       <Press
         aria-label={`Open ${name}`}
         className="flex min-w-0 flex-1 items-center gap-2.5 p-2.5"
@@ -68,10 +68,8 @@ export function FileCard({
       >
         <FileTypeIcon extension={getFileTypeExtension(mimeType, name)} />
         <Box className="min-w-0 flex-1">
-          <Text className="truncate text-sm font-medium text-zinc-100">
-            {name}
-          </Text>
-          <Text className="text-xs text-zinc-400">
+          <Text className="truncate text-sm font-medium text-ink">{name}</Text>
+          <Text className="text-xs text-ink-muted">
             {sizeBytes === undefined
               ? getFormattedFileType(mimeType, name)
               : formatFileSize(sizeBytes)}

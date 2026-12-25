@@ -167,7 +167,7 @@ const useStyles = themedStyles((colors) => ({
     height: CARD_HEIGHT,
     borderRadius: 22,
     borderCurve: "continuous",
-    backgroundColor: colors.control,
+    backgroundColor: colors.bubble,
     borderWidth: 1,
     borderColor: colors.hairline,
     transformOrigin: "top",

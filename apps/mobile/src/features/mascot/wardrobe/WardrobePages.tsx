@@ -25,12 +25,14 @@ const BALL = { skin: 58, worn: 40, eyes: 84 };
 const PLEASED = ["delighted", "beam", "amazed", "proud", "wink"] as const;
 
 const [PLAIN, ...PATTERNS] = SKIN_GROUPS;
+const glowOf = (eyes: EyeColour) =>
+  EYE_COLOURS.find(({ id }) => id === eyes)?.glow ?? "transparent";
 const RAINBOW = [
-  "#ff5a4a",
-  "#ffae1f",
-  "#1fe08a",
-  "#14b8ff",
-  "#9a5bff",
+  glowOf("red"),
+  glowOf("amber"),
+  glowOf("green"),
+  glowOf("blue"),
+  glowOf("violet"),
 ] as const;
 
 export interface WardrobePageProps {
@@ -329,7 +331,7 @@ const useStyles = themedStyles((colors) => ({
     borderRadius: 34,
     borderCurve: "continuous",
   },
-  eyeStylePicked: { backgroundColor: colors.control },
+  eyeStylePicked: { backgroundColor: colors.bubble },
   eyeLabel: { color: colors.text, fontFamily: fonts.medium, fontSize: 14 },
   dots: {
     flexDirection: "row",
@@ -344,6 +346,13 @@ const useStyles = themedStyles((colors) => ({
     borderColor: "transparent",
   },
   ringPicked: { borderColor: colors.contrast },
-  dot: { width: 30, height: 30, borderRadius: 15, overflow: "hidden" },
+  dot: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: colors.hairlineStrong,
+    overflow: "hidden",
+  },
   fill: { flex: 1 },
 }));

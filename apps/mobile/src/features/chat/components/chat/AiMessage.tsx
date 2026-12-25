@@ -12,7 +12,7 @@ import { type WorkingLine, WorkingRow } from "@/features/chat/gaia/WorkingRow";
 import { fileSource } from "@/lib/api";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts, radii } from "@/ui/theme";
+import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
 import { Unfold } from "@/ui/Unfold";
 import { AiBubble } from "./AiBubble";
 import { ToolTimelineCards } from "./ToolTimelineCards";
@@ -61,6 +61,8 @@ export function AiMessage({
   onRetry,
   onFollowUp,
 }: AiMessageProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const visibleBubbles = bubbles.filter((bubble) => bubble.trim().length > 0);
   // The call under way is GAIA's own line; it joins the ones above once it is done.
   const done = working ? finishedPart(timeline) : timeline;
@@ -202,7 +204,7 @@ export function AiMessage({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { width: "100%", gap: 6 },
   quote: {
     marginHorizontal: 16,
@@ -233,7 +235,7 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     borderRadius: radii.lg,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: colors.surface,
   },
   openUi: {
     flexDirection: "row",
@@ -244,7 +246,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: radii.md,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
@@ -275,7 +277,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: colors.surfaceStrong,
   },
   retryLabel: {
     color: colors.text,
@@ -310,4 +312,4 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
-});
+}));

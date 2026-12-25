@@ -4,10 +4,12 @@
  * Same icon set and SVG path data as web: generated from
  * libs/shared/ts/src/icons/icon-paths.generated.json.
  */
+
 import iconPathData from "@shared/ts/src/icons/icon-paths.generated.json";
 import type { ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
+import { useIconColor } from "@/components/card-kit/icon-color";
 import { useInheritedTextStyle } from "@/components/card-kit/text-style";
 import { cn } from "@/lib/utils";
 import type { GaiaIconComponent, IconProps } from "./types";
@@ -44,9 +46,13 @@ function createIcon(name: IconName): GaiaIconComponent {
     style,
   }: IconProps) {
     // As on web: h-/w-/size- classes size the icon and it takes the surrounding text colour.
-    const resolved = useResolveClassNames(
-      cn("size-6 text-white", useInheritedTextStyle(), className),
+    const classes = cn(
+      "size-6 text-ink-strong",
+      useInheritedTextStyle(),
+      className,
     );
+    const resolved = useResolveClassNames(classes);
+    const ownColor = useIconColor(classes);
     const {
       width: _w,
       height: _h,
@@ -66,7 +72,7 @@ function createIcon(name: IconName): GaiaIconComponent {
             key={d}
             d={d}
             fillRule={evenOdd ? "evenodd" : "nonzero"}
-            fill={color ?? resolved.color}
+            fill={color ?? ownColor}
           />
         ))}
       </Svg>
