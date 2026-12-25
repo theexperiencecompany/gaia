@@ -121,6 +121,8 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
         },
     ),
     ("paywall:blocked", {**WEB, "feature": "/api/v1/conversations/{conversation_id}/messages"}),
+    ("account:deletion_requested", {**WEB, "asked_on": "web", "plan": "free"}),
+    ("account:restored", WEB),
     (
         "subscription:activated",
         {

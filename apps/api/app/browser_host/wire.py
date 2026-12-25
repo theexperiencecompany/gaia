@@ -28,6 +28,19 @@ class LeaseRequest(BaseModel):
     seconds: float = Field(gt=0, le=BROWSER_SESSION_LEASE_MAX_SECONDS)
 
 
+class BrowserHolder(StrEnum):
+    """Who drives the browser now: GAIA, or the user it handed a step to."""
+
+    AGENT = "agent"
+    USER = "user"
+
+
+class HolderRequest(BaseModel):
+    """Who the browser is given to."""
+
+    holder: BrowserHolder
+
+
 class CreatedSession(BaseModel):
     """A session the host created: its CDP and live-view websocket URLs and the engine it runs on."""
 

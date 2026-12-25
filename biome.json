@@ -48,12 +48,12 @@
       "!**/pnpm-lock.yaml",
       "!**/*.lock",
       "!**/.env*",
-      "!**/*.d.ts",
+      "!!**/*.d.ts",
       "!**/tsconfig.tsbuildinfo",
       "!**/*.log",
       "!**/.DS_Store",
       "!**/*.generated.ts",
-      "!**/*.generated.json",
+      "!!**/*.generated.json",
       "!libs/shared/ts/src/analytics/generated/analytics-catalog.json",
       "!apps/web/src/**/i18n/*.json"
     ]

@@ -36,12 +36,15 @@ import tests.offline_env  # noqa: F401 -- must run before any app import
 from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
+from app.db.tables.account_deletions import AccountDeletionRow
 from app.db.tables.connected_apps import (
     ConnectedAppClientRow,
     ConnectedAppCredentialRow,
     ConnectedAppGrantRow,
 )
+from app.db.tables.deleted_accounts import DeletedAccountSummaryRow
 from app.db.tables.outbox import OutboxRow
+from app.db.tables.product_totals import DailyProductTotalRow
 from app.db.tables.release import UpgradeStepRow
 
 LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/gaia"  # pragma: allowlist secret
@@ -79,6 +82,9 @@ NATIVE_TABLES = frozenset(
         "mobile_devices",
         # What someone's GAIA wears, added after the move to Postgres.
         "user_mascots",
+        AccountDeletionRow.__tablename__,
+        DeletedAccountSummaryRow.__tablename__,
+        DailyProductTotalRow.__tablename__,
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",
@@ -115,6 +121,9 @@ GLOBAL_TABLES = frozenset(
         "provider_credentials",
         # Provider webhook deliveries, claimed before the user is known.
         "processed_webhooks",
+        # What outlives an erased account, naming nobody: its anonymous row, and each day's counts.
+        DeletedAccountSummaryRow.__tablename__,
+        DailyProductTotalRow.__tablename__,
     }
 )
 #: Float columns, each holding a value that is approximate by nature.

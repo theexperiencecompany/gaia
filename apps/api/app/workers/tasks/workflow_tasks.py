@@ -113,6 +113,7 @@ from app.models.workflow_models import (
     WorkflowUpdate,
 )
 from app.models.workflow_trigger_models import WorkflowTriggerContext
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
 from app.services.conversation.outcome import EntryOutcome, await_outcome
@@ -2066,6 +2067,10 @@ async def _execute_workflow_fire(
                 steps_count=len(workflow.steps),
             )
         )
+
+        if await is_being_deleted(workflow.owner_id):
+            await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
+            return f"Workflow {workflow_id} skipped — its owner's account is being deleted"
 
         # The paid and dormant-owner gates run first and short-circuit admission, so a
         # withheld fire never claims its scheduled occurrence.

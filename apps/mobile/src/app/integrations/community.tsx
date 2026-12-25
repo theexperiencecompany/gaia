@@ -151,6 +151,7 @@ function Community() {
 export default function CommunityRoute() {
   const user = useSessionStore(({ session }) => session?.user);
   if (!user) return <Redirect href="/login" />;
+  if (user.eraseAfter) return <Redirect href="/" />;
   return (
     <SettingsScreen title="Community">
       <Community key={user.id} />
