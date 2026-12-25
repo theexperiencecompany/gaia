@@ -9,11 +9,17 @@ with no transaction open, so the lease, not the lock, keeps a second run off the
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select, update as sql_update
+from sqlalchemy import ColumnElement, exists, func, select, update as sql_update
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.account_deletions import AccountDeletionRow
 from app.models.account_deletion_models import AccountDeletionDocument, AccountDeletionUpdate
+
+
+def owner_stays(owner: InstrumentedAttribute[str]) -> ColumnElement[bool]:
+    """Whether a row's owner is not waiting to be erased: for reads that find whom to act for (lock.py)."""
+    return ~exists().where(AccountDeletionRow.user_id == owner)
 
 
 class AccountDeletionsRepository(
