@@ -636,7 +636,7 @@ def test_ports_lists_every_port_a_lanes_env_contract_names(tmp_path: Path, lane:
     # wt_env.py reserves exactly this list, so a port it misses is one a worktree can take.
     proc = run(tmp_path, "prepare", lane, RUNNER_INDEX=lane)
     assert proc.returncode == 0, proc.stderr
-    contract = (tmp_path / f"gaia-test-services-{lane}.env").read_text()
+    contract = env_file(tmp_path, int(lane)).read_text()
     named = set(re.findall(r"localhost:(\d+)", contract)) | set(
         re.findall(r"^\w+_PORT=(\d+)$", contract, re.MULTILINE)
     )
