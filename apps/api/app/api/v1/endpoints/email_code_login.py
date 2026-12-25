@@ -55,7 +55,14 @@ async def verify_web_email_code(
         oauth_flow_type=OAUTH_FLOW_WEB,
         oauth=OAuthContext(operation="callback", provider=EMAIL_CODE_PROVIDER),
     )
-    signed_in = await _sign_in(body, OAUTH_FLOW_WEB)
+    signed_in = await _sign_in(body)
+    log.audit(
+        "login succeeded",
+        actor=signed_in.user_id,
+        flow=OAUTH_FLOW_WEB,
+        provider=EMAIL_CODE_PROVIDER,
+        is_new_user=signed_in.is_new_user,
+    )
     set_session_cookie(
         response,
         request,
@@ -77,12 +84,19 @@ async def verify_desktop_email_code(
         oauth_flow_type=OAUTH_FLOW_DESKTOP,
         oauth=OAuthContext(operation="callback", provider=EMAIL_CODE_PROVIDER),
     )
-    signed_in = await _sign_in(body, OAUTH_FLOW_DESKTOP)
+    signed_in = await _sign_in(body)
+    log.audit(
+        "login succeeded",
+        actor=signed_in.user_id,
+        flow=OAUTH_FLOW_DESKTOP,
+        provider=EMAIL_CODE_PROVIDER,
+        is_new_user=signed_in.is_new_user,
+    )
     return DesktopSignInResponse(token=signed_in.token, is_new_user=signed_in.is_new_user)
 
 
-async def _sign_in(body: EmailCodeSignInRequest, flow: str) -> EmailCodeSignIn:
-    """Use the code, and record the login the way every other sign-in is recorded."""
+async def _sign_in(body: EmailCodeSignInRequest) -> EmailCodeSignIn:
+    """Use the code, and count the login the way every other sign-in is counted."""
     try:
         signed_in = await email_code.sign_in(body.email, body.code)
     except AppError:
@@ -92,12 +106,5 @@ async def _sign_in(body: EmailCodeSignInRequest, flow: str) -> EmailCodeSignIn:
         observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
         raise
     log.set(user_id=signed_in.user_id, is_new_user=signed_in.is_new_user)
-    log.audit(
-        "login succeeded",
-        actor=signed_in.user_id,
-        flow=flow,
-        provider=EMAIL_CODE_PROVIDER,
-        is_new_user=signed_in.is_new_user,
-    )
     observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.OK)
     return signed_in
