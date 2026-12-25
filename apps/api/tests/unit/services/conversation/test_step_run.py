@@ -9,6 +9,7 @@ from app.constants.chat import TOOL_CALLS_CARD
 from app.models.conversation_frame_models import ResponseEvent, RetractFrame, ToolDataEvent
 from app.models.conversation_log_models import (
     CommsPhase,
+    ConversationState,
     Entry,
     LoggedEntry,
     PreemptHint,
@@ -33,7 +34,7 @@ from app.services.conversation.step import advance
 from app.utils.hot_path import after_reply_shown
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import captured_wide_event
-from tests.unit.services.conversation.log_helpers import stop, user
+from tests.unit.services.conversation.log_helpers import fired, notice, stop, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     STEP_LIMIT_SECONDS,
@@ -45,6 +46,7 @@ from tests.unit.services.conversation.runtime_doubles import (
     Do,
     Fail,
     Forgetful,
+    Pause,
     Runtime,
     ScriptedRun,
     Started,
@@ -79,6 +81,17 @@ async def replies(rt: Runtime) -> list[Reply]:
 
 async def settles(rt: Runtime) -> list[ReplySettled]:
     return [item.entry for item in await rt.entries() if isinstance(item.entry, ReplySettled)]
+
+
+async def outcomes(rt: Runtime) -> list[tuple[ReplyOutcome, tuple[str, ...]]]:
+    return [(item.outcome, item.answers) for item in await settles(rt)]
+
+
+def note(seen: list[bool]) -> Action:
+    async def action() -> None:
+        seen.append(True)
+
+    return action
 
 
 def lose_the_claim_at(rt: Runtime, point: str) -> None:
@@ -213,6 +226,167 @@ async def test_what_streams_after_the_answer_settled_is_skipped_until_the_follow
     assert (reply.text, reply.follow_up_actions) == ("done", ("Book it",))
 
 
+@pytest.mark.regression
+async def test_a_message_sent_while_suggestions_are_made_is_answered_at_once() -> None:
+    """Regression (bench): a stalled suggestion call held the next message for five minutes."""
+    rt = Runtime()
+    suggested: list[bool] = []
+    rt.runner.script(
+        [
+            text("one"),
+            Answered(Replied("one")),
+            Pause((arrive(rt, user("u2")),)),
+            Do(note(suggested)),
+            Finished(Replied("one", follow_up_actions=("Book it",))),
+        ],
+        [Finished(Replied("two"))],
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert suggested == []
+    assert await outcomes(rt) == [
+        (ReplyOutcome.ANSWERED, ("u1",)),
+        (ReplyOutcome.ANSWERED, ("u2",)),
+    ]
+    assert rt.runner.overlaps == 0
+
+
+@pytest.mark.regression
+async def test_a_message_waiting_when_the_answer_settles_never_waits_for_suggestions() -> None:
+    rt = Runtime()
+    suggested: list[bool] = []
+    rt.runner.script(
+        [
+            text("one"),
+            Do(arrive(rt, user("u2"))),
+            Answered(Replied("one")),
+            Do(note(suggested)),
+            Finished(Replied("one")),
+        ],
+        [Finished(Replied("two"))],
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert suggested == []
+    assert [item.answers for item in await settles(rt)] == [("u1",), ("u2",)]
+
+
+@pytest.mark.regression
+async def test_a_stop_while_suggestions_are_made_ends_them_and_keeps_the_answer() -> None:
+    rt = Runtime()
+    suggested: list[bool] = []
+    rt.runner.script(
+        [
+            text("one"),
+            Answered(Replied("one")),
+            Pause((arrive(rt, stop("s")),)),
+            Do(note(suggested)),
+            Finished(Replied("one", follow_up_actions=("Book it",))),
+        ]
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert suggested == []
+    assert await outcomes(rt) == [(ReplyOutcome.ANSWERED, ("u1",))]
+    assert [(reply.text, reply.follow_up_actions) for reply in await replies(rt)] == [("one", ())]
+
+
+@pytest.mark.regression
+async def test_a_run_owing_messages_goes_on_without_making_suggestions_first() -> None:
+    rt = Runtime()
+    suggested: list[bool] = []
+    rt.runner.script(
+        [Forgetful(), Answered(Silent()), Do(note(suggested)), Finished(Silent())],
+        [Finished(Replied("done"))],
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert suggested == []
+    assert await outcomes(rt) == [(ReplyOutcome.ANSWERED, ("u1",))]
+
+
+async def test_an_entry_that_needs_no_answer_leaves_the_suggestions_coming(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rt = Runtime()
+    reads: list[int] = []
+    read_state = rt.log.state
+
+    async def counted(conversation_id: str, user_id: str) -> ConversationState:
+        state = await read_state(conversation_id, user_id)
+        reads.append(state.head)
+        return state
+
+    async def nothing() -> None:
+        return None
+
+    async def count_reads() -> None:
+        monkeypatch.setattr(rt.log, "state", counted)
+
+    rt.runner.script(
+        [
+            text("one"),
+            Answered(Replied("one")),
+            Do(count_reads),
+            Pause((arrive(rt, notice("n1")), nothing, nothing)),
+            Finished(Replied("one", follow_up_actions=("Book it",))),
+        ]
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert [reply.follow_up_actions for reply in await replies(rt)] == [("Book it",)]
+    # The notice is read once, not again on every tick.
+    assert reads == [4]
+
+
+async def test_an_entry_logged_while_the_answer_was_written_leaves_the_suggestions_coming() -> None:
+    rt = Runtime()
+    rt.runner.script(
+        [
+            text("one"),
+            Do(arrive(rt, notice("n1"))),
+            Answered(Replied("one")),
+            Finished(Replied("one", follow_up_actions=("Book it",))),
+        ]
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert [reply.follow_up_actions for reply in await replies(rt)] == [("Book it",)]
+
+
+async def test_a_stop_before_the_message_leaves_its_suggestions_coming() -> None:
+    rt = Runtime()
+    rt.runner.script(
+        [
+            text("one"),
+            Answered(Replied("one")),
+            Finished(Replied("one", follow_up_actions=("Book it",))),
+        ]
+    )
+    await send(rt, user("u0"), stop("s"), user("u1"))
+    await run(rt)
+    assert [reply.follow_up_actions for reply in await replies(rt)] == [("Book it",)]
+
+
+async def test_a_message_after_another_groups_input_never_joins_the_run() -> None:
+    rt = Runtime()
+    rt.runner.script(
+        [
+            ModelOutput(False),
+            Do(arrive(rt, fired("wf1"), user("u2"))),
+            text("a"),
+            ModelOutput(True),
+            Finished(Replied("a")),
+        ],
+        [Finished(Replied("for wf1"))],
+        [Finished(Replied("for u2"))],
+    )
+    await send(rt, user("u1"))
+    await run(rt)
+    assert not [call for call in rt.runner.calls if isinstance(call, Absorbed)]
+    assert [item.answers for item in await settles(rt)] == [("u1",), ("wf1",), ("u2",)]
+
+
 async def test_a_message_after_a_stop_never_joins_the_run() -> None:
     rt = Runtime()
     own_stop = stop("s", covers_through=0, by=StopBy.GAIA)
@@ -284,20 +458,20 @@ async def test_an_ended_attempt_leaves_no_ledger_for_a_late_closing_tool() -> No
     assert named({"configurable": {"comms_run": f"{CONVERSATION}:1.1"}}, [1]) is None
 
 
-async def test_a_run_crashing_once_its_answer_left_a_message_owed_fails_it_with_no_second_run() -> (
+async def test_a_message_owed_once_the_answer_was_final_is_answered_though_that_run_would_crash() -> (
     None
 ):
     rt = Runtime()
     rt.runner.script(
-        [Forgetful(), Answered(Silent()), Fail(RuntimeError("model down"))],
-        [Finished(Replied("late"))],
+        [Forgetful(), Answered(Silent()), Fail(RuntimeError("suggestions down"))],
+        [Finished(Replied("done"))],
     )
     await send(rt, user("u1"))
     await run(rt)
-    assert rt.runner.calls == [Started(batch=(1,), context=()), LOST]
-    assert [(item.outcome, item.answers) for item in await settles(rt)] == [
-        (ReplyOutcome.FAILED, ("u1",))
-    ]
+    first, cut, again = rt.runner.calls
+    assert (first, cut) == (Started(batch=(1,), context=()), Cancelled(CancelReason.ANSWERED))
+    assert isinstance(again, Started) and again.note is not None
+    assert await outcomes(rt) == [(ReplyOutcome.ANSWERED, ("u1",))]
 
 
 async def test_the_second_run_is_told_exactly_the_messages_still_owed_one_per_line() -> None:

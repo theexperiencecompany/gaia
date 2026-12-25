@@ -155,6 +155,8 @@ class CancelReason(StrEnum):
     STOP = "stop"
     TRUNCATE = "truncate"
     LOST = "lost"
+    # The answer settled; the run was only still making follow-up suggestions.
+    ANSWERED = "answered"
 
 
 @dataclass(frozen=True)
