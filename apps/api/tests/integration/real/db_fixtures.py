@@ -1,6 +1,6 @@
 """Shared real-infra fixtures for the real-database suites.
 
-Canonical home for the connection fixtures used by tests/integration/real/ and tests/e2e/test_hil_*_e2e.py. Import them into a conftest to register for a directory; they are plain functions so each suite controls its own scope/autouse policy.
+Canonical home for the store fixtures of tests/integration/, tests/e2e/ and tests/contracts/. Import them into a conftest to register for a directory; they are plain functions so each suite controls its own scope/autouse policy.
 
 The approach: patch the app's singletons to point at real test containers,
 then call production functions directly. No rewriting production logic.
@@ -14,36 +14,38 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-import os
+from typing import cast
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 import pytest
-from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.redis import redis_cache
 from app.db.repositories.integrations import integration_repository
+from tests._harness.worker_redis import WorkerRedis, worker_redis
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
     worker_database_url,
     worker_redis_url,
 )
+from tests.real_services import real_services_opted_in
 
 # ---------------------------------------------------------------------------
 # Session-scoped connections (one per test run)
 # ---------------------------------------------------------------------------
 
 
-def _redis_url() -> str:
-    return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-
-
 @pytest.fixture(scope="session")
 def redis_url() -> str:
-    return _redis_url()
+    """Return this worker's own Redis database."""
+    return worker_redis_url()
 
 
 @pytest.fixture(scope="session")
@@ -51,18 +53,18 @@ def postgres_url() -> str:
     """Return this worker's migrated database: a users row cascades, so a worker deleting the shared test user's wiped another's data."""
     url = worker_database_url("real")
     asyncio.run(ensure_migrated_database(url))
-    asyncio.run(_register_platform(url, _redis_url()))
+    asyncio.run(_register_platform(url))
     return url
 
 
-async def _register_platform(postgres_url: str, redis_url: str) -> None:
+async def _register_platform(postgres_url: str) -> None:
     """Register the rows each code-catalogue id references, as every pod does at startup, on a loop and Redis client of its own.
 
     Run from a test's fixture instead, its cache writes pooled a connection on that test's loop into
     whatever client a module had patched into redis_cache, and the module's tests then read it (#2442).
     """
     engine = create_test_engine(postgres_url)
-    client = Redis.from_url(worker_redis_url(redis_url), decode_responses=True)
+    client = worker_redis()
 
     async def engine_accessor() -> AsyncEngine:
         return engine
@@ -103,12 +105,9 @@ async def pg_engine(
 
 
 @pytest.fixture
-async def real_redis(redis_url: str, monkeypatch):
-    """Real Redis connection, patched into the app's redis_cache singleton so app code uses real Redis.
-
-    Each xdist worker uses its own Redis DB so parallel tests don't wipe each other's keys during flushdb() teardown.
-    """
-    client = Redis.from_url(worker_redis_url(redis_url), decode_responses=True)
+async def real_redis(redis_url: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[WorkerRedis]:
+    """Patch a client on this worker's Redis into the app's redis_cache singleton, and empty it after the test."""
+    client = worker_redis(redis_url)
     await client.ping()
 
     monkeypatch.setattr(redis_cache, "redis", client)
@@ -117,3 +116,26 @@ async def real_redis(redis_url: str, monkeypatch):
 
     await client.flushdb()
     await client.aclose()
+
+
+@pytest.fixture
+async def checkpointer_manager(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
+    """Yield the app's own checkpointer manager on this worker's migrated database."""
+    manager = CheckpointerManager(conninfo=postgres_url, max_pool_size=5)
+    try:
+        yield await manager.setup()
+    finally:
+        await manager.close()
+
+
+@pytest.fixture
+def pg_checkpointer(checkpointer_manager: CheckpointerManager) -> AsyncPostgresSaver:
+    return checkpointer_manager.get_checkpointer()
+
+
+@pytest.fixture
+def memory_saver(request: pytest.FixtureRequest) -> BaseCheckpointSaver[str]:
+    """Return LangGraph's checkpointer: Postgres when real services are up, else in memory."""
+    if not real_services_opted_in():
+        return MemorySaver()
+    return cast(AsyncPostgresSaver, request.getfixturevalue("pg_checkpointer"))

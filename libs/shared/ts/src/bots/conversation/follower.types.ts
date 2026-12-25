@@ -40,6 +40,8 @@ export interface ConversationSurface {
   send: (text: string, replyTo: string | null) => Promise<SentBubble>;
   /** Posts a structured card natively, where the platform supports interactive/rich cards. */
   sendCard?: (card: Card) => Promise<void>;
+  /** Already-rendered text that opens each reply's first message: who it answers, in a shared chat. */
+  replyPrefix?: string;
   /** A message an earlier follow posted in this chat and left mid-bubble, by its platform id. */
   reopen: (platformMessageId: string) => ReopenedBubble;
   /** Puts emoji on a platform message, replacing the emoji GAIA put there before. */

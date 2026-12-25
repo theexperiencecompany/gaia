@@ -43,7 +43,6 @@ from langgraph.graph import END, START
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import StreamMode
 import pytest
-from redis.asyncio import Redis
 from typing_extensions import TypedDict
 
 from app.agents.core.graph_builder.build_graph import (
@@ -69,6 +68,7 @@ from app.services.composio.custom_tools.registry import CustomToolsRegistry
 from app.services.composio.langchain_composio_service import ComposioClient
 from app.utils.concurrency import capture_running_loop
 from app.utils.errors import AppError
+from tests._harness.worker_redis import worker_redis
 from tests.helpers import BindableToolsFakeModel, state_graph
 from tests.integration_account_factories import EXPIRED_AT
 
@@ -157,7 +157,7 @@ def server_loop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     try:
         run(capture())
         if os.environ.get("USE_REAL_SERVICES") == "1":
-            client = Redis.from_url(redis_cache.redis_url, decode_responses=True)
+            client = worker_redis()
             monkeypatch.setattr(redis_cache, "redis", client)
         yield
     finally:

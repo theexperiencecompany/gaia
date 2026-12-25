@@ -244,6 +244,7 @@ export {
   retryTransientPlatformCall,
   sanitizeErrorForLog,
   sendChunked,
+  slackMention,
   stepDelivery,
   unfetchableMediaMessage,
   unsupportedMediaMessage,
