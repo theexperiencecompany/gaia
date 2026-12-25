@@ -293,7 +293,7 @@ async def test_a_start_listens_to_the_account_that_was_named(
             "check_again is for a task GAIA does; for the user's own, use due.",
         ),
         (
-            {"who": "gaia", "worth_until": "2027-01-01T09:00"},
+            {"who": "gaia", "only_when_asked": True, "worth_until": "2027-01-01T09:00"},
             "worth_until has already passed; give a time in the future.",
         ),
     ],
