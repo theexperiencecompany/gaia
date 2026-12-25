@@ -269,7 +269,8 @@ export function shuffleStarterPrompts(
     if (anchor) picked[picked.length - 1] = anchor;
   }
 
-  const rest = eligible.filter((prompt) => !picked.includes(prompt));
+  const opening = new Set(picked);
+  const rest = eligible.filter((prompt) => !opening.has(prompt));
   return [...shuffleArray(picked), ...shuffleArray(rest)];
 }
 

@@ -66,7 +66,7 @@ export function Wardrobe({
   const pager = useAnimatedRef<Animated.ScrollView>();
   const offset = useScrollOffset(pager);
   const position = useDerivedValue(() => offset.get() / width);
-  const [index, setIndex] = useState(firstPageOf("colour"));
+  const [index, setIndex] = useState(() => firstPageOf("colour"));
   // A page is drawn when it is next to the one on screen, and stays once it was.
   const [drawn, setDrawn] = useState<ReadonlySet<number>>(
     () => new Set([index, index + 1]),

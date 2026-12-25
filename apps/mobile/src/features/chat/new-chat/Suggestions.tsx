@@ -55,7 +55,7 @@ export function Suggestions({ all, isQuiet, onPick }: SuggestionsProps) {
     if (!changesByItself) return;
     const timer = setTimeout(() => {
       setDeck((now) => changeLine(now, changes % now.shown.length));
-      setChanges(changes + 1);
+      setChanges((now) => now + 1);
     }, CHANGE_MS);
     return () => clearTimeout(timer);
   }, [changesByItself, changes]);

@@ -72,7 +72,7 @@ export function GaiaSlot({ name, style }: GaiaSlotProps) {
       testID={`gaia-slot-${name}`}
       // Only once it has a place can GAIA be told to go there.
       onLayout={() => {
-        close.current ??= open({ name, view });
+        if (!close.current) close.current = open({ name, view });
       }}
       style={[{ width: size, height: size }, style]}
     />

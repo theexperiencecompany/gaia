@@ -83,7 +83,9 @@ function Details({ integration, onRemoved }: DetailsProps) {
     name,
     (options: ConnectOptions) => connectIntegration(id, options),
   );
-  const [asksForKey, setAsksForKey] = useState(usesBearerAuth(integration));
+  const [asksForKey, setAsksForKey] = useState(() =>
+    usesBearerAuth(integration),
+  );
   if (needsKey && !asksForKey) setAsksForKey(true);
   const isStarted = state !== "disconnected";
   const hasAccounts =

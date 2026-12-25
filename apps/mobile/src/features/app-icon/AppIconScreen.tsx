@@ -103,18 +103,17 @@ export function AppIconScreen({ look }: { look: MascotLook }) {
     shown !== undefined &&
     (shown.id !== store.icon || isMatching !== store.isMatching);
 
-  const save = async () => {
+  const save = () => {
     if (!shown || isSaving) return;
     setIsSaving(true);
-    try {
-      await saveIcon(shown.id, isMatching);
-      haptics.success();
-    } catch (error) {
-      console.warn("[app-icon] not changed:", error);
-      toast.error("Your phone didn't change the icon. Try again in a moment.");
-    } finally {
-      setIsSaving(false);
-    }
+    void saveIcon(shown.id, isMatching)
+      .then(haptics.success, (error: unknown) => {
+        console.warn("[app-icon] not changed:", error);
+        toast.error(
+          "Your phone didn't change the icon. Try again in a moment.",
+        );
+      })
+      .then(() => setIsSaving(false));
   };
 
   return (
@@ -177,7 +176,7 @@ export function AppIconScreen({ look }: { look: MascotLook }) {
               testID="app-icon-save"
               label="Save"
               isDisabled={isSaving}
-              onPress={() => void save()}
+              onPress={save}
             />
           </Animated.View>
         ) : null}

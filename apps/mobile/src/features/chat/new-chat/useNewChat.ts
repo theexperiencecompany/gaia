@@ -25,10 +25,12 @@ function useSettling(activity: MascotActivity): MascotActivity {
   const [isOver, setIsOver] = useState(false);
   const { state } = activity;
   useEffect(() => {
-    setIsOver(false);
     if (state !== "celebrating") return;
     const timer = setTimeout(() => setIsOver(true), PARTY_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      setIsOver(false);
+    };
   }, [state]);
   return isOver ? { state: "idle", mood: "happy" } : activity;
 }

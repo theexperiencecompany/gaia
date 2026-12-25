@@ -43,9 +43,7 @@ export function composeStill(look: MascotLook): StillLayer[] {
     ),
   );
   const worn = (paths: readonly string[]): StillLayer[] =>
-    paths
-      .filter((path) => !own.has(path))
-      .map((path) => ({ path, box: "layer" }));
+    paths.flatMap((path) => (own.has(path) ? [] : [{ path, box: "layer" }]));
   const isPlainFace = look.eye_style === "smooth" && !look.eye_colour;
   return [
     ...worn(pictures.lookBack),

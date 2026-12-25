@@ -13,8 +13,8 @@ export function useArrival(isArriving: boolean): MascotActivity | undefined {
   const act = ARRIVING.at(nth);
   useEffect(() => {
     if (!act) return;
-    const timer = setTimeout(() => setNth(nth + 1), act.ms);
+    const timer = setTimeout(() => setNth((now) => now + 1), act.ms);
     return () => clearTimeout(timer);
-  }, [act, nth]);
+  }, [act]);
   return act;
 }

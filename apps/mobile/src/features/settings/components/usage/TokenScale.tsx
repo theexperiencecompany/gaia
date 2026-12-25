@@ -15,7 +15,7 @@ export function TokenScale({ tokens }: { tokens: number }) {
 
   useEffect(() => {
     if (!hasMore) return;
-    const timer = setTimeout(() => setIndex(index + 1), SHOWN_MS);
+    const timer = setTimeout(() => setIndex((now) => now + 1), SHOWN_MS);
     return () => clearTimeout(timer);
   }, [hasMore, index]);
 
@@ -32,7 +32,7 @@ export function TokenScale({ tokens }: { tokens: number }) {
           shape="pill"
           variant="ghost"
           aria-label="Show another comparison"
-          onPress={() => setIndex(index + 1)}
+          onPress={() => setIndex((now) => now + 1)}
         >
           <ShuffleIcon className="size-4 text-ink-muted" />
         </Button>
