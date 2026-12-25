@@ -41,7 +41,7 @@ async def _ping_redis() -> None:
 
 async def _ping_rabbitmq() -> None:
     publisher = await get_rabbitmq_publisher()
-    if not await publisher.is_connected():
+    if not publisher.is_connected():
         raise DependencyNotConnectedError("RabbitMQ connection is closed")
 
 

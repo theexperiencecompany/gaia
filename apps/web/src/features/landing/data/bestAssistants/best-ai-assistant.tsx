@@ -23,7 +23,7 @@ const RANKED_SLUGS = [
 const PICK_COUNT = RANKED_SLUGS.length + 1;
 
 const LINK_CLASS =
-  "text-zinc-200 underline underline-offset-2 hover:text-white";
+  "text-ink underline underline-offset-2 hover:text-ink-strong";
 
 export const CONFIG: BestHubConfig = {
   pagePath: "/best-ai-assistant",

@@ -44,7 +44,7 @@ export const STATUS_FACTS_KEY = "statusFacts";
  */
 async function collectFacts(): Promise<StatusFacts> {
   const repoPath = findInstallRoot();
-  const mode = repoPath ? await detectSetupMode(repoPath) : null;
+  const mode = repoPath ? detectSetupMode(repoPath) : null;
   const install = describeInstall(repoPath, mode);
   if (!repoPath || !mode) {
     return { install, installed: false, services: [], setupComplete: null };

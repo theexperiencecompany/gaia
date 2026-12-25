@@ -36,7 +36,9 @@ export function RedirectLoader({
           priority
         />
       </div>
-      <div className="text-lg font-normal text-white">Redirecting you...</div>
+      <div className="text-lg font-normal text-ink-strong">
+        Redirecting you...
+      </div>
     </div>
   );
 }

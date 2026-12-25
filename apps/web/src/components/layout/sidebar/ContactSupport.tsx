@@ -16,7 +16,7 @@ export default function ContactSupport() {
             shape="pill"
             variant="default-soft"
             fullWidth
-            tone="dim"
+            tone="body"
             className="text-left flex justify-center h-7"
             size="sm"
             onPress={open}

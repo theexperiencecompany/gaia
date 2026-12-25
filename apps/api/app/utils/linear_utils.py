@@ -56,7 +56,7 @@ def graphql_request(
     if response.errors:
         error_messages = [error.message for error in response.errors]
         log.error(f"{LogTag.INTEGRATION} GraphQL errors", error_messages=error_messages)
-        raise Exception(f"GraphQL errors: {'; '.join(error_messages)}")
+        raise RuntimeError(f"GraphQL errors: {'; '.join(error_messages)}")
 
     return data_model.model_validate(response.data)
 

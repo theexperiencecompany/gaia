@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 import { CircleArrowUpRightIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
@@ -33,7 +34,7 @@ function ViewMoreCard({ fullWidth = false }: { readonly fullWidth?: boolean }) {
     <Link
       href={VIEW_MORE_HREF}
       aria-label="View more workflows"
-      className={`group flex ${fullWidth ? "min-h-[180px] w-full" : "w-72 shrink-0"} flex-col items-center justify-center gap-2 rounded-3xl border-3 border-dashed border-zinc-700/60 bg-transparent text-zinc-400 transition-colors hover:border-transparent hover:bg-zinc-800 hover:text-zinc-100`}
+      className={`group flex ${fullWidth ? "min-h-45 w-full" : "w-72 shrink-0"} flex-col items-center justify-center gap-2 rounded-3xl border-3 border-dashed border-line-strong bg-transparent text-ink-muted transition-colors hover:border-transparent hover:bg-tint hover:text-ink`}
     >
       <CircleArrowUpRightIcon
         width={28}
@@ -65,7 +66,7 @@ export function IntegrationRelatedWorkflows({
     if (variant !== "sidebar") return null;
     return (
       <div className="flex flex-col gap-2 mt-6">
-        <h2 className="text-sm font-medium text-zinc-300">
+        <h2 className="text-sm font-medium text-ink-body">
           Workflows that use this integration
         </h2>
         <section
@@ -85,12 +86,18 @@ export function IntegrationRelatedWorkflows({
 
   if (variant === "section") {
     return (
-      <section className="rounded-3xl bg-zinc-900/50 backdrop-blur-md p-8 space-y-6">
+      <section
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className: "space-y-6",
+        })}
+      >
         <div>
           <h2 className="text-2xl font-medium text-foreground mb-2">
             Workflows that use this integration
           </h2>
-          <p className="text-zinc-400 text-sm leading-relaxed">
+          <p className="text-ink-muted text-sm leading-relaxed">
             Featured and community workflows that automate this integration with
             GAIA. Clone any of them in one click.
           </p>
@@ -114,13 +121,12 @@ export function IntegrationRelatedWorkflows({
 
   return (
     <div className="flex flex-col gap-2 mt-6">
-      <h2 className="text-sm font-medium text-zinc-300">
+      <h2 className="text-sm font-medium text-ink-body">
         Workflows that use this integration
       </h2>
       <section
         aria-label="Workflows that use this integration"
         className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style={{ WebkitOverflowScrolling: "touch" }}
       >
         {workflows.map((workflow) => (
           <div key={workflow.id} className="w-70 shrink-0">

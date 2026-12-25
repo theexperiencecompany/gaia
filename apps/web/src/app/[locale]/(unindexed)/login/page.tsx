@@ -42,7 +42,10 @@ export default async function LoginPage({
     );
   }
 
-  const oauthUrl = `${apiBaseUrl}/oauth/login/workos${safeReturnUrl ? `?return_url=${encodeURIComponent(safeReturnUrl)}` : ""}`;
+  const returnQuery = safeReturnUrl
+    ? `?return_url=${encodeURIComponent(safeReturnUrl)}`
+    : "";
+  const oauthUrl = `${apiBaseUrl}/oauth/login/workos${returnQuery}`;
 
   return (
     <div className="h-screen">

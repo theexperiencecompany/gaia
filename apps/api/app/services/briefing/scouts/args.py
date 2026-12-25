@@ -16,7 +16,7 @@ from app.constants.scouts import SCOUT_AHEAD, SCOUT_SINCE
 from app.services.workflow.playbook.evaluator import PlaceholderError
 
 #: $account.handle, $account.user_id: the user's own identity on the app.
-_ACCOUNT = re.compile(r"\$account\.(?P<key>[A-Za-z_][A-Za-z0-9_]*)")
+_ACCOUNT = re.compile(r"\$account\.(?P<key>[A-Za-z_]\w*)", re.ASCII)
 #: $since, $now_unix, $in_7_days_date: a moment relative to the brief, in one layout.
 _MOMENT = re.compile(
     r"\$(?P<root>since|now|in_7_days)_(?P<layout>date|unix|ms)\b|\$(?P<bare>since|in_7_days)\b"

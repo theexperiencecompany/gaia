@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import {
   forwardRef,
   type ReactNode,
@@ -8,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Press } from "@/components/card-kit/press";
 
 export interface MentionListHandle {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
@@ -71,19 +73,24 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
     if (items.length === 0) return null;
 
     return (
-      <ul className="max-h-52 w-64 overflow-y-auto rounded-2xl bg-zinc-900 p-1 shadow-xl">
+      <ul
+        className={surfaceVariants({
+          tone: "card",
+          pad: "none",
+          className: "max-h-52 w-64 overflow-y-auto p-1",
+        })}
+      >
         {items.map((name, idx) => (
           <li key={name}>
-            <button
+            <Press
               ref={idx === selected ? activeRef : undefined}
-              type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
                 command(name);
               }}
               onMouseEnter={() => setSelected(idx)}
               className={`flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${
-                idx === selected ? "bg-zinc-800 text-zinc-100" : "text-zinc-300"
+                idx === selected ? "bg-raised text-ink" : "text-ink-body"
               }`}
             >
               {renderIcon ? (
@@ -92,7 +99,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
                 </span>
               ) : null}
               <span className="truncate">{name}</span>
-            </button>
+            </Press>
           </li>
         ))}
       </ul>

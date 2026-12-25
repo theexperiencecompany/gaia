@@ -8,6 +8,7 @@ import {
   SquareArrowUpRight02Icon,
 } from "@icons";
 import type { LiveSurface } from "@shared/cards/browser-task";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -37,16 +38,16 @@ export function LivePreview({
   // One socket: the screen renders inline OR in the modal, never both at once.
   const live = useLiveBrowser(inPanel ? null : socketUrl, false, onDropped);
   const screen = (
-    <div className="overflow-hidden rounded-xl bg-zinc-900">
+    <div className="overflow-hidden rounded-xl bg-inset">
       <LiveScreen live={live} interactive={false} />
     </div>
   );
 
   return (
-    <div className="rounded-2xl bg-zinc-900 p-3">
+    <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <div className="mb-2 flex items-center gap-1.5 px-0.5">
-        <EyeIcon className="size-3.5 text-zinc-400" />
-        <span className="text-xs font-medium text-zinc-300">Live preview</span>
+        <EyeIcon className="size-3.5 text-ink-muted" />
+        <span className="text-xs font-medium text-ink-body">Live preview</span>
         {surface.kind === "card" && (
           <GaiaButton
             shape="pill"
@@ -78,7 +79,7 @@ export function LivePreview({
       </div>
 
       {inPanel ? (
-        <div className="flex aspect-[8/5] w-full items-center justify-center rounded-xl bg-zinc-800 text-xs text-zinc-500">
+        <div className="flex aspect-[8/5] w-full items-center justify-center rounded-xl bg-raised text-xs text-ink-faint">
           Streaming in the side panel
         </div>
       ) : (
@@ -126,18 +127,25 @@ export function LivePreview({
             <Modal.Dialog
               className={modalVariants({
                 inset: "none",
-                className: "bg-zinc-950",
+                surface: "sunken",
               })}
             >
               <Modal.CloseTrigger aria-label="Close" />
-              <Modal.Body className="flex flex-col gap-4 p-4 sm:p-6">
+              <Modal.Body className="flex flex-col gap-4">
                 <div className="flex min-h-0 flex-1 items-center justify-center">
                   {fullscreen && (
                     <div className="w-full max-w-6xl">{screen}</div>
                   )}
                 </div>
                 {currentTask && (
-                  <div className="mx-auto w-full max-w-6xl shrink-0 rounded-2xl bg-zinc-900 px-4 py-3 text-sm">
+                  <div
+                    className={surfaceVariants({
+                      tone: "inset",
+                      pad: "none",
+                      className:
+                        "mx-auto w-full max-w-6xl shrink-0 px-4 py-3 text-sm",
+                    })}
+                  >
                     <ShimmerText text={currentTask} />
                   </div>
                 )}

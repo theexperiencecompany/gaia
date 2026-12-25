@@ -26,13 +26,13 @@ import argparse
 import asyncio
 from dataclasses import dataclass, field
 import re
+import string
 
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.users import user_repository
 
 # The derivation signup used: . _ - separate words, trailing digits ("john.doe83") are dropped.
 _LOCAL_PART_WORD_SPLIT = re.compile(r"[._\-]+")
-_TRAILING_DIGITS = re.compile(r"\d+$")
 
 
 def derive_name_from_email(email: str) -> str:
@@ -45,7 +45,7 @@ def derive_name_from_email(email: str) -> str:
     words = [
         stripped.capitalize()
         for word in _LOCAL_PART_WORD_SPLIT.split(local_part.partition("+")[0])
-        if (stripped := _TRAILING_DIGITS.sub("", word))
+        if (stripped := word.rstrip(string.digits))
     ]
     return " ".join(words) if words else local_part
 

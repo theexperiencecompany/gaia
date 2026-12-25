@@ -29,7 +29,7 @@
   kind: failure-path
   tool: tla-py real-code
   harm: 'high - a dead connection is never announced and its workflows never paused for an hour'
-  status: 'known-broken:3'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'
 
 - id: 'triggers.unparseable_body_not_retried_forever'
   rule: 'A delivery whose envelope cannot validate is answered so Composio stops redelivering, and never leaves work half-done.'
@@ -47,7 +47,7 @@
   kind: failure-path
   tool: tla-py model
   harm: 'high - processing is fire-and-forget in-process; a deploy mid-burst silently loses the user''s triggers'
-  status: 'known-broken:3'
+  status: 'covered-by:apps/api/tests/unit/api/test_webhook_composio_endpoint.py'
 
 - id: 'triggers.nano_id_matching'
   rule: 'A trigger event is matched to workflows by the Composio trigger nano id the workflow stored, falling back to the UUID only when no nano id arrived.'

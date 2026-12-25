@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import TypeVar, cast
 
 from pydantic import BaseModel, ConfigDict
@@ -104,7 +105,7 @@ def fold_cards(
             case SubagentStartEvent(subagent_start=start):
                 _take_start(cards, start)
             case SubagentEndEvent(subagent_end=end):
-                _update_group(cards, end.subagent_id, lambda group: _ended(group, end))
+                _update_group(cards, end.subagent_id, partial(_ended, end=end))
             case TodoProgressEvent(todo_progress=snapshot):
                 _take_todo_progress(cards, snapshot)
             case ImageEvent(image_data=made):

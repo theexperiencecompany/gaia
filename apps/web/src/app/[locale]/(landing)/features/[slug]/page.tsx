@@ -22,8 +22,8 @@ interface Props {
   params: Promise<{ slug: string; locale: string }>;
 }
 
-async function allStaticParams() {
-  return FEATURES.map((f) => ({ slug: f.slug }));
+function allStaticParams() {
+  return Promise.resolve(FEATURES.map((f) => ({ slug: f.slug })));
 }
 
 export function generateStaticParams() {

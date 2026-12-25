@@ -1,14 +1,14 @@
 import { Tabs } from "@heroui/react";
 import { Clock04Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import type { Workflow } from "../../api/workflowApi";
 import WorkflowExecutionHistory from "../WorkflowExecutionHistory";
+import { STEPS_CARD_SURFACE } from "./stepsCardSurface";
 import WorkflowStepsPanel from "./WorkflowStepsPanel";
-import WorkflowStepsPreviewCard, {
-  STEPS_CARD_SURFACE,
-} from "./WorkflowStepsPreviewCard";
+import WorkflowStepsPreviewCard from "./WorkflowStepsPreviewCard";
 
 interface WorkflowRightPanelProps {
   workflow: Workflow | null;
@@ -50,35 +50,40 @@ export default function WorkflowRightPanel({
       >
         <Tabs.List
           aria-label="Workflow info tabs"
-          className="w-full overflow-x-hidden bg-zinc-800/80 p-1"
+          className={fillVariants({
+            fill: "card",
+            className: "w-full overflow-x-hidden",
+          })}
         >
           <Tabs.Tab
             id="steps"
             className={toneVariants({
               tone: "muted",
-              className: "font-medium data-[selected]:text-black",
+              selectedTone: "on-accent",
+              className: "font-medium",
             })}
           >
             Steps
-            <Tabs.Indicator className="shadow-sm" />
+            <Tabs.Indicator />
           </Tabs.Tab>
           <Tabs.Tab
             id="history"
             className={toneVariants({
               tone: "muted",
-              className: "font-medium data-[selected]:text-black",
+              selectedTone: "on-accent",
+              className: "font-medium",
             })}
           >
             <div className="flex items-center gap-2">
               <Clock04Icon className="h-4 w-4" />
               <span>History</span>
             </div>
-            <Tabs.Indicator className="shadow-sm" />
+            <Tabs.Indicator />
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel
           id="steps"
-          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto px-1 py-2"
+          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto"
         >
           <WorkflowStepsPanel
             workflow={workflow}
@@ -92,7 +97,7 @@ export default function WorkflowRightPanel({
         </Tabs.Panel>
         <Tabs.Panel
           id="history"
-          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto px-1 py-2"
+          className="scrollbar-hover min-h-0 flex-1 overflow-y-auto"
         >
           <WorkflowExecutionHistory workflowId={workflowId} />
         </Tabs.Panel>

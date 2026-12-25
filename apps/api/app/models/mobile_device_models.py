@@ -2,11 +2,21 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.device_token_models import PlatformType
 from app.models.document_models import UserScopedDocument
 from app.models.field_types import NonBlankStr
+
+
+class PhoneIdentity(BaseModel):
+    """What a phone says about itself, which Settings lists it by."""
+
+    device_id: str = Field(min_length=1, max_length=128)
+    device_name: str = Field(min_length=1, max_length=128)
+    device_model: str | None = Field(default=None, max_length=128)
+    platform: PlatformType
+    os_version: str | None = Field(default=None, max_length=32)
 
 
 class MobileDeviceDocument(UserScopedDocument):

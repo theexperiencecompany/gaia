@@ -19,7 +19,7 @@ function resumeRoutePath(): string {
 /** Remember the app route of `url`; pages from any other origin are not kept. */
 export function saveResumeRoute(url: string): void {
   const parsed = URL.parse(url);
-  if (!parsed || parsed.origin !== getAppOrigin()) return;
+  if (parsed?.origin !== getAppOrigin()) return;
   writeFileSync(
     resumeRoutePath(),
     `${parsed.pathname}${parsed.search}${parsed.hash}`,

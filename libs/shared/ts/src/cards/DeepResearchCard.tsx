@@ -16,7 +16,7 @@ export function DeepResearchCard({
     <Box className="space-y-2">
       <LinkRows links={enhanced_results} />
       {metadata?.query && (
-        <Text className="block px-3 text-xs text-zinc-500">
+        <Text className="block px-3 text-xs text-ink-faint">
           Searched for {metadata.query}
           {metadata.elapsed_time
             ? ` in ${metadata.elapsed_time.toFixed(1)} seconds`

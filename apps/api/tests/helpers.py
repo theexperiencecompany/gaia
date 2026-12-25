@@ -31,6 +31,7 @@ from unittest.mock import AsyncMock, MagicMock, NonCallableMock, _Call, patch
 from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
 
+from alembic import command
 from arq.connections import ArqRedis
 from arq.jobs import JobDef
 import asyncpg
@@ -55,7 +56,7 @@ from pydantic import Field, SecretStr
 from redis.asyncio.client import PubSub
 from redis.asyncio.connection import ConnectionPool
 import respx
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 from starlette.exceptions import HTTPException
@@ -81,7 +82,7 @@ from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
-from app.db.schema_migrations import upgrade_to_head
+from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
 from app.models.conversation_log_models import LoggedEntry, Reply, ReplySettled, UserMessage
 from app.models.conversation_models import LogPage
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, UserItem, WorkItem
@@ -344,6 +345,12 @@ def worker_database_url(purpose: str) -> str:
 
 async def recreate_migrated_database(url: str) -> None:
     """Drop url's database, then create it again and migrate it to head: what was in it is gone."""
+    await drop_database(url)
+    await ensure_migrated_database(url)
+
+
+async def drop_database(url: str) -> None:
+    """Drop url's database if it exists, closing whatever is connected to it."""
     parts = urlsplit(url)
     admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
     try:
@@ -351,7 +358,46 @@ async def recreate_migrated_database(url: str) -> None:
     finally:
         await admin.close()
     _migrated_databases.discard(url)
-    await ensure_migrated_database(url)
+
+
+async def _create_database_if_missing(url: str) -> None:
+    parts = urlsplit(url)
+    name = parts.path.lstrip("/")
+    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
+    try:
+        if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
+            await admin.execute(f'CREATE DATABASE "{name}"')
+    finally:
+        await admin.close()
+
+
+async def migrate_database(url: str, revision: str, *, down: bool = False) -> None:
+    """Upgrade, or with down downgrade, url's database to revision in one transaction."""
+
+    def run(connection: Connection) -> None:
+        config = alembic_config()
+        config.attributes[CONNECTION_ATTRIBUTE] = connection
+        (command.downgrade if down else command.upgrade)(config, revision)
+
+    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(run)
+    finally:
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def database_at_revision(purpose: str, revision: str) -> AsyncGenerator[str]:
+    """Yield the url of a fresh database migrated only to revision, dropped on exit."""
+    url = worker_database_url(purpose)
+    await drop_database(url)
+    await _create_database_if_missing(url)
+    await migrate_database(url, revision)
+    try:
+        yield url
+    finally:
+        await drop_database(url)
 
 
 def create_test_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
@@ -369,18 +415,8 @@ async def ensure_migrated_database(url: str) -> None:
     """Create url's database when it is missing and migrate it to head, once per process."""
     if url in _migrated_databases:
         return
-    parts = urlsplit(url)
-    name = parts.path.lstrip("/")
-    admin = await asyncpg.connect(urlunsplit(parts._replace(path="/postgres", query="")))
-    try:
-        if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", name):
-            await admin.execute(f'CREATE DATABASE "{name}"')
-    finally:
-        await admin.close()
-    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
-    async with engine.begin() as connection:
-        await connection.run_sync(upgrade_to_head)
-    await engine.dispose()
+    await _create_database_if_missing(url)
+    await migrate_database(url, "head")
     _migrated_databases.add(url)
 
 
@@ -630,11 +666,6 @@ def _prepared_by_test_services(variable: str) -> str:
             "(mise test:one:services), which prepares the lane and publishes it"
         )
     return value
-
-
-def is_fold_ask(message: BaseMessage) -> bool:
-    """Whether message is the ask a context fold ends the run's own request with."""
-    return str(message.content).startswith("[Notice from GAIA's runtime")
 
 
 class BindableToolsFakeModel(FakeMessagesListChatModel):

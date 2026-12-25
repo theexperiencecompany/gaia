@@ -13,10 +13,10 @@ export default function ExperimentalFeaturesSettings() {
   return (
     <SettingsPage>
       <div>
-        <h2 className="text-lg font-medium text-white">
+        <h2 className="text-lg font-medium text-ink-strong">
           Experimental features
         </h2>
-        <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+        <p className="mt-1 text-sm leading-relaxed text-ink-muted">
           Try what GAIA is still building. These can change, break on some
           tasks, or go away, and you can switch them off at any time.
         </p>

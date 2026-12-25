@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import { chatDb } from "@/features/chat/chat-db";
 import { clearChats } from "@/features/chat/chat-stores";
 import { forgetDrafts } from "@/features/chat/draft-store";
-import { ApiError, apiRequest } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { AUTH_REDIRECT_URI, CLOUD_API_ORIGIN } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
 import { holdWhile } from "@/lib/holds";
@@ -33,6 +33,8 @@ import {
 } from "./auth-api";
 import { oweSignOut, settleSignOuts } from "./owed-sign-outs";
 import { parseOrigins } from "./qr-payload";
+
+const VERIFY_TIMEOUT_MS = 8000;
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -63,7 +65,8 @@ useSessionStore.subscribe(({ session, status }, previous) => {
   if (session && (wasLoading || !isKept)) chatDb.setOwner(personOf(session));
 });
 
-async function persist(session: Session): Promise<Session> {
+/** Sign this phone in, ending whoever was signed in before. */
+export async function persistSession(session: Session): Promise<Session> {
   const replaced = currentSession();
   if (replaced && !isSamePerson(replaced, session)) await oweSignOut(replaced);
   await writeStoredSession(session);
@@ -120,7 +123,11 @@ async function restore(): Promise<void> {
       }
       return;
     }
-    await persist({ ...stored, token, user: { ...stored.user, ...user } });
+    await persistSession({
+      ...stored,
+      token,
+      user: { ...stored.user, ...user },
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(stored.token);
@@ -132,7 +139,7 @@ async function restore(): Promise<void> {
 export async function signInWithToken(token: string): Promise<Session> {
   const origin = CLOUD_API_ORIGIN;
   const user = await fetchMe(origin, { token });
-  return persist({
+  return persistSession({
     origin,
     token: await linkPhone(origin, token, await getDeviceInfo()),
     user,
@@ -181,29 +188,39 @@ async function claimQrLogin(origins: string[], code: string): Promise<Session> {
       ? lastError
       : new Error("Could not reach GAIA. Check your connection and try again.");
   }
-  return persist({
+  return persistSession({
     origin,
     token: claim.token,
     user: toProfile(claim.user),
   });
 }
 
-/** Re-check the stored session; a revoked/expired device token signs the phone out. */
+/** Re-check the stored session: a revoked token signs the phone out, a deleted account locks it. */
 export async function verifySession(): Promise<void> {
   const session = useSessionStore.getState().session;
   if (!session) return;
   try {
-    await apiRequest("/user/me", {
-      origin: session.origin,
-      credentials: { token: session.token },
-      skipAuthFailure: true,
-      timeoutMs: 8000,
-    });
+    const { eraseAfter } = await fetchMe(
+      session.origin,
+      { token: session.token },
+      VERIFY_TIMEOUT_MS,
+    );
+    if (eraseAfter !== (session.user.eraseAfter ?? null)) {
+      queryClient.removeQueries();
+      await markDeletion(eraseAfter ?? null);
+    }
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(session.token);
     }
   }
+}
+
+/** Lock this phone into the restore screen, or open it again; the caller drops what was read before. */
+export async function markDeletion(eraseAfter: string | null): Promise<void> {
+  const session = useSessionStore.getState().session;
+  if (!session) return;
+  await persistSession({ ...session, user: { ...session.user, eraseAfter } });
 }
 
 const PROVIDER_NAMES: Record<LoginProvider, string> = {

@@ -59,7 +59,7 @@ class WakeWordCaptureProcessor extends AudioWorkletProcessor {
       out[i] = a + (b - a) * frac;
     }
     this.prevLastSample = input.at(-1) ?? this.prevLastSample;
-    const consumed = (expectedOut * this.ratio) | 0;
+    const consumed = Math.trunc(expectedOut * this.ratio);
     this.resamplerPos = input.length - consumed + this.resamplerPos;
 
     // 2. Batch into 80 ms frames and post.

@@ -21,7 +21,7 @@ export default function PanelHeader({
     <div className="flex items-center justify-between pb-1">
       <div className="flex items-center gap-2">
         {badge && (
-          <div className="text-sm text-zinc-400 font-medium">{badge}</div>
+          <div className="text-sm text-ink-muted font-medium">{badge}</div>
         )}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}

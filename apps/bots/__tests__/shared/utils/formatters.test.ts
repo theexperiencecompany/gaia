@@ -685,6 +685,13 @@ describe("text with a very long run of one character", () => {
     withinASecond(() => convertToTelegramHtml("\n".repeat(100_000)));
   });
 
+  it("does not hold up the bot on a code block that never closes", () => {
+    for (const run of ["a", " "])
+      withinASecond(() =>
+        convertToTelegramHtml(`\`\`\`${run.repeat(100_000)}`),
+      );
+  });
+
   it("does not hold up the bot while tags are stripped", () => {
     withinASecond(() => htmlToPlainText("<".repeat(100_000)));
   });

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-
+import { Press } from "@/components/card-kit/press";
 import { cn } from "@/lib/utils";
 
 interface FieldChipOptionProps {
@@ -20,18 +20,17 @@ export default function FieldChipOption({
   children,
 }: Readonly<FieldChipOptionProps>) {
   return (
-    <button
-      type="button"
-      onClick={(e) => {
+    <Press
+      onPress={(e) => {
         e.stopPropagation();
         onSelect();
       }}
       className={cn(
-        "flex w-full cursor-pointer items-center px-3 py-2 text-left transition-colors hover:bg-zinc-800",
+        "flex w-full cursor-pointer items-center px-3 py-2 text-left transition-colors hover:bg-tint",
         className,
       )}
     >
       {children}
-    </button>
+    </Press>
   );
 }
