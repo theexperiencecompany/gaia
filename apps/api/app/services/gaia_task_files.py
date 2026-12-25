@@ -214,7 +214,7 @@ async def write_file(ref: GaiaTaskPath, user_id: str, content: str) -> str | Non
     if await task_repository.get(ref.task.id, user_id=user_id) is None:
         # pragma: no mutate end
         return f"Error: the task {ref.task.id} no longer exists."
-    raise NoteConflictError(ref.task.id)
+    raise NoteConflictError
 
 
 __all__ = [

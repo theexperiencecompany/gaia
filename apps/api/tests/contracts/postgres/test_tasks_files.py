@@ -146,9 +146,13 @@ async def test_a_canvas_missing_sections_gets_them(task: TaskDocument) -> None:
         ("Key Details", CANVAS.replace("\nk\n", "\nk2\n")),
         ("Current State", CANVAS.replace("\nopen\n", "\ndone\n")),
         ("Current State", CANVAS.replace("## Current State\nopen\n\n", "")),
+        (
+            "Key Details, Current State",
+            CANVAS.replace("\nk\n", "\nk2\n").replace("\nopen\n", "\ndone\n"),
+        ),
         ("Learnings", f"{CANVAS}\nask earlier\n"),
     ],
-    ids=["a rule", "a detail", "the state", "the state dropped", "a lesson"],
+    ids=["a rule", "a detail", "the state", "the state dropped", "two of them", "a lesson"],
 )
 async def test_what_a_record_keeps_cannot_be_changed_in_the_file(
     task: TaskDocument, section: str, body: str
@@ -175,6 +179,10 @@ async def test_a_canvas_out_of_shape_is_refused_and_nothing_is_lost(
     refused = await write_file(await _open(task, "canvas.md"), ME, body)
     assert refused is not None
     assert problem in refused
+    assert refused.endswith(
+        "The canvas keeps one section each for Standing rules, Done when, Evidence, Key Details, "
+        "Current State, Context, Learnings (plus any of your own)."
+    )
     assert await _says(task, "canvas.md") == CANVAS
 
 

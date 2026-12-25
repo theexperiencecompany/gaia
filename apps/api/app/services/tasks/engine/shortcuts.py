@@ -283,14 +283,8 @@ def _finished(
 
 def _what_already_ran(result: PlaybookRunResult) -> str:
     """Tell the agent what a replay did before it stopped, or before it was not believed."""
-    completed = completed_block(result.completed)
-    if result.ok:
-        said = PLAYBOOK_SUSPECT_FALLBACK_TEMPLATE.format(
-            reason=result.suspect or "no reason was recorded", completed=completed
-        )
-    else:
-        said = PLAYBOOK_FALLBACK_TEMPLATE.format(
-            failure=result.failure or "The replay stopped without saying why.",
-            completed=completed,
-        )
+    template = PLAYBOOK_SUSPECT_FALLBACK_TEMPLATE if result.ok else PLAYBOOK_FALLBACK_TEMPLATE
+    said = template.format(
+        why=result.failure or result.suspect, completed=completed_block(result.completed)
+    )
     return wrap_agent_payload(AgentTag.PLAYBOOK_FALLBACK, said)
