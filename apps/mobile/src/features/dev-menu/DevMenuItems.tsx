@@ -39,7 +39,6 @@ export function DevMenuItems() {
     registerDevMenuItems([
       ...needsTestServer,
       open("Play the opening", "/dev/first-launch"),
-      open("Play the opening, white room", "/dev/first-launch?day=1"),
       open("Chat states", "/dev/chat"),
     ]).catch((error: unknown) =>
       console.warn("[dev-menu] our buttons are missing:", error),

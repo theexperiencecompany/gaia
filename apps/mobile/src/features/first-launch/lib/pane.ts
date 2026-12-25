@@ -12,7 +12,6 @@ uniform float3 orb, lamp;
 uniform float rim, rimw;
 uniform float4 ink;
 uniform float2 tilt;
-uniform float day;
 
 const float3 ROOM = float3(.00064, .00785, .02545);
 
@@ -41,19 +40,6 @@ float3 lit(float2 p) {
   c += (float3(.0075, .235, .57) * exp(-dot(l, l)) + float3(.0020, .062, .180) * exp(-length(l) * .75)) * lamp.z * .42;
   float2 g = (p - orbLight()) / max(orb.z, 1.);
   return c + (float3(.006, .205, .52) * exp(-dot(g, g) * .40) * .26 + float3(.02, .40, .86) * exp(-dot(g, g) * .95) * .10) * glow;
-}
-// by day the room turns white from where GAIA lands, as the glass fills; GAIA still tints it
-float3 daylight(float2 p, float2 land, float3 c, float inside) {
-  // it reaches the far corners of the room as the glass reaches the bottom
-  float far = length(float2(R.x * .5, land.y)) + 70.;
-  float reach = day * far - length(p - land) + 20. * (n2(p * .0075 + T * .5) - .5);
-  float2 g = (p - orb.xy) / max(orb.z, 1.);
-  float3 white = mix(float3(1.), float3(.70, .89, 1.), exp(-dot(g, g) * .38) * .75 * glow);
-  float going = (1. - smoothstep(.8, 1., day)) * (1. - inside) * smoothstep(0., .05, day);
-  // its edge is GAIA's blue on both sides, so white never greys against the dark
-  c += float3(.05, .42, .80) * exp(-max(-reach, 0.) / 24.) * going;
-  white = mix(white, float3(.42, .82, 1.), exp(-max(reach, 0.) / 20.) * going);
-  return mix(c, white, smoothstep(-1.5, 1.5, reach) * (1. - inside) * smoothstep(0., .05, day));
 }
 half4 main(float2 p) {
   float3 c = lit(p);
@@ -92,7 +78,6 @@ half4 main(float2 p) {
     c += (float3(.56, .91, 1.) * exp(-pow(front / 4.5, 2.)) * .85 + float3(.022, .468, 1.) * exp(-max(front, 0.) / 46.) * step(0., front) * .34) * inside * (1. - smoothstep(.75, 1., fill));
   }
   c = pow(c / (1. + c * .12), float3(1. / 2.2)) + (h(p * 3. + fract(T) * 61.) - .5) * .012 * night;
-  if (day > 0.) c = daylight(p, land, c, inside);
   // the line, once it is the edge: what the pen's coats come to on a straight line, without a stroke to blur
   if (rim > 0.) {
     float3 halo = float3(.102, .608, .902);

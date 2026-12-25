@@ -26,14 +26,13 @@ const goAndComeBack = () =>
 /**
  * The first launch, as often as anyone likes and signing nobody in. `?return=1` is every later
  * visit, `&at=` a second to start at, `&slow=4` four times slower and silent, `&still=1` Reduce
- * Motion, `&day=1` the room that turns white, `&small=1` an iPhone SE and `&frames=1` counts its frames.
+ * Motion, `&small=1` an iPhone SE and `&frames=1` counts its frames.
  */
 export default function FirstLaunchPreview() {
-  const { at, slow, still, small, frames, day, ...rest } =
+  const { at, slow, still, small, frames, ...rest } =
     useLocalSearchParams<Record<string, string>>();
   const [round, setRound] = useState(0);
   const [isWaiting, setIsWaiting] = useState(false);
-  const [isDay, setIsDay] = useState(day === "1");
   const frame = useSafeAreaFrame();
   if (!DEV_SCREENS) return <Redirect href="/" />;
 
@@ -42,32 +41,19 @@ export default function FirstLaunchPreview() {
       key={round}
       isFirst={round > 0 || rest.return !== "1"}
       isWaiting={isWaiting}
-      isDay={isDay}
       rehearsal={{
         at: round > 0 ? 0 : Number(at ?? 0),
         slowness: Number(slow ?? 1),
         isStill: still === "1",
       }}
       corner={
-        <View style={styles.corner}>
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => setRound(round + 1)}
-          >
-            <Text style={styles.again}>Play again</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => {
-              setIsDay(!isDay);
-              setRound(round + 1);
-            }}
-          >
-            <Text style={styles.again}>{isDay ? "Navy" : "White"}</Text>
-          </Pressable>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => setRound(round + 1)}
+        >
+          <Text style={styles.again}>Play again</Text>
+        </Pressable>
       }
     >
       <SignInActions
@@ -105,14 +91,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#3f3f46",
   },
   small: { overflow: "hidden" },
-  corner: { flexDirection: "row", gap: 8 },
   again: {
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 17,
     overflow: "hidden",
-    backgroundColor: "#29b6ff",
-    color: "#071a35",
+    backgroundColor: "#ffffff",
+    color: "#091c30",
     fontFamily: fonts.semibold,
     fontSize: 15,
   },
