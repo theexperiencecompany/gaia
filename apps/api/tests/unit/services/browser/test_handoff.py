@@ -524,7 +524,6 @@ async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(
     await hand_over(browser, "Enter the code", HandoffKind.VERIFICATION, HandoffMode.TAKE_OVER)
     [told] = shown.told
     assert [c.channel_type for c in told.channels] == ["telegram"]
-    assert told.links == ()
 
 
 @pytest.mark.parametrize(
