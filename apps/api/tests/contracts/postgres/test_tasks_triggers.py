@@ -10,9 +10,13 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
+from app.constants.account_deletion import DeletionSurface
 from app.constants.tasks import TriggerSetter, TriggerStatus, WebhookSigning
+from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.task_triggers import task_trigger_repository as triggers
 from app.db.repositories.tasks import task_repository
+from app.models.account_deletion_models import AccountDeletionDocument
+from app.models.payment_models import PlanType
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import (
     TaskDocument,
@@ -154,6 +158,7 @@ async def test_when_one_of_gaias_own_tasks_starts() -> None:
     for at in (NOW + DAY, NOW + HOUR):
         await _on(brief, **DAILY, next_fire_at=at)
     await _on(await _task(system_key="weekly_briefing"), **DAILY, next_fire_at=NOW)
+    await _on(await _task(), **DAILY, next_fire_at=NOW + 2 * HOUR)
     theirs = await _on(
         await _task(user_id=OTHER, system_key="daily_briefing"),
         **DAILY,
@@ -164,7 +169,24 @@ async def test_when_one_of_gaias_own_tasks_starts() -> None:
     between = await triggers.due_between("daily_briefing", after=NOW + HOUR, until=NOW + 2 * HOUR)
     assert _ids(between) == [theirs]
     whole = await triggers.due_between("daily_briefing", after=NOW, until=NOW + DAY)
-    assert [trigger.next_fire_at for trigger in whole] == [NOW + HOUR, NOW + 2 * HOUR, NOW + DAY]
+    assert {trigger.next_fire_at for trigger in whole} == {NOW + HOUR, NOW + 2 * HOUR, NOW + DAY}
+    assert len(whole) == 3
+
+
+async def test_nothing_is_watched_for_someone_whose_account_is_being_deleted() -> None:
+    await account_deletion_repository.open(
+        AccountDeletionDocument(
+            user_id=OTHER,
+            requested_at=NOW,
+            erase_after=NOW + DAY,
+            surface=DeletionSurface.WEB,
+            plan=PlanType.FREE,
+            had_subscription=False,
+        )
+    )
+    await _on(await _task(user_id=OTHER), **WATCH, next_fire_at=NOW)
+    mine = await _on(await _task(), **WATCH, next_fire_at=NOW)
+    assert _ids(await triggers.due_watches(NOW, limit=10)) == [mine]
 
 
 async def test_watches_are_checked_longest_due_first_and_by_one_worker_each() -> None:
@@ -261,9 +283,11 @@ async def test_a_finished_task_starts_those_that_follow_it() -> None:
     before = await _task()
     follows = {"kind": "task", "after_task_id": before.id}
     after = await _on(await _task(), **follows)
+    # Always in one order, so two that finish at once take the same locks the same way.
+    first = await _on(await _task(id="0" * 24), **follows)
     await _on(await _task(), **follows, status="ended")
     await _on(await _task(), kind="task", after_task_id=(await _task()).id)
-    assert _ids(await triggers.followers(ME, before.id)) == [after]
+    assert _ids(await triggers.followers(ME, before.id)) == [first, after]
     assert await triggers.followers(OTHER, before.id) == []
 
 
@@ -271,10 +295,11 @@ async def test_following_in_a_circle_is_seen_however_long_the_way_round() -> Non
     chain = [await _task() for _ in range(4)]
     for earlier, later in pairwise(chain):
         await _on(later, kind="task", after_task_id=earlier.id)
-    first, *_, last = (task.id for task in chain)
+    first, *_, one_before, last = (task.id for task in chain)
     assert await triggers.leads_back(ME, first, last)
     assert not await triggers.leads_back(ME, last, first)
-    assert not await triggers.leads_back(OTHER, first, last)
+    assert not await triggers.leads_back(ME, first, (await _task()).id)
+    assert not await triggers.leads_back(OTHER, one_before, last)
 
 
 async def test_events_waiting_together_wake_a_task_once_and_are_then_settled() -> None:

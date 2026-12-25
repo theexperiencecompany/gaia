@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from unittest.mock import AsyncMock, call, patch
 
 from pydantic import TypeAdapter
 import pytest
@@ -12,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import connect_postgres_app
+import time_machine
 
 from app.constants.tasks import (
     Priority,
@@ -22,6 +24,7 @@ from app.constants.tasks import (
     TriggerKind,
     TriggerSetter,
 )
+from app.db.repositories.integrations import integration_repository
 from app.db.tables.tasks import (
     TaskAppRow,
     TaskChecklistItemRow,
@@ -31,6 +34,8 @@ from app.db.tables.tasks import (
     TaskWatchRow,
     TaskWebhookRow,
 )
+from app.models.integration_models import Integration
+from app.models.mcp_config import MCPConfig
 from app.schemas.tasks import (
     TaskCreateRequest,
     TaskDetailResponse,
@@ -40,6 +45,7 @@ from app.schemas.tasks import (
 )
 from app.services.tasks import reading, writing
 from app.utils.errors import AppError
+from shared.py.analytics.catalog.tasks import TaskUpdated
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
 OTHER = "6812f0b3c9a14e2b7d5a9b02"
@@ -201,6 +207,25 @@ async def test_ticking_a_repeating_todo_is_for_today_only(db: AsyncEngine) -> No
     assert (await reading.get_task(ME, task.id)).state is TaskState.OPEN
 
 
+async def test_ticking_a_repeating_todo_starts_what_waits_for_it_each_day(db: AsyncEngine) -> None:
+    daily = await _make(title="Water", triggers=[{"kind": "schedule", "cron": "0 9 * * *"}])
+    follower = await _make(assignee="gaia", triggers=[{"kind": "task", "after_task_id": daily.id}])
+    ticked_at = [datetime(2027, 1, day, 12, tzinfo=UTC) for day in (4, 5)]
+    for moment in ticked_at:
+        with time_machine.travel(moment, tick=False):
+            await _edit(daily.id, is_done=True)
+    async with db.connect() as connection:
+        heard = await connection.execute(
+            text(
+                "SELECT task_id, payload, received_at FROM task_events WHERE event_key IS NOT NULL"
+                " ORDER BY received_at"
+            )
+        )
+        assert [tuple(row) for row in heard] == [
+            (follower.id, {"task_id": daily.id}, moment) for moment in ticked_at
+        ]
+
+
 async def test_switching_off_stops_the_clock_and_on_skips_what_was_missed(db: AsyncEngine) -> None:
     task = await _make(assignee="gaia", triggers=[{"kind": "schedule", "cron": "0 8 * * *"}])
     off = await _edit(task.id, is_paused=True)
@@ -257,6 +282,67 @@ async def test_a_missing_app_is_named_until_it_is_connected(
     assert (task.needs, task.apps[0].name) == (needs, "Gmail")
     off = await _edit(task.id, is_paused=True)
     assert off.needs is None
+
+
+async def test_an_edit_names_only_apps_this_user_may_use(db: AsyncEngine) -> None:
+    for owner in (ME, OTHER):
+        await integration_repository.create(
+            Integration(
+                integration_id=f"tool-{owner}",
+                name="Tool",
+                description="",
+                category="custom",
+                managed_by="mcp",
+                source="custom",
+                created_by=owner,
+                mcp_config=MCPConfig(server_url="https://mcp.example.com", requires_auth=False),
+            )
+        )
+    task = await _make(assignee="gaia", app_ids=["gmail"])
+    with pytest.raises(AppError, match=f"No app called tool-{OTHER}"):
+        await _edit(task.id, app_ids=[f"tool-{OTHER}"])
+    assert [app.integration_id for app in (await _edit(task.id)).apps] == ["gmail"]
+    own = await _edit(task.id, app_ids=[f"tool-{ME}"])
+    assert [app.integration_id for app in own.apps] == [f"tool-{ME}"]
+    assert (await _edit(task.id, app_ids=None)).apps == []
+
+
+@pytest.mark.parametrize(
+    ("edit", "is_searched_anew", "counted"),
+    [
+        ({"title": "New"}, True, [["title"]]),
+        ({"body": "New"}, True, [["body"]]),
+        ({"priority": "low", "is_paused": True}, False, [["is_paused", "priority"]]),
+        ({"is_done": False}, False, []),
+        ({"seen_run_id": "run"}, False, []),
+    ],
+    ids=["its title", "its details", "neither", "a tick", "a look at a failure"],
+)
+async def test_an_edit_is_counted_by_its_fields_and_new_words_are_searched(
+    db: AsyncEngine, edit: dict[str, object], is_searched_anew: bool, counted: list[list[str]]
+) -> None:
+    task = await _make(assignee="gaia")
+    with (
+        patch.object(writing, "words_changed") as words,
+        patch.object(writing, "state_changed") as state,
+        patch.object(writing, "count") as count,
+    ):
+        await _edit(task.id, **edit)
+    assert words.call_args_list == ([call(ME, task.id)] if is_searched_anew else [])
+    assert state.call_args_list == ([] if is_searched_anew else [call(ME)])
+    assert count.call_args_list == [call(ME, TaskUpdated(fields=fields)) for fields in counted]
+
+
+async def test_what_a_task_held_for_the_brief_is_told_once_it_tells_at_once(
+    db: AsyncEngine,
+) -> None:
+    task = await _make(assignee="gaia", delivery="silent")
+    with patch.object(writing, "told_at_once", AsyncMock()) as told:
+        await _edit(task.id, delivery="silent")
+        told.assert_not_awaited()
+        for _ in range(2):
+            await _edit(task.id, delivery="now")
+    told.assert_awaited_once_with(ME, task.id)
 
 
 async def test_an_edit_clears_what_is_null_and_leaves_what_is_missing(db: AsyncEngine) -> None:
