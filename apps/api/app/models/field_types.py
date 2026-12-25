@@ -66,6 +66,17 @@ def is_iso_day(value: str) -> str:
 IsoDay = Annotated[str, AfterValidator(is_iso_day)]
 
 
+def is_month_start(value: date) -> date:
+    """Return value when it is the first day of its month."""
+    if value.day != 1:
+        raise ValueError("a month is stored as its first day")
+    return value
+
+
+#: A month as its first day, so the date never gives the day away.
+MonthStart = Annotated[date, AfterValidator(is_month_start)]
+
+
 _IdT = TypeVar("_IdT", bound=Hashable)
 
 

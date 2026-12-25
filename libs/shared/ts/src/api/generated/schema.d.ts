@@ -3558,6 +3558,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/preferences/email-topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Email Topics
+         * @description Which sorts of email the user gets while email is on; briefs have their own settings.
+         */
+        get: operations["notification_get_email_topics"];
+        /**
+         * Update Email Topics
+         * @description Turn sorts of email on or off; one left out is untouched.
+         */
+        put: operations["notification_update_email_topics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/register-device": {
         parameters: {
             query?: never;
@@ -3607,17 +3631,14 @@ export interface paths {
         };
         /**
          * Unsubscribe Confirmation
-         * @description Unsubscribe confirmation page — no login required. Renders a confirm
-         *     button that POSTs to the same URL, so a GET (mail-client link scanner,
-         *     prefetch) can never silently unsubscribe the user; the POST is the
-         *     one-click target for RFC 8058 clients.
+         * @description The page an unsubscribe link opens, no login needed. It only asks: a mail scanner
+         *     opens links too, so nothing stops until a button is pressed.
          */
         get: operations["notification_unsubscribe_confirmation"];
         put?: never;
         /**
          * Unsubscribe From Emails
-         * @description RFC 8058 one-click unsubscribe target (List-Unsubscribe-Post). Mail
-         *     clients POST here; the response must be a blank 200.
+         * @description Stop the link's email. A mail app posts here with no button (RFC 8058) and ignores the page.
          */
         post: operations["notification_unsubscribe_from_emails"];
         delete?: never;
@@ -3706,6 +3727,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/oauth/login/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Email Code
+         * @description Email a six-digit sign-in code. The answer never says whether the address has an account.
+         */
+        post: operations["oauth_send_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/login/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Web Email Code
+         * @description Sign a browser in with an emailed code, creating the account of a new address.
+         */
+        post: operations["oauth_verify_web_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/login/email/verify/desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Desktop Email Code
+         * @description Sign the desktop app in with an emailed code. It stores the session itself.
+         */
+        post: operations["oauth_verify_desktop_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oauth/login/workos": {
         parameters: {
             query?: never;
@@ -3720,6 +3801,7 @@ export interface paths {
          *     Args:
          *         return_url: Optional URL to redirect to after authentication.
          *         screen_hint: The AuthKit screen to open on; /signup asks for sign-up.
+         *         provider: Go straight to Google's own page, or show the full login page
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -3747,6 +3829,7 @@ export interface paths {
          *
          *     Args:
          *         nonce: Handed back beside the token, so the app takes only a sign-in it started
+         *         provider: Go straight to Google's own page, or show the full login page
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -6079,6 +6162,34 @@ export interface paths {
         patch: operations["user_update_chat_channel_priority"];
         trace?: never;
     };
+    "/api/v1/user/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Deletion
+         * @description Whether the caller may delete their account, and when it is erased if they already did.
+         */
+        get: operations["user_get_account_deletion"];
+        put?: never;
+        /**
+         * Delete Account
+         * @description Lock the caller's account and erase it in 14 days; asking again answers the same date.
+         */
+        post: operations["user_delete_account"];
+        /**
+         * Restore Deleted Account
+         * @description Take the deletion back and unlock the account; 409 once erasing has started.
+         */
+        delete: operations["user_restore_deleted_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/first-steps": {
         parameters: {
             query?: never;
@@ -6740,6 +6851,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountDeletionStarted
+         * @description The account is locked; this is when it is erased.
+         */
+        AccountDeletionStarted: {
+            /**
+             * Erase After
+             * Format: date-time
+             * @description When the account is erased for good
+             */
+            erase_after: string;
+        };
+        /**
+         * AccountDeletionState
+         * @description An account its owner asked to delete: locked, and erased once erase_after passes.
+         */
+        AccountDeletionState: {
+            /**
+             * Erase After
+             * Format: date-time
+             * @description When the account is erased for good
+             */
+            erase_after: string;
+        };
+        /**
+         * AccountDeletionStatus
+         * @description What Settings needs to offer deletion, and the locked screen to name the date.
+         */
+        AccountDeletionStatus: {
+            /**
+             * Available
+             * @description Whether this account can be deleted from Settings
+             */
+            available: boolean;
+            ends: components["schemas"]["DeletionEnds"];
+            /**
+             * Erase After
+             * @description When the account is erased for good, once its owner deleted it
+             */
+            erase_after: string | null;
+            /**
+             * Grace Days
+             * @description Days between asking and the account being erased
+             */
+            grace_days: number;
+        };
         /**
          * ActionConfig
          * @description Container holding exactly one of the supported action configurations.
@@ -7507,6 +7664,8 @@ export interface components {
             bot_authenticated?: boolean | null;
             /** Created At */
             created_at?: string | null;
+            /** @description Set while the account waits to be erased; only restore is open */
+            deletion?: components["schemas"]["AccountDeletionState"] | null;
             /** Dev Bypass */
             dev_bypass?: boolean | null;
             /** Email */
@@ -7517,6 +7676,10 @@ export interface components {
             email_memory_processed?: boolean | null;
             /** Email Memory Processed At */
             email_memory_processed_at?: string | null;
+            /** Email Topic Prefs */
+            email_topic_prefs?: {
+                [key: string]: boolean;
+            } | null;
             first_steps?: components["schemas"]["FirstStepsState"] | null;
             hil_preferences?: components["schemas"]["HILPreferences"] | null;
             /** Impersonated */
@@ -7789,6 +7952,11 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
+        };
+        /** Body_notification_unsubscribe_from_emails */
+        Body_notification_unsubscribe_from_emails: {
+            /** @default topic */
+            stop?: components["schemas"]["Stop"];
         };
         /** Body_support_submit_support_request_with_attachments */
         Body_support_submit_support_request_with_attachments: {
@@ -10826,6 +10994,18 @@ export interface components {
             status?: "degraded";
         };
         /**
+         * DeleteAccountRequest
+         * @description The deliberate word, so no stray or replayed call deletes an account.
+         */
+        DeleteAccountRequest: {
+            /**
+             * Confirm
+             * @description Always DELETE
+             * @constant
+             */
+            confirm: "DELETE";
+        };
+        /**
          * DeleteAllConversationsResponse
          * @description Acknowledgement for the bulk delete, which names no single conversation.
          */
@@ -10842,6 +11022,33 @@ export interface components {
             message: string;
             /** Success */
             success: boolean;
+        };
+        /**
+         * DeletionEnds
+         * @description What of this person's a deletion ends, and what of it restoring brings back.
+         */
+        DeletionEnds: {
+            /**
+             * Apple Subscription
+             * @description Whether Apple keeps charging until the person cancels it with Apple
+             * @default false
+             */
+            apple_subscription: boolean;
+            /**
+             * Apps
+             * @description Whether it disconnects any app
+             */
+            apps: boolean;
+            /**
+             * Pro Until
+             * @description When the days already paid for run out: restoring brings Pro back until then. Null when none are left
+             */
+            pro_until: string | null;
+            /**
+             * Subscription
+             * @description Whether it stops a subscription GAIA can cancel from renewing
+             */
+            subscription: boolean;
         };
         /**
          * DeliveryFailureAccepted
@@ -11062,6 +11269,16 @@ export interface components {
          * @enum {string}
          */
         DesktopReleaseUnavailableReason: "github_unreachable" | "not_published";
+        /**
+         * DesktopSignInResponse
+         * @description A finished sign-in the desktop app stores as its session cookie.
+         */
+        DesktopSignInResponse: {
+            /** Is New User */
+            is_new_user: boolean;
+            /** Token */
+            token: string;
+        };
         /**
          * DesktopToolResultRequest
          * @description Result of a desktop-executed action, POSTed back by the Electron app.
@@ -11528,6 +11745,30 @@ export interface components {
          */
         EditionVariant: "png" | "jpg";
         /**
+         * EmailCodeRequest
+         * @description The address a sign-in code goes to.
+         */
+        EmailCodeRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /**
+         * EmailCodeSignInRequest
+         * @description A sign-in code, with the address it was mailed to.
+         */
+        EmailCodeSignInRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /**
          * EmailComposeCard
          * @description One Gmail compose call as its card renders it; draft_id only on a draft that must be sent as stored.
          */
@@ -11822,6 +12063,34 @@ export interface components {
             subject: string | null;
             /** Time */
             time: string | null;
+        };
+        /**
+         * EmailTopicPreferences
+         * @description The sorts of email a user can turn off by themselves, apart from briefs.
+         *
+         *     One field per EmailTopic but BRIEFS, which the brief schedule's own email channel decides.
+         */
+        EmailTopicPreferences: {
+            /**
+             * Tips
+             * @default true
+             */
+            tips: boolean;
+            /**
+             * Updates
+             * @default true
+             */
+            updates: boolean;
+        };
+        /**
+         * EmailTopicPreferencesUpdate
+         * @description Request body for turning sorts of email on or off; one left out is untouched.
+         */
+        EmailTopicPreferencesUpdate: {
+            /** Tips */
+            tips?: boolean | null;
+            /** Updates */
+            updates?: boolean | null;
         };
         /**
          * EnableComposioToolkitRequest
@@ -13910,6 +14179,12 @@ export interface components {
             /** User Id */
             user_id: string;
         };
+        /**
+         * LoginProvider
+         * @description Where a sign-in in the browser lands: WorkOS's full login page, or Google's own.
+         * @enum {string}
+         */
+        LoginProvider: "authkit" | "google";
         /**
          * LoginRequest
          * @description Body of ``POST /api/v1/auth/login``.
@@ -19568,6 +19843,12 @@ export interface components {
             title: string;
         };
         /**
+         * Stop
+         * @description Which button was pressed; a mail app's one-click names neither and means TOPIC.
+         * @enum {string}
+         */
+        Stop: "topic" | "all";
+        /**
          * StopSharingResult
          * @description Whether stopping killed a live link; False when the artifact was not shared.
          */
@@ -22483,6 +22764,14 @@ export interface components {
             web?: components["schemas"]["SearchResultItem"][];
         };
         /**
+         * WebSignInResponse
+         * @description A finished sign-in on the web, whose session is in the response's cookie.
+         */
+        WebSignInResponse: {
+            /** Is New User */
+            is_new_user: boolean;
+        };
+        /**
          * WeeklyBriefSettings
          * @description The Sunday weekly digest: whether it runs and its channels.
          */
@@ -23315,6 +23604,9 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type AccountDeletionStarted = components['schemas']['AccountDeletionStarted'];
+export type AccountDeletionState = components['schemas']['AccountDeletionState'];
+export type AccountDeletionStatus = components['schemas']['AccountDeletionStatus'];
 export type ActionConfig = components['schemas']['ActionConfig'];
 export type ActionExecutionResponse = components['schemas']['ActionExecutionResponse'];
 export type ActionResult = components['schemas']['ActionResult'];
@@ -23384,6 +23676,7 @@ export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_tran
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
 export type Body_integrations_connect_link_endpoint = components['schemas']['Body_integrations_connect_link_endpoint'];
+export type Body_notification_unsubscribe_from_emails = components['schemas']['Body_notification_unsubscribe_from_emails'];
 export type Body_support_submit_support_request_with_attachments = components['schemas']['Body_support_submit_support_request_with_attachments'];
 export type Body_user_update_holo_card_colors = components['schemas']['Body_user_update_holo_card_colors'];
 export type Body_user_update_me = components['schemas']['Body_user_update_me'];
@@ -23559,8 +23852,10 @@ export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
 export type DecisionRefusal = components['schemas']['DecisionRefusal'];
 export type DegradedHealthResponse = components['schemas']['DegradedHealthResponse'];
+export type DeleteAccountRequest = components['schemas']['DeleteAccountRequest'];
 export type DeleteAllConversationsResponse = components['schemas']['DeleteAllConversationsResponse'];
 export type DeleteMemoryResponse = components['schemas']['DeleteMemoryResponse'];
+export type DeletionEnds = components['schemas']['DeletionEnds'];
 export type DeliveryFailureAccepted = components['schemas']['DeliveryFailureAccepted'];
 export type DeliveryFailureKind = components['schemas']['DeliveryFailureKind'];
 export type DeliveryFailureReport = components['schemas']['DeliveryFailureReport'];
@@ -23572,6 +23867,7 @@ export type DesktopReleaseAsset = components['schemas']['DesktopReleaseAsset'];
 export type DesktopReleaseResponse = components['schemas']['DesktopReleaseResponse'];
 export type DesktopReleaseUnavailable = components['schemas']['DesktopReleaseUnavailable'];
 export type DesktopReleaseUnavailableReason = components['schemas']['DesktopReleaseUnavailableReason'];
+export type DesktopSignInResponse = components['schemas']['DesktopSignInResponse'];
 export type DesktopToolResultRequest = components['schemas']['DesktopToolResultRequest'];
 export type DesktopToolResultResponse = components['schemas']['DesktopToolResultResponse'];
 export type DeviceApprovalCard = components['schemas']['DeviceApprovalCard'];
@@ -23600,6 +23896,8 @@ export type EditionFamily = components['schemas']['EditionFamily'];
 export type EditionImage = components['schemas']['EditionImage'];
 export type EditionLeftOut = components['schemas']['EditionLeftOut'];
 export type EditionVariant = components['schemas']['EditionVariant'];
+export type EmailCodeRequest = components['schemas']['EmailCodeRequest'];
+export type EmailCodeSignInRequest = components['schemas']['EmailCodeSignInRequest'];
 export type EmailComposeCard = components['schemas']['EmailComposeCard'];
 export type EmailComposeDataCard = components['schemas']['EmailComposeDataCard'];
 export type EmailComposeDataGroupCard = components['schemas']['EmailComposeDataGroupCard'];
@@ -23613,6 +23911,8 @@ export type EmailSentDraftCard = components['schemas']['EmailSentDraftCard'];
 export type EmailThreadCard = components['schemas']['EmailThreadCard'];
 export type EmailThreadDataCard = components['schemas']['EmailThreadDataCard'];
 export type EmailThreadItem = components['schemas']['EmailThreadItem'];
+export type EmailTopicPreferences = components['schemas']['EmailTopicPreferences'];
+export type EmailTopicPreferencesUpdate = components['schemas']['EmailTopicPreferencesUpdate'];
 export type EnableComposioToolkitRequest = components['schemas']['EnableComposioToolkitRequest'];
 export type EnableComposioToolkitResponse = components['schemas']['EnableComposioToolkitResponse'];
 export type ErrorEnvelope = components['schemas']['ErrorEnvelope'];
@@ -23738,6 +24038,7 @@ export type LiveTask = components['schemas']['LiveTask'];
 export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
 export type LiveViewTokenResponse = components['schemas']['LiveViewTokenResponse'];
 export type LoadedConversation = components['schemas']['LoadedConversation'];
+export type LoginProvider = components['schemas']['LoginProvider'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type LogoutResponse = components['schemas']['LogoutResponse'];
 export type ManagedAt = components['schemas']['ManagedAt'];
@@ -24061,6 +24362,7 @@ export type StartPairingResponse = components['schemas']['StartPairingResponse']
 export type StarVoiceRequest = components['schemas']['StarVoiceRequest'];
 export type StateFrame = components['schemas']['StateFrame'];
 export type StaticReminderPayload = components['schemas']['StaticReminderPayload'];
+export type Stop = components['schemas']['Stop'];
 export type StopSharingResult = components['schemas']['StopSharingResult'];
 export type StoredIntegrationTool = components['schemas']['StoredIntegrationTool'];
 export type SubagentGroupCard = components['schemas']['SubagentGroupCard'];
@@ -24201,6 +24503,7 @@ export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
+export type WebSignInResponse = components['schemas']['WebSignInResponse'];
 export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
 export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
@@ -35104,6 +35407,122 @@ export interface operations {
             };
         };
     };
+    notification_get_email_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTopicPreferences"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    notification_update_email_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTopicPreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTopicPreferences"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     notification_register_device_token: {
         parameters: {
             query?: never;
@@ -35278,7 +35697,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_notification_unsubscribe_from_emails"];
+            };
+        };
         responses: {
             /** @description Client Error */
             "4XX": {
@@ -35482,9 +35905,206 @@ export interface operations {
             };
         };
     };
+    oauth_send_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many codes sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_verify_web_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebSignInResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many tries */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_verify_desktop_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopSignInResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many tries */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     oauth_login_workos: {
         parameters: {
             query?: {
+                provider?: components["schemas"]["LoginProvider"];
                 return_url?: string | null;
                 screen_hint?: ("sign-up" | "sign-in") | null;
             };
@@ -35543,6 +36163,7 @@ export interface operations {
         parameters: {
             query?: {
                 nonce?: string;
+                provider?: components["schemas"]["LoginProvider"];
             };
             header?: never;
             path?: never;
@@ -42183,6 +42804,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatChannelOrder"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_get_account_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionStatus"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_delete_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionStarted"];
+                };
+            };
+            /** @description Account deletion is switched off for this user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The administrator's account can't be deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_restore_deleted_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Erasing has started, so it is too late to restore */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

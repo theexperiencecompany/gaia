@@ -68,7 +68,7 @@ cmd_api() {
   (cd "$tree" && LLM_STUB_PORT=$STUB_PORT exec .venv/bin/python tools/llm-stub/server.py > "$RUN/stub.log" 2>&1) & echo $! > "$RUN/stub.pid"
   (
     cd "$tree/apps/api"
-    export ENV=development DEV_AUTH_BYPASS_EMAIL="$REVIEW_USER" GAIA_SIM_MODE=1 \
+    export ENV=development DEV_AUTH_BYPASS_EMAIL="$REVIEW_USER" GAIA_SIM_MODE=1 ENABLE_ACCOUNT_DELETION=true \
       OPENROUTER_BASE_URL="http://127.0.0.1:$STUB_PORT/api/v1" \
       HOST="http://localhost:$API_PORT" FRONTEND_URL="http://localhost:$(web_port before)"
     # The rate limiter keys on the client address; browser.mjs gives every page load its own (X-Forwarded-For),

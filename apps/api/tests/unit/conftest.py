@@ -41,6 +41,15 @@ from tests.unit.services.conversation.runtime_doubles import Runtime
 from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
 
 
+@pytest.fixture(autouse=True)
+def account_owner() -> Iterator[AsyncMock]:
+    """Stand in for the read every entry point asks "is this account being deleted?" with; by default none is."""
+    with patch(
+        "app.services.account_deletion.lock.user_repository.get", AsyncMock(return_value=None)
+    ) as owner:
+        yield owner
+
+
 @pytest.fixture
 def origin(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give the deployment a content origin, so links frame their files and sign content URLs."""
