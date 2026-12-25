@@ -1,9 +1,10 @@
+import asyncio
 from collections.abc import Iterator
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
-from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables import RunnableConfig, RunnableLambda
 from prometheus_client import REGISTRY
 import pytest
 
@@ -18,7 +19,6 @@ from app.agents.core.nodes.follow_up_actions_node import (
     generate_follow_up_actions,
 )
 from app.constants.general import CALL_EXECUTOR_NAME
-from app.constants.llm import FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS
 from app.constants.log_tags import LogTag
 from app.models import integration_models
 from app.override.langgraph_bigtool.utils import State
@@ -510,6 +510,7 @@ class TestFollowUpActionsNode:
 
 
 NODE = "app.agents.core.nodes.follow_up_actions_node"
+LLM_CLIENT = "app.agents.llm.client"
 
 
 class TestGenerateFollowUpActionsNeverRaises:
@@ -578,20 +579,27 @@ class TestGenerateFollowUpActionsNeverRaises:
         assert error["user_id"] == "user-123"
         assert error["error"] == "bad json"
 
-    async def test_a_stalled_provider_is_given_up_on_within_the_suggestions_own_limit(self) -> None:
-        llm = AsyncMock(return_value=FollowUpActions(actions=["Do it"]))
+    async def test_a_provider_that_never_answers_is_given_up_on_with_no_actions(self) -> None:
+        async def never(_messages: object) -> FollowUpActions:
+            await asyncio.Event().wait()
+            raise AssertionError("unreachable")
+
         with (
             patch(
                 f"{NODE}.get_user_integration_capabilities",
                 new=AsyncMock(return_value=integration_models.UserIntegrationCapabilities()),
             ),
-            patch(f"{NODE}.ainvoke_structured", new=llm),
+            patch(f"{NODE}.FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS", 0.01),
+            patch(f"{LLM_CLIENT}._structured_runnable", return_value=RunnableLambda(never)),
+            patch(f"{LLM_CLIENT}._structured_fallback", return_value=None),
         ):
-            await generate_follow_up_actions(
-                "ctx", "user-123", _make_config(), conversation_id=None
-            )
+            async with asyncio.timeout(5), captured_wide_event() as event:
+                actions = await generate_follow_up_actions(
+                    "ctx", "user-123", _make_config(), conversation_id=None
+                )
 
-        assert last_await(llm).kwargs["options"].timeout == FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS
+        assert actions == []
+        assert "TimeoutError" in [e.get("error_type") for e in event["errors"]]
 
     async def test_capabilities_are_read_for_the_asking_user(self) -> None:
         capabilities = AsyncMock(
