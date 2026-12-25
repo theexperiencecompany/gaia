@@ -1,6 +1,7 @@
 """A look at a list: which entries are new on it, and which of those are what was asked about."""
 
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from typing import Final
 
 from app.constants.tasks import BlindReason
@@ -9,7 +10,7 @@ from app.services.tasks.watching import questions
 from app.services.tasks.watching.lists import (
     Entry,
     EntryList,
-    counted_titles,
+    by_title,
     lists_on,
     title_key,
 )
@@ -19,7 +20,6 @@ from app.services.tasks.watching.looked import (
     Finding,
     Look,
     Looking,
-    Proven,
     Unproven,
 )
 from app.services.tasks.watching.page import Page
@@ -33,6 +33,8 @@ from app.services.tasks.watching.spots import (
 
 #: Fewer known entries than this may be there by chance when the page is about something else now.
 _SURELY_THE_LIST: Final = 2
+#: An entry keeps the start of what stands with it; so much of a line tells it is one of those.
+_ENOUGH_OF_IT: Final = 80
 
 
 def list_seen(
@@ -55,7 +57,7 @@ def entries_seen(entries: Iterable[Entry]) -> list[str]:
     entries = list(entries)
     return [
         *(LINK + entry.key for entry in entries),
-        *(TITLE + title for title in counted_titles(entries)),
+        *(TITLE + title for title in by_title(entries)),
     ]
 
 
@@ -74,17 +76,13 @@ def fresh_entries(current: EntryList, seen: Seen) -> list[Entry]:
     titles all stand under new links, the site moved its links, and titles tell instead: where one
     is there more often than before, each entry called that may be the new one.
     """
-    counted = counted_titles(current.entries)
-    more = {title.rpartition("#")[0] for title in counted if TITLE + title not in seen}
-    titles = [
-        TITLE + title in seen and title_key(entry.title) not in more
-        for title, entry in zip(counted, current.entries, strict=True)
-    ]
-    links = [LINK + entry.key in seen for entry in current.entries]
-    still = sum(a and b for a, b in zip(titles, links, strict=True))
-    has_moved = sum(titles) >= _SURELY_THE_LIST and still <= sum(titles) // 4
-    is_old = titles if has_moved else links
-    return [entry for entry, old in zip(current.entries, is_old, strict=True) if not old]
+    named = by_title(current.entries).items()
+    more = {title_key(entry.title) for title, entry in named if TITLE + title not in seen}
+    called = {entry for entry in current.entries if title_key(entry.title) not in more}
+    linked = {entry for entry in current.entries if LINK + entry.key in seen}
+    has_moved = len(called) >= _SURELY_THE_LIST and len(called & linked) * 4 <= len(called)
+    old = called if has_moved else linked
+    return [entry for entry in current.entries if entry not in old]
 
 
 class ListLook(Looking):
@@ -144,7 +142,7 @@ class ListLook(Looking):
         self.memory = self.memory.model_copy(update={"pick": pick})
         ended = self._proven(reads, finding, waiting=waiting)
         seen = ended.seen.with_these(entries_seen(current.entries), self.now)
-        return Proven(ended.memory, seen, reads, finding, is_outrun=is_outrun)
+        return replace(ended, seen=seen, is_outrun=is_outrun)
 
     async def _that_count(self, fresh: list[Entry]) -> tuple[list[Entry], list[Entry]]:
         """Return the fresh entries that are what was asked about, and those that may be."""
@@ -162,11 +160,11 @@ class ListLook(Looking):
     def _lines_of(self, fresh: list[Entry]) -> list[int]:
         """Return the lines that belong to fresh entries, which were asked about already."""
         keys = {entry.key for entry in fresh}
-        said = "\n".join(f"{entry.title}\n{entry.detail}" for entry in fresh)
+        said = [text for entry in fresh for text in (entry.title, entry.detail)]
         return [
             at
             for at, line in enumerate(self.page.lines)
-            if line.link in keys or (bool(fresh) and line.text[:80] in said)
+            if line.link in keys or any(line.text[:_ENOUGH_OF_IT] in text for text in said)
         ]
 
 

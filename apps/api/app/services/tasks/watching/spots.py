@@ -172,7 +172,7 @@ def is_there(spot: WatchSpot, found: Found | None, company: Company) -> bool:
 def is_same_name(one: str, other: str) -> bool:
     """Whether two titles name one thing: one may say more, neither may say something else."""
     first, second = _named(one), _named(other)
-    return not first or not second or first <= second or second <= first
+    return first <= second or second <= first
 
 
 def is_called(one: str, other: str) -> bool:
@@ -196,8 +196,8 @@ class _Sought:
         self._names = frozenset(spot.names)
         self._beside = frozenset(spot.beside)
         self._around = [
-            *zip(reversed(spot.before), _NEARNESS, strict=False),
-            *zip(spot.after, _NEARNESS, strict=False),
+            *zip(reversed(spot.before), _NEARNESS, strict=False),  # pragma: no mutate — the default
+            *zip(spot.after, _NEARNESS, strict=False),  # pragma: no mutate — the default
         ]
 
     def likeness(self, company: Company, at: int) -> float:
@@ -250,6 +250,4 @@ def _overlap(one: frozenset[str], other: frozenset[str]) -> float:
 
 @lru_cache(maxsize=100_000)
 def _alike_paths(one: str, other: str) -> float:
-    if one == other:
-        return 1.0
-    return SequenceMatcher(None, one.split("/"), other.split("/"), autojunk=False).ratio()
+    return SequenceMatcher(a=one.split("/"), b=other.split("/")).ratio()

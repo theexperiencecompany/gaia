@@ -11,9 +11,15 @@ import pytest
 
 from app.agents.prompts.watch_prompts import WATCH_PAGE_FOUND, WATCH_PAGE_NAMED
 from app.agents.tools.execute.dispatch import ToolExecutionResult
-from app.constants.tasks import WatchRung, WatchTemplate
-from app.schemas.tasks import WatchReadRequest, WatchReadResponse
+from app.constants.tasks import WATCH_SEARCH_RESULTS, BlindReason, WatchRung, WatchTemplate
+from app.models.task_models import WatchCondition, WatchSource
+from app.models.watch_models import WatchMemory, WatchPick
+from app.models.web_search_models import ResearchSearchResult, SearchResultItem
+from app.schemas.tasks import WatchReadRequest, WatchReadResponse, WatchTriggerInput
 from app.services.tasks.watching import fetching, planning
+from app.services.tasks.watching.documents import FEED_PATH, read_page
+from app.services.tasks.watching.looked import Unproven
+from app.services.tasks.watching.spots import Company, spot_at
 from tests.watched_web import Web
 
 SHOP = "https://shop.example/desk"
@@ -56,21 +62,37 @@ def _blog(*titles: str, head: str = "") -> str:
 async def test_a_sentence_about_a_page_comes_back_as_a_watch_with_what_it_says_now(
     web: Web,
 ) -> None:
+    _set_up(web, label="Desk price", states=["x"], final_states=["y"], counts="z")
     read = await _read()
-    assert (read.reading, read.trouble, read.question) == ("$120", None, None)
-    assert read.watch is not None
-    condition, source = read.watch.condition, read.watch.source
-    assert (condition.direction, condition.value, condition.unit) == ("below", 100, "$")
-    assert (source.rung, source.url, read.watch.every_minutes) == (WatchRung.PAGE, SHOP, 60)
-    assert source.pick is not None
-    assert [spot.text for spot in source.pick.spots] == ["$120"]
+    page = read_page(DESK.format("$120"), SHOP)
+    source = WatchSource(
+        rung=WatchRung.PAGE,
+        label="Desk price",
+        site="shop.example",
+        url=SHOP,
+        pick=WatchPick(title="Desk", spots=[spot_at(Company(page), 2)]),
+    )
+    assert read == WatchReadResponse(
+        watch=WatchTriggerInput(
+            sentence="tell me when it is under $100",
+            template=WatchTemplate.THRESHOLD,
+            source=source,
+            condition=WatchCondition(direction="below", value=100, unit="$"),
+            every_minutes=60,
+        ),
+        reading="$120",
+    )
+    [(_, prompt)] = web.model.asked
+    assert "The user said: tell me when it is under $100" in prompt
+    assert "+05:30. The user said" in prompt
 
 
 @pytest.mark.parametrize(
     "wrong",
     [
         {"lines": []},
-        {"lines": [99]},
+        {"lines": [4]},
+        {"lines": [-2]},
         {"lines": [1]},
         {"kind": "elsewhere"},
         {"value": "119"},
@@ -90,12 +112,55 @@ async def test_a_name_full_of_numbers_is_not_taken_for_the_price(web: Web) -> No
     assert (read.reading, read.question) == ("$120", None)
 
 
+async def test_of_a_line_with_two_prices_the_one_quoted_is_watched(web: Web) -> None:
+    web.put(SHOP, DESK.format("Was $150, now $120"))
+    read = await _read()
+    assert read.watch is not None
+    assert read.watch.source.pick is not None
+    [spot] = read.watch.source.pick.spots
+    assert (spot.number, read.watch.condition.unit) == (1, "$")
+
+
+@pytest.mark.parametrize("sent", ['{"price": 119}', "<rss><channel></channel></rss>"])
+async def test_an_answer_that_is_no_page_is_not_tried_with_a_browser(web: Web, sent: str) -> None:
+    web.put(SHOP, sent)
+    web.draws[SHOP] = DESK.format("$120")
+    assert (await _read()).trouble == "GAIA couldn't find it on shop.example"
+
+
+@pytest.mark.parametrize(
+    ("looked", "follows", "trouble"),
+    [
+        ("a cookie notice", True, "GAIA can't read Desk there: a cookie notice"),
+        ("", True, "GAIA can't read Desk there: it isn't there"),
+        (None, False, "GAIA can't follow Desk there reliably"),
+    ],
+)
+async def test_a_watch_that_does_not_stand_its_trial_is_not_offered(
+    web: Web, looked: str | None, follows: bool, trouble: str
+) -> None:
+    unproven = Unproven(BlindReason.PAGE_CHANGED, looked or "", WatchMemory())
+    first = planning.first_look if looked is None else AsyncMock(return_value=unproven)
+    with (
+        patch.object(planning, "first_look", first),
+        patch.object(planning, "would_notice", return_value=follows),
+    ):
+        assert await _read() == WatchReadResponse(trouble=trouble)
+
+
 async def test_what_only_a_browser_shows_is_read_as_a_browser_shows_it(web: Web) -> None:
     web.put(SHOP, "<title>Shop</title><div id='app'></div>")
     web.draws[SHOP] = DESK.format("$120")
     read = await _read()
     assert read.watch is not None
     assert (read.watch.source.rung, read.watch.every_minutes) == (WatchRung.BROWSER, 120)
+
+
+async def test_a_site_is_called_by_its_name(web: Web) -> None:
+    web.put("https://www.shop.example/desk", DESK.format("$120"))
+    read = await _read("https://www.shop.example/desk")
+    assert read.watch is not None
+    assert read.watch.source.site == "shop.example"
 
 
 @pytest.mark.parametrize(
@@ -154,6 +219,12 @@ async def test_the_model_is_told_whether_the_user_or_gaia_chose_the_page(web: We
 async def test_what_cannot_be_guessed_is_asked(web: Web) -> None:
     _set_up(web, question="Which size?")
     assert await _read() == WatchReadResponse(question="Which size?")
+    web.model.says["task_watch_plan"] = {"question": "Which desk?"}
+    assert await _read(None) == WatchReadResponse(question="Which desk?")
+    label, prompt = web.model.asked[-1]
+    assert label == "task_watch_plan"
+    assert "They said: tell me when it is under $100" in prompt
+    assert "+05:30. Their words" in prompt
 
 
 async def test_a_price_already_past_its_limit_is_shown_as_it_is(web: Web) -> None:
@@ -169,8 +240,8 @@ async def test_an_address_that_is_none_is_a_no(web: Web, url: str) -> None:
     web.says[url] = ValueError("not a public address")
     read = await _read(url)
     assert read.watch is None
-    assert read.trouble is not None
-    assert read.trouble.startswith("GAIA couldn't open ")
+    named = "127.0.0.1" if url.startswith("http") else "that page"
+    assert read.trouble == f"GAIA couldn't open {named}: it didn't answer"
     assert web.model.count("task_watch_setup") == 0
 
 
@@ -185,17 +256,37 @@ async def test_an_address_that_is_none_is_a_no(web: Web, url: str) -> None:
 async def test_a_state_is_waited_for_in_the_users_words_unless_every_change_counts(
     web: Web, said: dict[str, object], target: str | None
 ) -> None:
-    _set_up(web, kind="state", value="$120", **said)
+    states, final = ["on sale", "sold"], ["sold"]
+    _set_up(
+        web, kind="state", value="$120", lines=[0, 2], states=states, final_states=final, **said
+    )
     read = await _read()
     assert read.watch is not None
-    assert (read.watch.template, read.watch.condition.target) == (WatchTemplate.STATE, target)
+    assert (read.watch.template, read.watch.condition) == (
+        WatchTemplate.STATE,
+        WatchCondition(target=target, states=states, final_states=final),
+    )
+    assert read.watch.source.pick is not None
+    assert read.watch.source.pick.title == "Desk"
+    assert [spot.text for spot in read.watch.source.pick.spots] == ["Desk", "$120"]
+
+
+async def test_what_should_have_happened_by_a_time_keeps_that_time(web: Web) -> None:
+    _set_up(web, by="2027-01-05T18:00:00+05:30")
+    read = await _read()
+    assert read.watch is not None
+    by = read.watch.condition.reply_by
+    assert by is not None
+    assert (by, by.tzinfo) == (datetime(2027, 1, 5, 12, 30, tzinfo=UTC), UTC)
 
 
 async def test_a_state_that_is_so_already_is_asked_about(web: Web) -> None:
-    _set_up(web, kind="state", value="$120", is_true_now=True)
-    read = await _read()
-    assert read.question is not None
-    assert read.question.startswith("It is so already")
+    for value, says in (("$120", "$120"), (None, "cheap")):
+        _set_up(web, kind="state", value=value, counts="cheap", is_true_now=True)
+        assert (await _read()).question == (
+            f"It is so already: Desk says {says}. Say which other one you mean, or that you want to "
+            "hear the next time it happens."
+        )
 
 
 async def test_a_page_cannot_give_the_model_orders(web: Web) -> None:
@@ -218,9 +309,24 @@ async def test_with_no_address_the_first_place_that_shows_it_is_watched(web: Web
 
 
 async def test_an_address_inside_the_house_is_never_tried(web: Web) -> None:
-    web.model.says["task_watch_plan"] = {"urls": ["http://127.0.0.1/admin", SHOP]}
+    web.model.says["task_watch_plan"] = {"urls": ["http://127.0.0.1/admin"], "search": "desk"}
+    web.finds["desk"] = {"http://127.0.0.1/desk": "Desk", SHOP: "Desk"}
     assert (await _read(None)).watch is not None
     assert web.asked == [SHOP]
+
+
+async def test_a_few_places_are_tried_once_each_and_then_the_search_itself(web: Web) -> None:
+    others = [f"https://n{n}.example/" for n in range(5)]
+    for url in (OTHER, *others):
+        web.put(url, "", 403)
+    web.model.says["task_watch_plan"] = {"urls": [OTHER, OTHER], "search": "oak desk"}
+    found = [SearchResultItem(url=url, title="Desk") for url in (OTHER, *others)]
+    search = AsyncMock(return_value=ResearchSearchResult(results=found))
+    with patch.object(planning, "search_for_research", search):
+        read = await _read(None)
+    search.assert_awaited_once_with("oak desk", WATCH_SEARCH_RESULTS)
+    assert read.trouble == "GAIA found no public page that shows it. Give it the address of one"
+    assert web.asked == [OTHER, *others[:3]]
 
 
 async def test_what_any_site_might_say_first_is_watched_as_a_search(web: Web) -> None:
@@ -228,10 +334,16 @@ async def test_what_any_site_might_say_first_is_watched_as_a_search(web: Web) ->
     web.finds["Acme acquisition"] = {"https://news.example/1": "Acme rumoured to sell"}
     read = await _read(None, "sold")
     assert read.watch is not None
-    source, condition = read.watch.source, read.watch.condition
-    assert (source.query, source.url, read.watch.every_minutes) == ("Acme acquisition", None, 180)
-    assert condition.counts is not None
-    assert web.asked == []
+    assert read.watch.source == WatchSource(
+        rung=WatchRung.FEED,
+        label="Acme acquisition",
+        site="the web",
+        query="Acme acquisition",
+        pick=WatchPick(title="Acme acquisition", list_path=FEED_PATH),
+    )
+    assert read.watch.every_minutes == 180
+    assert read.watch.condition.counts is not None
+    assert (read.reading, web.asked) == ("1 there now", [])
 
 
 async def test_when_nothing_public_shows_it_that_is_said(web: Web) -> None:
@@ -244,18 +356,24 @@ async def test_when_nothing_public_shows_it_that_is_said(web: Web) -> None:
     assert read.trouble.startswith("Only your own account shows that.")
 
 
-async def test_a_reply_that_may_never_come_is_looked_for_by_gaia_at_its_time(web: Web) -> None:
-    web.model.says["task_watch_plan"] = {
-        "reply_from": "Sam",
-        "reply_by": "2027-01-05T18:00:00+05:30",
-    }
+@pytest.mark.parametrize(("who", "called"), [("Sam", "Sam"), (None, "them")])
+async def test_a_reply_that_may_never_come_is_looked_for_by_gaia_at_its_time(
+    web: Web, who: str | None, called: str
+) -> None:
+    due = "2027-01-05T18:00:00+05:30"
+    web.model.says["task_watch_plan"] = {"reply_from": who, "reply_by": due}
     read = await _read(None, "clear that Sam did not answer")
     assert read.watch is not None
-    assert (read.watch.template, read.watch.source.rung) == (
+    assert (read.watch.template, read.watch.source) == (
         WatchTemplate.REPLY_BY,
-        WatchRung.AGENT,
+        WatchSource(rung=WatchRung.AGENT, label=f"A reply from {called}"),
     )
-    assert read.watch.condition.reply_by == datetime(2027, 1, 5, 12, 30, tzinfo=UTC)
+    condition = read.watch.condition
+    assert condition == WatchCondition(
+        reply_from=called, reply_by=datetime(2027, 1, 5, 12, 30, tzinfo=UTC)
+    )
+    assert condition.reply_by is not None
+    assert condition.reply_by.tzinfo is UTC
 
 
 def _feed(*titles: str) -> str:
@@ -270,13 +388,17 @@ POSTS = ("First post", "Second post", "Third post", "Fourth post")
 async def test_a_page_with_a_feed_of_the_same_list_is_watched_by_its_feed(web: Web) -> None:
     web.put(BLOG, _blog(*POSTS, head=HAS_FEED))
     web.put("https://blog.example/feed", _feed(*POSTS))
-    _set_up(web, kind="list", which_list="A", lines=[])
+    _set_up(web, kind="list", which_list="A", lines=[], counts="about desks", states=["x"])
     read = await _read(BLOG)
     assert read.watch is not None
-    assert (read.watch.source.rung, read.watch.source.url) == (
-        WatchRung.FEED,
-        "https://blog.example/feed",
+    assert read.watch.source == WatchSource(
+        rung=WatchRung.FEED,
+        label="Desk",
+        site="blog.example",
+        url="https://blog.example/feed",
+        pick=WatchPick(title="Blog feed", list_path=FEED_PATH),
     )
+    assert read.watch.condition == WatchCondition(counts="about desks")
     assert read.reading == "4 there now"
 
 
@@ -298,15 +420,29 @@ async def test_a_page_that_shows_only_its_two_newest_posts_is_watched_by_its_fee
         # Left behind when the site moved: all it has is on the page, but not the newest.
         _feed(*POSTS[1:]),
         _feed("Comment 1", *POSTS),
+        # The newest and two more of ten are chance, not the same list.
+        _feed(*POSTS[:3], *(f"Comment {n}" for n in range(7))),
     ],
 )
 async def test_a_feed_of_something_else_or_left_behind_is_not_taken(web: Web, feed: str) -> None:
-    web.put(BLOG, _blog(*POSTS, head=HAS_FEED))
+    web.put(BLOG, _blog(*POSTS, *(f"Old post {n}" for n in range(6)), head=HAS_FEED))
     web.put("https://blog.example/feed", feed)
     _set_up(web, kind="list", which_list="A", lines=[])
     read = await _read(BLOG)
     assert read.watch is not None
     assert (read.watch.source.rung, read.watch.source.url) == (WatchRung.PAGE, BLOG)
+    assert read.watch.source.pick is not None
+    assert read.watch.source.pick.title == "Blog"
+
+
+async def test_a_list_with_nothing_on_it_is_not_swapped_for_another_lists_feed(web: Web) -> None:
+    page = _blog(*POSTS, head=HAS_FEED).replace("<ul>", "<p>No open positions</p><ul>")
+    web.put(BLOG, page)
+    web.put("https://blog.example/feed", _feed(*POSTS))
+    _set_up(web, kind="list", lines=[1])
+    read = await _read(BLOG)
+    assert read.watch is not None
+    assert (read.watch.source.rung, read.reading) == (WatchRung.PAGE, "0 there now")
 
 
 @pytest.mark.parametrize("has_feed", [False, True])
@@ -371,13 +507,32 @@ async def test_a_connected_app_with_no_event_for_it_is_watched_through_its_readi
             "u1", "tell me about new rows", "NOTION_QUERY_DATABASE", {"id": "db1"}, "Asia/Kolkata"
         )
     assert read.watch is not None
-    source = read.watch.source
-    assert (source.rung, source.tool, source.arguments) == (
-        WatchRung.CONNECTOR,
-        "NOTION_QUERY_DATABASE",
-        {"id": "db1"},
+    assert read.watch.source == WatchSource(
+        rung=WatchRung.CONNECTOR,
+        label="Desk",
+        integration_id="notion",
+        site="Notion",
+        tool="NOTION_QUERY_DATABASE",
+        arguments={"id": "db1"},
+        pick=WatchPick(list_path="json:results[]"),
     )
     assert (read.reading, read.watch.every_minutes) == ("2 there now", 15)
-    assert failed.watch is None
-    assert failed.trouble is not None
-    assert "the app didn't answer" in failed.trouble
+    assert failed == WatchReadResponse(
+        trouble="GAIA can't read that with NOTION_QUERY_DATABASE: the app didn't answer"
+    )
+    assert "+05:30. The user said: tell me about new rows" in web.model.asked[0][1]
+
+
+async def test_an_app_gaia_does_not_know_by_name_is_still_read(web: Web) -> None:
+    answer = ToolExecutionResult(ok=True, resolved_name="OWN_LIST", output='{"left": 7}')
+    _set_up(web, lines=[0], value="7")
+    with (
+        patch.object(fetching, "dispatch_config_for", AsyncMock(return_value={})),
+        patch.object(fetching, "dispatch_tool", AsyncMock(return_value=answer)),
+    ):
+        read = await planning.read_app_sentence("u1", "tell me", "OWN_LIST", {}, "UTC")
+        _set_up(web, kind="elsewhere")
+        lost = await planning.read_app_sentence("u1", "tell me", "OWN_LIST", {}, "UTC")
+    assert read.watch is not None
+    assert (read.watch.source.integration_id, read.watch.source.site) == (None, None)
+    assert lost.trouble == "GAIA couldn't find it on that page"

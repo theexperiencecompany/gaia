@@ -27,8 +27,6 @@ def says_the_same(watch: TaskWatch, one: Proven, other: Proven) -> bool:
     if other.finding is not None:
         return False
     if watch.template is not WatchTemplate.THRESHOLD:
-        return watch.template is WatchTemplate.NEW_ITEMS or is_same_text(
-            one.value or "", other.value or ""
-        )
-    was, now = numbers_in(one.value or ""), numbers_in(other.value or "")
+        return watch.template is WatchTemplate.NEW_ITEMS or is_same_text(one.value, other.value)
+    was, now = numbers_in(one.value), numbers_in(other.value)
     return bool(was) and bool(now) and abs(now[0] - was[0]) <= abs(was[0]) * _STILL_MOVING

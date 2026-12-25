@@ -8,7 +8,6 @@ from typing import Final
 from app.constants.tasks import WatchTemplate
 from app.models.task_models import TaskWatch, WatchSource
 from app.models.watch_models import WatchMemory
-from app.schemas.tasks import WatchReadRequest
 from app.services.tasks.watching.fetching import fetch
 from app.services.tasks.watching.list_look import has_known_entries
 from app.services.tasks.watching.lists import title_key
@@ -16,7 +15,7 @@ from app.services.tasks.watching.looked import Proven, Watched
 from app.services.tasks.watching.looking import look
 from app.services.tasks.watching.numbers import numbers_in
 from app.services.tasks.watching.page import Page
-from app.services.tasks.watching.planning import read_at, read_sentence
+from app.services.tasks.watching.planning import read_anywhere, read_at
 
 #: Lost for this long, a thing is looked for; then a day later, and after that less and less often.
 _LOST_FOR: Final = timedelta(hours=1)
@@ -45,8 +44,7 @@ async def found_again(watched: Watched, now: datetime) -> tuple[Proven, WatchSou
     if old.url is None:
         return None
     if old.is_found:
-        asked = WatchReadRequest(sentence=watch.sentence)
-        made = (await read_sentence(watched.user_id, asked, "UTC")).watch
+        made = (await read_anywhere(watched.user_id, watch.sentence, now)).watch
     else:
         made = (await read_at(watched.user_id, watch.sentence, old.url, now)).watch
     if made is None or made.template is not watch.template or made.source.pick is None:
@@ -57,16 +55,11 @@ async def found_again(watched: Watched, now: datetime) -> tuple[Proven, WatchSou
     is_list = watch.template is WatchTemplate.NEW_ITEMS
     if is_list and not has_known_entries(watched.seen, page):
         return None
-    source = made.source.model_copy(update={"label": old.label})
-    there = Watched(
-        watched.user_id,
-        watch.model_copy(update={"source": source}),
-        watched.memory.model_copy(update={"pick": made.source.pick}),
-        watched.seen,
-    )
-    looked = await look(there, page, now)
+    memory = watched.memory.model_copy(update={"pick": made.source.pick})
+    looked = await look(replace(watched, memory=memory), page, now)
     if not isinstance(looked, Proven) or watch.condition.unit not in (None, made.condition.unit):
         return None
+    source = made.source.model_copy(update={"label": old.label})
     if is_list:
         return looked, source
     if not _is_named_there(old.label, page, looked) or not _says_as_before(watch, looked):
@@ -86,18 +79,20 @@ def _is_named_there(label: str, page: Page, looked: Proven) -> bool:
     judged by what stands around the value.
     """
     wanted = {word for word in _WORDS.findall(label.casefold()) if word not in _SAID_OF_ANY}
-    said = [page.title, *(x.text for x in page.lines if x.path.rpartition("/")[2] == "h1")]
+    said = [page.title, *(line.text for line in page.lines if line.is_headline)]
     if not any(said):
         said = [f"{spot.heading} {spot.text}" for spot in looked.memory.pick.spots]
     named = wanted & {*_WORDS.findall(" ".join(said).casefold())}
-    has_its_numbers = all(word in named for word in wanted if not word.isalpha())
-    return has_its_numbers and len(named) * 2 >= len(wanted) > 0
+    words = {word for word in wanted if word.isalpha()}
+    has_its_numbers = wanted - words <= named
+    return bool(wanted) and has_its_numbers and len(words & named) * 2 >= len(words)
 
 
 def _says_as_before(watch: TaskWatch, looked: Proven) -> bool:
     """Whether a value is the one last read, or a price near it."""
-    before, now = watch.last_value or "", looked.value or ""
+    if watch.last_value is None:
+        return False
     if watch.template is not WatchTemplate.THRESHOLD:
-        return title_key(before) == title_key(now)
-    was, reads = numbers_in(before), numbers_in(now)
+        return title_key(watch.last_value) == title_key(looked.value)
+    was, reads = numbers_in(watch.last_value), numbers_in(looked.value)
     return bool(was) and bool(reads) and abs(reads[0] - was[0]) <= abs(was[0]) * _MOVED_AT_MOST

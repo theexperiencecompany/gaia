@@ -2,22 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from app.models.task_models import TaskWatch
-from app.models.watch_models import WatchMemory, WatchPick, WatchSpot
+from app.models.watch_models import WatchPick, WatchSpot
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looked import Watched
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
-from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.value_look import spots_for
 
-NOW = datetime(2027, 1, 4, tzinfo=UTC)
 URL = "https://shop.example/desk"
 
 
@@ -35,7 +31,7 @@ def _notices(page: Page, pick: WatchPick, template: str, **condition: Any) -> bo
             "every_minutes": 60,
         }
     )
-    return would_notice(Watched("u1", watch, WatchMemory(pick=pick), Seen()), page, NOW)
+    return would_notice(watch, pick, page)
 
 
 def _spots(page: Page, words: str, number: int | None = 0) -> WatchPick:
@@ -54,6 +50,23 @@ def test_the_right_number_of_a_line_is_the_one_that_has_to_pass() -> None:
     assert _notices(page, _spots(page, "$120", 2), "threshold", direction="below", value=100)
 
 
+def test_a_number_that_is_not_on_its_line_can_not_pass() -> None:
+    page = _page("<p>Oak</p><b>$120</b><p>Add to bag</p>")
+    [spot] = _spots(page, "$120").spots
+    for number in (1, 5):
+        missing = WatchPick(title="Desk", spots=[spot, spot.model_copy(update={"number": number})])
+        assert not _notices(page, missing, "threshold", direction="below", value=100)
+
+
+def test_a_price_among_others_just_like_it_is_noticed_since_then_the_model_looks() -> None:
+    row = "<p>Room</p><b>$120</b>" * 5
+    page = _page(row)
+    at = [at for at, line in enumerate(page.lines) if line.text == "$120"][2]
+    pick = WatchPick(title=page.title, spots=spots_for(page, [at], 0))
+    assert len(pick.spots[0].alike) > 1
+    assert _notices(page, pick, "threshold", direction="below", value=100)
+
+
 def test_a_limit_nobody_named_can_never_be_noticed() -> None:
     page = _page("<p>Oak</p><b>$120</b>")
     assert not _notices(page, _spots(page, "$120"), "threshold", direction="below")
@@ -64,7 +77,8 @@ def test_a_place_that_is_not_there_can_not_be_followed() -> None:
     gone = WatchPick(title="Desk", spots=[WatchSpot(text="$7", path="table/tr/td", heading="Tea")])
     for template in ("threshold", "state"):
         assert not _notices(page, gone, template, direction="below", value=100)
-    assert not _notices(page, WatchPick(title="Desk"), "state")
+        nothing = WatchPick(title="Desk")
+        assert not _notices(page, nothing, template, direction="below", value=100)
 
 
 def test_a_list_notices_a_new_entry_at_its_top_and_an_empty_one_has_to_say_so() -> None:

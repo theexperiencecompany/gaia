@@ -55,12 +55,10 @@ class Seen:
         """Return it with these seen today, and what is long gone forgotten."""
         today = int(now.timestamp()) // _DAY_SECONDS
         days = {**self._days, **{_mark(thing): today for thing in things}}
-        kept = {mark: day for mark, day in days.items() if today - day <= KEPT_DAYS}
-        if len(kept) > KEPT_MOST:
-            newest = sorted(kept.items(), key=lambda each: -each[1])
-            kept = dict(newest[:KEPT_MOST])
-        return type(self)(kept)
+        kept = [each for each in days.items() if today - each[1] <= KEPT_DAYS]
+        newest = sorted(kept, key=lambda each: each[1], reverse=True)
+        return type(self)(dict(newest[:KEPT_MOST]))
 
 
 def _mark(thing: str) -> bytes:
-    return blake2b(thing.encode("utf-8", "replace"), digest_size=_MARK_BYTES).digest()
+    return blake2b(thing.encode(errors="replace"), digest_size=_MARK_BYTES).digest()

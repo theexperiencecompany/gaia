@@ -24,6 +24,23 @@ def test_ten_bytes_a_thing() -> None:
     assert len(Seen().with_these(["a", "b", "c"], NOW).pack()) == 30
 
 
+def test_it_is_the_same_only_with_the_same_things() -> None:
+    kept = Seen().with_these(["a"], NOW)
+    assert kept == Seen().with_these(["a"], NOW)
+    assert kept != Seen()
+    assert kept != {"a"}
+
+
+def test_half_a_character_from_a_broken_answer_is_seen_like_any_other() -> None:
+    assert "price \ud83d" in Seen().with_these(["price \ud83d"], NOW)
+
+
+@pytest.mark.parametrize(("days", "is_kept"), [(KEPT_DAYS, True), (KEPT_DAYS + 1, False)])
+def test_a_year_is_the_last_day_it_is_kept(days: int, is_kept: bool) -> None:
+    later = Seen().with_these(["goes"], NOW).with_these([], NOW + timedelta(days=days))
+    assert ("goes" in later) is is_kept
+
+
 def test_a_thing_is_forgotten_a_year_after_it_was_last_there() -> None:
     kept = Seen().with_these(["stays", "goes"], NOW)
     for day in range(30, KEPT_DAYS + 31, 30):
@@ -35,6 +52,7 @@ def test_a_thing_is_forgotten_a_year_after_it_was_last_there() -> None:
 def test_past_the_most_it_keeps_the_longest_unseen_go_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(seen, "KEPT_MOST", 2)
-    kept = Seen().with_these(["old"], NOW).with_these(["a", "b"], NOW + timedelta(days=1))
-    assert [thing in kept for thing in ("old", "a", "b")] == [False, True, True]
+    monkeypatch.setattr(seen, "KEPT_MOST", 5)
+    old, new = [f"old {n}" for n in range(5)], [f"new {n}" for n in range(5)]
+    kept = Seen().with_these(old, NOW).with_these(new, NOW + timedelta(days=1))
+    assert [thing in kept for thing in (*old, *new)] == [False] * 5 + [True] * 5

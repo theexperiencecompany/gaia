@@ -8,6 +8,7 @@ NUMBER = re.compile(r"[-+−]?(?:\d{1,3}(?:[ '’\u00a0\u202f]\d{3})+(?:[.,]\d+)
 _POINT_GROUPS = re.compile(r"€|R\$|\bkr\b|₺|\bEUR\b|\bBRL\b", re.IGNORECASE)
 _SEPARATORS = str.maketrans("", "", "'’\u00a0\u202f ")
 _THOUSANDS = 3
+_ENDS, _PLUS_MINUS = ".,", "+-"
 _CURRENCY = re.compile(
     r"R\$|[$£€₹¥₩₽₺฿]|\b(?:USD|EUR|GBP|INR|JPY|CAD|AUD|BRL|CHF|SEK|NOK|DKK|PLN|kr|zł|Rs)\b",
     re.IGNORECASE,
@@ -36,8 +37,10 @@ def shape(text: str) -> str:
     return tidy(NUMBER.sub("#", text.casefold()))
 
 
-def currency_in(text: str) -> str | None:
+def currency_in(text: str | None) -> str | None:
     """Return the currency a text names, "$" and "USD" being one."""
+    if text is None:
+        return None
     found = _CURRENCY.search(text)
     if found is None:
         return None
@@ -61,8 +64,10 @@ def currency_of(text: str, which: int = 0) -> str | None:
     return named.pop() if len(named) == 1 else None
 
 
-def numbers_in(text: str) -> list[float]:
+def numbers_in(text: str | None) -> list[float]:
     """Read every number in a text the way a person does, in order."""
+    if text is None:
+        return []
     return [_read(found.group(), text) for found in NUMBER.finditer(text)]
 
 
@@ -77,13 +82,13 @@ def _read(written: str, text: str) -> float:
     The last separator is the decimal point, unless it groups thousands: a comma before three
     digits does, a point only next to money written that way.
     """
-    digits = written.translate(_SEPARATORS).rstrip(".,").replace("−", "-")
-    last = max(digits.rfind("."), digits.rfind(","))
+    digits = written.translate(_SEPARATORS).rstrip(_ENDS).replace("−", "-")
+    last = max(digits.rfind("."), digits.rfind(","))  # pragma: no mutate — a second one only groups
     if last == -1:
         return float(digits)
     mark, other = digits[last], "," if digits[last] == "." else "."
     after = len(digits) - last - 1
-    whole = digits[:last].lstrip("+-")
+    whole = digits[:last].lstrip(_PLUS_MINUS)
     groups = digits.count(mark) > 1 or (
         after == _THOUSANDS
         and other not in digits

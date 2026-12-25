@@ -14,12 +14,17 @@ from typing import Final
 from app.services.tasks.watching.numbers import tidy
 from app.utils.narrowing import is_json_object
 
-#: The longest line kept.
-LINE_MAX_CHARS: Final = 400
+#: The longest line; a longer text is several, each shown and compared whole.
+LINE_MAX_CHARS: Final = 240
+#: As much as fits up to the end of a sentence, else of a word, else what fits.
+_PART = re.compile(
+    rf".{{1,{LINE_MAX_CHARS}}}(?:(?<=[.!?;])\s|$)|.{{1,{LINE_MAX_CHARS}}}\s|.{{1,{LINE_MAX_CHARS}}}"
+)
 #: Where the paths of a JSON answer begin, so they are never taken for a page's.
 JSON_ROOT: Final = "json:"
 #: What stands for a list of a JSON answer that has nothing in it, so that it can be seen to be there.
 NOTHING_IN_IT: Final = "(nothing)"
+_NAME_MAX_CHARS: Final = 80
 _WORD = re.compile(r"[a-z]{3,}")
 _TAGS = re.compile(r"<[^>]{1,200}>")
 #: What names a thing among its fields, best first.
@@ -48,6 +53,11 @@ class Line:
         """Whether it is a field and not something shown: of a JSON answer, or of what a page tells search engines."""
         return is_field(self.path)
 
+    @property
+    def is_headline(self) -> bool:
+        """Whether it is what the page is headed with."""
+        return self.path.rpartition("/")[2] == "h1"
+
 
 @dataclass(frozen=True, slots=True)
 class Page:
@@ -68,6 +78,11 @@ class Page:
 def is_field(path: str) -> bool:
     """Whether a path leads to a field of data and not to a tag."""
     return ":" in path
+
+
+def in_lines(words: str) -> list[str]:
+    """Cut a text into lines, so that nothing of a long one goes unread."""
+    return [part.strip() for part in _PART.findall(words)]
 
 
 def words_of(path: str) -> frozenset[str]:
@@ -94,8 +109,9 @@ def data_lines(value: object, root: str, *, limit: int) -> list[Line]:
                 starts_row = row < 0 and isinstance(entry, dict)
                 _add(entry, f"{path}[]", named, next(rows) if starts_row else row)
         elif here is not None and (words := _worded(here)):
-            lines.append(
-                Line(words[:LINE_MAX_CHARS], path, names=words_of(path), heading=named, row=row)
+            names = words_of(path)
+            lines.extend(
+                Line(x, path, names=names, heading=named, row=row) for x in in_lines(words)
             )
 
     _add(value, root, "", -1)
@@ -107,7 +123,7 @@ def _name_of(fields: Mapping[str, object]) -> str:
     for key in _NAMED_BY:
         named = fields.get(key)
         if isinstance(named, str | int) and (words := tidy(str(named))):
-            return words[:80]
+            return words[:_NAME_MAX_CHARS]
     return ""
 
 

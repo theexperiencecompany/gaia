@@ -28,6 +28,7 @@ _CROSSED_OUT = re.compile(r"~[^~]*~")
 _FIRST_GAP: Final = timedelta(hours=1)
 _LONGEST_GAP: Final = timedelta(days=1)
 _FINGERPRINT_LINES: Final = 400
+_FINGERPRINT_BYTES: Final = 12
 #: A page as served and as drawn, today's and yesterday's.
 _PUZZLES_KEPT: Final = 4
 #: What each kind of thing seen is kept under.
@@ -53,7 +54,7 @@ class Proven:
     memory: WatchMemory
     seen: Seen
     #: What it reads now, as the user sees it on the task.
-    value: str | None = None
+    value: str
     finding: Finding | None = None
     #: Every entry had changed since the last look, so some may have come and gone in between.
     is_outrun: bool = False
@@ -96,8 +97,8 @@ def shown_value(text: str) -> str:
 def _fingerprint(page: Page, now: datetime) -> str:
     """Name a page by what it says, its numbers left out; a page that puzzles is asked about again a day later."""
     shapes = Company(page).shapes[:_FINGERPRINT_LINES]
-    said = "\n".join([page.title, now.date().isoformat(), *shapes])
-    return blake2b(said.encode("utf-8", "replace"), digest_size=12).hexdigest()
+    said = repr((page.title, now.date(), shapes))
+    return blake2b(said.encode(), digest_size=_FINGERPRINT_BYTES).hexdigest()
 
 
 class Looking:
@@ -111,7 +112,7 @@ class Looking:
 
     def _proven(
         self,
-        value: str | None,
+        value: str,
         finding: Finding | None = None,
         *,
         is_true: bool = False,
