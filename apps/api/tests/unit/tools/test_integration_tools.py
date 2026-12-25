@@ -9,7 +9,7 @@ like Linear's schema (every field the operation selects).
 """
 
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -110,6 +110,10 @@ VIEWER = {
     }
 }
 TEAM = {"id": "t1", "key": "ENG", "name": "Eng"}
+OPEN_ASSIGNED_TO_U1 = {
+    "assignee": {"id": {"eq": "u1"}},
+    "state": {"type": {"nin": ["completed", "canceled"]}},
+}
 
 
 def _summary(issue_id: str, **overrides: Any) -> dict[str, Any]:
@@ -381,7 +385,7 @@ class TestLinearResolveContext:
 class TestLinearGetMyTasks:
     def _run(self, tools, proxy, request: GetMyTasksInput, *nodes: dict[str, Any]) -> Any:
         _answers(proxy, VIEWER, {"issues": {"nodes": list(nodes)}})
-        with patch(f"{LINEAR_MODULE}.run_local_today", return_value=datetime.now().date()):
+        with patch(f"{LINEAR_MODULE}.run_local_today", return_value=date(2026, 3, 10)):
             return tools["CUSTOM_GET_MY_TASKS"](request, EXECUTE_REQUEST, AUTH_CREDS)
 
     def test_get_my_tasks_all_filter(self, tools, proxy) -> None:
@@ -408,8 +412,10 @@ class TestLinearGetMyTasks:
             "parent": None,
         }
         assert _bodies(proxy)[1]["variables"] == {
-            "assigneeId": "u1",
-            "includeCompleted": True,
+            "filter": {
+                "assignee": {"id": {"eq": "u1"}},
+                "state": {"type": {"nin": ["completed", "canceled"]}},
+            },
             "first": 20,
         }
         assert _operations(proxy) == [(USER_ID, QUERY_VIEWER), (USER_ID, QUERY_MY_ISSUES)]
@@ -436,65 +442,32 @@ class TestLinearGetMyTasks:
         with pytest.raises(ValidationError):
             tools["CUSTOM_GET_MY_TASKS"](GetMyTasksInput(), EXECUTE_REQUEST, AUTH_CREDS)
 
-    def test_get_my_tasks_high_priority_filter(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            GetMyTasksInput(filter="high_priority"),
-            _summary("1", priority=1),
-            _summary("2", priority=4),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
+    # Linear cuts the issues to `first`, so a view filtered after the response loses matches.
+    @pytest.mark.parametrize(
+        ("view", "expected"),
+        [
+            ("today", {"dueDate": {"eq": "2026-03-10"}}),
+            ("this_week", {"dueDate": {"gte": "2026-03-10", "lte": "2026-03-17"}}),
+            ("overdue", {"dueDate": {"lt": "2026-03-10"}}),
+            ("high_priority", {"priority": {"in": [1, 2]}}),
+        ],
+    )
+    def test_each_view_is_filtered_by_linear_before_it_cuts_the_page(
+        self, tools, proxy, view: str, expected: dict[str, object]
+    ) -> None:
+        self._run(tools, proxy, GetMyTasksInput.model_validate({"filter": view}))
 
-    def test_get_my_tasks_overdue_filter(self, tools, proxy) -> None:
-        yesterday = (datetime.now().date() - timedelta(days=1)).isoformat()
-        today = datetime.now().date().isoformat()
-        result = self._run(
-            tools,
-            proxy,
-            GetMyTasksInput(filter="overdue"),
-            _summary("1", dueDate=yesterday),
-            _summary("2"),
-            _summary("3", dueDate=today),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
+        sent = _bodies(proxy)[1]["variables"]["filter"]
+        assert sent == {
+            "assignee": {"id": {"eq": "u1"}},
+            "state": {"type": {"nin": ["completed", "canceled"]}},
+            **expected,
+        }
 
-    def test_get_my_tasks_excludes_completed(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            GetMyTasksInput(filter="all", include_completed=False),
-            _summary("1", state={"id": "s9", "name": "Done", "type": "completed"}),
-            _summary("2"),
-        )
-        assert [i["id"] for i in result["issues"]] == ["2"]
+    def test_get_my_tasks_including_completed_asks_for_every_state(self, tools, proxy) -> None:
+        self._run(tools, proxy, GetMyTasksInput(include_completed=True))
 
-    def test_get_my_tasks_today_filter(self, tools, proxy) -> None:
-        today = datetime.now().date().isoformat()
-        result = self._run(
-            tools,
-            proxy,
-            GetMyTasksInput(filter="today"),
-            _summary("1", dueDate=today),
-            _summary("2"),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
-
-    def test_get_my_tasks_this_week_filter(self, tools, proxy) -> None:
-        def in_days(days: int) -> str:
-            return (datetime.now().date() + timedelta(days=days)).isoformat()
-
-        result = self._run(
-            tools,
-            proxy,
-            GetMyTasksInput(filter="this_week"),
-            _summary("1", dueDate=in_days(1)),
-            _summary("2", dueDate=in_days(30)),
-            _summary("today", dueDate=in_days(0)),
-            _summary("week_end", dueDate=in_days(7)),
-            _summary("past_week_end", dueDate=in_days(8)),
-        )
-        assert [i["id"] for i in result["issues"]] == ["today", "1", "week_end"]
+        assert _bodies(proxy)[1]["variables"]["filter"] == {"assignee": {"id": {"eq": "u1"}}}
 
 
 # =============================================================================
@@ -516,63 +489,32 @@ class TestLinearSearchIssues:
 
         assert result["query"] == "bug"
         assert result["count"] == 1
-        assert _bodies(proxy)[0]["variables"] == {"query": "bug", "first": 40}
+        assert _bodies(proxy)[0]["variables"] == {"query": "bug", "first": 20}
         assert _operations(proxy) == [(USER_ID, QUERY_SEARCH_ISSUES)]
 
-    # Each filter test lists a rejected issue before a kept one: a rejection must skip, not stop.
-    def test_search_issues_with_team_filter(self, tools, proxy) -> None:
-        other = {"id": "t2", "key": "DES", "name": "Design"}
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", team_id="t1"),
-            _search_node("2", team=other),
-            _search_node("1"),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
+    # Linear cuts the hits to `first`, so a filter applied after the response loses matches.
+    @pytest.mark.parametrize(
+        ("filters", "expected"),
+        [
+            ({"team_id": "t1"}, {"team": {"id": {"eq": "t1"}}}),
+            ({"state_filter": "completed"}, {"state": {"type": {"eq": "completed"}}}),
+            ({"assignee_id": "u1"}, {"assignee": {"id": {"eq": "u1"}}}),
+            ({"priority_filter": "urgent"}, {"priority": {"eq": 1}}),
+            ({"priority_filter": "none"}, {"priority": {"eq": 0}}),
+            ({"created_after": "2024-03-01"}, {"createdAt": {"gte": "2024-03-01"}}),
+            (
+                {"team_id": "t1", "priority_filter": "low"},
+                {"team": {"id": {"eq": "t1"}}, "priority": {"eq": 4}},
+            ),
+        ],
+    )
+    def test_filters_are_applied_by_linear_before_it_cuts_the_page(
+        self, tools, proxy, filters: dict[str, str], expected: dict[str, object]
+    ) -> None:
+        request = SearchIssuesInput.model_validate({"query": "test", **filters})
+        self._run(tools, proxy, request, _search_node("1"))
 
-    def test_search_issues_with_state_filter(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", state_filter="completed"),
-            _search_node("2"),
-            _search_node("1", state={"id": "s9", "name": "Done", "type": "completed"}),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
-
-    def test_search_issues_with_assignee_filter(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", assignee_id="u1"),
-            _search_node("2", assignee={"id": "u2", "name": "Bob"}),
-            _search_node("3"),
-            _search_node("1", assignee={"id": "u1", "name": "Alice"}),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
-
-    def test_search_issues_with_priority_filter(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", priority_filter="urgent"),
-            _search_node("2", priority=3),
-            _search_node("1", priority=1),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1"]
-
-    def test_search_issues_with_created_after(self, tools, proxy) -> None:
-        result = self._run(
-            tools,
-            proxy,
-            SearchIssuesInput(query="test", created_after="2024-03-01"),
-            _search_node("2", createdAt="2024-01-01"),
-            _search_node("undated", createdAt=None),
-            _search_node("1", createdAt="2024-06-01"),
-            _search_node("same_day", createdAt="2024-03-01"),
-        )
-        assert [i["id"] for i in result["issues"]] == ["1", "same_day"]
+        assert _bodies(proxy)[0]["variables"] == {"query": "test", "first": 20, "filter": expected}
 
 
 # =============================================================================
@@ -1557,8 +1499,7 @@ class TestLinearGetWorkspaceContext:
             "sla_at_risk": ["1"],
         }
         assert _bodies(proxy)[2]["variables"] == {
-            "assigneeId": "u1",
-            "includeCompleted": True,
+            "filter": OPEN_ASSIGNED_TO_U1,
             "first": 50,
         }
         assert _operations(proxy) == [
@@ -1627,8 +1568,7 @@ class TestLinearGatherContext:
         assert [i["id"] for i in result["urgent_items"]["overdue"]] == ["1"]
         assert [i["id"] for i in result["urgent_items"]["high_priority"]] == ["2"]
         assert _bodies(proxy)[2]["variables"] == {
-            "assigneeId": "u1",
-            "includeCompleted": True,
+            "filter": OPEN_ASSIGNED_TO_U1,
             "first": 50,
         }
         assert _operations(proxy) == [

@@ -18,6 +18,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
@@ -26,15 +27,20 @@ from app.models.conversation_log_models import (
     WorkFinished,
     WorkStarted,
 )
+from app.models.conversation_screen_models import WorkItem, WorkStatus
 from app.models.user_models import AuthenticatedUser
+from app.services.conversation.screen import project_screen
+from app.utils.artifact_utils import FILE_LINKS
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.scripts import (
     DRAWN,
+    FLOWCHART,
     SKIPPED,
     WAITING,
     ask_before,
     gated_run,
+    prompt_reading,
     redeem,
 )
 from tests.e2e._harness.step_stack import OpenStack, entries_of, replayed
@@ -44,6 +50,19 @@ pytestmark = pytest.mark.e2e
 ASK = "draw the deploy's flowchart"
 NARRATED = "Your flowchart is ready."
 FEEDBACK = "not this week"
+WAITING_AGAIN = "Drew the flowchart. Waiting on your approval to tell you about it."
+BOTH_DONE = "Drew the flowchart and told you."
+#: Asks before it runs under always_ask by itself: no override of the user's names it.
+TELL = {
+    "title": "Flowchart",
+    "message": "The deploy's flowchart is ready.",
+    "channels": ["inapp"],
+}
+FIND_BOTH = call(
+    "retrieve_tools",
+    {"exact_tool_names": ["create_flowchart", "send_notification"]},
+    call_id="tc_find",
+)
 
 
 async def _send(client: AsyncClient, conversation_id: str, text: str) -> None:
@@ -157,3 +176,129 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         told = " ".join(str(m.content) for prompt in executor.prompts[before:] for m in prompt)
         assert FEEDBACK in told
         assert entries_of(shown, WorkFinished)[-1].report.startswith(SKIPPED)
+
+
+async def _decide(client: AsyncClient, approval_id: str) -> None:
+    decided = await client.post(
+        f"/api/v1/approvals/{approval_id}/decision", json={"decision": "approve"}
+    )
+    assert decided.json()["outcome"] == "approved", decided.text
+    await drain_background_runs()
+
+
+async def _work_shown(conversation_id: str, user_id: str) -> tuple[WorkStatus, dict[str, str]]:
+    """Read what a reload shows for the request's work: its status, and each approval card's by its tool."""
+    entries = await conversation_log_repository.read_log(conversation_id, user_id=user_id)
+    (work,) = [
+        item
+        for item in project_screen(conversation_id, entries or [], FILE_LINKS)
+        if isinstance(item, WorkItem)
+    ]
+    return work.status, {
+        card.data.gated_tool_name: str(card.data.action or card.data.status)
+        for card in work.approvals
+    }
+
+
+@pytest.mark.usefixtures("pg_engine")
+class TestTwoGatedCallsInOneRequest:
+    """Issue #908: the first card stayed pending for ever and the second approval never showed."""
+
+    async def test_a_run_that_asks_again_after_an_approval_settles_the_first_card_and_shows_the_second(
+        self,
+        open_stack: OpenStack,
+        owner: AuthenticatedUser,
+        client: AsyncClient,
+    ) -> None:
+        await ask_before(owner.user_id, "create_flowchart")
+        conversation_id = str(uuid4())
+        executor = prompt_reading(
+            [
+                FIND_BOTH,
+                call("create_flowchart", FLOWCHART, call_id="tc_flow"),
+                WAITING,
+                redeem(),
+                call("send_notification", TELL, call_id="tc_tell"),
+                WAITING_AGAIN,
+                {**redeem(), "id": "tc_redeem_second"},
+                BOTH_DONE,
+            ]
+        )
+
+        async with open_stack(executor=executor, comms=[*_comms(), NARRATED], replays=False):
+            _, first = await _ask_and_park(client, owner, conversation_id)
+            assert await _work_shown(conversation_id, owner.user_id) == (
+                WorkStatus.AWAITING_APPROVAL,
+                {"create_flowchart": "waiting"},
+            )
+
+            await _decide(client, first.approval_id)
+            asked_again = await _work_shown(conversation_id, owner.user_id)
+            _, second = entries_of(
+                await replayed(conversation_id, owner.user_id), ApprovalRequested
+            )
+
+            await _decide(client, second.approval_id)
+            finished = await _work_shown(conversation_id, owner.user_id)
+
+        assert asked_again == (
+            WorkStatus.AWAITING_APPROVAL,
+            {"create_flowchart": "executed", "send_notification": "waiting"},
+        )
+        assert finished == (
+            WorkStatus.DONE,
+            {"create_flowchart": "executed", "send_notification": "executed"},
+        )
+        assert await _ledger(first.approval_id) == ("approved", "executed")
+        assert await _ledger(second.approval_id) == ("approved", "executed")
+
+    async def test_two_calls_asked_together_each_show_a_card_that_settles_on_its_own(
+        self,
+        open_stack: OpenStack,
+        owner: AuthenticatedUser,
+        client: AsyncClient,
+    ) -> None:
+        await ask_before(owner.user_id, "create_flowchart")
+        conversation_id = str(uuid4())
+        executor = prompt_reading(
+            [
+                FIND_BOTH,
+                [
+                    call("create_flowchart", FLOWCHART, call_id="tc_flow"),
+                    call("send_notification", TELL, call_id="tc_tell"),
+                ],
+                WAITING,
+                redeem(),
+                DRAWN,
+                {**redeem(), "id": "tc_redeem_second"},
+                BOTH_DONE,
+            ]
+        )
+
+        async with open_stack(executor=executor, comms=[*_comms(), NARRATED], replays=False):
+            await _send(client, conversation_id, ASK)
+            asked = await _work_shown(conversation_id, owner.user_id)
+            approvals = {
+                request.gated_tool_name: request.approval_id
+                for request in entries_of(
+                    await replayed(conversation_id, owner.user_id), ApprovalRequested
+                )
+            }
+
+            await _decide(client, approvals["create_flowchart"])
+            one_left = await _work_shown(conversation_id, owner.user_id)
+            await _decide(client, approvals["send_notification"])
+            finished = await _work_shown(conversation_id, owner.user_id)
+
+        assert asked == (
+            WorkStatus.AWAITING_APPROVAL,
+            {"create_flowchart": "waiting", "send_notification": "waiting"},
+        )
+        assert one_left == (
+            WorkStatus.AWAITING_APPROVAL,
+            {"create_flowchart": "executed", "send_notification": "waiting"},
+        )
+        assert finished == (
+            WorkStatus.DONE,
+            {"create_flowchart": "executed", "send_notification": "executed"},
+        )

@@ -20,7 +20,7 @@
     "AI focus management tool",
     "async productivity management"
   ],
-  "intro": "Focusmate built a passionate community around a simple but powerful human insight: having another person present — even a stranger on a video call — dramatically increases our ability to follow through on work we have been procrastinating. The body-doubling effect is well-documented in psychology, and Focusmate operationalises it elegantly. Thousands of people use it daily to tackle their most difficult tasks by booking 25, 50, or 75-minute sessions with accountability partners around the world. The community is warm, the format is structured, and the accountability loop is genuinely effective for people who struggle to self-start on difficult work.\n\nThe constraint is structural: Focusmate requires a scheduled session, an available partner, and a video connection. On your most chaotic days — exactly when you most need help staying focused — you may not have the availability to schedule a session, or you may be overwhelmed by the email and task backlog that makes sitting down to work feel impossible in the first place. Focusmate helps you execute during a session once you have already decided to work; it does not help you decide what to work on, clear the inbox flooding your attention, protect your calendar from meeting creep, or reduce the coordination overhead of managing tasks across multiple tools.\n\nGAIA approaches the focus problem from the workflow side. It proactively schedules protected work blocks on your Google Calendar before meetings can fill them, reads your inbox and creates a prioritised task list so you always know what to tackle next, and automates the routine coordination tasks that eat into your peak hours. When your email is triaged, your tasks are created from conversations automatically, and your calendar has protected time built in, the conditions for deep work exist without needing to find a partner who is available at exactly the right moment. GAIA connects to Gmail, Slack, Google Calendar, Notion, Todoist, and more, and it is source-available (PolyForm Noncommercial).\n\nThe tools also operate at different scopes. Focusmate is a single-purpose accountability platform — excellent at its one job but unable to act on the broader workflow causing your focus challenges. GAIA is a full productivity operating system that manages your email, tasks, calendar, and cross-tool automations continuously in the background. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month flat, and self-hosting is free for non-commercial use (plus your own model API costs). For knowledge workers dealing with complex multi-tool workflows, GAIA addresses the root causes of focus loss rather than helping manage the symptoms during a timed session.",
+  "intro": "Focusmate built a passionate community around a simple but powerful human insight: having another person present, even a stranger on a video call, dramatically increases our ability to follow through on work we have been procrastinating. The body-doubling effect is well-documented in psychology, and Focusmate operationalises it elegantly. Thousands of people use it daily to tackle their most difficult tasks by booking 25, 50, or 75-minute sessions with accountability partners around the world. The community is warm, the format is structured, and the accountability loop is genuinely effective for people who struggle to self-start on difficult work.\n\nThe constraint is structural: Focusmate requires a scheduled session, an available partner, and a video connection. On your most chaotic days, exactly when you most need help staying focused, you may not have the availability to schedule a session, or you may be overwhelmed by the email and task backlog that makes sitting down to work feel impossible in the first place. Focusmate helps you execute during a session once you have already decided to work; deciding what to work on, clearing the inbox flooding your attention and protecting your calendar from meeting creep are outside its session format, although a task manager is being tested.\n\nGAIA approaches the focus problem from the workflow side. It proactively schedules protected work blocks on your Google Calendar before meetings can fill them, reads your inbox and creates a prioritised task list so you always know what to tackle next, and automates the routine coordination tasks that eat into your peak hours. When your email is triaged, your tasks are created from conversations automatically, and your calendar has protected time built in, the conditions for deep work exist without needing to find a partner who is available at exactly the right moment. GAIA connects to Gmail, Slack, Google Calendar, Notion, Todoist, and more, and it is source-available (PolyForm Noncommercial).\n\nThe tools also operate at different scopes. Focusmate is a single-purpose accountability platform, excellent at its one job but unable to act on the broader workflow causing your focus challenges. GAIA is a full productivity operating system that manages your email, tasks, calendar, and cross-tool automations continuously in the background. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month flat, and self-hosting is free for non-commercial use (plus your own model API costs). For knowledge workers dealing with complex multi-tool workflows, GAIA addresses the root causes of focus loss rather than helping manage the symptoms during a timed session.",
   "rows": [
     {
       "feature": "Core approach",
@@ -40,22 +40,22 @@
     {
       "feature": "Task management",
       "gaia": "AI auto-creates and prioritises tasks from emails, Slack messages, and tool activity across your entire stack",
-      "competitor": "Users self-declare their session goal before each session; no task creation, prioritisation, or management capability"
+      "competitor": "You declare a goal for each session; a task manager is being tested in Focusmate Labs"
     },
     {
       "feature": "Email management",
       "gaia": "Reads inbox proactively, triages messages by priority, creates tasks from emails, and drafts replies to reduce interruptions",
-      "competitor": "No email integration or inbox management"
+      "competitor": "Email integration or inbox management is not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and protects focus blocks while managing meeting scheduling automatically",
-      "competitor": "Session scheduling within Focusmate's own platform; no external calendar management or integration"
+      "competitor": "Books sessions on its own platform and syncs them one-way to Google Calendar, with invites for other calendars"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language multi-step workflows across your tools that handle routine coordination automatically",
-      "competitor": "No workflow automation capability"
+      "competitor": "Beeminder integration and calendar sync; workflow automation is not listed"
     },
     {
       "feature": "Asynchronous operation",
@@ -65,11 +65,11 @@
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Todoist, Linear, and more via MCP",
-      "competitor": "Minimal tool integrations; self-contained platform focused on the session experience"
+      "competitor": "A short list: Google Calendar and Beeminder, built around the session experience"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your data stays in your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform"
     },
     {
@@ -80,7 +80,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available."
+      "competitor": "Focusmate has a free plan with 3 sessions a week; Plus gives unlimited sessions"
     }
   ],
   "gaiaAdvantages": [
@@ -88,7 +88,7 @@
     "Proactively creates and protects focus time on your calendar before meetings fill the day",
     "Reduces cognitive overhead by automating task creation and email triage: so you arrive at work with clarity rather than overwhelm",
     "Deep integrations for comprehensive workflow management that addresses the root causes of focus loss",
-    "Source-available and self-hostable for full data ownership and privacy",
+    "Source-available and self-hostable on your own server, with the AI model you choose",
     "Operates asynchronously across all your tools simultaneously, not just during dedicated sessions"
   ],
   "competitorAdvantages": [
@@ -108,7 +108,7 @@
     },
     {
       "question": "Is GAIA more affordable than Focusmate?",
-      "answer": "Focusmate offers 3 free sessions per week and charges a paid plan for unlimited access. GAIA Pro is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with substantially broader capabilities, and self-hosting GAIA is free for non-commercial use (plus your own model API costs) for those who want full data ownership."
+      "answer": "Focusmate offers 3 free sessions per week and charges a paid plan for unlimited access. GAIA Pro is a paid plan at ${{PRO_MONTHLY_PRICE}}/month with substantially broader capabilities, and self-hosting GAIA is free for non-commercial use (plus your own model API costs) for those who want to run it on their own server."
     },
     {
       "question": "Is GAIA source-available?",
@@ -120,7 +120,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Focusmate's free sessions?",
-      "answer": "Focusmate offers 3 free sessions per week and charges a paid plan for unlimited sessions. GAIA is a paid plan: its Pro plan is ${{PRO_MONTHLY_PRICE}}/month and covers AI task management, Gmail integration, Google Calendar sync, and workflow automation, and self-hosting GAIA is free for non-commercial use (plus your own model API costs) for users who want complete data ownership."
+      "answer": "Focusmate offers 3 free sessions per week and charges a paid plan for unlimited sessions. GAIA is a paid plan: its Pro plan is ${{PRO_MONTHLY_PRICE}}/month and covers AI task management, Gmail integration, Google Calendar sync, and workflow automation, and self-hosting GAIA is free for non-commercial use (plus your own model API costs) for users who want to run it on their own server."
     },
     {
       "question": "Is GAIA source-available unlike Focusmate?",
@@ -136,7 +136,7 @@
     },
     {
       "question": "What integrations does GAIA support for focus and productivity?",
-      "answer": "GAIA integrates with Gmail, Google Calendar, Slack, Notion, Todoist, Linear, Jira, GitHub, Asana, and more. These integrations power its proactive workflow management: reading email to surface task priorities, monitoring calendar for meeting context, pulling GitHub activity into task status, and more. Focusmate has minimal external integrations — it is a self-contained platform focused on the session experience rather than workflow management."
+      "answer": "GAIA integrates with Gmail, Google Calendar, Slack, Notion, Todoist, Linear, Jira, GitHub, Asana, and more. These integrations power its proactive workflow management: reading email to surface task priorities, monitoring calendar for meeting context, pulling GitHub activity into task status, and more. Focusmate lists a few integrations, such as Google Calendar and Beeminder: it is built around the session experience rather than workflow management."
     },
     {
       "question": "What platforms does GAIA support?",
@@ -148,15 +148,15 @@
     },
     {
       "question": "Is GAIA self-hostable and source-available unlike Focusmate?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be deployed on your own infrastructure using Docker with no vendor dependency. Focusmate is a proprietary SaaS platform. For users who want complete control over their productivity data and the systems that manage it, GAIA's self-hosted option provides a level of ownership and transparency that no Focusmate plan can match."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be deployed on your own infrastructure using Docker with no vendor dependency. Focusmate is a proprietary SaaS platform. For users who want to run the system on their own server, with the AI model they choose, GAIA's self-hosted option offers something no Focusmate plan does."
     },
     {
       "question": "What is the best productivity tool for remote workers: GAIA or Focusmate?",
       "answer": "Both serve real needs for remote workers but in different ways. Focusmate addresses the social isolation of remote work by providing virtual co-working presence — the body-doubling effect is particularly valuable when working alone at home. GAIA addresses the workflow fragmentation of remote work by managing communication and task coordination across the multiple tools remote teams use. For remote workers, the combination of GAIA for workflow management and Focusmate for accountability sessions is often the most effective pairing."
     },
     {
-      "question": "Does GAIA work on mobile for productivity on the go?",
-      "answer": "Yes. GAIA works on your phone through the web app and chat bots, with email triage, calendar management, and workflow automations from your phone. Focusmate's mobile experience is more limited — the video co-working sessions require a stable connection and full screen use that works better at a desk. GAIA's mobile app is designed for managing your workflow throughout the day, not just during dedicated focus sessions."
+      "question": "Does GAIA work on a phone for productivity on the go?",
+      "answer": "Yes. GAIA has no phone app, but works in your phone's browser and chat apps for email triage, calendar and workflows. Focusmate has no app either; you add its website to your home screen, and sessions need a camera and internet."
     }
   ],
   "relatedPersonas": [
