@@ -1,7 +1,7 @@
 """Keep what each task has ready for the user to say yes to, and send a mail only once they did.
 
-Revision ID: 0049_task_asks
-Revises: 0048_playbooks_from_runs
+Revision ID: 0050_task_asks
+Revises: 0049_playbooks_from_runs
 Create Date: 2026-12-25
 """
 
@@ -13,8 +13,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = "0049_task_asks"
-down_revision: str | Sequence[str] | None = "0048_playbooks_from_runs"
+revision: str = "0050_task_asks"
+down_revision: str | Sequence[str] | None = "0049_playbooks_from_runs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

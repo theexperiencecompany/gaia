@@ -19,6 +19,7 @@ from app.constants.briefing import (
     BriefingKind,
     EditionVariant,
 )
+from app.constants.email import EmailTopic
 from app.constants.notifications import (
     BriefNotificationKind,
     DeliveryChannelType,
@@ -72,17 +73,11 @@ from app.services.delivery.chat_channel import (
     Phone,
     resolve_proactive_target,
 )
-from app.services.notification.channel_preferences import normalize_channel_preferences
+from app.services.notification.channel_preferences import wants_email
 from app.services.notification_service import notification_service
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 from shared.py.wide_events import log
-
-
-def _wants_email(user: UserDocument) -> bool:
-    """Email goes out when the user left it on."""
-    prefs = normalize_channel_preferences(user.notification_channel_prefs)
-    return prefs[NotificationChannel.EMAIL]
 
 
 def _notification_metadata(
@@ -138,7 +133,9 @@ async def _notify(
     user: UserDocument, brief: BriefingModel, plan: BriefDelivery, card: BriefCard | None
 ) -> list[DeliveryChannelType]:
     """Notify in-app and, when pushed to email and wanted, by email; return the channels it reached."""
-    by_email = plan.push and BriefChannel.EMAIL in plan.channels and _wants_email(user)
+    by_email = (
+        plan.push and BriefChannel.EMAIL in plan.channels and wants_email(user, EmailTopic.BRIEFS)
+    )
     channels = [NotificationChannel.INAPP] + ([NotificationChannel.EMAIL] if by_email else [])
     notified = await notification_service.notify(_notification(user, brief, plan, card, channels))
     channels_sent = notified.record.channels

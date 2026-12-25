@@ -13,6 +13,7 @@ from app.constants.task_work import (
     MAX_NEXT_CHECK_AHEAD,
 )
 from app.constants.tasks import TriggerKind
+from app.models.field_types import LEFT_OUT_IF_BLANK
 from app.models.task_record_models import from_now, moment_of
 from app.models.trigger_gate_models import GateCondition
 from app.models.trigger_subscription_models import (
@@ -48,7 +49,9 @@ def words_of(kind: type[StrEnum]) -> WithJsonSchema:
 
 
 #: Arguments that may be left out. That is how a call says nothing, so the model sees no null.
-MaybeText = Annotated[str | None, WithJsonSchema({"type": "string"})]
+MaybeText = Annotated[str | None, LEFT_OUT_IF_BLANK, WithJsonSchema({"type": "string"})]
+#: The same, where '' takes away what is there.
+ClearableText = Annotated[str | None, WithJsonSchema({"type": "string"})]
 MaybeTexts = Annotated[
     list[str] | None, WithJsonSchema({"type": "array", "items": {"type": "string"}})
 ]

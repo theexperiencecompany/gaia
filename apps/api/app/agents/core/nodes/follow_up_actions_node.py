@@ -14,9 +14,10 @@ from pydantic import BaseModel, Field
 
 from app.agents.context.slots import is_gaia_authored_note
 from app.agents.core.integration_capabilities import get_user_integration_capabilities
-from app.agents.llm.client import ainvoke_structured
+from app.agents.llm.client import StructuredCallOptions, ainvoke_structured
 from app.agents.tools.core.registry import get_tool_registry
 from app.constants.general import CALL_EXECUTOR_NAME
+from app.constants.llm import FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
 from app.models.agent_models import (
@@ -54,8 +55,6 @@ async def generate_follow_up_actions(
 ) -> list[str]:
     """Generate 2-4 contextual follow-up suggestions from conversation context.
 
-    Shared by the comms end-graph hook and the background executor's final
-    result message so suggestions are produced consistently in both paths.
     Returns an empty list on any failure (never raises), logged at error level:
     suggestions are optional and must never cost the user the turn's answer.
     """
@@ -102,6 +101,7 @@ async def generate_follow_up_actions(
                 # pure duplicate (~350 tokens of per-turn uncached weight).
             ],
             label="follow_up_actions",
+            options=StructuredCallOptions(timeout=FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS),
             config=cast(
                 RunnableConfig,
                 {

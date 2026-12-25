@@ -5914,15 +5914,29 @@
       "class": "NotificationUnsubscribed",
       "owner": "server",
       "domain": "notification",
-      "description": "A user unsubscribed from notification emails.",
+      "description": "A user stopped some or all of GAIA's email from an unsubscribe link.",
       "previous_names": [],
       "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user unsubscribed from notification emails.",
-        "properties": {},
+        "description": "A user stopped some or all of GAIA's email from an unsubscribe link.",
+        "properties": {
+          "topic": {
+            "enum": [
+              "briefs",
+              "updates",
+              "tips",
+              "all"
+            ],
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
         "title": "NotificationUnsubscribed",
         "type": "object"
       }
@@ -5957,38 +5971,6 @@
           "source"
         ],
         "title": "NotificationViewed",
-        "type": "object"
-      }
-    },
-    {
-      "event": "nurture:email_sent",
-      "class": "NurtureEmailSent",
-      "owner": "server",
-      "domain": "nurture",
-      "description": "A lifecycle nurture email went out.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A lifecycle nurture email went out.",
-        "properties": {
-          "step": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Step",
-            "type": "string"
-          },
-          "day_offset": {
-            "title": "Day Offset",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "step",
-          "day_offset"
-        ],
-        "title": "NurtureEmailSent",
         "type": "object"
       }
     },
@@ -6797,6 +6779,108 @@
       }
     },
     {
+      "event": "platform_email:sent",
+      "class": "PlatformEmailSent",
+      "owner": "server",
+      "domain": "platform_email",
+      "description": "The email provider took an email to a user.",
+      "previous_names": [
+        "nurture:email_sent"
+      ],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The email provider took an email to a user.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "welcome",
+              "getting_started",
+              "win_back",
+              "badge",
+              "brief",
+              "notification",
+              "billing",
+              "support",
+              "account"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PlatformEmailSent",
+        "type": "object"
+      }
+    },
+    {
+      "event": "platform_email:visited",
+      "class": "PlatformEmailVisited",
+      "owner": "web",
+      "domain": "platform_email",
+      "description": "Someone reached the web app through a link in an email, signing in on the way or not; once per tab.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "Someone reached the web app through a link in an email, signing in on the way or not; once per tab.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "welcome",
+              "getting_started",
+              "win_back",
+              "badge",
+              "brief",
+              "notification",
+              "billing",
+              "support",
+              "account"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PlatformEmailVisited",
+        "type": "object"
+      }
+    },
+    {
       "event": "profile:link_copied",
       "class": "ProfileLinkCopied",
       "owner": "web",
@@ -7198,7 +7282,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7238,7 +7323,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7277,7 +7363,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7377,6 +7464,45 @@
           "setting"
         ],
         "title": "SettingsDesktopPreferenceChanged",
+        "type": "object"
+      }
+    },
+    {
+      "event": "settings:email_topics_toggled",
+      "class": "SettingsEmailTopicsToggled",
+      "owner": "server",
+      "domain": "settings",
+      "description": "A user changed which sorts of email GAIA sends them.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user changed which sorts of email GAIA sends them.",
+        "properties": {
+          "topics_enabled": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Topics Enabled",
+            "type": "array"
+          },
+          "topics_disabled": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Topics Disabled",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics_enabled",
+          "topics_disabled"
+        ],
+        "title": "SettingsEmailTopicsToggled",
         "type": "object"
       }
     },
