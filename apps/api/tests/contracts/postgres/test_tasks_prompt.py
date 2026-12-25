@@ -25,6 +25,7 @@ from app.agents.prompts.task_prompts import (
     WATCH_BLIND_GUIDANCE,
     WATCH_CHANGE_GUIDANCE,
     WATCH_LOOK_GUIDANCE,
+    WATCH_OWN_CHANGE_GUIDANCE,
 )
 from app.agents.prompts.task_run_prompts import (
     DELIVERED_RESULT_GUIDANCE,
@@ -424,17 +425,24 @@ async def test_a_task_that_waited_for_another_is_told_it_finished() -> None:
 
 
 @pytest.mark.parametrize(
-    ("payload", "asks"),
+    ("payload", "set_by", "asks"),
     [
-        ({"change": "38 €"}, WATCH_CHANGE_GUIDANCE),
-        ({"cannot_read": True, "why": "the page is gone"}, WATCH_BLIND_GUIDANCE),
-        ({"look_for": "the lamp"}, WATCH_LOOK_GUIDANCE.format(sentence=WATCH.sentence)),
+        ({"change": "38 €"}, TriggerSetter.USER, WATCH_CHANGE_GUIDANCE),
+        ({"change": "38 €"}, TriggerSetter.GAIA, WATCH_OWN_CHANGE_GUIDANCE),
+        ({"cannot_read": True, "why": "it is gone"}, TriggerSetter.GAIA, WATCH_BLIND_GUIDANCE),
+        (
+            {"look_for": "the lamp"},
+            TriggerSetter.USER,
+            WATCH_LOOK_GUIDANCE.format(sentence=WATCH.sentence),
+        ),
     ],
-    ids=["it changed", "it cannot be read", "GAIA must look"],
+    ids=["it changed", "GAIA's own changed", "it cannot be read", "GAIA must look"],
 )
-async def test_a_watch_says_what_its_news_asks_for(payload: dict[str, object], asks: str) -> None:
+async def test_a_watch_says_what_its_news_asks_for(
+    payload: dict[str, object], set_by: TriggerSetter, asks: str
+) -> None:
     task = await _task()
-    watch = await _on(task, TriggerKind.WATCH)
+    watch = await _on(task, TriggerKind.WATCH, set_by=set_by)
     await task_trigger_repository.add_watch(watch.id, WATCH, WatchNote())
 
     *_, said = await _told_of(task, _event(watch.id, payload))
