@@ -1,35 +1,49 @@
 {
   "category": "productivity",
-  "definition": "Instinct is an AI agent from Spear Street that handles travel bookings and everyday errands by text or call. You reach it over WhatsApp, iMessage, or email, and it works across your connected apps and devices.",
-  "extendedDescription": "Instinct works where you already text. There is no app to learn and no dashboard to check. You send a message about a flight, a booking, or an errand, and the agent works through it for you.\n\nThe product has grown through a waitlist, focused on nailing travel and errands before expanding further. That narrow focus is the point: Instinct wants to be the fastest way to hand off a task by text.\n\nText agents trade openness for convenience. Instinct connects to email, messages, calendar, and devices, and stores your preferences. The tradeoff is control: it is a closed, invite-only product you cannot inspect or run yourself.",
+  "definition": "Instinct is a personal AI assistant from Spear Street that you text or call. It connects to your email, calendar and documents, and uses a phone and a computer to book, buy and plan things for you.",
+  "extendedDescription": "How it works: you send Instinct a message, such as \"book a table for Friday\" or \"pay this month's bills\". It uses the accounts you've connected, plus a phone and a browser of its own, and checks with you before it buys anything. It can also act first, for example when your flight is delayed.\n\nWhere you can use it: iMessage, SMS, RCS on Android in the US, Telegram, Signal, email and phone calls. There are also apps for iPhone and Android. You can add it to a group chat, even if your friends don't use it.\n\nWhat happened on WhatsApp: Meta restricted other companies' assistants from December 14, 2026. Instinct still works on WhatsApp in Europe, Brazil and Turkey, where regulators stepped in. The UK's regulator has told Meta to let rival assistants back in while it investigates.\n\nWhat it costs: nothing for now. Its terms allow fees later, and in early December access was still by invitation.",
   "faqs": [
     {
-      "answer": "Instinct handles travel bookings and everyday errands over SMS and WhatsApp. You describe what you need in a text, and the agent arranges it.",
-      "question": "What does Instinct do?"
+      "question": "Is Instinct AI free?",
+      "answer": "Yes, for now. As of December 2026 its terms say access is free, and that it can introduce fees with notice. Anything it buys for you is separate."
     },
     {
-      "answer": "Instinct grew through a waitlist while the team focused on travel and errands. Availability has expanded over time, so check their site for current access.",
-      "question": "Is Instinct publicly available?"
+      "question": "Can I still use Instinct on WhatsApp?",
+      "answer": "Only in Europe, Brazil and Turkey. Everywhere else it stopped on December 14, 2026, when Meta restricted other companies' assistants. Your account carries over to text messages, Telegram, Signal or the Instinct app."
+    },
+    {
+      "question": "Is there an Instinct app for Android and iPhone?",
+      "answer": "Yes, both. On Android it also works in Google Messages over RCS, starting in the US."
+    },
+    {
+      "question": "Is Instinct safe to use?",
+      "answer": "It sees only what you connect and checks with you before purchases, according to Instinct. Some information may be used to train AI unless you opt out in settings, and data from Google Workspace is excluded from that."
     }
   ],
-  "howGaiaUsesIt": "GAIA meets you in the same places: it works in WhatsApp and Telegram, not just on the web. The difference is control. GAIA is source-available and self-hostable with deep integrations, so a trip it books connects to your schedule, your inbox, and your tasks in a system you can inspect.",
+  "howGaiaUsesIt": "GAIA is the same kind of assistant for more of your life: errands, and also research, documents, follow-ups and the tools you use at work. You can text it on iMessage, WhatsApp, Telegram, Slack or Discord. The code is public, and you can host it yourself.",
   "keywords": [
     "instinct ai",
     "what is instinct ai",
-    "instinct sms agent",
-    "spear street instinct",
-    "instinct ai waitlist"
+    "how does instinct work",
+    "instinct whatsapp",
+    "instinct android",
+    "is instinct ai free",
+    "spear street instinct"
   ],
-  "metaDescription": "Instinct is Spear Street's AI agent for travel bookings and errands by text or call. It grew through a waitlist. See how it works and where GAIA fits.",
-  "metaTitle": "Instinct AI Agent: Travel and Errands by Text",
+  "metaDescription": "Instinct is an AI assistant you text or call to book, buy and plan. See how it works, whether it's free, and what happened to it on WhatsApp in December.",
+  "metaTitle": "What Is Instinct AI? How It Works, Apps, WhatsApp",
   "relatedComparisons": [
+    "instinct",
+    "meta-muse",
     "poke"
   ],
   "relatedTerms": [
-    "ai-assistant",
+    "meta-muse",
+    "claude-duet",
+    "grok-bot",
+    "openai-dots",
     "ai-agent",
-    "proactive-ai",
-    "context-awareness"
+    "proactive-ai"
   ],
   "slug": "instinct",
   "term": "Instinct"

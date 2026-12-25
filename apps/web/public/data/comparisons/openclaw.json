@@ -2,70 +2,70 @@
   "slug": "openclaw",
   "name": "OpenClaw",
   "domain": "openclaw.ai",
-  "tagline": "AI automation framework",
-  "description": "OpenClaw provides AI-driven automation capabilities. GAIA offers a complete productivity OS with proactive assistance, deep integrations, and persistent memory.",
-  "metaTitle": "OpenClaw vs GAIA: Source-Available AI That Acts First",
-  "metaDescription": "OpenClaw vs GAIA: OpenClaw answers when asked but never acts first; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "tagline": "Open-source personal AI assistant",
+  "description": "OpenClaw is an open-source assistant you run on your own computer, with memory and automations. GAIA is a productivity OS with a hosted option, proactive inbox and calendar help, and persistent memory.",
+  "metaTitle": "OpenClaw vs GAIA: Run It Yourself or Use It Hosted",
+  "metaDescription": "OpenClaw is an open-source assistant you run on your own computer. GAIA is a hosted or self-hosted assistant for email, calendar, todos and workflows.",
   "keywords": [
     "GAIA vs OpenClaw",
     "OpenClaw alternative",
     "AI automation framework",
     "AI productivity assistant"
   ],
-  "intro": "OpenClaw is a starting point for developers who want to build their own AI automations. If you like wiring agents yourself, it gives you the pieces. GAIA is the finished assistant instead: it works out of the box across your email, calendar, tasks, and the rest of your tools, and remembers context between them with graph-based memory. Use an assistant, or build one. That is the choice.",
+  "intro": "OpenClaw is an open-source personal assistant you run on your own computer. It chats through WhatsApp, Telegram, Slack and more, has phone apps, remembers across sessions and can act on schedules or events. You pick the model and look after the machine. GAIA is a hosted assistant built around your email, calendar, tasks and the rest of your tools, with graph-based memory and nothing to keep running. Run your own assistant, or use a managed one. That is the choice.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Complete productivity OS with proactive AI assistant, ready to use immediately",
-      "competitor": "AI automation framework that requires configuration and development"
+      "competitor": "Open-source personal AI assistant that runs on your own computer, with desktop apps and your choice of model"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors email, calendar, and notifications to act before you ask",
-      "competitor": "Executes automations when configured triggers fire"
+      "competitor": "Scheduled and event-triggered automations; a proactive check job ships turned off until you enable it"
     },
     {
       "feature": "Integrations",
       "gaia": "Ready-to-use integrations including Gmail, Slack, Notion, GitHub, Linear",
-      "competitor": "Integration capabilities that need developer configuration"
+      "competitor": "Gmail, GitHub, browser and more through built-in tools, plugins and community skills; you connect each one"
     },
     {
       "feature": "Memory",
       "gaia": "Graph-based memory that learns your habits, connects tasks to projects, and builds context over time",
-      "competitor": "Session-based context within automation runs"
+      "competitor": "Long-term memory kept as Markdown files in your agent's workspace, carried across sessions"
     },
     {
       "feature": "Multi-platform",
-      "gaia": "Web, desktop (macOS, Windows, Linux), and mobile apps",
-      "competitor": "Primarily developer-focused interfaces"
+      "gaia": "Web, desktop (macOS, Windows, Linux), phone browsers and chat apps",
+      "competitor": "Desktop apps for macOS, Windows and Linux, iOS and Android apps, and 20+ chat channels"
     },
     {
       "feature": "Source-available",
       "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker",
-      "competitor": "Open source with community contributions"
+      "competitor": "MIT open source, run by the non-profit OpenClaw Foundation"
     },
     {
       "feature": "Setup time",
       "gaia": "Sign up and start using immediately, no development required",
-      "competitor": "Requires technical setup and configuration"
+      "competitor": "Desktop app setup needs no terminal; you keep the computer running and connect your own AI provider"
     }
   ],
   "gaiaAdvantages": [
-    "Ready-to-use productivity OS with no development required",
+    "Hosted option with nothing to install or keep running",
     "Proactive monitoring and autonomous actions",
     "Pre-built integrations",
     "Graph-based persistent memory",
-    "Multi-platform (web, desktop, mobile)"
+    "Web, desktop and chat apps, including phone browsers"
   ],
   "competitorAdvantages": [
-    "More customizable for developer-specific automation needs",
-    "Focused framework approach for building bespoke solutions"
+    "MIT open source, runs on your own computer with your choice of model, including local ones",
+    "Reaches you in 20+ chat apps, with native iOS and Android apps"
   ],
-  "verdict": "Choose OpenClaw if you want a developer framework for building custom AI automations and have the time to build and maintain them. Choose GAIA if you want an assistant that works on day one: it triages email, manages tasks and calendar, and runs workflows across your tools. It is source-available, so you own the setup.",
+  "verdict": "Choose OpenClaw if you want a free, MIT-licensed assistant that runs on your own computer and you are happy to connect your own model and keep it running. Choose GAIA if you want a hosted assistant that sorts your email, manages tasks and calendar, and runs workflows across your tools. GAIA is also source-available if you prefer to self-host.",
   "faqs": [
     {
       "question": "Is GAIA easier to use than OpenClaw?",
-      "answer": "Yes. GAIA is designed to work immediately after signup with natural language interaction. OpenClaw is more developer-oriented and requires configuration to set up automations."
+      "answer": "For most people who want nothing to run, yes: hosted GAIA works after signup. OpenClaw's desktop app needs no terminal, but you connect your own AI provider and keep that computer on."
     },
     {
       "question": "Can GAIA be customized like OpenClaw?",

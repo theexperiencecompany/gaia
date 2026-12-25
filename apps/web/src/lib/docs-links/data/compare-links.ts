@@ -115,6 +115,12 @@ export const COMPARE_DOCS_LINKS: Record<string, readonly DocsGuideLink[]> = {
       url: "https://docs.heygaia.io/knowledge/comparisons/why-gaia-not-chatbot",
     },
   ],
+  "claude-duet": [
+    {
+      title: "AI Agents vs AI Assistants: Autonomy vs Assistance",
+      url: "https://docs.heygaia.io/knowledge/comparisons/ai-agents-vs-assistants",
+    },
+  ],
   clickup: [
     {
       title: "GAIA vs Traditional Task Managers: From Lists to Intelligence",
@@ -251,6 +257,12 @@ export const COMPARE_DOCS_LINKS: Record<string, readonly DocsGuideLink[]> = {
     {
       title: "Why GAIA Isn't a Chatbot: Action vs Conversation",
       url: "https://docs.heygaia.io/knowledge/comparisons/why-gaia-not-chatbot",
+    },
+  ],
+  "grok-bot": [
+    {
+      title: "AI Agents vs AI Assistants: Autonomy vs Assistance",
+      url: "https://docs.heygaia.io/knowledge/comparisons/ai-agents-vs-assistants",
     },
   ],
   harvest: [
@@ -407,6 +419,12 @@ export const COMPARE_DOCS_LINKS: Record<string, readonly DocsGuideLink[]> = {
     {
       title: "GAIA vs Traditional Task Managers: From Lists to Intelligence",
       url: "https://docs.heygaia.io/knowledge/comparisons/gaia-vs-task-managers",
+    },
+  ],
+  "meta-muse": [
+    {
+      title: "AI Agents vs AI Assistants: Autonomy vs Assistance",
+      url: "https://docs.heygaia.io/knowledge/comparisons/ai-agents-vs-assistants",
     },
   ],
   "openai-dots": [

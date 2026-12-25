@@ -21,13 +21,13 @@
   "rows": [
     {
       "feature": "Core approach",
-      "gaia": "Proactive AI assistant managing email, calendar, tasks, and workflows across your connected tools autonomously",
+      "gaia": "Proactive AI assistant managing email, calendar, tasks, and workflows across your connected tools",
       "competitor": "Collaborative documents and spreadsheets platform with embedded Salesforce CRM data and real-time co-editing"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Proactive AI reads email, prepares meeting briefs, drafts content, creates tasks, and orchestrates cross-tool workflows automatically",
-      "competitor": "Einstein AI integration for Salesforce-specific content generation; limited general AI capabilities"
+      "competitor": "Salesforce-focused document features; no general AI assistant is listed, and Quip is being retired"
     },
     {
       "feature": "Salesforce integration",
@@ -66,7 +66,7 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: data stays in your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary Salesforce product; no self-hosting option"
     },
     {
@@ -77,7 +77,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Included in Salesforce platform licenses; pricing varies based on Salesforce edition: typically enterprise-level costs"
+      "competitor": "Paid per-user Quip plans (Starter, Plus, Advanced); closed to new non-customers since February 2026"
     }
   ],
   "gaiaAdvantages": [
@@ -91,7 +91,7 @@
   "competitorAdvantages": [
     "Unmatched Salesforce CRM integration: live deal data and account records embedded directly in documents",
     "Real-time co-editing with embedded team chat threads is a genuinely useful collaboration pattern for document-centric workflows",
-    "Included in enterprise Salesforce licenses at no additional cost for organizations already paying for Salesforce"
+    "Existing customers keep a working site until their term ends, with no new tool to roll out before then"
   ],
   "verdict": "Salesforce is retiring Quip: new accounts closed to non-customers on February 17, 2026, and subscriptions cannot be renewed after March 1, 2027. Stay on Quip only as an existing customer whose account plans need live CRM data, and plan the move before your term ends. Choose Google Docs, Microsoft 365, Notion, Confluence or Coda if you need a strong shared editor outside Salesforce, or Slack canvases if your team already works in Slack. Choose GAIA if the real cost is the work around documents (email, meetings, tasks and follow-ups across a broad set of tools), with source-available flexibility.",
   "faqs": [
@@ -113,7 +113,7 @@
     },
     {
       "question": "Is GAIA cheaper than Quip?",
-      "answer": "Quip is typically priced as part of enterprise Salesforce licensing. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs)."
+      "answer": "Quip is sold as per-user plans and is closed to new non-customers. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA handle sales team workflows?",
