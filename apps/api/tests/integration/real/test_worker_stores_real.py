@@ -5,6 +5,7 @@ import json
 
 import pytest
 from redis.asyncio.client import PubSub
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.config.settings import settings
 from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
@@ -43,14 +44,17 @@ async def test_a_subscription_redis_dropped_listens_to_the_same_channel_again(
 ) -> None:
     async with real_redis.pubsub() as heard:
         await heard.subscribe("probe")
+        assert (await heard.get_message(timeout=10))["type"] == "subscribe"
         ours = str(real_redis.connection_pool.connection_kwargs["db"])
         subscribers = await real_redis.client_list(_type="pubsub")
         [listening] = [client for client in subscribers if client["db"] == ours]
-        hearing = asyncio.create_task(_next(heard))
         await real_redis.client_kill_filter(_id=listening["id"])
+        with pytest.raises(RedisConnectionError):
+            await heard.get_message(timeout=1)
+        await heard.connect()
         await real_redis.wait_for_listener("probe")
         await real_redis.publish("probe", "again")
-        message = await hearing
+        message = await _next(heard)
 
     assert (message["channel"], message["data"]) == ("probe", "again")
 

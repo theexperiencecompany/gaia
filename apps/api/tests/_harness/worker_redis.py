@@ -14,6 +14,9 @@ from redis.asyncio.connection import ConnectionPool
 from app.db.store_timing import TimedRedis
 from tests.helpers import at, worker_name, worker_redis_url
 
+#: Far past a subscribe on a loaded runner, well inside a test's own limit.
+LISTEN_SECONDS = 30
+
 
 def _on_the_wire(channel: object) -> str:
     return f"{worker_name()}:{channel}"
@@ -51,11 +54,15 @@ class WorkerRedis(TimedRedis):
 
     async def wait_for_listener(self, channel: str) -> None:
         """Return once something listens on channel: what is published before that is lost."""
-        while True:
-            counted = await self.execute_command("PUBSUB", "NUMSUB", _on_the_wire(channel))
-            if at(counted, 1):
-                return
-            await asyncio.sleep(0.01)
+        try:
+            async with asyncio.timeout(LISTEN_SECONDS):
+                while True:
+                    counted = await self.execute_command("PUBSUB", "NUMSUB", _on_the_wire(channel))
+                    if at(counted, 1):
+                        return
+                    await asyncio.sleep(0.01)
+        except TimeoutError as error:
+            raise AssertionError(f"nothing listened on {channel}") from error
 
 
 def worker_redis(url: str | None = None) -> WorkerRedis:
