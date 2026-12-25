@@ -364,11 +364,11 @@ def test_an_unmapped_label_raises_an_error_line_naming_itself(posthog: Any) -> N
     assert _captured(posthog)["properties"]["feature"] == "unattributed"
 
 
-def test_a_fold_is_its_runs_spend_not_an_unmapped_label(posthog: Any) -> None:
-    """A fold is auxiliary, but its row names the agent it folded for."""
+def test_a_digest_is_its_runs_spend_not_an_unmapped_label(posthog: Any) -> None:
+    """A digest is auxiliary, but its row names the agent it was made for."""
     with patch("app.services.llm_usage_analytics.log") as mock_log:
         capture_llm_call(
-            _row(agent_name="executor_agent", step=LlmStep.FOLD, job=LlmJob.EMAIL_THREAD)
+            _row(agent_name="executor_agent", step=LlmStep.DIGEST, job=LlmJob.EMAIL_THREAD)
         )
 
     mock_log.error.assert_not_called()
@@ -376,7 +376,7 @@ def test_a_fold_is_its_runs_spend_not_an_unmapped_label(posthog: Any) -> None:
     assert (properties["feature"], properties["job"], properties["step"]) == (
         "chat",
         "email_thread",
-        "fold",
+        "digest",
     )
 
 

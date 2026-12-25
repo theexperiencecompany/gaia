@@ -7,12 +7,11 @@ import pytest
 
 from app.agents.llm.client import call_config, metered_config
 from app.constants.general import COMMS_AGENT_NAME
-from app.constants.llm import BackgroundCostChannel
+from app.constants.llm import HISTORY_FOLD_LABEL, BackgroundCostChannel
 from app.constants.llm_ledger import (
     DIGEST_LABEL,
     EMAIL_VERDICT_LABEL,
     EMBEDDING_LABEL,
-    FOLD_LABEL,
     HIL_INTENT_LABEL,
     LlmJob,
     LlmStep,
@@ -67,12 +66,11 @@ EXECUTOR = {"llm_label": "executor_agent"}
             CallSubject("executor_agent", agent_step=True),
         ),
         ({"llm_label": "memory:extract", "llm_agent_step": False}, CallSubject("memory:extract")),
-        ({**EXECUTOR, "lc_source": "summarization"}, CallSubject(FOLD_LABEL)),
         ({**EXECUTOR, "langgraph_node": "tools"}, CallSubject(DIGEST_LABEL)),
         ({**EXECUTOR, "langgraph_node": "agent"}, None),
         ({}, None),
     ],
-    ids=["agent-step", "helper", "fold", "digest", "bare-in-a-model-node", "bare"],
+    ids=["agent-step", "helper", "digest", "bare-in-a-model-node", "bare"],
 )
 def test_the_ambient_run_says_which_call_this_is(
     metadata: dict[str, Any], subject: CallSubject | None
@@ -81,8 +79,8 @@ def test_the_ambient_run_says_which_call_this_is(
         assert subject_of(context.run(EnclosingRun.now)) == subject
 
 
-def test_a_fold_or_digest_is_booked_to_the_agent_it_runs_for() -> None:
-    with _run({**EXECUTOR, "lc_source": "summarization"}) as context:
+def test_a_digest_is_booked_to_the_agent_it_runs_for() -> None:
+    with _run({**EXECUTOR, "langgraph_node": "tools"}) as context:
         assert agent_of(context.run(EnclosingRun.now)) == "executor_agent"
 
 
@@ -102,7 +100,7 @@ def test_a_call_ainvoke_llm_makes_inside_the_tool_node_is_not_a_digest() -> None
     [
         (CallSubject("executor_agent", agent_step=True), True, LlmStep.TOOL_STEP),
         (CallSubject(COMMS_AGENT_NAME, agent_step=True), False, LlmStep.REPLY),
-        (CallSubject(FOLD_LABEL), False, LlmStep.FOLD),
+        (CallSubject(HISTORY_FOLD_LABEL), False, LlmStep.FOLD),
         (CallSubject(DIGEST_LABEL), False, LlmStep.DIGEST),
         (CallSubject(EMBEDDING_LABEL), False, LlmStep.EMBEDDING),
         (CallSubject(HIL_INTENT_LABEL), False, LlmStep.JUDGE),
@@ -128,7 +126,7 @@ def test_the_step_is_what_the_call_did(
     [
         ("follow_up_actions", LlmJob.EMAIL_THREAD),
         (HIL_INTENT_LABEL, LlmJob.EMAIL_THREAD),
-        (FOLD_LABEL, LlmJob.EMAIL_THREAD),
+        (HISTORY_FOLD_LABEL, LlmJob.EMAIL_THREAD),
         ("memory:extract", LlmJob.MEMORY),
         (EMAIL_VERDICT_LABEL, LlmJob.EVENT_GATE),
     ],
@@ -319,4 +317,4 @@ def test_every_step_label_is_claimed_by_a_feature_or_names_a_bare_call() -> None
         label for label in _STEP_BY_LABEL if feature_for_label(label) is AIFeature.UNATTRIBUTED
     }
 
-    assert unclaimed == {FOLD_LABEL, DIGEST_LABEL, "create_artifact"}
+    assert unclaimed == {DIGEST_LABEL, "create_artifact"}

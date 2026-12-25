@@ -27,7 +27,7 @@ from pydantic import PrivateAttr
 import pytest
 
 from app.agents.context.slots import is_conversation_summary
-from app.agents.llm import client as llm_client
+from app.agents.llm.recorded import RecordedChatModel
 from app.agents.middleware import (
     prepared_folds as prepared_folds_module,
     summarization as summarization_module,
@@ -44,12 +44,14 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.constants.llm import HISTORY_FOLD_LABEL
+from app.constants.llm_ledger import LlmStep
 from app.constants.summarization import (
     WORKER_FOLD_KEEP_TOKENS,
     WORKER_FOLD_PREPARE_TOKENS,
     WORKER_FOLD_TRIGGER_TOKENS,
     WORKER_SUMMARY_APPEND_MAX_TOKENS,
 )
+from tests.model_wire import LedgerRecorder
 
 #: One token per message: the summary starts at 6 foldable messages and is applied at 10.
 PREPARE_AT, TRIGGER, KEEP = 6, 10, 4
@@ -90,6 +92,12 @@ class Summarizer(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=reply)])
 
 
+class _RecordedSummarizer(RecordedChatModel, Summarizer):
+    """The summarizer as GAIA builds its models: each request writes its own row."""
+
+    model: str = "m"
+
+
 @pytest.fixture(autouse=True)
 def _seams(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in ("LANGCHAIN_TRACING", "LANGCHAIN_TRACING_V2", "LANGSMITH_TRACING"):
@@ -98,8 +106,6 @@ def _seams(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(summarization_module, "get_config", lambda: config)
     stored = AsyncMock(return_value=(None, "/workspace/archives/a.json"))
     monkeypatch.setattr(summarization_module, "write_session_file", stored)
-    monkeypatch.setattr(llm_client, "record_llm_call", AsyncMock(return_value=0.0))
-    monkeypatch.setattr(llm_client, "record_failed_llm_call", AsyncMock())
 
 
 def _middleware(
@@ -550,9 +556,9 @@ async def test_a_failed_append_keeps_the_record_and_the_history() -> None:
 
 @pytest.mark.parametrize(("prepare_at", "mode"), [(PREPARE_AT, "prepared"), (None, "inline")])
 async def test_each_fold_is_metered_and_its_wait_reported(
-    prepare_at: int | None, mode: str
+    prepare_at: int | None, mode: str, llm_ledger: LedgerRecorder
 ) -> None:
-    model = Summarizer()
+    model = _RecordedSummarizer()
     mw = _middleware(model, RunFolds("executor_agent", prepare_at))
     with patch.object(summarization_module, "observe_history_fold_wait") as observed:
         await _before_model(mw, _run(3))
@@ -562,16 +568,12 @@ async def test_each_fold_is_metered_and_its_wait_reported(
         await _before_model(mw, _run(5))
 
     assert observed.call_args.kwargs == {"agent": "executor_agent", "mode": mode}
-    metered = cast(AsyncMock, llm_client.record_llm_call)
-    metered.assert_awaited_once()
-    assert metered.await_args is not None
-    call = metered.await_args.kwargs
-    assert call["user_id"] == "u"
-    assert (call["usage"]["input_tokens"], call["usage"]["output_tokens"]) == (100, 10)
-    context = call["context"]
-    assert (context.agent_name, context.thread_id) == (HISTORY_FOLD_LABEL, THREAD)
-    assert context.charge_to_budget is False
-    assert context.duration_ms is not None
+    row = await llm_ledger.row()
+    assert (row.user_id, row.thread_id) == ("u", THREAD)
+    assert (row.agent_name, row.step) == (HISTORY_FOLD_LABEL, LlmStep.FOLD)
+    assert (row.input_tokens, row.output_tokens) == (100, 10)
+    assert row.charge_to_budget is False
+    assert row.duration_ms is not None
 
 
 def test_workers_prepare_a_keep_ahead_of_the_trigger_and_comms_never_does() -> None:
