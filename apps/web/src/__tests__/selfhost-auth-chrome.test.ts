@@ -10,14 +10,17 @@ describe("marketing chrome around the auth pages", () => {
     },
   );
 
-  it.each(["/login", "/signup", "/pricing", "/"])(
+  it.each(["/signup", "/pricing", "/"])(
     "stays on hosted GAIA's %s",
     (pathname) => {
       expect(showsMarketingChrome(pathname, false)).toBe(true);
     },
   );
 
-  it("is always hidden on the desktop login handoff", () => {
-    expect(showsMarketingChrome("/desktop-login", false)).toBe(false);
-  });
+  it.each(["/login", "/desktop-login"])(
+    "is always hidden on %s, whose card is the whole page",
+    (pathname) => {
+      expect(showsMarketingChrome(pathname, false)).toBe(false);
+    },
+  );
 });

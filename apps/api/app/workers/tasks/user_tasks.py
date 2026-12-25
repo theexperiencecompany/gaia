@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 from arq import Retry
 
-from app.config.settings import settings
+from app.constants.email import EmailTopic
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.user_models import UserDocument
-from app.services.notification.channel_preferences import normalize_channel_preferences
+from app.services.notification.channel_preferences import wants_email
 from app.services.user_activity.reactivation import reactivate_user
 from app.utils.timezone import as_utc
 from app.workers.task_envelope import RETRY_BACKOFF_BASE, ArqJobContext
@@ -34,9 +34,7 @@ def _emails_sent_this_episode(user: UserDocument) -> int:
 
 def _should_send_inactive_email(user: UserDocument, now: datetime) -> bool:
     """Throttle an idle user's nudges: email on, one per spacing window, at most two per episode."""
-    if not normalize_channel_preferences(user.notification_channel_prefs)[
-        NotificationChannel.EMAIL
-    ]:
+    if user.deletion is not None or not wants_email(user, EmailTopic.TIPS):
         return False
     last_email_sent = as_utc(user.last_inactive_email_sent)
     if last_email_sent and now - last_email_sent < INACTIVE_EMAIL_SPACING:
@@ -44,12 +42,22 @@ def _should_send_inactive_email(user: UserDocument, now: datetime) -> bool:
     return _emails_sent_this_episode(user) < MAX_INACTIVE_EMAILS_PER_EPISODE
 
 
-async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- contract
-    """Nudge idle users back by email; a dormant user is past nudging and gets none."""
+@unit_of_work
+async def _owe_inactive_email(user: UserDocument) -> None:
+    """Owe the email and count it in one commit, so neither happens without the other."""
     # Deferred import: email delivery stack kept off worker-task module load path until the check runs
     from app.services.email import send_inactive_user_email  # noqa: PLC0415 -- deferred
 
-    if not settings.RESEND_API_KEY or not settings.EMAIL_UNSUBSCRIBE_SECRET:
+    await send_inactive_user_email(user.email, user.id, user.name)
+    await user_repository.record_inactive_email(user.id, _emails_sent_this_episode(user) + 1)
+
+
+async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- contract
+    """Nudge idle users back by email; a dormant user is past nudging and gets none."""
+    # Deferred import: email delivery stack kept off worker-task module load path until the check runs
+    from app.services.email import can_email_users  # noqa: PLC0415 -- deferred
+
+    if not await can_email_users():
         # The boundary emits one canonical event per run; the skip reason rides
         # on it instead of a standalone line.
         log.set(outcome="skipped", reason="email delivery not configured")
@@ -68,10 +76,7 @@ async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- co
         if not _should_send_inactive_email(user, now):
             continue
         try:
-            await send_inactive_user_email(user.email, user.id, user.name)
-            await user_repository.record_inactive_email(
-                user.id, _emails_sent_this_episode(user) + 1
-            )
+            await _owe_inactive_email(user)
             email_count += 1
             log.set(sent_to_email=user.email)
         except Exception as e:

@@ -33,7 +33,7 @@ from app.constants.bot import (
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
 from app.constants.browser import BROWSER_RUN_CAP_SECONDS
-from app.constants.email import BRIEF_SENDER, brief_sender
+from app.constants.email import BRIEF_SENDER, EmailProviderName, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
 from app.constants.integrations import COMPOSIO_CALLBACK_PATH
@@ -207,6 +207,9 @@ class Settings(BrowserHostSettings):
     # per-user E2B sandbox, controllable from chat. Off by default; PostHog
     # targeting enables it for specific users.
     ENABLE_AGENT_LAB: bool = False
+    # People deleting their own account from Settings. Off by default; PostHog
+    # targeting enables it for specific users.
+    ENABLE_ACCOUNT_DELETION: bool = False
 
     @field_validator("HOST", "FRONTEND_URL", "WEB_INTERNAL_URL", "SHORTLINK_BASE_URL", mode="after")
     @classmethod
@@ -236,7 +239,7 @@ class Settings(BrowserHostSettings):
 
     # Outbound Email. EMAIL_PROVIDER keys the registry in
     # app/services/email/providers.
-    EMAIL_PROVIDER: str = "resend"
+    EMAIL_PROVIDER: EmailProviderName = EmailProviderName.RESEND
 
     # Optional coupon surfaced alongside the checkout link in every 402
     # "subscription required" response. Unset means no code is advertised.
@@ -249,6 +252,12 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     POSTHOG_PROJECT_TOKEN: str | None = None
     POSTHOG_HOST: str | None = None
+    # Erasing an account deletes its PostHog person and events, which the capture token
+    # cannot do: a personal API key scoped to person:write on this project.
+    POSTHOG_PERSONAL_API_KEY: str | None = None
+    POSTHOG_PROJECT_ID: str | None = None
+    # The private API's host; POSTHOG_HOST is the ingestion one.
+    POSTHOG_API_HOST: str = "https://us.posthog.com"
 
     # Secret token Prometheus sends as "Authorization: Bearer <token>" when
     # scraping /metrics. Generate with: openssl rand -hex 32
@@ -472,7 +481,12 @@ class Settings(BrowserHostSettings):
     # Email & Communication
     RESEND_API_KEY: str | None = None
     RESEND_AUDIENCE_ID: str | None = None
+    # Cloudflare Email Sending, used when EMAIL_PROVIDER=cloudflare.
+    CLOUDFLARE_EMAIL_ACCOUNT_ID: str | None = None
+    CLOUDFLARE_EMAIL_API_TOKEN: str | None = None
     EMAIL_UNSUBSCRIBE_SECRET: str | None = None
+    # Addresses a development instance may really email; every other email it owes is dropped.
+    EMAIL_TEST_RECIPIENTS: frozenset[str] = frozenset()
     # Signs single-purpose file-share grants (fetched by Composio during tool
     # execution). Dedicated secret so share tokens are domain-separated from
     # unsubscribe links.
@@ -689,6 +703,18 @@ class Settings(BrowserHostSettings):
                     f"FRONTEND_URL {self.FRONTEND_URL!r} names no host to send email from"
                 )
             self.EMAIL_FROM = brief_sender(host)
+        return self
+
+    @model_validator(mode="after")
+    def _chosen_email_provider_is_reachable(self) -> Self:
+        """Refuse to boot on a provider that could send nothing: email would stop without a word."""
+        if self.EMAIL_PROVIDER is EmailProviderName.CLOUDFLARE and not (
+            self.CLOUDFLARE_EMAIL_ACCOUNT_ID and self.CLOUDFLARE_EMAIL_API_TOKEN
+        ):
+            raise ValueError(
+                "EMAIL_PROVIDER=cloudflare needs CLOUDFLARE_EMAIL_ACCOUNT_ID and "
+                "CLOUDFLARE_EMAIL_API_TOKEN"
+            )
         return self
 
     @field_validator(

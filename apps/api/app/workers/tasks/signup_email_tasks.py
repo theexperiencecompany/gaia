@@ -27,6 +27,7 @@ from app.constants.email import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.services.email import add_marketing_contact, send_welcome_email
 from app.services.email.signup_delivery import enqueue_signup_emails
 from app.utils.redis_utils import RedisPoolManager
@@ -39,12 +40,18 @@ from shared.py.wide_events import UserContext, log
 SIGNUP_EMAIL_TIMEOUT_SECONDS = 10
 
 
+@unit_of_work
+async def _owe_welcome(user_id: str, email: str, signup_name: str | None) -> None:
+    """Owe the welcome email and stamp it in one commit, so neither happens without the other."""
+    await send_welcome_email(email, signup_name, user_id=user_id)
+    await user_repository.stamp_signup_deliveries(user_id, [SignupDelivery.WELCOME_EMAIL])
+
+
 async def _send_welcome(user_id: str, email: str, signup_name: str | None) -> None:
     """Deliver the welcome email and stamp it; a failure is recorded, never raised."""
     try:
         async with asyncio.timeout(SIGNUP_EMAIL_TIMEOUT_SECONDS):
-            await send_welcome_email(email, signup_name, user_id=user_id)
-        await user_repository.stamp_signup_deliveries(user_id, [SignupDelivery.WELCOME_EMAIL])
+            await _owe_welcome(user_id, email, signup_name)
         log.info(f"{LogTag.OAUTH} Welcome email sent to new user", user={"id": user_id})
     except Exception as e:
         log.error(

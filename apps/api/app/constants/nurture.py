@@ -120,7 +120,3 @@ NURTURE_SEND_HOUR_LOCAL = 9
 # 2-day minimum spacing fits the schedule and guarantees at most one email/2 days.
 NURTURE_MAX_EMAILS_PER_WEEK = 3
 NURTURE_MIN_DAYS_BETWEEN_EMAILS = 2
-
-# UTM tags appended to every CTA so activation attribution works in PostHog.
-NURTURE_UTM_SOURCE = "nurture"
-NURTURE_UTM_MEDIUM = "email"
