@@ -12,7 +12,7 @@ export interface LiveCursor {
   y: number;
 }
 
-/** A press GAIA made, where it happened, for as long as its ring plays; `clicks` counts presses. */
+/** A press, GAIA's or the user's, where it happened, for as long as its ring plays; `clicks` counts them. */
 export interface LivePress extends LiveCursor {
   clicks: number;
 }

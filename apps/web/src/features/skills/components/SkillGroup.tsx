@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { IconTile } from "@/components/shared/IconTile";
 import { ChevronRight } from "@/components/shared/icons";
 import { cn } from "@/lib/utils";
@@ -40,9 +41,8 @@ export function SkillGroup({
     <div className="overflow-hidden rounded-2xl bg-panel">
       <div className="relative flex items-center gap-2 px-3 py-2.5 transition-colors hover:bg-tint">
         {/* Full-row toggle: the whole padded header is the touch target. */}
-        <button
-          type="button"
-          onClick={toggle}
+        <Press
+          onPress={toggle}
           aria-label={`${open ? "Collapse" : "Expand"} ${label}`}
           aria-expanded={open}
           className="absolute inset-0 cursor-pointer"

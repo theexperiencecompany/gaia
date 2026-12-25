@@ -98,7 +98,7 @@ async def test_a_fold_is_read_as_its_counts_and_whose_it_was() -> None:
         started_at=START + timedelta(hours=5),
         ended_at=START + timedelta(hours=5, seconds=3),
         model="gpt-6-luna",
-        agent_name="executor_agent",
+        agent_name="history_fold",
         user_id=USER,
         thread_id=THREAD,
         input_tokens=10_500,
@@ -118,6 +118,13 @@ async def test_no_word_of_a_prompt_leaves_the_reader() -> None:
 
     assert [call.step for call in calls] == [LlmStep.FOLD, LlmStep.DIGEST]
     assert SECRET not in str([asdict(call) for call in calls])
+
+
+async def test_a_fold_that_already_wrote_its_row_is_not_lost() -> None:
+    """Since #2748 folds go through ainvoke_llm; reading one back would count it twice."""
+    langfuse = _Langfuse([_generation({**FOLD, "llm_label": "history_fold"})])
+
+    assert await langfuse.reader().lost(START, END) == []
 
 
 async def test_a_tools_own_helper_is_not_a_digest() -> None:

@@ -66,10 +66,10 @@ repos:
       - id: gaia-types
         name: ty (pinned to uv.lock version)
         language: system
-        # CI's own command. ty needs the app's real dependencies, so it runs in the
-        # synced environment, and it checks the whole API in seconds, so a commit
-        # that breaks a caller it did not stage fails here too.
-        entry: mise exec -- uv run --project . --frozen --group backend --group dev ty check --output-format concise .
+        # ty needs the app's real dependencies, so it runs in the synced environment.
+        # It checks the staged files and all that import them, so a commit that breaks
+        # a caller it did not stage fails here too. CI checks the whole API.
+        entry: mise exec -- uv run --project . --frozen --group backend --group dev python ../../scripts/dev/ty_commit.py
         files: \.py$
-        pass_filenames: false
+        require_serial: true
         priority: 0

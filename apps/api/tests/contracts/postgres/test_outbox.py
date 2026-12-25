@@ -31,7 +31,9 @@ from app.constants.payments import SubscriptionTaskSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
+    OutboundEmail,
     OutboxDocument,
     OutboxPayload,
     Owed,
@@ -536,6 +538,19 @@ async def test_a_settle_from_a_lapsed_attempt_changes_nothing(pg_engine: AsyncEn
     assert await _rows(pg_engine, "SELECT status, last_error FROM outbox") == [("pending", None)]
 
 
+async def test_the_migrated_table_takes_every_effect_the_code_can_owe(
+    pg_engine: AsyncEngine,
+) -> None:
+    """A migration rebuilds the effect check from a list of its own; one left out refuses every such row."""
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO outbox (id, effect, key, payload) VALUES (:id, :effect, 'k', '{}')"),
+            [{"id": new_object_id(), "effect": effect.value} for effect in OutboxEffect],
+        )
+
+    assert len(await _rows(pg_engine, "SELECT 1 FROM outbox")) == len(OutboxEffect)
+
+
 def test_every_effect_and_outcome_series_exists_at_zero_after_startup() -> None:
     create_outbox_series()
 
@@ -630,3 +645,29 @@ async def test_a_failed_attempt_logs_its_row_attempt_and_error_and_counts_by_eff
         "error": "RuntimeError: provider down",
     }
     assert _series(OutboxEffect.SUPPORT_EMAILS, OutboxOutcome.RETRIED) == retried_before + 1
+
+
+async def test_the_emails_naming_a_person_are_theirs_and_every_one_about_them(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    gone, kept = await make_user(new_object_id()), await make_user(new_object_id())
+    address = "mira@example.com"
+
+    async def owe(key: str, *, user_id: str | None = None, **fields: object) -> None:
+        message = {"sender": "s@x.co", "to": ["team@x.co"], "subject": "s", "html": "h", **fields}
+        email = OutboundEmail(message=EmailMessage.model_validate(message))
+        await outbox_repository.add([Owed(payload=email, key=key)], user_id=user_id)
+
+    await owe("their-own", user_id=gone, to=["an-older-address@example.com"])
+    await owe("as-a-visitor", to=["team@x.co", address])
+    await owe("the-teams-copy", reply_to=address)
+    await owe("about-their-link", html=f"<p>Owner: {gone}.</p>")
+    await owe("someone-elses", user_id=kept, to=["mira@example.com.au"], html=f"<p>{kept}</p>")
+    await owe("a-longer-address", to=["kamira@example.com"], reply_to="mira@example.co")
+    await outbox_repository.add(_support_emails("T-kept"), user_id=gone)
+
+    naming = {"their-own", "as-a-visitor", "the-teams-copy", "about-their-link"}
+    assert set(await outbox_repository.email_keys_naming(gone, address)) == naming
+    assert await outbox_repository.delete_emails_naming(gone, address) == len(naming)
+    left = set(await _rows(pg_engine, "SELECT key FROM outbox"))
+    assert left == {("T-kept",), ("a-longer-address",), ("someone-elses",)}

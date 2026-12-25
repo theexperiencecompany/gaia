@@ -134,7 +134,7 @@ export function UpgradeModal() {
           <Modal.Dialog
             className={modalVariants({
               size: showsPlans ? undefined : "xl",
-              className: `outline-none${showsPlans ? "" : " p-4"}`,
+              className: "outline-none",
             })}
           >
             {dismissible && (

@@ -89,7 +89,7 @@ class DeploymentProfile:
     hosted_bots: bool
     # GAIA Cloud's own PostHog project receives this instance's product analytics.
     product_analytics: bool
-    # Email goes out from heygaia.io, which only GAIA Cloud's Resend account verifies.
+    # Email goes out from heygaia.io, which only GAIA Cloud's own accounts verify.
     gaia_mail_domain: bool
     # Unreachable infrastructure stops the boot; off only in development.
     fail_fast: bool

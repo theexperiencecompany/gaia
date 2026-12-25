@@ -1,8 +1,11 @@
 """Request/response schemas for the dev-only identity + seeding endpoints."""
 
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 
 from app.constants.briefing import BriefingKind, BriefingRunOutcome
+from app.models.mobile_device_models import PhoneIdentity
 
 
 class CreateDevUserRequest(BaseModel):
@@ -121,3 +124,33 @@ class DevAgentRunResponse(BaseModel):
     every 500 as infrastructure would otherwise exclude these from its accuracy
     and quietly flatter the agent.
     """
+
+
+class PersonaSignInRequest(BaseModel):
+    """The phone to sign in, and whether to wipe the person first."""
+
+    phone: PhoneIdentity
+    start_over: bool = Field(default=False, description="Delete the person and make them again")
+
+
+class PretendProduct(BaseModel):
+    """A plan as the pretend App Store prices it."""
+
+    id: str
+    display_price: str = Field(description="As the store writes it, with its symbol")
+    price: float
+    currency: str
+
+
+class PretendPurchaseRequest(BaseModel):
+    """What the phone hands the store: the prepared purchase, unchanged."""
+
+    product_id: str
+    account_token: UUID
+
+
+class PretendPurchase(BaseModel):
+    """A purchase as the phone's store reports it."""
+
+    id: str
+    signed: str = Field(description="The transaction the pretend store signed (JWS)")

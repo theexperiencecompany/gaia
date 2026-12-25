@@ -1,12 +1,15 @@
 import {
   type BotLogger,
   htmlToPlainText,
+  isMessageGoneError,
+  type LivePhotoFrame,
+  type LivePhotos,
   type OutboundFile,
   sanitizeErrorForLog,
 } from "@gaia/shared/bots";
-import { type Api, GrammyError, InputFile } from "grammy";
+import { type Api, GrammyError, InputFile, InputMediaBuilder } from "grammy";
 import { imageSize } from "image-size";
-import { sendHtml } from "./html";
+import { isNotModified, sendHtml } from "./html";
 
 // sendPhoto's documented limits; an image past any of them goes as a document.
 const TELEGRAM_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
@@ -43,6 +46,9 @@ function sendCaptioned<Sent>(
     logger,
   );
 }
+
+const isBadRequest = (error: unknown): error is GrammyError =>
+  error instanceof GrammyError && error.error_code === 400;
 
 /** Whether sendPhoto accepts the image; Telegram keeps up to a 2560px copy, so a tall brief stays legible. */
 function fitsTelegramPhoto(data: Buffer): boolean {
@@ -97,9 +103,58 @@ export async function sendTelegramPhotoUrl(
     );
     return true;
   } catch (error) {
-    if (!(error instanceof GrammyError && error.error_code === 400))
-      throw error;
+    if (!isBadRequest(error)) throw error;
     logger.warn("telegram_photo_url_refused", sanitizeErrorForLog(error));
     return false;
   }
+}
+
+/** A Telegram photo message whose image and caption are replaced through editMessageMedia. */
+export function telegramLivePhotos(
+  api: () => Api,
+  logger: BotLogger,
+): LivePhotos {
+  /** Give Telegram the frame's URL to fetch itself, and its bytes when it cannot. */
+  const withFrame = async <Sent>(
+    frame: LivePhotoFrame,
+    send: (media: string | InputFile, opts: CaptionOpts) => Promise<Sent>,
+  ): Promise<Sent> => {
+    try {
+      return await sendCaptioned(
+        (opts) => send(frame.url, opts),
+        frame.caption,
+        logger,
+      );
+    } catch (error) {
+      if (!isBadRequest(error) || isMessageGoneError(error)) throw error;
+      logger.warn("telegram_photo_url_refused", sanitizeErrorForLog(error));
+    }
+    const { data, filename } = await frame.download();
+    return sendCaptioned(
+      (opts) => send(new InputFile(data, filename), opts),
+      frame.caption,
+      logger,
+    );
+  };
+  return {
+    post: async (platformUserId, first) => {
+      const { message_id: messageId } = await withFrame(first, (media, opts) =>
+        api().sendPhoto(platformUserId, media, opts),
+      );
+      return {
+        replace: (next) =>
+          withFrame(next, async (media, opts) => {
+            try {
+              await api().editMessageMedia(
+                platformUserId,
+                messageId,
+                InputMediaBuilder.photo(media, opts),
+              );
+            } catch (error) {
+              if (!isNotModified(error)) throw error;
+            }
+          }),
+      };
+    },
+  };
 }
