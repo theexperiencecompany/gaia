@@ -10,8 +10,9 @@ from typing import Any, cast
 from PIL import Image
 import pytest
 
-from app.browser_host import screencast
+from app.browser_host import live_pace, screencast
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
+from app.browser_host.live_page import LivePage
 from app.browser_host.page_fit import Viewport
 from app.constants.browser import BROWSER_FIT_MAX_SCALE
 from tests.unit.browser_host.test_screencast import _Run, _settle
@@ -43,7 +44,8 @@ def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(screencast, "_SETTLE_SECONDS", _SETTLE_SECONDS)
     monkeypatch.setattr(screencast, "_ECHO_SECONDS", _ECHO_SECONDS)
     # These viewers never say what they drew.
-    monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0)
+    monkeypatch.setattr(live_pace, "_FIRST_WORD_SECONDS", 0)
+    monkeypatch.setattr(live_pace, "_PICTURE_SECONDS", 0)
     monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", _SETTLE_SECONDS / 2)
 
 
@@ -596,11 +598,16 @@ async def test_what_a_still_set_off_is_known_only_while_the_page_stays_the_same(
 ) -> None:
     run = _Run()
     run.mux.responses[_STILL] = {"data": _sharp(shade)}
-    stream = screencast._Stream(target_id="t1", page_session="s1", still=_SHARP, echoes={"<echo>"})
+    stream = screencast._Stream(
+        target_id="t1", page_session="s1", echoes={"<echo>"}, echoes_of=_SHARP
+    )
 
     await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
+    screencast._on_screencast_frame(
+        run.session, stream, asyncio.Queue(maxsize=1), set(), {"data": "<next>", "sessionId": 1}
+    )
 
-    assert (stream.still, stream.echoes) == (_sharp(shade), kept)
+    assert (stream.echoes_of, stream.echoes) == (_sharp(shade), kept | {"<next>"})
 
 
 @pytest.mark.parametrize(("at", "in_doubt"), [(99.5, True), (100.0, False)])
@@ -609,7 +616,7 @@ async def test_a_frame_is_an_echo_only_until_the_wait_for_them_is_over(
 ) -> None:
     run = _Run()
     stream = screencast._Stream(
-        target_id="t1", page_session="s1", painted_at=0.0, echoes_until=100.0
+        target_id="t1", page_session="s1", painted_at=0.0, page=LivePage(echoes_until=100.0)
     )
     frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
     _clocked(monkeypatch, at)
@@ -619,3 +626,52 @@ async def test_a_frame_is_an_echo_only_until_the_wait_for_them_is_over(
     )
 
     assert frames.get_nowait().in_doubt is in_doubt
+
+
+@pytest.mark.regression
+async def test_two_phones_on_one_page_are_both_shown_it_at_the_size_of_the_one_in_use() -> None:
+    """Each held the page at its own size and waited for a still of it, so both screens froze."""
+    first = await _phone()
+    second = _Run()
+    second.mux, second.session, second.host = first.mux, first.session, first.host
+    second.task = asyncio.create_task(
+        screencast.run_live_view(cast(Any, second.host), second.session, cast(Any, second.viewer))
+    )
+    await first.attached(2)
+    ours, theirs = first.mux.attached
+    first.mux.responses[_STILL] = {"data": _picture(780, 1500)}
+    second.viewer.say(type="viewport", width=390, height=750, scale=2)
+    await _rest()
+
+    first.frame("<change>", ours)
+    first.frame("<change>", theirs)
+    await _rest()
+    await _rest()
+
+    assert first.mux.responses[_STILL]["data"] in _shown(first)
+    assert first.mux.responses[_STILL]["data"] in _shown(second)
+    # One picture of one page: the second screen takes the first's.
+    taken = first.mux.methods.count(_STILL)
+    assert taken == 1, f"{taken} stills for one change"
+
+    first.mux.responses[_STILL] = {"data": _SHARP}
+    first.viewer.say(type="mouse", event="mouseWheel", x=5, y=6, deltaX=0, deltaY=10)
+    await _rest()
+    held = first.session.fit.applied("t1")
+    assert held is not None and (held.width, held.height) == (390, 700)
+    await _leave(first)
+    await _leave(second)
+
+
+async def test_what_answers_an_input_is_streamed_at_once_even_on_a_page_long_at_rest() -> None:
+    run = await _phone()
+
+    run.viewer.say(type="mouse", event="mouseWheel", x=5, y=6, deltaX=0, deltaY=10)
+    await _settle()
+    run.frame("<scrolled>")
+    await _settle()
+    assert _shown(run) == ["<scrolled>"]
+
+    await _rest()
+    assert _shown(run) == ["<scrolled>", _SHARP]
+    await _leave(run)

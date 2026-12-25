@@ -4,6 +4,7 @@ import type {
   BrowserFieldsMessage,
   BrowserFrameMessage,
   BrowserLiveInputMessage,
+  BrowserPointerMessage,
   BrowserViewportMessage,
 } from "@/types/features/browserTaskTypes";
 import {
@@ -19,7 +20,8 @@ import { useLiveKeyboard } from "./useLiveKeyboard";
 type LiveMessage =
   | BrowserFrameMessage
   | BrowserCursorMessage
-  | BrowserFieldsMessage;
+  | BrowserFieldsMessage
+  | BrowserPointerMessage;
 
 /** "lost": the link stopped answering and may again. "lapsed": it ran out while its step still
  * waits on the user. "closed": the session, or the step the link was for, is over. */
@@ -88,6 +90,22 @@ export function useLiveBrowser(
     clearTimeout(pressTimer.current);
     pressTimer.current = setTimeout(() => setPress(null), LIVE_CLICK_RING_MS);
   }, []);
+
+  /** Draw GAIA's pointer where it is until it has been still a while, ringing at a press. */
+  const showAgentPointer = useCallback(
+    ({ x, y, clicks, pressed }: BrowserCursorMessage) => {
+      const { w, h } = cssSizeRef.current;
+      const at = { x: x / w, y: y / h };
+      setCursor(at);
+      clearTimeout(cursorIdleTimer.current);
+      cursorIdleTimer.current = setTimeout(
+        () => setCursor(null),
+        LIVE_CURSOR_IDLE_MS,
+      );
+      if (pressed) ring({ ...at, clicks });
+    },
+    [ring],
+  );
 
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
@@ -181,7 +199,6 @@ export function useLiveBrowser(
     wsRef.current = ws;
 
     ws.onopen = () => {
-      attemptsLeftRef.current = RECONNECT_ATTEMPTS;
       setStatus("live");
       // Nothing drawn yet: from here the host sends only what this link keeps up with.
       send({ type: "drawn", seq: 0 });
@@ -225,19 +242,17 @@ export function useLiveBrowser(
         return;
       }
       if (msg.type === "cursor") {
-        const { w, h } = cssSizeRef.current;
-        setCursor({ x: msg.x / w, y: msg.y / h });
-        clearTimeout(cursorIdleTimer.current);
-        cursorIdleTimer.current = setTimeout(
-          () => setCursor(null),
-          LIVE_CURSOR_IDLE_MS,
-        );
-        if (msg.pressed) {
-          ring({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
-        }
+        showAgentPointer(msg);
+        return;
+      }
+      if (msg.type === "pointer") {
+        // The user's own mouse takes the shape the page would give it.
+        if (canvasRef.current) canvasRef.current.style.cursor = msg.shape;
         return;
       }
       if (msg.type !== "frame") return;
+      // Only a picture proves the link: a host that is down can still take a socket and drop it.
+      attemptsLeftRef.current = RECONNECT_ATTEMPTS;
       if (msg.cssWidth && msg.cssHeight) {
         cssSizeRef.current = { w: msg.cssWidth, h: msg.cssHeight };
       }
@@ -269,7 +284,7 @@ export function useLiveBrowser(
       ws.close();
       if (wsRef.current === ws) wsRef.current = null;
     };
-  }, [dial, send, setFields, ring]);
+  }, [dial, send, setFields, showAgentPointer]);
 
   useLiveInput({ canvasRef, cssSizeRef, send, onTap, enabled });
 

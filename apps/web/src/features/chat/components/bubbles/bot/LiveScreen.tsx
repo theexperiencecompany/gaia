@@ -38,7 +38,7 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
           height={800}
           tabIndex={interactive ? 0 : -1}
           className={`block h-auto w-full outline-none ${
-            interactive ? "cursor-crosshair touch-none" : "pointer-events-none"
+            interactive ? "cursor-default touch-none" : "pointer-events-none"
           }`}
         />
         {interactive && live.status === "live" && (

@@ -15,7 +15,7 @@ from fastapi import WebSocketDisconnect
 import pytest
 from starlette.websockets import WebSocketState
 
-from app.browser_host import screencast, typing_fields
+from app.browser_host import live_pace, screencast, typing_fields
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.host import HostSession
 from app.browser_host.viewer_input import PendingInput, TextMessage
@@ -31,6 +31,12 @@ from tests.unit.browser_host.conftest import FakeMux, make_session
 pytestmark = pytest.mark.unit
 
 _FAVICON = "https://example.com/icon.png"
+
+
+@pytest.fixture(autouse=True)
+def _pictures_back_to_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send each picture as soon as there is room: the least time between two is test_live_pace.py's."""
+    monkeypatch.setattr(live_pace, "_PICTURE_SECONDS", 0)
 
 
 class _Viewer:
@@ -701,7 +707,7 @@ async def test_a_viewer_is_let_go_though_its_page_never_took_its_size_back(
     await run.start()
     run.viewer.say(type="viewport", width=390, height=700, scale=1)
     await _settle()
-    [page] = run.session.fit._fitted
+    assert run.session.fit.applied("t1") is not None
     monkeypatch.setattr(run.session.fit, "leave", AsyncMock(side_effect=CDPTimeoutError(_UNFIT)))
 
     run.viewer.leave()
@@ -709,7 +715,7 @@ async def test_a_viewer_is_let_go_though_its_page_never_took_its_size_back(
 
     assert run.mux.methods[-2:] == ["Page.stopScreencast", "Target.detachFromTarget"]
     # Its size went with its session: nothing of it is left to undo.
-    assert run.session.fit.applied(page) is None
+    assert run.session.fit.applied("t1") is None
 
 
 async def test_a_finished_side_task_leaves_the_views_set() -> None:
@@ -1001,7 +1007,7 @@ async def test_a_pacing_viewer_has_only_so_many_undrawn_pictures_on_their_way() 
     for index in range(6):
         run.frame(f"f{index}")
         await _settle()
-    in_flight = screencast._FRAMES_IN_FLIGHT
+    in_flight = live_pace._FEWEST_ON_THE_WAY
     assert _frames(run) == [f"f{index}" for index in range(in_flight)]
 
     run.viewer.say(type="drawn", seq=run.viewer.sent[-1]["seq"])
@@ -1033,7 +1039,7 @@ async def test_the_first_pictures_wait_for_the_viewer_to_say_it_drew_them() -> N
 async def test_a_web_page_that_never_says_what_it_drew_is_soon_streamed_every_picture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0.01)
+    monkeypatch.setattr(live_pace, "_FIRST_WORD_SECONDS", 0.01)
     run = _Run()
     await run.start()
     run.frame("early")
@@ -1054,7 +1060,7 @@ async def test_what_a_viewer_drew_still_counts_after_the_view_moves_to_another_t
     await run.start()
     run.viewer.say(type="drawn", seq=0)
     await _settle()
-    for index in range(screencast._FRAMES_IN_FLIGHT):
+    for index in range(live_pace._FEWEST_ON_THE_WAY):
         run.frame(f"old{index}")
         await _settle()
 
@@ -1238,13 +1244,13 @@ async def test_a_page_that_closed_under_a_phone_is_no_longer_held_at_its_size() 
     run.viewer.say(type="viewport", width=390, height=700)
     await _settle()
     closed = run.page_session
-    assert run.session.fit.applied(closed) is not None
+    assert run.session.fit.applied("t1") is not None
 
     run.host.pages.clear()
     run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": closed}})
     await run.finish()
 
-    assert run.session.fit.applied(closed) is None
+    assert run.session.fit.applied("t1") is None
 
 
 async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollbar() -> None:
@@ -1257,7 +1263,7 @@ async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollb
 
     await run.session.fit.give_to_agent()
 
-    assert run.session.fit.applied(run.page_session) is None
+    assert run.session.fit.applied("t1") is None
     assert run.mux.params_for("Emulation.setScrollbarsHidden")[-1] == {"hidden": False}
     run.viewer.leave()
     await run.finish()
