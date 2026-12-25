@@ -17,6 +17,7 @@ import {
   askBefore,
   backdateApproval,
   conversationIdOf,
+  runEnded,
 } from "./support/screen-fixtures";
 import {
   BREAK,
@@ -665,7 +666,12 @@ test.describe("screen over time — approvals", {
     const view = { account, app, screen, browser };
     test.setTimeout(SWEEP_MS + 3 * TURN_MS);
     await askForApproval(view, "ex-1", "Expired.");
-    backdateApproval(conversationIdOf(await browser.url()));
+    const conversationId = conversationIdOf(await browser.url());
+    // A live run takes the expiry in as a new request, so the stub's scripted closing is refused.
+    await expect
+      .poll(() => runEnded(conversationId), { timeout: TURN_MS })
+      .toBe(true);
+    backdateApproval(conversationId);
     await expect(
       screen.getByText(APPROVAL_COPY.needsApproval, { exact: false }),
     ).toHaveCount(0, {
