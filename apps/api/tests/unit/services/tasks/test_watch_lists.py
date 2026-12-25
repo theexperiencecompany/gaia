@@ -6,7 +6,7 @@ import json
 from hypothesis import given, strategies as st
 import pytest
 
-from app.services.tasks.watching.documents import read_page
+from app.services.tasks.watching.documents import FEED_PATH, read_page
 from app.services.tasks.watching.list_look import entries_seen, fresh_entries
 from app.services.tasks.watching.lists import Entry, EntryList, by_title, lists_on
 from app.services.tasks.watching.seen import Seen
@@ -180,7 +180,7 @@ def test_a_field_as_long_as_what_stands_beside_a_title_may_be_keeps_its_place() 
         (
             [
                 {
-                    "job": {"Name": "Acme Corporation of Pune", "Title": f"Cook {n}"},
+                    "job": {"Name": f"Acme Corporation of Pune {n}", "Title": f"Cook {n}"},
                     "note": "x" * 50,
                 }
                 for n in range(3)
@@ -234,7 +234,8 @@ def test_a_feeds_posts_are_known_by_their_id_else_by_their_words() -> None:
     )
     [found] = lists_on(read_page(feed, URL))
     link = "https://jobs.example/1"
-    assert found.entries == (Entry("One", "g1", link, "About one"), Entry("Two", "Two"))
+    entries = (Entry("One", "g1", link, "About one"), Entry("Two", "Two"))
+    assert found == EntryList(FEED_PATH, entries)
 
 
 def test_an_entry_of_a_page_has_what_stands_after_it_and_nothing_of_the_one_before() -> None:
@@ -291,6 +292,12 @@ def test_lists_are_told_apart_by_their_names_and_the_bigger_one_comes_first() ->
         ("main/p/a link more tiny", "More 0"),
         ("main/p/a", "Vary 0"),
     ]
+
+
+def test_what_stands_beside_a_link_is_no_list_of_its_own() -> None:
+    rows = "".join(f"<li><a href='/{n}'>Job {n}</a><p>Pune {n}</p></li>" for n in range(3))
+    [found] = lists_on(read_page(f"<ul>{rows}</ul>", URL))
+    assert [entry.title for entry in found.entries] == ["Job 0", "Job 1", "Job 2"]
 
 
 def test_a_row_of_one_cell_is_no_entry_and_a_list_of_rows_is_named_by_the_first_cell() -> None:

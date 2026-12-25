@@ -96,7 +96,8 @@ def _size(each: EntryList) -> int:
 
 
 def _feed_entry(line: Line) -> Entry:
-    return Entry(line.text, next(iter(line.names), line.text), line.link, line.detail)
+    [key] = line.names
+    return Entry(line.text, key, line.link, line.detail)
 
 
 # ---- JSON ----
