@@ -55,6 +55,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.services.analytics_service import capture
 from app.services.conversation.work_log import (
@@ -909,7 +910,7 @@ class LedgerCall:
     owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None
     #: What the user typed to answer a background run, kept for the run an approval resumes.
-    answered: str | None = None
+    answered: TypedAnswer | None = None
     #: The outside app's grant the call comes through: its asks are its own (see approval_fingerprint).
     grant: str | None = None
     #: Which ended asks of the same call the caller may still refuse it with.
