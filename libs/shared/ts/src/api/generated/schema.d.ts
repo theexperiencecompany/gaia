@@ -17498,7 +17498,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "success" | "failed" | "skipped";
+            status: "running" | "success" | "failed" | "skipped" | "stopped";
             /** Summary */
             summary: string;
             /**
@@ -18648,7 +18648,7 @@ export interface components {
          * @description Why a run that did not succeed ended; a successful or running one has none.
          * @enum {string}
          */
-        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "playbook_fallback_failed";
+        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "playbook_fallback_failed" | "stopped_by_user";
         /**
          * RunMode
          * @description Which path carried a run: the agent, a playbook replay, or a system pipeline.
@@ -23004,7 +23004,7 @@ export interface components {
              * @description Execution duration in seconds
              */
             duration_seconds: number | null;
-            /** @description Why the run failed or was skipped; None while it runs or succeeded */
+            /** @description Why the run failed, was skipped or was stopped; None while it runs or succeeded */
             end_reason: components["schemas"]["RunEndReason"] | null;
             /**
              * Error Message
@@ -23050,7 +23050,7 @@ export interface components {
              * @default running
              * @enum {string}
              */
-            status: "running" | "success" | "failed" | "skipped";
+            status: "running" | "success" | "failed" | "skipped" | "stopped";
             /**
              * Summary
              * @description Brief summary of what the execution accomplished

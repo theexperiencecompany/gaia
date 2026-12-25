@@ -319,6 +319,8 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
+    # Cancelled with its process going down, not by a Stop.
+    interrupted: bool = False
     # Read only: an entry logged before ask_user, whose run ended blocked on the user.
     blocked: bool = False
 

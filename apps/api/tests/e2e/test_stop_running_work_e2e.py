@@ -3,8 +3,8 @@
 Real: the workflow job, its fire in the conversation log, the step and the comms graph with its
 context and cancel_executor, the executor graph and its run, the Stop and what it ends, all on real
 Postgres, Redis and the Postgres checkpointer. Substituted: both graphs' model (scripted), the paid
-gate, the notice of a run that did not finish, the tool store, the memory engine and the
-WebSocket fan-out (the e2e step stack).
+gate, the notices a run sends (recorded), the tool store, the memory engine and the WebSocket
+fan-out (the e2e step stack).
 
 Not exercised: a real LLM matching "that workflow" to the listed one, and a real iMessage transport
 (the message enters through the service its webhook calls).
@@ -18,17 +18,18 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+from httpx import AsyncClient
 from langchain_core.messages import BaseMessage
 import pytest
 
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.models.conversation_log_models import Reply, StopRequested, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType, WorkflowDocument
 from app.services.conversation.send import submit_message
-from app.services.workflow.execution_service import WorkflowTurnFailed
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from tests.e2e._harness.background import drain_background_runs
@@ -76,12 +77,12 @@ async def test_a_workflow_running_in_its_own_chat_is_stopped_from_imessage(
         ).responses
     )
     imessage = str(uuid4())
-    delivered = AsyncMock()
+    delivered, told_failed = AsyncMock(), AsyncMock()
 
     with (
         patch.object(workflow_tasks, "is_paid", AsyncMock(return_value=True)),
         patch.object(workflow_tasks, "notify_workflow_result", delivered),
-        patch.object(workflow_tasks, "tell_user", AsyncMock()),
+        patch.object(workflow_tasks, "tell_user", told_failed),
     ):
         async with open_stack(executor=executor, comms=comms, replays=False):
             mid_run = executor.hold_calls_seeing(RUN)
@@ -105,10 +106,15 @@ async def test_a_workflow_running_in_its_own_chat_is_stopped_from_imessage(
                 told.released.set()
                 mid_run.released.set()
                 await drain_background_runs()
-            [ended] = await asyncio.gather(fire, return_exceptions=True)
+            ended = await fire
 
-    # The job knows the user stopped it: it closes the fire as stopped, never as done.
-    assert isinstance(ended, WorkflowTurnFailed) and ended.stopped, repr(ended)
+    # The run's record says who ended it, and no notice contradicts the stop GAIA confirmed.
+    assert ended == f"Workflow {workflow.id} stopped by the user"
+    [execution], _ = await workflow_executions_repository.list_for_workflow(
+        workflow.id, owner.user_id, limit=1, offset=0
+    )
+    assert (execution.status, execution.end_reason) == ("stopped", "stopped_by_user")
+    told_failed.assert_not_awaited()
     digest = await conversation_repository.find_workflow_conversation_id(owner.user_id, workflow.id)
     assert digest is not None
     shown = await replayed(digest, owner.user_id)
@@ -122,3 +128,41 @@ async def test_a_workflow_running_in_its_own_chat_is_stopped_from_imessage(
     assert [reply.text for reply in entries_of(chat, Reply)] == [STOPPED]
     # The chat's own log holds no Stop: only the workflow's run was stopped.
     assert entries_of(chat, StopRequested) == []
+
+
+async def test_the_stop_button_in_the_workflows_own_chat_ends_it_as_quietly(
+    open_stack: OpenStack,
+    owner: AuthenticatedUser,
+    workflow: WorkflowDocument,
+    client: AsyncClient,
+) -> None:
+    executor = prompt_reading(["Overnight: 2 invoices due."])
+    comms = [call("call_executor", {"task": RUN, "for_messages": []}, call_id="tc_exec"), "On it."]
+    told_failed = AsyncMock()
+
+    with (
+        patch.object(workflow_tasks, "is_paid", AsyncMock(return_value=True)),
+        patch.object(workflow_tasks, "notify_workflow_result", AsyncMock()),
+        patch.object(workflow_tasks, "tell_user", told_failed),
+    ):
+        async with open_stack(executor=executor, comms=comms, replays=False):
+            mid_run = executor.hold_calls_seeing(RUN)
+            fire = asyncio.create_task(execute_workflow_by_id({}, workflow.id, {}))
+            try:
+                async with asyncio.timeout(TURN_SECONDS):
+                    await mid_run.reached.wait()
+                digest = await conversation_repository.find_workflow_conversation_id(
+                    owner.user_id, workflow.id
+                )
+                pressed = await client.post(f"/api/v1/conversations/{digest}/stop")
+            finally:
+                mid_run.released.set()
+                await drain_background_runs()
+            await fire
+
+    assert pressed.status_code == 200, pressed.text
+    [execution], _ = await workflow_executions_repository.list_for_workflow(
+        workflow.id, owner.user_id, limit=1, offset=0
+    )
+    assert (execution.status, execution.end_reason) == ("stopped", "stopped_by_user")
+    told_failed.assert_not_awaited()

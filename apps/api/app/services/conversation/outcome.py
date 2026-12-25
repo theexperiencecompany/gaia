@@ -43,12 +43,14 @@ class EntryOutcome:
 
     @property
     def stopped(self) -> bool:
-        """Whether the user's Stop ended it: the entry itself, or the work it handed off."""
+        """Whether the user's Stop ended it: the entry itself, or the work it handed off; never a server going down."""
         return (
             self.settled is None
             or self.settled.outcome is ReplyOutcome.STOPPED
             or self.work_cut_off
-            or any(work.outcome is WorkOutcome.CANCELLED for work in self.work)
+            or any(
+                work.outcome is WorkOutcome.CANCELLED and not work.interrupted for work in self.work
+            )
         )
 
     @property
