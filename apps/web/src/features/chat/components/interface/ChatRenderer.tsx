@@ -413,7 +413,7 @@ export default function ChatRenderer({
       })}
       {/* Once the answer itself is there to read, GAIA is beside it. */}
       {isLoading && !compact && !isAnswering && (
-        <WorkingRow text={loadingText} progress={progress} />
+        <WorkingRow text={loadingText} />
       )}
       {isLoading && compact && (
         <AnimatePresence>

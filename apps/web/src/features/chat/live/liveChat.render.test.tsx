@@ -288,9 +288,9 @@ describe("the chat rendered from the server's screen patches", () => {
         },
       },
     );
-    const row = within(screen.getByTestId("chat-loading-row"));
-    expect(row.getByText("Sending the email")).toBeTruthy();
-    expect(row.getByText("Gmail")).toBeTruthy();
+    expect(screen.getByTestId("chat-loading-row").textContent).toBe(
+      "Sending the email",
+    );
   });
 
   it("puts the loading line away once the answer itself is being written", async () => {
