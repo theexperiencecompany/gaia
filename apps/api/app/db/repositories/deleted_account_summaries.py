@@ -128,7 +128,9 @@ class DeletedAccountSummariesRepository(
         return SharedAnswers.model_validate(dict(rows[0]))
 
     @staticmethod
-    def _chat_days(sent: ColumnElement[bool], left_at: datetime) -> Select[tuple[object, ...]]:
+    def _chat_days(
+        sent: ColumnElement[bool], left_at: datetime
+    ) -> Select[tuple[int, datetime, int, int, int]]:
         """Count the messages and the days with one: ever, in the last window, and in the one before it."""
         day = func.date_trunc(_DAY, ConversationEntryRow.at, _UTC)
         recent_from = left_at - USAGE_TREND_WINDOW

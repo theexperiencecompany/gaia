@@ -18,7 +18,6 @@ from workos.types.user_management.authentication_response import AuthenticationM
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
-from app.constants.email import EmailTopic
 from app.models.chat_channel_models import ChatChannel
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, StoredEmail
@@ -458,8 +457,9 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     onboarding: OnboardingSubdocument | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
-    #: Topics of email turned on or off by themselves; an unset one is on.
-    email_topic_prefs: dict[EmailTopic, bool] | None = None
+    #: Each EmailTopic turned on or off by itself; an unset one is on. A newer build's topic stays
+    #: as it was stored, so an account loads after a rollback and its opt-out is not lost.
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     # Order in which a proactive message picks its ONE chat platform; unset
@@ -569,7 +569,7 @@ class AuthenticatedUser(BaseModel):
     # ``GET /me`` keeps serving them.
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
-    email_topic_prefs: dict[EmailTopic, bool] | None = None
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     chat_channel_priority: list[ChatChannel] | None = None
