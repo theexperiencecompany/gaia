@@ -5,6 +5,8 @@ its handoff to the comms agent. Centralized so the executor runner, capture,
 and any future consumers reference a single source of truth.
 """
 
+from app.constants.agents import AgentTag, wrap_agent_payload
+
 # User-facing text when a run crashed outright. Said plainly, because part of the
 # work may already have happened: a re-run is the caller's call, never GAIA's.
 EXECUTOR_CRASH_MESSAGE = (
@@ -24,11 +26,12 @@ EXECUTOR_ERROR_NO_ANSWER = "no_answer"
 # The worker job that continues an executor run paused at the end of its time slot.
 CONTINUE_EXECUTOR_RUN_TASK = "continue_executor_run"
 
-# Seed task for a run started for inbox work no live run will absorb (late work, a
-# subagent landing on a rested executor). The entries arrive through the drain hook;
-# this only has to get the run to its first model call.
-EXECUTOR_CARRY_TASK = (
-    "New work arrived in this conversation after your previous turn ended. Read it and act on it."
+# Opens a run started for inbox work no live run will absorb; the entries arrive through the
+# drain hook. Tagged, so it is never read as a request: what it carries continues the
+# request that waited for it.
+EXECUTOR_CARRY_TASK = wrap_agent_payload(
+    AgentTag.CARRIED_WORK,
+    "New work arrived in this conversation after your previous turn ended. Read it and act on it.",
 )
 
 

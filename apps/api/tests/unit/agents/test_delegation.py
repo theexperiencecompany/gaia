@@ -142,7 +142,7 @@ async def client_edges() -> AsyncIterator[SimpleNamespace]:
     with (
         patch(f"{MODULE}.stop_requested", new=AsyncMock(return_value=False)) as stopped,
         patch(f"{FOLDED}.stop_requested", new=stopped),
-        patch(f"{MODULE}.deliver_to_executor", new=AsyncMock()) as deliver,
+        patch(f"{MODULE}.leave_for_executor", new=AsyncMock()) as deliver,
     ):
         yield SimpleNamespace(runtime=runtime, deliver=deliver, stopped=stopped)
 
