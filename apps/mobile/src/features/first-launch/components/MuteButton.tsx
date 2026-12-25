@@ -5,7 +5,7 @@ import { ROOM_COLOUR } from "../lib/layout";
 import { isSoundMuted, setMuted } from "../lib/sound";
 
 /** As small as it can be and still be hit. */
-export function MuteButton({ isOnWhite }: { isOnWhite: boolean }) {
+export function MuteButton({ isOnPale }: { isOnPale: boolean }) {
   const [isMuted, setIsMuted] = useState(isSoundMuted);
   const Icon = isMuted ? VolumeMute01Icon : VolumeHighIcon;
   return (
@@ -20,7 +20,7 @@ export function MuteButton({ isOnWhite }: { isOnWhite: boolean }) {
       }}
       style={styles.button}
     >
-      <Icon size={14} color={isOnWhite ? ROOM_COLOUR : "#ffffff"} />
+      <Icon size={14} color={isOnPale ? ROOM_COLOUR : "#ffffff"} />
     </Pressable>
   );
 }

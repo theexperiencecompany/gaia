@@ -2,7 +2,7 @@ import { cleanup } from "@testing-library/react";
 import { createContext, createElement, useEffect } from "react";
 import { afterEach, vi } from "vitest";
 import { phoneModules } from "./phone";
-import { useParams, useRoute } from "./router";
+import { screenOptions, useParams, useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
 
 const { go } = useRoute.getState();
@@ -113,6 +113,12 @@ vi.mock("expo-secure-store", () => phoneModules.secureStore);
 vi.mock("expo-sqlite/kv-store", () => phoneModules.keyValueStore);
 vi.mock("expo-sqlite", () => phoneModules.sqlite);
 vi.mock("expo-router", () => ({
+  Stack: {
+    Screen: ({ options }: { options: object }) => {
+      screenOptions.now = options;
+      return null;
+    },
+  },
   router,
   useIsFocused: () => true,
   useRouter: () => router,

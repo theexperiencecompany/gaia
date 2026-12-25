@@ -19,7 +19,7 @@ import { createActor } from "@/features/mascot/lib/actor";
 import { haptics } from "@/ui/haptics";
 import { useIntroduction } from "../hooks/useIntroduction";
 import { useOpening } from "../hooks/useOpening";
-import { layOut, ROOM_COLOUR } from "../lib/layout";
+import { isPale, layOut, ROOM_COLOUR } from "../lib/layout";
 import { BEATS, type Cue, SETTLES_AFTER } from "../lib/opening";
 import {
   fadeOutMusic,
@@ -52,8 +52,10 @@ export interface LaunchProps {
   children: ReactNode;
   /** Something small, top left, once the window has settled. */
   corner?: ReactNode;
-  /** The room turns white when GAIA lands, instead of staying night. */
-  isDay?: boolean;
+  /** The app's own page colour, which the room turns into when GAIA lands; without it, it stays night. */
+  page?: string | null;
+  /** GAIA has landed, and the room is the page. */
+  onLanded?: () => void;
   rehearsal?: { at?: number; slowness?: number; isStill?: boolean };
 }
 
@@ -68,7 +70,8 @@ export function LivingLaunch({
   onBegin,
   children,
   corner,
-  isDay = false,
+  page = null,
+  onLanded,
   rehearsal: { at = 0, slowness = 1 } = {},
 }: LaunchProps & { isCalm: boolean }) {
   const { width, height } = useSafeAreaFrame();
@@ -133,7 +136,7 @@ export function LivingLaunch({
     isMoving: !isCalm,
     from: plays ? at : null,
     slowness,
-    isDay,
+    page,
     isInFront,
     onCue,
     onBroken: setBroken,
@@ -185,6 +188,11 @@ export function LivingLaunch({
     if (isWaiting) playTouch("next", 0, 0.3);
   }, [isOpen, isWaiting, isCalm, setWaiting, actor]);
 
+  const tellLanded = useEffectEvent(() => onLanded?.());
+  useEffect(() => {
+    if (isOpen) tellLanded();
+  }, [isOpen]);
+
   const onTouchStart = ({ nativeEvent }: GestureResponderEvent) => {
     if (isCalm) return;
     if (isOpen) opening.watch({ x: nativeEvent.pageX, y: nativeEvent.pageY });
@@ -197,13 +205,14 @@ export function LivingLaunch({
   const { box, column, ball } = layout;
   const isThere = !plays;
   const hasMusic = useHasMusic();
+  const isOnPale = isOpen && page !== null && isPale(page);
 
   return (
     <View style={styles.room} onTouchStart={onTouchStart} testID="first-launch">
       {isSettled && isInFront && !isCalm ? (
         <TiltSensor onTilt={opening.tip} />
       ) : null}
-      {isDay && isOpen ? <StatusBar style="dark" /> : null}
+      {isOnPale ? <StatusBar style="dark" /> : null}
       <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Picture picture={opening.picture} />
       </Canvas>
@@ -255,7 +264,7 @@ export function LivingLaunch({
           onTouchStart={(event) => event.stopPropagation()}
           style={[styles.corner, styles.right, { top: insets.top }]}
         >
-          <MuteButton isOnWhite={isDay && isOpen} />
+          <MuteButton isOnPale={isOnPale} />
         </View>
       ) : null}
     </View>

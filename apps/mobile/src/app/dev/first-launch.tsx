@@ -11,7 +11,7 @@ import { FirstLaunch } from "@/features/first-launch/FirstLaunch";
 import { FrameMeter } from "@/features/onboarding/dev/FrameMeter";
 import { DEV_SCREENS } from "@/lib/constants";
 import { AlwaysDark } from "@/ui/AlwaysDark";
-import { fonts } from "@/ui/theme";
+import { fonts, useColors } from "@/ui/theme";
 
 /** An iPhone with a home button. */
 const SMALL = {
@@ -27,14 +27,16 @@ const goAndComeBack = () =>
 /**
  * The first launch, as often as anyone likes and signing nobody in. `?return=1` is every later
  * visit, `&at=` a second to start at, `&slow=4` four times slower and silent, `&still=1` Reduce
- * Motion, `&day=1` the room that turns white, `&small=1` an iPhone SE and `&frames=1` counts its frames.
+ * Motion, `&night=1` the room that stays navy, `&small=1` an iPhone SE and `&frames=1` counts its frames.
  */
 export default function FirstLaunchPreview() {
-  const { at, slow, still, small, frames, day, ...rest } =
+  const { at, slow, still, small, frames, night, ...rest } =
     useLocalSearchParams<Record<string, string>>();
   const [round, setRound] = useState(0);
   const [isWaiting, setIsWaiting] = useState(false);
-  const [isDay, setIsDay] = useState(day === "1");
+  const [isNight, setIsNight] = useState(night === "1");
+  // The page the app opens on after it, whatever this screen itself is.
+  const page = useColors().bg;
   const frame = useSafeAreaFrame();
   if (!DEV_SCREENS) return <Redirect href="/" />;
 
@@ -43,7 +45,7 @@ export default function FirstLaunchPreview() {
       key={round}
       isFirst={round > 0 || rest.return !== "1"}
       isWaiting={isWaiting}
-      isDay={isDay}
+      page={isNight ? null : page}
       rehearsal={{
         at: round > 0 ? 0 : Number(at ?? 0),
         slowness: Number(slow ?? 1),
@@ -62,11 +64,11 @@ export default function FirstLaunchPreview() {
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => {
-              setIsDay(!isDay);
+              setIsNight(!isNight);
               setRound(round + 1);
             }}
           >
-            <Text style={styles.again}>{isDay ? "Navy" : "White"}</Text>
+            <Text style={styles.again}>{isNight ? "Matched" : "Navy"}</Text>
           </Pressable>
         </View>
       }
