@@ -4,7 +4,7 @@
  * style for a need that no longer exists, fails to compile.
  */
 
-import needLabels from "../../../onboarding-needs.json";
+import needLabels from "../../../onboarding-needs.json" with { type: "json" };
 import type { HeardFrom } from "../api/generated";
 import { PROFESSIONS } from "../constants/preferences";
 import type { NeedOption } from "./types";

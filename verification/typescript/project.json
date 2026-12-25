@@ -15,6 +15,7 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/shared/ts/src/**/*.ts",
+        "{workspaceRoot}/libs/shared/*.json",
         "{workspaceRoot}/apps/web/src/stores/**/*.ts",
         {
           "externalDependencies": ["tla"]
