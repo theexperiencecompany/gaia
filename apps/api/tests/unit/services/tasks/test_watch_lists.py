@@ -315,3 +315,26 @@ def test_whatever_is_on_a_list_an_entry_added_anywhere_is_the_only_one_that_is_n
     now = EntryList("ul/li/a", (*entries[:at], new, *entries[at:]))
     assert _fresh(before, before) == []
     assert _fresh(before, now) == ["/new"]
+
+
+def test_a_file_of_text_is_a_list_of_its_lines_and_code_on_a_page_is_none() -> None:
+    long = "word " * 47
+    page = read_page(f"# Changes\n## 2.0.0\n- {long}\n- {long}", URL, is_plain=True)
+    [found] = lists_on(page)
+    assert found == EntryList(
+        "pre",
+        (
+            Entry("# Changes", "# changes"),
+            Entry("## 2.0.0", "## 2.0.0"),
+            Entry(f"- {long}".strip(), f"- {long}".strip()),
+            Entry(f"- {long}".strip(), f"- {long}".strip()),
+        ),
+    )
+    more = read_page(f"# Changes\n## 2.1.0\n## 2.0.0\n- {long}\n- {long}", URL, is_plain=True)
+    assert _fresh(found, lists_on(more)[0]) == ["## 2.1.0"]
+    assert lists_on(read_page("<main><pre>a = 1\nb = 2\nc = 3</pre></main>", URL)) == []
+    listing = "<pre>Name\nSize\n<a href='/1'>one</a>\n<a href='/2'>two</a></pre>"
+    assert [entry.link for entry in lists_on(read_page(listing, URL))[0].entries] == [
+        f"{URL}1",
+        f"{URL}2",
+    ]
