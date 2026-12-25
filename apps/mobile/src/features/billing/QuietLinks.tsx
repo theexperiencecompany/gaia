@@ -6,7 +6,7 @@ interface QuietLinksProps {
   links: readonly { label: string; onPress: () => void }[];
 }
 
-/** Other ways on, said quietly under GAIA's words. */
+/** Other ways on, said quietly under the offer. */
 export function QuietLinks({ links }: QuietLinksProps) {
   return (
     <View style={styles.links}>

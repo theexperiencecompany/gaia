@@ -1,7 +1,6 @@
 import type { Seller } from "@gaia/shared/api/generated";
 import type { PurchasePhase } from "@gaia/shared/billing";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -62,11 +61,16 @@ const LINKS = {
 interface PurchaseProgressProps {
   phase: ShownPhase;
   onDone: () => void;
+  /** Go on to the screen an answer points at, leaving this one. */
+  onOpen: (screen: (typeof LINKS)[keyof typeof LINKS]["to"]) => void;
 }
 
 /** What happened after the tap on Subscribe, until there is nothing left to say. */
-export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
-  const router = useRouter();
+export function PurchaseProgress({
+  phase,
+  onDone,
+  onOpen,
+}: PurchaseProgressProps) {
   const motion = useMotion();
   const { status } = usePlan();
   const { settleUnfinished } = usePurchaseDesk();
@@ -140,7 +144,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
           <Text
             accessibilityRole="link"
             style={styles.link}
-            onPress={() => router.replace(link.to)}
+            onPress={() => onOpen(link.to)}
           >
             {link.label}
           </Text>
