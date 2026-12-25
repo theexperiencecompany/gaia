@@ -41,7 +41,7 @@ vi.mock("@/features/auth/api/authApi", () => ({
 vi.mock("@gaia/mascot-player", () => ({}));
 vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("no animation")));
 
-import { DesktopLoginClient } from "@/app/[locale]/(unindexed)/desktop-login/desktop-login-client";
+import { DesktopLoginClient } from "@/app/[locale]/(sign-in)/desktop-login/desktop-login-client";
 
 function openPage(
   props: Partial<ComponentProps<typeof DesktopLoginClient>> = {},

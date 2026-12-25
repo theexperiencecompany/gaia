@@ -449,6 +449,8 @@
 @source "../../[locale]/(landing)/error.tsx";
 @source "../../[locale]/(landing)/layout.tsx";
 @source "../../[locale]/(landing)/page.tsx";
+@source "../../[locale]/(sign-in)/error.tsx";
+@source "../../[locale]/(sign-in)/layout.tsx";
 @source "../../[locale]/(unindexed)/error.tsx";
 @source "../../[locale]/(unindexed)/layout.tsx";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
@@ -730,12 +732,12 @@
 @source "../../[locale]/(landing)/use-cases/client.tsx";
 @source "../../[locale]/(landing)/use-cases/layout.tsx";
 @source "../../[locale]/(landing)/use-cases/page.tsx";
-@source "../../[locale]/(unindexed)/desktop-login/desktop-login-client.tsx";
-@source "../../[locale]/(unindexed)/desktop-login/layout.tsx";
-@source "../../[locale]/(unindexed)/desktop-login/loading.tsx";
-@source "../../[locale]/(unindexed)/desktop-login/page.tsx";
-@source "../../[locale]/(unindexed)/login/loading.tsx";
-@source "../../[locale]/(unindexed)/login/page.tsx";
+@source "../../[locale]/(sign-in)/desktop-login/desktop-login-client.tsx";
+@source "../../[locale]/(sign-in)/desktop-login/layout.tsx";
+@source "../../[locale]/(sign-in)/desktop-login/loading.tsx";
+@source "../../[locale]/(sign-in)/desktop-login/page.tsx";
+@source "../../[locale]/(sign-in)/login/loading.tsx";
+@source "../../[locale]/(sign-in)/login/page.tsx";
 @source "../../[locale]/(unindexed)/payment/loading.tsx";
 @source "../../../features/artifacts/openui/components/barLayout.ts";
 @source "../../../features/artifacts/openui/components/BarsView.tsx";
@@ -909,7 +911,7 @@
 @source "../../[locale]/(landing)/for/[persona]/page.tsx";
 @source "../../[locale]/(landing)/use-cases/[slug]/client.tsx";
 @source "../../[locale]/(landing)/use-cases/[slug]/page.tsx";
-@source "../../[locale]/(unindexed)/login/return/page.tsx";
+@source "../../[locale]/(sign-in)/login/return/page.tsx";
 @source "../../[locale]/(unindexed)/payment/success/layout.tsx";
 @source "../../[locale]/(unindexed)/payment/success/page.tsx";
 @source "../../[locale]/(unindexed)/profile/[id]/layout.tsx";

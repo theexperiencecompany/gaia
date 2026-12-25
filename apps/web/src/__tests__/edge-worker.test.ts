@@ -26,7 +26,7 @@ const APP_PATH_ROUTES = {
   "/[locale]/(landing)/[guide]/page": "/[locale]/[guide]",
   "/[locale]/(main)/c/page": "/[locale]/c",
   "/[locale]/(main)/c/[id]/page": "/[locale]/c/[id]",
-  "/[locale]/(unindexed)/login/page": "/[locale]/login",
+  "/[locale]/(sign-in)/login/page": "/[locale]/login",
   "/api/public-pages/revalidate/route": "/api/public-pages/revalidate",
 };
 const PRERENDER_MANIFEST = {

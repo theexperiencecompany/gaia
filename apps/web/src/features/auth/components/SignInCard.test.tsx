@@ -32,7 +32,7 @@ vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@gaia/mascot-player", () => ({}));
 vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("no animation")));
 
-import Loading from "@/app/[locale]/(unindexed)/login/loading";
+import Loading from "@/app/[locale]/(sign-in)/login/loading";
 import { SignInCard } from "./SignInCard";
 
 const LOGIN = "https://api.test/api/v1/oauth/login/workos";
