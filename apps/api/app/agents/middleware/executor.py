@@ -43,7 +43,6 @@ from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
 from app.agents.middleware.runtime_adapter import (
     BigtoolRuntime,
-    ModelAt,
     create_model_request,
     to_agent_state,
 )
@@ -238,17 +237,18 @@ class MiddlewareExecutor:
         self,
         config: RunnableConfig,
         store: BaseStore | None = None,
-        model_at: ModelAt | None = None,
     ) -> BigtoolRuntime:
         """Create a BigtoolRuntime from graph context."""
-        return BigtoolRuntime.from_graph_context(config=config, store=store, model_at=model_at)
+        return BigtoolRuntime.from_graph_context(
+            config=config,
+            store=store,
+        )
 
     async def execute_before_model(
         self,
         state: State,
         config: RunnableConfig,
         store: BaseStore | None = None,
-        model_at: ModelAt | None = None,
     ) -> BeforeModelResult:
         """Execute before_model hooks on all middleware, in order.
 
@@ -259,7 +259,7 @@ class MiddlewareExecutor:
         if not self.middleware:
             return BeforeModelResult(state=state, message_writes=[])
 
-        runtime = self._create_runtime(config, store, model_at)
+        runtime = self._create_runtime(config, store)
         current_state: State = state.copy()
         message_writes: list[MessageLikeRepresentation] = []
 
