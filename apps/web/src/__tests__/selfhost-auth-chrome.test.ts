@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { showsMarketingChrome } from "@/components/layouts/marketingChrome";
 
 describe("marketing chrome", () => {
-  it.each(["/login", "/signup", "/desktop-login"])(
+  it.each(["/login", "/login/return", "/signup", "/desktop-login"])(
     "is hidden on %s, which is a page of its own",
     (pathname) => {
       expect(showsMarketingChrome(pathname)).toBe(false);

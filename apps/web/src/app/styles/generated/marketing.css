@@ -478,6 +478,7 @@
 @source "../../../features/auth/components/GaiaCard.tsx";
 @source "../../../features/auth/components/LoginForm.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
+@source "../../../features/auth/components/LoginView.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignInCard.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
@@ -908,6 +909,7 @@
 @source "../../[locale]/(landing)/for/[persona]/page.tsx";
 @source "../../[locale]/(landing)/use-cases/[slug]/client.tsx";
 @source "../../[locale]/(landing)/use-cases/[slug]/page.tsx";
+@source "../../[locale]/(unindexed)/login/return/page.tsx";
 @source "../../[locale]/(unindexed)/payment/success/layout.tsx";
 @source "../../[locale]/(unindexed)/payment/success/page.tsx";
 @source "../../[locale]/(unindexed)/profile/[id]/layout.tsx";
