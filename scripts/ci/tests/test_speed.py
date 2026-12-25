@@ -92,6 +92,25 @@ def test_a_slow_creep_is_caught_by_the_budget() -> None:
     assert not ci_speed.recovered(whole, budget, _runs(*creep, key=whole))
 
 
+@pytest.mark.parametrize(
+    ("key", "usual", "slowest_healthy"),
+    [
+        ("merge queue: verify-contracts / Run this job's checks through nx", 5, 279),
+        ("merge queue: verify-python / Run this job's checks through nx", 85, 326),
+        ("deploy: build-images / docker-apps (voice-agent) / Build and push the image", 7, 126),
+    ],
+)
+def test_a_step_timed_by_what_changed_is_slower_only_past_its_limit(
+    key: str, usual: float, slowest_healthy: float
+) -> None:
+    healthy = _runs(*(usual,) * 10, *(slowest_healthy,) * 3, key=key)
+    limit = ci_speed.BUDGET_SECONDS[key]
+    over = _runs(*(usual,) * 10, *(limit + 1,) * 3, key=key)
+
+    assert ci_speed.slowdowns(healthy, {}) == []
+    assert [(slow.key, slow.usual) for slow in ci_speed.slowdowns(over, {})] == [(key, limit)]
+
+
 def test_a_time_a_person_accepted_is_the_new_usual() -> None:
     runs = _runs(*USUAL, 150, 160, 170)
 
