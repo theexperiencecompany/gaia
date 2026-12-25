@@ -1,0 +1,47 @@
+/* The desktop app's own sign-in (apps/desktop/src/first-launch), as it looks when it is still. */
+.desktop-login-room {
+  background:
+    radial-gradient(
+      46rem 32rem at 50% 58%,
+      color-mix(in srgb, var(--gaia-glass) 34%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      60rem 40rem at 88% 0%,
+      color-mix(in srgb, var(--gaia-glass-lit) 14%, transparent),
+      transparent 70%
+    ),
+    var(--gaia-night);
+}
+
+.desktop-login-card {
+  /* What sits on blue glass is white or clear: the theme's greys and its own blue are lost on it. */
+  --clear: color-mix(in srgb, var(--color-gleam) 18%, transparent);
+  --color-glass: var(--clear);
+  --color-input: var(--clear);
+  --field-background: var(--clear);
+  --gaia-field-translucent: var(--clear);
+  --default-soft: var(--clear);
+  --default-soft-hover: color-mix(in srgb, var(--color-gleam) 28%, transparent);
+  --field-placeholder: color-mix(in srgb, var(--color-gleam) 75%, transparent);
+  --color-ink: var(--color-on-dark);
+  --color-ink-muted: var(--color-on-dark);
+  --color-ink-faint: var(--color-on-dark);
+  --muted: var(--color-on-dark);
+  --accent: var(--color-gleam);
+  --accent-hover: color-mix(in srgb, var(--color-gleam) 90%, var(--gaia-glass));
+  --accent-foreground: var(--color-on-bright);
+  --text-color-danger: color-mix(in srgb, var(--color-gleam) 82%, var(--color-danger));
+
+  background:
+    radial-gradient(
+      30rem 20rem at 78% 12%,
+      color-mix(in srgb, var(--gaia-glass-lit) 35%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(var(--gaia-glass-deep), var(--gaia-glass) 55%, var(--gaia-glass-lit));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-gleam) 45%, var(--gaia-glass-lit)),
+    inset 0 0 0 5px color-mix(in srgb, var(--color-gleam) 8%, transparent),
+    0 0 90px color-mix(in srgb, var(--gaia-glass) 45%, transparent);
+}
