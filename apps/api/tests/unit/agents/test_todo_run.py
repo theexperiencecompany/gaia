@@ -263,6 +263,26 @@ class TestARunPastItsTimeSlot:
         # What the user answered it stands for the rest of the run, however many slots it takes.
         assert paused.answered == REQUEST.answered
 
+    def test_one_paused_before_the_deploy_that_keeps_answers_has_none(self) -> None:
+        """A job queued by the server before this one is read by this one."""
+        paused = PausedTodoRun(
+            todo_id=REQUEST.todo_run.todo_id,
+            user_id="user-1",
+            todo_run=REQUEST.todo_run,
+            task=REQUEST.task,
+            conversation_id=REQUEST.conversation_id,
+            task_id="task-paused",
+            woke=WOKE,
+            paused_stream_id="s-paused",
+            root_request_id=None,
+        )
+        state = paused.__getstate__()
+        state["__dict__"] = {k: v for k, v in state["__dict__"].items() if k != "answered"}
+        restored = PausedTodoRun.__new__(PausedTodoRun)
+        restored.__setstate__(state)
+
+        assert restored == paused
+
     async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
         paused = PausedTodoRun(
             todo_id=REQUEST.todo_run.todo_id,

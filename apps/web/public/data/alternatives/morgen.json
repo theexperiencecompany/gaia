@@ -14,12 +14,12 @@
     "apps like morgen",
     "ai daily planner alternative"
   ],
-  "whyPeopleLook": "Morgen is one of the better calendar apps around: every calendar in one place, tasks pulled in from your tools and an AI Planner that keeps them time-blocked. People look for an alternative when the calendar is under control but the work around it is not. Email still needs replies, meetings still need coordinating and chores repeat, and Morgen leaves email triage to Kai, a separate product with its own subscription.",
+  "whyPeopleLook": "Morgen is one of the better calendar apps around: every calendar in one place, tasks pulled in from your tools and an AI Planner that keeps them time-blocked. People look for an alternative when the calendar is under control but the work around it is not. Email still needs replies, meetings still need coordinating and chores repeat, and Morgen leaves email triage to Kai, a separate product.",
   "painPoints": [
-    "Email triage and replies live in Kai, a separate product with its own subscription",
+    "Email triage and replies live in Kai, a separate assistant product",
     "A planner for your time, not an assistant that does the work",
-    "No workflows for recurring chores across your tools",
-    "Not reachable from WhatsApp, Telegram, iMessage or Slack",
+    "Recurring chores across tools need Zapier or its API",
+    "No WhatsApp, Telegram or iMessage chat listed on its site",
     "Proprietary, with no way to self-host or read the code"
   ],
   "gaiaReplaces": [
@@ -89,7 +89,7 @@
     {
       "feature": "Integrations",
       "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, HubSpot and more, plus custom MCP servers",
-      "competitor": "Notion, Todoist, Obsidian, ClickUp, Linear, Google Tasks, Microsoft To Do, Apple Reminders and Zapier"
+      "competitor": "Notion, Todoist, Obsidian, ClickUp, Linear, Google Tasks, Microsoft To Do, Apple Reminders, Zapier, plus an MCP server for Claude and ChatGPT"
     },
     {
       "feature": "Where you use it",
@@ -106,5 +106,6 @@
       "gaia": "Hosted Pro at ${{PRO_MONTHLY_PRICE}}/month per person; GAIA Enterprise priced on request",
       "competitor": "A free trial, then monthly or yearly plans for individuals and per-seat team plans"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

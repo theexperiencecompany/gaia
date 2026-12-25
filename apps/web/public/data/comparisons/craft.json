@@ -2,10 +2,10 @@
   "slug": "craft",
   "name": "Craft",
   "domain": "craft.do",
-  "tagline": "Beautiful documents, notes, and tasks built for Apple devices",
-  "description": "Craft is a beautifully designed document and note-taking app with deep Apple platform integration, rich formatting, and an AI writing assistant built into the editor. GAIA is a proactive AI assistant that manages your email, calendar, and tasks across your integrations — orchestrating your digital work beyond what any single note-taking app can reach.",
+  "tagline": "Beautiful documents, notes, and tasks on every major device",
+  "description": "Craft is a beautifully designed document and note-taking app with rich formatting, tasks, and an AI assistant, on Apple, Windows, Android, and web. GAIA is a proactive AI assistant that works across your email, calendar, and tasks from your chat apps, beyond any single note-taking app.",
   "metaTitle": "Craft vs GAIA: Notes That Turn Into Action",
-  "metaDescription": "Craft vs GAIA: Craft stores notes but never acts on them; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Craft vs GAIA: Craft is a polished docs app with its own AI assistant; GAIA works across your email, calendar, and tasks from your chat apps.",
   "keywords": [
     "GAIA vs Craft",
     "AI assistant vs note taking app",
@@ -17,84 +17,84 @@
     "AI productivity beyond Apple ecosystem",
     "Craft docs AI writing assistant"
   ],
-  "intro": "Craft has earned a devoted following for a simple reason: it is one of the most visually refined document and note-taking apps available on Apple devices. Its block-based editor, nested pages, real-time collaboration, beautiful export options, and tight integration with iOS, iPadOS, and macOS make it a genuine pleasure to use for anyone deep in the Apple ecosystem. By 2026 it also includes an AI writing assistant that handles drafting, summarising, and editing within the document editor, along with a built-in task system with calendar visibility.\n\nBut Craft is fundamentally a place you go to write and organise. Like most document-centric tools, it waits for you. An important email arrives and Craft does not know about it — you have to manually open the app, create a note or task, and type out what you need to remember. A meeting is added to your calendar and Craft does not prepare a briefing for it — you have to look it up yourself. Craft's AI assistant is reactive and editor-scoped: it helps you once you are already inside a document.\n\nGAIA takes the opposite approach. It monitors your Gmail inbox continuously, triages threads by priority, and can create tasks or structured notes from email content without manual intervention. It reads your Google Calendar and prepares proactive briefings before meetings. It connects to your tools via MCP and orchestrates actions across them through natural language or automated workflows — creating the document or task in the right tool at the right time, rather than waiting for you to open an app.\n\nCraft's Apple-first design is also its primary constraint for many people. While Craft offers a web app, its experience is optimised for iOS, iPadOS, and macOS. There is no native Android app and no Windows desktop app. Teams with mixed device environments or Windows users often find Craft impractical as a shared workspace. GAIA is platform-agnostic — it works through any web browser and integrates with tools regardless of operating system.\n\nOn pricing, Craft's paid Plus plan bills per member annually, which is competitive for individuals. For teams the flat-rate Team or Business plans make it reasonable for document collaboration. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person, with self-hosting free for non-commercial use (plus your own model API costs) for teams that prefer full data ownership.\n\nFor users who love Craft's editor and Apple integration, GAIA can serve as the intelligent capture layer that feeds information into Craft automatically — creating notes from emails, routing meeting context from Google Calendar into Craft pages, and surfacing what needs attention across your digital environment without requiring you to manually open Craft every time.",
+  "intro": "Craft has earned a devoted following for a simple reason: it is one of the most visually refined document and note-taking apps around. Its block-based editor, nested pages, real-time collaboration, and beautiful export options make it a genuine pleasure to use. It has native apps for macOS, iOS, Windows, and Android plus a web app, an AI assistant that works across your whole space, a task system, and an API and MCP server for outside tools.\n\nCraft is still a place you go to write and organise. You can forward an email into it, or see calendar events through Apple Calendar on Apple devices, but reading your inbox, drafting replies, or preparing a briefing when a meeting is added is not listed on its site as of December 2026. Its assistant works when you ask.\n\nGAIA takes a different approach. It sorts Gmail, drafts replies, and turns email into tasks. It reads your Google Calendar and can prepare a briefing before meetings. It runs workflows on a schedule or on an event, and you can message it from iMessage, WhatsApp, Telegram, Slack, or Discord as well as the web and desktop.\n\nOn pricing, Craft has a Free plan capped at 1,500 blocks, then Plus, Family, Team, and Enterprise plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person with a monthly allowance, with self-hosting free for non-commercial use (plus your own model API costs).\n\nFor people who love Craft's editor, GAIA can connect through Craft's MCP server and feed it: adding notes from email or meeting context into Craft, so you keep the document experience and get help with what happens around it.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI productivity OS that monitors email, calendar, and the rest of your tools continuously and orchestrates actions on your behalf",
-      "competitor": "Beautiful block-based document and note-taking app with AI writing assistance, optimised for the Apple ecosystem with deep iOS and macOS integration"
+      "competitor": "Beautiful block-based documents, notes, and tasks with an AI assistant, on Apple, Windows, Android, and web"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: reads inbox proactively, triages threads, drafts replies, and converts emails into tasks or notes automatically",
-      "competitor": "No native email integration: Craft does not read your inbox; content must be manually captured or shared into Craft documents"
+      "competitor": "You can forward emails into Craft as tasks or documents; reading your inbox or drafting replies is not listed"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events, and prepares proactive meeting briefings before calls start",
-      "competitor": "Tasks with due dates appear in iOS/macOS Calendar view; no Google Calendar management or proactive meeting preparation"
+      "competitor": "Shows Google and Outlook events through Apple Calendar on Apple devices, with event notes; not on Windows or web"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI agent that proactively monitors email and calendar, prepares briefings, drafts content across tools, and orchestrates cross-tool workflows without prompting",
-      "competitor": "Built-in AI writing assistant for drafting, summarising, rewriting, and editing within the Craft document editor: reactive and editor-scoped"
+      "competitor": "Craft Assistant searches and writes across your space, and MCP connects tools like ChatGPT and Claude; it works when you ask"
     },
     {
       "feature": "Platform support",
-      "gaia": "Web-based interface accessible from any browser on any operating system: Windows, macOS, Linux, iOS, Android",
-      "competitor": "Native apps for iOS, iPadOS, and macOS with a web app available; no native Android or Windows desktop application"
+      "gaia": "Web and phone browsers, desktop apps for Windows, macOS, and Linux, plus iMessage, WhatsApp, Telegram, Slack, and Discord",
+      "competitor": "Native apps for macOS, iOS, Windows, and Android, plus a web app for other systems"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered tasks with priorities, deadlines, and projects: created automatically from emails and conversations without manual input",
-      "competitor": "Built-in task system integrated with documents and calendar visibility; tasks created manually within the Craft editor"
+      "competitor": "Tasks with schedules, deadlines, reminders, and repeats; forwarded emails can become tasks"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: complete data ownership, free for non-commercial use",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your own server and AI model, free for non-commercial use",
       "competitor": "Proprietary closed-source application; no self-hosting option; data stored on Craft's servers"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, GitHub, Linear, Jira, Todoist, and more: all orchestrated by AI",
-      "competitor": "Integrations with Slack, Jira, Linear, and export to Notion; API available; integration ecosystem narrower than productivity-focused platforms"
+      "competitor": "API, MCP, web clipper, email forwarding, Readwise, and Apple Calendar, plus import from Notion"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors connected tools to surface insights, draft content, and take actions before you ask",
-      "competitor": "Passive tool: notifies of document mentions and comments; does not monitor external context or act proactively on your behalf"
+      "competitor": "Works when you ask or through tools you connect; acting on its own is not listed on its site"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; flat-rate option."
+      "competitor": "Craft has a Free plan capped at 1,500 blocks, plus Plus, Family, Team, and Enterprise plans."
     }
   ],
   "gaiaAdvantages": [
     "Reads your Gmail inbox and creates structured notes, tasks, or calendar events from email content automatically: no manual capture needed",
     "Proactively prepares meeting briefings from Google Calendar and surfaces priority alerts from email without being prompted",
-    "Platform-agnostic: works on Windows, Android, Linux, and any browser, not limited to the Apple ecosystem",
+    "Reachable from iMessage, WhatsApp, Telegram, Slack, Discord, the web, and desktop apps",
     "MCP integrations orchestrate actions across Gmail, Slack, GitHub, Todoist, and more in a single automated workflow",
-    "Source-available, and self-hostable by for-profit organizations under an enterprise license (contact the GAIA team) for full data ownership"
+    "Source-available, and self-hostable by for-profit organizations under an enterprise license (contact the GAIA team) with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Exceptionally polished Apple-native design with beautiful typography, fluid animations, and deep iOS and macOS integration that makes document creation genuinely enjoyable",
     "Rich document editor with nested pages, real-time collaboration, version history, and high-quality PDF and image export: best-in-class for visual document presentation",
     "Integrated task and document system keeps notes and action items together in one cohesive workspace, reducing context switching for Apple-centric solo users"
   ],
-  "verdict": "Choose Craft if you are deeply embedded in the Apple ecosystem, prioritise beautiful document design, and want an AI writing assistant that helps you produce polished notes and docs on iOS and macOS — Craft's editor is genuinely one of the best available. Choose GAIA if you need an AI that operates proactively across your email, calendar, and the rest of your tools regardless of device or operating system — capturing information from your environment automatically rather than waiting for you to open an editor. For Apple users who love Craft's aesthetics but need their AI to work across their full digital environment, GAIA can feed Craft with content from email and calendar while Craft handles the polished document presentation.",
+  "verdict": "Choose Craft if you want beautiful document design and an assistant that helps you write and search your own notes, on Apple, Windows, Android, or web. Craft's editor is one of the best available. Choose GAIA if you want an assistant that works across your email, calendar, and tools, and can act on a schedule or event without you opening an editor. You can use both: GAIA can reach Craft through its MCP server.",
   "faqs": [
     {
       "question": "Can GAIA create notes in Craft automatically?",
-      "answer": "GAIA can capture information from email threads, calendar events, and conversations and route it to your preferred note-taking tools. For teams using Craft as their primary document workspace, GAIA's integrations can be configured to create Craft documents or pages from captured content — so an email with a project brief could automatically become a Craft document without manual copy-pasting."
+      "answer": "GAIA can connect to Craft through Craft's MCP server, which lets outside tools create and update documents you choose to share. Once connected, an email with a project brief can become a Craft document without copy-pasting. Craft also lets you forward emails into it directly."
     },
     {
       "question": "Is GAIA available on all platforms including Windows and Android?",
-      "answer": "Yes. GAIA is a web-based application accessible from any browser on Windows, macOS, Linux, iOS, and Android — there is no platform restriction. Craft, by contrast, has native apps for iOS, iPadOS, and macOS with a web app available, but no native Windows desktop or Android app. For teams or individuals using mixed device environments, GAIA's cross-platform nature is a meaningful practical advantage."
+      "answer": "GAIA works in any web browser, has desktop apps for macOS, Windows, and Linux, and runs in chat apps; there is no GAIA phone app yet. Craft has native apps for macOS, iOS, Windows, and Android plus a web app, so it covers phones well. On Linux, Craft is web only."
     },
     {
       "question": "How does GAIA differ from Craft's AI writing assistant?",
-      "answer": "Craft's AI assistant is embedded in the document editor and acts when you invoke it — helping you draft, rewrite, or summarise content within a Craft document. GAIA is a proactive agent that operates across your entire digital environment: reading your email, monitoring your calendar, and triggering actions across your connected tools without you opening an app. Craft AI makes writing inside Craft better; GAIA reduces the manual work that happens before and around any writing task."
+      "answer": "Craft Assistant works inside Craft: it searches, drafts, and edits across your space when you ask, and MCP lets other AI tools reach your notes. GAIA works across your email, calendar, and connected tools, and can start work on a schedule or event. Craft AI makes your notes better; GAIA handles the work around them."
     }
   ],
   "relatedPersonas": [

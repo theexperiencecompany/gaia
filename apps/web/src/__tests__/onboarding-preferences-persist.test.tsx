@@ -21,6 +21,7 @@ vi.mock("next-intl", () => ({ useLocale: () => "en" }));
 
 vi.mock("@/features/onboarding/api/onboardingApi", () => ({
   saveOnboardingAnswers: (...args: unknown[]) => saveOnboardingAnswers(...args),
+  saveOnboardingDraft: () => Promise.resolve(),
 }));
 
 import { FIELD_NAMES, questions } from "@shared/onboarding/questions";
