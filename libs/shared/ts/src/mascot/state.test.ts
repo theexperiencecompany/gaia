@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { ToolProgress } from "../api/generated";
 import {
@@ -180,7 +181,9 @@ describe("endingOf", () => {
 });
 
 it("only names states the animated file has", async () => {
-  const file = await readFile(new URL("../sign-in/gaia.riv", import.meta.url));
+  const file = gunzipSync(
+    await readFile(new URL("../sign-in/gaia.riv.gz", import.meta.url)),
+  );
   const missing = MASCOT_STATES.filter((state) => !file.includes(state));
   expect(missing).toEqual([]);
 });

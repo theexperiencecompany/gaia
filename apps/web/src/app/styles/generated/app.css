@@ -634,7 +634,6 @@
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
-@source "../../../features/auth/hooks/handleAuthLogin.ts";
 @source "../../../features/auth/hooks/useAuth.ts";
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";
@@ -644,7 +643,6 @@
 @source "../../../features/auth/hooks/useOnboardingGuard.ts";
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
-@source "../../../features/auth/utils/signupCta.ts";
 @source "../../../features/bots/hooks/useBotLinks.ts";
 @source "../../../features/briefing/api/briefingApi.ts";
 @source "../../../features/briefing/api/queryKeys.ts";

@@ -9,5 +9,5 @@ export const ALLOWED = [
   { rule: "a grey outside the approved few", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own tabs" },
   { rule: "text is hard to read", match: /^div$/, page: /^\/settings\/profile$/, reason: "the colour picker's own tabs" },
   { rule: "a shadow", match: /^rounded-\[31px\]$/, page: /^\/$/, reason: "the blue light behind the home page's phone, not a shadow under it" },
-  { rule: "a shadow", match: /^desktop-login-card /, page: /^\/desktop-login$/, reason: "the blue light round GAIA's card, as in the desktop app, not a shadow under it" },
+  { rule: "a shadow", match: /^glass$/, page: /^\/(login|signup|desktop-login)$/, reason: "the blue light round GAIA's sign-in card, as in the desktop app, not a shadow under it" },
 ];

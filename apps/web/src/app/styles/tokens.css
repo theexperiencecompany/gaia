@@ -7,12 +7,6 @@
   /* Display type over a photo: silver on a dark one, graphite on a bright one. */
   --gradient-on-dark: linear-gradient(to bottom, #ffffff, #dbdbdb);
   --gradient-on-bright: linear-gradient(to bottom, #837e88, #000000);
-
-  /* GAIA's own blues, for the glass it sits on (desktop-login); night is the room behind it. */
-  --gaia-glass-deep: #125f9e;
-  --gaia-glass: #1577ba;
-  --gaia-glass-lit: #2a9fe0;
-  --gaia-night: #06121e;
 }
 
 /* HeroUI v3 token bridge.

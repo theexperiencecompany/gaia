@@ -44,11 +44,12 @@ export function setStage(
   const room = add(ink, "canvas", "room");
   const pen = add(ink, "canvas", "pen");
   const gaia = new Gaia(add(ink, "canvas", "gaia"), files, signal);
-  const words = add(root, "div", "words");
-  signal.addEventListener("abort", () => {
-    ink.remove();
-    words.remove();
-  });
+  // A page sent with its first words already has the place for them.
+  const words =
+    root.querySelector<HTMLElement>(".words") ?? add(root, "div", "words");
+  // Behind the words, whichever came first.
+  words.before(ink);
+  signal.addEventListener("abort", () => ink.remove());
   return { root, room, pen, words, gaia, sounds, signal };
 }
 
