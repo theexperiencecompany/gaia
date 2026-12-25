@@ -6,6 +6,7 @@ from httpx import AsyncClient
 from prometheus_client import REGISTRY
 import pytest
 
+from app.constants.auth import WOS_SESSION_MAX_AGE_SECONDS
 from app.constants.error_codes import EMAIL_CODE_INVALID
 from app.services.oauth.email_code import EmailCodeSignIn
 from app.utils.errors import create_error
@@ -50,6 +51,10 @@ async def test_verify_hands_over_the_session_and_counts_a_login(
     assert response.status_code == 200
     assert response.json() == answer
     assert response.cookies.get("wos_session") == cookie
+    if cookie:
+        [session] = [c for c in response.headers.get_list("set-cookie") if "wos_session" in c]
+        assert "HttpOnly" in session
+        assert f"Max-Age={WOS_SESSION_MAX_AGE_SECONDS}" in session
     sign_in.assert_awaited_once_with("ana@example.com", "123456")
     log.audit.assert_called_once_with(
         "login succeeded", actor=USER_ID, flow=flow, provider="magic_auth", is_new_user=True
