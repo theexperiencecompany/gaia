@@ -9,10 +9,12 @@ a repeat). An effect raises when it did not finish; the drain owns the retries.
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TypeVar
 
+from app.config.settings import settings
 from app.constants.email import PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE
 from app.constants.outbox import OutboxEffect
 from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.users import user_repository
+from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
     AccountDeletionEmail,
     AccountDeletionWork,
@@ -37,6 +39,7 @@ from app.services.payments.subscription_events import sync_paid_person_propertie
 from app.services.todos.inbox_desk import queue_inbox_desk_provision
 from app.services.workflow.subscription_pause import SYNC_ACTIONS
 from app.utils.user_display import display_first_name
+from shared.py.wide_events import log
 
 _P = TypeVar("_P", bound=OutboxPayload)
 
@@ -59,14 +62,24 @@ async def _send_welcome_email(payload: SubscriptionWelcomeEmail) -> None:
     )
 
 
+async def _hand_over(message: EmailMessage) -> None:
+    """Hand the email to the provider; a development instance keeps mail to strangers to itself."""
+    if not settings.deployment.emails_anyone and not (
+        settings.EMAIL_TEST_RECIPIENTS.issuperset(message.to)
+    ):
+        log.info("email.kept_in_development", subject=message.subject)
+        return
+    await get_email_provider().send(message)
+
+
 async def _send_email(payload: OutboundEmail) -> None:
-    await get_email_provider().send(payload.message)
+    await _hand_over(payload.message)
 
 
 async def _send_deletion_email(payload: AccountDeletionEmail) -> None:
     """Send it while the request still stands: a restored account must not hear it will be erased."""
     if await account_deletion_repository.is_request(payload.user_id, payload.requested_at):
-        await get_email_provider().send(payload.message)
+        await _hand_over(payload.message)
 
 
 async def _sync_workflows(payload: SubscriptionAutomationSync) -> None:

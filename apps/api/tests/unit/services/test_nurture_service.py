@@ -9,8 +9,10 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+import pytest
 import time_machine
 
+from app.constants.email import EmailKind, EmailTopic
 from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
@@ -18,6 +20,7 @@ from app.constants.nurture import (
 )
 from app.models.nurture_models import NurtureHistoryEntry, NurtureStepStatus
 from app.models.user_models import OnboardingSubdocument, UserDocument
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from app.services.nurture.service import (
     _process_user,
     _select_step,
@@ -223,6 +226,11 @@ class TestSendStep:
         assert "utm_campaign" in render_kwargs["cta_url"]
         assert render_kwargs["cta_url"].startswith("https://app.example.com/c?")
         assert render_kwargs["cta_label"] == "Go"
+        assert render_kwargs["unsubscribe_url"] == build_unsubscribe_url(user.id, EmailTopic.TIPS)
+        assert last_await(mock_send).kwargs == {
+            "kind": EmailKind.GETTING_STARTED,
+            "user_id": user.id,
+        }
 
     async def test_context_builder_overrides_cta_label(self) -> None:
         user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
@@ -263,14 +271,20 @@ class TestProcessUser:
         with patch("app.services.nurture.service.is_within_local_daytime", return_value=False):
             assert await _process_user(self._user(), NOW) is False
 
-    async def test_a_user_who_turned_email_off_gets_nothing(self) -> None:
+    @pytest.mark.parametrize(
+        "choice",
+        [{"notification_channel_prefs": {"email": False}}, {"email_topic_prefs": {"tips": False}}],
+    )
+    async def test_a_user_who_turned_email_or_tips_off_gets_nothing(
+        self, choice: dict[str, dict[str, bool]]
+    ) -> None:
         with (
             patch("app.services.nurture.service.is_within_local_daytime", return_value=True),
             patch(
                 "app.services.nurture.service._select_step", new_callable=AsyncMock
             ) as mock_select,
         ):
-            user = self._user(notification_channel_prefs={"email": False})
+            user = self._user(**choice)
             assert await _process_user(user, NOW) is False
         mock_select.assert_not_awaited()
 
@@ -280,10 +294,6 @@ class TestProcessUser:
         step = _STEP
         with (
             patch("app.services.nurture.service.is_within_local_daytime", return_value=True),
-            patch(
-                "app.services.nurture.service.normalize_channel_preferences",
-                return_value={"email": True},
-            ),
             patch(
                 "app.services.nurture.service._within_frequency_caps", return_value=True
             ) as mock_caps,

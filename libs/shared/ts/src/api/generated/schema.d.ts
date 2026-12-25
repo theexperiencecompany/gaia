@@ -3558,6 +3558,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/preferences/email-topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Email Topics
+         * @description Which sorts of email the user gets while email is on; briefs have their own settings.
+         */
+        get: operations["notification_get_email_topics"];
+        /**
+         * Update Email Topics
+         * @description Turn sorts of email on or off; one left out is untouched.
+         */
+        put: operations["notification_update_email_topics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/register-device": {
         parameters: {
             query?: never;
@@ -3607,17 +3631,14 @@ export interface paths {
         };
         /**
          * Unsubscribe Confirmation
-         * @description Unsubscribe confirmation page — no login required. Renders a confirm
-         *     button that POSTs to the same URL, so a GET (mail-client link scanner,
-         *     prefetch) can never silently unsubscribe the user; the POST is the
-         *     one-click target for RFC 8058 clients.
+         * @description The page an unsubscribe link opens, no login needed. It only asks: a mail scanner
+         *     opens links too, so nothing stops until a button is pressed.
          */
         get: operations["notification_unsubscribe_confirmation"];
         put?: never;
         /**
          * Unsubscribe From Emails
-         * @description RFC 8058 one-click unsubscribe target (List-Unsubscribe-Post). Mail
-         *     clients POST here; the response must be a blank 200.
+         * @description Stop the link's email. A mail app posts here with no button (RFC 8058) and ignores the page.
          */
         post: operations["notification_unsubscribe_from_emails"];
         delete?: never;
@@ -7593,6 +7614,10 @@ export interface components {
             email_memory_processed?: boolean | null;
             /** Email Memory Processed At */
             email_memory_processed_at?: string | null;
+            /** Email Topic Prefs */
+            email_topic_prefs?: {
+                [key: string]: boolean;
+            } | null;
             first_steps?: components["schemas"]["FirstStepsState"] | null;
             hil_preferences?: components["schemas"]["HILPreferences"] | null;
             /** Impersonated */
@@ -7865,6 +7890,11 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
+        };
+        /** Body_notification_unsubscribe_from_emails */
+        Body_notification_unsubscribe_from_emails: {
+            /** @default topic */
+            stop?: components["schemas"]["Stop"];
         };
         /** Body_support_submit_support_request_with_attachments */
         Body_support_submit_support_request_with_attachments: {
@@ -11937,6 +11967,34 @@ export interface components {
             subject: string | null;
             /** Time */
             time: string | null;
+        };
+        /**
+         * EmailTopicPreferences
+         * @description The sorts of email a user can turn off by themselves, apart from briefs.
+         *
+         *     One field per EmailTopic but BRIEFS, which the brief schedule's own email channel decides.
+         */
+        EmailTopicPreferences: {
+            /**
+             * Tips
+             * @default true
+             */
+            tips: boolean;
+            /**
+             * Updates
+             * @default true
+             */
+            updates: boolean;
+        };
+        /**
+         * EmailTopicPreferencesUpdate
+         * @description Request body for turning sorts of email on or off; one left out is untouched.
+         */
+        EmailTopicPreferencesUpdate: {
+            /** Tips */
+            tips?: boolean | null;
+            /** Updates */
+            updates?: boolean | null;
         };
         /**
          * EnableComposioToolkitRequest
@@ -19683,6 +19741,12 @@ export interface components {
             title: string;
         };
         /**
+         * Stop
+         * @description Which button was pressed; a mail app's one-click names neither and means TOPIC.
+         * @enum {string}
+         */
+        Stop: "topic" | "all";
+        /**
          * StopSharingResult
          * @description Whether stopping killed a live link; False when the artifact was not shared.
          */
@@ -23502,6 +23566,7 @@ export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_tran
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
 export type Body_integrations_connect_link_endpoint = components['schemas']['Body_integrations_connect_link_endpoint'];
+export type Body_notification_unsubscribe_from_emails = components['schemas']['Body_notification_unsubscribe_from_emails'];
 export type Body_support_submit_support_request_with_attachments = components['schemas']['Body_support_submit_support_request_with_attachments'];
 export type Body_user_update_holo_card_colors = components['schemas']['Body_user_update_holo_card_colors'];
 export type Body_user_update_me = components['schemas']['Body_user_update_me'];
@@ -23733,6 +23798,8 @@ export type EmailSentDraftCard = components['schemas']['EmailSentDraftCard'];
 export type EmailThreadCard = components['schemas']['EmailThreadCard'];
 export type EmailThreadDataCard = components['schemas']['EmailThreadDataCard'];
 export type EmailThreadItem = components['schemas']['EmailThreadItem'];
+export type EmailTopicPreferences = components['schemas']['EmailTopicPreferences'];
+export type EmailTopicPreferencesUpdate = components['schemas']['EmailTopicPreferencesUpdate'];
 export type EnableComposioToolkitRequest = components['schemas']['EnableComposioToolkitRequest'];
 export type EnableComposioToolkitResponse = components['schemas']['EnableComposioToolkitResponse'];
 export type ErrorEnvelope = components['schemas']['ErrorEnvelope'];
@@ -24181,6 +24248,7 @@ export type StartPairingResponse = components['schemas']['StartPairingResponse']
 export type StarVoiceRequest = components['schemas']['StarVoiceRequest'];
 export type StateFrame = components['schemas']['StateFrame'];
 export type StaticReminderPayload = components['schemas']['StaticReminderPayload'];
+export type Stop = components['schemas']['Stop'];
 export type StopSharingResult = components['schemas']['StopSharingResult'];
 export type StoredIntegrationTool = components['schemas']['StoredIntegrationTool'];
 export type SubagentGroupCard = components['schemas']['SubagentGroupCard'];
@@ -35224,6 +35292,122 @@ export interface operations {
             };
         };
     };
+    notification_get_email_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTopicPreferences"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    notification_update_email_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTopicPreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTopicPreferences"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     notification_register_device_token: {
         parameters: {
             query?: never;
@@ -35398,7 +35582,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_notification_unsubscribe_from_emails"];
+            };
+        };
         responses: {
             /** @description Client Error */
             "4XX": {

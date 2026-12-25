@@ -71,6 +71,7 @@ from shared.py.analytics.catalog.settings import (
     SettingsBriefingScheduleUpdated,
     SettingsBriefsOffBlocked,
     SettingsBriefsOffResolved,
+    SettingsEmailTopicsToggled,
 )
 from shared.py.analytics.catalog.short_links import (
     ShortLinkAccessChanged,
@@ -307,6 +308,18 @@ def build_journeys(transcript: Path) -> list[Journey]:
                         ("hour", journeys.BRIEFING_SCHEDULE.daily.hour),
                         ("via", "settings"),
                     ),
+                ),
+            ),
+        ),
+        Journey(
+            "email choices",
+            journeys.email_choices,
+            (
+                Expect(
+                    SettingsEmailTopicsToggled.event,
+                    BROWSER,
+                    True,
+                    (("topics_enabled", []), ("topics_disabled", ["tips"])),
                 ),
             ),
         ),

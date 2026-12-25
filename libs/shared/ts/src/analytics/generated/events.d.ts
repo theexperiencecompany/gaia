@@ -133,6 +133,7 @@ export type ServerEventName =
   | "settings:briefs_off_blocked"
   | "settings:briefs_off_resolved"
   | "settings:chat_channel_priority_updated"
+  | "settings:email_topics_toggled"
   | "settings:notifications_toggled"
   | "settings:preferences_changed"
   | "settings:quiet_hours_updated"
@@ -1201,6 +1202,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "topic": "briefs" | "updates" | "tips" | "all";
   };
   "notification:viewed": {
     "notification_id": string;
@@ -1438,14 +1440,14 @@ export interface EventProperties {
     "daily_channels": ("email" | "chat")[];
     "weekly_enabled": boolean;
     "weekly_channels": ("email" | "chat")[];
-    "via": "settings" | "agent";
+    "via": "settings" | "agent" | "unsubscribe";
   };
   "settings:briefs_off_blocked": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "workflow_count": number;
-    "via": "settings" | "agent";
+    "via": "settings" | "agent" | "unsubscribe";
   };
   "settings:briefs_off_resolved": {
     "actor": "user" | "staff" | "agent";
@@ -1453,7 +1455,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "moved_to_now": number;
     "moved_to_silent": number;
-    "via": "settings" | "agent";
+    "via": "settings" | "agent" | "unsubscribe";
   };
   "settings:chat_channel_priority_updated": {
     "actor": "user" | "staff" | "agent";
@@ -1466,6 +1468,13 @@ export interface EventProperties {
     "setting": "popup_shortcut" | "app_icon" | "wake_word";
     "app_icon_id"?: string;
     "enabled"?: boolean;
+  };
+  "settings:email_topics_toggled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "topics_enabled": (string)[];
+    "topics_disabled": (string)[];
   };
   "settings:notifications_toggled": {
     "actor": "user" | "staff" | "agent";
