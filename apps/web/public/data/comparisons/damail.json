@@ -30,7 +30,7 @@
     {
       "feature": "Calendar and tasks",
       "gaia": "Creates, moves and checks Google Calendar and Outlook events from plain requests, and tracks todos alongside Todoist, Linear, Asana, ClickUp, Trello and Google Tasks",
-      "competitor": "Tracks awaiting-reply mail and follow-up reminders. The README lists no calendar or task management"
+      "competitor": "Pulls to-dos out of mail and tracks awaiting-reply follow-ups. No calendar or task manager is listed"
     },
     {
       "feature": "Automation",
@@ -44,8 +44,8 @@
     },
     {
       "feature": "Integrations and surfaces",
-      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
-      "competitor": "Gmail, Outlook, iCloud, QQ Mail, NetEase 163 and any IMAP server, plus an MCP server, REST API and webhooks. A web app, with Telegram as a notification target"
+      "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear and more, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "competitor": "Gmail, Outlook, iCloud, QQ Mail, NetEase 163 and any IMAP server, plus MCP, REST API and webhooks. A web app you can install, with Telegram notifications"
     },
     {
       "feature": "Where it runs",

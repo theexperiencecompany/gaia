@@ -56,6 +56,7 @@ Folders in parentheses, such as `(main)`, are Next.js **route groups**: they sha
 | `libs/shared/py` | `shared.py` (the `gaia-shared` package, defined in `libs/pyproject.toml`) | Logging and wide events, settings helpers, secrets loading, the analytics catalog |
 | `libs/shared/ts` | `@gaia/shared` | The bot framework, the generated API and analytics types, chat and tool helpers, icons |
 | `libs/wake-word` | `@gaia/wake-word` | On-device "Hey GAIA" detection |
+| `libs/mascot-player` | `@gaia/mascot-player` | The player for GAIA's animation on the web: Rive, built with only the parts it uses |
 
 The Python apps get `gaia-shared` through the uv workspace, so `uv sync` installs it. Shared code goes here rather than being copied between apps.
 

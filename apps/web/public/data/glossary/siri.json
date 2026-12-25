@@ -1,36 +1,42 @@
 {
   "category": "productivity",
-  "definition": "Siri is the voice assistant built into every iPhone, iPad, and Mac. It handles quick commands like timers, calls, and simple questions.",
-  "extendedDescription": "Siri was the first mainstream voice assistant, and it still owns the quick-command layer on Apple devices. Ask for a timer, a call, directions, or the weather, and it answers in a second.\n\nIts ceiling is well known. Multi-step requests fall apart, there is no memory across conversations, and it cannot work inside your email or project tools. Power users hit that ceiling fast.\n\nSiri runs your device. It was never built to run your workday, which is exactly the gap a proactive assistant fills.",
+  "definition": "Siri is the assistant built into Apple devices. In iOS 27 Apple rebuilt it as Siri AI, which holds a conversation, finds things in your messages, mail and photos, and takes actions in your apps.",
+  "extendedDescription": "For years Siri was good at timers and calls and lost with anything longer. Siri AI, released with iOS 27 in September 2026, is a different product with the same name.\n\nWhat's new: you can type or talk naturally and ask follow-up questions. It can find an email or a photo from a loose description, use what's on your screen, and act in apps such as Messages, Mail and Music. It has its own app that keeps your conversations, and since iOS 27.2 it remembers them.\n\nWho has it: people with an Apple Intelligence device, in a supported language. It isn't on iPhone or iPad in the EU, or in mainland China, and Apple still calls it a beta.\n\nWhere it stops: Siri answers requests on your device. A job that takes an hour, runs every week or moves between work tools is still yours to manage.",
   "faqs": [
     {
-      "answer": "Siri handles quick voice commands on Apple devices: timers, calls, messages, directions, and simple questions. Complex multi-step work is beyond it.",
-      "question": "What is Siri good at?"
+      "question": "What can the new Siri do?",
+      "answer": "It can hold a conversation, answer questions from the web, find things in your messages, mail, photos and notes, use what's on your screen, and act in many apps. It still sets timers and makes calls."
     },
     {
-      "answer": "Siri runs your device by voice. GAIA runs your work: inbox triage, calendar management, tasks, and memory across your tools. They complement more than they compete.",
-      "question": "How is Siri different from GAIA?"
+      "question": "Which iPhones have Siri AI?",
+      "answer": "Those that support Apple Intelligence, running iOS 27, in a supported language. It isn't available on iPhone in the EU or in mainland China as of December 2026."
+    },
+    {
+      "question": "What is the difference between Siri and an AI agent?",
+      "answer": "Siri helps when you ask, on your device. An agent takes a goal, works through the steps on its own and comes back with the result. GAIA is an agent."
     }
   ],
-  "howGaiaUsesIt": "GAIA does the work Siri cannot reach. It triages your inbox before you wake, prepares briefings for every meeting, creates tasks from emails and messages, and remembers your patterns across tools. Keep Siri for timers; hand GAIA the workday.",
+  "howGaiaUsesIt": "Siri runs your phone. GAIA takes jobs off your list: it does the research, fills in the form, chases the reply and repeats it next week. You can text GAIA in iMessage on the same iPhone, so many people use both.",
   "keywords": [
     "siri",
-    "what is siri",
-    "apple siri assistant",
-    "siri voice assistant",
-    "siri limitations"
+    "what is siri ai",
+    "siri ai ios 27",
+    "new siri features",
+    "siri limitations",
+    "siri ai europe"
   ],
-  "metaDescription": "Siri is the voice assistant built into every iPhone, iPad and Mac. See where multi-step requests break, why it has no memory and what fills the gap.",
-  "metaTitle": "What Is Siri: Timers and Calls Yes, Your Inbox No",
+  "metaDescription": "Siri is Apple's assistant, rebuilt in iOS 27 as Siri AI. See what it can do now, which devices and countries have it, and which jobs it still leaves to you.",
+  "metaTitle": "What Is Siri AI? What Changed in iOS 27",
   "relatedComparisons": [
-    "google-assistant",
-    "siri"
+    "siri",
+    "gemini-assistant",
+    "google-assistant"
   ],
   "relatedTerms": [
     "ai-assistant",
     "digital-assistant",
     "proactive-ai",
-    "smart-notifications"
+    "gemini-assistant"
   ],
   "slug": "siri",
   "term": "Siri"

@@ -1,4 +1,4 @@
-"""What migration 0035 does with voices saved before ElevenLabs retired them."""
+"""What migration 0042 does with voices saved before ElevenLabs retired them."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from app.constants.voices import VOICE_IDS
 from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
 
-BEFORE, REVISION = "0034_repair_profile_phrases", "0035_retiring_voices"
+BEFORE, REVISION = "0041_user_mascots", "0042_retiring_voices"
 JESSICA, JADE = "cgSgspJ2msm6clMCkdW9", "g7LVvkPWALzPxOQbF6OE"
 RACHEL, SARAH, TALIA = "21m00Tcm4TlvDq8ikWAM", "EXAVITQu4vr4xnSDxMaL", "OZ0L6eISlOejga3XjDFt"
 LIBRARY = "weA4Q36twV5kwSaTEL0Q"

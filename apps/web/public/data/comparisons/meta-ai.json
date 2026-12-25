@@ -16,37 +16,37 @@
     "proactive AI assistant",
     "self-hosted AI assistant"
   ],
-  "intro": "Meta AI is hard to compete with on reach. It sits inside WhatsApp, Instagram, Messenger and Facebook, it is free for everyday use, and the paid Meta One plans add more image and video generation. If you want a quick answer, a picture or a video in the apps you already open all day, it is a strong default. GAIA is built for a different job. It connects to your Gmail or Outlook, calendar, todos and 30+ other tools, goes through new email each day, drafts replies for you to send, runs workflows when something happens in a connected app, and remembers your preferences in a memory you can view, edit and delete. It is a paid product, and it is smaller than the company behind it in every way except how deep it goes into your own work.",
+  "intro": "Meta AI is hard to compete with on reach. It sits inside WhatsApp, Instagram, Messenger and Facebook, it is free for everyday use, and the paid Meta One plans add more image and video generation. In 2026 it also gained email and calendar connections and daily briefings in select markets. If you want a quick answer, a picture or a video in the apps you already open all day, it is a strong default. GAIA is built for a different job. It connects to your Gmail or Outlook, calendar, todos and more tools, goes through new email each day, drafts replies for you to send, runs workflows when something happens in a connected app, and remembers your preferences in a memory you can view, edit and delete. It is a paid product, and it is smaller than the company behind it in every way except how deep it goes into your own work.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "A proactive assistant that works inside your real tools and runs workflows on a schedule or when something happens in a connected app",
-      "competitor": "A general assistant built into Facebook, Instagram, Messenger and WhatsApp, with a desktop site, for questions, planning, writing and image and video creation"
+      "competitor": "A general assistant in Facebook, Instagram, Messenger, WhatsApp, its own app and meta.ai, for questions, plans, tasks and image and video creation"
     },
     {
       "feature": "Email",
-      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail. It never sends mail",
-      "competitor": "The pages we reviewed do not describe working through a Gmail or Outlook inbox"
+      "gaia": "With Gmail connected, the inbox desk sorts each new email into reply, act, FYI or junk, adds todos, and leaves drafted replies in Gmail. It never sends mail on its own",
+      "competitor": "Can connect to email apps in select markets. Meta's separate Muse agent, in some countries, can handle your email and asks before sending"
     },
     {
       "feature": "Calendar",
       "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests. A scheduled workflow can flag overlapping meetings and propose which to move; you approve",
-      "competitor": "The pages we reviewed do not describe calendar editing"
+      "competitor": "Connects to calendar apps and flags double bookings in a daily briefing, in select markets"
     },
     {
       "feature": "Workflows and triggers",
       "gaia": "Runs on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives",
-      "competitor": "Not described in the pages we reviewed. A separate Business Agent is offered for business customer replies"
+      "competitor": "Runs recurring tasks and daily briefings you set up once, in select markets. Work app triggers are not listed on its site as of December 2026"
     },
     {
       "feature": "Memory",
       "gaia": "Long-term memory of preferences, people and plans across chats. You can view, edit and delete each memory",
-      "competitor": "Personalization exists inside the apps, but per-item editing is not described in the pages we reviewed"
+      "competitor": "Remembers certain details from your chats, and you can delete its memories"
     },
     {
       "feature": "Where you use it",
       "gaia": "Web app, desktop app for macOS, Windows and Linux, WhatsApp, Telegram and iMessage chat, plus Discord and Slack bots",
-      "competitor": "Facebook, Instagram, Messenger and WhatsApp, plus meta.ai on desktop"
+      "competitor": "Facebook, Instagram, Messenger and WhatsApp, plus the Meta AI app and meta.ai"
     },
     {
       "feature": "Images and video",
@@ -55,8 +55,8 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, HubSpot and any MCP server",
-      "competitor": "Built into its own apps. Connections to outside work tools are not described on the pages we reviewed"
+      "gaia": "Built-in connections to Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, HubSpot and more, plus any MCP server",
+      "competitor": "Its own apps, plus email and calendar apps in select markets. Broader work tools are not listed on its site"
     },
     {
       "feature": "Self-hosting",
@@ -66,7 +66,7 @@
     {
       "feature": "Pricing",
       "gaia": "One paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams. No free hosted plan and no free trial",
-      "competitor": "Free for everyday use. The Core tier is $7.99/month and Premium is $19.99/month for more media generation (Meta, Sept 2026)"
+      "competitor": "Meta AI is free for everyday use. Paid Meta One Core and Premium plans add more image and video generation"
     }
   ],
   "gaiaAdvantages": [
@@ -81,15 +81,15 @@
     "Image and video generation with its Muse models, which GAIA does not match for video",
     "Scale and model investment that a small company cannot match"
   ],
-  "verdict": "Pick Meta AI if you want a free assistant inside WhatsApp, Instagram or Facebook for answers, planning and image or video creation. Pick GAIA if your problem is your own work: email, calendar, todos and the tools around them, handled in the background with approval before anything risky. They answer different questions, and many people will use both.",
+  "verdict": "Pick Meta AI if you want a free assistant inside WhatsApp, Instagram or Facebook for answers, planning and image or video creation. Pick GAIA if your problem is your own work: email, calendar, todos and the tools around them, handled in the background with approval before anything risky. Meta also offers Muse, a separate agent for email and errands.",
   "faqs": [
     {
       "question": "Is Meta AI better than GAIA for inbox triage?",
-      "answer": "Meta's pages we reviewed do not describe working through a Gmail or Outlook inbox. GAIA's inbox desk goes through every new Gmail message each day, sorts it into reply, act, FYI or junk, adds todos and leaves drafts in Gmail. With Outlook, GAIA reads, searches and drafts on request, but the automatic inbox desk is Gmail only."
+      "answer": "Meta AI can connect to email apps in select markets, and Meta's separate Muse agent, in some countries, handles email with your approval. GAIA's inbox desk goes through every new Gmail message each day, sorts it into reply, act, FYI or junk, adds todos and leaves drafts in Gmail. With Outlook, GAIA reads, searches and drafts on request, but the automatic inbox desk is Gmail only."
     },
     {
       "question": "How does Meta AI pricing compare with GAIA?",
-      "answer": "Meta says the assistant stays free for everyday use, with Core at $7.99/month and Premium at $19.99/month for more media generation. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, and you pay your own model costs."
+      "answer": "Meta says Meta AI stays free for everyday use, with paid Meta One Core and Premium plans for more media generation. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month. Self-hosting GAIA is free only for personal and other noncommercial use, and you pay your own model costs."
     },
     {
       "question": "Can I self-host Meta AI?",
@@ -97,11 +97,11 @@
     },
     {
       "question": "Does Meta AI remember things about me, and can I edit it?",
-      "answer": "Meta AI personalizes inside the apps, but the pages we reviewed do not describe editing individual memories. GAIA keeps long-term memory of preferences, people and plans and lets you view, edit and delete each one."
+      "answer": "Meta AI can remember certain details from your chats, and Meta says you can delete its memories at any time. GAIA keeps long-term memory of preferences, people and plans and lets you view, edit and delete each one."
     },
     {
-      "question": "What happened to Manus now that it is part of Meta?",
-      "answer": "Manus announced on December 29, 2025 that it is joining Meta and said it would keep selling and operating its subscription through its own app and website. See our Manus comparison for details."
+      "question": "What happened to Manus? Is it still part of Meta?",
+      "answer": "No. Meta agreed to buy Manus in December 2025, but Manus resumed independent operations in August 2026. See our Manus comparison for details."
     }
   ],
   "relatedPersonas": [

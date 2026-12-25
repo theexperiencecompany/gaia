@@ -338,6 +338,10 @@ class WorkflowExecutionRow(Base):
             name="skip_reason_only_when_skipped",
         ),
         CheckConstraint(
+            "end_reason IS NULL OR (status = 'stopped') = (end_reason = 'stopped_by_user')",
+            name="stopped_only_by_user",
+        ),
+        CheckConstraint(
             "status <> 'skipped' OR completed_at = started_at", name="skipped_never_ran"
         ),
         PrimaryKeyConstraint("execution_id"),

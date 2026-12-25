@@ -23,6 +23,7 @@ from uuid import uuid4
 
 from prometheus_client import REGISTRY, Gauge
 import pytest
+from tests._harness.loop_clock import LoopClock
 
 from app.services.storage import metrics as m
 from app.services.storage.metrics import (
@@ -410,14 +411,18 @@ async def test_a_background_task_spawned_by_a_request_bills_its_fs_work_to_that_
 # ── fs_timer ─────────────────────────────────────────────────────────
 
 
-async def test_a_successful_timer_records_one_op_with_a_real_elapsed_duration(op: str) -> None:
+async def test_a_successful_timer_records_one_op_with_its_elapsed_duration(
+    op: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = LoopClock(monkeypatch)
+    clock.read_by(m)
     async with fs_timer(op):
-        await asyncio.sleep(0.02)
+        clock.move(0.02)
 
     snap = peek_fs_metrics()[op]
     assert snap["count"] == 1
     assert snap["errors"] == 0
-    assert snap["total_ms"] >= 15.0
+    assert snap["total_ms"] == pytest.approx(20.0)
 
 
 async def test_a_failing_body_is_still_recorded_with_its_error_type(op: str) -> None:

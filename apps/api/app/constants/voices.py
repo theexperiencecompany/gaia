@@ -174,7 +174,7 @@ VOICE_CATALOG: list[VoiceCatalogEntry] = [
         "description": "Dry calm Aussie",
     },
     {
-        "voice_id": "fs2OqxduwXgp9foh2xjK",
+        "voice_id": "5OSluWlAJntR1KG2pWaB",
         "name": "Callum",
         "language": "English",
         "accent": "Transatlantic",

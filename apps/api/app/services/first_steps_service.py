@@ -7,10 +7,21 @@ collapse is persisted, on the user document.
 
 import asyncio
 
+from app.constants.integrations import GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID
+from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
-from app.models.first_steps_models import FirstStep, FirstStepKey, FirstStepsResponse
+from app.models.first_steps_models import (
+    FirstStep,
+    FirstStepKey,
+    FirstStepsResponse,
+    PhoneFirstStep,
+    PhoneFirstStepKey,
+    PhoneFirstStepsResponse,
+)
+from app.models.integration_models import UserIntegrationDocument
 from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
 from app.services.integrations.integration_status import get_all_integrations_status
@@ -69,6 +80,42 @@ async def _build_checklist(user: UserDocument) -> FirstStepsResponse:
         ],
         collapsed=user.first_steps is not None and user.first_steps.collapsed,
     )
+
+
+async def get_phone_first_steps(user_id: str) -> PhoneFirstStepsResponse:
+    """Return the phone's four steps, each done derived from live data."""
+    user = await user_repository.get(user_id)
+    if user is None:
+        raise _user_not_found(user_id)
+    sent_message, connected, gmail, briefing = await asyncio.gather(
+        conversation_repository.has_sent_message(user_id),
+        get_all_integrations_status(user_id),
+        user_integration_repository.get_for_user(user_id, GMAIL_INTEGRATION_ID),
+        briefing_state_repository.state_for(user_id),
+    )
+    has_gmail = connected.get(GMAIL_INTEGRATION_ID, False)
+    done = {
+        PhoneFirstStepKey.SET_UP_GAIA: True,
+        PhoneFirstStepKey.CONNECT_GMAIL: has_gmail,
+        PhoneFirstStepKey.HAND_OVER_JOB: sent_message,
+        PhoneFirstStepKey.CONNECT_CALENDAR: connected.get(GOOGLE_CALENDAR_INTEGRATION_ID, False),
+        PhoneFirstStepKey.PICK_BRIEF_TIME: briefing.has_chosen_schedule,
+    }
+    left_out = (
+        PhoneFirstStepKey.CONNECT_CALENDAR
+        if not has_gmail or _connected_after_setup(user, gmail)
+        else PhoneFirstStepKey.CONNECT_GMAIL
+    )
+    return PhoneFirstStepsResponse(
+        steps=[PhoneFirstStep(key=key, done=done[key]) for key in done if key is not left_out]
+    )
+
+
+def _connected_after_setup(user: UserDocument, gmail: UserIntegrationDocument | None) -> bool:
+    """Whether Gmail was a step they did later: it stays on their list, done, instead of vanishing."""
+    set_up_at = user.onboarding.completed_at if user.onboarding else None
+    connected_at = gmail.connected_at if gmail else None
+    return set_up_at is not None and connected_at is not None and connected_at > set_up_at
 
 
 def _user_not_found(user_id: str) -> AppError:

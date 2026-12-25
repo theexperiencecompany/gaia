@@ -11,7 +11,7 @@ from fastapi import WebSocket
 import pytest
 
 from app.agents.tools.desktop_tools import read_clipboard
-from app.constants.websocket import DESKTOP_TOOL_REQUEST_MESSAGE
+from app.constants.websocket import DESKTOP_TOOL_REQUEST_MESSAGE, WEBSOCKET_BROADCAST_CHANNEL
 from app.core.websocket_broadcast_listener import websocket_broadcast_listener
 from app.core.websocket_manager import websocket_manager
 from app.services.desktop.bridge import relay_desktop_result
@@ -51,7 +51,7 @@ class DesktopApp:
 async def listening(real_redis):
     """Run this replica's broadcast listener, as the API process does."""
     websocket_broadcast_listener.start()
-    await asyncio.sleep(0.1)
+    await real_redis.wait_for_listener(WEBSOCKET_BROADCAST_CHANNEL)
     yield
     await websocket_broadcast_listener.stop()
 

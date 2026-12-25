@@ -191,6 +191,14 @@ def test_a_skip_reason_belongs_to_a_skipped_run_and_only_to_one() -> None:
         _execution(status="skipped", completed_at=NOW, end_reason="agent_error")
 
 
+def test_a_run_is_stopped_exactly_when_the_user_stopped_it() -> None:
+    reason = "a run is stopped exactly when the user stopped it"
+    with pytest.raises(ValidationError, match=value_error_match(reason)):
+        _execution(status="failed", completed_at=NOW, end_reason="stopped_by_user")
+    with pytest.raises(ValidationError, match=value_error_match(reason)):
+        _execution(status="stopped", completed_at=NOW, end_reason="agent_error")
+
+
 def test_a_skipped_run_ends_when_it_started() -> None:
     with pytest.raises(
         ValidationError,

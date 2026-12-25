@@ -1,9 +1,12 @@
 """Conversation runtime constants."""
 
+from collections.abc import Mapping
 from datetime import timedelta
-from enum import IntEnum, StrEnum
+from enum import StrEnum
+from types import MappingProxyType
 
 from app.constants.cache import ONE_DAY_TTL
+from shared.py.approvals import ApprovalOutcome
 from shared.py.conversation_wire import FailureReason
 
 #: The line a chat platform shows under a failed reply: what happened, and how to get an answer.
@@ -103,13 +106,23 @@ WORK_DONE_NOTE = (
     "[Background work finished. The user has not seen this result yet, so report it in your "
     "reply: {report}]"
 )
-#: Names what the user already answered of what finished work asked; one DECIDED_APPROVAL_LINE each.
+#: Names what became of the requests finished work asked; one DECIDED_APPROVAL_LINE each.
 DECIDED_APPROVALS_NOTE = (
-    "[Before this result reached the user, they already answered these requests from the work:\n"
+    "[Before this result reached the user, these requests from the work were settled:\n"
     "{decisions}\nNever ask them about these again. They have heard only that it was starting, "
-    "so report the result, including how what they approved turned out.]"
+    "so report the result and how each of these turned out, even when the result leaves it out.]"
 )
-DECIDED_APPROVAL_LINE = "- {summary}: {outcome}"
+DECIDED_APPROVAL_LINE = "- {summary}: {settled}"
+#: How a settled request reads to the reply: only a yes may have been carried out.
+SETTLED_AS: Mapping[ApprovalOutcome, str] = MappingProxyType(
+    {
+        ApprovalOutcome.APPROVED: "the user said yes; the result says how it went",
+        ApprovalOutcome.DENIED: "the user said no, so it was NOT done",
+        ApprovalOutcome.EXPIRED: "its approval expired before the user answered, so it was NOT done",
+        ApprovalOutcome.CANCELLED: "it was called off, so it was NOT done",
+        ApprovalOutcome.WITHDRAWN: "it was withdrawn before an answer, so it was NOT done",
+    }
+)
 #: Names the cards finished work put on the app screen; one WORK_CARD_LINE per card kind follows.
 WORK_CARDS_NOTE = (
     "[The work above already shows the user these cards:\n{cards}\n"
@@ -166,15 +179,6 @@ EVENTS_RESUME_PAGE = 64
 EVENTS_RESUME_PAGE_GROWTH = 4
 
 
-class EventsWire(IntEnum):
-    """How the events stream writes its frames for one connection; a client names the newest it reads."""
-
-    # Whole items carrying their cards twice, as tool_data and as timeline; what a client built before wire 2 reads.
-    ITEMS = 1
-    # Cards once, as timeline; a change to an item already sent is a screen_patch, a reply's cards a timeline delta.
-    PATCHES = 2
-
-
 #: conv:work_deltas:{conversation_id}:{task_id}, every payload a task's work published; a resumed run appends to it.
 WORK_DELTAS_KEY_PREFIX = "conv:work_deltas:"
 # Outlives the longest approval a paused run waits on, so a resumed run still has its cards.
@@ -226,3 +230,6 @@ STEP_DRAIN_GRACE_SECONDS = 20.0
 # The WebSocket push a user's clients get after a change to a conversation's list row
 # (title, last activity, unread, star), so the conversation list re-syncs.
 CONVERSATION_LIST_CHANGED_EVENT = "conversation.list_changed"
+
+# How much of the user's own message names the work it started, in the list of what runs elsewhere.
+RUNNING_WORK_NAME_CHARS = 80

@@ -11,9 +11,10 @@ import sys
 WEBHOOK_SH = Path(__file__).resolve().parent / "webhook.sh"
 
 
-def post(webhook: str, text: str) -> None:
-    """Print and post the text; raise on a failed delivery."""
-    print(text)
+def post(webhook: str, text: str, *, echo: bool = True) -> None:
+    """Print and post the text; raise on a failed delivery. echo=False keeps it out of public logs."""
+    if echo:
+        print(text)
     payload = json.dumps({"text": text})
     subprocess.run(
         [

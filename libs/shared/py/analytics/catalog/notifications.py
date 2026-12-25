@@ -15,7 +15,11 @@ __all__ = [
     "NotificationRead",
     "NotificationUnsubscribed",
     "NotificationViewed",
+    "UnsubscribedTopic",
 ]
+
+#: What an unsubscribe link stopped: EmailTopic's values, or all of it; kept equal by a test in apps/api.
+UnsubscribedTopic = Literal["briefs", "updates", "tips", "all"]
 
 
 class NotificationRead(ServerEvent):
@@ -47,10 +51,12 @@ class NotificationActionExecuted(ServerEvent):
 
 
 class NotificationUnsubscribed(ServerEvent):
-    """A user unsubscribed from notification emails."""
+    """A user stopped some or all of GAIA's email from an unsubscribe link."""
 
     event: ClassVar[str] = "notification:unsubscribed"
     budget_per_user_day: ClassVar[int] = 10
+
+    topic: UnsubscribedTopic
 
 
 class NotificationAgentSent(ServerEvent):

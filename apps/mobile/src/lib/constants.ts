@@ -1,5 +1,9 @@
 export const APP_NAME = "GAIA";
 
+/** The screens under /dev: in development, and in the builds made to measure the app. */
+export const DEV_SCREENS =
+  __DEV__ || process.env.EXPO_PUBLIC_DEV_SCREENS === "1";
+
 /** Origin the app talks to by default (Google login uses this cloud account path). */
 export const CLOUD_API_ORIGIN = (
   process.env.EXPO_PUBLIC_API_URL ?? "https://api.heygaia.io"
