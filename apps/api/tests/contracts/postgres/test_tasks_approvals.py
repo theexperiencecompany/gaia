@@ -211,7 +211,6 @@ async def test_an_approval_nobody_answered_lets_the_task_go_on_without_it(world:
     assert "never answered" in await _note_of_next_run(world, task)
 
 
-@pytest.mark.regression
 async def test_ticking_a_task_off_takes_its_card_back(world: World) -> None:
     """You sent the quote yourself and ticked it off: the card stayed, and a yes to it did nothing."""
     task = await _one_off(world)
