@@ -142,10 +142,7 @@ export function PickProperty<Key extends string>({
       <Popover.Content
         placement="bottom start"
         offset={4}
-        className={shapeVariants({
-          shape: "md",
-          className: "w-56 outline-none",
-        })}
+        className={shapeVariants({ shape: "md", className: "w-56" })}
       >
         <div className="w-full p-1">
           <MenuHeading>{heading}</MenuHeading>
