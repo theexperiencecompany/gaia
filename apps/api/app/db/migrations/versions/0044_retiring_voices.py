@@ -1,7 +1,7 @@
 """Move saved voices off the ElevenLabs ones that are retired, onto their replacements.
 
-Revision ID: 0042_retiring_voices
-Revises: 0041_user_mascots
+Revision ID: 0044_retiring_voices
+Revises: 0043_broadcasts
 Create Date: 2026-12-25
 """
 
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import ARRAY
 
-revision: str = "0042_retiring_voices"
-down_revision: str | Sequence[str] | None = "0041_user_mascots"
+revision: str = "0044_retiring_voices"
+down_revision: str | Sequence[str] | None = "0043_broadcasts"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
