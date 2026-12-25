@@ -18,6 +18,9 @@ from typing import TypeVar, cast
 _MANGLED_MARKER = "__"
 _REF_PREFIX = "#/components/schemas/"
 _Schema = TypeVar("_Schema", bound=Mapping[str, object])
+# What pydantic adds to a model used both as a request and a response.
+_REQUEST_HALF = "-Input"
+_RESPONSE_HALF = "-Output"
 
 
 def _identifier(name: str) -> str:
@@ -30,6 +33,41 @@ def _identifier(name: str) -> str:
     return name.replace("-", "")
 
 
+def _with_renamed_refs(node: object, renames: Mapping[str, str]) -> object:
+    """Return node with every reference renamed: a $ref, and a discriminator's mapping to one."""
+    if isinstance(node, dict):
+        return {key: _with_renamed_refs(value, renames) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_with_renamed_refs(item, renames) for item in node]
+    if isinstance(node, str) and node.startswith(_REF_PREFIX):
+        name = node.removeprefix(_REF_PREFIX)
+        return _REF_PREFIX + renames.get(name, name)
+    return node
+
+
+def _identical_pairs(schemas: Mapping[str, object]) -> dict[str, str]:
+    """Return the -Input/-Output names whose two shapes are the same one, by the model's own name.
+
+    Pydantic keeps a pair apart when only the names of the models inside it differ, so the pairs
+    are merged from the inside out until none is left.
+    """
+    merged: dict[str, str] = {}
+    while True:
+        found = {
+            half: name
+            for half in schemas
+            if half.endswith(_REQUEST_HALF) and half not in merged
+            for name in [half.removesuffix(_REQUEST_HALF)]
+            if name + _RESPONSE_HALF in schemas
+            and _with_renamed_refs(schemas[half], merged)
+            == _with_renamed_refs(schemas[name + _RESPONSE_HALF], merged)
+        }
+        if not found:
+            return merged
+        for half, name in found.items():
+            merged |= {half: name, name + _RESPONSE_HALF: name}
+
+
 def with_identifier_component_names(schema: _Schema) -> _Schema:
     """Rename every component schema (and every $ref to it) to an identifier."""
     schemas = cast("dict[str, dict[str, object]]", schema["components"])["schemas"]
@@ -40,11 +78,19 @@ def with_identifier_component_names(schema: _Schema) -> _Schema:
             " name) or from a generic's type arguments; both drift when unrelated code moves."
             " Give each one its own named model:\n  " + "\n  ".join(mangled)
         )
-    renames = {name: _identifier(name) for name in schemas if _identifier(name) != name}
+    merged = _identical_pairs(schemas)
+    renames = merged | {
+        name: _identifier(name)
+        for name in schemas
+        if name not in merged and _identifier(name) != name
+    }
     # Two renames can also land on one name (``A-Input`` and ``A-` + `Input``),
     # which would silently drop one component, so the count matters too.
-    taken = Counter(renames.values())
-    clashes = sorted({new for new in renames.values() if new in schemas or taken[new] > 1})
+    taken = Counter(new for name, new in renames.items() if name not in merged)
+    clashes = sorted(
+        {new for new in renames.values() if new in schemas}
+        | {new for new in taken if taken[new] > 1 or new in merged.values()}
+    )
     if clashes:
         raise SystemExit(
             "the Input/Output rename collides with another component; rename one of the"
@@ -53,19 +99,7 @@ def with_identifier_component_names(schema: _Schema) -> _Schema:
     if not renames:
         return schema
 
-    def rename_refs(node: object) -> object:
-        if isinstance(node, dict):
-            mapping = cast("dict[str, object]", node)
-            if (ref := cast("str | None", mapping.get("$ref"))) and ref.startswith(_REF_PREFIX):
-                mapping["$ref"] = _REF_PREFIX + renames.get(
-                    ref[len(_REF_PREFIX) :], ref[len(_REF_PREFIX) :]
-                )
-            return {key: rename_refs(value) for key, value in mapping.items()}
-        if isinstance(node, list):
-            return [rename_refs(item) for item in node]
-        return node
-
-    renamed = rename_refs(schema)
+    renamed = _with_renamed_refs(schema, renames)
     assert isinstance(renamed, dict)
     document = cast("dict[str, object]", renamed)
     components = cast("dict[str, dict[str, object]]", document["components"])
@@ -80,6 +114,9 @@ def _iter_refs(node: object) -> Iterator[str]:
         ref = node.get("$ref")
         if isinstance(ref, str):
             yield ref
+        mapping = node.get("mapping")
+        if "propertyName" in node and isinstance(mapping, dict):
+            yield from map(str, mapping.values())
         for value in node.values():
             yield from _iter_refs(value)
     elif isinstance(node, list):
