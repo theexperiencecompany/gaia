@@ -121,6 +121,8 @@ class Web:
     draws: dict[str, str] = field(default_factory=dict)
     #: What each search finds: addresses with their titles.
     finds: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: The addresses that send a file of text and not a page.
+    plain: set[str] = field(default_factory=set)
     asked: list[str] = field(default_factory=list)
     model: Model = field(default_factory=Model)
     _opened: int = 0
@@ -146,7 +148,13 @@ class Web:
             said = self.says[url]
             if isinstance(said, Exception):
                 raise said
-            yield httpx.Response(said[0], html=said[1], request=httpx.Request("GET", url))
+            kind = "text/plain" if url in self.plain else "text/html"
+            yield httpx.Response(
+                said[0],
+                content=said[1].encode(),
+                headers={"content-type": f"{kind}; charset=utf-8"},
+                request=httpx.Request("GET", url),
+            )
 
         self._opened += 1
         if self._opened == 1:

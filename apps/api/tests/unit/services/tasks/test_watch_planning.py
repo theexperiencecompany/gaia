@@ -536,3 +536,13 @@ async def test_an_app_gaia_does_not_know_by_name_is_still_read(web: Web) -> None
     assert read.watch is not None
     assert (read.watch.source.integration_id, read.watch.source.site) == (None, None)
     assert lost.trouble == "GAIA couldn't find it on that page"
+
+
+async def test_a_file_of_text_is_watched_as_what_is_written_into_it(web: Web) -> None:
+    web.plain.add(BLOG)
+    web.put(BLOG, "# Changes\n\n## 2.0.0\n- First")
+    _set_up(web, kind="list", which_list="A", lines=[], counts="a new release")
+    read = await _read(BLOG)
+    assert read.watch is not None
+    assert read.watch.source.pick == WatchPick(list_path="pre")
+    assert (read.watch.source.rung, read.reading) == (WatchRung.PAGE, "3 there now")

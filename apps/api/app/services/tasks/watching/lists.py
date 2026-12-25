@@ -23,6 +23,8 @@ _MENUS = re.compile(r"(?:^|/)(nav|footer|header|aside)(?:/| |$)")
 #: A list whose entries are headings is what the page is about, however short their titles are.
 _HEADED = re.compile(r"(?:^|/)h[1-6](?:/| |$)")
 _ARRAY: Final = "[]"
+#: Where every line stands of what is no page but a file of text.
+_FILE_OF_TEXT: Final = "pre"
 _TITLE_MAX_CHARS: Final = 200
 _FIELD_MAX_CHARS: Final = 300
 _DETAIL_MAX_CHARS: Final = 900
@@ -77,7 +79,7 @@ def lists_on(page: Page, *, at_least: int = _LIST_AT_LEAST) -> list[EntryList]:
     if page.is_json:
         return _json_lists(page.lines)
     shown = [line for line in page.lines if not line.is_data]
-    alike = [*_linked(shown).items(), *_rows(shown).items()]
+    alike = [*_linked(shown).items(), *_rows(shown).items(), *_written(shown).items()]
     found = [EntryList(path, tuple(entries)) for path, entries in alike if len(entries) >= at_least]
     return sorted(
         found,
@@ -228,6 +230,13 @@ def _rows(lines: Sequence[Line]) -> dict[str, list[Entry]]:
             title = " | ".join(cell.text for cell in cells)[:_TITLE_MAX_CHARS]
             alike.setdefault(f"row:{cells[0].path}", []).append(Entry(title, title_key(title)))
     return alike
+
+
+def _written(lines: Sequence[Line]) -> dict[str, list[Entry]]:
+    """Return the lines of a file of text as a list, a changelog or an index: what is written into it is new."""
+    if any(line.path != _FILE_OF_TEXT or line.link is not None for line in lines):
+        return {}
+    return {_FILE_OF_TEXT: [Entry(line.text, title_key(line.text)) for line in lines]}
 
 
 def by_title(entries: Iterable[Entry]) -> dict[str, Entry]:
