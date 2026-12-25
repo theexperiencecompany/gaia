@@ -83,6 +83,7 @@ NATIVE_TABLES = frozenset(
         AccountDeletionRow.__tablename__,
         DeletedAccountSummaryRow.__tablename__,
         DailyProductTotalRow.__tablename__,
+        "user_why_left",
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",

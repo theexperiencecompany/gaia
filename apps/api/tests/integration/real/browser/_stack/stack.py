@@ -62,6 +62,7 @@ from app.services.dev_service import mint_dev_user, seed_dev_data
 from app.services.hil.preferences import update_hil_preferences
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
+from tests._harness.worker_redis import worker_redis
 from tests.helpers import (
     pick_free_port,
     present,
@@ -169,7 +170,7 @@ class BrowserStack:
         # A real model sees a site under a public name; driven runs never depend on outside DNS.
         self.site = FixtureSite(host=PUBLIC_FIXTURE_HOST if real_models else LOCAL_FIXTURE_HOST)
         self.models = FakeModels()
-        self.redis_url = worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0")
+        self.redis_url = worker_redis_url()
         # Each xdist worker's own, like its Redis: another stack's live work has no lock
         # in this one's Redis.
         self.database_url = worker_database_url("browser")
@@ -271,7 +272,7 @@ class BrowserStack:
         for abandoned in _RUNNING:
             abandoned._end_abandoned()
         _RUNNING.clear()
-        self.redis = Redis.from_url(self.redis_url, decode_responses=True)
+        self.redis = worker_redis(self.redis_url)
         holder = f"{socket.gethostname()}:{os.getpid()}"
         if not await self.redis.set(CLAIM_KEY, holder, nx=True, ex=_CLAIM_SECONDS):
             held = await self.redis.get(CLAIM_KEY)

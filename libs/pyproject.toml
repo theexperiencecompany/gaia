@@ -30,4 +30,4 @@ where = ["."]
 include = ["shared*"]
 
 [tool.setuptools.package-data]
-shared = ["bot-identity.json"]
+shared = ["bot-identity.json", "onboarding-needs.json"]

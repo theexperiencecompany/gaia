@@ -3,7 +3,7 @@
   "name": "n8n",
   "domain": "n8n.io",
   "tagline": "Source-available workflow automation platform",
-  "description": "n8n provides powerful no-code workflow automation. GAIA adds AI intelligence to understand context and make decisions, not just execute rules.",
+  "description": "n8n builds AI agents and workflows you design. GAIA is a personal assistant that understands context across your email, calendar and tasks.",
   "metaTitle": "n8n vs GAIA: AI-Native Automation",
   "metaDescription": "n8n vs GAIA: n8n pairs visual workflows with AI agents; GAIA triages email, manages tasks, and runs workflows across your tools.",
   "keywords": [
@@ -13,37 +13,37 @@
     "no-code automation",
     "n8n vs GAIA"
   ],
-  "intro": "n8n is a powerful source-available workflow automation platform that lets you connect apps and build complex workflows with a visual editor. It shines at deterministic automation: if this happens, do that. GAIA takes a fundamentally different approach. Rather than requiring you to define every rule, GAIA uses AI to understand context, make intelligent decisions, and act proactively on your behalf.",
+  "intro": "n8n is a powerful source-available platform for building AI agents and workflows in a visual editor or by describing them. It shines when you want to see and control every step. GAIA takes a different approach. Instead of designing workflows and agents first, you hand things to a personal assistant that understands your email, calendar and tasks and checks with you before anything you didn't clearly ask for.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "AI-powered assistant that understands context and makes intelligent automation decisions",
-      "competitor": "Visual workflow builder for deterministic if-this-then-that automation"
+      "competitor": "Platform for AI agents and workflows, built visually or by describing them"
     },
     {
       "feature": "Intelligence",
       "gaia": "LangGraph-powered AI agents that read content, understand context, and decide appropriate actions",
-      "competitor": "Rule-based core plus an AI Agent builder with memory and tools, and an in-editor AI Assistant that drafts workflows"
+      "competitor": "Rule-based core plus an AI Agent builder with memory and tools, and an in-editor AI Assistant (in preview) that drafts workflows"
     },
     {
       "feature": "Workflow creation",
       "gaia": "Describe what you want in natural language and GAIA builds the automation",
-      "competitor": "Drag-and-drop visual editor plus an AI Assistant that builds workflows from a description"
+      "competitor": "Drag-and-drop visual editor plus an AI Assistant (in preview) that builds workflows from a description"
     },
     {
       "feature": "Email handling",
       "gaia": "AI reads emails, understands urgency, drafts context-appropriate replies, creates tasks",
-      "competitor": "Triggers on new email, applies predefined rules to forward or transform data"
+      "competitor": "Triggers on new email; rules and AI agent steps can sort it and draft replies once set up"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors your work and takes action before you ask",
-      "competitor": "Agents act when a trigger fires within a designed workflow; no always-on monitoring outside defined flows"
+      "competitor": "Agents and workflows run on the schedules, webhooks and events you design"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations with AI-powered tool orchestration",
-      "competitor": "400+ integrations with extensive API support"
+      "competitor": "500+ native integrations, any API over HTTP, and MCP"
     },
     {
       "feature": "Source-available",
@@ -64,17 +64,17 @@
     "Graph-based memory that learns your patterns"
   ],
   "competitorAdvantages": [
-    "400+ integrations with extensive API support",
+    "500+ native integrations, plus any API over HTTP",
     "Visual workflow editor for complex logic",
     "Mature ecosystem with large community",
     "Better suited for data transformation pipelines",
     "More granular control over execution flow"
   ],
-  "verdict": "Choose n8n if you need deterministic, rule-based automation with granular control and extensive integrations. Choose GAIA if you want an intelligent AI assistant that understands your work context, makes decisions autonomously, and manages your productivity beyond just automation rules.",
+  "verdict": "Choose n8n if you want to build agents and workflows with granular control, many integrations and self-hosting. Choose GAIA if you want a ready-made assistant that understands your work and manages your day without building workflows first.",
   "faqs": [
     {
       "question": "Is GAIA a replacement for n8n?",
-      "answer": "They solve different problems. n8n excels at deterministic, rule-based workflows with 400+ integrations. GAIA adds AI intelligence for context-aware automation and proactive productivity management. Many users benefit from both."
+      "answer": "They solve different problems. n8n excels at workflows and AI agents you design and inspect, with 500+ native integrations. GAIA is a ready-made assistant for proactive productivity. Many users benefit from both."
     },
     {
       "question": "Does GAIA have a visual workflow builder like n8n?",

@@ -48,6 +48,7 @@ import {
   type SentMessage,
   SLACK_CARD_ACTION_PATTERN,
   setPlatformConnected,
+  slackMention,
   withWideEvent,
 } from "@gaia/shared/bots";
 import {
@@ -275,7 +276,7 @@ export class SlackAdapter extends BaseBotAdapter {
         if (media) return;
         await client.chat.postMessage({
           channel: channelId,
-          text: "How can I help you?",
+          text: `${slackMention(userId)}How can I help you?`,
         });
         return;
       }
@@ -648,7 +649,7 @@ export class SlackAdapter extends BaseBotAdapter {
               }
             : {}),
         },
-        this.conversationSurface(channelId),
+        this.conversationSurface(channelId, isDm ? null : userId),
         (authUrl) => this.sendAuthLink(client, channelId, userId, authUrl),
       ),
     );
@@ -659,13 +660,19 @@ export class SlackAdapter extends BaseBotAdapter {
     channel_id: channelId,
     is_dm: isDm,
   }: ActiveBotConversation): Promise<ConversationSurface> {
-    return this.conversationSurface(
-      isDm || !channelId ? await this.resolveDmChannel(userId) : channelId,
-    );
+    return isDm || !channelId
+      ? this.conversationSurface(await this.resolveDmChannel(userId), null)
+      : this.conversationSurface(channelId, userId);
   }
 
-  /** The channel a conversation follows into; a quoted reply is a thread reply also shown in the channel. */
-  private conversationSurface(channelId: string): ConversationSurface {
+  /**
+   * The channel a conversation follows into; a quoted reply is a thread reply
+   * also shown in the channel. askerId is who replies name, null in a DM.
+   */
+  private conversationSurface(
+    channelId: string,
+    askerId: string | null,
+  ): ConversationSurface {
     const { client } = this.app;
     const bubble = (ts: string) => ({
       id: ts,
@@ -674,6 +681,7 @@ export class SlackAdapter extends BaseBotAdapter {
       },
     });
     return {
+      ...(askerId ? { replyPrefix: slackMention(askerId) } : {}),
       send: async (text, replyTo) => {
         const posted = await (replyTo
           ? client.chat.postMessage({

@@ -189,6 +189,44 @@ def test_b():
     assert "Timeout" in done.stdout
 
 
+HANGS_IN_TEARDOWN = """
+import time
+import pytest
+
+@pytest.fixture
+def never_ends():
+    yield
+    while True:
+        time.sleep(1)
+
+def test_hangs(never_ends):
+    time.sleep(30)
+"""
+HANGS_ON_ITS_RERUN = """
+import time
+
+def test_hangs():
+    while True:
+        time.sleep(1)
+"""
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "hangs", [HANGS_IN_TEARDOWN, HANGS_ON_ITS_RERUN], ids=["teardown", "rerun"]
+)
+def test_a_hang_past_its_timeout_ends_the_run_and_names_the_test(
+    tmp_path: Path, hangs: str
+) -> None:
+    suite = _suite(tmp_path, f"{hangs}\ndef test_a():\n    pass\n\ndef test_b():\n    pass\n")
+
+    done = _pytest(suite, "--timeout=1", "--reruns=1")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "exited -6 running suite/test_it.py::test_hangs" in done.stdout
+    assert 'test_it.py", line' in done.stderr
+
+
 MEASURES_ITS_OWN = """
     import coverage
     own = coverage.Coverage(data_file=None)

@@ -27,7 +27,7 @@
     "Daily assistance routines Atlas used to handle",
     "Context and habits built up inside Atlas",
     "Workflows that died with the shutdown",
-    "Trust placed in a closed product roadmap"
+    "Reliance on a closed product roadmap"
   ],
   "keywords": [
     "chatgpt atlas alternative",
@@ -40,52 +40,53 @@
   "metaDescription": "Atlas has shut down. GAIA is the source-available Atlas alternative: shutdown-proof, with email and calendar automation built in.",
   "metaTitle": "Best ChatGPT Atlas Alternative After Shutdown",
   "migrationSteps": [
-    "Export anything you can still reach from Atlas",
+    "Find any bookmarks or passwords you exported from Atlas",
     "Sign up for GAIA and connect Gmail and Calendar",
     "Describe the routines Atlas handled for you",
     "Self-host via Docker later if you want full control"
   ],
   "name": "ChatGPT Atlas",
   "painPoints": [
-    "Shut down in August 2026: the product is simply gone",
-    "Closed roadmap meant users got no warning worth acting on",
-    "Habits and context built inside Atlas evaporated",
-    "No export path designed for a smooth exit",
-    "Trust in one company's AI plans, broken"
+    "Retired in August 2026: Atlas no longer receives updates",
+    "About a month passed between the July 2026 notice and the shutdown",
+    "Atlas browser memories stayed separate from ChatGPT memories",
+    "Tabs and history did not transfer; bookmarks and passwords needed a manual export",
+    "The replacement is a different product: a desktop app and a Chrome extension"
   ],
   "slug": "chatgpt-atlas",
   "tagline": "Stranded by a shutdown? Rebuild on open ground.",
-  "whyPeopleLook": "Atlas users did nothing wrong and lost their setup anyway. That is the whole story of August 2026. People searching for a ChatGPT Atlas alternative are not comparison shopping; they are recovering. They want two things: the helpful layer back quickly, and a guarantee it cannot be taken away again. Source-available is that guarantee.",
+  "whyPeopleLook": "OpenAI announced in July 2026 that Atlas would stop working on August 9, 2026, and pointed users to its desktop app and Chrome extension. People searching for a ChatGPT Atlas alternative want two things: the helpful layer back quickly, and less dependence on one company's browser. Self-hosting a source-available assistant is one way to get that.",
   "comparisonRows": [
     {
       "feature": "Status",
       "gaia": "Living product with active development",
-      "competitor": "Shut down in August 2026: the product is simply gone"
+      "competitor": "Retired by OpenAI in August 2026; it no longer receives updates"
     },
     {
       "feature": "Shutdown risk",
       "gaia": "Source-available and self-hostable: shutdown-proof by design",
-      "competitor": "Closed roadmap meant users got no warning worth acting on"
+      "competitor": "OpenAI announced the shutdown in July 2026, about a month ahead"
     },
     {
       "feature": "Your context",
       "gaia": "Graph-based memory that rebuilds your context fast",
-      "competitor": "Habits and context built inside Atlas evaporated"
+      "competitor": "Atlas browser memories stayed separate from ChatGPT memories"
     },
     {
       "feature": "Leaving",
       "gaia": "Source-available, with self-hosting free for non-commercial use",
-      "competitor": "No export path designed for a smooth exit"
+      "competitor": "Bookmarks and passwords could be exported before the shutdown; open tabs did not transfer"
     },
     {
       "feature": "Scope",
       "gaia": "Email, calendar, and task automation in one place",
-      "competitor": "Browser-bound tasks that died with the browser"
+      "competitor": "Browser tasks moved to the ChatGPT desktop app and Chrome extension"
     },
     {
       "feature": "Tool coverage",
       "gaia": "Deep integrations covering the tools Atlas touched",
-      "competitor": "Trust in one company's AI plans, broken"
+      "competitor": "OpenAI now sends users to its desktop app and Chrome extension"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

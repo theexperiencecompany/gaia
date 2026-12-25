@@ -3,7 +3,7 @@
   "name": "Aziru",
   "domain": "aziru.email",
   "tagline": "Open-source AI email triage for Gmail and Outlook that sorts mail into your folders",
-  "description": "Aziru sorts Gmail and Outlook into folders you define, summarizes threads and drafts replies for your review. It is open source under AGPL-3.0 with a hosted plan from $0. GAIA sorts Gmail too, then adds meetings, todos, workflows and chat apps.",
+  "description": "Aziru sorts Gmail and Outlook into folders you define, summarizes threads and drafts replies for your review. It is open source under AGPL-3.0 with a free hosted Aziru workspace. GAIA sorts Gmail too, then adds meetings, todos, workflows and chat apps.",
   "metaTitle": "Aziru Alternative: AI Email Triage With Calendar and Todos",
   "metaDescription": "Aziru sorts Gmail and Outlook into folders and drafts replies. GAIA sorts Gmail daily, then adds todos, calendar and workflows. Compare pricing.",
   "keywords": [
@@ -14,7 +14,7 @@
     "open source email triage",
     "self-hosted email triage"
   ],
-  "intro": "Aziru is a focused AI email triage tool. You define a folder tree, or let it generate one from your inbox, and it sorts old and new Gmail and Outlook mail into it, summarizes each thread and drafts replies that you review. Teams can assign threads and comment on them. It is open source under AGPL-3.0, with a free workspace and paid plans at $5 and $12 per workspace per month on its pricing page. GAIA overlaps on the sorting step but goes wider: it turns email into todos and drafted replies, manages your calendar and runs workflows across your other tools.",
+  "intro": "Aziru is a focused AI email triage tool. You define a folder tree, or let it generate one from your inbox, and it sorts old and new Gmail and Outlook mail into it, summarizes each thread and drafts replies that you review. Teams can assign threads and comment on them. It is open source under AGPL-3.0, with a free Aziru workspace and paid plans priced per workspace. GAIA overlaps on the sorting step but goes wider: it turns email into todos and drafted replies, manages your calendar and runs workflows across your other tools.",
   "rows": [
     {
       "feature": "Core approach",
@@ -43,7 +43,7 @@
     },
     {
       "feature": "Integrations and surfaces",
-      "gaia": "37 integrations including Gmail, Outlook, Slack, Notion, GitHub and Linear, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
+      "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear and more, plus any MCP server. Web, desktop, WhatsApp, Telegram, iMessage, Discord and Slack",
       "competitor": "Gmail and Outlook through OAuth (the README lists Outlook as beta), a Chrome extension and the web app at app.aziru.email. No chat apps are described"
     },
     {
@@ -59,7 +59,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month plus Enterprise for teams, with no free hosted plan. Self-hosting costs nothing for noncommercial use, plus your own model costs",
-      "competitor": "Free workspace with 50 threads sorted a month. Scribe is $5 and Pharaoh is $12 per workspace per month, billed annually, with a 14-day trial. Self-hosting every tier is free (pricing page, 2026-12-19)"
+      "competitor": "Aziru free workspace with 50 threads sorted a month. Paid Scribe and Pharaoh plans per workspace with a 14-day trial. Self-hosting every tier is free"
     }
   ],
   "gaiaAdvantages": [
@@ -69,7 +69,7 @@
     "Hosted or self-hosted, with source available under the PolyForm Noncommercial license"
   ],
   "competitorAdvantages": [
-    "Clear, low pricing: a free workspace and paid plans at $5 and $12 per workspace per month",
+    "A free Aziru workspace, and paid plans priced per workspace rather than per person",
     "Team features such as assigning a thread to an owner and commenting on it",
     "Open source under AGPL-3.0 with free self-hosting, and a Chrome extension that works inside your inbox"
   ],
@@ -85,7 +85,7 @@
     },
     {
       "question": "How much does Aziru cost?",
-      "answer": "Its pricing page lists a free workspace with 50 threads sorted a month, Scribe at $5 and Pharaoh at $12 per workspace per month billed annually, with a 14-day trial. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free only for noncommercial use."
+      "answer": "Aziru has a free workspace with 50 threads sorted a month, plus paid Scribe and Pharaoh plans per workspace with a 14-day trial. GAIA has no free hosted plan: Pro is ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free only for noncommercial use."
     },
     {
       "question": "Does Aziru send replies for me?",
