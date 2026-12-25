@@ -81,10 +81,14 @@ async def found_again(watched: Watched, now: datetime) -> tuple[Proven, WatchSou
 def _is_named_there(label: str, page: Page, looked: Proven) -> bool:
     """Whether a page names what was watched: its model numbers, and most of its other words.
 
-    A price near the old one is no proof by itself: another product may stand at the address now.
+    A price near the old one is no proof by itself: another product may stand at the address now,
+    while the old one's name still lies about on the page. Only an answer without a title is
+    judged by what stands around the value.
     """
     wanted = {word for word in _WORDS.findall(label.casefold()) if word not in _SAID_OF_ANY}
-    said = [page.title, *(f"{s.heading} {s.text}" for s in looked.memory.pick.spots)]
+    said = [page.title, *(x.text for x in page.lines if x.path.rpartition("/")[2] == "h1")]
+    if not any(said):
+        said = [f"{spot.heading} {spot.text}" for spot in looked.memory.pick.spots]
     named = wanted & {*_WORDS.findall(" ".join(said).casefold())}
     has_its_numbers = all(word in named for word in wanted if not word.isalpha())
     return has_its_numbers and len(named) * 2 >= len(wanted) > 0

@@ -85,6 +85,26 @@ async def test_another_product_at_the_address_is_not_it_however_near_its_price(w
     assert await found_again(lost, NOW) is None
 
 
+async def test_a_name_left_lying_about_on_another_products_page_is_no_proof(web: Web) -> None:
+    lost = await _lost(web, SHOP, DESK.format("$120"), is_found=False)
+    web.put(SHOP, DESK.replace("Desk", "Lamp").format("Desk $118"))
+    web.model.says["task_watch_setup"] = {**PRICE, "value": "118"}
+    assert await found_again(lost, NOW) is None
+
+
+async def test_an_answer_without_a_title_is_judged_by_what_stands_around_the_value(
+    web: Web,
+) -> None:
+    said = '{"products": {"name": "%s", "price": 120, "currency": "USD"}}'
+    lost = await _lost(web, SHOP, DESK.format("$120"))
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    web.model.says["task_watch_setup"] = {**PRICE, "lines": [1]}
+    web.put(OTHER, said % "Oak desk")
+    assert await found_again(lost, NOW) is not None
+    web.put(OTHER, said % "Lamp")
+    assert await found_again(lost, NOW) is None
+
+
 async def test_a_thing_that_moved_and_passed_its_limit_at_once_is_told_with_the_doubt(
     web: Web,
 ) -> None:
@@ -146,11 +166,11 @@ async def test_the_users_own_page_is_never_swapped_for_another(web: Web) -> None
 
 async def test_the_users_own_page_is_set_up_anew_when_it_shows_it_somewhere_else(web: Web) -> None:
     lost = await _lost(web, SHOP, DESK.format("$120"), is_found=False)
-    web.put(SHOP, "<title>Our shop</title><p>Welcome</p><p>Now</p><i>Oak desk $118</i>")
+    web.put(SHOP, "<title>Our shop</title><h1>Oak desk</h1><p>Now</p><i>Only $118</i>")
     web.model.says["task_watch_setup"] = {**PRICE, "value": "118"}
     found = await found_again(lost, NOW)
     assert found is not None
-    assert (found[0].value, found[1].url) == ("Oak desk $118", SHOP)
+    assert (found[0].value, found[1].url) == ("Only $118", SHOP)
 
 
 def _dark(for_: timedelta, sought: timedelta | None) -> tuple[TaskWatch, WatchMemory]:
