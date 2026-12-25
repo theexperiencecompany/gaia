@@ -13,6 +13,7 @@ from sqlalchemy import (
     func,
     inspect,
     literal,
+    null,
     or_,
     select,
     union_all,
@@ -81,8 +82,6 @@ _DONE_LAST_FIRST = [("completed_at", DESCENDING), ("id", DESCENDING)]
 #: The columns rows are read by.
 _TASK = inspect(TaskRow).columns
 _LINE = inspect(TaskChecklistItemRow).columns
-#: Where an app a task only listens to comes, after those it says it uses.
-_AFTER_ITS_OWN = 1000
 _NOTE = inspect(TaskDocumentRow).columns
 _USER = inspect(UserRow).columns
 _CURSOR = inspect(TaskMailCursorRow).columns
@@ -140,7 +139,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             TaskRow.due_time.is_not(None),
             TaskRow.delivery == TaskDelivery.NOW.value,
             TaskRow.assignee == TaskAssignee.USER.value,
-            TaskRow.is_live.is_(True),
+            TaskRow.paused_at.is_(None),
             sort=[("due_at", ASCENDING), ("id", ASCENDING)],
             limit=limit,
         )
@@ -150,7 +149,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         return await self._find(
             TaskRow.expires_at <= now,
             TaskRow.completed_at.is_(None),
-            TaskRow.is_live.is_(True),
+            TaskRow.paused_at.is_(None),
             sort=[("expires_at", ASCENDING), ("id", ASCENDING)],
             limit=limit,
         )
@@ -162,7 +161,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             TaskRow.is_reminder.is_(True),
             TaskRow.reminder_count == 1,
             TaskRow.completed_at.is_(None),
-            TaskRow.is_live.is_(True),
+            TaskRow.paused_at.is_(None),
             sort=[("reminded_at", ASCENDING), ("id", ASCENDING)],
             limit=limit,
         )
@@ -274,7 +273,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                 TaskChecklistItemRow.completed,
             )
             .where(TaskChecklistItemRow.task_id.in_(sorted(task_ids)))
-            .order_by(TaskChecklistItemRow.task_id, TaskChecklistItemRow.position)
+            .order_by(TaskChecklistItemRow.position)
         )
         lists: dict[str, list[ChecklistItem]] = {}
         for row in rows:
@@ -377,7 +376,8 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         listened = select(
             TaskTriggerRow.task_id,
             TaskTriggerRow.integration_id,
-            literal(_AFTER_ITS_OWN),
+            # No place of its own, which sorts it after those that have one.
+            null(),
         ).where(
             TaskTriggerRow.task_id.in_(ids),
             TaskTriggerRow.status != TriggerStatus.ENDED.value,
@@ -412,7 +412,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                     UserIntegrationRow.user_id == user_id,
                 ),
             )
-            .order_by(used.c.task_id, used.c.place, used.c.integration_id)
+            .order_by(used.c.place, used.c.integration_id)
         )
         apps: dict[str, list[TaskApp]] = {}
         for row in rows:

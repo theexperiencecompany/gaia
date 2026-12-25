@@ -110,11 +110,7 @@ async def create_task(
     """
     if request.parent_id is not None:
         await _require_parent(user_id, request.parent_id)
-    _hold_the_rules(
-        request,
-        {trigger.kind for trigger in (*request.triggers, *waits_for)},
-        is_dated=request.due is not None,
-    )
+    _hold_the_rules(request, {trigger.kind for trigger in (*request.triggers, *waits_for)})
     ref = extras.external_ref
     is_gaias_wording = extras.origin is TaskOrigin.CHAT
     draft = TaskDocument.model_validate(
@@ -197,12 +193,7 @@ async def update_task(
         await _drop_gaia_waits(user_id, task_id)
     triggers = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
     changes |= await _switches(task, triggers, request, timezone)
-    edited_task = task.model_copy(update=changes)
-    _hold_the_rules(
-        edited_task,
-        {trigger.kind for trigger in triggers},
-        is_dated=edited_task.due_on is not None,
-    )
+    _hold_the_rules(task.model_copy(update=changes), {trigger.kind for trigger in triggers})
     is_finished = (
         bool(request.is_done) and task.completed_at is None and "last_done_at" not in changes
     )
@@ -327,11 +318,7 @@ async def add_trigger(
     existing = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
     if len(existing) >= TASK_TRIGGERS_MAX:
         raise rule_broken(f"A task can have {TASK_TRIGGERS_MAX} triggers at most")
-    _hold_the_rules(
-        task,
-        {trigger.kind, *(other.kind for other in existing)},
-        is_dated=task.due_on is not None,
-    )
+    _hold_the_rules(task, {trigger.kind, *(other.kind for other in existing)})
     stored = await _insert_trigger(
         task, trigger, timezone, datetime.now(UTC), agreed, set_by=set_by
     )
@@ -417,12 +404,8 @@ async def remove_trigger(
     """Take one trigger off a task; only GAIA may take off what GAIA set."""
     task = await _lock(user_id, task_id)
     stored = await _require_trigger(user_id, task_id, trigger_id, by)
-    existing = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
-    _hold_the_rules(
-        task,
-        {other.kind for other in existing if other.id != trigger_id},
-        is_dated=task.due_on is not None,
-    )
+    existing = (await task_trigger_repository.for_tasks(user_id, [task_id]))[task_id]
+    _hold_the_rules(task, {other.kind for other in existing if other.id != trigger_id})
     await let_go([stored])
     await task_trigger_repository.delete(trigger_id, user_id=user_id)
     state_changed(user_id)
@@ -606,13 +589,12 @@ async def _drop_gaia_waits(user_id: str, task_id: str) -> None:
             await task_trigger_repository.delete(trigger.id, user_id=user_id)
 
 
-def _hold_the_rules(
-    task: TaskDocument | TaskCreateRequest, kinds: Collection[TriggerKind], *, is_dated: bool
-) -> None:
+def _hold_the_rules(task: TaskDocument | TaskCreateRequest, kinds: Collection[TriggerKind]) -> None:
     """Refuse in words what a row could not hold, and what needs the task and its triggers together."""
     if task.is_reminder and task.assignee is TaskAssignee.GAIA:
         raise rule_broken("Only your own task can be a reminder")
-    if task.is_reminder and not is_dated and not kinds:
+    due = task.due if isinstance(task, TaskCreateRequest) else task.due_on
+    if task.is_reminder and due is None and not kinds:
         raise rule_broken("A reminder needs a time")
     if task.assignee is TaskAssignee.USER and set(kinds) - {TriggerKind.SCHEDULE}:
         raise rule_broken("Your own task can repeat; anything else needs GAIA to do it")
