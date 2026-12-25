@@ -27,10 +27,11 @@ NO_STATUS = "no cf-cache-status"
 # STALE and UPDATING are answered from the edge too, while the app renders a newer copy behind them.
 SERVED_FROM_EDGE = frozenset({"HIT", "STALE", "UPDATING", "REVALIDATED"})
 
-# One page per way a page is built: landing, marketing data, blog, translated, and the app's own shell.
-CACHED_PAGES = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/todos")
-# Its answer depends on who asks, so a shared copy would be somebody else's.
-NEVER_CACHED_PAGES = ("/login",)
+# One page per way a page is built: landing, marketing data, blog, translated, the app's own shell, sign-in.
+CACHED_PAGES = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/todos", "/login")
+# Rendered from the visit itself, so a shared copy would be somebody else's. Plain /login reads
+# nothing from the visit; with either of these in its query, middleware.ts serves /login/return.
+NEVER_CACHED_PAGES = ("/login?return_url=%2Ftodos", "/login?error=1", "/desktop-login")
 
 
 @dataclass(frozen=True)
