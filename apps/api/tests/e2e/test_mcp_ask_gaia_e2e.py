@@ -48,6 +48,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("app_name")]
 
 ASK = "draw the deploy's flowchart"
 NARRATED = "Your flowchart is ready."
+#: What GAIA said as it handed the work off, then what it said once the work was done.
+WHOLE = f"On it.\n\n{NARRATED}"
 TODO_TITLE = "Call the plumber"
 APPROVAL_WAIT_SECONDS = 2.0
 ADDED = "Added the todo; connecting Gmail and approval rules need you in GAIA."
@@ -132,7 +134,7 @@ class TestAnAppAsksGaia:
             took = perf_counter() - started
 
         answer = _answer(result)
-        assert (answer["status"], answer["reply"]) == ("replied", NARRATED)
+        assert (answer["status"], answer["reply"]) == ("replied", WHOLE)
         assert took < ASK_GAIA_WAIT_SECONDS
 
     @pytest.mark.usefixtures("short_wait")
@@ -153,7 +155,7 @@ class TestAnAppAsksGaia:
             )
 
         assert (pending["status"], pending["approvals"]) == ("pending", [])
-        assert (done["status"], done["reply"]) == ("replied", NARRATED)
+        assert (done["status"], done["reply"]) == ("replied", WHOLE)
 
     @pytest.mark.usefixtures("approval_wait")
     async def test_work_waiting_on_approval_is_pending_with_the_gaia_page_to_approve_it(

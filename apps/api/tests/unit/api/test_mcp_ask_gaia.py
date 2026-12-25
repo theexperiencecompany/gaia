@@ -26,10 +26,10 @@ from app.services.conversation import ask as ask_service, outcome
 from app.services.conversation.event_stream import read_frames
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import current_analytics_context
-from shared.py.conversation_wire import ReplyOutcome
+from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyOutcome
 from tests.connected_app_mcp import mcp_client_session
 from tests.helpers import present
-from tests.unit.services.conversation.log_helpers import asked, settled, started
+from tests.unit.services.conversation.log_helpers import asked, finished, settled, started
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
 pytestmark = pytest.mark.unit
@@ -287,6 +287,54 @@ async def test_work_waiting_on_approval_is_pending_with_what_gaia_said_about_it(
     assert result.structuredContent["approvals"] == [{"approval_id": "ap-1", "url": page}]
     assert result.structuredContent["reply"] == "Approve the email in GAIA and I'll send it."
     assert f"approve an action in GAIA at {page}" in _text(result)
+
+
+@pytest.mark.regression
+async def test_an_answer_gaia_gave_in_parts_comes_back_whole(chat: _Chat) -> None:
+    """Regression (bench): "my calendar tomorrow, and the weather?" came back without the weather."""
+
+    def in_parts(message_id: str) -> list[Entry]:
+        return [
+            started("w1", "task-1", 1).model_copy(update={"answers": (message_id,)}),
+            Reply(id="o1", reply_id="r1", attempt_id="1.1"),
+            settled("s1", [message_id], 1),
+            Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="Dublin will be wet."),
+            settled("s2", [], 0, reply_id="r2", outcome=ReplyOutcome.INTERIM),
+            finished("f1", "task-1"),
+            Reply(
+                id="o3",
+                reply_id="r3",
+                attempt_id="1.2",
+                text=f"You have one meeting.{NEW_MESSAGE_BREAKER}Take a coat.",
+            ),
+            settled("s3", ["f1", message_id], 7, reply_id="r3"),
+        ]
+
+    chat.turn = in_parts
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool(
+            "ask_gaia", {"message": "what's on tomorrow, and will it rain in Dublin?"}
+        )
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["status"] == "replied"
+    assert _text(result) == "Dublin will be wet.\n\nYou have one meeting.\n\nTake a coat."
+
+
+async def test_what_gaia_said_before_its_work_ended_is_in_a_pending_answer(chat: _Chat) -> None:
+    chat.turn = lambda message_id: [
+        started("w1", "task-1", 1).model_copy(update={"answers": (message_id,)}),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1"),
+        settled("s1", [message_id], 1),
+        Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="Dublin will be wet."),
+        settled("s2", [], 0, reply_id="r2", outcome=ReplyOutcome.INTERIM),
+    ]
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("ask_gaia", {"message": "my calendar, and the weather?"})
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["status"] == "pending"
+    assert result.structuredContent["reply"] == "Dublin will be wet."
 
 
 async def test_a_failed_turn_says_why(chat: _Chat) -> None:

@@ -88,6 +88,24 @@ def test_the_work_reply_that_answers_it_last_is_its_outcome() -> None:
     assert [work.task_id for work in outcome.work] == ["t1"]
 
 
+def test_an_entry_was_told_all_its_attempts_said_and_nothing_said_to_another_message() -> None:
+    entries: list[Entry] = [
+        fired("wf"),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1", text="on it"),
+        settled("s1", ["wf"], 1),
+        Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="the first half"),
+        settled("s2", [], 0, reply_id="r2", outcome=ReplyOutcome.INTERIM),
+        user("u2"),
+        Reply(id="o3", reply_id="r3", attempt_id="1.2", text="to someone else"),
+        settled("s3", ["u2"], 6, reply_id="r3"),
+        Reply(id="o4", reply_id="r4", attempt_id="1.2/1", text="and more to them"),
+        settled("s4", [], 0, reply_id="r4", outcome=ReplyOutcome.INTERIM),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert [reply.text for reply in outcome.said] == ["on it", "the first half"]
+
+
 def test_failed_work_fails_the_entry_even_when_its_reply_answered() -> None:
     entries: list[Entry] = [
         fired("wf"),

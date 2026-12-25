@@ -1,5 +1,6 @@
 """An outside app asking GAIA: its message enters a conversation as any chat surface's does, and its answer is read off the log."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -12,7 +13,7 @@ from app.agents.tools.execute.effect_claims import (
 from app.constants.chat import ConversationSource
 from app.constants.connected_apps import ASK_GAIA_TOOL_NAME
 from app.db.repositories.conversations import conversation_repository
-from app.models.conversation_log_models import LoggedEntry, UserMessage
+from app.models.conversation_log_models import LoggedEntry, Reply, UserMessage
 from app.models.conversation_send_models import (
     AskAnswer,
     AskFailed,
@@ -23,8 +24,9 @@ from app.models.conversation_send_models import (
     SendMessageRequest,
 )
 from app.models.user_models import AuthenticatedUser
-from app.services.conversation.outcome import await_outcome, last_answer
+from app.services.conversation.outcome import await_outcome, said_to
 from app.services.conversation.ports import ConversationLog
+from app.services.conversation.reply_text import screen_bubbles
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.send import submit_message
 from app.services.hil.connected_app import approval_link
@@ -123,11 +125,20 @@ async def _answer(
         outcome = await await_outcome(log, conversation_id, user_id, asked, wait)
     except TimeoutError:
         return await _pending(log, conversation_id, user_id, asked)
+    reply = _as_text(outcome.said, conversation_id)
     if outcome.failure is not None:
         return AskFailed(
-            conversation_id=conversation_id, seq=seq, reply=outcome.text, failure=outcome.failure
+            conversation_id=conversation_id, seq=seq, reply=reply, failure=outcome.failure
         )
-    return AskReplied(conversation_id=conversation_id, seq=seq, reply=outcome.text)
+    return AskReplied(conversation_id=conversation_id, seq=seq, reply=reply)
+
+
+def _as_text(replies: Sequence[Reply], conversation_id: str) -> str:
+    """Return the replies as one text, holding the bubbles the user reads in the chat."""
+    links = runtime_ports().links
+    return "\n\n".join(
+        bubble for reply in replies for bubble in screen_bubbles(reply.text, conversation_id, links)
+    )
 
 
 async def _opened_by(grant_id: str, conversation_id: str, user_id: str) -> bool:
@@ -145,13 +156,11 @@ async def _pending(
 ) -> AskPending:
     """Return what GAIA has said so far, and the approvals the work it caused waits on."""
     state = await log.state(conversation_id, user_id)
-    _, reply = last_answer(
-        asked.entry.id, await log.read_after(conversation_id, user_id, asked.seq)
-    )
+    entries = await log.read_after(conversation_id, user_id, asked.seq)
     return AskPending(
         conversation_id=conversation_id,
         seq=asked.seq,
-        reply=reply.text if reply is not None else "",
+        reply=_as_text(said_to(asked.entry.id, entries), conversation_id),
         approvals=[
             approval_link(approval_id, conversation_id)
             for work in state.work

@@ -32,12 +32,14 @@ STOPPED = "stopped"
 
 @dataclass(frozen=True)
 class EntryOutcome:
-    """How an entry ended: the last settle that answered it, that settle's reply, and its work's ends."""
+    """How an entry ended: the last settle that answered it, that settle's reply, its work's ends, and all it was told."""
 
     # None when a Stop dropped the entry before any reply answered it.
     settled: ReplySettled | None
     reply: Reply | None
     work: tuple[WorkFinished, ...]
+    #: Every reply to it in order, those given while its work still ran too.
+    said: tuple[Reply, ...] = ()
 
     @property
     def stopped(self) -> bool:
@@ -81,7 +83,22 @@ def entry_outcome(
         e.entry for e in entries if isinstance(e.entry, WorkFinished) and e.entry.task_id in tasks
     )
     settled, reply = last_answer(entry_id, entries)
-    return EntryOutcome(settled=settled, reply=reply, work=finished)
+    return EntryOutcome(
+        settled=settled, reply=reply, work=finished, said=said_to(entry_id, entries)
+    )
+
+
+def said_to(entry_id: str, entries: Sequence[LoggedEntry]) -> tuple[Reply, ...]:
+    """Return, in order, every reply of each attempt that answered the entry, also those naming no message."""
+    replies = {e.entry.reply_id: e.entry for e in entries if isinstance(e.entry, Reply)}
+    attempts = {
+        replies[e.entry.reply_id].run_id
+        for e in entries
+        if isinstance(e.entry, ReplySettled)
+        and entry_id in e.entry.answers
+        and e.entry.reply_id in replies
+    }
+    return tuple(reply for reply in replies.values() if reply.run_id in attempts)
 
 
 def last_answer(
