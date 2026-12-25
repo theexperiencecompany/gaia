@@ -257,10 +257,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         rows = await self._rows(
             self._document_select()
             .add_columns(ConversationRow.task_id)
-            .join(
-                ConversationRow,
-                ConversationRow.conversation_id == ApprovalLedgerRow.conversation_id,
-            )
+            .join(ConversationRow)
             .where(
                 ApprovalLedgerRow.user_id == user_id,
                 ApprovalLedgerRow.outcome.is_(None),

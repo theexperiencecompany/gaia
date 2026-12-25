@@ -115,6 +115,8 @@ RUN_STOP_PREFIX = "run:stop:"
 STATE_KEY_PREFIX = "oauth_state"
 # Single-use login-free integration-connect codes: code -> {user_id, integration_id}.
 CONNECT_LINK_PREFIX = "connect_link"
+EMAIL_CODE_SENDS_PREFIX = "email_code_sends"
+EMAIL_CODE_ATTEMPTS_PREFIX = "email_code_attempts"
 CONNECT_HANDBACK_PREFIX = "connect_handback"
 PLATFORM_LINK_TOKEN_PREFIX = "platform_link_token"  # nosec B105
 PLATFORM_LINK_TOKEN_TTL = TEN_MINUTES_TTL
