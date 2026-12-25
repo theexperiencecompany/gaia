@@ -35,6 +35,7 @@ import pytest
 from redis.asyncio.connection import ConnectionPool
 from starlette.types import Receive, Scope, Send
 
+from tests._harness.waits import never
 from tests.hypothesis_profiles import load_profile as load_hypothesis_profile
 
 load_hypothesis_profile()
@@ -195,10 +196,11 @@ class _FenceRedisPubSub:
     async def get_message(
         self, *_args: object, timeout: float | None = None, **_kwargs: object
     ) -> None:
-        # Honor the poll timeout as real pubsub does: sleep, then report no
-        # message. A tight return-None loop never suspends, so a while-True
-        # consumer could never be cancelled — cancel() needs a suspension point.
-        await asyncio.sleep(timeout if isinstance(timeout, (int, float)) and timeout > 0 else 0)
+        # As real pubsub does: nothing until the poll times out. A tight return-None loop never
+        # suspends, so a while-True consumer could never be cancelled.
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(timeout or 0):
+                await never()
 
     def __getattr__(self, name: str) -> Callable[..., Awaitable[None]]:
         async def _noop(*_args: object, **_kwargs: object) -> None:

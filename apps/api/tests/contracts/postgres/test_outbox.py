@@ -10,12 +10,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
-from typing import ClassVar
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import never
 from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery
 
@@ -154,11 +155,16 @@ async def test_a_committed_row_runs_once_across_concurrent_drainers(
 
     await owe()
 
-    async def slow(payload: object) -> None:
-        await asyncio.sleep(0.05)
+    everyone_claimed = asyncio.Barrier(3)
+    claim_due = outbox_repository.claim_due
 
-    ran.side_effect = slow
-    results = await asyncio.gather(drain_outbox(), drain_outbox(), drain_outbox())
+    async def claim_with_the_others(*args: Any) -> list[OutboxDocument]:
+        claimed = await claim_due(*args)
+        await everyone_claimed.wait()
+        return claimed
+
+    with patch.object(outbox_repository, "claim_due", claim_with_the_others):
+        results = await asyncio.gather(drain_outbox(), drain_outbox(), drain_outbox())
 
     ran_for = sorted(str(call.args[0]["ticket_id"]) for call in ran.await_args_list)
     assert ran_for == sorted(keys)
@@ -582,10 +588,7 @@ async def test_one_drain_claims_at_most_a_batch_of_due_rows(
 async def test_an_effect_that_outruns_its_timeout_is_retried_with_the_timeout_as_its_error(
     pg_engine: AsyncEngine, ran: AsyncMock
 ) -> None:
-    async def hangs(payload: object) -> None:
-        await asyncio.sleep(5)
-
-    ran.side_effect = hangs
+    ran.side_effect = never
     await outbox_repository.add(_support_emails("T-slow"), user_id=None)
 
     with patch("app.services.outbox.drain.OUTBOX_EFFECT_TIMEOUT", timedelta(milliseconds=50)):

@@ -19,6 +19,7 @@ import pytest_asyncio
 import websockets
 
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
     BY_HAND,
     LOCAL_FIXTURE_HOST,
@@ -32,7 +33,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
 _KEY = "by-hand-test-key"
 _WAIT_SECONDS = 10.0
-_POLL_SECONDS = 0.05
 
 _CODE_AT, _PLAIN_AT = (30, 150), (100, 220)
 _ASK_AT, _NAME_AT, _SIGN_IN_AT = (100, 280), (100, 340), (100, 400)
@@ -101,14 +101,15 @@ class _User:
         return str(info.raise_for_status().json()["title"])
 
     async def until_title(self, wanted: str) -> None:
-        """Poll the host, the only one that says it, until the front page's title is wanted."""
-        seen = ""
-        for _ in range(int(_WAIT_SECONDS / _POLL_SECONDS)):
-            seen = await self.title()
-            if seen == wanted:
-                return
-            await asyncio.sleep(_POLL_SECONDS)
-        raise AssertionError(f"the page never said {wanted!r}; it says {seen!r}")
+        """Ask the host, the only one that says it, until the front page's title is wanted."""
+        said = ""
+
+        async def says() -> bool:
+            nonlocal said
+            said = await self.title()
+            return said == wanted
+
+        await until(says, f"the page saying {wanted!r}", within=_WAIT_SECONDS, seen=lambda: said)
 
     async def until_asked(self, after: int = 0) -> dict[str, Any]:
         await self.until(lambda: self.question is not None and self.question["number"] > after)
