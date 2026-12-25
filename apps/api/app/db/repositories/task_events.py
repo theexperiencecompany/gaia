@@ -33,7 +33,10 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
 
     async def receive(self, event: TaskEventDocument) -> bool:
         """Keep an event; False when its trigger already had it."""
-        return await self._rowcount(self._insert_statement(event).on_conflict_do_nothing()) > 0
+        statement = self._insert_statement(event).on_conflict_do_nothing(
+            index_elements=[TaskEventRow.trigger_id, TaskEventRow.event_key]
+        )
+        return await self._rowcount(statement) > 0
 
     async def answer(
         self, user_id: str, task_id: str, key: str, answer: TaskAnswer, now: datetime
