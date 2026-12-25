@@ -142,14 +142,14 @@ async def test_nobody_reads_another_persons_runs() -> None:
 
 
 async def test_the_newest_run_of_each_task_is_read_with_how_many_there_were() -> None:
-    newest, *_ = [
+    _, newest, _ = [
         await _ran(
             started_at=NOW - day * DAY,
             **FAILED,
             summary=f"Tried {day} days ago",
             error_message=f"It broke {day} days ago",
         )
-        for day in (0, 2, 1)
+        for day in (2, 0, 1)
     ]
     other = await _ran(task_id=MINE_TOO)
 

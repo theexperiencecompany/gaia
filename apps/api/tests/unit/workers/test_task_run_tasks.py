@@ -16,7 +16,7 @@ from app.models.workflow_execution_models import RecordedCall, RunMode
 from app.services.tasks.engine.agent import go_on_with_agent
 from app.services.tasks.engine.pipelines import do_the_work
 from app.workers.tasks import task_run_tasks
-from app.workers.tasks.task_run_tasks import continue_task_run, execute_task_run
+from app.workers.tasks.task_run_tasks import continue_task_run, execute_task_run, learn_playbook
 from shared.py.analytics.catalog.attribution import Actor, Trigger
 from shared.py.analytics.context import current_analytics_context
 from tests.factories import make_user_id
@@ -114,3 +114,28 @@ async def test_a_run_deleted_while_it_was_done_has_nothing_to_look_at(
 
     assert await execute_task_run({}, "r1") == "done"
     world.look.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("written", "says"),
+    [(SimpleNamespace(revision=3), "revision 3"), (None, "nothing to write")],
+    ids=["one that holds", "none that holds"],
+)
+async def test_a_playbook_is_written_from_the_run_it_was_asked_for(
+    world: SimpleNamespace, written: SimpleNamespace | None, says: str
+) -> None:
+    run = world.runs[("r1", ME)] = _run()
+    asked: list[object] = []
+
+    async def _learn(of: TaskRunDocument) -> SimpleNamespace | None:
+        """Write what the test says, keeping which run it is of and on whose behalf."""
+        asked.extend((of, current_analytics_context().attribution.trigger))
+        return written
+
+    with (
+        patch.object(task_run_tasks, "learn_from", _learn),
+        patch.object(task_run_tasks, "is_being_deleted", AsyncMock(return_value=False)),
+    ):
+        assert await learn_playbook({}, "r1") == says
+        assert await learn_playbook({}, "gone") == "run deleted"
+    assert asked == [run, Trigger.SYSTEM]
