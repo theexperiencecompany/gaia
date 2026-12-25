@@ -99,7 +99,8 @@ class TodosSubscriptionRegistered(ServerEvent):
     """A trigger subscription was stored on a tracked todo."""
 
     event: ClassVar[str] = "todos:subscription_registered"
-    budget_per_user_day: ClassVar[int] = 10
+    # An email todo registers two (new mail, sent mail) and they arrive in batches: 70 a day seen.
+    budget_per_user_day: ClassVar[int] = 100
 
     trigger_name: Identifier
     action: Identifier
