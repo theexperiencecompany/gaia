@@ -3,18 +3,22 @@ import { getGaiaIcon, PackageOpenIcon, ToolsIcon } from "@icons";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { View } from "react-native";
+import { cn } from "@/lib/utils";
+import { useLogoLook } from "@/ui/logo-look";
 
 /** Logos are files on the live website, whichever server the app talks to. */
 const LOGO_ORIGIN = "https://heygaia.io";
 
 function Logo({ src, size }: { src: string; size: number }) {
   const [hasFailed, setHasFailed] = useState(false);
+  const { tintColor, edge } = useLogoLook(src);
   if (hasFailed)
     return <PackageOpenIcon size={size} className="text-ink-muted" />;
   return (
     <Image
       source={{ uri: src.startsWith("/") ? `${LOGO_ORIGIN}${src}` : src }}
-      style={{ width: size, height: size, borderRadius: size * 0.18 }}
+      style={[{ width: size, height: size, borderRadius: size * 0.18 }, edge]}
+      tintColor={tintColor}
       contentFit="contain"
       onError={() => setHasFailed(true)}
     />
@@ -38,21 +42,13 @@ export function getToolCategoryIcon(
   const drawn = icon.src ? (
     <Logo src={icon.src} size={size} />
   ) : (
-    <Glyph size={size} color={icon.iconColorRaw} />
+    <Glyph size={size} className={icon.iconColor} />
   );
   if (!showBackground) return drawn;
   return (
     // The tints are see-through: on their own, stacked tiles would show one another.
     <View className="rounded-lg bg-page">
-      <View
-        style={{
-          padding: 4,
-          borderRadius: 8,
-          backgroundColor: icon.bgColorRaw,
-        }}
-      >
-        {drawn}
-      </View>
+      <View className={cn("rounded-lg p-1", icon.bgColor)}>{drawn}</View>
     </View>
   );
 }

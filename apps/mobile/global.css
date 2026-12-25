@@ -4,3 +4,4 @@
 @import "./generated/theme.css";
 
 @source "../../libs/shared/ts/src/cards";
+@source "../../libs/shared/ts/src/icons/tool-icon-config.ts";

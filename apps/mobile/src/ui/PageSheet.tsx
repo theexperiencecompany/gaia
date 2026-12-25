@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Modal, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHold } from "@/lib/holds";
+import { InSheet } from "./in-sheet";
 import { themedStyles } from "./theme";
 
 interface PageSheetProps {
@@ -35,7 +36,7 @@ export function PageSheet({
           Platform.OS === "android" && { paddingTop: insets.top },
         ]}
       >
-        {children}
+        <InSheet value={true}>{children}</InSheet>
       </View>
     </Modal>
   );

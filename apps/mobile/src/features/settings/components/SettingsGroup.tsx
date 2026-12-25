@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { type ReactNode, use } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
+import { cn } from "@/lib/utils";
+import { InSheet } from "@/ui/in-sheet";
 
 interface SettingsGroupProps {
   /** What the rows have in common, above the panel. */
@@ -18,6 +20,7 @@ export function SettingsGroup({
   footer,
   children,
 }: SettingsGroupProps) {
+  const isInSheet = use(InSheet);
   return (
     <View className="gap-2">
       {title ? (
@@ -28,7 +31,12 @@ export function SettingsGroup({
           {control}
         </View>
       ) : null}
-      <View className="overflow-hidden rounded-3xl bg-card py-1">
+      <View
+        className={cn(
+          "overflow-hidden rounded-3xl py-1",
+          isInSheet ? "bg-raised" : "bg-card",
+        )}
+      >
         {children}
       </View>
       {footer ? (
