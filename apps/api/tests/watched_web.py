@@ -13,11 +13,12 @@ import httpx
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
-from app.models.task_models import TaskWatch
+from app.models.task_models import TaskWatch, WatchSource
 from app.models.watch_models import WatchMemory, WatchPick
 from app.models.web_search_models import ResearchSearchResult, SearchResultItem
-from app.services.tasks.watching import fetching, planning, questions
+from app.services.tasks.watching import beginning, fetching, moving, planning, questions
 from app.services.tasks.watching.beginning import first_look
+from app.services.tasks.watching.fetching import Fetched
 from app.services.tasks.watching.looked import Look, Proven, Watched
 from app.services.tasks.watching.looking import look
 from app.services.tasks.watching.page import Page
@@ -72,6 +73,13 @@ UNSURE: dict[str, dict[str, object]] = {
     "task_watch_count": {"counts": [], "maybe": []},
     "task_watch_news": {"line": None, "happened": False, "why": "nothing about it"},
 }
+
+
+async def _fetch(user_id: str, source: WatchSource) -> Fetched:
+    """Read a source as the real one does, for somebody: an app is read as the user it belongs to."""
+    if not user_id:
+        raise AssertionError(f"{source.label} is read for nobody")
+    return await fetching.fetch(user_id, source)
 
 
 class Model:
@@ -143,6 +151,7 @@ class Web:
         self._opened += 1
         if self._opened == 1:
             self._stand_ins = [
+                *(patch.object(each, "fetch", _fetch) for each in (beginning, moving, planning)),
                 patch.object(fetching, "open_public_http_url", _answer),
                 patch.object(fetching, "drawn_markup", self._draw),
                 patch.object(fetching, "search_for_watch", self._search),

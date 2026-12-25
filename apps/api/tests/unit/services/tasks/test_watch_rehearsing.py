@@ -7,13 +7,11 @@ from typing import Any
 import pytest
 
 from app.models.task_models import TaskWatch
-from app.models.watch_models import WatchMemory, WatchPick, WatchSpot
+from app.models.watch_models import WatchPick, WatchSpot
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looked import Watched
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
-from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.value_look import spots_for
 
 URL = "https://shop.example/desk"
@@ -33,7 +31,7 @@ def _notices(page: Page, pick: WatchPick, template: str, **condition: Any) -> bo
             "every_minutes": 60,
         }
     )
-    return would_notice(Watched("u1", watch, WatchMemory(pick=pick), Seen()), page)
+    return would_notice(watch, pick, page)
 
 
 def _spots(page: Page, words: str, number: int | None = 0) -> WatchPick:

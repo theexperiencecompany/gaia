@@ -5,10 +5,9 @@ from dataclasses import replace
 from typing import Final
 
 from app.constants.tasks import WatchTemplate
-from app.models.task_models import WatchCondition
+from app.models.task_models import TaskWatch, WatchCondition
 from app.models.watch_models import WatchPick, WatchSpot
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looked import Watched
 from app.services.tasks.watching.numbers import NUMBER, numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.spots import Company, are_all_sure, find, is_sure, number_of
@@ -18,13 +17,12 @@ from app.services.tasks.watching.value_look import passes
 _PAST_BY: Final = 1.0
 
 
-def would_notice(watched: Watched, page: Page) -> bool:
+def would_notice(watch: TaskWatch, pick: WatchPick, page: Page) -> bool:
     """Whether a watch finds its place again on the page it was made on, and sees what it waits for there."""
-    pick = watched.memory.pick
-    if watched.watch.template is WatchTemplate.NEW_ITEMS:
+    if watch.template is WatchTemplate.NEW_ITEMS:
         return _has_the_list(pick, page)
-    if watched.watch.template is WatchTemplate.THRESHOLD:
-        return _notices_the_number(watched.watch.condition, pick.spots, page)
+    if watch.template is WatchTemplate.THRESHOLD:
+        return _notices_the_number(watch.condition, pick.spots, page)
     return are_all_sure(pick.spots, page)
 
 

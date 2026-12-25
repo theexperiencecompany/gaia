@@ -28,7 +28,7 @@ from app.services.tasks.watching.beginning import first_look, slowest_allowed, w
 from app.services.tasks.watching.documents import FEED_PATH
 from app.services.tasks.watching.fetching import Fetched, Unseen, fetch
 from app.services.tasks.watching.lists import EntryList, lists_on, title_key
-from app.services.tasks.watching.looked import Unproven, Watched
+from app.services.tasks.watching.looked import Unproven
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
 from app.services.tasks.watching.value_look import currency_at, has_number, number_at, spots_for
@@ -192,8 +192,7 @@ async def _tried(
     if isinstance(looked, Unproven):
         why = looked.why or "it isn't there"
         return WatchReadResponse(trouble=f"GAIA can't read {asked.source.label} there: {why}")
-    tried = Watched(user_id, watch, looked.memory, looked.seen)
-    if not would_notice(tried, page):
+    if not would_notice(watch, looked.memory.pick, page):
         return WatchReadResponse(trouble=f"GAIA can't follow {asked.source.label} there reliably")
     # A price past its limit already is shown as it is, and told at the first check once they agree.
     return WatchReadResponse(watch=asked, reading=looked.value)
@@ -211,7 +210,7 @@ async def _simpler_feed(user_id: str, source: WatchSource, page: Page) -> tuple[
     """Watch a page's own feed instead of the page when it has the same list: it keeps its form for years."""
     pick = source.pick
     listed = next((x for x in lists_on(page) if pick and x.path == pick.list_path), None)
-    if listed is None or page.is_feed or page.is_json:
+    if listed is None:
         return source, page
     for url in page.feeds:
         feed_source = source.model_copy(update={"url": url, "rung": WatchRung.FEED})
@@ -225,7 +224,7 @@ async def _simpler_feed(user_id: str, source: WatchSource, page: Page) -> tuple[
 def _is_same_list(one: EntryList, other: EntryList) -> bool:
     """Whether two lists are one, each with the other's newest entry: a feed left behind lacks it."""
     first, second = ([title_key(entry.title) for entry in x.entries] for x in (one, other))
-    if not first or not second or first[0] not in second or second[0] not in first:
+    if not second or first[0] not in second or second[0] not in first:
         return False
     fewest, shared = min(len(first), len(second)), len({*first} & {*second})
     return shared >= max(min(_SAME_ENTRIES, fewest), _SAME_LIST * fewest)
