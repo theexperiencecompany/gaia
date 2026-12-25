@@ -1205,7 +1205,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "topic": "briefs" | "updates" | "tips" | "all";
+    "topic": "briefs" | "updates" | "tips" | "news" | "all";
   };
   "notification:viewed": {
     "notification_id": string;
@@ -1329,11 +1329,11 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account" | "news";
     "step"?: string;
   };
   "platform_email:visited": {
-    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account" | "news";
     "step"?: string;
   };
   "profile:link_copied": {

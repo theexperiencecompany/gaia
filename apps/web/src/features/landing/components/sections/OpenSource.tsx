@@ -6,7 +6,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { avatarVariants } from "@/components/shared/controlVariants";
 import { ChevronRight, StarFilledIcon } from "@/components/shared/icons";
 import { RaisedButton } from "@/components/ui/raised-button";
-import Spinner from "@/components/ui/spinner";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useGitHubContributors } from "@/hooks/useGitHubContributors";
 
 import LargeHeader from "../shared/LargeHeader";
@@ -102,7 +102,7 @@ export default function OpenSource() {
   if (isLoading) {
     contributorsBody = (
       <div className="flex items-center gap-2">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-ink-strong sm:h-8 sm:w-8"></div>
+        <MascotSpinner size="inline" />
         <span className="text-sm text-ink-muted sm:text-base">
           Loading contributors...
         </span>
@@ -121,7 +121,7 @@ export default function OpenSource() {
       <Suspense
         fallback={
           <div className="flex items-center gap-2">
-            <Spinner />
+            <MascotSpinner size="inline" />
             <span className="text-sm text-ink-muted sm:text-base">
               Loading contributors...
             </span>

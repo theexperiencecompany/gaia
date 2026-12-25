@@ -109,7 +109,7 @@ describe("NotificationSettings", () => {
     vi.clearAllMocks();
     mockLinked("telegram");
     getChannels.mockResolvedValue(ALL_ON);
-    getTopics.mockResolvedValue({ updates: true, tips: true });
+    getTopics.mockResolvedValue({ updates: true, tips: true, news: true });
     fetchPriority.mockResolvedValue({ priority: [], phone_reachable: false });
     updatePriority.mockImplementation((priority: string[]) =>
       Promise.resolve({ priority, phone_reachable: false }),
@@ -200,27 +200,34 @@ describe("NotificationSettings", () => {
     expect(await screen.findByText(EMAIL_CHANNEL_DESCRIPTION)).toBeTruthy();
   });
 
-  it("turns tips off on their own, and back on when the save fails", async () => {
-    putTopics.mockRejectedValue(new Error("boom"));
-    render(<NotificationSettings />);
-    const tips = (await screen.findByRole("switch", {
-      name: "Email me tips and check-ins",
-    })) as HTMLInputElement;
+  it.each([
+    ["updates", "Email me results and reminders"],
+    ["tips", "Email me tips and check-ins"],
+    ["news", "Email me news and offers"],
+  ])(
+    "turns %s off on their own, and back on when the save fails",
+    async (topic, name) => {
+      putTopics.mockRejectedValue(new Error("boom"));
+      render(<NotificationSettings />);
+      const choice = (await screen.findByRole("switch", {
+        name,
+      })) as HTMLInputElement;
 
-    fireEvent.click(tips);
+      fireEvent.click(choice);
 
-    await waitFor(() =>
-      expect(putTopics).toHaveBeenCalledWith({ tips: false }),
-    );
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(tips.checked).toBe(true);
-    expect(putChannels).not.toHaveBeenCalled();
-  });
+      await waitFor(() =>
+        expect(putTopics).toHaveBeenCalledWith({ [topic]: false }),
+      );
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(choice.checked).toBe(true);
+      expect(putChannels).not.toHaveBeenCalled();
+    },
+  );
 
   it("shows a stored choice, never a guess, and points briefs at their own settings", async () => {
     getTopics
       .mockRejectedValueOnce(new Error("boom"))
-      .mockResolvedValueOnce({ updates: true, tips: false });
+      .mockResolvedValueOnce({ updates: true, tips: false, news: true });
     render(<NotificationSettings />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));

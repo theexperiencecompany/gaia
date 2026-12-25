@@ -18,6 +18,8 @@ export const SIGN_IN_FAILED =
 /** Signs in or signs up: both pages show the same card, which finds out which it is. */
 export const LOGIN_PATH = "/login";
 export const SIGNUP_PATH = "/signup";
+/** Where middleware.ts sends a /login visit whose query says something. The address stays /login. */
+export const LOGIN_RETURN_PATH = "/login/return";
 /** The same card inside the desktop app, where Google has to open in a browser. */
 export const DESKTOP_LOGIN_PATH = "/desktop-login";
 

@@ -51,6 +51,8 @@ DEV_USER_MISSING_HINT = "mint it via POST /api/v1/dev/users"
 AUDIT_ACTOR_DEVICE_DAEMON = "device-daemon"
 # Authenticated by the shared bot API key.
 AUDIT_ACTOR_BOT_API = "bot-api"
+# Authenticated by MAILROOM_TOKEN; Mailroom asks the founder for a passkey first.
+AUDIT_ACTOR_MAILROOM = "mailroom"
 # The presented credential resolved to no principal.
 AUDIT_ACTOR_UNAUTHENTICATED = "unauthenticated"
 

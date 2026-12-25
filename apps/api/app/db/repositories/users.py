@@ -26,14 +26,12 @@ from sqlalchemy import (
     ColumnElement,
     Select,
     Text,
-    and_,
     cast,
     delete,
     func,
     inspect,
     literal,
     literal_column,
-    not_,
     or_,
     select,
     update as sql_update,
@@ -44,7 +42,7 @@ from sqlalchemy.engine import RowMapping
 from app.config.feature_flags import FeatureFlag
 from app.constants.cache import USER_CACHE_PREFIX
 from app.constants.email import EmailTopic, SignupDelivery
-from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES, NotificationChannel
+from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
@@ -63,6 +61,7 @@ from app.db.tables.identity import (
 )
 from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
+from app.db.user_predicates import seen_between, takes_email
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences, StandingPermission
 from app.models.nurture_models import NurtureHistoryEntry, NurtureState
@@ -293,24 +292,6 @@ def _link_records(
         if link.connected_at is not None:
             connected[link.platform] = link.connected_at
     return links, connected or None
-
-
-def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[bool]:
-    """Match users whose last-seen instant (last_active_at, else created_at) is in status."""
-    after, until = status_window(status, now)
-
-    def within(column: Column[object]) -> ColumnElement[bool]:
-        bounds: list[ColumnElement[bool]] = []
-        if after is not None:
-            bounds.append(column > after)
-        if until is not None:
-            bounds.append(column <= until)
-        return and_(*bounds)
-
-    return or_(
-        within(_USER_COLUMNS.last_active_at),
-        and_(UserRow.last_active_at.is_(None), within(_USER_COLUMNS.created_at)),
-    )
 
 
 def _jsonb_merge(column: Column[object], patch: Mapping[str, object]) -> ColumnElement[object]:
@@ -622,7 +603,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     def _status_where(
         self, status: ActivityStatus, among: Collection[str] | None
     ) -> list[ColumnElement[bool]]:
-        where = [_activity_window(status, _now())]
+        where = [seen_between(*status_window(status, _now()))]
         if among is not None:
             where.append(UserRow.id.in_(list(among)))
         return where
@@ -650,12 +631,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         Send eligibility (timezone hour, frequency caps, step windows) is decided per user per
         run, not by this query.
         """
-        email_off = UserRow.notification_channel_prefs.contains(
-            {NotificationChannel.EMAIL.value: False}
-        )
         return await self._find(
             UserRow.created_at >= created_since,
-            or_(UserRow.notification_channel_prefs.is_(None), not_(email_off)),
+            takes_email(),
             *(() if after is None else (UserRow.id > after,)),
             sort=[("id", 1)],  # pragma: no mutate — any non-descending direction sorts ascending
             limit=limit,
@@ -683,7 +661,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     def _backfill_where(self, eligible_before: datetime) -> list[ColumnElement[bool]]:
         # An id is ordered by its creation second, so the launch cutoff is an id bound.
         return [
-            _activity_window(ActivityStatus.ACTIVE, _now()),
+            seen_between(*status_window(ActivityStatus.ACTIVE, _now())),
             UserRow.id < object_id_floor(eligible_before),
             UserRow.memory_backfilled.is_(None),
         ]

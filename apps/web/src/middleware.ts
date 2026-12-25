@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import createMiddleware from "next-intl/middleware";
 
 import { SITE_URL } from "./config/site";
+import { withLoginReturn } from "./features/auth/api/loginReturn";
 import { selfhostHomeRedirect } from "./features/auth/api/selfhostHomeRedirect";
 import { stripLocalePrefix } from "./i18n/config";
 import { routing } from "./i18n/routing";
@@ -112,7 +113,7 @@ export default async function middleware(request: NextRequest) {
     const selfhostHome = await selfhostHomeRedirect(request);
     if (selfhostHome) return selfhostHome;
   }
-  const response = localeResponse(request);
+  const response = localeResponse(withLoginReturn(request));
   if (!isIndexableHost(request.headers.get("host"))) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }

@@ -9,7 +9,6 @@ LINK_CONTENT_EDGE_TOKEN, a secret only it holds; any other caller cannot.
 """
 
 from datetime import UTC, datetime
-import secrets
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Query, Request, Response, status
@@ -32,6 +31,7 @@ from app.services.links.serving import snapshot_response, thumbnail_response
 from app.services.links.urls import build_url
 from app.utils.errors import AppError
 from app.utils.loggable_path import LINK_CONTENT_ROUTE_PREFIX
+from app.utils.shared_secret import holds_secret
 from shared.py.wide_events import log
 
 router = APIRouter(prefix=LINK_CONTENT_ROUTE_PREFIX, tags=["Link Content"], include_in_schema=False)
@@ -41,18 +41,11 @@ def _not_found() -> AppError:
     return AppError(message="Not found", status_code=404, code="link_content_not_found")
 
 
-def _from_content_edge(request: Request) -> bool:
-    expected = settings.LINK_CONTENT_EDGE_TOKEN
-    presented = request.headers.get(CONTENT_EDGE_HEADER)
-    return (
-        expected is not None
-        and presented is not None
-        and secrets.compare_digest(presented.encode(), expected.encode())
-    )
-
-
 def _arrived_on_origin(request: Request, content_id: str) -> bool:
-    forwarded = request.headers.get(CONTENT_HOST_HEADER) if _from_content_edge(request) else None
+    from_edge = holds_secret(
+        request.headers.get(CONTENT_EDGE_HEADER), settings.LINK_CONTENT_EDGE_TOKEN
+    )
+    forwarded = request.headers.get(CONTENT_HOST_HEADER) if from_edge else None
     host = forwarded or request.headers.get("host")
     return host is not None and host.lower() == content_origin_host(content_id)
 
