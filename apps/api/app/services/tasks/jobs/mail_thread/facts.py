@@ -241,7 +241,7 @@ def written_times(free: list[Span] | None) -> str:
     days: dict[str, list[str]] = {}
     for starts, ends in free:
         days.setdefault(f"{starts:%a %d %b}", []).append(f"{_clock(starts)}-{_clock(ends)}")
-    return "\n".join(f"{day}: {', '.join(spans)}" for day, spans in days.items())
+    return "\n".join(f"{day}: free {', '.join(spans)}" for day, spans in days.items())
 
 
 def _clock(moment: datetime) -> str:

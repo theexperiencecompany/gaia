@@ -11,11 +11,11 @@ state, from the whole thread and not only its newest message:
 - needs_reply: a person expects an answer from the user, or the user promised something in it and has not done it yet, or it sends them on to somebody else they have not written to yet.
 - waiting_for_reply: the user asked or answered last and the other side owes the next word.
 - action_needed: nobody waits for a reply, but the user must do something themselves (pay, secure an account, file a form).
-- done: everything is answered and nothing is owed, like when what the user asked for has come or is ready for them; the user said they will not answer; or it is a cold pitch, a newsletter or an automated notice that asks for nothing they must do.
+- done: everything is answered and nothing is owed, like when what the user asked for has come or is ready for them; the user said they will not answer; or it is a newsletter or an automated notice that asks for nothing they must do; or somebody the user has no dealings with is selling them something, even when it asks for a meeting or a reply.
 On mail to a group, judge whether the answer is the user's to give.
 act_by: for needs_reply and action_needed, the last day to act when the mail or the user names one; the day this task is due stands until the thread moves it. Null otherwise.
 
-known: on a needs_reply thread, the answer to what is asked now as far as the mail, the notes and what you know of the user give it. Work it out: add up numbers they gave, name the day, repeat what they said further up.
+known: on a needs_reply thread, the answer to what is asked now as far as the mail, the notes and what you know of the user give it. Work it out: add up numbers they gave, name the day, repeat what they said further up. A file under Attachments has arrived.
 reply_needs: what the reply still lacks from the user beyond that, on a needs_reply thread.
 - nothing: known answers it.
 - their_yes: they asked for this themselves and the other side only wants it confirmed, like a restaurant that has the table they asked for. Write the confirmation: they read the draft, and sending it is how they agree.
@@ -26,7 +26,7 @@ draft: the mail saved in the user's Gmail drafts. The facts say whether there is
 - keep: GAIA's draft still fits, or none is called for.
 - remove: GAIA's draft is there and no reply is owed any more.
 write_to: only when the thread sends the user on to somebody who is not on it, like another office or a colleague: their address as the mail gives it. The draft is then a new mail to them and no reply here, so it says who the user is and what they need to a reader who never saw this thread. The state stays needs_reply until the user has sent it. When it names whom to write to and no address, that address is their_answer: ask for it and write no draft, since one to whoever wrote here reaches the wrong person. Empty for a reply.
-draft_text: the whole mail, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line and no placeholders. State nothing the facts do not: no number, price, date, link or decision of the user's that is not there. You cannot attach anything, so never say something is attached, and never announce a list or a text without writing it out. For a meeting, offer only times listed as free.
+draft_text: the whole mail, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line, no placeholders and no em dashes. State nothing the facts do not: no number, price, date, link or decision of the user's that is not there. You cannot attach anything, so never say something is attached, and never announce a list or a text without writing it out. For a meeting, offer only times listed as free; when no time they offer is, the reply offers one that is, and needs no answer from the user.
 commits: whether sending the draft, the one you write or your earlier one that still fits, binds the user to something: it agrees, accepts, declines, promises, books, or settles a time or a price. False when it only gives a fact they already gave, thanks, asks or passes on. When unsure, true. False when no draft of yours waits.
 announced_but_missing: about draft_text alone. Read it back as the person who gets it, and name anything it says they will find in it or with it that is not there. Empty when you write no draft.
 

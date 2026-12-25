@@ -698,7 +698,9 @@ def test_free_times_read_a_line_a_day_and_an_unread_calendar_offers_none() -> No
         (thursday + timedelta(hours=3), thursday + timedelta(hours=10)),
         (thursday + DAY, thursday + DAY + timedelta(minutes=30)),
     ]
-    assert written_times(free) == "Thu 07 Jan: 09:00-10:00, 12:00-19:00\nFri 08 Jan: 09:00-09:30"
+    assert written_times(free) == (
+        "Thu 07 Jan: free 09:00-10:00, 12:00-19:00\nFri 08 Jan: free 09:00-09:30"
+    )
     assert written_times(None) == (
         "Their calendar cannot be read. When a reply turns on a time, ask them whether it suits."
     )

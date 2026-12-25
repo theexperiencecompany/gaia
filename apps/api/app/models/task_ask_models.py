@@ -18,7 +18,7 @@ class AskFact(ResponseModel):
     text: str
     #: The words they come from, as they were written.
     said: str
-    #: Who wrote them, by name; None when they are in no mail but in what GAIA knows of the user.
+    #: Who wrote them, by name, or the calendar they stand in; None when GAIA knows them of the user.
     said_by: str | None = None
     is_own: bool = False
     said_at: datetime | None = None

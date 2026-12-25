@@ -9,6 +9,7 @@ import pytest
 
 from app.models.mail_thread_models import MailDecision
 from app.models.task_ask_models import AskFact, AskMail
+from app.services.calendar_events import Span
 from app.services.tasks.jobs.mail_thread.deciding import problems_with
 from app.services.tasks.jobs.mail_thread.drafts import draft_as_read
 from app.services.tasks.jobs.mail_thread.facts import MailFacts
@@ -70,7 +71,7 @@ def test_an_ask_whose_every_amount_was_said_or_accounted_for_holds() -> None:
         (
             {"because": "You paid $72,000 last year."},
             "nothing you were given says $72,000: leave it out, or give the words it was worked "
-            "out from in facts",
+            "out from in facts, copied letter for letter",
         ),
         (
             {"their_words": "Can you sign today?"},
@@ -78,24 +79,19 @@ def test_an_ask_whose_every_amount_was_said_or_accounted_for_holds() -> None:
             "letter",
         ),
         (
-            {"facts": [LESS, {"text": "$84,960", "said": "It comes to $84,960"}]},
-            "facts: these words are in nothing you were given, so copy what was really said or "
-            "leave the fact out: It comes to $84,960",
-        ),
-        (
-            {"facts": [PRICE, LESS, {"text": "yearly", "said": " "}]},
-            "facts: these words are in nothing you were given, so copy what was really said or "
-            "leave the fact out:  ",
+            {"facts": [PRICE, {"text": "$79,012", "said": "Yearly you save 7%"}]},
+            "nothing you were given says $79,012: leave it out, or give the words it was worked "
+            "out from in facts, copied letter for letter",
         ),
         (
             {"facts": [PRICE]},
             "nothing you were given says $79,012: leave it out, or give the words it was worked "
-            "out from in facts",
+            "out from in facts, copied letter for letter",
         ),
         (
             {"happened": "Dana wants $84,690, or 8% off.", "facts": [PRICE, LESS]},
             "nothing you were given says $84,690, 8%: leave it out, or give the words it was "
-            "worked out from in facts",
+            "worked out from in facts, copied letter for letter",
         ),
     ],
 )
@@ -229,10 +225,34 @@ def test_gaias_own_draft_proves_nothing() -> None:
     said = _priced(
         send_question="Ask for less?", facts=[{"text": "$500", "said": "We can pay $500"}]
     )
-    assert _problems(said, _facts(DANA, draft)) == [
-        "facts: these words are in nothing you were given, so copy what was really said or leave "
-        "the fact out: We can pay $500"
+    assert proven_facts(said, _facts(DANA, draft), mail="We can pay $500") == []
+
+
+@pytest.mark.parametrize("misquoted", ["It comes to $84,960", " "])
+def test_a_misquoted_fact_is_not_shown_and_costs_the_thread_nothing(misquoted: str) -> None:
+    said = _priced(facts=[LESS, {"text": "$84,960", "said": misquoted}])
+    assert _problems(said) == []
+    assert [fact.text for fact in proven_facts(said, _facts(DANA), mail="")] == ["$79,012"]
+
+
+def test_a_time_they_are_free_is_a_fact_of_their_calendar() -> None:
+    free = [(datetime(2027, 1, 7, 15, tzinfo=UTC), datetime(2027, 1, 7, 17, tzinfo=UTC))]
+    said = _priced(
+        happened="Maya can do Thursday at 3.",
+        facts=[{"text": "Thursday at 3", "said": "Thu 07 Jan: free 15:00-17:00"}],
+    )
+    assert proven_facts(said, replace(_facts(DANA), free=free), mail="") == [
+        AskFact(text="Thursday at 3", said="Thu 07 Jan: free 15:00-17:00", said_by="Your calendar")
     ]
+
+
+@pytest.mark.parametrize("free", [None, []])
+def test_a_calendar_that_shows_no_free_time_proves_nothing(free: list[Span] | None) -> None:
+    said = _priced(
+        happened="Maya has none in the days ahead.",
+        facts=[{"text": "none", "said": "None in the days ahead."}],
+    )
+    assert proven_facts(said, replace(_facts(DANA), free=free), mail="") == []
 
 
 def test_a_file_named_on_a_mail_can_prove_a_fact() -> None:

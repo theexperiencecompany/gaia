@@ -30,6 +30,8 @@ QUESTION_MAX_CHARS: Final[int] = 200
 SEND_QUESTION_MAX_CHARS: Final[int] = 70
 BECAUSE_MAX_CHARS: Final[int] = 140
 THEIR_WORDS_MAX_CHARS: Final[int] = 120
+#: Where a fact on a free time was read, as the user is told.
+CALENDAR_SOURCE: Final[str] = "Your calendar"
 #: How many answers a question can offer to pick from, and how long one is.
 CHOICES_MIN: Final[int] = 2
 CHOICES_MAX: Final[int] = 4

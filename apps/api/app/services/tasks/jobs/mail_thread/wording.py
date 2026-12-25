@@ -7,6 +7,7 @@ import re
 
 from app.constants.mail_threads import (
     BECAUSE_MAX_CHARS,
+    CALENDAR_SOURCE,
     CHOICE_MAX_CHARS,
     CHOICES_MAX,
     CHOICES_MIN,
@@ -19,7 +20,7 @@ from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.mail_thread_models import DraftChange, MailDecision, StatedFact, ThreadState
 from app.models.task_ask_models import AskFact, AskMail
 from app.services.composio.custom_tools.gmail_constants import GMAIL_DRAFT_LABEL, GMAIL_SENT_LABEL
-from app.services.tasks.jobs.mail_thread.facts import MailFacts, file_name
+from app.services.tasks.jobs.mail_thread.facts import MailFacts, file_name, written_times
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 
 _NUMBER = r"\d+(?:[.,]\d+|\s\d{3}(?!\d))*"
@@ -51,7 +52,6 @@ def rules_of_the_words(decision: MailDecision, facts: MailFacts) -> dict[str, bo
     happened, send_question = decision.happened.strip(), decision.send_question.strip()
     because, their_words = decision.because.strip(), decision.their_words.strip()
     waits = sends or asks
-    unread = [fact.said for fact in decision.facts if _source_of(fact, facts) is None]
     unproven = _unproven_amounts(decision, facts) if waits else []
     return {
         "something waits for the user, so say in happened what happened": waits and not happened,
@@ -78,10 +78,8 @@ def rules_of_the_words(decision: MailDecision, facts: MailFacts) -> dict[str, bo
             decision.question
         )
         > QUESTION_MAX_CHARS,
-        "facts: these words are in nothing you were given, so copy what was really said or leave "
-        f"the fact out: {'; '.join(unread)}": bool(unread),
         f"nothing you were given says {', '.join(unproven)}: leave it out, or give the words it was "
-        "worked out from in facts": bool(unproven),
+        "worked out from in facts, copied letter for letter": bool(unproven),
     }
 
 
@@ -135,10 +133,13 @@ def _lines_of(decision: MailDecision) -> list[str]:
 
 
 def _unproven_amounts(decision: MailDecision, facts: MailFacts) -> list[str]:
-    """Return each amount the user would read that nobody named and no fact accounts for."""
+    """Return each amount the user would read that nobody named and no fact with a source accounts for."""
     named = {_digits(number) for said in _all_read(facts) for number in _ANY_NUMBER.findall(said)}
     worked_out = {
-        _digits(amount) for fact in decision.facts for amount in _AMOUNT.findall(fact.text)
+        _digits(amount)
+        for fact in decision.facts
+        if _source_of(fact, facts) is not None
+        for amount in _AMOUNT.findall(fact.text)
     }
     return [
         amount
@@ -167,8 +168,11 @@ def _source_of(fact: StatedFact, facts: MailFacts) -> AskFact | None:
                 is_own=GMAIL_SENT_LABEL in message.labels,
                 said_at=_sent_at(message),
             )
-    is_known = any(said in _plain(known) for known in _known(facts))
-    return AskFact(text=fact.text.strip(), said=fact.said.strip()) if is_known else None
+    kept = AskFact(text=fact.text.strip(), said=fact.said.strip())
+    if any(said in _plain(known) for known in _known(facts)):
+        return kept
+    is_a_free_time = bool(facts.free) and said in _plain(written_times(facts.free))
+    return kept.model_copy(update={"said_by": CALENDAR_SOURCE}) if is_a_free_time else None
 
 
 def _all_read(facts: MailFacts) -> Iterator[str]:
