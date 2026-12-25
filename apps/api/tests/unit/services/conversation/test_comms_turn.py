@@ -23,7 +23,6 @@ from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
 from app.agents.tools.core.registry import ToolRegistry
 from app.constants.chat import ConversationSource
 from app.constants.conversation import (
-    DECIDED_APPROVAL_LINE,
     DECIDED_APPROVALS_NOTE,
     WORK_CARDS_NOTE,
     WORK_FILES_NOTE,
@@ -68,6 +67,7 @@ from tests.unit.services.conversation.log_helpers import (
 from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER
 
 MODULE = "app.services.conversation.comms_turn"
+SETTLED = "app.services.conversation.settled_asks"
 PRESENCE_NOTE = "app.agents.context.presence_note"
 
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
@@ -100,6 +100,7 @@ class Seams:
     log: MagicMock
     owner: AsyncMock
     target: AsyncMock
+    task_entries: AsyncMock
 
 
 @pytest.fixture
@@ -130,11 +131,13 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.todo_runs_reported", AsyncMock(return_value=[])) as reported,
         patch(f"{MODULE}.write_up_note", AsyncMock(return_value="write it up")) as write_up,
         patch(f"{MODULE}.runtime_ports", return_value=SimpleNamespace(log=log)),
+        patch(f"{SETTLED}.conversation_log_repository") as task_log,
         patch(
             f"{MODULE}.resolve_proactive_target",
             AsyncMock(return_value=InApp()),
         ) as target,
     ):
+        task_log.read_task_entries = AsyncMock(return_value=[])
         conversations.get_todo_id = AsyncMock(return_value=None)
         conversations.connected_app_grant_id = AsyncMock(return_value=None)
         conversations.is_workflow_execution = AsyncMock(return_value=False)
@@ -153,6 +156,7 @@ def seams() -> Iterator[Seams]:
             log,
             owner,
             target,
+            task_log.read_task_entries,
         )
 
 
@@ -630,29 +634,37 @@ async def test_finished_work_tells_the_reply_what_the_user_already_answered_on_e
     """Regression for conversation 5a9dac9f: the run's next question was dropped after a typed yes."""
     seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
     work = FinishedWork(
-        seq=6, task_id="t1", cause_through=1, answers=(), decided_approvals=("ap1", "ap2", "ap3")
+        seq=6,
+        task_id="t1",
+        cause_through=1,
+        answers=(),
+        decided_approvals=("ap1", "ap2", "ap3", "ap4"),
     )
     seams.log.state.return_value = fold([])[0].model_copy(update={"finished_work": (work,)})
     rows = {
         "ap1": _ledger_row("ap1", "Add Manufact", ApprovalOutcome.APPROVED),
         "ap2": _ledger_row("ap2", "Disconnect keyloom", ApprovalOutcome.DENIED),
         "ap3": _ledger_row("ap3", "Still open", None),
+        "ap4": _ledger_row("ap4", "Add a todo", ApprovalOutcome.EXPIRED),
     }
-    with patch(f"{MODULE}.approval_ledger_repository") as ledger:
+    with patch(f"{SETTLED}.approval_ledger_repository") as ledger:
         ledger.get_by_approval_id = AsyncMock(side_effect=rows.get)
         turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
     seams.log.state.assert_awaited_once_with(CONVERSATION, USER)
+    seams.task_entries.assert_awaited_once_with(
+        CONVERSATION, user_id=USER, through_seq=6, task_ids=["t1"]
+    )
     assert [call.args for call in ledger.get_by_approval_id.await_args_list] == [
         ("ap1",),
         ("ap2",),
         ("ap3",),
+        ("ap4",),
     ]
-    lines = "\n".join(
-        [
-            DECIDED_APPROVAL_LINE.format(summary="Add Manufact", outcome="approved"),
-            DECIDED_APPROVAL_LINE.format(summary="Disconnect keyloom", outcome="denied"),
-        ]
+    lines = (
+        "- Add Manufact: the user said yes; the result says how it went\n"
+        "- Disconnect keyloom: the user said no, so it was NOT done\n"
+        "- Add a todo: its approval expired before the user answered, so it was NOT done"
     )
     assert turn.closing == [
         HumanMessage(content=DECIDED_APPROVALS_NOTE.format(decisions=lines)),
@@ -670,13 +682,13 @@ async def test_finished_work_that_carried_out_an_approval_is_reported_not_silenc
     )
     seams.log.state.return_value = fold([])[0].model_copy(update={"finished_work": (work,)})
     row = _ledger_row("ap1", "Change your saved instructions", ApprovalOutcome.APPROVED)
-    with patch(f"{MODULE}.approval_ledger_repository") as ledger:
+    with patch(f"{SETTLED}.approval_ledger_repository") as ledger:
         ledger.get_by_approval_id = AsyncMock(return_value=row)
         turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
     (note, _clock) = turn.closing
     told = str(note.content).lower()
-    assert "change your saved instructions: approved" in told
+    assert "change your saved instructions: the user said yes" in told
     assert "silent" not in told
     assert "report" in told
 
