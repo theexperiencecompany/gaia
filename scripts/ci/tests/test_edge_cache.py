@@ -1,4 +1,4 @@
-"""smoke-web.sh edge-cache: a page Cloudflare stops caching fails, and so does a sign-in page it starts caching."""
+"""smoke-web.sh edge-cache: a page Cloudflare stops caching fails, and so does a visitor's own page it starts caching."""
 
 from __future__ import annotations
 
@@ -10,7 +10,8 @@ from http_stub import Response, Routes, serve
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "smoke-web.sh"
-CACHED = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/todos")
+CACHED = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/todos", "/login")
+PER_VISITOR = ("/login?return_url=%2Ftodos", "/login?error=1", "/desktop-login")
 
 
 def _page(cache: str | None, status: int = 200) -> Response:
@@ -19,7 +20,7 @@ def _page(cache: str | None, status: int = 200) -> Response:
 
 def _site(**changed: Response | list[Response]) -> Routes:
     routes: Routes = {page: [_page("MISS"), _page("HIT")] for page in CACHED}
-    routes["/login"] = _page("DYNAMIC")
+    routes |= {page: _page("BYPASS") for page in PER_VISITOR}
     return routes | {f"/{name}": answer for name, answer in changed.items()}
 
 
@@ -53,7 +54,14 @@ def test_a_page_the_edge_never_answers_fails_by_name(answer: Response) -> None:
 
 
 @pytest.mark.parametrize("status", [200, 302])
-def test_a_shared_copy_of_the_sign_in_page_fails(status: int) -> None:
-    proc = _run(_site(login=[_page("MISS", status), _page("HIT", status)]))
+@pytest.mark.parametrize("page", PER_VISITOR)
+def test_a_shared_copy_of_a_page_made_for_one_visitor_fails(page: str, status: int) -> None:
+    proc = _run(_site() | {page: [_page("MISS", status), _page("HIT", status)]})
     assert proc.returncode == 1
-    assert "/login came from the shared cache" in proc.stderr
+    assert f"{page} came from the shared cache" in proc.stderr
+
+
+def test_the_plain_sign_in_page_may_be_shared_and_must_be() -> None:
+    proc = _run(_site(login=_page("DYNAMIC")))
+    assert proc.returncode == 1
+    assert "/login never came from the edge cache in 6 reads" in proc.stderr
