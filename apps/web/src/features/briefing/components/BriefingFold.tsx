@@ -2,6 +2,7 @@
 
 import { ArrowExpand01Icon } from "@icons";
 import { briefPath, type FoldedBriefSummary } from "@shared/cards/brief";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { LetterModal, LetterSheet } from "@/components/shared/LetterModal";
@@ -49,7 +50,7 @@ export function BriefingFold({
   } else if (opened?.kind === "failed") {
     letterBody = (
       <LoadError
-        className="bg-zinc-800"
+        className="bg-card"
         title="Couldn't load this brief"
         description="It's still in your briefings. This letter just couldn't reach it."
         onRetry={retry}
@@ -57,7 +58,11 @@ export function BriefingFold({
     );
   } else {
     letterBody = (
-      <p className="rounded-2xl bg-zinc-800 p-4 text-sm text-zinc-400">
+      <p
+        className={surfaceVariants({
+          className: "text-sm text-ink-muted",
+        })}
+      >
         This brief isn&apos;t available anymore.
       </p>
     );
@@ -103,10 +108,7 @@ export function BriefingFold({
             )}
           </>
         ) : (
-          <LetterSheet
-            style={{ width: BRIEF_LETTER_WIDTH }}
-            className="rounded-2xl shadow-[0_32px_80px_-24px_rgba(0,0,0,0.75)]"
-          >
+          <LetterSheet style={{ width: BRIEF_LETTER_WIDTH }} isLifted>
             {letterBody}
           </LetterSheet>
         )}

@@ -24,7 +24,7 @@ vi.mock("@gaia/shared/bridge-core/login", () => ({
 
 vi.mock("../../src/lib/install-root.js", () => ({
   findInstallRoot: () => install.root,
-  detectSetupMode: async () => "selfhost",
+  detectSetupMode: () => "selfhost",
 }));
 
 vi.mock("../../src/lib/config.js", () => ({

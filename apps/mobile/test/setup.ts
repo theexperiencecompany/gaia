@@ -6,7 +6,12 @@ import { useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
 
 const { go } = useRoute.getState();
-const router = { replace: go, push: go, back: () => undefined };
+const router = {
+  replace: go,
+  push: go,
+  dismissTo: go,
+  back: () => undefined,
+};
 
 // React Native measures rows against the thread; here every row is somewhere, 100 tall.
 Object.assign(HTMLElement.prototype, {
@@ -26,6 +31,9 @@ afterEach(() => {
 vi.mock("react-native-worklets", () => ({
   scheduleOnUI: () => undefined,
   scheduleOnRN: (run: () => void) => run(),
+}));
+vi.mock("react-native-keyboard-controller", () => ({
+  useKeyboardHandler: () => undefined,
 }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
@@ -66,11 +74,20 @@ vi.mock("expo-secure-store", () => phoneModules.secureStore);
 vi.mock("expo-sqlite/kv-store", () => phoneModules.keyValueStore);
 vi.mock("expo-sqlite", () => phoneModules.sqlite);
 vi.mock("expo-router", () => ({
+  router,
+  useIsFocused: () => true,
   useRouter: () => router,
   Redirect: ({ href }: { href: string }) => {
     useEffect(() => go(href), [href]);
     return null;
   },
+}));
+// Notifications are on already, so nothing here is asked.
+vi.mock("expo-notifications", () => ({
+  AndroidImportance: {},
+  AndroidNotificationVisibility: {},
+  setNotificationHandler: () => undefined,
+  getPermissionsAsync: async () => ({ granted: true, canAskAgain: false }),
 }));
 vi.mock("expo-file-system", () => ({ File: class {} }));
 vi.mock("expo-linking", () => ({}));

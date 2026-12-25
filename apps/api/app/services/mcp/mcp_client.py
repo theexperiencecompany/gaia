@@ -1392,7 +1392,7 @@ class MCPClient:
 
         Public method for graceful shutdown - used by MCPClientPool.
         """
-        for integration_id in list(self._clients.keys()):
+        for integration_id in tuple(self._clients):
             try:
                 await self._clients[integration_id].close_all_sessions()
             except Exception as e:

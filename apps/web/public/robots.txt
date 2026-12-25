@@ -22,7 +22,6 @@ Disallow: /api/
 Disallow: /auth
 Disallow: /c/
 Disallow: /c$
-Disallow: /calendar
 Disallow: /dashboard
 Disallow: /integrations
 Disallow: /mail

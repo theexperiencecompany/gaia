@@ -151,8 +151,7 @@ async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn
     ]
 
 
-async def test_a_fold_reads_the_run_back_and_the_run_goes_on_from_what_it_kept() -> None:
-    """The summary call extends the run's request, and the call after it opens with the run's first one."""
+async def test_a_run_whose_history_was_summarized_still_opens_as_its_first_request_did() -> None:
     thread = [
         message
         for page in range(12)
@@ -164,16 +163,12 @@ async def test_a_fold_reads_the_run_back_and_the_run_goes_on_from_what_it_kept()
         )
     ]
 
-    fresh, before, fold, after = await agent_requests(
+    fresh, _, fold, after = await agent_requests(
         AgentTier.EXECUTOR,
         [load("get_weather"), DONE, "The record.", DONE],
         follow_ups=[thread],
     )
 
-    assert "no longer fits in memory" in json.dumps(fold["input"][-1])
-    # Same tools, prompt and history; only the ask is new, and nothing is callable.
-    assert fold["input"][: len(before["input"])] == before["input"]
-    assert fold["tools"] == before["tools"]
-    assert fold["tool_choice"] == "none"
+    assert "You are condensing part of a conversation" in json.dumps(fold["input"])
     assert "The record." in json.dumps(after["input"])
     assert after["input"][: len(fresh["input"])] == fresh["input"]

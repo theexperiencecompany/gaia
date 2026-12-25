@@ -41,10 +41,12 @@ from app.browser_host.engine import (
 from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
+from app.browser_host.page_fit import PageFit
 from app.browser_host.storage import dump_storage_state, seed_storage_state
 from app.browser_host.wire import HealthResponse, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
+    BROWSER_BLANK_URL,
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_SESSION_LEASE_SECONDS,
     BrowserEngine,
@@ -106,10 +108,15 @@ class HostSession:
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
     # What the CDP gate stopped and the exact actions since permitted (proxy_gate.py).
     gate: GateRecord = field(default_factory=GateRecord)
+    # Who holds the browser, and the size its page is shown at while the user does.
+    fit: PageFit = field(init=False)
     # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
     typed_secrets: set[str] = field(default_factory=set)
     # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
     secret_documents: set[SecretDocument] = field(default_factory=set)
+
+    def __post_init__(self) -> None:
+        self.fit = PageFit(self.mux)
 
     def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
         """Record the agent's pointer at (x, y), counting a press, and wake every live view."""
@@ -226,7 +233,7 @@ class BrowserHost:
     async def stop(self) -> None:
         """Tear everything down: sessions' timers and watchers, then every engine."""
         self._stopping.set()
-        for session in list(self._sessions.values()):
+        for session in tuple(self._sessions.values()):
             self._cancel_lease(session)
             if session.connection_watch is not None:
                 session.connection_watch.cancel()
@@ -298,7 +305,9 @@ class BrowserHost:
         )
         target_id = CreatedTarget.model_validate(
             await cdp_call(
-                mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
+                mux,
+                "Target.createTarget",
+                {"url": BROWSER_BLANK_URL, "browserContextId": context_id},
             )
         ).target_id
         page_session = await cdp_attach(

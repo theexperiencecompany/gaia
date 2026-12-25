@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useState } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronUp } from "@/components/shared/icons";
 import type { Workflow } from "@/features/workflows/api/workflowApi";
@@ -15,15 +16,8 @@ import { useScrollContainer } from "../hooks/useScrollContainer";
 import { useUseCaseCategories } from "../hooks/useUseCaseCategories";
 
 // Smoothly scroll the given scroll region (or window) back to the top.
-function scrollToTop(
-  scrollContainer: HTMLElement | null,
-  useWindowScroll: boolean,
-): void {
-  if (useWindowScroll) {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  } else if (scrollContainer) {
-    scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
-  }
+function scrollToTop(scrollContainer: HTMLElement | null): void {
+  (scrollContainer ?? window).scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // Scroll just enough to bring `section` fully into view within its scroll
@@ -31,18 +25,14 @@ function scrollToTop(
 function scrollSectionIntoView(
   section: HTMLElement,
   scrollContainer: HTMLElement | null,
-  useWindowScroll: boolean,
   category: string,
 ): void {
   const sectionRect = section.getBoundingClientRect();
-  const containerRect = useWindowScroll
-    ? { top: 0, bottom: window.innerHeight }
-    : scrollContainer?.getBoundingClientRect();
-  if (!containerRect) return;
-
-  const currentScrollTop = useWindowScroll
-    ? window.scrollY
-    : (scrollContainer?.scrollTop ?? 0);
+  const containerRect = scrollContainer?.getBoundingClientRect() ?? {
+    top: 0,
+    bottom: window.innerHeight,
+  };
+  const currentScrollTop = scrollContainer?.scrollTop ?? window.scrollY;
 
   const isSectionFullyVisible =
     sectionRect.top >= containerRect.top &&
@@ -59,11 +49,7 @@ function scrollSectionIntoView(
     currentScrollTop + (sectionRect.bottom - containerRect.bottom) + 100,
   );
 
-  if (useWindowScroll) {
-    window.scrollTo({ top, behavior: "smooth" });
-  } else if (scrollContainer) {
-    scrollContainer.scrollTo({ top, behavior: "smooth" });
-  }
+  (scrollContainer ?? window).scrollTo({ top, behavior: "smooth" });
 }
 
 // Filter the explore workflows down to the selected category (null = featured
@@ -137,7 +123,14 @@ function CategoryChip({
       <Chip
         variant={isSelected ? "primary" : "soft"}
         color={isSelected ? "accent" : "default"}
-        className={`${toneVariants({ tone: isSelected ? "default" : "muted" })} cursor-pointer capitalize ${isSelected ? "" : "bg-white/5!"} font-light! backdrop-blur-2xl!`}
+        className={fillVariants({
+          fill: isSelected ? undefined : "tint",
+          className: toneVariants({
+            tone: isSelected ? "default" : "muted",
+            className:
+              "cursor-pointer capitalize font-light! backdrop-blur-2xl!",
+          }),
+        })}
         size="lg"
         onClick={onClick}
       >
@@ -222,7 +215,6 @@ export default function UseCaseSection({
 
   const handleCategoryClick = (category: string) => {
     const scrollContainer = getScrollContainer();
-    const useWindowScroll = scrollContainer === null;
 
     if (selectedCategory !== category) {
       setSelectedCategory(category);
@@ -232,7 +224,6 @@ export default function UseCaseSection({
         scrollSectionIntoView(
           dummySectionRef.current,
           scrollContainer,
-          useWindowScroll,
           category,
         );
       }, 50);
@@ -246,7 +237,7 @@ export default function UseCaseSection({
     }
     // Any other category unselects back to featured, at the top
     setSelectedCategory("featured");
-    scrollToTop(scrollContainer, useWindowScroll);
+    scrollToTop(scrollContainer);
   };
 
   return (
@@ -282,7 +273,7 @@ export default function UseCaseSection({
               size="sm"
               variant="default-soft"
               onPress={() => setShowUseCases(false)}
-              tone="dim"
+              tone="body"
             >
               <ChevronUp />
             </GaiaButton>
@@ -484,8 +475,8 @@ function UseCaseEmptyStates({
         workflowsLength === 0 && (
           <div className="flex h-48 items-center justify-center">
             <div className="text-center space-y-1">
-              <p className="text-lg text-zinc-300">No workflows found</p>
-              <p className="text-sm text-zinc-500 mb-5">
+              <p className="text-lg text-ink-body">No workflows found</p>
+              <p className="text-sm text-ink-faint mb-5">
                 Create your first workflow to get started
               </p>
               <Link href={"/workflows"}>
@@ -498,7 +489,7 @@ function UseCaseEmptyStates({
       {selectedCategory === "workflows" && isLoadingWorkflows && (
         <div className="flex h-48 items-center justify-center">
           <div className="text-center">
-            <p className="text-lg text-zinc-400">Loading workflows...</p>
+            <p className="text-lg text-ink-muted">Loading workflows...</p>
           </div>
         </div>
       )}

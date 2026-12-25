@@ -31,6 +31,9 @@ from app.services.triggers.batching import (
 from app.utils.occurrence import occurrence_stamp
 from shared.py.wide_events import log
 
+WINDOW_UNAVAILABLE = "todo_trigger.window_unavailable"
+
+
 # Every subscription of a todo buffers onto one list, so they coalesce together.
 TODO_TRIGGER_BATCH_KEY = "trigger_batch:todo:{todo_id}"
 # Holds the open window's end (unix seconds) and expires with it.
@@ -79,13 +82,13 @@ async def open_trigger_window(window: TriggerWindow) -> None:
         return
     client = redis_cache.redis
     if client is None:
-        log.warning("todo_trigger.window_unavailable", window_key=window.key)
+        log.warning(WINDOW_UNAVAILABLE, window_key=window.key)
         return
     try:
         await client.set(window.key, str(window.end), ex=window.seconds)
     except (RedisError, OSError) as e:
         log.warning(
-            "todo_trigger.window_unavailable",
+            WINDOW_UNAVAILABLE,
             window_key=window.key,
             error=str(e),
             error_type=type(e).__name__,
@@ -140,7 +143,7 @@ async def stretch_trigger_window(todo_id: str, until: datetime) -> bool:
     key = TODO_TRIGGER_WINDOW_KEY.format(todo_id=todo_id)
     client = redis_cache.redis
     if client is None:
-        log.warning("todo_trigger.window_unavailable", window_key=key)
+        log.warning(WINDOW_UNAVAILABLE, window_key=key)
         return False
     now = occurrence_stamp(datetime.now(UTC))  # pragma: no mutate — naive now() stamps the same
     try:
@@ -148,7 +151,7 @@ async def stretch_trigger_window(todo_id: str, until: datetime) -> bool:
         await client.set(key, str(window_end), ex=max(window_end - now, 1))
     except (RedisError, OSError) as e:
         log.warning(
-            "todo_trigger.window_unavailable",
+            WINDOW_UNAVAILABLE,
             window_key=key,
             error=str(e),
             error_type=type(e).__name__,

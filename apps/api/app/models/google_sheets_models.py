@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+SPREADSHEET_ID_DESCRIPTION = "ID of the spreadsheet"
+
 
 class ShareRecipient(BaseModel):
     """Single recipient for spreadsheet sharing."""
@@ -42,7 +44,7 @@ class PivotValue(BaseModel):
 class CreatePivotTableInput(BaseModel):
     """Input for creating a pivot table in a spreadsheet."""
 
-    spreadsheet_id: str = Field(..., description="ID of the spreadsheet")
+    spreadsheet_id: str = Field(..., description=SPREADSHEET_ID_DESCRIPTION)
     source_sheet_name: str = Field(..., description="Name of the sheet containing source data")
     source_range: str | None = Field(
         default=None,
@@ -73,7 +75,7 @@ class CreatePivotTableInput(BaseModel):
 class DataValidationInput(BaseModel):
     """Input for setting data validation rules on a range."""
 
-    spreadsheet_id: str = Field(..., description="ID of the spreadsheet")
+    spreadsheet_id: str = Field(..., description=SPREADSHEET_ID_DESCRIPTION)
     sheet_name: str = Field(..., description="Name of the sheet")
     range: str = Field(..., description="Range to apply validation (e.g., 'A2:A100')")
     validation_type: Literal[
@@ -119,7 +121,7 @@ class DataValidationInput(BaseModel):
 class ConditionalFormatInput(BaseModel):
     """Input for adding conditional formatting rules."""
 
-    spreadsheet_id: str = Field(..., description="ID of the spreadsheet")
+    spreadsheet_id: str = Field(..., description=SPREADSHEET_ID_DESCRIPTION)
     sheet_name: str = Field(..., description="Name of the sheet")
     range: str = Field(..., description="Range to apply formatting (e.g., 'B2:B100')")
     format_type: Literal["value_based", "color_scale", "custom_formula"] = Field(
@@ -177,7 +179,7 @@ class ConditionalFormatInput(BaseModel):
 class ChartInput(BaseModel):
     """Input for creating a chart in a spreadsheet."""
 
-    spreadsheet_id: str = Field(..., description="ID of the spreadsheet")
+    spreadsheet_id: str = Field(..., description=SPREADSHEET_ID_DESCRIPTION)
     sheet_name: str = Field(..., description="Name of the sheet containing source data")
     data_range: str = Field(..., description="Range containing chart data (e.g., 'A1:B10')")
     chart_type: Literal["BAR", "LINE", "PIE", "COLUMN", "AREA", "SCATTER", "COMBO"] = Field(

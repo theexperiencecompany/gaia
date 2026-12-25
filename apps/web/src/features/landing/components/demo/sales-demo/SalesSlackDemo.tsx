@@ -1,7 +1,7 @@
 import { SlackDemoBase } from "../SlackDemoBase";
 
 const phase1Content = (
-  <p className="text-sm text-zinc-300">
+  <p className="text-sm text-ink-body">
     Good morning. Today&apos;s priority: Acme Corp trial expires Friday.
     Follow-up email drafted and ready to send.
   </p>

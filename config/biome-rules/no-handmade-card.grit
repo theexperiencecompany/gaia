@@ -1,0 +1,18 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A card written by hand picks its own corners and padding, and 375 of them had picked 82 pairs.
+or {
+  JsxString() as $value,
+  JsStringLiteralExpression() as $value,
+  JsTemplateChunkElement() as $value
+} where {
+  $value <: r"(?:[\s\S]*[^A-Za-z0-9_:-])?bg-(?:card|panel|inset|raised)(?:[^A-Za-z0-9_-][\s\S]*)?",
+  $value <: r"(?:[\s\S]*[^A-Za-z0-9_:-])?rounded-(?:xl|2xl|3xl)(?:[^A-Za-z0-9_-][\s\S]*)?",
+  $value <: r"(?:[\s\S]*[^A-Za-z0-9_:-])?p[xy]?-[0-9][\s\S]*",
+  register_diagnostic(
+    span = $value,
+    message = "This is a card: use surfaceVariants({ tone, size }) from libs/shared/ts/src/cards/surface.ts, which owns its fill, corners and padding.",
+    severity = "error"
+  )
+}

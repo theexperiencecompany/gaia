@@ -27,6 +27,7 @@ from app.agents.middleware.opening_activations import OpeningActivationsMiddlewa
 from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
 from app.agents.middleware.summarization import (
     ArchiveReader,
+    RunFolds,
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
@@ -46,7 +47,9 @@ from app.constants.summarization import (
     COMPACTION_THRESHOLD,
     MAX_OUTPUT_CHARS,
     WORKER_FOLD_KEEP_TOKENS,
+    WORKER_FOLD_PREPARE_TOKENS,
     WORKER_FOLD_TRIGGER_TOKENS,
+    WORKER_SUMMARY_APPEND_MAX_TOKENS,
 )
 from app.models.agent_models import AgentMiddlewareStack
 from shared.py.wide_events import log
@@ -94,9 +97,12 @@ class ContextOptions:
     compact: bool = True
     summarization_trigger: ContextSize = ("tokens", WORKER_FOLD_TRIGGER_TOKENS)
     summarization_keep: ContextSize = ("tokens", WORKER_FOLD_KEEP_TOKENS)
+    #: History tokens at which the summary starts in the background; None writes it inline.
+    summarization_prepare_at: int | None = WORKER_FOLD_PREPARE_TOKENS
+    #: Size up to which a summary is only appended to; None rewrites it on every fold.
+    summarization_append_up_to: int | None = WORKER_SUMMARY_APPEND_MAX_TOKENS
     #: Where this agent can recover archive detail; None disables archiving.
     archive: ArchiveReader | None = "read_tool"
-    summarization_excluded_tools: set[str] | None = None
     compaction_threshold: float = COMPACTION_THRESHOLD
     max_output_chars: int = MAX_OUTPUT_CHARS
     compaction_excluded_tools: set[str] | None = None
@@ -183,7 +189,9 @@ def create_middleware_stack(
             trigger=context.summarization_trigger,
             keep=context.summarization_keep,
             archive=context.archive,
-            excluded_tools=context.summarization_excluded_tools,
+            run=RunFolds(
+                agent_name, context.summarization_prepare_at, context.summarization_append_up_to
+            ),
         )
         middleware.append(summarization)
         log.debug(
@@ -272,6 +280,8 @@ def create_comms_middleware(
             # Settled turns fold in the background at the trigger; inline only past the ceiling.
             summarization_trigger=("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS),
             summarization_keep=("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS),
+            summarization_prepare_at=None,
+            summarization_append_up_to=None,
         ),
     )
     stack.append(InterruptedLookupsMiddleware(lookup_tools))
@@ -309,9 +319,8 @@ def create_subagent_middleware(
     below the executor.
     """
     # Only the executor spawns; whatever a caller passed, a subagent's stack
-    # never carries the spawn middleware (see the docstring). Annotated so the
-    # dataclasses.replace return type is explicit at the call site below.
-    child_subagent: SubagentStackOptions = replace(subagent, enabled=False)
+    # never carries the spawn middleware (see the docstring).
+    child_subagent = replace(subagent, enabled=False)
     return create_middleware_stack(
         agent_name=agent_name,
         chat_llm=chat_llm,

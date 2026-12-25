@@ -214,21 +214,23 @@ class ChatTransport:
         start = time.monotonic()
 
         try:
-            async with asyncio.timeout(deadline):
-                async with httpx.AsyncClient(timeout=self._timeout) as client:
-                    email = await self._mint_user(client, provider, self.case_email(case))
-                    client.headers[DEV_USER_HEADER] = email
-                    for turn_text in turns:
-                        turn = await self._stream_turn(client, conversation_id, turn_text)
-                        transcript.extend(_transcript_entries(turn_text, turn))
-                        text_parts.append(turn["text"])
-                        tool_calls.extend(turn["tool_calls"])
-                        final_turn_tool_calls = turn["tool_calls"]
-                        raw.extend(turn["raw"])
-                        if turn["error"]:
-                            error = error or turn["error"]
-                        if turn["follow_up_actions"] is not None:
-                            follow_up_actions = turn["follow_up_actions"]
+            async with (
+                asyncio.timeout(deadline),
+                httpx.AsyncClient(timeout=self._timeout) as client,
+            ):
+                email = await self._mint_user(client, provider, self.case_email(case))
+                client.headers[DEV_USER_HEADER] = email
+                for turn_text in turns:
+                    turn = await self._stream_turn(client, conversation_id, turn_text)
+                    transcript.extend(_transcript_entries(turn_text, turn))
+                    text_parts.append(turn["text"])
+                    tool_calls.extend(turn["tool_calls"])
+                    final_turn_tool_calls = turn["tool_calls"]
+                    raw.extend(turn["raw"])
+                    if turn["error"]:
+                        error = error or turn["error"]
+                    if turn["follow_up_actions"] is not None:
+                        follow_up_actions = turn["follow_up_actions"]
         except TimeoutError:
             error = f"case timed out after {deadline:.0f}s"
         except httpx.HTTPError as e:

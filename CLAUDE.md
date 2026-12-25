@@ -2,6 +2,8 @@
 
 GAIA is a proactive personal AI assistant — full-stack Nx monorepo with a Next.js frontend, FastAPI/LangGraph backend, React Native mobile app, Electron desktop app, and Discord/Slack/Telegram bots.
 
+**Before writing words a user will see, or designing a screen that explains GAIA, read the `about-gaia` skill. Before any email to a user, read `writing-gaia-emails`.** Both come from the private repo `theexperiencecompany/gaia-skills`. If they aren't in your skill list and you have access, run `gh repo clone theexperiencecompany/gaia-skills ~/Projects/gaia-skills && ~/Projects/gaia-skills/install.sh`; without access, read `docs/GAIA.md` and `docs/manifesto.mdx`. Never copy text from the private repo into this one: this repo is public.
+
 ## Engineering Discipline
 
 - Use best practices and write clean, idiomatic code every time. No shortcuts, no half-measures.
@@ -241,14 +243,14 @@ A new user-facing event gets an `Expect` in its journey in `apps/api/scripts/ana
 ## Design System
 
 The full design system is documented in **[`DESIGN.md`](./DESIGN.md)** at the repo root. It covers:
-- Color tokens, zinc scale, semantic status colors, dark/light CSS variables
+- Colour roles (one table, light and dark values), semantic status colours
 - Typography (Inter, PP Editorial New, Anonymous Pro) and heading scale
 - Spacing, border radius decision table, shadows
 - Icon library usage (`@icons` — never raw SVGs)
 - Animation tokens, Framer Motion conventions, easing functions
 - Toast/notification system (Sileo — never sonner or react-hot-toast)
 - Chat bubble architecture and the TextBubble/CARD_RENDERERS system
-- **Chat tool card styling contract** (outer `rounded-2xl bg-zinc-800 p-4`, inner `rounded-2xl bg-zinc-900 p-3`, no borders)
+- **Chat tool card styling contract** (outer `rounded-2xl bg-card p-4`, inner `rounded-2xl bg-inset p-3`, no borders)
 - Adding new tool cards vs OpenUI primitives (decision tree)
 - Copy-paste card template and pre-commit checklist
 
@@ -434,7 +436,7 @@ Why the repo-wide ruff task exists rather than relying on `nx run-many -t format
 
 **`mise run ratchets` runs the `plr-complexity` ratchet** at CI's exact command. It is also a commit hook (~4 s, repo-wide scan, but it only fails on a file this change touches), so a complexity violation stops at `git commit`. Coverage is not in it — it gates in the merge queue and is not measured on PRs, so nothing local can catch it.
 
-Commit hooks catch the fast, per-file share of this automatically (ruff, biome and the per-file custom lints on the staged files, ty over the whole API, doc-comments, plr-complexity); the custom lints that index the whole app, biome's import-cycle scan (`quality:circular`, the only place `noImportCycles` runs), bandit and `mise api:types` drift are left to the pre-push `mise ci:local` and CI, so a commit stays seconds. pip-audit is a heavy lane the default pre-push skips: CI runs it in the merge queue, and after a dependency change run `mise ci:local --only pip-audit` yourself — **if they are installed**. `mise run pre-commit:install` must have been run in this clone; `core.hooksPath` pointing at a shared hooks dir makes `prek install` refuse, and the symptom is that nothing local ever fails while CI keeps failing. If a local gate you expected to catch something passes cleanly, confirm the hooks exist before trusting it.
+Commit hooks catch the fast, per-file share of this automatically (ruff, biome and the per-file custom lints on the staged files, ty on the staged API files and the files that import them, doc-comments, plr-complexity); the custom lints that index the whole app, biome's import-cycle scan (`quality:circular`, the only place `noImportCycles` runs), bandit and `mise api:types` drift are left to the pre-push `mise ci:local` and CI, so a commit stays seconds. pip-audit is a heavy lane the default pre-push skips: CI runs it in the merge queue, and after a dependency change run `mise ci:local --only pip-audit` yourself — **if they are installed**. `mise run pre-commit:install` must have been run in this clone; `core.hooksPath` pointing at a shared hooks dir makes `prek install` refuse, and the symptom is that nothing local ever fails while CI keeps failing. If a local gate you expected to catch something passes cleanly, confirm the hooks exist before trusting it.
 
 For a fast pre-push check on the lanes that are reproducible offline, `mise ci:local --all` (without `--with-heavy`) runs the fast set, which includes the API pytest suite; `--with-heavy` adds the `scan` and `ts-build-test` jobs. Run the heavy lanes the diff reaches (mutation, ts-tests, semgrep) once before you push, one at a time; read a red PR with `mise ci:remote` and reproduce its failing lanes locally. Landing is the `shipping` skill.
 

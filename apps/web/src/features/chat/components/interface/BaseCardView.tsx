@@ -87,7 +87,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
         ) : (
           <>
             <div className="mb-4 opacity-50">{icon}</div>
-            <p className="mb-4 text-center text-sm text-foreground/60">
+            <p className="mb-4 text-center text-sm text-ink-muted">
               Connect your account to view {title.toLowerCase()}
             </p>
             {onConnect && (
@@ -107,7 +107,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
     body = (
       <div className="flex h-full flex-col items-center justify-center">
         <div className="mb-2 opacity-50">{icon}</div>
-        <p className="text-sm text-foreground/60">
+        <p className="text-sm text-ink-muted">
           {error ? errorMessage : emptyMessage}
         </p>
       </div>
@@ -121,7 +121,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
       <div className="flex flex-shrink-0 items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2">
           {icon}
-          <h2 className="font-medium text-zinc-300">{title}</h2>
+          <h2 className="font-medium text-ink-body">{title}</h2>
           {onRefresh && isConnected && (
             <Tooltip>
               <GaiaButton
@@ -167,7 +167,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
                     <Header
                       className={toneVariants({
                         tone: "faint",
-                        className: "py-1 text-xs",
+                        className: "text-xs",
                       })}
                     >
                       Ask GAIA
@@ -180,11 +180,11 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
                         onAction={action.onPress}
                       >
                         {action.icon ?? (
-                          <ZapIcon className="size-4 text-zinc-400" />
+                          <ZapIcon className="size-4 text-ink-muted" />
                         )}
                         <div className="flex flex-col">
                           <span>{action.label}</span>
-                          <span className="whitespace-normal text-xs text-zinc-500">
+                          <span className="whitespace-normal text-xs text-ink-faint">
                             {action.description}
                           </span>
                         </div>
@@ -203,7 +203,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
                     <Header
                       className={toneVariants({
                         tone: "faint",
-                        className: "py-1 text-xs",
+                        className: "text-xs",
                       })}
                     >
                       Navigation
@@ -216,7 +216,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
                       <SquareArrowUpRight02Icon className="size-4 text-accent" />
                       <div className="flex flex-col">
                         <span>View All</span>
-                        <span className="whitespace-normal text-xs text-zinc-500">
+                        <span className="whitespace-normal text-xs text-ink-faint">
                           {`Open full ${title.toLowerCase()} page`}
                         </span>
                       </div>
@@ -236,7 +236,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
       </div>
 
       <div className="h-full flex-1 px-4 pb-4">
-        <div className="h-full max-h-[40vh] min-h-[40vh] w-full overflow-y-auto rounded-2xl bg-secondary-bg">
+        <div className="h-full max-h-[40vh] min-h-[40vh] w-full overflow-y-auto rounded-2xl bg-sidebar">
           {body}
         </div>
       </div>

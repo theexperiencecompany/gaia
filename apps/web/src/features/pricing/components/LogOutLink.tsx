@@ -9,7 +9,7 @@ export function LogOutLink({ onLogout }: Readonly<{ onLogout: () => void }>) {
       variant="text"
       size="sm"
       tone="faint"
-      hoverTone="dim"
+      hoverTone="body"
       inset="none"
       className="text-xs data-[hover=true]:underline"
       onPress={() => onLogout()}

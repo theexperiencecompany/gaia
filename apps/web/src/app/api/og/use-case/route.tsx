@@ -238,13 +238,13 @@ export async function GET(request: NextRequest) {
                     backgroundColor: colors.border,
                   }}
                 >
-                  <span tw="text-2xl font-semibold text-zinc-400">W</span>
+                  <span tw="text-2xl font-semibold text-ink-muted">W</span>
                 </div>
               )}
             </div>
 
             <div
-              tw="text-white mb-3"
+              tw="text-ink-strong mb-3"
               style={{
                 fontSize: 80,
                 fontWeight: 500,

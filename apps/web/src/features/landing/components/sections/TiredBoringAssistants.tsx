@@ -519,10 +519,7 @@ export default function Tired() {
                 </Tooltip.Trigger>
                 <Tooltip.Content
                   placement="top"
-                  className={toneVariants({
-                    tone: "white",
-                    className: "px-2.5 py-1",
-                  })}
+                  className={toneVariants({ tone: "strong" })}
                 >
                   {icon.alt}
                 </Tooltip.Content>
@@ -534,7 +531,7 @@ export default function Tired() {
 
       {/* CTA */}
       <SiteLink href={MARKETPLACE_PATH} className="mt-6 sm:mt-8">
-        <RaisedButton color="#00bbff">
+        <RaisedButton>
           See All Integrations
           <CircleArrowRight02Icon width={20} height={20} />
         </RaisedButton>

@@ -38,7 +38,7 @@ export function NumberTicker({
         minimumFractionDigits: decimalPlaces,
         maximumFractionDigits: decimalPlaces,
       }}
-      className={cn("inline-block tabular-nums text-zinc-100", className)}
+      className={cn("inline-block tabular-nums text-ink", className)}
       transformTiming={{ duration: 750, easing: "ease-out" }}
       spinTiming={{ duration: 750, easing: "ease-out" }}
     />

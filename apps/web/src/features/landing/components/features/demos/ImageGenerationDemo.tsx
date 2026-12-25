@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import Image from "next/image";
@@ -23,7 +24,7 @@ function Shimmer() {
   return (
     <m.div
       key="shimmer"
-      className="rounded-xl bg-zinc-700/50 overflow-hidden"
+      className="rounded-xl bg-control overflow-hidden"
       style={{ width: 280, height: 180 }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -31,7 +32,7 @@ function Shimmer() {
       transition={{ duration: 0.25, ease }}
     >
       <m.div
-        className="h-full w-full rounded-xl bg-gradient-to-r from-transparent via-zinc-500/20 to-transparent"
+        className="h-full w-full rounded-xl bg-gradient-to-r from-transparent via-ink-faint/20 to-transparent"
         animate={{ opacity: [0.4, 0.8, 0.4] }}
         transition={{
           duration: 1.4,
@@ -65,13 +66,13 @@ function GeneratedImage() {
           className="object-cover"
           unoptimized
         />
-        <div className="absolute bottom-0 left-0 right-0 px-3 py-2 bg-zinc-900/70 backdrop-blur-sm">
-          <p className="text-xs text-zinc-400">
+        <div className="absolute bottom-0 left-0 right-0 px-3 py-2 bg-glass backdrop-blur-sm">
+          <p className="text-xs text-ink-muted">
             minimalist · dark theme · SaaS dashboard
           </p>
         </div>
       </div>
-      <p className="mt-2 text-xs text-zinc-500">Generated in 3.2s</p>
+      <p className="mt-2 text-xs text-ink-faint">Generated in 3.2s</p>
     </m.div>
   );
 }
@@ -105,7 +106,11 @@ export default function ImageGenerationDemo() {
   return (
     <div
       ref={ref}
-      className="flex flex-col overflow-hidden rounded-3xl bg-zinc-900 p-5 text-left"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "flex flex-col overflow-hidden text-left",
+      })}
       style={{ minHeight: 300 }}
     >
       {/* User message bubble */}
@@ -115,14 +120,14 @@ export default function ImageGenerationDemo() {
         animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
         transition={{ duration: 0.35, ease }}
       >
-        <div className="imessage-bubble imessage-from-me select-none text-sm max-w-[240px]">
+        <div className="imessage-bubble imessage-from-me select-none text-sm max-w-60">
           {PROMPT}
         </div>
-        <div className="w-[35px] shrink-0" />
+        <div className="w-8.75 shrink-0" />
       </m.div>
 
       {/* Response area */}
-      <div className="pl-[47px]">
+      <div className="pl-11.75">
         <AnimatePresence mode="wait">
           {phase === "shimmer" && <Shimmer />}
           {phase === "image" && <GeneratedImage />}

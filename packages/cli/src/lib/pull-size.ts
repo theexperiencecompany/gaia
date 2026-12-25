@@ -55,7 +55,7 @@ export function parseImageRef(ref: string): ImageRef {
 export function tokenUrl(challenge: string): string | null {
   if (!challenge.startsWith("Bearer ")) return null;
   const params = Object.fromEntries(
-    [...challenge.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]),
+    [...challenge.matchAll(/\b(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]),
   );
   if (!params.realm) return null;
   let url: URL;

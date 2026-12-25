@@ -1,7 +1,10 @@
 import type {
+  AccountDeletionStarted,
+  AccountDeletionStatus,
   AuthenticatedUserResponse,
   BriefingScheduleState,
   ChannelPreferences,
+  ChatChannelOrder,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
   InitiatePlatformConnectResponse,
@@ -20,6 +23,7 @@ import type {
   UserUpdateResponse,
 } from "@gaia/shared/api/generated";
 import type {
+  AccountDeletionApi,
   BriefingScheduleApi,
   MemoryListApi,
   PlatformLinksApi,
@@ -35,6 +39,10 @@ export const preferencesApi: PreferencesApi = {
   fetchChannels: () => api.get<ChannelPreferences>(CHANNELS_PATH),
   updateChannel: (channel, enabled) =>
     api.put<ChannelPreferences>(CHANNELS_PATH, { [channel]: enabled }),
+  fetchChatChannelPriority: () =>
+    api.get<ChatChannelOrder>("/user/chat-channel-priority"),
+  updateChatChannelPriority: (priority) =>
+    api.patch<ChatChannelOrder>("/user/chat-channel-priority", { priority }),
   fetchQuietHours: () => api.get<QuietHours>("/user/quiet-hours"),
   updateQuietHours: (hours) =>
     api.patch<QuietHours>("/user/quiet-hours", hours),
@@ -80,6 +88,13 @@ export const profileApi = {
   updatePreferences: (preferences: OnboardingPreferences) =>
     api.patch("/onboarding/preferences", preferences),
   unlinkPhone: (id: string) => api.delete(`/mobile-auth/devices/${id}`),
+};
+
+export const accountDeletionApi: AccountDeletionApi = {
+  fetch: () => api.get<AccountDeletionStatus>("/user/deletion"),
+  request: () =>
+    api.post<AccountDeletionStarted>("/user/deletion", { confirm: "DELETE" }),
+  restore: () => api.delete("/user/deletion"),
 };
 
 export const profileCardQuery = {

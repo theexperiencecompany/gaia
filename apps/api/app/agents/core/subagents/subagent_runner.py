@@ -77,6 +77,7 @@ from app.constants.llm import (
     STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
+from app.core.shutdown_signal import shutdown_requested
 from app.db.redis import redis_cache
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread, build_agent_config
 from app.helpers.message_helpers import (
@@ -206,6 +207,8 @@ class SubagentExecutionContext:
     parent_stream_id: str | None = None
     #: time.monotonic() past which the run pauses at its next step, for a fresh job to continue.
     slot_ends_at: float | None = None
+    #: A stop of this process ends the slot too: a fresh job elsewhere continues the run.
+    slot_ends_with_process: bool = False
 
 
 @dataclass(frozen=True)
@@ -961,6 +964,8 @@ async def _drive_segment(
 
 
 def _slot_ended(ctx: SubagentExecutionContext) -> bool:
+    if ctx.slot_ends_with_process and shutdown_requested().is_set():
+        return True
     return ctx.slot_ends_at is not None and time.monotonic() >= ctx.slot_ends_at
 
 

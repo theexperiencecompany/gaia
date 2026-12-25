@@ -318,7 +318,7 @@ class TestProcessSearchResults:
             RuntimeError("search fail"),
             [],
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             results,
             set(),
             registry,
@@ -335,7 +335,7 @@ class TestProcessSearchResults:
             [],
             unchecked(None),  # a lane that answered nothing at all
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             empty,
             set(),
             registry,
@@ -351,7 +351,7 @@ class TestProcessSearchResults:
         public_results = [
             PublicIntegrationSearchHit(integration_id="abc", name="App", relevance_score=0.9)
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             [public_results],
             set(),
             registry,
@@ -475,6 +475,28 @@ class TestRetrieveToolsBinding:
             "tools_filtered": 1,
             "tools_not_connected": 0,
         }
+
+    async def test_names_beside_a_query_load_and_the_query_is_not_run(self):
+        """What the tool's own description promises the model for a call that passes both."""
+        from app.agents.tools.core.retrieval import get_retrieve_tools_function
+
+        store = AsyncMock()
+        registry = MagicMock()
+        registry.get_tool_names.return_value = ["plan_tasks"]
+        registry.get_category.return_value = SimpleNamespace(require_integration=False)
+        with patch(
+            "app.agents.tools.core.retrieval.get_tool_registry",
+            new=AsyncMock(return_value=registry),
+        ):
+            result = await get_retrieve_tools_function()(
+                store=store,
+                config={"configurable": {"user_id": "u1"}},
+                query="plan my work",
+                exact_tool_names=["plan_tasks"],
+            )
+
+        assert result["tools_to_bind"] == ["plan_tasks"]
+        assert store.mock_calls == []
 
     @pytest.mark.asyncio
     async def test_returns_corrective_when_no_args(self):
@@ -1047,7 +1069,7 @@ class TestActivatedNamespaceTools:
         public = [
             PublicIntegrationSearchHit(integration_id="linear", name="Linear", relevance_score=0.7)
         ]
-        processed = await _process_search_results(
+        processed = _process_search_results(
             [public],
             set(),
             registry,

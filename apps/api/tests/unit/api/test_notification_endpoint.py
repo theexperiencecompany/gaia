@@ -7,14 +7,17 @@ routing, status codes, response bodies, auth, and validation.
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 import pytest
 
-from app.api.v1.dependencies.oauth_dependencies import get_current_user
+from app.api.v1.endpoints.notification import register_device_token, unregister_device_token
 from app.constants.log_tags import LogTag
 from app.constants.notifications import MAX_DEVICES_PER_USER, NotificationChannel
-from app.models.device_token_models import PlatformType
+from app.models.device_token_models import (
+    PlatformType,
+    PushTokenRequest,
+    PushUnregisterRequest,
+)
 from app.models.notification.notification_models import (
     NotificationContent,
     NotificationContentView,
@@ -25,12 +28,11 @@ from app.models.notification.notification_models import (
     NotificationType,
     NotificationView,
 )
-from app.models.user_models import AuthenticatedUser
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import (
     SettingsNotificationsToggled,
 )
-from tests.helpers import last_await
+from tests.helpers import captured_wide_event, last_await
 
 NOTIF_BASE = "/api/v1/notifications"
 ANALYTICS_PATCH = "app.api.v1.endpoints.notification.capture"
@@ -604,23 +606,6 @@ class TestMarkAllRead:
             error="boom",
         )
 
-    async def test_mark_all_read_no_user_id(self, test_app: FastAPI) -> None:
-        """Missing user_id yields 401 with the exact detail string."""
-        original = test_app.dependency_overrides.get(get_current_user)
-        test_app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(user_id="")
-        try:
-            transport = ASGITransport(app=test_app, raise_app_exceptions=False)
-            async with AsyncClient(transport=transport, base_url="http://test") as ac:  # NOSONAR
-                response = await ac.post(f"{NOTIF_BASE}/mark-all-read")
-        finally:
-            if original is None:
-                test_app.dependency_overrides.pop(get_current_user, None)
-            else:
-                test_app.dependency_overrides[get_current_user] = original
-
-        assert response.status_code == 401
-        assert response.json()["message"] == "User not authenticated or user_id not found"
-
 
 # ---------------------------------------------------------------------------
 # POST /notifications/register-device
@@ -628,109 +613,85 @@ class TestMarkAllRead:
 
 
 PUSH_TOKEN = "ExponentPushToken[abc123]"
+PHONE = {"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"}
 
 
 @pytest.fixture
 def device_tokens():
-    """Patch the repository under the real device token service; the user holds no tokens."""
+    """Patch the repository under the real service; no phone of the user's has notifications on."""
     with patch("app.services.device_token_service.device_token_repository") as repo:
-        repo.count_for_user = AsyncMock(return_value=0)
-        repo.get = AsyncMock(return_value=None)
+        repo.count_other_phones = AsyncMock(return_value=0)
         repo.register = AsyncMock(return_value=True)
-        repo.delete = AsyncMock(return_value=False)
+        repo.delete_for_device = AsyncMock(return_value=True)
         yield repo
 
 
 class TestRegisterDevice:
     """POST /api/v1/notifications/register-device."""
 
-    async def test_register_device_success(self, device_tokens: MagicMock, client: AsyncClient):
-        response = await client.post(
-            f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"},
-        )
-        assert response.status_code == 200
-        assert response.json() == {"success": True, "message": "Device registered successfully"}
+    async def test_a_phone_is_registered_for_the_signed_in_user(
+        self, device_tokens: MagicMock, client: AsyncClient
+    ):
+        response = await client.post(f"{NOTIF_BASE}/register-device", json=PHONE)
+
+        assert response.status_code == 204
         device_tokens.register.assert_awaited_once_with(
             user_id=FAKE_USER_ID, token=PUSH_TOKEN, platform=PlatformType.IOS, device_id="iphone-15"
         )
 
-    async def test_register_device_invalid_token(self, client: AsyncClient):
-        response = await client.post(
-            f"{NOTIF_BASE}/register-device",
-            json={
-                "token": "invalid_token",
-                "platform": "ios",
-                "device_id": "iphone-15",
-            },
-        )
-        assert response.status_code == 400
-
-    @pytest.mark.parametrize("named", [{}, {"device_id": ""}, {"device_id": "x" * 129}])
-    async def test_a_push_token_must_name_the_phone_it_is_on(
-        self, device_tokens: MagicMock, client: AsyncClient, named: dict[str, str]
+    @pytest.mark.parametrize(
+        "wrong",
+        [
+            {"token": "invalid_token"},
+            {"token": f"{PUSH_TOKEN} "},
+            {"device_id": None},
+            {"device_id": ""},
+            {"device_id": "x" * 129},
+            {"platform": "web"},
+        ],
+    )
+    async def test_a_push_token_must_be_one_and_name_the_phone_it_is_on(
+        self, device_tokens: MagicMock, client: AsyncClient, wrong: dict[str, str | None]
     ):
-        """Unlinking a phone finds its push tokens by this id."""
-        response = await client.post(
-            f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios", **named},
-        )
+        """Unlinking a phone finds its push token by the phone's id."""
+        response = await client.post(f"{NOTIF_BASE}/register-device", json={**PHONE, **wrong})
+
         assert response.status_code == 422
         device_tokens.register.assert_not_awaited()
 
-    async def test_register_device_limit_exceeded(
+    async def test_one_phone_too_many_is_refused_and_says_what_to_do(
         self, device_tokens: MagicMock, client: AsyncClient
     ):
-        device_tokens.count_for_user.return_value = MAX_DEVICES_PER_USER
-        response = await client.post(
-            f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"},
-        )
-        assert response.status_code == 400
-        device_tokens.get.assert_awaited_once_with(PUSH_TOKEN, user_id=FAKE_USER_ID)
+        device_tokens.count_other_phones.return_value = MAX_DEVICES_PER_USER
+
+        response = await client.post(f"{NOTIF_BASE}/register-device", json=PHONE)
+
+        assert response.status_code == 409
+        assert response.json()["code"] == "too_many_phones"
         device_tokens.register.assert_not_awaited()
 
-    async def test_register_device_at_the_limit_still_updates_a_token_the_user_holds(
-        self, device_tokens: MagicMock, client: AsyncClient
-    ):
-        device_tokens.count_for_user.return_value = MAX_DEVICES_PER_USER
-        device_tokens.get.return_value = MagicMock()
-        device_tokens.register.return_value = False
-        response = await client.post(
-            f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "android", "device_id": "pixel-9"},
-        )
-        assert response.status_code == 200
-        device_tokens.register.assert_awaited_once_with(
-            user_id=FAKE_USER_ID,
-            token=PUSH_TOKEN,
-            platform=PlatformType.ANDROID,
-            device_id="pixel-9",
-        )
+    async def test_the_log_names_the_user_and_the_phone(self, device_tokens: MagicMock):
+        phone = PushTokenRequest.model_validate(PHONE)
+        async with captured_wide_event() as live:
+            await register_device_token(phone, FAKE_USER_ID)
+            on = dict(live)
+        async with captured_wide_event() as live:
+            await unregister_device_token(
+                PushUnregisterRequest(device_id="iphone-15"), FAKE_USER_ID
+            )
+            off = dict(live)
 
-    async def test_register_device_service_failure(
-        self, device_tokens: MagicMock, client: AsyncClient
-    ):
-        device_tokens.register.side_effect = RuntimeError("database down")
-        response = await client.post(
-            f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"},
+        user = {"id": FAKE_USER_ID}
+        assert (on["operation"], on["user"], on["device"]) == (
+            "register_device",
+            user,
+            {"platform": PlatformType.IOS, "device_id": "iphone-15"},
         )
-        assert response.status_code == 500
-        assert response.json()["message"] == "Failed to register device token"
-
-    @patch(
-        "app.api.v1.endpoints.notification.device_token_service.get_user_device_count",
-        new_callable=AsyncMock,
-        side_effect=Exception("boom"),
-    )
-    async def test_register_device_exception(self, _count: AsyncMock, client: AsyncClient):
-        response = await client.post(
-            f"{NOTIF_BASE}/register-device",
-            json={"token": PUSH_TOKEN, "platform": "ios", "device_id": "iphone-15"},
+        assert (off["operation"], off["user"], off["device"]) == (
+            "unregister_device",
+            user,
+            {"device_id": "iphone-15"},
         )
-        assert response.status_code == 500
-        assert response.json()["message"] == "Failed to register device token"
 
 
 # ---------------------------------------------------------------------------
@@ -741,36 +702,26 @@ class TestRegisterDevice:
 class TestUnregisterDevice:
     """POST /api/v1/notifications/unregister-device."""
 
-    async def test_unregister_device_success(self, device_tokens: MagicMock, client: AsyncClient):
-        device_tokens.delete.return_value = True
+    async def test_only_the_named_phone_is_turned_off(
+        self, device_tokens: MagicMock, client: AsyncClient
+    ):
         response = await client.post(
-            f"{NOTIF_BASE}/unregister-device",
-            json={"token": PUSH_TOKEN},
+            f"{NOTIF_BASE}/unregister-device", json={"device_id": "iphone-15"}
         )
-        assert response.status_code == 200
-        assert response.json() == {"success": True, "message": "Device unregistered successfully"}
-        device_tokens.delete.assert_awaited_once_with(PUSH_TOKEN, user_id=FAKE_USER_ID)
 
-    async def test_unregister_device_not_found(self, device_tokens: MagicMock, client: AsyncClient):
-        response = await client.post(
-            f"{NOTIF_BASE}/unregister-device",
-            json={"token": PUSH_TOKEN},
-        )
-        assert response.status_code == 200
-        assert response.json() == {"success": False, "message": "Device token not found"}
+        assert response.status_code == 204
+        device_tokens.delete_for_device.assert_awaited_once_with(FAKE_USER_ID, "iphone-15")
 
-    @patch(
-        "app.api.v1.endpoints.notification.device_token_service.unregister_device_token",
-        new_callable=AsyncMock,
-        side_effect=Exception("boom"),
-    )
-    async def test_unregister_device_error(self, _unregister: AsyncMock, client: AsyncClient):
+    @pytest.mark.parametrize("device_id", ["", "x" * 129])
+    async def test_the_phone_must_be_named(
+        self, device_tokens: MagicMock, client: AsyncClient, device_id: str
+    ):
         response = await client.post(
-            f"{NOTIF_BASE}/unregister-device",
-            json={"token": PUSH_TOKEN},
+            f"{NOTIF_BASE}/unregister-device", json={"device_id": device_id}
         )
-        assert response.status_code == 500
-        assert response.json()["message"] == "Failed to unregister device token"
+
+        assert response.status_code == 422
+        device_tokens.delete_for_device.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

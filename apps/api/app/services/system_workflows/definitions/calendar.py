@@ -22,6 +22,9 @@ from app.models.workflow_models import (
     WorkflowStep,
 )
 
+MEETING_PREP_KEY = "calendar:meeting_prep"
+MEETING_REMINDER_KEY = "calendar:meeting_reminder"
+
 
 def _meeting_prep() -> CreateWorkflowRequest:
     return CreateWorkflowRequest(
@@ -38,7 +41,7 @@ def _meeting_prep() -> CreateWorkflowRequest:
             "open action items, relevant background, and the join link if available."
         ),
         source_integration="googlecalendar",
-        system_workflow_key="calendar:meeting_prep",
+        system_workflow_key=MEETING_PREP_KEY,
         # A pre-meeting brief is only useful before the meeting starts.
         delivery=WorkflowDelivery.NOW,
         trigger_config=TriggerConfig(
@@ -100,7 +103,7 @@ def _meeting_reminder() -> CreateWorkflowRequest:
             "Keep it to 2-3 lines. This is just a heads-up, not a full briefing."
         ),
         source_integration="googlecalendar",
-        system_workflow_key="calendar:meeting_reminder",
+        system_workflow_key=MEETING_REMINDER_KEY,
         delivery=WorkflowDelivery.NOW,
         trigger_config=TriggerConfig(
             type=TriggerType.INTEGRATION,
@@ -127,8 +130,8 @@ def _meeting_reminder() -> CreateWorkflowRequest:
 
 
 CALENDAR_SYSTEM_WORKFLOWS: list[tuple[str, Callable[[], CreateWorkflowRequest]]] = [
-    ("calendar:meeting_prep", _meeting_prep),
-    ("calendar:meeting_reminder", _meeting_reminder),
+    (MEETING_PREP_KEY, _meeting_prep),
+    (MEETING_REMINDER_KEY, _meeting_reminder),
 ]
 
 
@@ -197,15 +200,15 @@ def _meeting_prep_recipe() -> PlaybookBody:
 
 
 CALENDAR_SYSTEM_RECIPES: dict[str, Callable[[], PlaybookBody]] = {
-    "calendar:meeting_prep": _meeting_prep_recipe,
-    "calendar:meeting_reminder": _meeting_reminder_recipe,
+    MEETING_PREP_KEY: _meeting_prep_recipe,
+    MEETING_REMINDER_KEY: _meeting_reminder_recipe,
 }
 
 
 #: Prompts earlier releases provisioned, still on stored workflows a user never edited:
 #: the reminder's wording before #1296 is on 138 of 145 Meeting Reminders (prod, 2026-11-03).
 PREVIOUSLY_SHIPPED_PROMPTS: dict[str, tuple[str, ...]] = {
-    "calendar:meeting_reminder": (
+    MEETING_REMINDER_KEY: (
         "Send the user a short reminder for the upcoming calendar event from the trigger. "
         "Include the event title, time, and join link or location if available. "
         "Keep it to 2-3 lines \u2014 this is just a heads-up, not a full briefing.",

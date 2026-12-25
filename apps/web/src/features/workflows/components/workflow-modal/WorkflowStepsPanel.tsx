@@ -7,7 +7,7 @@ import { REGENERATION_REASONS } from "../../constants/regeneration";
 import WorkflowSteps from "../shared/WorkflowSteps";
 import PanelHeader from "./PanelHeader";
 
-const DROPDOWN_ICON = "size-5 text-zinc-400 pointer-events-none shrink-0";
+const DROPDOWN_ICON = "size-5 text-ink-muted pointer-events-none shrink-0";
 
 interface WorkflowStepsPanelProps {
   workflow: Workflow | null;
@@ -31,12 +31,12 @@ export default function WorkflowStepsPanel({
   if (regenerationError) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-danger/15 p-3">
+        <div className="rounded-full bg-danger-soft p-3">
           <AlertCircleIcon className="h-5 w-5 text-danger" />
         </div>
         <div>
           <p className="text-sm font-medium text-danger">Generation failed</p>
-          <p className="mt-0.5 text-xs text-zinc-500">{regenerationError}</p>
+          <p className="mt-0.5 text-xs text-ink-faint">{regenerationError}</p>
         </div>
         <GaiaButton variant="default-soft" size="sm" onPress={onClearError}>
           Try again
@@ -48,12 +48,12 @@ export default function WorkflowStepsPanel({
   if (!workflow?.steps || workflow.steps.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-zinc-800/60 p-3">
-          <RedoIcon className="h-5 w-5 text-zinc-500" />
+        <div className="rounded-full bg-panel p-3">
+          <RedoIcon className="h-5 w-5 text-ink-faint" />
         </div>
         <div>
-          <p className="text-sm font-medium text-zinc-300">No steps yet</p>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <p className="text-sm font-medium text-ink-body">No steps yet</p>
+          <p className="mt-0.5 text-xs text-ink-faint">
             Generate a plan for this workflow
           </p>
         </div>

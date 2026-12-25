@@ -14,7 +14,7 @@ export function MaintenanceScreen() {
   return (
     <div
       role="alert"
-      className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-6 bg-zinc-950 px-6 text-center"
+      className="fixed inset-0 z-top flex flex-col items-center justify-center gap-6 bg-sunken px-6 text-center"
     >
       <Image
         src="/images/logos/logo.webp"
@@ -24,10 +24,10 @@ export function MaintenanceScreen() {
         priority
       />
       <div className="flex max-w-md flex-col gap-3">
-        <h1 className="text-2xl font-medium text-zinc-100">
+        <h1 className="text-2xl font-medium text-ink">
           GAIA is in maintenance mode
         </h1>
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-ink-muted">
           We're upgrading GAIA. Your data is safe. Back in a few minutes.
         </p>
       </div>

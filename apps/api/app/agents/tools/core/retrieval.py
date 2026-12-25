@@ -343,7 +343,7 @@ def _is_platform_tool_space(tool_space: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _RETRIEVE_TOOLS_BASE_DOC = """\
-Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`; neither, or both, loads nothing.
+Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`: beside names, a query is not run.
 
 query: DISCOVER BY INTENT
 Semantic search over tool names and descriptions. Its best few matches come back loaded, ready
@@ -783,7 +783,7 @@ def _process_catalog_search_result(
     return processed
 
 
-async def _process_search_results(
+def _process_search_results(
     results: list[SearchTaskResult | BaseException],
     available_tool_names: set[str],
     tool_registry: ToolRegistry,
@@ -1341,7 +1341,7 @@ async def _discover_tools(
 
     stats = _search_hit_stats(results)
 
-    all_results = await _process_search_results(
+    all_results = _process_search_results(
         results,
         available_tool_names_set,
         tool_registry,

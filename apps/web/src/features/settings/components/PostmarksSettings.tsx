@@ -13,7 +13,9 @@ import {
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 
-const GLOBE_FRAME = "relative h-[clamp(320px,52vh,480px)] w-full bg-zinc-950";
+// The world at night, so its sky is dark in both themes.
+const GLOBE_FRAME =
+  "on-media relative h-[clamp(320px,52vh,480px)] w-full bg-sunken";
 
 /** Settings > Postmarks: where the user's Air Mail briefs came from. */
 export function PostmarksSettings() {
@@ -51,9 +53,9 @@ function PostmarksCollection({
         <section aria-label="Globe of collected stamps" className={GLOBE_FRAME}>
           <PostmarksGlobe postmarks={postmarks} />
           {postmarks.length === 0 && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-zinc-950 via-zinc-950/80 to-transparent p-6 pt-16">
-              <p className="text-sm font-medium text-zinc-100">No stamps yet</p>
-              <p className="text-xs text-zinc-400">
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-sunken via-sunken/80 to-transparent p-6 pt-16">
+              <p className="text-sm font-medium text-ink">No stamps yet</p>
+              <p className="text-xs text-ink-muted">
                 Your first Air Mail brief lights its city on this globe.
               </p>
             </div>
@@ -63,11 +65,9 @@ function PostmarksCollection({
       <SettingsSection
         title="Collection"
         titleAccessory={
-          <p className="ml-auto text-sm text-zinc-500 tabular-nums">
-            <span className="font-medium text-zinc-100">
-              {postmarks.length}
-            </span>{" "}
-            of {total} cities
+          <p className="ml-auto text-sm text-ink-faint tabular-nums">
+            <span className="font-medium text-ink">{postmarks.length}</span> of{" "}
+            {total} cities
           </p>
         }
         className="p-5"

@@ -1,15 +1,11 @@
 "use client";
 
-import { Chip } from "@heroui/react";
-import * as m from "motion/react-m";
+import { surfaceVariants } from "@shared/cards/surface";
 import FAQAccordion from "@/components/seo/FAQAccordion";
-import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
+import { PersonaHero } from "@/features/landing/components/sections/PersonaHero";
 import PersonaSEOSection from "@/features/landing/components/sections/PersonaSEOSection";
-import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
-
-const ease = [0.22, 1, 0.36, 1] as const;
 
 const faqs = [
   {
@@ -120,60 +116,15 @@ const whoItsFor = [
 export default function AiChiefOfStaffClient() {
   return (
     <div className="w-full">
-      {/* Hero */}
-      <section className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center">
-        <div className="absolute inset-0 -z-10">
-          <ProgressiveImage
-            webpSrc="/images/wallpapers/bands_gradient_1.webp"
-            alt="Gradient background"
-            className="object-cover"
-            shouldHaveInitialFade
-            priority
-          />
-        </div>
-        <m.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease }}
-          className="relative z-10 mb-6"
-        >
-          <Chip variant="soft" color="accent" size="md">
-            For founders, executives &amp; senior ICs
-          </Chip>
-        </m.div>
-        <m.h1
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
-        >
-          Your AI Chief of Staff
-          <br />
-          Runs your day before you ask.
-        </m.h1>
-        <m.p
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
-        >
-          A great chief of staff handles your operational overhead so you can
-          focus on what only you can do. GAIA does the same: for a fraction of
-          the cost, available 24/7, with no ramp-up time.
-        </m.p>
-        <m.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.3 }}
-          className="relative z-10"
-        >
-          <GetStartedButton
-            text="See it in action"
-            btnColor="#000000"
-            classname="text-base h-12 rounded-2xl"
-          />
-        </m.div>
-      </section>
+      <PersonaHero
+        audience="For founders, executives &amp; senior ICs"
+        title="Your AI Chief of Staff"
+        titleSecondLine="Runs your day before you ask."
+      >
+        A great chief of staff handles your operational overhead so you can
+        focus on what only you can do. GAIA does the same: for a fraction of the
+        cost, available 24/7, with no ramp-up time.
+      </PersonaHero>
 
       {/* Capabilities — How GAIA fills the role */}
       <section className="flex flex-col items-center px-6 py-20 text-center sm:py-28">
@@ -194,12 +145,12 @@ export default function AiChiefOfStaffClient() {
             {capabilities.map((cap) => (
               <div
                 key={cap.headline}
-                className="rounded-2xl bg-zinc-800/60 p-6"
+                className={surfaceVariants({ tone: "panel", size: "lg" })}
               >
-                <h3 className="mb-2 font-semibold text-white">
+                <h3 className="mb-2 font-semibold text-ink-strong">
                   {cap.headline}
                 </h3>
-                <p className="text-sm leading-relaxed text-zinc-400">
+                <p className="text-sm leading-relaxed text-ink-muted">
                   {cap.body}
                 </p>
               </div>
@@ -227,14 +178,16 @@ export default function AiChiefOfStaffClient() {
             {whoItsFor.map((item) => (
               <div
                 key={item.title}
-                className="flex items-start gap-4 rounded-2xl bg-zinc-800/60 p-6"
+                className={surfaceVariants({
+                  tone: "panel",
+                  size: "lg",
+                  className: "flex items-start gap-4",
+                })}
               >
-                <span className="mt-0.5 shrink-0 text-emerald-400">
-                  &#x2714;
-                </span>
+                <span className="mt-0.5 shrink-0 text-success">&#x2714;</span>
                 <div>
-                  <p className="font-semibold text-white">{item.title}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+                  <p className="font-semibold text-ink-strong">{item.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-ink-muted">
                     {item.description}
                   </p>
                 </div>
@@ -263,23 +216,23 @@ export default function AiChiefOfStaffClient() {
             {dayInTheLife.map((block, index) => (
               <div key={block.time} className="flex gap-6">
                 <div className="flex flex-col items-center">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-semibold text-zinc-300">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-semibold text-ink-body">
                     {index + 1}
                   </div>
                   {index < dayInTheLife.length - 1 && (
-                    <div className="mt-1 h-full w-px bg-zinc-700" />
+                    <div className="mt-1 h-full w-px bg-line-strong" />
                   )}
                 </div>
                 <div className="pb-8">
                   <div className="mb-1 flex items-center gap-3">
-                    <span className="text-sm font-medium text-zinc-500">
+                    <span className="text-sm font-medium text-ink-faint">
                       {block.time}
                     </span>
-                    <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300">
+                    <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-ink-body">
                       {block.label}
                     </span>
                   </div>
-                  <p className="text-zinc-300">{block.description}</p>
+                  <p className="text-ink-body">{block.description}</p>
                 </div>
               </div>
             ))}
@@ -289,10 +242,10 @@ export default function AiChiefOfStaffClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-white sm:text-5xl">
+        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
           Frequently asked questions
         </h2>
-        <p className="mb-10 text-center text-zinc-400">
+        <p className="mb-10 text-center text-ink-muted">
           Everything you need to know about GAIA as your AI chief of staff.
         </p>
         <FAQAccordion faqs={faqs} />

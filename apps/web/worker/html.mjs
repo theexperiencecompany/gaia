@@ -7,7 +7,7 @@ const stylesheets = new Map();
 /** A stylesheet's text, its urls made absolute since it leaves the folder they are relative to. */
 function rebase(css, href) {
   const base = new URL(href, "https://assets.local");
-  const absolute = css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (match, quote, url) => {
+  const absolute = css.replace(/url\(\s*(['"]?)([^'")\s]+)\1\s*\)/g, (match, quote, url) => {
     if (/^(data:|https?:|\/\/|#)/.test(url)) return match;
     const resolved = new URL(url, base);
     return `url(${quote}${resolved.pathname}${resolved.search}${quote})`;
