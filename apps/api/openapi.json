@@ -9593,6 +9593,25 @@
         "title": "DesktopReleaseUnavailableReason",
         "type": "string"
       },
+      "DesktopSignInResponse": {
+        "description": "A finished sign-in the desktop app stores as its session cookie.",
+        "properties": {
+          "is_new_user": {
+            "title": "Is New User",
+            "type": "boolean"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "is_new_user"
+        ],
+        "title": "DesktopSignInResponse",
+        "type": "object"
+      },
       "DesktopToolResultRequest": {
         "description": "Result of a desktop-executed action, POSTed back by the Electron app.",
         "properties": {
@@ -10454,6 +10473,42 @@
         ],
         "title": "EditionVariant",
         "type": "string"
+      },
+      "EmailCodeRequest": {
+        "description": "The address a sign-in code goes to.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailCodeRequest",
+        "type": "object"
+      },
+      "EmailCodeSignInRequest": {
+        "description": "A sign-in code, with the address it was mailed to.",
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "EmailCodeSignInRequest",
+        "type": "object"
       },
       "EmailComposeCard": {
         "description": "One Gmail compose call as its card renders it; draft_id only on a draft that must be sent as stored.",
@@ -15591,6 +15646,15 @@
         ],
         "title": "LoadedConversation",
         "type": "object"
+      },
+      "LoginProvider": {
+        "description": "Where a sign-in in the browser lands: WorkOS's full login page, or Google's own.",
+        "enum": [
+          "authkit",
+          "google"
+        ],
+        "title": "LoginProvider",
+        "type": "string"
       },
       "LoginRequest": {
         "additionalProperties": false,
@@ -35543,6 +35607,20 @@
         "title": "WebSearchResult",
         "type": "object"
       },
+      "WebSignInResponse": {
+        "description": "A finished sign-in on the web, whose session is in the response's cookie.",
+        "properties": {
+          "is_new_user": {
+            "title": "Is New User",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_new_user"
+        ],
+        "title": "WebSignInResponse",
+        "type": "object"
+      },
       "WebhookAckResponse": {
         "description": "The answer to a call of a task's link.",
         "properties": {
@@ -50719,9 +50797,238 @@
         ]
       }
     },
+    "/api/v1/oauth/login/email": {
+      "post": {
+        "description": "Email a six-digit sign-in code. The answer never says whether the address has an account.",
+        "operationId": "oauth_send_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many codes sent"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Send Email Code",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/login/email/verify": {
+      "post": {
+        "description": "Sign a browser in with an emailed code, creating the account of a new address.",
+        "operationId": "oauth_verify_web_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSignInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Wrong, expired or used code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many tries"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Verify Web Email Code",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/login/email/verify/desktop": {
+      "post": {
+        "description": "Sign the desktop app in with an emailed code. It stores the session itself.",
+        "operationId": "oauth_verify_desktop_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopSignInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Wrong, expired or used code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many tries"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Verify Desktop Email Code",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
     "/api/v1/oauth/login/workos": {
       "get": {
-        "description": "Start the WorkOS SSO authentication flow.\n\nArgs:\n    return_url: Optional URL to redirect to after authentication.\n    screen_hint: The AuthKit screen to open on; /signup asks for sign-up.\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
+        "description": "Start the WorkOS SSO authentication flow.\n\nArgs:\n    return_url: Optional URL to redirect to after authentication.\n    screen_hint: The AuthKit screen to open on; /signup asks for sign-up.\n    provider: Go straight to Google's own page, or show the full login page\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
         "operationId": "oauth_login_workos",
         "parameters": [
           {
@@ -50758,6 +51065,15 @@
                 }
               ],
               "title": "Screen Hint"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LoginProvider",
+              "default": "authkit"
             }
           }
         ],
@@ -50814,7 +51130,7 @@
     },
     "/api/v1/oauth/login/workos/desktop": {
       "get": {
-        "description": "Start the WorkOS SSO authentication flow for desktop app.\nUses gaia:// protocol for callback redirect.\n\nArgs:\n    nonce: Handed back beside the token, so the app takes only a sign-in it started\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
+        "description": "Start the WorkOS SSO authentication flow for desktop app.\nUses gaia:// protocol for callback redirect.\n\nArgs:\n    nonce: Handed back beside the token, so the app takes only a sign-in it started\n    provider: Go straight to Google's own page, or show the full login page\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
         "operationId": "oauth_login_workos_desktop",
         "parameters": [
           {
@@ -50826,6 +51142,15 @@
               "maxLength": 64,
               "title": "Nonce",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LoginProvider",
+              "default": "authkit"
             }
           }
         ],

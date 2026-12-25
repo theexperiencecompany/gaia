@@ -314,7 +314,7 @@ async def test_an_edit_names_only_apps_this_user_may_use(db: AsyncEngine) -> Non
         ({"body": "New"}, True, [["body"]]),
         ({"priority": "low", "is_paused": True}, False, [["is_paused", "priority"]]),
         ({"is_done": False}, False, []),
-        ({"seen_run_id": "run"}, False, []),
+        ({"seen_run_id": "failed"}, False, []),
     ],
     ids=["its title", "its details", "neither", "a tick", "a look at a failure"],
 )
@@ -322,6 +322,18 @@ async def test_an_edit_is_counted_by_its_fields_and_new_words_are_searched(
     db: AsyncEngine, edit: dict[str, object], is_searched_anew: bool, counted: list[list[str]]
 ) -> None:
     task = await _make(assignee="gaia")
+    async with db.begin() as connection:
+        await connection.execute(
+            insert(TaskRunRow).values(
+                id="failed",
+                user_id=ME,
+                task_id=task.id,
+                cause="manual",
+                status="failed",
+                end_reason="agent_error",
+                completed_at=datetime.now(UTC),
+            )
+        )
     with (
         patch.object(writing, "words_changed") as words,
         patch.object(writing, "state_changed") as state,
