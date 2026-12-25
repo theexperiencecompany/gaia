@@ -3,7 +3,7 @@
  * Writes the per-route state script: every overlay and disclosure a page has,
  * found by ARIA role on the desktop "before" build.
  *
- *   node discover.mjs --base http://localhost:3210 [--out ~/v3review/out] [--only /c,/todos]
+ *   node discover.mjs --base http://localhost:3210 [--out ~/v3review/out] [--only /c,/tasks]
  *
  * A state is one action (click or hover) on an element named by role +
  * accessible name + index, which capture.mjs replays on both builds:
@@ -12,7 +12,7 @@
  *              Popover, Accordion, disclosure), kept when something opened
  *   modal      any other button whose click opened a [role=dialog]
  *   tooltip    icon-only buttons and links whose hover showed a [role=tooltip]
- * Repeated triggers (one menu per todo row) keep their first instance; triggers in
+ * Repeated triggers (one menu per task row) keep their first instance; triggers in
  * the shared header/footer/nav/sidebar are captured once per chrome, on the first route.
  * Output: states.json (committed, so a rerun replays the same states).
  */

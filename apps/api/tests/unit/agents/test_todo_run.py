@@ -417,7 +417,6 @@ class TestACancelledJob:
         stop.assert_awaited_once_with("run-conv", stream_id)
         assert run.ended == [stream_id, "finalized"]
 
-    @pytest.mark.regression
     async def test_a_deploy_hands_the_run_to_the_next_server_instead_of_stopping_it(
         self, seams: _Seams
     ) -> None:
