@@ -42,8 +42,7 @@ def test_every_owner_column_references_the_users_table() -> None:
         if (owner := table.columns.get("user_id")) is not None
         and not _reaches(owner.table.name, users.name, set())
     }
-    # The Mongo rollback log, dropped with Mongo.
-    assert unreferenced == {"row_changes"}
+    assert unreferenced == set()
 
 
 def _reaches(table: str, target: str, seen: set[str]) -> bool:
