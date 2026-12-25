@@ -1,11 +1,11 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { Home01Icon } from "@icons";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { track } from "@/lib/analytics";
 import {
   isChunkLoadError,
@@ -106,7 +106,7 @@ export default function RouteError({
   if (isChunk && !failedRecoveryErrors.has(error)) {
     return (
       <div className="flex min-h-[60vh] w-full items-center justify-center p-6">
-        <Spinner color="accent" />
+        <MascotSpinner />
       </div>
     );
   }

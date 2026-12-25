@@ -58,14 +58,14 @@ export function UsageView({
   const [period, setPeriod] = useState<Period>("day");
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-4">
+    <div className="@container mx-auto flex w-full max-w-2xl flex-col gap-4 pb-4">
       {!isPro && (
         <UpgradeBanner reason={upgradeReason(summary)} onUpgrade={onUpgrade} />
       )}
       <Hero summary={summary} isPro={isPro} />
       <Stats summary={summary} history={history} streak={activity?.streak} />
       <Trend history={history} summary={summary} />
-      <div className="flex items-stretch gap-4">
+      <div className="flex flex-col items-stretch gap-4 @xl:flex-row">
         {activity && <DayByDay activity={activity} />}
         {activity && <ActivityBadge tier={activity.tier} activity={activity} />}
       </div>
@@ -179,14 +179,16 @@ function Hero({
   const status = heroStatus(win, percent, resetIso);
 
   return (
-    <section className={cn(CARD, "relative flex items-center gap-5 p-4")}>
+    <section
+      className={cn(CARD, "relative flex flex-wrap items-center gap-5 p-4")}
+    >
       {isPro && (
         <Tabs
           selectedKey={win}
           onSelectionChange={(k) => setWin(k as Period)}
           className={shapeVariants({
             shape: "pill",
-            className: "absolute right-4 top-4",
+            className: "basis-full @md:absolute @md:right-4 @md:top-4",
           })}
         >
           <Tabs.List className={USAGE_TAB_CLASSES.list}>

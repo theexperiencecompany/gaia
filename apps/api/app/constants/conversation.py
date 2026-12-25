@@ -1,9 +1,12 @@
 """Conversation runtime constants."""
 
+from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
+from types import MappingProxyType
 
 from app.constants.cache import ONE_DAY_TTL
+from shared.py.approvals import ApprovalOutcome
 from shared.py.conversation_wire import FailureReason
 
 #: The line a chat platform shows under a failed reply: what happened, and how to get an answer.
@@ -103,13 +106,23 @@ WORK_DONE_NOTE = (
     "[Background work finished. The user has not seen this result yet, so report it in your "
     "reply: {report}]"
 )
-#: Names what the user already answered of what finished work asked; one DECIDED_APPROVAL_LINE each.
+#: Names what became of the requests finished work asked; one DECIDED_APPROVAL_LINE each.
 DECIDED_APPROVALS_NOTE = (
-    "[Before this result reached the user, they already answered these requests from the work:\n"
+    "[Before this result reached the user, these requests from the work were settled:\n"
     "{decisions}\nNever ask them about these again. They have heard only that it was starting, "
-    "so report the result, including how what they approved turned out.]"
+    "so report the result and how each of these turned out, even when the result leaves it out.]"
 )
-DECIDED_APPROVAL_LINE = "- {summary}: {outcome}"
+DECIDED_APPROVAL_LINE = "- {summary}: {settled}"
+#: How a settled request reads to the reply: only a yes may have been carried out.
+SETTLED_AS: Mapping[ApprovalOutcome, str] = MappingProxyType(
+    {
+        ApprovalOutcome.APPROVED: "the user said yes; the result says how it went",
+        ApprovalOutcome.DENIED: "the user said no, so it was NOT done",
+        ApprovalOutcome.EXPIRED: "its approval expired before the user answered, so it was NOT done",
+        ApprovalOutcome.CANCELLED: "it was called off, so it was NOT done",
+        ApprovalOutcome.WITHDRAWN: "it was withdrawn before an answer, so it was NOT done",
+    }
+)
 #: Names the cards finished work put on the app screen; one WORK_CARD_LINE per card kind follows.
 WORK_CARDS_NOTE = (
     "[The work above already shows the user these cards:\n{cards}\n"

@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import Spinner from "@/components/ui/spinner";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import AddProjectModal from "@/features/todo/components/AddProjectModal";
 import TodoModal from "@/features/todo/components/TodoModal";
 import { useTodoData } from "@/features/todo/hooks/useTodoData";
@@ -139,7 +139,7 @@ function SidebarSection({
     if (emptyState.loading) {
       sectionBody = (
         <div className="flex justify-center py-4">
-          <Spinner />
+          <MascotSpinner size="inline" />
         </div>
       );
     } else {
@@ -272,7 +272,7 @@ export default function TodoSidebar() {
 
         {isInitialLoad && loading ? (
           <div className="flex h-100 w-full items-center justify-center">
-            <Spinner />
+            <MascotSpinner size="inline" />
           </div>
         ) : (
           <div className="space-y-2">

@@ -2,7 +2,7 @@ import { cleanup } from "@testing-library/react";
 import { createContext, createElement, useEffect } from "react";
 import { afterEach, vi } from "vitest";
 import { phoneModules } from "./phone";
-import { useParams, useRoute } from "./router";
+import { screenOptions, useParams, useRoute } from "./router";
 import { keyboard } from "./stubs/keyboard";
 
 const { go } = useRoute.getState();
@@ -77,9 +77,19 @@ vi.mock("sonner-native", () => ({
 }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("expo-image", () => ({ Image: () => null }));
+vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 vi.mock("uniwind", () => ({
+  Uniwind: {
+    currentTheme: "dark",
+    setTheme: () => undefined,
+    getCSSVariable: () => "#fff",
+  },
+  useUniwind: () => ({ theme: "dark" }),
+  useCSSVariable: (name: string | string[]) =>
+    Array.isArray(name) ? name.map(() => "#fff") : "#fff",
   useResolveClassNames: () => ({ color: "#fff", width: 16, height: 16 }),
   withUniwind: <T>(component: T) => component,
+  ScopedTheme: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("@/ui/glass-support", () => ({
   liquidGlassAvailable: true,
@@ -103,6 +113,12 @@ vi.mock("expo-secure-store", () => phoneModules.secureStore);
 vi.mock("expo-sqlite/kv-store", () => phoneModules.keyValueStore);
 vi.mock("expo-sqlite", () => phoneModules.sqlite);
 vi.mock("expo-router", () => ({
+  Stack: {
+    Screen: ({ options }: { options: object }) => {
+      screenOptions.now = options;
+      return null;
+    },
+  },
   router,
   useIsFocused: () => true,
   useRouter: () => router,

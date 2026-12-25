@@ -1,5 +1,6 @@
 import type { MenuAction } from "@gaia/shared/cards/menu";
 import { ActionSheetIOS } from "react-native";
+import { Uniwind } from "uniwind";
 import { hold } from "@/lib/holds";
 
 /** iPhone's own action sheet. */
@@ -18,7 +19,7 @@ export function showActions(
         isDestructive ? [index] : [],
       ),
       message: actions.length === 1 ? actions[0].hint : undefined,
-      userInterfaceStyle: "dark",
+      userInterfaceStyle: Uniwind.currentTheme === "light" ? "light" : "dark",
     },
     (index) => {
       letGo();

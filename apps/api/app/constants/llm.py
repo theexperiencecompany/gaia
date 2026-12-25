@@ -4,6 +4,7 @@ from typing import Final, Literal
 
 from typing_extensions import TypedDict
 
+from app.constants.agents import OUTCOMES_EXPLAINED
 from app.constants.browser import BrowserTool
 from app.constants.chat import ConversationSource
 from app.constants.general import RUN_ENDING_TOOLS
@@ -228,9 +229,8 @@ FINISH_GATE_REFUSAL = (
     "tell the user you are still working or that more results are coming: do the "
     "remaining work now with tools, or mark what cannot be done cancelled, then finish "
     "with finish_task: your complete final result and its outcome, backed by this "
-    "run's tool calls (done: the work ran; schedule: a tracked todo with a schedule or "
-    "recurrence was set; subscribe: the trigger watch was set). Anything else is ask "
-    "or blocked."
+    f"run's tool calls. {OUTCOMES_EXPLAINED} When the run needs something only the user can "
+    "give, call ask_user instead."
 )
 # A plain-text stop that PROMISES future work is never valid: the run is over the
 # moment the reply ends, so "hang tight" is a lie. Lowercase substrings matched

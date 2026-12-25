@@ -3,7 +3,7 @@ import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
 import { useRef } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { ArrowDown02Icon } from "@/components/icons";
 import { PlanNotice } from "@/features/billing/PlanNotice";
 import type { Decide } from "@/features/chat/gaia/asks";
@@ -22,7 +22,7 @@ import {
 import { useHeaderSpace } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
@@ -68,6 +68,8 @@ export function ChatThread({
   footerSpace,
   newChat,
 }: ChatThreadProps & { footerSpace: FooterSpace; newChat: NewChat }) {
+  const colors = useColors();
+  const styles = useStyles();
   const focusComposer = () => inputRef.current?.focus();
   const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
@@ -251,7 +253,7 @@ export function ChatThread({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   dayRow: {
@@ -284,4 +286,4 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     alignItems: "center",
   },
-});
+}));

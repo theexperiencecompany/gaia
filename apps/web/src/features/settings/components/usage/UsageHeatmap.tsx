@@ -170,7 +170,7 @@ export function ActivityBadge({
         className={surfaceVariants({
           tone: "panel",
           className:
-            "flex w-44 shrink-0 flex-col items-center justify-start gap-1 text-center",
+            "flex w-full shrink-0 flex-col @xl:w-44 items-center justify-start gap-1 text-center",
         })}
       >
         <Medal tier="locked" className="size-28 opacity-80" />
@@ -188,7 +188,7 @@ export function ActivityBadge({
       <GaiaButton
         variant="panel"
         onPress={onOpen}
-        className="flex h-auto min-h-52 w-44 shrink-0 flex-col items-center justify-center gap-1 text-center transition-colors"
+        className="flex h-auto min-h-52 w-full shrink-0 @xl:w-44 flex-col items-center justify-center gap-1 text-center transition-colors"
       >
         <Medal tier={tier} className="size-28" />
         <p className="mt-1 text-lg font-semibold text-ink-strong">{t.label}</p>
@@ -280,7 +280,7 @@ export function UsageHeatmap({
   return (
     <section className={surfaceVariants({ tone: "panel" })}>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-base font-semibold text-ink-strong">
             GAIA&apos;s activity
           </p>
@@ -324,7 +324,7 @@ export function UsageHeatmap({
         {weeks.map((week, index) => (
           <div
             key={week[0].date}
-            className="flex-1 text-3xs leading-none text-ink-faint"
+            className="min-w-0 flex-1 text-3xs leading-none text-ink-faint"
           >
             <span className="whitespace-nowrap">
               {monthAbove(weeks, index)}

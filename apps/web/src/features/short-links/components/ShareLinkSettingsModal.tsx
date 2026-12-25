@@ -9,7 +9,6 @@ import {
   Radio,
   RadioGroup,
   Select,
-  Spinner,
 } from "@heroui/react";
 import { Alert01Icon, Copy01Icon, RefreshIcon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
@@ -18,6 +17,7 @@ import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import {
   EXPIRY_PRESETS,
   type ExpiryChoice,
@@ -85,7 +85,7 @@ export function ShareLinkSettingsModal({
             {share.link === undefined ? (
               <Modal.Body>
                 <div className="flex justify-center py-8">
-                  <Spinner size="sm" />
+                  <MascotSpinner size="inline" />
                 </div>
               </Modal.Body>
             ) : (

@@ -4,11 +4,11 @@ import type { Ways } from "@shared/sign-in/way-in";
 import { RedirectType, redirect } from "next/navigation";
 import { useMemo } from "react";
 import { useElectron } from "@/hooks/useElectron";
-import { apiBaseUrl } from "@/lib/api/client";
+import { apiBaseUrl } from "@/lib/api/baseUrl";
 import { DESKTOP_LOGIN_PATH, SIGN_IN_FAILED } from "../constants";
 import { GaiaCard } from "./GaiaCard";
 
-const AFTER_SIGN_IN = "/redirect";
+const AFTER_SIGN_IN = "/c";
 
 /** WorkOS's own login page, or Google's, coming back to where the visitor was going. */
 function browserLogin(returnUrl: string | undefined, provider?: "google") {

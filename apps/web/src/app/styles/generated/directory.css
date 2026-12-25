@@ -129,6 +129,7 @@
 @source "../../../hooks/ui/useNavbar.ts";
 @source "../../../hooks/ui/usePlatform.ts";
 @source "../../../hooks/ui/useWindowOrigin.ts";
+@source "../../../lib/api/baseUrl.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
 @source "../../../lib/api/errorMessage.ts";
@@ -174,6 +175,7 @@
 @source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
+@source "../../../../../../libs/shared/ts/src/icons/logo-tones.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
 @source "../../../../../../libs/shared/ts/src/integrations/catalog.ts";
@@ -294,6 +296,8 @@
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/mascot/config/files.ts";
 @source "../../../features/mascot/hooks/useMascotPlayer.ts";
 @source "../../../features/mascot/hooks/useMascotStill.ts";

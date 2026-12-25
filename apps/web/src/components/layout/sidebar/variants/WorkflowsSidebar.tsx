@@ -1,11 +1,12 @@
 "use client";
 
-import { Kbd, Spinner, Tooltip, useOverlayState } from "@heroui/react";
+import { Kbd, Tooltip, useOverlayState } from "@heroui/react";
 import { ZapIcon } from "@icons";
 import { type ReactNode, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import CreateWorkflowModal from "@/features/workflows/components/CreateWorkflowModal";
 import WorkflowIcons from "@/features/workflows/components/shared/WorkflowIcons";
 import WorkflowModal from "@/features/workflows/components/WorkflowModal";
@@ -32,7 +33,7 @@ export default function WorkflowsSidebar() {
   if (isLoading) {
     workflowRows = (
       <div className="flex items-center justify-center py-4">
-        <Spinner size="sm" />
+        <MascotSpinner size="inline" />
       </div>
     );
   } else if (workflows.length === 0) {

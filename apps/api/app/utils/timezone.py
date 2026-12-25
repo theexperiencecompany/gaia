@@ -14,7 +14,7 @@ fires in; defaults to home at creation, independent thereafter).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, timezone as _timezone, tzinfo as _tzinfo
+from datetime import UTC, date, datetime, time, timedelta, timezone as _timezone, tzinfo as _tzinfo
 from enum import Enum
 import functools
 import re
@@ -210,6 +210,11 @@ def as_utc(dt: datetime | None) -> datetime | None: ...
 def as_utc(dt: datetime | None) -> datetime | None:
     """Normalize a possibly-naive datetime (a naive value from storage or input) to UTC-aware."""
     return dt.replace(tzinfo=UTC) if dt and dt.tzinfo is None else dt
+
+
+def utc_midnight(day: date) -> datetime:
+    """Return the instant a UTC day begins."""
+    return datetime.combine(day, time.min, UTC)
 
 
 def age_since(moment: datetime, until: datetime | None = None) -> str:

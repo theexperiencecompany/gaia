@@ -176,6 +176,7 @@ export const AccessibilityInfo = {
   isReduceTransparencyEnabled: async () => false,
   addEventListener: () => ({ remove: () => undefined }),
 };
+export const useWindowDimensions = () => ({ width: 390, height: 844 });
 export const StyleSheet = {
   create: (styles: Styles) => styles,
   flatten: (style: unknown): Styles =>

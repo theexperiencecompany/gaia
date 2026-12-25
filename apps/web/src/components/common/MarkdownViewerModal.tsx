@@ -1,6 +1,6 @@
 "use client";
 
-import { Modal, Spinner } from "@heroui/react";
+import { Modal } from "@heroui/react";
 import { AlertCircleIcon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
@@ -10,6 +10,7 @@ import {
 } from "@/components/shared/controlVariants";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { MarkdownRenderer } from "@/features/chat";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 interface MarkdownViewerModalProps {
   isOpen: boolean;
@@ -35,7 +36,7 @@ function renderBody({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Spinner size="md" />
+        <MascotSpinner />
       </div>
     );
   }

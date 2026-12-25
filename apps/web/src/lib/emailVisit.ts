@@ -17,6 +17,7 @@ const EMAIL_KINDS = {
   billing: true,
   support: true,
   account: true,
+  news: true,
 } satisfies Record<EmailVisit["kind"], true>;
 
 function isEmailKind(value: string | null): value is EmailVisit["kind"] {

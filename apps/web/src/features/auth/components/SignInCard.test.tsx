@@ -19,7 +19,7 @@ const { sendEmailCode, signInWithEmailCode, assign, redirect, isElectron } =
 vi.mock("@/features/auth/api/authApi", () => ({
   authApi: { sendEmailCode, signInWithEmailCode },
 }));
-vi.mock("@/lib/api/client", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
+vi.mock("@/lib/api/baseUrl", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
 vi.mock("next/navigation", () => ({
   RedirectType: { replace: "replace" },
   redirect,
@@ -32,6 +32,7 @@ vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@gaia/mascot-player", () => ({}));
 vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("no animation")));
 
+import Loading from "@/app/[locale]/(sign-in)/login/loading";
 import { SignInCard } from "./SignInCard";
 
 const LOGIN = "https://api.test/api/v1/oauth/login/workos";
@@ -61,6 +62,13 @@ beforeEach(() => {
 });
 
 describe("SignInCard", () => {
+  it("shows GAIA's card, not a spinner, while the page is on its way", () => {
+    const { container } = render(<Loading />);
+
+    expect(container.querySelector(".gaia-sign-in .glass")).toBeTruthy();
+    expect(container.querySelector(".animate-spin")).toBeNull();
+  });
+
   it("signs in with an emailed code and goes on to where they were going", async () => {
     sendEmailCode.mockResolvedValue(undefined);
     signInWithEmailCode.mockResolvedValue({ is_new_user: false });

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
-import { Alert, Pressable, StyleSheet, Text } from "react-native";
+import { Alert, Pressable, Text } from "react-native";
 import { useFrameCallback, useSharedValue } from "react-native-reanimated";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 /** A frame this many times longer than the usual one is a drop. */
 const DROP = 1.6;
@@ -55,6 +55,7 @@ const listed = (title: string, frames: readonly Frame[]) => [
 
 /** The frames this app was given while a preview played, counted from when it opened. */
 export function FrameMeter() {
+  const styles = useStyles();
   const frames = useSharedValue<Frame[]>([]);
   const stalls = useStalls();
   useFrameCallback(({ timeSincePreviousFrame, timeSinceFirstFrame }) => {
@@ -79,7 +80,7 @@ export function FrameMeter() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   button: { position: "absolute", left: 12, top: "45%", padding: 10 },
   label: { color: colors.textMuted, fontFamily: fonts.mono, fontSize: 12 },
-});
+}));

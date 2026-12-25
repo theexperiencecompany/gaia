@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { hairlineVariants } from "@/components/shared/controlVariants";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { shapeVariants } from "@/components/shared/shape";
-import Spinner from "@/components/ui/spinner";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { PinCard } from "@/features/pins/components/PinCard";
 import { usePins } from "@/features/pins/hooks/usePins";
 
@@ -31,7 +31,7 @@ export default function Pins() {
       <div className="overflow-y-auto">
         {loading ? (
           <div className="flex h-[90vh] items-center justify-center">
-            <Spinner />
+            <MascotSpinner />
           </div>
         ) : (
           <div className="flex flex-wrap justify-center gap-4 pb-8">

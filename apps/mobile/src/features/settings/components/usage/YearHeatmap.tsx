@@ -23,9 +23,8 @@ import { Text } from "@/components/card-kit/elements";
 import { Fire02Icon, Share08Icon } from "@/components/icons";
 import { webUrl } from "@/lib/constants";
 import { haptics } from "@/ui/haptics";
-import { fonts } from "@/ui/theme";
+import { fonts, useColors } from "@/ui/theme";
 import { SettingsGroup } from "../SettingsGroup";
-import { usePlotColors } from "./chart-geometry";
 
 const CELL = 14;
 const STEP = 17;
@@ -70,7 +69,7 @@ function levelPaths(weeks: HeatmapCell[][], max: number) {
 }
 
 function Legend() {
-  const { accent, ink } = usePlotColors();
+  const { accent, text } = useColors();
   return (
     <View
       accessibilityElementsHidden
@@ -83,7 +82,7 @@ function Legend() {
           key={level}
           className="size-2.5 rounded-xs"
           style={{
-            backgroundColor: level === 0 ? ink : accent,
+            backgroundColor: level === 0 ? text : accent,
             opacity: STRENGTH[level],
           }}
         />
@@ -98,7 +97,7 @@ const share = (activity: UsageActivity) =>
 
 /** A year of days, the busier the brighter; it opens on the latest and a tap reads one. */
 export function YearHeatmap({ activity }: { activity: UsageActivity }) {
-  const colors = usePlotColors();
+  const colors = useColors();
   const scroller = useRef<ScrollView>(null);
   const [picked, setPicked] = useState<{ week: number; day: number } | null>(
     null,
@@ -110,10 +109,7 @@ export function YearHeatmap({ activity }: { activity: UsageActivity }) {
   const height = MONTHS_HEIGHT + 7 * STEP;
   const paths = levelPaths(weeks, max);
   const cell = picked && weeks[picked.week]?.[picked.day];
-  // The first week is mostly the month before: its name would run into the next one's.
-  const months = weeks.map((_, week) =>
-    week === 0 && monthAbove(weeks, 1) ? "" : monthAbove(weeks, week),
-  );
+  const months = weeks.map((_, week) => monthAbove(weeks, week));
   const pick = ({ nativeEvent }: GestureResponderEvent) => {
     const week = Math.floor(nativeEvent.locationX / STEP);
     const day = Math.floor((nativeEvent.locationY - MONTHS_HEIGHT) / STEP);
@@ -183,7 +179,7 @@ export function YearHeatmap({ activity }: { activity: UsageActivity }) {
                       y={10}
                       fontSize={11}
                       fontFamily={fonts.regular}
-                      fill={colors.faint}
+                      fill={colors.textMuted}
                     >
                       {month}
                     </SvgText>
@@ -193,7 +189,7 @@ export function YearHeatmap({ activity }: { activity: UsageActivity }) {
                   <Path
                     key={level}
                     d={paths[level]}
-                    fill={level === 0 ? colors.ink : colors.accent}
+                    fill={level === 0 ? colors.text : colors.accent}
                     fillOpacity={STRENGTH[level]}
                   />
                 ))}
@@ -204,7 +200,7 @@ export function YearHeatmap({ activity }: { activity: UsageActivity }) {
                     width={CELL}
                     height={CELL}
                     rx={CORNER}
-                    stroke={colors.ink}
+                    stroke={colors.text}
                     strokeWidth={1.5}
                     fill="none"
                   />

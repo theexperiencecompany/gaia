@@ -5,7 +5,6 @@
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/modal.css" layer(components);
-@import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/surface.css" layer(components);
 @import "@heroui/styles/components/table.css" layer(components);
 
@@ -131,6 +130,7 @@
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../hooks/ui/useNavbar.ts";
+@source "../../../lib/api/baseUrl.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
 @source "../../../lib/api/origin.ts";
@@ -161,6 +161,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
+@source "../../../../../../libs/shared/ts/src/icons/logo-tones.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
 @source "../../../../../../libs/shared/ts/src/integrations/catalog.ts";
@@ -246,6 +247,8 @@
 @source "../../../features/landing/data/openSourceContent.ts";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/mascot/config/files.ts";
 @source "../../../features/mascot/hooks/useMascotPlayer.ts";
 @source "../../../features/mascot/hooks/useMascotStill.ts";

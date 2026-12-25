@@ -1,7 +1,7 @@
-import { Spinner } from "@heroui/react";
 import { AlertCircleIcon, CheckmarkCircle02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import type { Workflow } from "../../api/workflowApi";
 import WorkflowSteps from "../shared/WorkflowSteps";
 
@@ -52,7 +52,7 @@ export default function WorkflowLoadingState({
   if (phase === "creating" || phase === "generating") {
     return (
       <div className="flex min-h-70 flex-col items-center justify-center gap-4 py-8 text-center">
-        <Spinner size="lg" color="accent" />
+        <MascotSpinner />
         <div>
           <h3 className="text-base font-semibold text-ink">
             {phase === "generating" ? "Generating steps" : "Creating workflow"}

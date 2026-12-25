@@ -1,5 +1,7 @@
 """Turning off one sort of GAIA's email, or all of it, from a link or a mail app's button."""
 
+from collections.abc import Mapping
+
 from app.constants.briefing import BriefChannel
 from app.constants.email import EmailTopic
 from app.constants.notifications import NotificationChannel
@@ -21,7 +23,15 @@ async def stop_email(user_id: str, topic: EmailTopic | None) -> None:
     elif topic is EmailTopic.BRIEFS:
         await _stop_brief_emails(user_id)
     else:
-        await user_repository.set_email_topics(user_id, {topic: False})
+        await set_email_topics(user_id, {topic: False})
+
+
+@unit_of_work
+async def set_email_topics(user_id: str, topics: Mapping[EmailTopic, bool]) -> None:
+    """Turn sorts of email on or off; turning news off also owes the removal from the marketing list."""
+    await user_repository.set_email_topics(user_id, topics)
+    if topics.get(EmailTopic.NEWS) is False and await user_repository.get(user_id) is not None:
+        await _owe_marketing_removal(user_id)
 
 
 @unit_of_work
@@ -30,6 +40,10 @@ async def _stop_all(user_id: str) -> None:
     if await user_repository.get(user_id) is None:
         return
     await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
+    await _owe_marketing_removal(user_id)
+
+
+async def _owe_marketing_removal(user_id: str) -> None:
     await outbox_repository.add(
         [Owed(payload=MarketingContactRemoval(user_id=user_id), key=user_id)], user_id=user_id
     )

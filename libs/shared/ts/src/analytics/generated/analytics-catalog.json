@@ -5957,6 +5957,7 @@
               "briefs",
               "updates",
               "tips",
+              "news",
               "all"
             ],
             "title": "Topic",
@@ -6871,7 +6872,8 @@
               "notification",
               "billing",
               "support",
-              "account"
+              "account",
+              "news"
             ],
             "title": "Kind",
             "type": "string"
@@ -6921,7 +6923,8 @@
               "notification",
               "billing",
               "support",
-              "account"
+              "account",
+              "news"
             ],
             "title": "Kind",
             "type": "string"

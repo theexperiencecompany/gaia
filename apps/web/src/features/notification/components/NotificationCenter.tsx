@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, Popover, Spinner, Tabs, Tooltip } from "@heroui/react";
+import { Badge, Popover, Tabs, Tooltip } from "@heroui/react";
 import { NotificationIcon } from "@icons";
 import { formatDay } from "@shared/utils";
 import dynamic from "next/dynamic";
@@ -11,6 +11,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { track } from "@/lib/analytics";
 import { whenIdle } from "@/lib/idle";
@@ -108,7 +109,7 @@ export function NotificationCenter({
   if (loading) {
     body = (
       <div className="flex items-center justify-center py-12">
-        <Spinner size="sm" color="accent" />
+        <MascotSpinner size="inline" />
       </div>
     );
   } else if (filteredNotifications.length === 0) {

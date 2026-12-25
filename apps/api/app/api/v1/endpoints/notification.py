@@ -51,7 +51,11 @@ from app.services.notification.channel_preferences import (
     fetch_channel_preferences,
     fetch_email_topics,
 )
-from app.services.notification.opt_out import report_unsubscribed, stop_email
+from app.services.notification.opt_out import (
+    report_unsubscribed,
+    set_email_topics,
+    stop_email,
+)
 from app.services.notification.unsubscribe import read_unsubscribe_token
 from app.services.notification.unsubscribe_page import Stop, ask_page, done_page, invalid_page
 from app.services.notification_service import notification_service
@@ -274,7 +278,7 @@ async def update_email_topics(
     """Turn sorts of email on or off; one left out is untouched."""
     log.set(user={"id": user_id}, operation="update_email_topics")
     changed = {EmailTopic(name): on for name, on in topics.model_dump(exclude_none=True).items()}
-    await user_repository.set_email_topics(user_id, changed)
+    await set_email_topics(user_id, changed)
     schedule_account_sync(user_id)
     capture(
         UserId(user_id),
