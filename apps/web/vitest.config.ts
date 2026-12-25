@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
 
@@ -31,12 +32,19 @@ const OWN_PROCESS_TESTS = [
   "src/lib/api/server.test.ts",
 ];
 
+// Agents run suites side by side on one laptop, so one run leaves cores and memory free.
+const MAX_WORKERS = 4;
+
 export default defineConfig({
   esbuild: {
     jsx: "automatic",
     jsxImportSource: "react",
   },
   test: {
+    // Node frees a finished file's memory only near its heap limit, which it sizes to the
+    // machine: gigabytes. A worker needs about 250 MB, so one that outgrows this has a leak.
+    execArgv: ["--max-old-space-size=512"],
+    maxWorkers: Math.min(MAX_WORKERS, Math.max(availableParallelism() - 1, 1)),
     // Per project: parallel nx test tasks sharing the root cache race to clear it (ENOTEMPTY).
     fsModuleCachePath: "node_modules/.vitest-cache",
     // A VM context per file reuses the process and its compiled modules: 80 s for a
@@ -96,10 +104,9 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "src"),
       "@card-kit": path.resolve(__dirname, "src/components/card-kit"),
-      "@icons": path.resolve(
-        __dirname,
-        "node_modules/@theexperiencecompany/gaia-icons/dist/solid-rounded",
-      ),
+      // The package specifier, as in next.config: a path into dist skips the
+      // pre-bundled barrel above and loads its 5,000 modules in every test file.
+      "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
       "@shared-assets": path.resolve(__dirname, "../../libs/shared/assets"),
       "@shared": path.resolve(__dirname, "../../libs/shared/ts/src"),
       // Tests render server modules outside Next's react-server build, where the
