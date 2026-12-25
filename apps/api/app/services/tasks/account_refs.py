@@ -8,11 +8,9 @@ from app.services.triggers.registry import get_handler_by_name
 
 
 async def owned_gmail_thread_ref(
-    user_id: str, gmail_thread_id: str | None, gmail_account: str | None
-) -> ExternalRef | str | None:
+    user_id: str, gmail_thread_id: str, gmail_account: str | None
+) -> ExternalRef | str:
     """Pin a thread to the account it is in; a string says why it cannot be pinned."""
-    if not gmail_thread_id:
-        return None
     record = await get_account_record(user_id, GMAIL_INTEGRATION_ID)
     accounts = record.accounts if record else []
     names = ", ".join(a.display_name for a in accounts)
