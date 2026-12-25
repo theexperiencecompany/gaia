@@ -1,8 +1,8 @@
 /** Pages that render with no marketing navbar or footer. */
-const BARE_ROUTES = new Set(["/desktop-login"]);
+const BARE_ROUTES = new Set(["/desktop-login", "/login"]);
 
-/** Auth pages a self-hosted instance serves as its own, not as GAIA's website. */
-const SELFHOST_AUTH_ROUTES = new Set(["/login", "/signup"]);
+/** The auth page a self-hosted instance serves as its own, not as GAIA's website. */
+const SELFHOST_BARE_ROUTE = "/signup";
 
 /** Whether a landing-group page renders inside the hosted marketing navbar and footer. */
 export function showsMarketingChrome(
@@ -10,5 +10,5 @@ export function showsMarketingChrome(
   selfhost: boolean,
 ): boolean {
   if (BARE_ROUTES.has(pathname)) return false;
-  return !(selfhost && SELFHOST_AUTH_ROUTES.has(pathname));
+  return !(selfhost && pathname === SELFHOST_BARE_ROUTE);
 }
