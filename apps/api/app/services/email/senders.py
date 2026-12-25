@@ -229,33 +229,6 @@ async def send_welcome_email(
         raise
 
 
-async def add_marketing_contact(
-    user_email: str, user_name: str | None = None, *, user_id: str
-) -> None:
-    """Add a new user to the marketing audience, if the deployment keeps one.
-
-    Records the failure and re-raises, like every other sender here. Swallowing
-    it made the caller's own except branch unreachable, so the worker job logged
-    a contact as added and stamped it settled while the provider had rejected
-    it — the user never entered the nurture sequence and nothing said so.
-    """
-    try:
-        contacts = get_marketing_contacts()
-        if contacts is None:
-            log.info(f"{LogTag.MAIL} No marketing audience; skipping contact", user={"id": user_id})
-            return
-        await contacts.add_contact(user_email, user_name)
-        log.info(f"{LogTag.MAIL} Contact added to marketing audience", user={"id": user_id})
-    except Exception as e:
-        log.error(
-            f"{LogTag.MAIL} Failed to add marketing contact for",
-            user={"id": user_id},
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
-
-
 async def remove_marketing_contact(user_email: str) -> None:
     """Remove an erased user from the marketing audience, if the deployment keeps one; raises when they stay."""
     contacts = get_marketing_contacts()

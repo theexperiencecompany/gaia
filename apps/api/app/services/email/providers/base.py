@@ -29,8 +29,6 @@ class EmailProvider(Protocol):
 
 
 class MarketingContactsProvider(Protocol):
-    """Keeps the marketing audience, whichever provider sends the email."""
-
-    async def add_contact(self, user_email: str, user_name: str | None = None) -> None: ...
+    """Keeps the old marketing audience, which people still leave but nobody joins."""
 
     async def remove_contact(self, user_email: str) -> None: ...
