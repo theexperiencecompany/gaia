@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { preload } from "react-dom";
 import { authApi } from "@/features/auth/api/authApi";
 import { apiBaseUrl } from "@/lib/api/client";
+import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 
 const FILES = {
   animation: new URL("@shared/sign-in/gaia.riv.gz", import.meta.url).href,
@@ -20,7 +21,8 @@ const FAILED = "That didn’t go through. Try again, or use your email.";
 const AFTER_SIGN_IN = "/redirect";
 
 function explain(error: unknown): { ok: false; message: string } {
-  const isAnswer = error instanceof ApiError && error.status !== undefined;
+  const isAnswer =
+    error instanceof ApiError && error.status !== TRANSPORT_FAILURE_STATUS;
   const message = isAnswer
     ? explainRefusal(error.status, error.envelope ?? undefined)
     : OFFLINE;

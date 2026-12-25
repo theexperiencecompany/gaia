@@ -5,6 +5,7 @@ import { ApiError } from "@shared/api";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 
 const { sendEmailCode, signInWithEmailCode, assign } = vi.hoisted(() => ({
   sendEmailCode: vi.fn(),
@@ -82,6 +83,17 @@ describe("SignInCard", () => {
     await screen.findByText("That code did not work.");
     expect(screen.getByLabelText("Six digit code")).toHaveProperty("value", "");
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("says GAIA cannot be reached when no answer came at all", async () => {
+    sendEmailCode.mockRejectedValue(
+      new ApiError("Network Error", TRANSPORT_FAILURE_STATUS),
+    );
+    render(<SignInCard hasFailed={false} />);
+
+    askForCode("ana@example.com");
+
+    await screen.findByText(/I can’t reach GAIA/);
   });
 
   it("never shows a server's own error", async () => {
