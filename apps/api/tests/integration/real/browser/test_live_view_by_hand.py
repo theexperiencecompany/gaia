@@ -28,11 +28,7 @@ from tests.integration.real.browser._stack.processes import BrowserHost, browser
 from tests.integration.real.browser._stack.stack import required_binary
 from tests.integration.real.browser._stack.tls import issue
 
-pytestmark = [
-    pytest.mark.integration,
-    pytest.mark.regression,
-    pytest.mark.asyncio(loop_scope="module"),
-]
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
 _KEY = "by-hand-test-key"
 _WAIT_SECONDS = 10.0
@@ -184,6 +180,7 @@ async def _gaia_opens(session: dict[str, Any], url: str) -> None:
         await ask("Page.navigate", attached["sessionId"], url=url)
 
 
+@pytest.mark.regression
 async def test_a_dropdown_is_offered_to_the_users_own_device_and_takes_its_pick(
     user: _User,
 ) -> None:
@@ -204,6 +201,7 @@ async def test_a_dropdown_is_offered_to_the_users_own_device_and_takes_its_pick(
     await user.until(lambda: [c["selected"] for c in user.controls if c["kind"] == "select"] == [2])
 
 
+@pytest.mark.regression
 async def test_a_date_is_picked_on_the_users_own_device(user: _User) -> None:
     day = await user.control("date")
     assert day["min"] == "2026-01-01"
@@ -213,6 +211,7 @@ async def test_a_date_is_picked_on_the_users_own_device(user: _User) -> None:
     await user.until_title("day 2026-12-25")
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize(
     "given",
     [{"text": "482913\n", "paste": True}, {"text": "482913", "replace": True}],
@@ -234,6 +233,7 @@ async def test_text_pasted_into_a_plain_field_is_typed(user: _User) -> None:
     await user.until_title("plain from my phone")
 
 
+@pytest.mark.regression
 async def test_a_page_that_asks_waits_for_the_users_answer_and_then_goes_on(user: _User) -> None:
     await user.click(_ASK_AT)
     asked = await user.until_asked()
@@ -260,6 +260,7 @@ async def test_a_page_that_asks_waits_for_the_users_answer_and_then_goes_on(user
     await user.until_title("plain still works")
 
 
+@pytest.mark.regression
 async def test_a_phone_that_comes_back_mid_question_is_asked_again(user: _User) -> None:
     await user.click(_ASK_AT)
     asked = await user.until_asked()
@@ -276,6 +277,7 @@ async def test_a_phone_that_comes_back_mid_question_is_asked_again(user: _User) 
     await user.until(lambda: user.pictured is not None)
 
 
+@pytest.mark.regression
 async def test_gaia_taking_the_browser_back_answers_no_to_a_question_left_open(
     user: _User,
 ) -> None:
@@ -290,6 +292,7 @@ async def test_gaia_taking_the_browser_back_answers_no_to_a_question_left_open(
     await user.until_title("confirmed false")
 
 
+@pytest.mark.regression
 async def test_a_sign_in_popup_comes_to_the_front_and_gives_way_when_it_closes(
     user: _User,
 ) -> None:
