@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import SUSPEND_ROW_TRIGGERS
 
@@ -78,10 +79,10 @@ def upgrade() -> None:
         "approval_ledger",
         sa.Column(
             "answered",
-            sa.Text(),
+            postgresql.JSONB(),
             nullable=True,
-            comment="What the user had typed to answer the todo run that asked; the run it resumes"
-            " goes on with it",
+            comment="The question the background run had asked and what the user typed to it; the run"
+            " it resumes goes on with it",
         ),
     )
     # Nobody edited these rows, so updated_at, which orders the user's lists, stays.

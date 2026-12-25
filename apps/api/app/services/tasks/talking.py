@@ -11,7 +11,9 @@ async def answer(user_id: str, task_id: str, text: str) -> None:
     """Give a task the answer it waits for; the next tick goes on with it."""
     await require_task(user_id, task_id)
     question = await question_service.open_question_of(user_id, WaiterKind.TASK, task_id)
-    if question is None or not await question_service.resume_with_answer(question, text, "reply"):
+    if question is None or not await question_service.resume_with_answer(
+        question, text, "reply", typed=text
+    ):
         raise nothing_asked()
 
 
