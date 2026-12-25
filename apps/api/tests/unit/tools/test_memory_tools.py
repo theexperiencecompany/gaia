@@ -1122,12 +1122,9 @@ class TestSearchConversations:
         )
         mock_engine.recall_chats.assert_awaited_once_with(FAKE_USER_ID, "goa", window=TimeWindow())
 
-    @pytest.mark.regression
-    @patch(f"{MODULE}.memory_engine")
-    async def test_what_was_told_outside_the_dates_asked_for_is_found(
-        self, mock_engine: MagicMock
-    ) -> None:
-        """Asked who they had lunch with on Tuesday, the search looked only at what was said that Tuesday."""
+    @staticmethod
+    async def _ask_about_tuesday(mock_engine: MagicMock, *read: AnyMessage) -> str:
+        """Search one day that nothing was said on, for something told three days later."""
         told_later = RecalledChat(
             datetime(2026, 3, 13, 9, 0),
             said=["lunch with Nadia on Tuesday"],
@@ -1139,19 +1136,38 @@ class TestSearchConversations:
             return [told_later] if window == TimeWindow() else []
 
         mock_engine.recall_chats = recall
-
-        result = await tool_coroutine(search_conversations, str)(
+        return await tool_coroutine(search_conversations, str)(
             config=_make_config(),
-            messages=[],
+            messages=list(read),
             query="lunch on Tuesday",
             since="2026-03-10",
             until="2026-03-10",
         )
 
+    @pytest.mark.regression
+    @patch(f"{MODULE}.memory_engine")
+    async def test_what_was_told_outside_the_dates_asked_for_is_found(
+        self, mock_engine: MagicMock
+    ) -> None:
+        """Asked who they had lunch with on Tuesday, the search looked only at what was said that Tuesday."""
         # Read off the module: a marked test that imports a new name proves nothing on the base.
-        assert result == (
+        assert await self._ask_about_tuesday(mock_engine) == (
             f"{memory_constants.CHAT_OTHER_DAYS_NOTE}\n\n{CHAT_RESULTS_NOTE}\n\n"
             "[2026-03-13 09:00]\nThe user said:\n- lunch with Nadia on Tuesday"
+        )
+
+    @patch(f"{MODULE}.memory_engine")
+    async def test_dates_that_held_nothing_are_named_even_when_the_rest_was_read(
+        self, mock_engine: MagicMock
+    ) -> None:
+        shown = ToolMessage(
+            "The user said:\n- lunch with Nadia on Tuesday",
+            name="search_conversations",
+            tool_call_id="1",
+        )
+
+        assert await self._ask_about_tuesday(mock_engine, shown) == (
+            f"{memory_constants.CHAT_OTHER_DAYS_NOTE}\n\n{CHAT_NOTHING_NEW_NOTE}"
         )
 
     @patch(f"{MODULE}.memory_engine")
