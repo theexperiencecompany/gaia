@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import Find, finds_only_these
@@ -141,6 +142,7 @@ async def test_nobody_reads_another_persons_runs() -> None:
     assert await runs.done_by_agent(MINE, OTHER, WORDS, limit=5) == []
 
 
+@pytest.mark.usefixtures("scans_in_heap_order")
 async def test_the_newest_run_of_each_task_is_read_with_how_many_there_were() -> None:
     _, newest, _ = [
         await _ran(
@@ -224,13 +226,29 @@ async def test_a_run_is_taken_once_kept_alive_while_it_lives_and_closed_once() -
     )
 
 
-async def test_a_waiting_retry_is_forgotten_for_its_task_alone() -> None:
-    await _ran(**RETRY, retry_at=NOW)
-    kept = await _ran(**RETRY, retry_at=NOW, task_id=MINE_TOO)
+async def test_a_run_closed_before_a_worker_came_for_it_is_not_begun() -> None:
+    ended = await _ran()
 
+    assert await runs.begin(ended, now=NOW, lease_expires_at=NOW + MINUTE) is None
+
+
+async def test_a_waiting_retry_is_forgotten_for_its_task_alone(pg_engine: AsyncEngine) -> None:
+    waiting = await _ran(**RETRY, retry_at=NOW)
+    kept = await _ran(**RETRY, retry_at=NOW, task_id=MINE_TOO)
+    await _ran()
+
+    async def _versions() -> dict[str, str]:
+        async with pg_engine.connect() as connection:
+            rows = await connection.execute(text("SELECT id, xmin::text FROM task_runs"))
+            return {row[0]: row[1] for row in rows}
+
+    before = await _versions()
     await runs.drop_retry(MINE)
+    after = await _versions()
 
     assert [run.id for run in await runs.due_retries(NOW, limit=10)] == [kept]
+    # A task may have run thousands of times: the runs with no retry are not written again.
+    assert {run_id for run_id in after if after[run_id] != before[run_id]} == {waiting}
 
 
 async def test_the_runs_a_playbook_is_written_from_are_counted_as_they_are_read() -> None:

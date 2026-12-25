@@ -203,7 +203,7 @@ async def _the_same_already(user_id: str, request: TaskCreateRequest) -> TaskDoc
     ]
     triggers = await task_trigger_repository.for_tasks(user_id, [task.id for task in alike])
     # Only a schedule can start the user's own; anything else is refused when it is made.
-    repeats = {getattr(trigger, "cron", trigger.kind) for trigger in request.triggers}
+    repeats = {getattr(trigger, "cron", None) for trigger in request.triggers}
     return next(
         (task for task in alike if {t.cron for t in triggers.get(task.id, [])} == repeats), None
     )

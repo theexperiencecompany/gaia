@@ -26,6 +26,7 @@ const OWN_PROCESS_TESTS = [
   "src/features/artifacts/openui/components/HtmlArtifact.test.tsx",
   "src/features/artifacts/openui/components/data.test.tsx",
   "src/features/chat/api/chatApi.events.test.ts",
+  "src/features/auth/components/SignInCard.test.tsx",
   "src/features/connected-apps/components/ConsentForm.test.tsx",
   "src/lib/api/server.test.ts",
 ];
