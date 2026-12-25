@@ -1184,6 +1184,9 @@ importers:
       dotenv:
         specifier: ^16.6.1
         version: 16.6.1
+      fuse.js:
+        specifier: ^7.4.2
+        version: 7.4.2
       hono:
         specifier: ^4.13.27
         version: 4.13.27

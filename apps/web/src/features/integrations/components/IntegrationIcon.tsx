@@ -1,7 +1,7 @@
 import { ComputerIcon, PackageOpenIcon } from "@icons";
+import { DEVICE_INTEGRATION_CATEGORY } from "@shared/integrations";
 import type { ImageProps } from "next/image";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
-import { DEVICE_INTEGRATION_CATEGORY } from "../constants/categories";
 
 interface IntegrationIconProps {
   integrationId: string;

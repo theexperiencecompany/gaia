@@ -1,4 +1,4 @@
-import type { ReadIssue } from "@shared/api/generated";
+import type { ReadIssue } from "../api/generated";
 
 /** The status chip a connected integration shows when GAIA could not read it the last time it tried. */
 export const READ_ISSUE_CHIPS: Record<ReadIssue, string> = {
