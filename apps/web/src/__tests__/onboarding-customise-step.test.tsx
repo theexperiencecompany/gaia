@@ -35,6 +35,7 @@ vi.mock("@/features/mascot/components/MascotCanvas", () => ({
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/hooks/ui/useMobile", () => ({ useIsMobile: () => false }));
+vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => true }));
 
 import { Customise } from "@/features/onboarding/components/stages/Customise";
 
@@ -68,26 +69,25 @@ beforeEach(() => {
 });
 
 describe("making GAIA their own in onboarding", () => {
-  it("saves the name and the look, then moves on", async () => {
+  it("saves the name and the look to their account", async () => {
     await openStep();
     press("Sunshine");
     press("Rubber duck");
     fireEvent.change(nameField(), { target: { value: "  Momo " } });
     press("Save");
 
-    await waitFor(() =>
-      expect(dispatch).toHaveBeenCalledExactlyOnceWith({
-        type: "mascotChosen",
-      }),
-    );
     const saved = {
       ...DEFAULT_MASCOT,
       name: "Momo",
       skin: "sunshine",
       gag: "rubber-duck",
     };
+    await waitFor(() =>
+      expect(patchCurrentUser).toHaveBeenCalledExactlyOnceWith({
+        mascot: saved,
+      }),
+    );
     expect(save).toHaveBeenCalledExactlyOnceWith(saved);
-    expect(patchCurrentUser).toHaveBeenCalledWith({ mascot: saved });
   });
 
   it("keeps the look on screen when it could not be saved, and saves it on another try", async () => {
@@ -107,7 +107,7 @@ describe("making GAIA their own in onboarding", () => {
     expect(isOn("Sunshine")).toBe(true);
 
     press("Save");
-    await waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
+    await waitFor(() => expect(patchCurrentUser).toHaveBeenCalledOnce());
   });
 
   it("saves nothing when they skip it", async () => {

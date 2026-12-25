@@ -82,7 +82,6 @@ function Onboarding({ user, account }: OnboardingProps) {
         saveMascot,
         serverDraft: draftFromServerPreferences(
           account.onboarding ?? undefined,
-          account.mascot,
         ),
         progress: onboardingProgress,
         passedSteps,

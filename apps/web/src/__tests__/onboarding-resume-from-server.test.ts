@@ -8,8 +8,6 @@
  * Answering again overwrote the stored profession and needs.
  */
 
-import type { Mascot } from "@shared/api/generated";
-import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import {
   FIELD_NAMES,
   type OnboardingNeed,
@@ -46,15 +44,12 @@ const answeredOnServer: OnboardingData = {
   steps_reached: ["started", "questions_answered"],
 };
 
-function renderWizard(
-  onboarding: OnboardingData | undefined,
-  mascot: Mascot | null = null,
-) {
+function renderWizard(onboarding: OnboardingData | undefined) {
   return renderHook(() => {
     const [state, dispatch] = useReducer(reducer, initialState);
     useOnboardingPersistence(
       USER,
-      draftFromServerPreferences(onboarding, mascot),
+      draftFromServerPreferences(onboarding),
       state,
       dispatch,
     );
@@ -84,13 +79,19 @@ describe("a device with no draft resumes from the account's answers", () => {
       steps_reached: [...steps],
     });
 
-    expect(getStage(result.current, true)).toBe(stage);
+    expect(getStage(result.current, true, false)).toBe(stage);
   });
 
   it("never asks again somebody who dressed their GAIA on the phone", () => {
-    const { result } = renderWizard(answeredOnServer, DEFAULT_MASCOT);
+    // This browser was left in the middle of the step.
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+    const { result } = renderWizard(answeredOnServer);
 
-    expect(getStage(result.current, false)).toBe("payment");
+    expect(getStage(result.current, false, true)).toBe("payment");
   });
 
   it("does not send a run from before the customise step back to it", () => {
@@ -107,7 +108,7 @@ describe("a device with no draft resumes from the account's answers", () => {
 
     const { result } = renderWizard(answeredOnServer);
 
-    expect(getStage(result.current, false)).toBe("payment");
+    expect(getStage(result.current, false, false)).toBe("payment");
   });
 
   it("opens the customise step again after a reload in the middle of it", () => {
@@ -119,7 +120,7 @@ describe("a device with no draft resumes from the account's answers", () => {
 
     const { result } = renderWizard(answeredOnServer);
 
-    expect(getStage(result.current, true)).toBe("customise");
+    expect(getStage(result.current, true, false)).toBe("customise");
   });
 
   it.each([
@@ -159,7 +160,6 @@ describe("a device with no draft resumes from the account's answers", () => {
     const staleNeed = "astrology" as OnboardingNeed;
     const draft = draftFromServerPreferences(
       onboardingBlock({ profession: "founder", needs: ["inbox", staleNeed] }),
-      null,
     );
 
     expect(draft?.selectedNeeds).toEqual(["inbox"]);
@@ -171,7 +171,6 @@ describe("a device with no draft resumes from the account's answers", () => {
         profession: "founder",
         other_need: "chasing invoices",
       }),
-      null,
     );
 
     expect(draft?.otherNeed).toBe("chasing invoices");

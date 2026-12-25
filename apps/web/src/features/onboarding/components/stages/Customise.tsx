@@ -1,8 +1,7 @@
 /**
- * `customise` stage: the user makes GAIA their own before the plans, starting from
- * the one they already have (made on the phone, or kept through a restart).
- * Saving moves on once the server has it, so a failure leaves the look on screen;
- * skipping saves nothing.
+ * `customise` stage: the user makes GAIA their own before the plans. Having one is
+ * what puts this step behind them, so a save moves on once the server has it and a
+ * failure leaves the look on screen. Skipping saves nothing.
  */
 
 "use client";
@@ -23,7 +22,6 @@ export function Customise({
   const edit = useMascotDraft(useMascot());
   const { mutate: save, isPending } = useSaveMascot();
   const { ready } = edit;
-  const moveOn = () => dispatch({ type: "mascotChosen" });
 
   return (
     <m.section
@@ -51,14 +49,18 @@ export function Customise({
         <LazyMascotCustomiser edit={edit} />
       </div>
       <footer className="flex shrink-0 justify-end gap-2">
-        <GaiaButton variant="ghost" isDisabled={isPending} onPress={moveOn}>
+        <GaiaButton
+          variant="ghost"
+          isDisabled={isPending}
+          onPress={() => dispatch({ type: "mascotChosen" })}
+        >
           Skip for now
         </GaiaButton>
         <GaiaButton
           isDisabled={!ready}
           isPending={isPending}
           onPress={() => {
-            if (ready) save(ready, { onSuccess: moveOn });
+            if (ready) save(ready);
           }}
         >
           Save

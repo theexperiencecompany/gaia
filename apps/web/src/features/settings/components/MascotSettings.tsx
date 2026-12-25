@@ -1,22 +1,17 @@
 "use client";
 
-import type { Mascot } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { useCurrentUserIsFresh } from "@/features/auth/hooks/useCurrentUser";
 import { LazyMascotCustomiser } from "@/features/mascot/components/LazyMascotCustomiser";
-import { useMascot, useSaveMascot } from "@/features/mascot/hooks/useMascot";
+import {
+  useRefreshedMascot,
+  useSaveMascot,
+} from "@/features/mascot/hooks/useMascot";
 import { useMascotDraft } from "@/features/mascot/hooks/useMascotDraft";
 
 /** Settings, Your GAIA: its name and look. */
 export function MascotSettings() {
-  const saved = useMascot();
-  // A makeover starts from what is saved, not from what this browser remembers of it.
-  if (!useCurrentUserIsFresh()) return null;
-  return <SavedMascotSettings saved={saved} />;
-}
-
-function SavedMascotSettings({ saved }: Readonly<{ saved: Mascot }>) {
+  const saved = useRefreshedMascot();
   const { mutate: save, isPending } = useSaveMascot();
   const edit = useMascotDraft(saved);
   const { ready, hasChanged } = edit;

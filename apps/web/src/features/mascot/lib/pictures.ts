@@ -71,7 +71,11 @@ export async function pictureFor(
   const badge = slot === "lookTop" ? look.badge : null;
   const picture = flatten(paths.map(artUrl), badge, PICTURE_PX[slot])
     .then((blob) => blob.arrayBuffer())
-    .then((bytes) => decodeImage(new Uint8Array(bytes)));
+    .then((bytes) => decodeImage(new Uint8Array(bytes)))
+    .then(async (image) => {
+      await image.decoded;
+      return image;
+    });
   decoded.set(key, picture);
   // A failed fetch must not be what the next try gets.
   picture.catch(() => decoded.delete(key));

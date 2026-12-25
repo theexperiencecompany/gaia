@@ -59,18 +59,17 @@ export function useOnboarding(): UseOnboardingReturn {
   const user = useCurrentUser();
   const userId = user?.user_id ?? "";
   const onboarding = user?.onboarding;
-  const mascot = user?.mascot;
   // The persisted user cache paints first and may predate a server-side
   // reset; the draft is only reconciled against an answer from this session.
   const userIsFresh = useCurrentUserIsFresh();
   const [state, dispatch] = useReducer(reducer, initialState);
   const { isPaid, isUnknown: planStatusUnknown } = useIsPaid();
-  const stage = getStage(state, isPaid);
+  const stage = getStage(state, isPaid, Boolean(user?.mascot));
 
   // Stable per user record: the hydrate effect takes it as a dependency.
   const serverDraft = useMemo(
-    () => draftFromServerPreferences(onboarding, mascot),
-    [onboarding, mascot],
+    () => draftFromServerPreferences(onboarding),
+    [onboarding],
   );
 
   const hydrated = useOnboardingPersistence(

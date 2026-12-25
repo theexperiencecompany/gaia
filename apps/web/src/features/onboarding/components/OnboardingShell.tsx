@@ -99,6 +99,9 @@ export function OnboardingShell({
   // GAIA being made over fills the screen by itself: nothing arrives below it.
   const fillsScreen = stage === "customise";
   useEffect(() => {
+    if (fillsScreen) scrollRef.current?.scrollTo({ top: 0 });
+  }, [fillsScreen]);
+  useEffect(() => {
     if (isMobile || fillsScreen) return;
     const scroller = scrollRef.current;
     const content = contentRef.current;

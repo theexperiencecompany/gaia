@@ -1,66 +1,80 @@
 import { ScrollShadow, Tabs } from "@heroui/react";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { AccessoryPicker } from "@/features/mascot/components/AccessoryPicker";
 import { BodyPicker } from "@/features/mascot/components/BodyPicker";
 import { MascotPreview } from "@/features/mascot/components/MascotPreview";
 import type { MascotDraft } from "@/features/mascot/hooks/useMascotDraft";
-import { cn } from "@/lib/utils";
+import useMediaQuery from "@/hooks/ui/useMediaQuery";
 
-const SIDE_TABS = tabsVariants({ size: "sm" });
+const THREE_COLUMNS = "(min-width: 1024px)";
+const SIDE_TABS = tabsVariants({ size: "sm", panel: "flush" });
 
-const SIDES = [
-  { side: "body", label: "Eyes and skin" },
-  { side: "accessories", label: "Accessories" },
-] as const;
-
-type Side = (typeof SIDES)[number]["side"];
+/** One side at a time, for a screen without room for both. */
+function SideTabs({
+  sides,
+}: Readonly<{ sides: readonly { label: string; picker: ReactNode }[] }>) {
+  return (
+    <Tabs
+      className={SIDE_TABS.base({
+        className: "flex min-h-0 flex-1 flex-col gap-3",
+      })}
+    >
+      <Tabs.ListContainer className="shrink-0">
+        <Tabs.List
+          aria-label="What to change"
+          className={SIDE_TABS.tabList({ className: "w-full" })}
+        >
+          {sides.map(({ label }) => (
+            <Tabs.Tab key={label} id={label} className={SIDE_TABS.tab()}>
+              {label}
+              <Tabs.Indicator className={SIDE_TABS.tabIndicator()} />
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs.ListContainer>
+      {sides.map(({ label, picker }) => (
+        <Tabs.Panel
+          key={label}
+          id={label}
+          className={SIDE_TABS.tabPanel({ className: "min-h-0 flex-1" })}
+        >
+          {picker}
+        </Tabs.Panel>
+      ))}
+    </Tabs>
+  );
+}
 
 /**
  * The makeover: skins on the left, GAIA in the middle, what it wears on the right. On a phone
  * GAIA stays on top and one side shows at a time. It fills its parent, which has a height.
  */
 export function MascotCustomiser({ edit }: Readonly<{ edit: MascotDraft }>) {
-  const [side, setSide] = useState<Side>("body");
-  const sideClass = (own: Side) =>
-    cn("min-h-0 max-lg:flex-1", own !== side && "max-lg:hidden");
-  return (
-    <div className="flex h-full min-h-0 flex-col gap-3 lg:grid lg:grid-cols-[minmax(17rem,1fr)_minmax(0,1.3fr)_minmax(17rem,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4">
-      <div className="shrink-0 lg:order-2 lg:min-h-0">
+  const hasThreeColumns = useMediaQuery(THREE_COLUMNS);
+  const body = (
+    <ScrollShadow hideScrollBar className="h-full">
+      <BodyPicker edit={edit} />
+    </ScrollShadow>
+  );
+  const accessories = <AccessoryPicker edit={edit} />;
+  if (!hasThreeColumns)
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
         <MascotPreview edit={edit} />
+        <SideTabs
+          sides={[
+            { label: "Eyes and skin", picker: body },
+            { label: "Accessories", picker: accessories },
+          ]}
+        />
       </div>
-      <Tabs
-        selectedKey={side}
-        onSelectionChange={(key) => setSide(key as Side)}
-        className={SIDE_TABS.base({ className: "shrink-0 lg:hidden" })}
-      >
-        <Tabs.ListContainer>
-          <Tabs.List
-            aria-label="What to change"
-            className={SIDE_TABS.tabList({ className: "w-full" })}
-          >
-            {SIDES.map((each) => (
-              <Tabs.Tab
-                key={each.side}
-                id={each.side}
-                className={SIDE_TABS.tab()}
-              >
-                {each.label}
-                <Tabs.Indicator className={SIDE_TABS.tabIndicator()} />
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs.ListContainer>
-      </Tabs>
-      <ScrollShadow
-        hideScrollBar
-        className={cn("lg:order-1", sideClass("body"))}
-      >
-        <BodyPicker edit={edit} />
-      </ScrollShadow>
-      <div className={cn("lg:order-3", sideClass("accessories"))}>
-        <AccessoryPicker edit={edit} />
-      </div>
+    );
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[minmax(17rem,1fr)_minmax(0,1.3fr)_minmax(17rem,1fr)] grid-rows-[minmax(0,1fr)] gap-4">
+      {body}
+      <MascotPreview edit={edit} />
+      {accessories}
     </div>
   );
 }

@@ -93,7 +93,9 @@ export function useLivingMascot(
   useEffect(() => {
     living
       ?.dress(lookRef.current)
-      .then(() => setIsReady(true))
+      .then((isDressed) => {
+        if (isDressed) setIsReady(true);
+      })
       .catch((error: unknown) =>
         console.error("[mascot] a look did not load", error),
       );

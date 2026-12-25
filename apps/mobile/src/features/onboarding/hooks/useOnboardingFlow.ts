@@ -65,7 +65,7 @@ export function useOnboardingFlow(ports: OnboardingPorts) {
     planStore.status !== "not-sold";
   useStepReports(
     // The phone keeps its own record of who is past the wardrobe.
-    getStage({ ...state, mascotChosen: passed.includes("customise") }, isPaid),
+    getStage(state, isPaid, passed.includes("customise")),
     isReady,
     isSelling && planStore.status === "ready",
     false,

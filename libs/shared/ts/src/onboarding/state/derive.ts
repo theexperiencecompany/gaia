@@ -1,4 +1,4 @@
-import type { Mascot, OnboardingStatusResponse } from "../../api/generated";
+import type { OnboardingStatusResponse } from "../../api/generated";
 /**
  * Linear stage cursor over the fixed queue (questions saved, their own GAIA, payment,
  * receipt, platform pick, chat handoff) — forward only, never sideways. `getStage` returns the
@@ -48,7 +48,6 @@ export function canSubmitNeeds(s: OnboardingState): boolean {
  */
 export function draftFromServerPreferences(
   onboarding: OnboardingStatusResponse | undefined,
-  mascot: Mascot | null | undefined,
 ): Partial<OnboardingState> | null {
   const preferences = onboarding?.preferences;
   if (!preferences?.profession) return null;
@@ -75,18 +74,21 @@ export function draftFromServerPreferences(
     otherNeed,
     otherNeedOpen: otherNeed !== "",
     preferencesPersisted: answered,
-    // Made on any device, a GAIA of their own puts that step behind them.
-    mascotChosen:
-      Boolean(mascot) || reached.includes("paywall_reached") || hasSeenReceipt,
+    mascotChosen: reached.includes("paywall_reached") || hasSeenReceipt,
     paidRevealAcked: hasSeenReceipt,
   };
 }
 
-export function getStage(s: OnboardingState, isPaid: boolean): Stage {
+/** hasOwnGaia: they made one before, on any device, so they are not asked again. */
+export function getStage(
+  s: OnboardingState,
+  isPaid: boolean,
+  hasOwnGaia: boolean,
+): Stage {
   // The answers must be stored before the paywall: the link opener and the
   // first conversation are composed from them server-side.
   if (!isQuestionsComplete(s) || !s.preferencesPersisted) return "questions";
-  if (!s.mascotChosen) return "customise";
+  if (!s.mascotChosen && !hasOwnGaia) return "customise";
   if (!isPaid) return "payment";
   if (!s.paidRevealAcked) return "paidReveal";
   if (!s.platformsConfirmed) return "platformPick";

@@ -4,16 +4,20 @@ import type { AccessorySlot } from "@shared/mascot/options";
 import { surpriseLook } from "@shared/mascot/surpriseLook";
 import { useState } from "react";
 
-/** A GAIA being made over: nothing is saved until the user says so. */
+/** A GAIA being made over: nothing is saved until the user says so. Until they change something it follows what is saved. */
 export function useMascotDraft(saved: Mascot) {
-  const [draft, setDraft] = useState(saved);
+  const [changed, setChanged] = useState<Mascot | null>(null);
+  const draft = changed ?? saved;
+  const setDraft = (change: (now: Mascot) => Mascot) =>
+    setChanged((now) => change(now ?? saved));
   const name = draft.name.trim();
 
   return {
     draft,
     /** What saving would store; null while it has no name. */
     ready: name ? { ...draft, name } : null,
-    hasChanged: name !== saved.name || lookKey(draft) !== lookKey(saved),
+    hasChanged:
+      name !== saved.name || lookKey({ ...draft, name }) !== lookKey(saved),
     setName: (next: string) => setDraft((now) => ({ ...now, name: next })),
     setSkin: (skin: Mascot["skin"]) => setDraft((now) => ({ ...now, skin })),
     setEyeStyle: (eye_style: Mascot["eye_style"]) =>
@@ -27,7 +31,7 @@ export function useMascotDraft(saved: Mascot) {
     surprise: () =>
       setDraft((now) => ({ ...surpriseLook(now), name: now.name })),
     /** Back to what is saved. */
-    undo: () => setDraft(saved),
+    undo: () => setChanged(null),
   };
 }
 

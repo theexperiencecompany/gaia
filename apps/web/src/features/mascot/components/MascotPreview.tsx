@@ -16,7 +16,7 @@ export function MascotPreview({ edit }: Readonly<{ edit: MascotDraft }>) {
   const { draft } = edit;
   const isPhone = useIsMobile();
   return (
-    <div className="flex flex-col items-center justify-center gap-3 lg:h-full lg:gap-5">
+    <div className="flex shrink-0 flex-col items-center justify-center gap-3 lg:h-full lg:gap-5">
       {/* Room for hats above the ball, and for what hangs below it. */}
       <div className="pt-12 pb-2 md:pt-20 md:pb-6">
         <Mascot

@@ -38,9 +38,9 @@ it("shows the look picked last, however the pictures arrive", async () => {
   );
   const dress = createDresser({ wear });
   const slow = dress(lookIn("mint"));
-  await dress(lookIn("cherry"));
+  expect(await dress(lookIn("cherry"))).toBe(true);
   arrive(null);
-  await slow;
+  expect(await slow).toBe(false);
 
   expect(wear).toHaveBeenCalledOnce();
   expect(wear.mock.calls[0][0].pictures.skin).toEqual([

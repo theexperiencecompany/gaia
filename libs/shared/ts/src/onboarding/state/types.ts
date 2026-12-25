@@ -34,7 +34,7 @@ export interface OnboardingState {
    */
   preferencesPersisted: boolean;
 
-  /** Whether they are past making GAIA their own, saved or skipped. */
+  /** Whether they are past making GAIA their own without having made one: skipped, or already at the plans. */
   mascotChosen: boolean;
   paidRevealAcked: boolean;
   platformsConfirmed: boolean;
