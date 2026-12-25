@@ -40,11 +40,10 @@ export default defineConfig({
     jsxImportSource: "react",
   },
   test: {
-    // Memory is workers times this limit, so both are fixed: one run stays near 4.5 GB.
-    // By default a run takes a worker per core and lets them fill the whole machine
-    // before recycling one, and a VM worker keeps every file it has run until then.
+    // Node frees a finished file's memory only near its heap limit, which it sizes to the
+    // machine: gigabytes. A worker needs about 250 MB, so one that outgrows this has a leak.
+    execArgv: ["--max-old-space-size=512"],
     maxWorkers: Math.min(MAX_WORKERS, Math.max(availableParallelism() - 1, 1)),
-    vmMemoryLimit: "1GB",
     // Per project: parallel nx test tasks sharing the root cache race to clear it (ENOTEMPTY).
     fsModuleCachePath: "node_modules/.vitest-cache",
     // A VM context per file reuses the process and its compiled modules: 80 s for a

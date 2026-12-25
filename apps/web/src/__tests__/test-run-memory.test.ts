@@ -17,8 +17,8 @@ describe("memory one vitest run takes", () => {
     expect(icons).toEqual([expect.stringContaining("/deps/")]);
   });
 
-  it("caps the workers and recycles each one well before the machine is full", () => {
+  it("caps the workers and the heap each one may fill", () => {
     expect(config.test?.maxWorkers).toBeLessThanOrEqual(4);
-    expect(config.test?.vmMemoryLimit).toBe("1GB");
+    expect(process.execArgv).toContain("--max-old-space-size=512");
   });
 });
