@@ -230,7 +230,7 @@ async function seedOnboardingUser() {
 }
 
 async function seedLeavingUser() {
-  await resetUser(LEAVING_USER, { ownsWorkflows: false });
+  await resetUser(LEAVING_USER);
   const user = await dev("POST", "/users", { email: LEAVING_USER, name: "Mira Rao" });
   await dev("POST", "/seed", { email: LEAVING_USER, todos: 0, conversations: 0, pro: true });
   await call("POST", "/user/deletion", { user: LEAVING_USER, body: { confirm: "DELETE" } });
