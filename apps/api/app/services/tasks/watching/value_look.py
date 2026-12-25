@@ -5,6 +5,7 @@ asks the model, whose answer counts only for lines and numbers the page really h
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Final, override
 
 from app.constants.tasks import BlindReason, WatchTemplate
@@ -209,7 +210,7 @@ class ValueLook(Looking):
             # Judged with all the page says now, so whatever it says from here on is new: a price
             # that was no use while it was sold out may be the one.
             here = Seen().with_these(everything_on(self.page), self.now)
-            return Proven(self._proven(text).memory, here, text)
+            return replace(self._proven(text), seen=here)
         doubt = sight.why if sight.happened == "mixed" else None
         return self._happened(Finding(text, doubt=doubt, is_over=sight.is_over))
 

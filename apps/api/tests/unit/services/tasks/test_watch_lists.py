@@ -338,3 +338,15 @@ def test_a_file_of_text_is_a_list_of_its_lines_and_code_on_a_page_is_none() -> N
         f"{URL}1",
         f"{URL}2",
     ]
+
+
+def test_a_long_text_of_an_entry_is_one_field_and_not_mistaken_for_its_title() -> None:
+    def about(n: int) -> str:
+        return " ".join(f"Flaw {n}.{at} lets an attacker run code on a phone." for at in range(6))
+
+    entries: list[dict[str, object]] = [
+        {"flawName": f"Apple flaw {n}", "about": about(n), "tags": ["day", "van"]} for n in range(3)
+    ]
+    [found] = _json(*entries)
+    assert [entry.title for entry in found.entries] == [f"Apple flaw {n}" for n in range(3)]
+    assert found.entries[1].detail == f"{about(1)[:300]}; day; van"

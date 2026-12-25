@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 import re
 from typing import Final
@@ -111,15 +111,27 @@ def _json_lists(lines: Sequence[Line]) -> list[EntryList]:
             rows.setdefault(path, {}).setdefault(line.row, []).append(line)
     found = []
     for path, objects in rows.items():
-        title_path = _title_path(path, list(objects.values()))
+        things = [_whole(lines) for lines in objects.values()]
+        title_path = _title_path(path, things)
         entries = [
             entry
-            for fields in objects.values()
+            for fields in things
             if (entry := _json_entry(path, fields, title_path)) is not None
         ]
         if entries:
             found.append(EntryList(path, tuple(entries)))
     return found
+
+
+def _whole(lines: Sequence[Line]) -> list[Line]:
+    """Return a thing's fields, each text that is several lines put back together."""
+    fields: list[Line] = []
+    for line in lines:
+        if line.is_rest:
+            fields[-1] = replace(fields[-1], text=f"{fields[-1].text} {line.text}")
+        else:
+            fields.append(line)
+    return fields
 
 
 def _is_own(path: str, line: Line) -> bool:

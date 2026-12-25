@@ -25,8 +25,10 @@ from app.services.tasks.watching.spots import Company
 
 _CROSSED_OUT = re.compile(r"~[^~]*~")
 #: Lines new elsewhere are asked about at once; when they keep meaning nothing, less and less often.
-_FIRST_GAP: Final = timedelta(hours=1)
-_LONGEST_GAP: Final = timedelta(days=1)
+_FIRST_GAP: Final = 60
+_LONGEST_GAP: Final = 24 * 60
+#: A page with nothing new for longer than this starts from no wait again.
+_STILL_BUSY: Final = timedelta(hours=25)
 _FINGERPRINT_LINES: Final = 400
 _FINGERPRINT_BYTES: Final = 12
 #: A page as served and as drawn, today's and yesterday's.
@@ -163,16 +165,13 @@ class Looking:
         return True
 
     def _ask_less_often(self) -> None:
-        asked = self.memory.asked_at
-        gap = timedelta(minutes=self.memory.ask_gap_minutes)
-        if asked is not None and self.now - asked <= _LONGEST_GAP + _FIRST_GAP:
-            gap = min(max(gap * 2, _FIRST_GAP), _LONGEST_GAP)
-        else:
-            gap = timedelta(0)
+        asked, gap = self.memory.asked_at, 0
+        if asked is not None and self.now - asked <= _STILL_BUSY:
+            gap = min(max(self.memory.ask_gap_minutes * 2, _FIRST_GAP), _LONGEST_GAP)
         self.memory = self.memory.model_copy(
             update={
-                "ask_gap_minutes": int(gap.total_seconds() // 60),
+                "ask_gap_minutes": gap,
                 "asked_at": self.now,
-                "ask_after": self.now + gap,
+                "ask_after": self.now + timedelta(minutes=gap),
             }
         )

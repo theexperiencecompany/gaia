@@ -179,6 +179,8 @@ def test_what_is_added_at_the_end_of_a_long_text_is_seen(before: str, after: str
     was, now = set(_texts(read_page(before, URL))), _texts(read_page(after, URL))
     assert " ".join(now) == f"{TERMS} Disputes go to arbitration.".replace("  ", " ")
     [new] = [text for text in now if text not in was]
+    goes_on = [line.is_rest for line in read_page(after, URL).lines]
+    assert goes_on == [False] + [True] * (len(now) - 1)
     assert new.endswith("which may change. Disputes go to arbitration.")
     assert max(map(len, now)) <= LINE_MAX_CHARS
 

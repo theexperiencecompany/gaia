@@ -332,8 +332,8 @@ class _Reader:
     def add(self, said: str, owner: HtmlElement, link: str | None) -> None:
         path, names = _path(owner), _names(owner)
         self.lines.extend(
-            Line(words, path, link, names, heading=self._heading)
-            for words in in_lines(whole_prices(tidy(said)))
+            Line(words, path, link, names, heading=self._heading, is_rest=at > 0)
+            for at, words in enumerate(in_lines(whole_prices(tidy(said))))
             if any(map(str.isalnum, words))
         )
 

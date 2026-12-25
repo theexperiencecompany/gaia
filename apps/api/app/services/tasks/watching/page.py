@@ -47,6 +47,8 @@ class Line:
     row: int = -1
     #: More about it that is not shown as a line: a feed entry's summary.
     detail: str = ""
+    #: It goes on from the line before: both are one text, too long for one line.
+    is_rest: bool = False
 
     @property
     def is_data(self) -> bool:
@@ -111,7 +113,8 @@ def data_lines(value: object, root: str, *, limit: int) -> list[Line]:
         elif here is not None and (words := _worded(here)):
             names = words_of(path)
             lines.extend(
-                Line(x, path, names=names, heading=named, row=row) for x in in_lines(words)
+                Line(part, path, names=names, heading=named, row=row, is_rest=at > 0)
+                for at, part in enumerate(in_lines(words))
             )
 
     _add(value, root, "", -1)
