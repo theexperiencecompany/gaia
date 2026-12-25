@@ -10,6 +10,7 @@ __all__ = [
     "FirstStepsCollapsed",
     "FirstStepsStepClicked",
     "HeardFrom",
+    "NurtureReasonGiven",
     "OnboardingCheckoutRetried",
     "OnboardingCompleted",
     "OnboardingPhaseCompleted",
@@ -22,6 +23,7 @@ __all__ = [
     "OnboardingWritingStyleExampleRegenerated",
     "OnboardingWritingStyleSaved",
     "ReportedOnboardingStep",
+    "WhyLeftReason",
 ]
 
 
@@ -175,3 +177,21 @@ class FirstStepsStepClicked(WebEvent):
     step: Identifier
     done: bool
     surface: Literal["dashboard", "widget"]
+
+
+class WhyLeftReason(StrEnum):
+    """The one-tap answers to "What stopped you?"."""
+
+    TOO_EXPENSIVE = "too_expensive"
+    UNSURE_WHAT_IT_DOES = "unsure_what_it_does"
+    PAYMENT_FAILED = "payment_failed"
+    NOT_NOW = "not_now"
+
+
+class NurtureReasonGiven(ServerEvent):
+    """A user who left at the price said why; recorded once per person."""
+
+    event: ClassVar[str] = "nurture:reason_given"
+    budget_per_user_day: ClassVar[int] = 1
+
+    reason: WhyLeftReason

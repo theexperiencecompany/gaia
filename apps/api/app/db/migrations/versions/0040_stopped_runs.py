@@ -2,8 +2,8 @@
 
 Runs stopped before this stay as they were recorded: nothing on the row tells a stop from a failure.
 
-Revision ID: 0039_stopped_runs
-Revises: 0038_email_topics
+Revision ID: 0040_stopped_runs
+Revises: 0039_why_left
 Create Date: 2026-12-25
 """
 
@@ -11,8 +11,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0039_stopped_runs"
-down_revision: str | Sequence[str] | None = "0038_email_topics"
+revision: str = "0040_stopped_runs"
+down_revision: str | Sequence[str] | None = "0039_why_left"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
