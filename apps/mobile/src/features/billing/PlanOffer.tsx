@@ -1,10 +1,10 @@
 import type { CheckoutSource, PlanDuration } from "@gaia/shared/api/generated";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { webUrl } from "@/lib/constants";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { PlanCard, PlanCardPlaceholder } from "./PlanCard";
 import { PlanFeatures } from "./PlanFeatures";
@@ -26,6 +26,7 @@ interface PlanOfferProps {
 
 /** The two ways to pay for Pro, and everything that follows the tap on Subscribe. */
 export function PlanOffer({ source, onClose }: PlanOfferProps) {
+  const styles = useStyles();
   const { buy } = usePurchaseDesk();
   const phase = usePurchasePhase();
   const router = useRouter();
@@ -154,7 +155,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   page: { gap: 24 },
   words: { gap: 6 },
   title: { color: colors.text, fontFamily: fonts.bold, fontSize: 32 },
@@ -176,11 +177,11 @@ const styles = StyleSheet.create({
   links: { marginHorizontal: -32, marginTop: -16 },
   footer: { gap: 12 },
   failure: {
-    color: colors.danger,
+    color: colors.dangerText,
     fontFamily: fonts.medium,
     fontSize: 15,
     lineHeight: 21,
     textAlign: "center",
     paddingHorizontal: 12,
   },
-});
+}));

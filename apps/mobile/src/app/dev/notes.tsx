@@ -1,6 +1,6 @@
 import { ApiError } from "@gaia/shared/api/apiError";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { BootScreen } from "@/components/BootScreen";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { GaiaNote, type NoteWords } from "@/features/mascot/notes/GaiaNote";
@@ -10,7 +10,7 @@ import {
   nothingCalled,
 } from "@/features/mascot/notes/notes";
 import { DEV_SCREENS } from "@/lib/constants";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 /** Every screen with nothing on it, by the name that opens it: `?state=` */
 const STATES: Record<string, { words: NoteWords; way: string }> = {
@@ -32,6 +32,7 @@ const STATES: Record<string, { words: NoteWords; way: string }> = {
 const BOOT = "opening";
 
 export default function NotesPreview() {
+  const styles = useStyles();
   const router = useRouter();
   const { state } = useLocalSearchParams<{ state?: string }>();
   if (!DEV_SCREENS) return <Redirect href="/" />;
@@ -69,10 +70,10 @@ export default function NotesPreview() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   middle: { flex: 1, justifyContent: "center", backgroundColor: colors.bg },
   list: { padding: 16, gap: 8 },
   row: { padding: 14, borderRadius: 14, backgroundColor: colors.surface },
   name: { color: colors.text, fontFamily: fonts.medium, fontSize: 16 },
-});
+}));

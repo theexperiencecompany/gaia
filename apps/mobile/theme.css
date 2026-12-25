@@ -1,0 +1,46 @@
+/*
+ * The phone's own colours, beside the table it shares with web (libs/shared/ts/src/styles/colors.css).
+ * metro.config.js splits both by theme into generated/theme.css.
+ */
+/* What the shared table (colors.css) leaves to each app, under web's names, so a shared card's classes resolve alike. */
+@theme {
+  --color-background: light-dark(#ffffff, #000000);
+  --color-foreground: light-dark(#32302c, #ecedee);
+  --color-surface: light-dark(#ffffff, #18181b);
+  --color-muted: light-dark(#66625b, #a1a1aa);
+  --color-border: light-dark(#e6e3de, hsl(216 34% 17%));
+  --color-contrast: light-dark(#32302c, #ffffff);
+  --color-on-contrast: light-dark(#ffffff, #000000);
+  --color-primary: #00bbff;
+  --color-primary-foreground: #000000;
+  /* The purple of web's gaia-hue-secondary chips. */
+  --color-secondary: light-dark(#6d28d9, #ae7ede);
+}
+
+/* The phone's own roles, read by name in src/ui/theme.ts. */
+@theme {
+  /* Web works out a nested box's shade from what is behind it; here these two only ever sit in a sheet. */
+  --color-inset: light-dark(#ffffff, #18181b);
+  --color-raised: light-dark(#ffffff, #27272a);
+  --color-page-veil: light-dark(rgb(255 255 255 / 0.94), rgb(17 17 17 / 0.94));
+  --color-page-clear: light-dark(rgb(255 255 255 / 0), rgb(17 17 17 / 0));
+  --color-sweep: light-dark(rgb(255 255 255 / 0.3), rgb(17 17 17 / 0.5));
+  --color-tint-strong: light-dark(rgb(130 110 78 / 0.16), rgb(255 255 255 / 0.1));
+  --color-hairline: light-dark(#e6e3de, rgb(255 255 255 / 0.1));
+  --color-accent-line: rgb(0 187 255 / 0.35);
+  --color-accent-track: rgb(0 187 255 / 0.42);
+  --color-code: light-dark(#1d4ed8, #dbe7ff);
+  --color-glass-fallback: light-dark(rgb(255 255 255 / 0.85), rgb(39 39 42 / 0.82));
+  --color-dim: light-dark(rgb(50 48 44 / 0.35), rgb(0 0 0 / 0.55));
+  /* A picked answer, under white words: at least 4.8:1 in both themes. */
+  --color-picked-red: #dc2626;
+  --color-picked-orange: #c2410c;
+  --color-picked-yellow: #a16207;
+  --color-picked-green: #047857;
+  --color-picked-teal: #0f766e;
+  --color-picked-blue: #2563eb;
+  --color-picked-indigo: #4f46e5;
+  --color-picked-violet: #7c3aed;
+  --color-picked-fuchsia: #b91fcb;
+  --color-picked-pink: #d61f6f;
+}

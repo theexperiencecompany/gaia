@@ -20,7 +20,7 @@ export function ViewerLoading() {
   return (
     <View
       style={StyleSheet.absoluteFill}
-      className="items-center justify-center bg-zinc-900"
+      className="items-center justify-center bg-panel"
     >
       <ActivityIndicator accessibilityLabel="Loading" />
     </View>
@@ -31,7 +31,7 @@ export function ViewerLoading() {
 export function ViewerScreen({ title, onRetry, children }: ViewerScreenProps) {
   const router = useRouter();
   return (
-    <SafeAreaView className="flex-1 bg-zinc-900" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-panel" edges={["top"]}>
       <View className="flex-row items-center gap-3 px-4 py-2">
         <View className="flex-1">
           <Text className="truncate font-semibold">{title}</Text>

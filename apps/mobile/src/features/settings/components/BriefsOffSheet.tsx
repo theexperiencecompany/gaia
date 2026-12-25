@@ -45,7 +45,7 @@ export function BriefsOffSheet({
         </Button>
       }
     >
-      <Text className="text-sm text-zinc-400">
+      <Text className="text-sm text-ink-muted">
         {block?.message} With briefs off, their results would go nowhere, so
         choose where each one goes.
       </Text>

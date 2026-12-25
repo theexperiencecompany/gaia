@@ -36,7 +36,7 @@ export function QuietHoursGroup() {
               key={field}
               label={label}
               trailing={
-                <Text className="text-zinc-400">
+                <Text className="text-ink-muted">
                   {formatHour(hours[field])}
                 </Text>
               }

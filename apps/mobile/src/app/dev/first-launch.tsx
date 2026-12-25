@@ -10,6 +10,7 @@ import { SignInActions } from "@/features/auth/components/SignInActions";
 import { FirstLaunch } from "@/features/first-launch/FirstLaunch";
 import { FrameMeter } from "@/features/onboarding/dev/FrameMeter";
 import { DEV_SCREENS } from "@/lib/constants";
+import { AlwaysDark } from "@/ui/AlwaysDark";
 import { fonts } from "@/ui/theme";
 
 /** An iPhone with a home button. */
@@ -66,20 +67,22 @@ export default function FirstLaunchPreview() {
   const meter = frames ? <FrameMeter key={`frames-${round}`} /> : null;
   if (small !== "1")
     return (
-      <>
+      <AlwaysDark>
         {screen}
         {meter}
-      </>
+      </AlwaysDark>
     );
   return (
-    <View style={styles.around}>
-      <SafeAreaInsetsContext.Provider value={SMALL.insets}>
-        <SafeAreaFrameContext.Provider value={{ ...frame, ...SMALL.frame }}>
-          <View style={[styles.small, SMALL.frame]}>{screen}</View>
-        </SafeAreaFrameContext.Provider>
-      </SafeAreaInsetsContext.Provider>
-      {meter}
-    </View>
+    <AlwaysDark>
+      <View style={styles.around}>
+        <SafeAreaInsetsContext.Provider value={SMALL.insets}>
+          <SafeAreaFrameContext.Provider value={{ ...frame, ...SMALL.frame }}>
+            <View style={[styles.small, SMALL.frame]}>{screen}</View>
+          </SafeAreaFrameContext.Provider>
+        </SafeAreaInsetsContext.Provider>
+        {meter}
+      </View>
+    </AlwaysDark>
   );
 }
 

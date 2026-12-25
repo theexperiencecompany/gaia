@@ -66,7 +66,7 @@ export default function InstructionsRoute() {
         {editor.hasConflict ? (
           <SettingsGroup>
             <View className="gap-3 p-4">
-              <Text className="text-sm text-zinc-300">
+              <Text className="text-sm text-ink-body">
                 These changed somewhere else while you were editing.
               </Text>
               <View className="flex-row gap-2">

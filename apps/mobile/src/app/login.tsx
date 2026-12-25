@@ -13,6 +13,7 @@ import { playTouch } from "@/features/first-launch/lib/sound";
 import { useSessionStore } from "@/lib/session";
 import { hideSplash } from "@/lib/splash";
 import { TEST_ORIGIN } from "@/lib/test-server";
+import { AlwaysDark } from "@/ui/AlwaysDark";
 import { haptics } from "@/ui/haptics";
 import { fonts } from "@/ui/theme";
 
@@ -34,8 +35,7 @@ function TestPeopleLink({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** The signed-out screen: GAIA, and the ways in. */
-export default function LoginScreen() {
+function LoginScreen() {
   const router = useRouter();
   const status = useSessionStore((state) => state.status);
   const [isFirst] = useState(() => !wasOpenedBefore());
@@ -73,6 +73,15 @@ export default function LoginScreen() {
         onBusy={setIsWaiting}
       />
     </FirstLaunch>
+  );
+}
+
+/** The signed-out screen: GAIA, and the ways in. */
+export default function LoginRoute() {
+  return (
+    <AlwaysDark>
+      <LoginScreen />
+    </AlwaysDark>
   );
 }
 

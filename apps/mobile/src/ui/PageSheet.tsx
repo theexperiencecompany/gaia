@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { Modal, Platform, StyleSheet, View } from "react-native";
+import { Modal, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useHold } from "@/lib/holds";
-import { colors } from "./theme";
+import { themedStyles } from "./theme";
 
 interface PageSheetProps {
   isOpen: boolean;
@@ -19,6 +19,7 @@ export function PageSheet({
   children,
 }: PageSheetProps) {
   const insets = useSafeAreaInsets();
+  const styles = useStyles();
   useHold(isOpen);
   return (
     <Modal
@@ -40,6 +41,6 @@ export function PageSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   sheet: { flex: 1, backgroundColor: colors.bgElevated },
-});
+}));
