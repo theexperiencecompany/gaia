@@ -98,7 +98,6 @@ export const replyItem = (
   seq,
   at: AT,
   bubbles: Array.isArray(text) ? text : [text].filter(Boolean),
-  tool_data: [],
   timeline: NO_TIMELINE,
   follow_up_actions: [],
   image: null,
@@ -123,7 +122,6 @@ export const noticeItem = (
   seq,
   at: AT,
   bubbles: [text],
-  tool_data: [],
   timeline: NO_TIMELINE,
   follow_up_actions: [],
   image_url: null,
@@ -151,7 +149,7 @@ export const patchFrame = (
   base = 0,
 ): ConversationFrame => ({ kind: "screen_patch", id, base, changes, head });
 
-/** What changed in a reply's timeline since the attempt's last cards, as wire 2 sends its cards. */
+/** What changed in a reply's timeline since the attempt's last cards, as the stream sends its cards. */
 export const timelineDelta = (
   attemptId: string,
   replyId: string | null,
@@ -277,7 +275,6 @@ export const workItem = (
   asked_seq: askedSeq,
   approvals: [],
   handoff: null,
-  tool_data: [],
   timeline: NO_TIMELINE,
   image: null,
   retry_target: null,

@@ -6,7 +6,6 @@ from fastapi.responses import StreamingResponse
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.api.v1.middleware.client_type import request_client_source
 from app.constants.chat import CONVERSATION_READ_LIMIT
-from app.constants.conversation import EventsWire
 from app.constants.general import MAX_PAGE_NUMBER
 from app.core.shutdown_signal import shutdown_requested
 from app.models.chat_models import (
@@ -224,21 +223,17 @@ async def conversation_events_endpoint(
     after: Annotated[
         int, Query(ge=0, description="The log head the client's copy of the screen reached")
     ] = 0,
-    wire: Annotated[
-        EventsWire, Query(description="The newest frame shapes the client reads")
-    ] = EventsWire.ITEMS,
 ) -> StreamingResponse:
     """Stream the conversation's screen as SSE: what a client at entry after lacks, then patches and live deltas.
 
     after is the log head of the last item frame the client applied from this stream, 0 when it
-    holds nothing. wire names the newest frame shapes the client reads.
+    holds nothing.
     """
     log.set(
         user={"id": user.user_id},
         conversation={
             "operation": ConversationOperation.EVENTS,
             "id": conversation_id,
-            "wire": wire.value,
         },
     )
     await require_owned_conversation(conversation_id, user.user_id)
@@ -247,10 +242,9 @@ async def conversation_events_endpoint(
         user.user_id,
         request.is_disconnected,
         shutdown_requested(),
-        wire,
     )
     return StreamingResponse(
-        metered(lines, wire, current_analytics_context().attribution.surface),
+        metered(lines, current_analytics_context().attribution.surface),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
