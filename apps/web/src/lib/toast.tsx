@@ -37,6 +37,8 @@ export interface ToastOptions {
    * Defaults to true so every toast is easy to dismiss. Set false to opt out.
    */
   dismissible?: boolean;
+  /** Opens by itself, for a toast whose action must be seen: "Undo". Otherwise it opens on hover. */
+  isExpanded?: boolean;
 }
 
 const DISMISS_LABEL = "Dismiss";
@@ -142,6 +144,8 @@ function translate(
     out.title = message;
     if (opts?.description !== undefined) out.description = opts.description;
   }
+
+  if (opts?.isExpanded) out.autopilot = true;
 
   if (opts?.icon !== undefined) out.icon = opts.icon;
 

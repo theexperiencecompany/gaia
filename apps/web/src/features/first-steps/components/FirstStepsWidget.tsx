@@ -14,6 +14,7 @@ import {
 } from "@/features/first-steps/constants";
 import { useFirstStepAction } from "@/features/first-steps/hooks/useFirstStepAction";
 import { useFirstSteps } from "@/features/first-steps/hooks/useFirstSteps";
+import { TASKS_PATH } from "@/features/tasks/constants";
 import { usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { useRightSidebarState } from "@/stores/layoutStore";
@@ -42,8 +43,9 @@ export function FirstStepsWidget() {
   const isHiddenRoute = FIRST_STEPS_WIDGET_HIDDEN_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
-  // It would cover the foot of an open panel, where a task's offer and actions are.
-  if (isHiddenRoute || !isVisible || isPanelOpen) {
+  // It would cover the foot of an open panel or of a task's own page, where the answers are.
+  const isTaskOpen = pathname.startsWith(`${TASKS_PATH}/`);
+  if (isHiddenRoute || !isVisible || isPanelOpen || isTaskOpen) {
     return null;
   }
 

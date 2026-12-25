@@ -9,14 +9,15 @@ import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
+import { AskList } from "@/features/tasks/components/asks/AskList";
+import { AskPage } from "@/features/tasks/components/asks/AskPage";
 import { NewTodoRow } from "@/features/tasks/components/NewTask";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
 import OwnerSection from "@/features/tasks/components/OwnerSection";
 import { PanelFocus } from "@/features/tasks/components/PanelFocus";
+import { SectionHeading } from "@/features/tasks/components/SectionHeading";
 import { SelectedTask } from "@/features/tasks/components/selectedTask";
 import TaskPanel from "@/features/tasks/components/TaskPanel";
-import { TaskRows } from "@/features/tasks/components/TaskRows";
-import TaskSection from "@/features/tasks/components/TaskSection";
 import TasksMovedBanner from "@/features/tasks/components/TasksMovedBanner";
 import ViewMenu from "@/features/tasks/components/ViewMenu";
 import { EXPLORE_PATH, TASKS_PATH } from "@/features/tasks/constants";
@@ -25,15 +26,16 @@ import {
   useTaskActions,
   useTasks,
 } from "@/features/tasks/hooks/useTasks";
+import { groupsOf, isAsking } from "@/features/tasks/model/askModel";
 import type { Assignee, Task } from "@/features/tasks/model/taskModel.types";
 import {
   appsIn,
   DEFAULT_VIEW,
   matchesView,
-  sorted,
   type TaskView,
 } from "@/features/tasks/model/viewModel";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 /** Keeps the open task in the address, so a reload or a shared link opens it again. */
 function showInAddress(taskId: string | null) {
@@ -111,6 +113,8 @@ export default function TasksBoard({
   const { toggleDone, keep } = useTaskActions();
 
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
+  /** The open task shows its settings, though something on it waits for you. */
+  const [isDetails, setIsDetails] = useState(false);
   /** A to-do typed straight into your list, from that section's plus. */
   const [isTyping, setIsTyping] = useState(false);
   /** The new-task modal; a section's plus fixes who does it, the header's leaves it to the sentence. */
@@ -122,6 +126,7 @@ export default function TasksBoard({
     setIsTyping(false);
     setComposing(null);
     setOpenId(task.id);
+    setIsDetails(false);
     showInAddress(task.id);
   };
   const close = () => {
@@ -141,31 +146,63 @@ export default function TasksBoard({
   const tick = (task: Task) => void toggleDone(task);
 
   const shown = tasks.filter((task) => matchesView(task, view));
-  const needsYou = sorted(
-    shown.filter((task) => task.need),
-    view.sort,
+  const needsYou = groupsOf(shown.filter(isAsking)).flatMap(
+    (group) => group.tasks,
   );
   const topLevel = shown.filter((task) => !task.parentId);
-  const mine = topLevel.filter((task) => task.assignee === "you");
-  const gaias = topLevel.filter(
-    (task) => task.assignee === "gaia" && !task.need,
+  const mine = topLevel.filter(
+    (task) => task.assignee === "you" && !isAsking(task),
   );
+  const gaias = topLevel.filter(
+    (task) => task.assignee === "gaia" && !isAsking(task),
+  );
+  const at = isDetails ? -1 : needsYou.findIndex((task) => task.id === openId);
+  const onStepTo = (task?: Task) => task && (() => open(task));
 
   return (
     <SelectedTask.Provider value={openId ?? undefined}>
-      <main className="h-full w-full overflow-y-auto text-ink">
+      {at !== -1 && (
+        <AskPage
+          key={needsYou[at].id}
+          task={needsYou[at]}
+          place={{
+            at: at + 1,
+            of: needsYou.length,
+            onBack: onStepTo(needsYou[at - 1]),
+            onNext: onStepTo(needsYou[at + 1]),
+          }}
+          onClose={close}
+          onDetails={() => setIsDetails(true)}
+        />
+      )}
+      {/* Kept mounted under an ask's page, so going back finds the list where it was. */}
+      <main
+        className={cn(
+          "h-full w-full overflow-y-auto text-ink",
+          at !== -1 && "hidden",
+        )}
+      >
         <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
-          <div className="flex items-center justify-between px-2">
-            <h1 className="text-xl leading-7 font-medium text-ink">Tasks</h1>
-            <div className="flex items-center gap-1">
-              <ViewMenu view={view} apps={appsIn(tasks)} onChange={setView} />
+          <h1 className="sr-only">Tasks</h1>
+          <div className="flex items-center justify-between gap-3 px-2">
+            {needsYou.length > 0 && (
+              <SectionHeading
+                id="needs-you"
+                title="Needs you"
+                count={needsYou.length}
+              />
+            )}
+            <div className="ml-auto flex items-center gap-1">
+              <span className="max-sm:hidden">
+                <ViewMenu view={view} apps={appsIn(tasks)} onChange={setView} />
+              </span>
               <LinkButton
                 href={EXPLORE_PATH}
                 size="sm"
                 variant="quiet"
                 tone="muted"
                 hoverTone="ink"
-                className="text-sm"
+                className="text-sm max-sm:hidden"
               >
                 Explore
               </LinkButton>
@@ -178,8 +215,18 @@ export default function TasksBoard({
                 className="text-sm"
               >
                 <PlusSignIcon className="size-4" />
-                New task
+                <span className="max-sm:sr-only">New task</span>
               </GaiaButton>
+              {needsYou.length > 1 && (
+                <GaiaButton
+                  size="sm"
+                  variant="primary"
+                  onPress={() => open(needsYou[0])}
+                  className="ml-1 text-sm"
+                >
+                  Go one by one
+                </GaiaButton>
+              )}
             </div>
           </div>
 
@@ -203,19 +250,9 @@ export default function TasksBoard({
           )}
 
           {needsYou.length > 0 && (
-            <TaskSection
-              id="needs-you"
-              title="Needs you"
-              count={needsYou.length}
-              urgent
-            >
-              <TaskRows
-                tasks={needsYou}
-                isNeedFirst
-                onToggleDone={tick}
-                onOpen={open}
-              />
-            </TaskSection>
+            <section aria-labelledby="section-needs-you">
+              <AskList tasks={needsYou} onOpenPage={open} />
+            </section>
           )}
 
           {search && !isPending && needsYou.length + topLevel.length === 0 && (
@@ -230,9 +267,9 @@ export default function TasksBoard({
                 <OwnerSection
                   id="mine"
                   view={view}
-                  title="On your plate"
+                  title="Your to-dos"
                   repeatingTitle="Repeating tasks"
-                  emptyLine="Nothing on your plate."
+                  emptyLine="Nothing to do."
                   tasks={mine}
                   onToggleDone={tick}
                   onOpen={open}
@@ -257,9 +294,9 @@ export default function TasksBoard({
                 <OwnerSection
                   id="gaia"
                   view={view}
-                  title="On GAIA's plate"
+                  title="What GAIA is doing"
                   repeatingTitle="Repeating workflows"
-                  emptyLine="Nothing on GAIA's plate."
+                  emptyLine="Nothing yet. Hand it anything."
                   tasks={gaias}
                   onToggleDone={tick}
                   onOpen={open}
@@ -291,7 +328,7 @@ export default function TasksBoard({
         />
       )}
 
-      {openId && (
+      {openId && at === -1 && (
         <OpenedTask
           key={openId}
           id={openId}

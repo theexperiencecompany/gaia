@@ -20,8 +20,6 @@ interface TaskRowProps {
   onOpen: (task: Task) => void;
   /** The task shown in the sidebar. */
   isSelected?: boolean;
-  /** In Needs you a row says only what it needs; priority and counts wait in the task. */
-  isNeedFirst?: boolean;
 }
 
 const PRIORITY_TAG: Record<
@@ -60,7 +58,7 @@ function When({ task }: { task: Task }) {
 }
 
 export default function TaskRow(props: TaskRowProps) {
-  const { task, onOpen, isSelected, isNeedFirst } = props;
+  const { task, onOpen, isSelected } = props;
   const isDone = task.state === "done";
   const need = needLabel(task);
   const priority =
@@ -111,7 +109,7 @@ export default function TaskRow(props: TaskRowProps) {
               in {task.parentTitle}
             </span>
           )}
-          {!isDone && !isNeedFirst && (
+          {!isDone && (
             <>
               {priority && (
                 <MetaChip
