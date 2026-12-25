@@ -14,16 +14,10 @@ from app.models.watch_models import WatchMemory, WatchPick
 from app.services.tasks.watching.beginning import first_look
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looking import (
-    Look,
-    Proven,
-    Unproven,
-    Watched,
-    currency_at,
-    look,
-    spots_for,
-)
+from app.services.tasks.watching.looked import Look, Proven, Unproven, Watched
+from app.services.tasks.watching.looking import look
 from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.value_look import currency_at, spots_for
 from tests.watched_web import Web
 
 NOW = datetime(2027, 1, 4, tzinfo=UTC)

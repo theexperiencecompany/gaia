@@ -18,17 +18,10 @@ from app.schemas.tasks import WatchTriggerInput
 from app.services.tasks.errors import rule_broken
 from app.services.tasks.watching import questions
 from app.services.tasks.watching.fetching import Unseen, answers, fetch
+from app.services.tasks.watching.list_look import entries_seen, list_seen
 from app.services.tasks.watching.lists import EntryList, lists_on
-from app.services.tasks.watching.looking import (
-    Look,
-    Proven,
-    Unproven,
-    Watched,
-    entries_seen,
-    everything_on,
-    list_seen,
-    look,
-)
+from app.services.tasks.watching.looked import Look, Proven, Unproven, Watched, everything_on
+from app.services.tasks.watching.looking import look
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.spots import are_all_sure

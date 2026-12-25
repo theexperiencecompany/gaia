@@ -28,16 +28,10 @@ from app.services.tasks.watching.beginning import first_look, slowest_allowed, w
 from app.services.tasks.watching.documents import FEED_PATH
 from app.services.tasks.watching.fetching import Fetched, Unseen, fetch
 from app.services.tasks.watching.lists import EntryList, lists_on, title_key
-from app.services.tasks.watching.looking import (
-    Unproven,
-    Watched,
-    currency_at,
-    has_number,
-    number_at,
-    spots_for,
-)
+from app.services.tasks.watching.looked import Unproven, Watched
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
+from app.services.tasks.watching.value_look import currency_at, has_number, number_at, spots_for
 from app.utils.search import search_for_watch
 from app.utils.timezone import Timezone
 from app.utils.url_safety import assert_safe_url_shape

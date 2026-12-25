@@ -12,7 +12,7 @@ from app.models.watch_models import WatchMemory
 from app.schemas.tasks import WatchReadRequest
 from app.services.tasks.watching.beginning import first_look, watch_of
 from app.services.tasks.watching.documents import read_page
-from app.services.tasks.watching.looking import Proven, Watched
+from app.services.tasks.watching.looked import Proven, Watched
 from app.services.tasks.watching.moving import found_again, is_time_to_seek
 from app.services.tasks.watching.planning import read_sentence
 from tests.watched_web import Web

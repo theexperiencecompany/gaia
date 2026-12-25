@@ -8,8 +8,10 @@ from app.models.task_models import TaskWatch, WatchSource
 from app.models.watch_models import WatchMemory
 from app.schemas.tasks import WatchReadRequest
 from app.services.tasks.watching.fetching import fetch
+from app.services.tasks.watching.list_look import has_known_entries
 from app.services.tasks.watching.lists import title_key
-from app.services.tasks.watching.looking import Proven, Watched, has_known_entries, look
+from app.services.tasks.watching.looked import Proven, Watched
+from app.services.tasks.watching.looking import look
 from app.services.tasks.watching.numbers import numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.planning import read_at, read_sentence

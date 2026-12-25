@@ -6,15 +6,8 @@ from datetime import datetime
 from app.constants.tasks import WATCH_DRAWN_EVERY, WatchRung, WatchTemplate
 from app.models.task_models import WatchSource
 from app.services.tasks.watching.fetching import Fetches, Unseen, answers
-from app.services.tasks.watching.looking import (
-    Look,
-    Proven,
-    Unproven,
-    Watched,
-    everything_on,
-    look,
-    says_the_same,
-)
+from app.services.tasks.watching.looked import Look, Proven, Unproven, Watched, everything_on
+from app.services.tasks.watching.looking import look, says_the_same
 from app.services.tasks.watching.moving import found_again, is_time_to_seek
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.timing import UP

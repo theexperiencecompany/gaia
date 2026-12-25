@@ -11,10 +11,11 @@ from app.models.task_models import TaskWatch
 from app.models.watch_models import WatchMemory, WatchPick, WatchSpot
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looking import Watched, spots_for
+from app.services.tasks.watching.looked import Watched
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
 from app.services.tasks.watching.seen import Seen
+from app.services.tasks.watching.value_look import spots_for
 
 NOW = datetime(2027, 1, 4, tzinfo=UTC)
 URL = "https://shop.example/desk"
