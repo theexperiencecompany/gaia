@@ -1,7 +1,7 @@
 import type { ToolProgress } from "@shared/api/generated";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { GaiaSlot } from "./slots";
+import { GaiaSlot } from "./GaiaSlot";
 
 const CHANGE = { duration: 0.15, ease: [0.32, 0.72, 0, 1] } as const;
 

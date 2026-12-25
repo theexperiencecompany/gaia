@@ -1,4 +1,4 @@
-import type { Act, Gaze } from "@gaia/shared/mascot/activity";
+import type { Act, Gaze } from "@gaia/shared/mascot/act.types";
 import type { MascotActivity, MascotState } from "@gaia/shared/mascot/state";
 
 /** One short thing GAIA does in answer to a person: a face, or an act with its prop. */

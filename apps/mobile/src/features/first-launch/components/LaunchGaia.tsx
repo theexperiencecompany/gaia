@@ -1,4 +1,4 @@
-import type { Gaze } from "@gaia/shared/mascot/activity";
+import type { Gaze } from "@gaia/shared/mascot/act.types";
 import { DEFAULT_MASCOT } from "@gaia/shared/mascot/options";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { StyleSheet } from "react-native";

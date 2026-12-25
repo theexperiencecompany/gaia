@@ -8,13 +8,8 @@ import { useLiveConversation } from "@/features/chat/live/liveConversationStore"
 import { Mascot } from "@/features/mascot/components/Mascot";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { useChatStore } from "@/stores/chatStore";
-import {
-  chosenSlot,
-  SLOT_SIZES,
-  type Slot,
-  type Slots,
-  SlotsProvider,
-} from "./slots";
+import { chosenSlot, SLOT_SIZES, SlotsProvider } from "./slots";
+import type { Slot, Slots } from "./slots.types";
 import { useMovingHost } from "./useMovingHost";
 
 /** The one living GAIA of the chat on screen, in the place it belongs now. */

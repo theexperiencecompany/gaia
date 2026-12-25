@@ -1,4 +1,4 @@
-import type { Gaze } from "@shared/mascot/activity";
+import type { Gaze } from "@shared/mascot/act.types";
 import { lookKey } from "@shared/mascot/composeLook";
 import type { MascotLook } from "@shared/mascot/options";
 import { wakeMascot } from "@shared/sign-in/mascot";

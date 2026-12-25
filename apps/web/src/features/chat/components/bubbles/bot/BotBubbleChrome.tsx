@@ -9,7 +9,8 @@ import * as m from "motion/react-m";
 import type { RefObject } from "react";
 import ChatBubble_Actions from "@/features/chat/components/bubbles/actions/ChatBubble_Actions";
 import ChatBubble_Actions_Image from "@/features/chat/components/bubbles/actions/ChatBubble_Actions_Image";
-import { GaiaPicture, GaiaSlot } from "@/features/chat/gaia/slots";
+import { GaiaPicture } from "@/features/chat/gaia/GaiaPicture";
+import { GaiaSlot } from "@/features/chat/gaia/GaiaSlot";
 import {
   MESSAGE_BREAK_DURATION_SECONDS,
   MESSAGE_BREAK_EASE_OUT_QUART,

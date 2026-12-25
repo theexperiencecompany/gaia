@@ -1,4 +1,4 @@
-import type { Gaze } from "@gaia/shared/mascot/activity";
+import type { Gaze } from "@gaia/shared/mascot/act.types";
 import { createPicture, type SkPicture } from "@shopify/react-native-skia";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {

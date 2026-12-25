@@ -1,4 +1,4 @@
-import type { Gaze } from "@gaia/shared/mascot/activity";
+import type { Gaze } from "@gaia/shared/mascot/act.types";
 import type { Opening, Suggestion } from "@gaia/shared/mascot/moments";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
 import { useSettling } from "@gaia/shared/mascot/useSettling";

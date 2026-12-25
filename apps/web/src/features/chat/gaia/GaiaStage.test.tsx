@@ -29,8 +29,9 @@ vi.mock("@/features/mascot/components/Mascot", () => ({
   ),
 }));
 
+import { GaiaSlot } from "./GaiaSlot";
 import { GaiaStage } from "./GaiaStage";
-import { GaiaSlot, type SlotName } from "./slots";
+import type { SlotName } from "./slots.types";
 
 const CONVERSATION = "conv-1";
 const ASLEEP = { activity: { state: "asleep" } } as const;

@@ -279,7 +279,7 @@ describe("the chat rendered from the server's screen patches", () => {
                 message: "Sending the email",
                 tool_name: "gmail_send",
                 tool_category: "gmail",
-                integration_name: null,
+                integration_name: "Gmail",
                 icon_url: null,
                 show_category: true,
               },
@@ -288,9 +288,21 @@ describe("the chat rendered from the server's screen patches", () => {
         },
       },
     );
-    expect(screen.getByTestId("chat-loading-row").textContent).toBe(
-      "Gmail: Sending the email",
+    const row = within(screen.getByTestId("chat-loading-row"));
+    expect(row.getByText("Sending the email")).toBeTruthy();
+    expect(row.getByText("Gmail")).toBeTruthy();
+  });
+
+  it("puts the loading line away once the answer itself is being written", async () => {
+    renderChat();
+    await feed(
+      insertFrame(userItem("m1", 1, "hello")),
+      stateFrame(1, DISPLAY_STATE.THINKING),
     );
+    expect(screen.queryByTestId("chat-loading-row")).not.toBeNull();
+    await feed(replyDelta("a1", null, 0, "Hi there"));
+    await screen.findByText("Hi there");
+    expect(screen.queryByTestId("chat-loading-row")).toBeNull();
   });
 
   it("shows a new conversation's failed first send as not delivered", () => {

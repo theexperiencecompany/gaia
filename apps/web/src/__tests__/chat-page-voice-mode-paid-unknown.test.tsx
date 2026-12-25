@@ -45,6 +45,10 @@ vi.mock("@/features/chat/components/composer/Composer", () => ({
   default: () => null,
 }));
 
+vi.mock("@/features/chat/gaia/GaiaStage", () => ({
+  GaiaStage: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 vi.mock("@/features/chat/components/files/FileDropModal", () => ({
   FileDropModal: () => null,
 }));

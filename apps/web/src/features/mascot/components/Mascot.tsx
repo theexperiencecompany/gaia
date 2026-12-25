@@ -1,6 +1,6 @@
 "use client";
 
-import type { Gaze } from "@shared/mascot/activity";
+import type { Gaze } from "@shared/mascot/act.types";
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";

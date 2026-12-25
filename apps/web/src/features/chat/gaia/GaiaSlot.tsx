@@ -1,0 +1,31 @@
+"use client";
+
+import { useRef } from "react";
+import { cn } from "@/lib/utils";
+import { GaiaPicture } from "./GaiaPicture";
+import { SLOT_SIZES, useSlot } from "./slots";
+import type { SlotAct, SlotName } from "./slots.types";
+
+interface GaiaSlotProps {
+  name: SlotName;
+  /** Keep its identity between renders. */
+  act?: SlotAct;
+  className?: string;
+}
+
+/** Room for GAIA. A chat has one living GAIA, which comes here while this is on screen; anywhere else this is a picture of it. */
+export function GaiaSlot({ name, act, className }: Readonly<GaiaSlotProps>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const isInChat = useSlot(ref, name, act);
+  const size = SLOT_SIZES[name];
+  return (
+    <div
+      ref={ref}
+      data-testid={`gaia-slot-${name}`}
+      className={cn("relative shrink-0", className)}
+      style={{ width: size, height: size }}
+    >
+      {!isInChat && <GaiaPicture size={size} />}
+    </div>
+  );
+}

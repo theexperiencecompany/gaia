@@ -8,7 +8,7 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
 import { useInputText } from "@/stores/composerStore";
 import { caretBeside } from "./caret";
-import type { SlotAct } from "./slots";
+import type { SlotAct } from "./slots.types";
 
 const A_MINUTE_MS = 60_000;
 

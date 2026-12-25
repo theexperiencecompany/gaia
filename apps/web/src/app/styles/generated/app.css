@@ -726,8 +726,10 @@
 @source "../../../features/chat/constants/files.ts";
 @source "../../../features/chat/constants/mcpApp.ts";
 @source "../../../features/chat/gaia/caret.ts";
+@source "../../../features/chat/gaia/GaiaPicture.tsx";
+@source "../../../features/chat/gaia/GaiaSlot.tsx";
 @source "../../../features/chat/gaia/GaiaStage.tsx";
-@source "../../../features/chat/gaia/slots.tsx";
+@source "../../../features/chat/gaia/slots.ts";
 @source "../../../features/chat/gaia/useMovingHost.ts";
 @source "../../../features/chat/gaia/useNewChatOpening.ts";
 @source "../../../features/chat/gaia/WorkingRow.tsx";

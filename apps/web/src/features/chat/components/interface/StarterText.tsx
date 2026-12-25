@@ -1,6 +1,6 @@
 import type { Opening } from "@shared/mascot/moments";
 import type { RefObject } from "react";
-import { GaiaSlot } from "@/features/chat/gaia/slots";
+import { GaiaSlot } from "@/features/chat/gaia/GaiaSlot";
 import { useGreetingAct } from "@/features/chat/gaia/useNewChatOpening";
 
 interface StarterTextProps {
