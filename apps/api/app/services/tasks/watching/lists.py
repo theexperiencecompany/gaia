@@ -35,6 +35,14 @@ _NAMES_KEPT: Final = 3
 #: A field most entries have, mostly different, of a readable length: that is a title.
 _MOST: Final = 0.6
 _READABLE: Final = range(8, 161)
+#: How much of a title counts for how big a list is.
+_TITLE_COUNTS: Final = 80
+#: Among the first lines of a link its title is the longest, up to here; past the most it is a text.
+_TITLE_AMONG: Final = 4
+_TITLE_LONG_ENOUGH: Final = 90
+_A_TEXT_IS_WORTH: Final = 40
+#: A field of one or two letters says nothing.
+_SAYS_A_WORD: Final = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +90,7 @@ def lists_on(page: Page, *, at_least: int = _LIST_AT_LEAST) -> list[EntryList]:
 
 
 def _size(each: EntryList) -> int:
-    return sum(min(len(entry.title), 80) for entry in each.entries)
+    return sum(min(len(entry.title), _TITLE_COUNTS) for entry in each.entries)
 
 
 def _feed_entry(line: Line) -> Entry:
@@ -165,7 +173,11 @@ def _is_link(line: Line) -> bool:
 
 
 def _is_worth_saying(text: str) -> bool:
-    return len(text) > 2 and not text.startswith("http") and _NOT_WORDS.fullmatch(text) is None
+    return (
+        len(text) >= _SAYS_A_WORD
+        and not text.startswith("http")
+        and _NOT_WORDS.fullmatch(text) is None
+    )
 
 
 # ---- pages ----
@@ -179,9 +191,10 @@ def _linked(lines: Sequence[Line]) -> dict[str, list[Entry]]:
             spans.setdefault(line.link, []).append(position)
     starts = sorted((positions[0], link) for link, positions in spans.items())
     alike: dict[str, list[Entry]] = {}
-    for (start, link), (end, _) in pairwise([*starts, (len(lines), "")]):
+    bounded = [*starts, (len(lines), "")]  # pragma: no mutate — the end has no link of its own
+    for (start, link), (end, _) in pairwise(bounded):
         own = [lines[at] for at in spans[link] if at - start < _ENTRY_LINES]
-        title = max(own[:4], key=_title_worth)
+        title = max(own[:_TITLE_AMONG], key=_title_worth)
         until = min(end, start + _BESIDE_LINES)
         after = [
             line
@@ -198,9 +211,9 @@ def _linked(lines: Sequence[Line]) -> dict[str, list[Entry]]:
     return alike
 
 
-def _title_worth(line: Line) -> tuple[bool, int]:
+def _title_worth(line: Line) -> int:
     length = len(line.text)
-    return length > 3, min(length, 90) if length <= _TITLE_MAX_CHARS else 40
+    return min(length, _TITLE_LONG_ENOUGH) if length <= _TITLE_MAX_CHARS else _A_TEXT_IS_WORTH
 
 
 def _rows(lines: Sequence[Line]) -> dict[str, list[Entry]]:

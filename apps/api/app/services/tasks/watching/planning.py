@@ -193,7 +193,7 @@ async def _tried(
         why = looked.why or "it isn't there"
         return WatchReadResponse(trouble=f"GAIA can't read {asked.source.label} there: {why}")
     tried = Watched(user_id, watch, looked.memory, looked.seen)
-    if not would_notice(tried, page, now):
+    if not would_notice(tried, page):
         return WatchReadResponse(trouble=f"GAIA can't follow {asked.source.label} there reliably")
     # A price past its limit already is shown as it is, and told at the first check once they agree.
     return WatchReadResponse(watch=asked, reading=looked.value)

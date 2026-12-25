@@ -5,15 +5,16 @@ import json
 import pytest
 
 from app.services.tasks.watching import documents
-from app.services.tasks.watching.documents import TooLongError, json_page, read_page
+from app.services.tasks.watching.documents import FEED_PATH, TooLongError, json_page, read_page
 from app.services.tasks.watching.numbers import (
     currency_in,
     currency_of,
+    is_same_number,
     numbers_in,
     shape,
     whole_prices,
 )
-from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.page import Line, Page, data_lines
 
 URL = "https://shop.example/desk"
 
@@ -42,6 +43,8 @@ URL = "https://shop.example/desk"
         ("It fell to 1.5.", 1.5),
         ("-0,125", -0.125),
         ("1,234,567.89", 1234567.89),
+        # Nobody's number, and no reason to fail.
+        ("1.2,3.4", 12.34),
     ],
 )
 def test_a_number_is_read_the_way_a_person_reads_it(text: str, number: float) -> None:
@@ -51,6 +54,20 @@ def test_a_number_is_read_the_way_a_person_reads_it(text: str, number: float) ->
 @pytest.mark.parametrize("text", ["Sold out", "", "--"])
 def test_words_hold_no_number(text: str) -> None:
     assert numbers_in(text) == []
+
+
+def test_nothing_quoted_is_no_number_and_no_currency() -> None:
+    assert (numbers_in(None), currency_in(None)) == ([], None)
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "is_same"),
+    [(0, 0.005, True), (0, 0.006, False), (43210.0, 43214.0, True), (43210.0, 43215.0, False)],
+)
+def test_two_readings_are_one_number_however_each_was_rounded(
+    one: float, other: float, is_same: bool
+) -> None:
+    assert is_same_number(one, other) is is_same
 
 
 def test_every_number_of_a_line_is_read_in_order() -> None:
@@ -102,7 +119,7 @@ def test_a_price_drawn_in_pieces_is_one_price() -> None:
 
 
 def test_a_line_keeps_its_shape_while_its_number_moves() -> None:
-    assert shape("Now  $1,299.99") == shape("now $12")
+    assert shape("Now  $1,299.99") == shape("now $12") == "now $#"
     assert shape("Now $12") != shape("From $12")
 
 
@@ -201,6 +218,54 @@ def test_a_json_answer_is_read_field_by_field_its_entries_told_apart() -> None:
     ]
 
 
+def test_every_field_of_an_answer_knows_its_thing_its_row_and_its_words() -> None:
+    sent = {
+        "shop": {"name": "Oak and co", "openNow": False},
+        "jobs": [
+            {
+                "title": "Cook",
+                "about": "<b>Big</b><i>busy</i> &amp; warm",
+                "rule": "5 &lt; 6",
+                "tags": ["day", {"kind": "van"}],
+                "perks": [],
+                "gone": None,
+            },
+            {"title": "Driver"},
+        ],
+        "cities": ["Pune"],
+        "news": [],
+    }
+    jobs = frozenset({"json", "jobs"})
+    assert data_lines(sent, "json:", limit=100) == [
+        Line(
+            "Oak and co", "json:shop.name", None, frozenset({"json", "shop", "name"}), "Oak and co"
+        ),
+        Line(
+            "false", "json:shop.openNow", None, frozenset({"json", "shop", "opennow"}), "Oak and co"
+        ),
+        Line("Cook", "json:jobs[].title", None, jobs | {"title"}, "Cook", 0),
+        Line("Big busy & warm", "json:jobs[].about", None, jobs | {"about"}, "Cook", 0),
+        Line("5 &lt; 6", "json:jobs[].rule", None, jobs | {"rule"}, "Cook", 0),
+        Line("day", "json:jobs[].tags[]", None, jobs | {"tags"}, "Cook", 0),
+        Line("van", "json:jobs[].tags[].kind", None, jobs | {"tags", "kind"}, "Cook", 0),
+        Line("Driver", "json:jobs[].title", None, jobs | {"title"}, "Driver", 1),
+        Line("Pune", "json:cities[]", None, frozenset({"json", "cities"})),
+        Line("(nothing)", "json:news[]", None, frozenset({"json", "news"})),
+    ]
+    assert len(data_lines(sent, "json:", limit=2)) == 2
+
+
+def test_an_empty_list_is_named_by_the_thing_it_is_of() -> None:
+    [_, empty] = data_lines({"shop": {"name": "Oak", "jobs": []}}, "json:", limit=9)
+    assert (empty.text, empty.heading) == ("(nothing)", "Oak")
+
+
+def test_the_headline_of_a_page_is_its_h1_however_deep() -> None:
+    page = _html("<main><div><h1>Oak desk</h1></div><h2>Notes</h2></main>")
+    assert [line.is_headline for line in page.lines] == [True, False]
+    assert not any(line.is_headline for line in data_lines({"month1": 5}, "json:", limit=9))
+
+
 def test_a_json_list_with_nothing_in_it_is_seen_to_be_there() -> None:
     page = read_page('{"jobs": [], "page": 1}', URL)
     assert [(line.path, line.text) for line in page.lines] == [
@@ -214,8 +279,25 @@ def test_a_json_answer_too_long_to_read_whole_is_not_read_in_part(
 ) -> None:
     monkeypatch.setattr(documents, "_JSON_LINES_MAX", 3)
     assert len(json_page([1, 2], URL).lines) == 2
-    with pytest.raises(TooLongError):
+    with pytest.raises(TooLongError, match="desk says more than 3 things"):
         json_page([1, 2, 3], URL)
+
+
+@pytest.mark.parametrize("before", ["", "\ufeff", " \n\r\t\ufeff"])
+def test_what_stands_before_an_answer_does_not_hide_what_it_is(before: str) -> None:
+    listed = read_page(f'{before}["Cook"]{before}', URL)
+    assert (listed.url, listed.title, listed.is_json, _texts(listed)) == (URL, "", True, ["Cook"])
+    feed = read_page(f"{before}<?xml version='1.0'?><rss><item><guid>1</guid></item></rss>", URL)
+    assert (feed.url, feed.is_feed, [line.path for line in feed.lines]) == (URL, True, [FEED_PATH])
+
+
+def test_what_only_looks_like_an_answer_or_a_feed_is_read_as_a_page() -> None:
+    broken = read_page("{broken", URL)
+    assert (broken.is_json, broken.is_feed, _texts(broken)) == (False, False, ["{broken"])
+    page = read_page("<?xml version='1.0'?><html><body><p>Hi</p></body></html>", URL)
+    assert (page.is_feed, _texts(page)) == (False, ["Hi"])
+    unknown = read_page("<?xml version='1.0'?><news><item><title>One</title></item></news>", URL)
+    assert (unknown.is_feed, _texts(unknown)) == (True, ["One"])
 
 
 def test_a_feed_is_read_rss_or_atom_alike() -> None:
@@ -253,6 +335,8 @@ def test_a_feed_without_a_title_does_not_take_its_first_entrys() -> None:
         ("<link>https://x.example/1</link>", "https://x.example/1"),
         ("<title>One</title>", "One"),
         ("<guid>g1</guid><description>Words only</description>", "Words only"),
+        ("<link>/1</link><description>Words only</description>", "Words only"),
+        ("<title>One <b>two</b></title><description>Words</description>", "One two"),
     ],
 )
 def test_a_post_is_called_by_the_best_name_it_has_and_an_empty_one_is_none(

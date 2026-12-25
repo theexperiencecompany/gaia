@@ -22,21 +22,26 @@ from app.services.tasks.watching.page import (
 #: The most lines a JSON answer gives: well past a list of two thousand entries.
 _JSON_LINES_MAX: Final = 60_000
 _HEAD_CHARS: Final = 300
+#: What may stand before an answer: a byte order mark and empty lines.
+_BLANKS: Final = "\ufeff \n\r\t"
 _ENTRIES: Final = frozenset({"item", "entry"})
 _FEED_ROOTS: Final = frozenset({"rss", "feed", "RDF"})
 _LINK, _HREF = "link", "href"
 _SUMMARIES: Final = ("description", "summary", "content")
 _SUMMARY_MAX_CHARS: Final = 700
+#: How much of its summary a post without a title is called by.
+_CALLED_BY_CHARS: Final = 120
 _TAGS = re.compile(r"<[^>]+>")
 FEED_PATH: Final = "feed:entry"
 
 
 def read_page(text: str, url: str) -> Page:
     """Read what a source sent; the words themselves say what it is, since servers often get the type wrong."""
-    head = text.lstrip("\ufeff \n\r\t")[:_HEAD_CHARS].lower()
+    text = text.strip(_BLANKS)
+    head = text[:_HEAD_CHARS].lower()
     if head.startswith(("{", "[")):
         try:
-            answer = json.loads(text.lstrip("\ufeff"))
+            answer = json.loads(text)
         except ValueError:
             answer = None
         if answer is not None:
@@ -63,7 +68,7 @@ def json_page(answer: object, url: str) -> Page:
 def _feed(text: str, url: str) -> Page | None:
     """Read a feed, RSS or Atom; None when it is not one."""
     try:
-        root = fromstring(text.strip("\ufeff \n\r\t").encode())
+        root = fromstring(text.encode())
     except (ParseError, DefusedXmlException, ValueError):
         return None
     entries = [node for node in root.iter() if _name(node) in _ENTRIES]
@@ -84,7 +89,7 @@ def _entry(entry: Element) -> Line | None:
     link = None if leads is None else leads.get(_HREF) or _words(leads)
     summary = next((said for name in _SUMMARIES if (said := _said(parts, name))), "")
     summary = tidy(_TAGS.sub(" ", unescape(summary)))[:_SUMMARY_MAX_CHARS]
-    title = _said(parts, "title") or summary[:120] or link or ""
+    title = _said(parts, "title") or summary[:_CALLED_BY_CHARS] or link or ""
     key = _said(parts, "guid") or _said(parts, "id") or link or title
     if not key:
         return None

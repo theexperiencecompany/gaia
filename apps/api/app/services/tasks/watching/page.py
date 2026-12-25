@@ -20,6 +20,7 @@ LINE_MAX_CHARS: Final = 400
 JSON_ROOT: Final = "json:"
 #: What stands for a list of a JSON answer that has nothing in it, so that it can be seen to be there.
 NOTHING_IN_IT: Final = "(nothing)"
+_NAME_MAX_CHARS: Final = 80
 _WORD = re.compile(r"[a-z]{3,}")
 _TAGS = re.compile(r"<[^>]{1,200}>")
 #: What names a thing among its fields, best first.
@@ -112,7 +113,7 @@ def _name_of(fields: Mapping[str, object]) -> str:
     for key in _NAMED_BY:
         named = fields.get(key)
         if isinstance(named, str | int) and (words := tidy(str(named))):
-            return words[:80]
+            return words[:_NAME_MAX_CHARS]
     return ""
 
 
