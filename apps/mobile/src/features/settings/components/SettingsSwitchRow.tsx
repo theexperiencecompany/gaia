@@ -1,5 +1,5 @@
 import { Switch } from "react-native";
-import { colors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 import { SettingsRow, type SettingsRowProps } from "./SettingsRow";
 
 interface SettingsSwitchRowProps
@@ -17,6 +17,7 @@ export function SettingsSwitchRow({
   testID,
   ...row
 }: SettingsSwitchRowProps) {
+  const colors = useColors();
   return (
     <SettingsRow
       {...row}
@@ -27,8 +28,8 @@ export function SettingsSwitchRow({
           value={value}
           disabled={row.isDisabled}
           onValueChange={onChange}
-          trackColor={{ true: colors.accent, false: "#3f3f46" }}
-          thumbColor="#ffffff"
+          trackColor={{ true: colors.accent, false: colors.control }}
+          thumbColor={colors.onDark}
           // React Native pins the iOS switch to the top of its row.
           style={{ alignSelf: "center" }}
         />

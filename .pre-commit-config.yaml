@@ -144,7 +144,7 @@ repos:
         entry: >-
           mise exec -- bash -c 'set -e; pnpm --filter ./apps/web --silent area-css;
           pnpm --filter ./apps/web --silent image-tones;
-          regenerated=$(git status --porcelain -- apps/web/src/app/styles/generated | cut -c4-);
+          regenerated=$(git status --porcelain -- apps/web/src/app/styles/generated libs/shared/ts/src/icons/logo-tones.generated.json | cut -c4-);
           if [ -n "$regenerated" ]; then echo "generated stylesheets restaged:"; echo
           "$regenerated"; git add -- $regenerated; else echo "generated stylesheets: already in sync"; fi'
         language: system

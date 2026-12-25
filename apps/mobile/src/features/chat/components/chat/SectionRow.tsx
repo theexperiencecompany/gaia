@@ -1,13 +1,13 @@
 import { ChevronDown } from "@gaia/shared/cards/brand-icons";
 import { useEffect } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, Text } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 interface SectionRowProps {
   label: string;
@@ -17,6 +17,8 @@ interface SectionRowProps {
 
 /** A section's name; pressing it folds its chats away. */
 export function SectionRow({ label, isOpen, onPress }: SectionRowProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const turn = useSharedValue(isOpen ? 0 : -90);
   useEffect(() => {
     turn.set(withTiming(isOpen ? 0 : -90, { duration: 180 }));
@@ -42,7 +44,7 @@ export function SectionRow({ label, isOpen, onPress }: SectionRowProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -57,4 +59,4 @@ const styles = StyleSheet.create({
     fontSize: 17,
     letterSpacing: -0.3,
   },
-});
+}));

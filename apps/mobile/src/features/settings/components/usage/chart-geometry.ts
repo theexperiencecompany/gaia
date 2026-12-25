@@ -1,5 +1,3 @@
-import { useResolveClassNames } from "uniwind";
-
 export interface Point {
   x: number;
   y: number;
@@ -24,14 +22,4 @@ export function axisTop(value: number): number {
   const scale = 10 ** Math.floor(Math.log10(Math.max(1, value)));
   const top = ROUND_TOPS.find((step) => step * scale >= value) ?? 10;
   return top * scale;
-}
-
-/** The theme's colours for a drawing, which takes no classes. */
-export function usePlotColors() {
-  const accent = useResolveClassNames("text-accent").color as string;
-  const success = useResolveClassNames("text-success").color as string;
-  const warning = useResolveClassNames("text-warning").color as string;
-  const ink = useResolveClassNames("text-ink").color as string;
-  const faint = useResolveClassNames("text-ink-faint").color as string;
-  return { accent, success, warning, ink, faint };
 }

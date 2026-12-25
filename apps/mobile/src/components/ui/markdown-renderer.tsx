@@ -5,7 +5,6 @@ import type { List, ListItem, Paragraph, RootContent, Table } from "mdast";
 import {
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   type TextStyle,
   View,
@@ -13,7 +12,7 @@ import {
 import { Tick02Icon } from "@/components/icons";
 import { CodeBlock } from "@/features/chat/components/code-block/CodeBlock";
 import { fileSource } from "@/lib/api";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { Inline } from "./markdown-inline";
 
 const DEFAULT_SIZE = 16;
@@ -38,6 +37,7 @@ const nodeKey = ({ type, position }: RootContent | ListItem) =>
   `${type}-${position?.start.offset}`;
 
 function Picture({ url, alt }: { url: string; alt?: string | null }) {
+  const styles = useStyles();
   const router = useRouter();
   return (
     <Pressable
@@ -66,6 +66,7 @@ function ParagraphBlock({ node, textStyle }: BlockProps<Paragraph>) {
 }
 
 function TableBlock({ node }: { node: Table }) {
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
@@ -116,11 +117,14 @@ function ListMarker({
   index: number;
   textStyle: BodyStyle;
 }) {
+  const styles = useStyles();
   if (typeof item.checked === "boolean")
     return (
       <View style={[styles.marker, { height: textStyle.lineHeight }]}>
         <View style={[styles.checkbox, item.checked && styles.checked]}>
-          {item.checked && <Tick02Icon size={11} color="#000000" />}
+          {item.checked && (
+            <Tick02Icon size={11} className="text-accent-foreground" />
+          )}
         </View>
       </View>
     );
@@ -138,6 +142,7 @@ function ListMarker({
 }
 
 function ListBlock({ node, textStyle }: BlockProps<List>) {
+  const styles = useStyles();
   return (
     <View style={styles.list}>
       {node.children.map((item, index) => (
@@ -160,6 +165,8 @@ function ListBlock({ node, textStyle }: BlockProps<List>) {
 }
 
 function Block({ node, textStyle }: BlockProps<RootContent>) {
+  const colors = useColors();
+  const styles = useStyles();
   switch (node.type) {
     case "paragraph":
       return <ParagraphBlock node={node} textStyle={textStyle} />;
@@ -212,13 +219,15 @@ function Block({ node, textStyle }: BlockProps<RootContent>) {
 export function MarkdownRenderer({
   content,
   isStreaming = false,
-  color = colors.text,
+  color,
   fontSize = DEFAULT_SIZE,
 }: MarkdownRendererProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const { children } = parseMessage(content, isStreaming);
   if (children.length === 0) return null;
   const textStyle = {
-    color,
+    color: color ?? colors.text,
     fontFamily: fonts.regular,
     fontSize,
     lineHeight: Math.round(fontSize * 1.55),
@@ -232,7 +241,7 @@ export function MarkdownRenderer({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { gap: 8 },
   picture: {
     width: "100%",
@@ -288,7 +297,7 @@ const styles = StyleSheet.create({
     padding: 12,
     marginVertical: 6,
   },
-  mathText: { color: "#cfe6ff", fontFamily: fonts.mono, fontSize: 14 },
+  mathText: { color: colors.code, fontFamily: fonts.mono, fontSize: 14 },
   quote: {
     borderLeftWidth: 3,
     borderLeftColor: colors.accentBorder,
@@ -297,4 +306,4 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   rule: { height: 1, backgroundColor: colors.hairline, marginVertical: 12 },
-});
+}));
