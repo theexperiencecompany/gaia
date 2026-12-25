@@ -8,6 +8,8 @@
  * Answering again overwrote the stored profession and needs.
  */
 
+import type { Mascot } from "@shared/api/generated";
+import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import {
   FIELD_NAMES,
   type OnboardingNeed,
@@ -44,12 +46,15 @@ const answeredOnServer: OnboardingData = {
   steps_reached: ["started", "questions_answered"],
 };
 
-function renderWizard(onboarding: OnboardingData | undefined) {
+function renderWizard(
+  onboarding: OnboardingData | undefined,
+  mascot: Mascot | null = null,
+) {
   return renderHook(() => {
     const [state, dispatch] = useReducer(reducer, initialState);
     useOnboardingPersistence(
       USER,
-      draftFromServerPreferences(onboarding),
+      draftFromServerPreferences(onboarding, mascot),
       state,
       dispatch,
     );
@@ -72,7 +77,7 @@ describe("a device with no draft resumes from the account's answers", () => {
   it.each([
     [["questions_answered", "paid_reveal_seen"], "platformPick"],
     [["questions_answered", "paywall_reached"], "paidReveal"],
-    [["questions_answered"], "paidReveal"],
+    [["questions_answered"], "customise"],
   ] as const)("after steps %j a paying user is at %s", (steps, stage) => {
     const { result } = renderWizard({
       ...answeredOnServer,
@@ -80,6 +85,41 @@ describe("a device with no draft resumes from the account's answers", () => {
     });
 
     expect(getStage(result.current, true)).toBe(stage);
+  });
+
+  it("never asks again somebody who dressed their GAIA on the phone", () => {
+    const { result } = renderWizard(answeredOnServer, DEFAULT_MASCOT);
+
+    expect(getStage(result.current, false)).toBe("payment");
+  });
+
+  it("does not send a run from before the customise step back to it", () => {
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+    const [key] = Object.keys(localStorage);
+    const { mascotChosen: _, ...older } = JSON.parse(
+      localStorage.getItem(key) ?? "",
+    );
+    localStorage.setItem(key, JSON.stringify(older));
+
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, false)).toBe("payment");
+  });
+
+  it("opens the customise step again after a reload in the middle of it", () => {
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, true)).toBe("customise");
   });
 
   it.each([
@@ -119,6 +159,7 @@ describe("a device with no draft resumes from the account's answers", () => {
     const staleNeed = "astrology" as OnboardingNeed;
     const draft = draftFromServerPreferences(
       onboardingBlock({ profession: "founder", needs: ["inbox", staleNeed] }),
+      null,
     );
 
     expect(draft?.selectedNeeds).toEqual(["inbox"]);
@@ -130,6 +171,7 @@ describe("a device with no draft resumes from the account's answers", () => {
         profession: "founder",
         other_need: "chasing invoices",
       }),
+      null,
     );
 
     expect(draft?.otherNeed).toBe("chasing invoices");

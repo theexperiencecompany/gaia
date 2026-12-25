@@ -1,6 +1,12 @@
-/** GAIA's animated file on a canvas, in its everyday look. */
+/** GAIA's animated file on a canvas: in its everyday look until it is dressed. */
 
-import type { Rive } from "@rive-app/webgl2";
+import type { decodeImage, Rive } from "@rive-app/webgl2";
+import { colourSettings } from "../mascot/colourSettings";
+import type { ComposedLook, PictureSlot } from "../mascot/composeLook";
+import type { MascotActivity } from "../mascot/state";
+
+/** A picture as the animated file takes it; the player does not export the type. */
+export type MascotPicture = Awaited<ReturnType<typeof decodeImage>>;
 
 /** The animated file and what plays it. */
 export interface MascotFiles {
@@ -16,20 +22,25 @@ export interface MascotFiles {
   };
 }
 
-/** What GAIA acts out and how it feels, by the animated file's own names. */
-export interface Activity {
-  state: "idle" | "email" | "scheduling" | "checklist" | "creating" | "places";
-  mood?: "neutral" | "shut" | "beam" | "surprised" | "squint" | "content";
-  /** The date a calendar lands on. */
-  date?: { day: number; month: string };
-}
+/** What GAIA acts out and how it feels, by the animated file's own names. This player puts nothing in its hands, and writes no sign. */
+export type Activity = Omit<
+  MascotActivity,
+  "app" | "dropped" | "paper" | "sign"
+>;
 
 export interface MascotHandle {
   act: (activity: Activity) => void;
   /** Where to look, each way from -1 to 1. */
   lookTowards: (x: number, y: number) => void;
+  /** Put a look on: its colours, and the pictures that change; null takes one off. */
+  wear: (
+    look: ComposedLook,
+    pictures: ReadonlyMap<PictureSlot, MascotPicture | null>,
+  ) => void;
+  /** Whether it moves; nobody sees it off screen. */
+  run: (isRunning: boolean) => void;
   touch: (
-    type: "mousedown" | "mouseup",
+    type: "mousedown" | "mouseup" | "mousemove" | "mouseout",
     at: { clientX: number; clientY: number },
   ) => void;
   /** Match the drawing to the canvas's size on the page. */
@@ -86,18 +97,40 @@ export async function wakeMascot(
     const setting = settings.string(name);
     if (setting) setting.value = value;
   };
+  const setChoice = (name: string, value: string) => {
+    const setting = settings.enum(name);
+    if (setting) setting.value = value;
+  };
 
   return {
-    act: ({ state, mood, date }) => {
+    act: ({ state, sky, mood, date, pixels }) => {
+      if (sky) setChoice("weather", sky);
       setNumber("day", date?.day ?? 0);
       setText("month", date?.month ?? "");
-      const setting = settings.enum("state");
-      if (setting) setting.value = state;
+      setChoice("state", state);
       setText("mood", mood ?? "");
+      setText("face", pixels ?? "");
     },
     lookTowards: (x, y) => {
       setNumber("lookX", x);
       setNumber("lookY", y);
+    },
+    wear: (look, pictures) => {
+      for (const [slot, picture] of pictures) {
+        const setting = settings.image(slot);
+        if (setting) setting.value = picture;
+      }
+      for (const [name, colour] of colourSettings(look)) {
+        const setting = settings.color(name);
+        if (setting) setting.value = colour;
+      }
+      setNumber("bodySize", look.size);
+      setNumber("hat", look.hasHat ? 1 : 0);
+      setChoice("eyes", look.eyeStyle);
+    },
+    run: (isRunning) => {
+      if (isRunning) rive.startRendering();
+      else rive.stopRendering();
     },
     touch: (type, at) => {
       canvas.dispatchEvent(new MouseEvent(type, at));

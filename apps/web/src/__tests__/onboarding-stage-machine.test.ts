@@ -27,6 +27,7 @@ const answeredQuestions = apply(
   { type: "answer", field: FIELD_NAMES.HEARD_FROM, value: "friend" },
   { type: "preferencesPersisted" },
 );
+const madeTheirOwn = apply(answeredQuestions, { type: "mascotChosen" });
 
 describe("onboarding stage machine", () => {
   it("walks the paid-first queue in order", () => {
@@ -52,6 +53,9 @@ describe("onboarding stage machine", () => {
     expect(getStage(state, paid)).toBe("questions");
 
     state = apply(state, { type: "preferencesPersisted" });
+    expect(getStage(state, paid)).toBe("customise");
+
+    state = apply(state, { type: "mascotChosen" });
     expect(getStage(state, paid)).toBe("paidReveal");
 
     state = apply(state, { type: "ackPaidReveal" });
@@ -69,20 +73,25 @@ describe("onboarding stage machine", () => {
     expect(getStage(unsaved, true)).toBe("questions");
   });
 
+  it("has them make GAIA their own before the plans, paid or not", () => {
+    expect(getStage(answeredQuestions, false)).toBe("customise");
+    expect(getStage(answeredQuestions, true)).toBe("customise");
+  });
+
   it("parks an unpaid user on the payment stage", () => {
-    expect(getStage(answeredQuestions, false)).toBe("payment");
+    expect(getStage(madeTheirOwn, false)).toBe("payment");
   });
 
   it("skips the payment stage entirely for an already-subscribed user", () => {
     // No payment-specific state is ever set: the stage is done the moment
     // the backend reports a subscription.
-    expect(getStage(answeredQuestions, true)).toBe("paidReveal");
+    expect(getStage(madeTheirOwn, true)).toBe("paidReveal");
   });
 
   it("never advances past payment on an unknown plan status", () => {
     // `useIsPaid().isPaid` is false while unknown, so the queue holds.
     const acked = apply(
-      answeredQuestions,
+      madeTheirOwn,
       { type: "ackPaidReveal" },
       { type: "skipPlatforms" },
     );
@@ -91,7 +100,7 @@ describe("onboarding stage machine", () => {
 
   it("advances the platform stage when a platform is connected", () => {
     const state = apply(
-      answeredQuestions,
+      madeTheirOwn,
       { type: "ackPaidReveal" },
       { type: "platformConnected", platform: "telegram" },
     );

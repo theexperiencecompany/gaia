@@ -1,0 +1,103 @@
+import { lookKey } from "@shared/mascot/composeLook";
+import type { MascotLook } from "@shared/mascot/options";
+import {
+  type Activity,
+  type MascotHandle,
+  wakeMascot,
+} from "@shared/sign-in/mascot";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { MASCOT_FILES } from "@/features/mascot/config/files";
+import { createDresser } from "@/features/mascot/lib/dresser";
+import { followPointer } from "@/features/mascot/lib/pointer";
+
+/** How far from its middle, in balls, the pointer has GAIA looking as far as it can. */
+const FULL_LOOK_BALLS = 1.6;
+
+/** Turn GAIA towards the pointer wherever it is on the page. */
+const watchPointer = (mascot: MascotHandle, ball: HTMLElement) =>
+  followPointer((clientX, clientY) => {
+    const box = ball.getBoundingClientRect();
+    const dx = clientX - (box.left + box.width / 2);
+    const dy = clientY - (box.top + box.height / 2);
+    const distance = Math.hypot(dx, dy) || 1;
+    const reach = Math.min(1, distance / box.width / FULL_LOOK_BALLS);
+    mascot.lookTowards((dx / distance) * reach, (dy / distance) * reach);
+  });
+
+/** Animate it only while it is on screen. */
+function runWhileVisible(
+  mascot: MascotHandle,
+  ball: HTMLElement,
+  signal: AbortSignal,
+) {
+  const observer = new IntersectionObserver(([entry]) =>
+    mascot.run(entry.isIntersecting),
+  );
+  observer.observe(ball);
+  signal.addEventListener("abort", () => observer.disconnect());
+}
+
+interface Living {
+  mascot: MascotHandle;
+  dress: ReturnType<typeof createDresser>;
+}
+
+/** Bring the canvas's GAIA to life; not ready until it is dressed and can be shown. */
+export function useLivingMascot(
+  canvasRef: RefObject<HTMLCanvasElement | null>,
+  ballRef: RefObject<HTMLElement | null>,
+  look: MascotLook,
+  activity: Activity,
+): { isReady: boolean; mascot: MascotHandle | null } {
+  const [living, setLiving] = useState<Living | null>(null);
+  const [isReady, setIsReady] = useState(false);
+  const lookRef = useRef(look);
+
+  // Declared first, so the effects below read what this render was given.
+  useEffect(() => {
+    lookRef.current = look;
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ball = ballRef.current;
+    if (!canvas || !ball) return;
+    const leaving = new AbortController();
+    const { signal } = leaving;
+    wakeMascot(canvas, MASCOT_FILES)
+      .then((mascot) => {
+        if (signal.aborted) {
+          mascot.sleep();
+          return;
+        }
+        signal.addEventListener("abort", mascot.sleep);
+        signal.addEventListener("abort", watchPointer(mascot, ball));
+        runWhileVisible(mascot, ball, signal);
+        setLiving({ mascot, dress: createDresser(mascot) });
+      })
+      // The still stays up in its place.
+      .catch((error: unknown) =>
+        console.error("[mascot] GAIA did not come to life", error),
+      );
+    return () => {
+      leaving.abort();
+      setLiving(null);
+      setIsReady(false);
+    };
+  }, [canvasRef, ballRef]);
+
+  // Keyed by the look's identity: the object itself is new on every render.
+  const key = lookKey(look);
+  useEffect(() => {
+    living
+      ?.dress(lookRef.current)
+      .then(() => setIsReady(true))
+      .catch((error: unknown) =>
+        console.error("[mascot] a look did not load", error),
+      );
+  }, [living, key]);
+
+  useEffect(() => living?.mascot.act(activity), [living, activity]);
+
+  return { isReady, mascot: living?.mascot ?? null };
+}

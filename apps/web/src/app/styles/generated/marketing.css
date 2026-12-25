@@ -360,6 +360,7 @@
 @source "../../../../../../libs/shared/ts/src/markdown/math.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/plugins.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/remarkBareListMarker.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/colourSettings.ts";
 @source "../../../../../../libs/shared/ts/src/settings/accountDeletion.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
@@ -594,6 +595,7 @@
 @source "../../../features/landing/utils/getLatestRelease.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
+@source "../../../features/mascot/config/files.ts";
 @source "../../../features/onboarding/api/holoCardApi.ts";
 @source "../../../features/personas/data/featuredPersonas.ts";
 @source "../../../features/personas/data/getTranslatedPersona.ts";

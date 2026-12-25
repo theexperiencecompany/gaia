@@ -8,6 +8,7 @@ import type { OnboardingNeed } from "../questions";
 
 export type Stage =
   | "questions"
+  | "customise"
   | "payment"
   | "paidReveal"
   | "platformPick"
@@ -33,6 +34,8 @@ export interface OnboardingState {
    */
   preferencesPersisted: boolean;
 
+  /** Whether they are past making GAIA their own, saved or skipped. */
+  mascotChosen: boolean;
   paidRevealAcked: boolean;
   platformsConfirmed: boolean;
   connectedPlatform: string | null;
@@ -59,6 +62,7 @@ export type Action =
   | { type: "toggleOtherNeed" }
   | { type: "submitNeeds" }
   | { type: "preferencesPersisted" }
+  | { type: "mascotChosen" }
   | { type: "ackPaidReveal" }
   | { type: "platformConnected"; platform: string }
   | { type: "skipPlatforms" }

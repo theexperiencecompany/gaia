@@ -25,6 +25,15 @@ export const PICTURE_SLOTS = [
 
 export type PictureSlot = (typeof PICTURE_SLOTS)[number];
 
+/** The pixels the animated file lays its pictures out for: the shell covers the ball, the rest the whole figure. */
+export const PICTURE_PX: Record<PictureSlot, number> = {
+  skin: 880,
+  lookBack: 1000,
+  lookBody: 1000,
+  lookFace: 1000,
+  lookTop: 1000,
+};
+
 /** A look as the animated file takes it. */
 export interface ComposedLook {
   size: number;
@@ -110,6 +119,12 @@ export function composeLook(look: MascotLook): ComposedLook {
         ? badgeText(look.name || DEFAULT_MASCOT.name)
         : null,
   };
+}
+
+/** What a picture setting shows for a look, by name: the same name is the same picture. */
+export function pictureKey(look: ComposedLook, slot: PictureSlot): string {
+  const badge = slot === "lookTop" && look.badge ? look.badge.text : "";
+  return [slot, ...look.pictures[slot], badge].filter(Boolean).join(" ");
 }
 
 /** A look's identity: equal for two looks drawn the same. */

@@ -1,8 +1,10 @@
+import { colourSettings } from "@gaia/shared/mascot/colourSettings";
 import {
   type ComposedLook,
   composeLook,
   PICTURE_SLOTS,
   type PictureSlot,
+  pictureKey,
 } from "@gaia/shared/mascot/composeLook";
 import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
@@ -11,15 +13,12 @@ import {
   RiveFileFactory,
   type ViewModelInstance,
 } from "@rive-app/react-native";
-import { heldPicture, pictureFor, pictureKey } from "./pictures";
+import { heldPicture, pictureFor } from "./pictures";
 
 /** The names the animated file gives its parts. */
 export const ARTBOARD = "GAIA";
 export const STATE_MACHINE = "Mascot";
 export const SETTINGS_MODEL = "Mascot";
-
-/** The glow is laid over the screen, so it is never solid. */
-const GLOW_ALPHA = 140;
 
 let file: Promise<RiveFile> | null = null;
 
@@ -34,13 +33,6 @@ export function mascotFile(): Promise<RiveFile> {
     throw error;
   });
   return file;
-}
-
-/** "#rrggbb" as the animated file takes a colour; null hides what it paints. */
-export function argb(name: string, hex: string | null): number {
-  if (hex === null) return 0;
-  const alpha = name === "eyeGlow" ? GLOW_ALPHA : 255;
-  return alpha * 0x1000000 + Number.parseInt(hex.slice(1), 16);
 }
 
 /** One living GAIA's settings. */
@@ -68,8 +60,8 @@ export function createMascotPlayer(settings: ViewModelInstance): MascotPlayer {
   let given = "";
 
   const paint = (look: ComposedLook) => {
-    for (const [name, hex] of Object.entries(look.colours))
-      settings.colorProperty(name)?.set(argb(name, hex));
+    for (const [name, colour] of colourSettings(look))
+      settings.colorProperty(name)?.set(colour);
     setNumber("bodySize", look.size);
     setNumber("hat", look.hasHat ? 1 : 0);
     setChoice("eyes", look.eyeStyle);
