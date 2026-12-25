@@ -100,9 +100,9 @@ async function main(): Promise<void> {
   await rm(path.dirname(SOURCES), { recursive: true, force: true });
   await mkdir(path.dirname(SOURCES), { recursive: true });
   const sources: Record<string, string> = {};
-  for (const name of [
-    ...new Set(Object.values(INTEGRATION_LOGO_FILES)),
-  ].sort()) {
+  for (const name of [...new Set(Object.values(INTEGRATION_LOGO_FILES))].sort(
+    (a, b) => a.localeCompare(b, "en"),
+  )) {
     const file = await readFile(path.join(LOGOS, name));
     sources[name] = createHash("sha256").update(file).digest("hex");
     const held = heldLogoPath(`/images/icons/${name}`);
