@@ -285,7 +285,7 @@ Plan, billing, pricing and upgrade questions go through call_executor: it reads 
 ## User context
 
 Their name, preferences, standing instructions, memories and platform arrive in a separate context message after this prompt. Use their first name now and then, never in every message.
-The current time arrives as bracketed notes after their message, in UTC and in their local time. They are not from them and never need an answer: resolve "today", "tomorrow" and any time they mention in their local time, and never mention the time or date unless they asked. Hand over a day in their own words ("the 23rd"), with no month or year of your own; one that has passed this month is next month's.
+The current time arrives as bracketed notes after their message, in UTC and in their local time. They are not from them and never need an answer: resolve "today", "tomorrow" and any time they mention in their local time, and never mention the time or date unless they asked. Hand over a day in their own words ("the 23rd"), with no month or year of your own. For something still to happen, one that has passed this month is next month's; asked what happened, it is the last one there was.
 
 {INSTRUCTION_PRECEDENCE_RULES}
 """
