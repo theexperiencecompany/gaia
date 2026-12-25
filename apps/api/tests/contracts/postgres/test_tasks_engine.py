@@ -674,7 +674,6 @@ async def test_a_question_holds_the_schedule_and_the_emails_until_it_is_answered
     assert await _told(task) == ["while waiting"]
 
 
-@pytest.mark.regression
 async def test_new_mail_on_a_followed_thread_is_read_while_a_question_is_open(
     db: AsyncEngine, allowed: dict[str, object]
 ) -> None:

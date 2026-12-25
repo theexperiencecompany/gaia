@@ -1145,7 +1145,7 @@
       "kind": "tooltip",
       "action": "hover",
       "role": "button",
-      "name": "Open todo Read the new design system doc",
+      "name": "Open Read the new design system doc",
       "nth": 0
     }
   ],
@@ -1951,30 +1951,6 @@
       "nth": 0
     }
   ],
-  "/todos": [
-    {
-      "kind": "tooltip",
-      "action": "hover",
-      "role": "button",
-      "name": "Open todo Read the new design system doc",
-      "nth": 0
-    }
-  ],
-  "/todos/completed": [],
-  "/todos/label/design": [],
-  "/todos/priority/high": [
-    {
-      "kind": "modal",
-      "action": "click",
-      "role": "button",
-      "name": "Add Task",
-      "nth": 0,
-      "chrome": "app"
-    }
-  ],
-  "/todos/project/6af604c153e70cf25a68fb9c": [],
-  "/todos/today": [],
-  "/todos/upcoming": [],
   "/use-cases": [],
   "/use-cases/morning-inbox-digest-be2c99": [
     {
@@ -2006,121 +1982,5 @@
       "nth": 0
     }
   ],
-  "/wake-listener": [],
-  "/workflows": [
-    {
-      "kind": "toggle",
-      "action": "click",
-      "role": "button",
-      "name": "Create",
-      "nth": 0
-    }
-  ],
-  "/workflows/wf_50e21fb517cb": [
-    {
-      "kind": "tabs",
-      "action": "click",
-      "role": "tab",
-      "name": "Manual",
-      "nth": 0
-    },
-    {
-      "kind": "tabs",
-      "action": "click",
-      "role": "tab",
-      "name": "Event",
-      "nth": 0
-    },
-    {
-      "kind": "tabs",
-      "action": "click",
-      "role": "tab",
-      "name": "History",
-      "nth": 0
-    },
-    {
-      "kind": "popup:dialog",
-      "action": "click",
-      "role": "button",
-      "name": "Add workflow icon",
-      "nth": 0
-    },
-    {
-      "kind": "popup:dialog",
-      "action": "click",
-      "role": "button",
-      "name": "Every Select every or once or custom",
-      "nth": 0
-    },
-    {
-      "kind": "popup:dialog",
-      "action": "click",
-      "role": "button",
-      "name": "Day Select day or week or month",
-      "nth": 0
-    },
-    {
-      "kind": "popup:dialog",
-      "action": "click",
-      "role": "combobox",
-      "name": "Timezone",
-      "nth": 0
-    },
-    {
-      "kind": "popup:dialog",
-      "action": "click",
-      "role": "button",
-      "name": "Show suggestions",
-      "nth": 0
-    },
-    {
-      "kind": "popup:dialog",
-      "action": "click",
-      "role": "button",
-      "name": "Regenerate",
-      "nth": 0
-    },
-    {
-      "kind": "modal",
-      "action": "click",
-      "role": "button",
-      "name": "Dismiss",
-      "nth": 0
-    },
-    {
-      "kind": "modal",
-      "action": "click",
-      "role": "button",
-      "name": "Connect Gmail",
-      "nth": 0
-    },
-    {
-      "kind": "modal",
-      "action": "click",
-      "role": "button",
-      "name": "Improve with AI",
-      "nth": 0
-    },
-    {
-      "kind": "modal",
-      "action": "click",
-      "role": "tab",
-      "name": "Schedule",
-      "nth": 0
-    },
-    {
-      "kind": "modal",
-      "action": "click",
-      "role": "tab",
-      "name": "Steps",
-      "nth": 0
-    },
-    {
-      "kind": "modal",
-      "action": "click",
-      "role": "button",
-      "name": "Save",
-      "nth": 0
-    }
-  ]
+  "/wake-listener": []
 }

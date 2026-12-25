@@ -42,6 +42,7 @@ from app.models.task_models import (
     TaskTriggerDocument,
 )
 from app.models.todo_wake_models import TodoRunWake
+from app.models.typed_answer import TypedAnswer
 from app.models.workflow_execution_models import RecordedCall, RunEndReason
 from app.models.workflow_models import TriggerType
 from app.services.conversation_service import get_or_create_task_conversation
@@ -176,7 +177,7 @@ class _Brief:
     #: Keep what the chat's last run had in mind.
     goes_on: bool = False
     #: What the user typed to this run.
-    answered: str | None = None
+    answered: TypedAnswer | None = None
 
 
 async def _run(
