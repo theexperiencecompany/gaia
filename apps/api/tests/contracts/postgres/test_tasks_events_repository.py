@@ -203,6 +203,31 @@ async def test_the_wait_is_counted_from_the_oldest_event_no_run_has() -> None:
     assert await events.first_waiting(MINE) == NOW - MINUTE
 
 
+@pytest.mark.usefixtures("scans_in_heap_order")
+async def test_a_run_takes_the_oldest_events_and_reads_them_in_order() -> None:
+    kept = {
+        name: await _kept(**{**AN_EVENT, "id": name * 24, "received_at": at})
+        for name, at in (("c", NOW), ("b", NOW), ("a", NOW + MINUTE), ("d", NOW - DAY))
+    }
+
+    assert await events.take(MINE, "run-mine", limit=3) == 3
+
+    taken = await events.of_run("run-mine")
+    assert [event.id for event in taken] == [kept["d"], kept["b"], kept["c"]]
+    assert [event.tries for event in taken] == [1, 1, 1]
+    assert (await _event(kept["a"])).run_id is None
+
+
+async def test_what_was_dealt_with_first_keeps_its_time() -> None:
+    first = await _kept(run_id="run-mine")
+    await events.handled("run-mine", NOW)
+    second = await _kept(run_id="run-mine")
+    await events.handled("run-mine", NOW + DAY)
+
+    assert [(await _event(each)).handled_at for each in (first, second)] == [NOW, NOW + DAY]
+    assert (await _event(second)).payload is None
+
+
 @pytest.mark.parametrize(
     ("max_tries", "tries_after"), [(None, 1), (3, 2)], ids=["it never started", "it failed"]
 )
