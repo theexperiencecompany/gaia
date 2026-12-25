@@ -1,5 +1,6 @@
 import { Canvas, Picture } from "@shopify/react-native-skia";
 import { useIsFocused } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import {
   type ReactNode,
   useCallback,
@@ -51,6 +52,8 @@ export interface LaunchProps {
   children: ReactNode;
   /** Something small, top left, once the window has settled. */
   corner?: ReactNode;
+  /** The room turns white when GAIA lands, instead of staying night. */
+  isDay?: boolean;
   rehearsal?: { at?: number; slowness?: number; isStill?: boolean };
 }
 
@@ -65,6 +68,7 @@ export function LivingLaunch({
   onBegin,
   children,
   corner,
+  isDay = false,
   rehearsal: { at = 0, slowness = 1 } = {},
 }: LaunchProps & { isCalm: boolean }) {
   const { width, height } = useSafeAreaFrame();
@@ -129,6 +133,7 @@ export function LivingLaunch({
     isMoving: !isCalm,
     from: plays ? at : null,
     slowness,
+    isDay,
     isInFront,
     onCue,
     onBroken: setBroken,
@@ -198,6 +203,7 @@ export function LivingLaunch({
       {isSettled && isInFront && !isCalm ? (
         <TiltSensor onTilt={opening.tip} />
       ) : null}
+      {isDay && isOpen ? <StatusBar style="dark" /> : null}
       <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Picture picture={opening.picture} />
       </Canvas>
@@ -249,7 +255,7 @@ export function LivingLaunch({
           onTouchStart={(event) => event.stopPropagation()}
           style={[styles.corner, styles.right, { top: insets.top }]}
         >
-          <MuteButton />
+          <MuteButton isOnWhite={isDay && isOpen} />
         </View>
       ) : null}
     </View>

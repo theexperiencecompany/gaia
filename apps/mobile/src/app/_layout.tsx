@@ -28,6 +28,7 @@ import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
+import { DevMenuItems } from "@/features/dev-menu/DevMenuItems";
 import { markOpened } from "@/features/first-launch/lib/first-open";
 import { ROOM_COLOUR } from "@/features/first-launch/lib/layout";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
@@ -198,6 +199,7 @@ export default function RootLayout() {
               <ActionSheetHost />
               <Toaster theme={theme} position="top-center" />
               <SelfUpdate />
+              <DevMenuItems />
             </HeroUINativeProviderRaw>
           </QueryClientProvider>
         </SafeAreaProvider>

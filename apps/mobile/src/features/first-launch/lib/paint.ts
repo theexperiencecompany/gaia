@@ -27,6 +27,8 @@ interface Coat {
 export interface Brushes {
   pane: SkRuntimeEffect;
   room: SkPaint;
+  /** Whether the room turns white when GAIA lands. */
+  isDay: boolean;
   coats: Coat[];
   spark: SkPaint;
 }
@@ -56,7 +58,10 @@ function plain(colour: string): SkPaint {
   return paint;
 }
 
-export function makeBrushes({ left, top, scale }: Layout["word"]): Brushes {
+export function makeBrushes(
+  { left, top, scale }: Layout["word"],
+  isDay = false,
+): Brushes {
   const pane = Skia.RuntimeEffect.Make(PANE);
   if (!pane) throw new Error("The window's glass did not compile");
   const ink = pen();
@@ -85,6 +90,7 @@ export function makeBrushes({ left, top, scale }: Layout["word"]): Brushes {
   return {
     pane,
     room: Skia.Paint(),
+    isDay,
     coats: [
       { paint: glow(17), wide: 1.15, alpha: 0.5 },
       { paint: plain("#1583c7"), wide: 1.15, alpha: 0.5 },
@@ -132,6 +138,7 @@ function drawRoom(canvas: SkCanvas, world: World, brushes: Brushes): void {
     WORD_SIZE.height * word.scale,
     world.tilt.x.now,
     world.tilt.y.now,
+    brushes.isDay ? clamp(look.fill.now) : 0,
   ]);
   brushes.room.setShader(shader);
   canvas.drawPaint(brushes.room);
