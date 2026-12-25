@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -75,6 +76,48 @@ async def test_a_price_is_followed_to_a_place_that_says_about_the_same(
     if found is not None:
         looked, source = found
         assert (source.url, looked.value, looked.finding) == (OTHER, price, None)
+
+
+async def test_another_product_at_the_address_is_not_it_however_near_its_price(web: Web) -> None:
+    lost = await _lost(web, SHOP, DESK.format("$120"), is_found=False)
+    web.put(SHOP, DESK.replace("Desk", "Lamp").format("$99"))
+    web.model.says["task_watch_setup"] = {**PRICE, "value": "99"}
+    assert await found_again(lost, NOW) is None
+
+
+async def test_a_thing_that_moved_and_passed_its_limit_at_once_is_told_with_the_doubt(
+    web: Web,
+) -> None:
+    lost = await _lost(web, SHOP, DESK.format("$120"))
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    web.put(OTHER, DESK.format("$97"))
+    web.model.says["task_watch_setup"] = {**PRICE, "value": "97"}
+    found = await found_again(lost, NOW)
+    assert found is not None
+    finding = found[0].finding
+    assert finding is not None
+    assert (finding.text, OTHER in (finding.doubt or "")) == ("$97", True)
+
+
+@pytest.mark.parametrize(
+    ("label", "title", "is_it"),
+    [
+        ("iPhone 15 price", "Apple iPhone 15 (128 GB) | Croma", True),
+        ("iPhone 15 price", "Apple iPhone 16 (128 GB) | Croma", False),
+        ("Stardew Valley Steam price", "Stardew Valley on GOG", True),
+        ("Stardew Valley Steam price", "Valley of Gods", False),
+        ("Price", "Anything", False),
+    ],
+)
+async def test_a_page_has_to_name_what_was_watched(
+    web: Web, label: str, title: str, is_it: bool
+) -> None:
+    lost = await _lost(web, SHOP, DESK.format("$120"))
+    called = lost.watch.source.model_copy(update={"label": label})
+    lost = replace(lost, watch=lost.watch.model_copy(update={"source": called}))
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    web.put(OTHER, DESK.replace("Desk", title).format("$120"))
+    assert (await found_again(lost, NOW) is not None) is is_it
 
 
 async def test_a_list_is_followed_by_the_entries_it_had_and_what_is_new_there_is_told(
