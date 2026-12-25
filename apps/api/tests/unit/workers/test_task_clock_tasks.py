@@ -24,6 +24,12 @@ pytestmark = pytest.mark.unit
         ),
         (clock.check_watches, {"check_due": 3}, "changed=3", {"watches_changed": 3}),
         (
+            clock.tell_what_is_unseen,
+            {"tell_the_blind": 2},
+            "told=2",
+            {"watches_blind_told": 2},
+        ),
+        (
             clock.close_what_ended,
             {"close_lost": 1, "end_expired": 2, "start_ahead": 3},
             "lost=1 ended=2 ahead=3",
@@ -67,12 +73,12 @@ def test_mail_threads_are_looked_after_once_an_hour() -> None:
         "cron:check_watches",
         "cron:close_what_ended",
         "cron:look_after_mail_threads",
+        "cron:tell_what_is_unseen",
     }
     # What starts tasks cannot wait for the minute to turn.
     assert crons["cron:start_due_tasks"].second == set(TASK_START_SECONDS)
     mail = crons["cron:look_after_mail_threads"]
     assert (mail.hour, mail.minute, mail.second) == (None, 10, 50)
-    assert [crons[f"cron:{name}"].second for name in ("check_watches", "close_what_ended")] == [
-        5,
-        35,
-    ]
+    # Users are told what GAIA can't see apart from the checks, so nothing that holds those up can stop it.
+    each_minute = ("check_watches", "close_what_ended", "tell_what_is_unseen")
+    assert [crons[f"cron:{name}"].second for name in each_minute] == [5, 35, 45]

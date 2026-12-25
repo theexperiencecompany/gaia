@@ -16,6 +16,7 @@ from app.agents.prompts.task_prompts import (
     WATCH_BLIND_GUIDANCE,
     WATCH_CHANGE_GUIDANCE,
     WATCH_LOOK_GUIDANCE,
+    WATCH_OWN_CHANGE_GUIDANCE,
 )
 from app.agents.prompts.task_run_prompts import (
     DELIVERED_RESULT_GUIDANCE,
@@ -49,6 +50,7 @@ from app.constants.tasks import (
     TaskDelivery,
     TaskDocumentKind,
     TriggerKind,
+    TriggerSetter,
 )
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -219,7 +221,10 @@ def _what_it_asks_for(
     payload = event.payload or {}
     if trigger.watch is not None and "look_for" in payload:
         return WATCH_LOOK_GUIDANCE.format(sentence=trigger.watch.sentence)
-    return WATCH_BLIND_GUIDANCE if "cannot_read" in payload else WATCH_CHANGE_GUIDANCE
+    if "cannot_read" in payload:
+        return WATCH_BLIND_GUIDANCE
+    is_users = trigger.set_by is TriggerSetter.USER
+    return WATCH_CHANGE_GUIDANCE if is_users else WATCH_OWN_CHANGE_GUIDANCE
 
 
 def _own_notes(notes: Notes) -> str:

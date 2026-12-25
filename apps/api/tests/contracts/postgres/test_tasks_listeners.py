@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, call, patch
 
 import pytest
@@ -139,7 +139,7 @@ async def test_a_watch_is_begun_by_reading_what_it_watches() -> None:
                 "rung": "page",
                 "label": "Desk",
                 "url": "https://shop.example/desk",
-                "pick": {"kind": "css", "at": "#p"},
+                "pick": {"title": "Desk", "spots": [{"text": "$120", "path": "b"}]},
             },
             "condition": {"direction": "below", "value": 40},
             "every_minutes": 60,
@@ -147,7 +147,9 @@ async def test_a_watch_is_begun_by_reading_what_it_watches() -> None:
     )
     with patch.object(listeners, "begin_watching", AsyncMock(return_value="read")) as begun:
         assert await listen_for(ME, TASK, [watch]) == {0: "read"}
-    begun.assert_awaited_once_with(watch)
+    user, asked, now = last_await(begun).args
+    assert (user, asked) == (ME, watch)
+    assert abs(datetime.now(UTC) - now) < timedelta(minutes=1)
 
 
 @pytest.mark.parametrize(

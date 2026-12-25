@@ -20951,16 +20951,6 @@
         "title": "PhoneLinkResponse",
         "type": "object"
       },
-      "PickKind": {
-        "description": "How a watched value is picked out of what its source sends.",
-        "enum": [
-          "json",
-          "json_ld",
-          "css"
-        ],
-        "title": "PickKind",
-        "type": "string"
-      },
       "PinMessageResponse": {
         "description": "Acknowledgement echoing a message's new pinned state.",
         "properties": {
@@ -30693,7 +30683,7 @@
         "type": "string"
       },
       "TaskWatch": {
-        "description": "What a watch trigger reads and the last thing it saw.",
+        "description": "What a watch trigger reads and the last thing it was sure it saw.",
         "properties": {
           "blind_reason": {
             "anyOf": [
@@ -30717,13 +30707,31 @@
             ],
             "title": "Blind Since"
           },
+          "blind_told_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blind Told At"
+          },
+          "blind_why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blind Why"
+          },
           "condition": {
             "$ref": "#/components/schemas/WatchCondition"
-          },
-          "confirm_twice": {
-            "default": false,
-            "title": "Confirm Twice",
-            "type": "boolean"
           },
           "every_minutes": {
             "title": "Every Minutes",
@@ -30761,29 +30769,6 @@
           },
           "template": {
             "$ref": "#/components/schemas/WatchTemplate"
-          },
-          "unconfirmed_since": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unconfirmed Since"
-          },
-          "unconfirmed_value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unconfirmed Value"
           }
         },
         "required": [
@@ -30792,13 +30777,12 @@
           "source",
           "condition",
           "every_minutes",
-          "confirm_twice",
           "last_value",
           "last_checked_at",
-          "unconfirmed_value",
-          "unconfirmed_since",
           "blind_reason",
-          "blind_since"
+          "blind_since",
+          "blind_why",
+          "blind_told_at"
         ],
         "title": "TaskWatch",
         "type": "object"
@@ -35172,16 +35156,18 @@
         "type": "object"
       },
       "WatchCondition": {
-        "description": "The change asked for; each template reads its own fields, and code compares them.",
+        "description": "The change asked for; each template reads its own fields.",
         "properties": {
-          "about": {
-            "items": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 20,
-            "title": "About",
-            "type": "array"
+          "counts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
           },
           "direction": {
             "anyOf": [
@@ -35273,42 +35259,33 @@
         "type": "object"
       },
       "WatchPick": {
-        "description": "How to find a watched value, or a list of items, in what the source sends.",
+        "additionalProperties": false,
+        "description": "What a watch reads on its source: lines that say a value, or one of its lists.",
         "properties": {
-          "at": {
-            "title": "At",
+          "list_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Path"
+          },
+          "spots": {
+            "items": {
+              "$ref": "#/components/schemas/WatchSpot"
+            },
+            "title": "Spots",
+            "type": "array"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
             "type": "string"
-          },
-          "id_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id Key"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/PickKind"
-          },
-          "title_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title Key"
           }
         },
-        "required": [
-          "kind",
-          "at"
-        ],
         "title": "WatchPick",
         "type": "object"
       },
@@ -35412,8 +35389,15 @@
         "type": "string"
       },
       "WatchSource": {
-        "description": "Where a watched value is read.",
+        "description": "Where a watched value is read: an address, a search, or a tool of a connected app.",
         "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
           "integration_id": {
             "anyOf": [
               {
@@ -35424,6 +35408,11 @@
               }
             ],
             "title": "Integration Id"
+          },
+          "is_found": {
+            "default": false,
+            "title": "Is Found",
+            "type": "boolean"
           },
           "label": {
             "title": "Label",
@@ -35439,6 +35428,17 @@
               }
             ]
           },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
           "rung": {
             "$ref": "#/components/schemas/WatchRung"
           },
@@ -35452,6 +35452,17 @@
               }
             ],
             "title": "Site"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
           },
           "url": {
             "anyOf": [
@@ -35470,6 +35481,71 @@
           "label"
         ],
         "title": "WatchSource",
+        "type": "object"
+      },
+      "WatchSpot": {
+        "additionalProperties": false,
+        "description": "A line a watch reads, as it stood when it was last sure of it.\n\nNo address into the page is kept: the line is found again as the one most like this, by what\nstands around it, so a new build of the site does not lose it.",
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "alike": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alike",
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Before",
+            "type": "array"
+          },
+          "beside": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Beside",
+            "type": "array"
+          },
+          "heading": {
+            "default": "",
+            "title": "Heading",
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "number": {
+            "default": 0,
+            "title": "Number",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "path"
+        ],
+        "title": "WatchSpot",
         "type": "object"
       },
       "WatchTemplate": {

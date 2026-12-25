@@ -19,6 +19,7 @@ class ScheduledTaskKind(StrEnum):
 
     REMINDER = "reminder"
     TASK = "task"
+    MONITOR = "monitor"
 
 
 class ScheduledTaskOutcome(StrEnum):

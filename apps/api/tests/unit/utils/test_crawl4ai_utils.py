@@ -7,7 +7,8 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from crawl4ai import BrowserConfig, ProxyConfig
+from crawl4ai import BrowserConfig, CrawlerRunConfig, ProxyConfig
+from playwright.async_api import Error as PlaywrightError
 import pytest
 
 from app.config.settings import settings
@@ -22,6 +23,7 @@ from app.utils.crawl4ai_utils import (
     batch_fetch_with_crawl4ai,
     managed_crawler,
 )
+from app.utils.exceptions import FetchError
 from tests.helpers import last_await, present
 
 
@@ -1091,3 +1093,80 @@ class TestManagedCrawlerSSRFHook:
         # Calling the hook again on the same page does not install a second route.
         await hook(page)
         page.route.assert_awaited_once()
+
+
+class TestDrawnMarkup:
+    """What a watch reads when a page is only there once a browser has drawn it."""
+
+    URL = "https://shop.example/desk"
+
+    async def _drawn(
+        self, monkeypatch: pytest.MonkeyPatch, arun: AsyncMock
+    ) -> tuple[tuple[str, str], CrawlerRunConfig]:
+        crawler = MagicMock(arun=arun)
+
+        @asynccontextmanager
+        async def _crawler(*, context_name: str) -> AsyncGenerator[MagicMock]:
+            assert context_name == "watch"
+            yield crawler
+
+        monkeypatch.setattr(crawl4ai_utils, "managed_crawler", _crawler)
+        drawn = await crawl4ai_utils.drawn_markup(self.URL)
+        asked = last_await(arun).kwargs
+        assert asked["url"] == self.URL
+        return drawn, asked["config"]
+
+    def _result(self, **more: object) -> SimpleNamespace:
+        given = {"success": True, "html": "<p>$90</p>", "url": self.URL, "redirected_url": None}
+        return SimpleNamespace(**{**given, **more})
+
+    async def test_the_markup_comes_back_with_where_the_page_ended(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        drawn, config = await self._drawn(monkeypatch, AsyncMock(return_value=self._result()))
+        assert drawn == ("<p>$90</p>", self.URL)
+        # Scripts get time to write the page before it is taken.
+        assert config.delay_before_return_html > 0
+        moved = self._result(redirected_url=f"{self.URL}-2")
+        drawn, _ = await self._drawn(monkeypatch, AsyncMock(return_value=moved))
+        assert drawn == ("<p>$90</p>", f"{self.URL}-2")
+
+    @pytest.mark.parametrize(
+        ("result", "why"),
+        [
+            ({"success": False}, "the page did not draw"),
+            ({"html": ""}, "the page did not draw"),
+            ({"html": None}, "the page did not draw"),
+            ({"redirected_url": "http://127.0.0.1/admin"}, "led to a non-public address"),
+        ],
+    )
+    async def test_a_page_that_is_not_there_is_an_error_never_an_empty_page(
+        self, monkeypatch: pytest.MonkeyPatch, result: dict[str, object], why: str
+    ) -> None:
+        with pytest.raises(FetchError, match=why):
+            await self._drawn(monkeypatch, AsyncMock(return_value=self._result(**result)))
+
+    @pytest.mark.parametrize(
+        ("broken", "why"),
+        [
+            (TimeoutError(), "took too long to draw"),
+            (RuntimeError("no engine"), "the browser could not draw the page"),
+            (PlaywrightError("target closed"), "the browser could not draw the page"),
+            (OSError("no such file"), "the browser could not draw the page"),
+        ],
+        ids=["slow", "no engine", "died", "not installed"],
+    )
+    async def test_a_broken_browser_is_a_page_that_did_not_draw(
+        self, monkeypatch: pytest.MonkeyPatch, broken: Exception, why: str
+    ) -> None:
+        with pytest.raises(FetchError, match=why):
+            await self._drawn(monkeypatch, AsyncMock(side_effect=broken))
+
+    async def test_an_address_inside_the_house_is_never_opened(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        opened = AsyncMock()
+        monkeypatch.setattr(crawl4ai_utils, "managed_crawler", opened)
+        with pytest.raises(ValueError):
+            await crawl4ai_utils.drawn_markup("http://127.0.0.1/admin")
+        opened.assert_not_called()

@@ -20,6 +20,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     PrimaryKeyConstraint,
     Text,
@@ -778,15 +779,30 @@ class TaskWatchRow(Base):
         comment="The change asked for, shaped by template, compared in code",
     )
     every_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
-    confirm_twice: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     last_value: Mapped[str | None] = mapped_column(Text)
-    last_checked_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    unconfirmed_value: Mapped[str | None] = mapped_column(
-        Text, comment="A change read once, waiting for a second read to agree before anyone is told"
+    last_checked_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="When it was last proven to be looking at the right thing"
     )
-    unconfirmed_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    prove_by: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="By when it has to be proven again, or the user hears that GAIA can't see it",
+    )
     blind_reason: Mapped[str | None] = mapped_column(Text)
     blind_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    blind_why: Mapped[str | None] = mapped_column(Text)
+    blind_told_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    memory: Mapped[dict[str, object]] = mapped_column(
+        jsonb(),
+        nullable=False,
+        server_default=text("'{}'"),
+        comment="Where on its source it reads, and what it was last asked about",
+    )
+    seen: Mapped[bytes] = mapped_column(
+        LargeBinary,
+        nullable=False,
+        server_default=text("''"),
+        comment="A short mark and a day for everything seen on the source, so nothing old is new",
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -800,28 +816,13 @@ class TaskWatchRow(Base):
             "(blind_reason IS NULL) = (blind_since IS NULL)", name="blind_reason_has_its_time"
         ),
         CheckConstraint(
-            "(unconfirmed_value IS NULL) = (unconfirmed_since IS NULL)",
-            name="unconfirmed_value_has_its_time",
+            "blind_told_at IS NULL OR blind_reason IS NOT NULL", name="only_the_blind_are_told"
         ),
-    )
-
-
-class TaskWatchItemRow(Base):
-    """Something a watch has already told the user about, so it never tells them twice."""
-
-    __tablename__ = "task_watch_items"
-
-    trigger_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("task_watches.trigger_id", ondelete="CASCADE"), nullable=False
-    )
-    item_key: Mapped[str] = mapped_column(Text, nullable=False)
-    seen_at: Mapped[datetime] = mapped_column(
-        AwareDateTime(), nullable=False, server_default=func.now()
-    )
-
-    __table_args__ = (
-        PrimaryKeyConstraint("trigger_id", "item_key"),
-        Index("ix_task_watch_items_seen_at", "seen_at"),
+        Index(
+            "ix_task_watches_prove_by",
+            "prove_by",
+            postgresql_where=text("blind_told_at IS NULL"),
+        ),
     )
 
 

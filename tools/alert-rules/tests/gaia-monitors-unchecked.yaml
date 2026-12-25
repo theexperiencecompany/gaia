@@ -1,0 +1,53 @@
+# gaia-monitors-unchecked — fires when a minute clock of the monitors stopped.
+#
+# arq_task_total{task_name,status} counts each round of check_watches and of
+# tell_what_is_unseen; a clock that never ran has no series at all.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-monitors-unchecked fires when the checks stop while the other clock goes on
+    interval: 1m
+    input_series:
+      - series: 'arq_task_total{job="gaia-api",task_name="check_watches",status="success"}'
+        values: '0+1x30 30x60'
+      - series: 'arq_task_total{job="gaia-api",task_name="tell_what_is_unseen",status="success"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: gaia-monitors-unchecked
+        exp_alerts: &fires
+          - exp_labels:
+              severity: critical
+              service: api
+            exp_annotations:
+              description: >-
+                Users are waiting to hear about something and GAIA is not looking. Look for the check_watches and tell_what_is_unseen jobs: none at all means the job queue or its schedule stopped, and jobs that end in an error name what broke. Everything overdue is checked as soon as the clock runs again.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-monitors-unchecked
+
+  - name: gaia-monitors-unchecked fires when a clock never ran or only fails
+    interval: 1m
+    input_series:
+      - series: 'arq_task_total{job="gaia-api",task_name="check_watches",status="success"}'
+        values: '0+1x90'
+      - series: 'arq_task_total{job="gaia-api",task_name="tell_what_is_unseen",status="error"}'
+        values: '0+1x90'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: gaia-monitors-unchecked
+        exp_alerts: *fires
+
+  - name: gaia-monitors-unchecked stays quiet while both run, and through a short pause
+    interval: 1m
+    input_series:
+      - series: 'arq_task_total{job="gaia-api",task_name="check_watches",status="success"}'
+        values: '0+1x40 40x8 40+1x50'
+      - series: 'arq_task_total{job="gaia-api",task_name="tell_what_is_unseen",status="success"}'
+        values: '0+1x40 40x8 40+1x50'
+    alert_rule_test:
+      - eval_time: 48m
+        alertname: gaia-monitors-unchecked
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: gaia-monitors-unchecked
+        exp_alerts: []

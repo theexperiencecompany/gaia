@@ -10,9 +10,10 @@ from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any, Protocol, Self
 from unittest.mock import patch
 
-import httpx
 from sqlalchemy import insert, text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import at
+from tests.watched_web import Web
 
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -21,22 +22,28 @@ from app.db.repositories.tasks import task_repository
 from app.db.tables.tasks import TaskTriggerRow
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import RunResult, TaskRunDocument, TaskTriggerDocument
+from app.models.watch_models import WatchPick
 from app.models.workflow_execution_models import RunEndReason
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest, TriggerInput
-from app.services.tasks import making, reading, writing
+from app.services.tasks import listeners, making, reading, writing
 from app.services.tasks.engine import arriving
 from app.services.tasks.engine.expiring import end_expired
 from app.services.tasks.engine.finishing import begin, close_lost, finish
 from app.services.tasks.engine.pausing import resume_one
 from app.services.tasks.engine.reminding import ring_due
 from app.services.tasks.engine.starting import start_due
-from app.services.tasks.watching import sources
 from app.services.tasks.watching.checking import check_due
+from app.services.tasks.watching.documents import read_page
+from app.services.tasks.watching.lists import lists_on
+from app.services.tasks.watching.telling import tell_the_blind
+from app.services.tasks.watching.value_look import spots_for
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
 MINUTE = timedelta(minutes=1)
 HOUR = timedelta(hours=1)
 DAY = timedelta(days=1)
+#: What marks, among all a watch had to say, what it gave a run instead of the user.
+_WORK = "work: "
 OK = RunResult(status="success", summary="Done")
 HARMLESS = RunResult(status="failed", end_reason=RunEndReason.AGENT_ERROR, changed_something=False)
 HARMFUL = RunResult(status="failed", end_reason=RunEndReason.AGENT_ERROR, changed_something=True)
@@ -98,49 +105,6 @@ async def changed_meanwhile(
 
 
 @dataclass
-class Web:
-    """The pages watches read: what each address says now, and every time one was asked."""
-
-    says: dict[str, tuple[int, str] | Exception] = field(default_factory=dict)
-    asked: list[str] = field(default_factory=list)
-    _opened: int = 0
-    _stand_in: Any = None
-
-    def put(self, url: str, body: str, status: int = 200) -> None:
-        self.says[url] = (status, body)
-
-    def cut(self, url: str) -> None:
-        """Make a site not answer at all."""
-        self.says[url] = httpx.ConnectError("no route")
-
-    @contextmanager
-    def open(self) -> Generator[None]:
-        """Answer watches from here; only the network is pretend, the reading is real.
-
-        Two at once share one stand-in: patches undone in another order would leave one behind.
-        """
-
-        @asynccontextmanager
-        async def _answer(url: str, _opener: object) -> AsyncGenerator[httpx.Response]:
-            self.asked.append(url)
-            said = self.says[url]
-            if isinstance(said, Exception):
-                raise said
-            yield httpx.Response(said[0], text=said[1], request=httpx.Request("GET", url))
-
-        self._opened += 1
-        if self._opened == 1:
-            self._stand_in = patch.object(sources, "open_public_http_url", _answer)
-            self._stand_in.start()
-        try:
-            yield
-        finally:
-            self._opened -= 1
-            if not self._opened:
-                self._stand_in.stop()
-
-
-@dataclass
 class World:
     """One user, their time zone, and the time it is; every run is played by the script, not a model."""
 
@@ -175,7 +139,9 @@ class World:
             def now(cls, tz: tzinfo | None = None) -> Self:
                 return cls.fromtimestamp(world.now.timestamp(), tz or UTC)
 
-        self._clocks = [patch.object(module, "datetime", _Clock) for module in (writing, reading)]
+        self._clocks = [
+            patch.object(module, "datetime", _Clock) for module in (writing, reading, listeners)
+        ]
         for clock in self._clocks:
             clock.start()
         try:
@@ -196,31 +162,69 @@ class World:
         with self.clock():
             return (await writing.create_task(ME, request, self.zone)).id
 
-    async def watch(self, **watch: object) -> str:
-        """Make a task that keeps an eye on something, reading it once as the real product does."""
+    def pointed_at(self, source: dict[str, object]) -> dict[str, object]:
+        """Turn what a test says to read (the words of a line, or a list) into the pick the planner makes."""
+        reads = source.pop("reads", None)
+        if reads is None:
+            # Pointed at already, or nothing code reads.
+            return source
+        url = str(source["url"])
+        said = self.web.says[url]
+        assert not isinstance(said, Exception), f"{url} does not answer"
+        page = read_page(said[1], url)
+        if reads == "list":
+            pick = WatchPick(title=page.title, list_path=lists_on(page)[0].path)
+        else:
+            [line, *_] = [n for n, line in enumerate(page.lines) if line.text == reads]
+            number = 0 if any(char.isdigit() for char in str(reads)) else None
+            pick = WatchPick(title=page.title, spots=spots_for(page, [line], number))
+        return {**source, "pick": pick.model_dump()}
+
+    async def watch(self, *, body: object = None, **watch: object) -> str:
+        """Make a task that keeps an eye on something, reading it once as the real product does.
+
+        A task with a body has work to do beyond telling the user what was seen.
+        """
+        watch["source"] = self.pointed_at(dict(at(watch, "source")))
         request = TaskCreateRequest.model_validate(
-            {"title": "Watch", "assignee": "gaia", "triggers": [{"kind": "watch", **watch}]}
+            {
+                "title": "Watch",
+                "assignee": "gaia",
+                "body": body,
+                "triggers": [{"kind": "watch", **watch}],
+            }
         )
         with self.clock(), self.web.open():
             return (await making.make_task(ME, request, self.zone)).id
 
     def told(self, task_id: str) -> list[str]:
-        """Return every change a watch told its task, oldest first."""
+        """Return every message a watch owed the user, oldest first."""
+        return [said for said in self._heard(task_id) if not said.startswith(_WORK)]
+
+    def worked_on(self, task_id: str) -> list[str]:
+        """Return everything a watch gave a run to work on, oldest first."""
+        return [said.removeprefix(_WORK) for said in self._heard(task_id) if said.startswith(_WORK)]
+
+    def _heard(self, task_id: str) -> list[str]:
         return [said for of_task, said in self.changes.values() if of_task == task_id]
 
     async def _note_changes(self) -> None:
-        """Keep what watches said: a run that has read it lets the words go."""
+        """Keep what watches owe the user, and what they gave runs: one that has read it lets the words go."""
         async with self.db.connect() as connection:
             rows = await connection.execute(
                 text(
-                    "SELECT e.id, e.task_id, coalesce(e.payload ->> 'change',"
-                    " 'cannot read: ' || (e.payload ->> 'why'), 'look') FROM task_events e"
+                    "SELECT * FROM (SELECT id::text, payload ->> 'task_id' AS task,"
+                    " payload ->> 'message' AS said, created_at AS at FROM outbox"
+                    " WHERE effect = 'task_message' AND payload ->> 'about' LIKE 'watch:%'"
+                    " UNION ALL SELECT e.id, e.task_id, 'work: ' || coalesce(e.payload ->> 'change',"
+                    " e.payload ->> 'why', 'look'), e.received_at FROM task_events e"
                     " JOIN task_triggers g ON g.id = e.trigger_id"
-                    " WHERE g.kind = 'watch' AND e.handled_at IS NULL ORDER BY e.received_at, e.id"
+                    " WHERE g.kind = 'watch' AND e.handled_at IS NULL) heard ORDER BY at, id"
                 )
             )
-            for event_id, task_id, said in rows:
-                self.changes[str(event_id)] = (str(task_id), str(said))
+            for heard_id, task_id, said, _ in rows:
+                # The page it was seen on follows the words, on a line of its own.
+                self.changes[str(heard_id)] = (str(task_id), str(said).split("\nhttp")[0])
 
     async def change(self, task_id: str, **fields: object) -> None:
         with self.clock():
@@ -283,6 +287,7 @@ class World:
         await asyncio.gather(*(ring_due(self.now) for _ in range(schedulers)))
         with self.web.open():
             await asyncio.gather(*(check_due(self.now) for _ in range(schedulers)))
+        await asyncio.gather(*(tell_the_blind(self.now) for _ in range(schedulers)))
         await self._note_changes()
         return sum(await asyncio.gather(*(start_due(self.now) for _ in range(schedulers))))
 
@@ -329,6 +334,9 @@ class World:
                     " UNION ALL SELECT min(ready_at) FROM task_events e JOIN tasks t ON t.id = e.task_id"
                     " WHERE e.handled_at IS NULL AND e.run_id IS NULL AND t.completed_at IS NULL"
                     " AND t.pause_reason IS NULL"
+                    " UNION ALL SELECT min(w.prove_by) FROM task_watches w JOIN task_triggers g"
+                    " ON g.id = w.trigger_id WHERE g.status = 'active' AND g.next_fire_at IS NOT NULL"
+                    " AND w.blind_told_at IS NULL"
                     " UNION ALL SELECT min(lease_expires_at) + interval '1 second' FROM task_runs) due"
                 )
             )

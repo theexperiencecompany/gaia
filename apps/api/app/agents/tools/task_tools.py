@@ -285,7 +285,8 @@ async def create_task(
     - "remind me to call mum at 6", "in 20 minutes": who=user, due, remind. "Every weekday at 11":
       starts=[schedule] and remind.
     - "every Monday send me my meetings", "when a client emails, draft a reply": who=gaia, starts.
-    - "tell me when this drops below 40": who=gaia, starts=[watch] alone.
+    - "tell me when this drops below 40", "when Apple announces it": who=gaia, starts=[watch] alone;
+      it tells them by itself, so details only for work on top of that.
     - "email Rahul and follow up if he goes quiet": send it, then who=gaia, email_thread,
       waits_on=event, check_again='3d'.
 

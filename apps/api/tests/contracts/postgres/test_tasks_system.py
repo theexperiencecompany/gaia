@@ -19,7 +19,7 @@ from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import RunResult, TaskTriggerDocument
-from app.models.workflow_execution_models import RunEndReason
+from app.models.workflow_execution_models import RunEndReason, RunMode
 from app.services.system_workflows import registry
 from app.services.system_workflows.behaviour import RunAhead, SystemWorkflowBehaviour
 from app.services.system_workflows.registry import RUNS_AHEAD
@@ -239,14 +239,26 @@ async def test_a_change_that_will_be_tried_again_is_not_bad_news_yet(world: Worl
             "rung": "page",
             "label": "Desk",
             "url": "https://shop.example/",
-            "pick": {"kind": "css", "at": "b"},
+            "reads": "$120",
         },
         condition={"direction": "below", "value": 100},
         every_minutes=60,
+        body="Then draft a message to my flatmate about it",
     )
     world.web.put("https://shop.example/", "<b>$80</b>")
     await world.live_through(HOUR + timedelta(minutes=5), result=HARMLESS)
-    assert len(await world.runs(task)) == 1
+    runs = {run.run_mode: run for run in await world.runs(task)}
+    assert runs.keys() == {RunMode.SYSTEM, RunMode.AGENT}
+    assert runs[RunMode.SYSTEM].summary == "Desk: $80 (was $120)"
+    assert runs[RunMode.AGENT].status == "failed"
     assert await _bad_news(world) == []
+    async with world.db.begin() as connection:
+        # Here both have one timestamp; in real life the check is over seconds before the work starts.
+        await connection.execute(
+            text(
+                "UPDATE task_runs SET started_at = started_at - interval '5 seconds'"
+                " WHERE run_mode = 'system'"
+            )
+        )
     await world.live_through(12 * HOUR, result=HARMLESS)
     assert len(await _bad_news(world)) == 1

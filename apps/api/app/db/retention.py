@@ -28,7 +28,6 @@ from app.constants.task_work import DESK_SENDER_KEPT_DAYS
 from app.constants.tasks import (
     TASK_EVENT_RETENTION,
     TASK_RUN_TRACE_RETENTION,
-    TASK_WATCH_ITEM_RETENTION,
 )
 from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.postgresql import Base
@@ -44,7 +43,7 @@ from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
 from app.db.tables.notifications import NotificationRow
 from app.db.tables.outbox import OutboxRow
-from app.db.tables.tasks import HAS_TRACE, TaskEventRow, TaskRunRow, TaskWatchItemRow
+from app.db.tables.tasks import HAS_TRACE, TaskEventRow, TaskRunRow
 from app.db.tables.usage import UsageSnapshotRow
 from app.db.unit_of_work import current_unit, unit_of_work
 
@@ -94,8 +93,6 @@ RETENTIONS: tuple[Retention, ...] = (
         only=HAS_TRACE,
         empties="trace",
     ),
-    # Kept long past the last time it was on the list, so nothing old is ever told as new.
-    Retention(TaskWatchItemRow, "seen_at", TASK_WATCH_ITEM_RETENTION),
     Retention(ToolReadOnlyVerdictRow, "classified_at", TOOL_READ_ONLY_VERDICT_TTL),
     Retention(UsageSnapshotRow, "created_at", USAGE_RECORD_RETENTION),
     Retention(WaitRow, "created_at", timedelta(seconds=WAIT_TTL_SECONDS)),
