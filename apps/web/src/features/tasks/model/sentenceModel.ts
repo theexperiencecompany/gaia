@@ -9,6 +9,9 @@ import type {
   TaskWhen,
 } from "@/features/tasks/model/taskModel.types";
 import {
+  DEFAULT_REPEAT,
+  everyFew,
+  NO_WHEN,
   onDate,
   onEvent,
   onSchedule,
@@ -133,22 +136,27 @@ function readEnds(
 }
 
 const REMIND_ME =
-  /^(remind me to|i need to|i have to|i should|don'?t forget to)\b/i;
+  /^(remind me( to| about| that)?|i need to|i have to|i should|don'?t forget to)\b/i;
 const ASK_GAIA = /^(ask gaia to|have gaia|gaia,?|can you)\b/i;
 
 /** Verbs that hand work over: GAIA does the task, rather than you being reminded of it. */
 const GAIA_VERBS =
-  /^(summari[sz]e|draft|reply|research|find|check|send|triage|watch|track|monitor|collect|compile|prepare|book|clean up|sort|label|archive|post|update|write|review)\b/i;
+  /^(summari[sz]e|draft|reply|research|find|look up|compare|check|send|e-?mail|forward|triage|watch|track|monitor|collect|compile|prepare|book|clean up|sort|label|archive|post|update|write|review)\b/i;
 
-const WEEKDAYS = [
-  "sunday",
-  "monday",
-  "tuesday",
-  "wednesday",
-  "thursday",
-  "friday",
-  "saturday",
-];
+/** Chores only you can do: repeated, they are reminders to you and no job for GAIA. */
+const YOUR_CHORES =
+  /^(pay|water|call|ring|buy|take|wash|feed|walk|clean the|empty|visit|pick up|drop off|go|eat|drink|sleep|stretch|exercise|work ?out|run|meditate|practi[cs]e|study|charge|change the|mow|vacuum|iron|cook)\b/i;
+
+/** Work whose date is mostly the thing's own: a table on Saturday is booked today, not on Saturday. */
+const ARRANGES =
+  /^(book|reserve|find|look up|compare|research|plan|prepare|draft|organi[sz]e|arrange|order)\b/i;
+
+const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const DAY =
+  "(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?s?";
+const PLURAL_DAY = "(?:sun|mon|tues|wednes|thurs|fri|satur)days";
+const AND = String.raw`(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)`;
+const listOf = (day: string) => `${day}(?:${AND}${day})*`;
 
 const PART_OF_DAY: Record<string, number> = {
   morning: 8,
@@ -156,10 +164,38 @@ const PART_OF_DAY: Record<string, number> = {
   evening: 18,
   night: 21,
 };
+const PART = String.raw`(?:\s+(morning|afternoon|evening|night)s?)?`;
 
-const REPEAT =
-  /\b(every|each) (day|weekday|week|month|morning|evening|night|(sun|mon|tues|wednes|thurs|fri|satur)day)( (morning|afternoon|evening|night))?\b|\b(daily|weekly|monthly)\b/i;
-const AT_TIME = /\bat (\d{1,2})(:(\d{2}))? ?(am|pm)?\b/i;
+const NTH = String.raw`(\d{1,2})(?:st|nd|rd|th)`;
+/** "on the 1st of every month", "every month on the 15th". */
+const DAY_OF_MONTH = new RegExp(
+  String.raw`\b(?:on\s+)?the\s+${NTH}\s+(?:day\s+)?of\s+(?:every|each)\s+month\b|\b(?:(?:every|each)\s+month|monthly)\s+on\s+the\s+${NTH}\b`,
+  "i",
+);
+/** "every Monday and Thursday morning", "on Fridays", "every week on Tuesday". */
+const ON_DAYS = new RegExp(
+  String.raw`\b(?:(?:(?:every|each)\s+week|weekly)\s+on\s+(${listOf(DAY)})|(?:every|each)\s+(${listOf(DAY)})|on\s+(${listOf(PLURAL_DAY)}))\b${PART}\b`,
+  "i",
+);
+const EVERY_UNIT = new RegExp(
+  String.raw`\b(?:every|each)\s+(hour|day|weekday|weekend|week|month|morning|afternoon|evening|night)\b${PART}\b|\b(hourly|daily|weekly|monthly)\b`,
+  "i",
+);
+/** "every 3 days", "every other week". */
+const EVERY_FEW = new RegExp(
+  String.raw`\b(?:every|each)\s+(other|\d+|two|three|four|five|six)\s+(hour|day|week|month|${DAY})s?\b${PART}\b`,
+  "i",
+);
+const COUNTS: Record<string, number> = {
+  other: 2,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+};
+const CLOCK =
+  /\b(?:at )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b|\bat (\d{1,2})(?::(\d{2}))?\b|\b(?:at )?noon\b/i;
 
 /** A regex match as a span of the sentence. */
 function spanOf(match: RegExpExecArray | null, kind: MarkKind): Mark | null {
@@ -167,33 +203,136 @@ function spanOf(match: RegExpExecArray | null, kind: MarkKind): Mark | null {
   return { start: match.index, end: match.index + match[0].length, kind };
 }
 
-/** "every Monday", "every weekday morning", "daily at 9am": the repeat it names and its spans. */
-function readRepeat(text: string): { repeat: Repeat; marks: Mark[] } | null {
-  const phrase = REPEAT.exec(text);
+/** The time of day a repeat names, read in the part of the day it says: "every evening at 7" is 7 PM. */
+function readClock(
+  text: string,
+  part: string,
+): { hour: number; minute: number; mark: Mark | null } {
+  const at = CLOCK.exec(text);
+  const mark = spanOf(at, "when");
+  if (!at) return { hour: PART_OF_DAY[part] ?? 9, minute: 0, mark };
+  const said = at[1] ?? at[4];
+  if (!said) return { hour: 12, minute: 0, mark };
+  const hour = Number(said);
+  const minute = Number(at[2] ?? at[5] ?? 0);
+  if (hour > 12) return { hour, minute, mark };
+  const isLater = part !== "" && part !== "morning";
+  const isPm = at[3]
+    ? at[3].toLowerCase() === "pm"
+    : hour === 12 || isLater || hour < 7;
+  return { hour: (hour % 12) + (isPm ? 12 : 0), minute, mark };
+}
+
+const daysIn = (words: string) =>
+  words
+    .split(new RegExp(AND, "i"))
+    .map((day) => DAY_KEYS.indexOf(day.trim().slice(0, 3).toLowerCase()));
+
+/** The day part of a repeat: which phrase says it, how often, and in which part of the day. */
+function readDaysOfRepeat(text: string): {
+  phrase: RegExpExecArray;
+  repeat: Partial<Repeat>;
+  part?: string;
+} | null {
+  const monthly = DAY_OF_MONTH.exec(text);
+  if (monthly)
+    return {
+      phrase: monthly,
+      repeat: {
+        every: "month",
+        dayOfMonth: Number(monthly[1] ?? monthly[2]),
+      },
+    };
+  const onDays = ON_DAYS.exec(text);
+  if (onDays)
+    return {
+      phrase: onDays,
+      repeat: {
+        every: "week",
+        days: daysIn(onDays[1] ?? onDays[2] ?? onDays[3]),
+      },
+      part: onDays[4],
+    };
+  const phrase = EVERY_UNIT.exec(text);
   if (!phrase) return null;
-  const unit = (phrase[2] ?? phrase[6]).toLowerCase();
-  const part = (phrase[5] ?? (unit in PART_OF_DAY ? unit : "")).toLowerCase();
-  const at = AT_TIME.exec(text);
-  let hour = PART_OF_DAY[part] ?? 9;
-  let minute = 0;
-  if (at) {
-    hour =
-      (Number(at[1]) % 12) +
-      (at[4]?.toLowerCase() === "pm" || (!at[4] && Number(at[1]) < 7) ? 12 : 0);
-    minute = Number(at[3] ?? 0);
+  const unit = (phrase[1] ?? phrase[3]).toLowerCase();
+  const part = phrase[2] ?? (unit in PART_OF_DAY ? unit : undefined);
+  if (unit === "month" || unit === "monthly")
+    return { phrase, repeat: { every: "month" }, part };
+  if (unit === "weekday")
+    return { phrase, repeat: { every: "week", days: [1, 2, 3, 4, 5] }, part };
+  if (unit === "weekend")
+    return { phrase, repeat: { every: "week", days: [0, 6] }, part };
+  if (unit === "week" || unit === "weekly")
+    return { phrase, repeat: { every: "week" }, part };
+  return { phrase, repeat: { every: "day" }, part };
+}
+
+/** The repeat a sentence names and its spans; null when it names none, and no `when` for one no schedule can hold. */
+function readRepeat(text: string): { when: TaskWhen; marks: Mark[] } | null {
+  const few = EVERY_FEW.exec(text);
+  const hourly = /\b(?:(?:every|each)\s+hour|hourly)\b/i.exec(text);
+  if (few || hourly) {
+    const step = few ? (COUNTS[few[1].toLowerCase()] ?? Number(few[1])) : 1;
+    const unit = few ? few[2].toLowerCase() : "hour";
+    if (unit !== "hour" && unit !== "day") return { when: NO_WHEN, marks: [] };
+    const { hour, minute, mark } = readClock(text, few?.[3] ?? "");
+    return {
+      when: onSchedule(everyFew(step, unit, { hour, minute })),
+      marks: [
+        spanOf(few ?? hourly, "when"),
+        unit === "day" ? mark : null,
+      ].filter((span) => span !== null),
+    };
   }
-  const day = WEEKDAYS.indexOf(unit);
-  let every: Repeat["every"] = "day";
-  if (unit === "month" || unit === "monthly") every = "month";
-  else if (day >= 0 || ["week", "weekly", "weekday"].includes(unit))
-    every = "week";
-  let days = [1];
-  if (unit === "weekday") days = [1, 2, 3, 4, 5];
-  else if (day >= 0) days = [day];
-  const marks = [spanOf(phrase, "when"), spanOf(at, "when")].filter(
-    (mark): mark is Mark => mark !== null,
+  const read = readDaysOfRepeat(text);
+  if (!read) return null;
+  const { hour, minute, mark } = readClock(
+    text,
+    read.part?.toLowerCase() ?? "",
   );
-  return { repeat: { every, days, dayOfMonth: 1, hour, minute }, marks };
+  return {
+    when: onSchedule(
+      toCron({ ...DEFAULT_REPEAT, ...read.repeat, hour, minute }),
+    ),
+    marks: [spanOf(read.phrase, "when"), mark].filter((span) => span !== null),
+  };
+}
+
+/** How a date sits in its sentence: the moment to act, the day it must be done by, or part of what it is about. */
+type DateRole = "opens" | "acts" | "deadline" | "about";
+
+const LEADS_IN =
+  /(?:^|\s)(by|before|due on|due by|due|on|at|for|from|about|since)\s*$/i;
+/** What may follow a date that stands on its own; any other word is the thing the date describes. */
+const CLAUSE_ENDS =
+  /^\s*(?:$|[,.;:!?)-]|(?:to|and|then|so|but|if|when|with|about|via|using|in|at|from|asking|saying|that|as)\b)/i;
+
+/** Read a date's role, with the word that leads into it taken into its span. */
+function placeDate(
+  text: string,
+  start: number,
+  end: number,
+): { role: DateRole; isPast: boolean; mark: Mark } {
+  const before = text.slice(0, start);
+  const lead = LEADS_IN.exec(before);
+  const word = lead?.[1].toLowerCase() ?? "";
+  const from = lead ? start - lead[0].trimStart().length : start;
+  const mark: Mark = { start: from, end, kind: "when" };
+  const isPast = ["from", "about", "since"].includes(word);
+  const after = text.slice(end);
+  const standsAlone = CLAUSE_ENDS.test(after);
+  const isFirst = !text
+    .slice(0, from)
+    .replace(REMIND_ME, "")
+    .replace(ASK_GAIA, "")
+    .trim();
+  if (isPast || word === "for" || /^['’]s\b/.test(after))
+    return { role: "about", isPast, mark };
+  if (isFirst) return { role: "opens", isPast, mark };
+  if (["by", "before"].includes(word) || word.startsWith("due"))
+    return { role: "deadline", isPast, mark };
+  return { role: standsAlone ? "acts" : "about", isPast, mark };
 }
 
 /** The sentence with the spans that set a field taken out: what's left is what the task is. */
@@ -212,7 +351,10 @@ function titleWithout(text: string, taken: Mark[]): string {
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
-function readWhen(text: string, now: Date): { when: TaskWhen; marks: Mark[] } {
+function readWhen(
+  text: string,
+  now: Date,
+): { when: TaskWhen; marks: Mark[]; role?: DateRole } {
   const watchLead = WATCH_LEAD.exec(text);
   // Only GAIA can say what to watch, and it looks before it answers: that waits until you ask for it.
   if (watchLead)
@@ -240,30 +382,38 @@ function readWhen(text: string, now: Date): { when: TaskWhen; marks: Mark[] } {
     };
   }
   const repeat = readRepeat(text);
-  if (repeat)
-    return { when: onSchedule(toCron(repeat.repeat)), marks: repeat.marks };
+  if (repeat) return repeat;
   const [date] = parseDates(text, now, { forwardDate: true });
-  if (!date) return { when: { kind: "anytime" }, marks: [] };
+  if (!date) return { when: NO_WHEN, marks: [] };
+  const { role, isPast, mark } = placeDate(
+    text,
+    date.index,
+    date.index + date.text.length,
+  );
+  if (isPast) return { when: NO_WHEN, marks: [] };
   const known = date.start;
   const time = known.isCertain("hour")
     ? `${String(known.get("hour")).padStart(2, "0")}:${String(known.get("minute") ?? 0).padStart(2, "0")}`
     : undefined;
-  return {
-    when: onDate(known.date(), time),
-    marks: [
-      { start: date.index, end: date.index + date.text.length, kind: "when" },
-    ],
-  };
+  return { when: onDate(known.date(), time), marks: [mark], role };
 }
 
-export function readSentence(text: string, now = new Date()): SentenceReading {
+/** Whether GAIA waits for the date: one its work is due by, or about, is no reason to start late. */
+const waitsFor = (role: DateRole | undefined, title: string) =>
+  role === undefined ||
+  role === "opens" ||
+  (role === "acts" && !ARRANGES.test(title));
+
+/** Read a sentence, for whoever it says does the task or the assignee already picked. */
+export function readSentence(
+  text: string,
+  { assignee, now = new Date() }: { assignee?: Assignee; now?: Date } = {},
+): SentenceReading {
   const read = readWhen(text, now);
   const stops =
     read.when.kind === "schedule" || read.when.kind === "event"
       ? readEnds(text, now)
       : null;
-  const when = stops ? { ...read.when, ends: stops.ends } : read.when;
-  const whenMarks = stops ? [...read.marks, stops.mark] : read.marks;
   const appMarks: Mark[] = [];
   const integrations = new Set<string>();
   for (const [words, id] of APP_WORDS) {
@@ -284,29 +434,38 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
   const remind = REMIND_ME.exec(text);
   const askGaia = ASK_GAIA.exec(text);
 
-  const taken = [
+  const leads = [spanOf(remind, "who"), spanOf(askGaia, "who")];
+  const named = [
+    ...read.marks,
+    ...leads,
+  ].filter((mark) => mark !== null);
+  const verb = titleWithout(text, named);
+  const handsOver =
+    !remind &&
+    (Boolean(askGaia) ||
+      (read.when.kind === "schedule" && !YOUR_CHORES.test(verb)) ||
+      read.when.kind === "event" ||
+      read.when.kind === "watch" ||
+      GAIA_VERBS.test(verb));
+  const isYours = assignee ? assignee === "you" : !handsOver;
+
+  const isKept = isYours || waitsFor(read.role, verb);
+  const when = isKept ? { ...read.when, ...(stops && { ends: stops.ends }) } : NO_WHEN;
+  const whenMarks = isKept ? [...read.marks, ...(stops ? [stops.mark] : [])] : [];
+  // An event, a watch or the day a thing is for stays in the title: "add it to Notion" alone loses what "it" is.
+  const staysInTitle =
+    when.kind === "event" || when.kind === "watch" || read.role === "about";
+  const says = [
     ...whenMarks,
     spanOf(priorityHit?.[0] ?? null, "priority"),
     spanOf(quiet, "delivery"),
     spanOf(inBrief, "delivery"),
-    spanOf(remind, "who"),
-    spanOf(askGaia, "who"),
-  ].filter((mark): mark is Mark => mark !== null);
-  // An event or a watch stays in the title: "add it to Notion" alone loses what "it" is.
-  const keepsTrigger = when.kind === "event" || when.kind === "watch";
-  const triggerMarks = new Set(read.marks);
+    ...leads,
+  ].filter((mark) => mark !== null);
   const title = titleWithout(
     text,
-    keepsTrigger ? taken.filter((mark) => !triggerMarks.has(mark)) : taken,
+    staysInTitle ? says.filter((mark) => !read.marks.includes(mark)) : says,
   );
-  const handsOver =
-    !remind &&
-    (Boolean(askGaia) ||
-      when.kind === "schedule" ||
-      when.kind === "event" ||
-      when.kind === "watch" ||
-      GAIA_VERBS.test(title));
-  const isYours = !handsOver;
   let delivery: Delivery = inBrief ? "brief" : "now";
   if (quiet) delivery = "silent";
   return {
@@ -317,6 +476,6 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
     priority: priorityHit?.[1] ?? "none",
     delivery,
     // App words only light up when GAIA will use the app.
-    marks: [...taken, ...(isYours ? [] : appMarks)],
+    marks: [...says, ...(isYours ? [] : appMarks)],
   };
 }

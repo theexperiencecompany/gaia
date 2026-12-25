@@ -30,7 +30,7 @@ export function requestFrom(
 
 /** A line typed into your own list. Only GAIA can wait for an event, so one named here stays in the title. */
 export function readTodo(text: string): SentenceReading {
-  const read = readSentence(text);
+  const read = readSentence(text, { assignee: "you" });
   const isDated = read.when.kind === "at" || read.when.kind === "schedule";
   const isWhole = !read.title || (!isDated && read.when.kind !== "anytime");
   return {

@@ -138,7 +138,10 @@ export default function NewTaskModal({
     initialAssignee ? { assignee: initialAssignee } : {},
   );
   const [details, setDetails] = useState("");
-  const read = { ...readSentence(sentence), ...changed };
+  const read = {
+    ...readSentence(sentence, { assignee: changed.assignee }),
+    ...changed,
+  };
   const forGaia = read.assignee === "gaia";
   const { data: templates } = useQuery({
     queryKey: templateKeys.matching,

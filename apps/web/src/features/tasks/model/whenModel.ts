@@ -99,6 +99,14 @@ export function toCron(repeat: Repeat): string {
   return `${at} * * *`;
 }
 
+/** "every 3 days", "every 2 hours": a step cron keeps; days count from the 1st of each month. */
+export const everyFew = (
+  step: number,
+  unit: "hour" | "day",
+  { hour, minute }: Pick<Repeat, "hour" | "minute">,
+): string =>
+  unit === "hour" ? `0 */${step} * * *` : `${minute} ${hour} */${step} * *`;
+
 export function fromCron(cron: string): Repeat | null {
   const [minute, hour, dayOfMonth, month, dayOfWeek, ...rest] = cron
     .trim()
@@ -181,7 +189,15 @@ function patternLabel(cron: string): string | null {
   const [minute, hour, dayOfMonth, month, dayOfWeek, ...rest] = cron
     .trim()
     .split(/\s+/);
-  if (rest.length > 0 || dayOfMonth !== "*" || month !== "*") return null;
+  if (rest.length > 0 || month !== "*") return null;
+  const dayStep = readStep(dayOfMonth ?? "");
+  if (dayStep && dayStep.step > 1 && dayStep.from === undefined) {
+    const isDaily = dayOfWeek === "*" && WHOLE.test(minute) && WHOLE.test(hour);
+    return isDaily
+      ? `Every ${dayStep.step} days, ${clock(Number(hour), Number(minute))}`
+      : null;
+  }
+  if (dayOfMonth !== "*") return null;
   const days = dayOfWeek === "*" ? null : readDays(dayOfWeek ?? "");
   if (dayOfWeek !== "*" && !days) return null;
   const withDays = (what: string) =>
