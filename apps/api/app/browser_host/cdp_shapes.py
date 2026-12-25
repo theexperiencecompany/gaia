@@ -19,12 +19,16 @@ class CdpModel(BaseModel):
 
 
 class RemoteObject(CdpModel):
+    """A JavaScript value the engine hands back: itself, or a handle to it."""
+
     value: JsonValue = None
     object_id: str | None = None
     description: str | None = None
 
 
 class ExceptionDetails(CdpModel):
+    """What page JavaScript threw."""
+
     text: str
 
 
@@ -42,15 +46,21 @@ class EvaluationReply(CdpModel):
 
 
 class Node(CdpModel):
+    """A DOM node: its engine-wide id, and the frame it holds when it is one."""
+
     backend_node_id: int
     frame_id: str | None = None
 
 
 class DescribedNode(CdpModel):
+    """DOM.describeNode's reply."""
+
     node: Node
 
 
 class NodeAtLocation(CdpModel):
+    """DOM.getNodeForLocation's reply."""
+
     backend_node_id: int | None = None
 
 
@@ -59,6 +69,8 @@ class _ResolvedObject(CdpModel):
 
 
 class ResolvedNode(CdpModel):
+    """DOM.resolveNode's reply."""
+
     object: _ResolvedObject
 
 
@@ -67,6 +79,8 @@ class _BoxModel(CdpModel):
 
 
 class BoxModel(CdpModel):
+    """DOM.getBoxModel's reply."""
+
     model: _BoxModel
 
 
@@ -80,6 +94,8 @@ class _FrameTreeRoot(CdpModel):
 
 
 class FrameTree(CdpModel):
+    """Page.getFrameTree's reply."""
+
     frame_tree: _FrameTreeRoot
 
 
@@ -91,11 +107,21 @@ class _VisualViewport(CdpModel):
 
 
 class LayoutMetrics(CdpModel):
+    """Page.getLayoutMetrics' reply."""
+
     css_visual_viewport: _VisualViewport
 
 
 class Screenshot(CdpModel):
+    """Page.captureScreenshot's reply: the picture, base64."""
+
     data: str
+
+
+class IsolatedWorld(CdpModel):
+    """Page.createIsolatedWorld's reply."""
+
+    execution_context_id: int
 
 
 class EventHead(CdpModel):
@@ -113,12 +139,7 @@ class TargetInfo(CdpModel):
     browser_context_id: str | None = None
     url: str | None = None
     title: str | None = None
-
-
-class TargetInfoReply(CdpModel):
-    """Target.getTargetInfo's reply."""
-
-    target_info: TargetInfo
+    opener_id: str | None = None
 
 
 class TargetList(CdpModel):
@@ -145,6 +166,8 @@ class _Attached(CdpModel):
 
 
 class AttachedEvent(CdpModel):
+    """Target.attachedToTarget, as the engine sends it."""
+
     params: _Attached
 
 
@@ -154,9 +177,12 @@ class OpenDialog(CdpModel):
     type: str = ""
     message: str = ""
     url: str = ""
+    default_prompt: str = ""
 
 
 class DialogOpeningEvent(CdpModel):
+    """Page.javascriptDialogOpening, as the engine sends it."""
+
     params: OpenDialog
 
 
@@ -170,6 +196,10 @@ class CommandParams(CdpModel):
     y: float = 0
     key: str = ""
     text: str = ""
+    button: str = ""
+    windows_virtual_key_code: int = 0
+    modifiers: int = 0
+    commands: list[str] = Field(default_factory=list)
     accept: bool = False
     expression: str = ""
     function_declaration: str = ""

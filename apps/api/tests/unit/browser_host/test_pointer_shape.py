@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pytest
 
-from app.browser_host import pointer_shape, screencast
+from app.browser_host import pointer_shape, viewer_notices
 from app.browser_host.cdp_mux import CdpCommandError
 from tests.unit.browser_host.conftest import FakeMux
 from tests.unit.browser_host.test_screencast import _Run, _settle
@@ -28,7 +28,7 @@ def _shapes(run: _Run) -> list[str]:
 
 @pytest.fixture(autouse=True)
 def _read_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(screencast, "_SHAPE_READ_INTERVAL_SECONDS", 0)
+    monkeypatch.setattr(viewer_notices, "_SHAPE_READ_INTERVAL_SECONDS", 0)
 
 
 async def _move(run: _Run, x: float, y: float) -> None:

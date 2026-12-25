@@ -338,7 +338,8 @@
         "!apps/web/src/components/card-kit/OptionToggle.tsx",
         "!apps/web/src/features/landing/components/demo/**",
         "!apps/web/src/features/landing/components/features/demos/**",
-        "!apps/web/src/features/landing/components/iphone/**"
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/browser/components/PageList.tsx"
       ],
       "linter": {
         "rules": {

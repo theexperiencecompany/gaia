@@ -652,11 +652,16 @@
 @source "../../../features/browser/components/ConnectBrowserModal.tsx";
 @source "../../../features/browser/components/dragFeatures.ts";
 @source "../../../features/browser/components/LiveControl.tsx";
+@source "../../../features/browser/components/PageControls.tsx";
+@source "../../../features/browser/components/PageList.tsx";
+@source "../../../features/browser/components/PageQuestionDialog.tsx";
+@source "../../../features/browser/components/PasteDialog.tsx";
 @source "../../../features/browser/components/PlatformGlyph.tsx";
 @source "../../../features/browser/components/platformGlyphs.ts";
 @source "../../../features/browser/components/PressRing.tsx";
 @source "../../../features/browser/components/RecapPage.tsx";
 @source "../../../features/browser/components/SavedLogins.tsx";
+@source "../../../features/browser/hooks/pageKeys.ts";
 @source "../../../features/browser/hooks/touchGlide.ts";
 @source "../../../features/browser/hooks/useBrowserLogins.ts";
 @source "../../../features/browser/hooks/useBrowserTasks.ts";
@@ -1464,9 +1469,9 @@
 @source "../../../features/chat/components/bubbles/bot/ChatItemBoundary.tsx";
 @source "../../../features/chat/components/bubbles/bot/FollowUpActions.tsx";
 @source "../../../features/chat/components/bubbles/bot/ImageBubble.tsx";
-@source "../../../features/chat/components/bubbles/bot/LiveKeyboard.tsx";
 @source "../../../features/chat/components/bubbles/bot/LivePreview.tsx";
 @source "../../../features/chat/components/bubbles/bot/LiveScreen.tsx";
+@source "../../../features/chat/components/bubbles/bot/LiveTools.tsx";
 @source "../../../features/chat/components/bubbles/bot/SearchedImageDialog.tsx";
 @source "../../../features/chat/components/bubbles/bot/ShimmerText.tsx";
 @source "../../../features/chat/components/bubbles/bot/StoppedNote.tsx";

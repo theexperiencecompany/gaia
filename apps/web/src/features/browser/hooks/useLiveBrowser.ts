@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  BrowserControlsMessage,
   BrowserCursorMessage,
   BrowserFieldsMessage,
   BrowserFrameMessage,
   BrowserLiveInputMessage,
+  BrowserPageQuestion,
   BrowserPointerMessage,
+  BrowserQuestionMessage,
   BrowserViewportMessage,
 } from "@/types/features/browserTaskTypes";
 import {
@@ -13,7 +16,7 @@ import {
   LIVE_VIEW_LINK_LAPSED_CLOSE_CODE,
   LIVE_VIEW_SESSION_GONE_CLOSE_CODE,
 } from "../constants";
-import type { LiveCursor, LivePress } from "../types";
+import type { LiveControls, LiveCursor, LivePress } from "../types";
 import { type LivePoint, useLiveInput } from "./useLiveInput";
 import { useLiveKeyboard } from "./useLiveKeyboard";
 
@@ -21,13 +24,17 @@ type LiveMessage =
   | BrowserFrameMessage
   | BrowserCursorMessage
   | BrowserFieldsMessage
-  | BrowserPointerMessage;
+  | BrowserControlsMessage
+  | BrowserPointerMessage
+  | BrowserQuestionMessage;
 
 /** "lost": the link stopped answering and may again. "lapsed": it ran out while its step still
  * waits on the user. "closed": the session, or the step the link was for, is over. */
 export type LiveStatus = "connecting" | "live" | "lost" | "lapsed" | "closed";
 
 export type LiveBrowser = ReturnType<typeof useLiveBrowser>;
+
+const NO_CONTROLS: LiveControls = { controls: [], width: 1, height: 1 };
 
 const RECONNECT_ATTEMPTS = 3;
 // The first redial goes at once: most drops are a moment's, and a user mid-login is watching.
@@ -63,6 +70,10 @@ export function useLiveBrowser(
     favicon: string | null;
   }>({ url: null, title: null, favicon: null });
 
+  // What the page waits on the user for, and what they press outside it.
+  const [question, setQuestion] = useState<BrowserPageQuestion | null>(null);
+  const [controls, setControls] = useState(NO_CONTROLS);
+
   // Where GAIA's pointer is, as fractions of the page so it holds at any size.
   const [cursor, setCursor] = useState<LiveCursor | null>(null);
   const [press, setPress] = useState<LivePress | null>(null);
@@ -91,26 +102,27 @@ export function useLiveBrowser(
     pressTimer.current = setTimeout(() => setPress(null), LIVE_CLICK_RING_MS);
   }, []);
 
-  /** Draw GAIA's pointer where it is until it has been still a while, ringing at a press. */
-  const showAgentPointer = useCallback(
-    ({ x, y, clicks, pressed }: BrowserCursorMessage) => {
-      const { w, h } = cssSizeRef.current;
-      const at = { x: x / w, y: y / h };
-      setCursor(at);
-      clearTimeout(cursorIdleTimer.current);
-      cursorIdleTimer.current = setTimeout(
-        () => setCursor(null),
-        LIVE_CURSOR_IDLE_MS,
-      );
-      if (pressed) ring({ ...at, clicks });
-    },
-    [ring],
-  );
-
   const send = useCallback((msg: BrowserLiveInputMessage) => {
     const ws = wsRef.current;
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
+
+  const pick = useCallback(
+    (id: number, choice: number | string) => send({ type: "pick", id, choice }),
+    [send],
+  );
+  const paste = useCallback(
+    (text: string) => send({ type: "text", text, paste: true }),
+    [send],
+  );
+  const answer = useCallback(
+    (number: number, accept: boolean, text?: string) => {
+      // Gone at once; the next question, even an equal one, comes with its own number.
+      setQuestion((open) => (open?.number === number ? null : open));
+      send({ type: "answer", number, accept, text });
+    },
+    [send],
+  );
 
   const enabled = interactive && !!socketUrl;
   const { setFields, tapPage, openKeyboard } = useLiveKeyboard({
@@ -207,6 +219,9 @@ export function useLiveBrowser(
       if (viewportRef.current) send(viewportRef.current);
     };
     ws.onclose = (event: CloseEvent) => {
+      // Said again, if still so, by the next connection.
+      setQuestion(null);
+      setControls(NO_CONTROLS);
       if (event.code === LIVE_VIEW_LINK_LAPSED_CLOSE_CODE) {
         setStatus("lapsed");
         return;
@@ -232,29 +247,19 @@ export function useLiveBrowser(
         firstTry ? 0 : RECONNECT_DELAY_MS,
       );
     };
-    ws.onmessage = (ev: MessageEvent<string>) => {
-      let msg: LiveMessage;
-      try {
-        msg = JSON.parse(ev.data) as LiveMessage;
-      } catch {
-        return;
+    const onCursor = (msg: BrowserCursorMessage) => {
+      const { w, h } = cssSizeRef.current;
+      setCursor({ x: msg.x / w, y: msg.y / h });
+      clearTimeout(cursorIdleTimer.current);
+      cursorIdleTimer.current = setTimeout(
+        () => setCursor(null),
+        LIVE_CURSOR_IDLE_MS,
+      );
+      if (msg.pressed) {
+        ring({ x: msg.x / w, y: msg.y / h, clicks: msg.clicks });
       }
-      if (msg.type === "fields") {
-        setFields(msg.fields);
-        return;
-      }
-      if (msg.type === "cursor") {
-        showAgentPointer(msg);
-        return;
-      }
-      if (msg.type === "pointer") {
-        // The user's own mouse takes the shape the page would give it.
-        if (canvasRef.current) canvasRef.current.style.cursor = msg.shape;
-        return;
-      }
-      if (msg.type !== "frame") return;
-      // Only a picture proves the link: a host that is down can still take a socket and drop it.
-      attemptsLeftRef.current = RECONNECT_ATTEMPTS;
+    };
+    const onFrame = (msg: BrowserFrameMessage) => {
       if (msg.cssWidth && msg.cssHeight) {
         cssSizeRef.current = { w: msg.cssWidth, h: msg.cssHeight };
       }
@@ -272,6 +277,41 @@ export function useLiveBrowser(
       showing = msg.seq;
       img.src = `data:image/jpeg;base64,${msg.data}`;
     };
+    ws.onmessage = (ev: MessageEvent<string>) => {
+      let msg: LiveMessage;
+      try {
+        msg = JSON.parse(ev.data) as LiveMessage;
+      } catch {
+        return;
+      }
+      // Only its word proves the link: a host that is down can still take a socket and drop it.
+      attemptsLeftRef.current = RECONNECT_ATTEMPTS;
+      switch (msg.type) {
+        case "frame":
+          onFrame(msg);
+          break;
+        case "cursor":
+          onCursor(msg);
+          break;
+        case "pointer":
+          // The user's own mouse takes the shape the page would give it.
+          if (canvasRef.current) canvasRef.current.style.cursor = msg.shape;
+          break;
+        case "fields":
+          setFields(msg.fields);
+          break;
+        case "question":
+          setQuestion(msg.question);
+          break;
+        case "controls":
+          setControls({
+            controls: msg.controls,
+            width: cssSizeRef.current.w,
+            height: cssSizeRef.current.h,
+          });
+          break;
+      }
+    };
 
     return () => {
       if (retryTimer) clearTimeout(retryTimer);
@@ -286,7 +326,7 @@ export function useLiveBrowser(
       ws.close();
       if (wsRef.current === ws) wsRef.current = null;
     };
-  }, [dial, send, setFields, showAgentPointer]);
+  }, [dial, send, setFields, ring]);
 
   useLiveInput({ canvasRef, cssSizeRef, send, onTap, enabled });
 
@@ -301,5 +341,10 @@ export function useLiveBrowser(
     page,
     cursor,
     press,
+    question,
+    answer,
+    controls,
+    pick,
+    paste,
   };
 }

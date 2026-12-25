@@ -91,6 +91,7 @@ async def test_a_size_asked_for_after_gaia_took_the_browser_back_waits_for_the_n
     await fit.ask("phone", "phone page", _TABLET)
 
     assert (fit.applied("phone page"), mux.calls) == (None, [])
+    assert fit.user_holds is False
 
 
 async def test_a_desktop_viewer_that_never_asked_for_a_size_leaves_quietly() -> None:

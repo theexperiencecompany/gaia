@@ -42,9 +42,9 @@ const HOST: SignInHost = {
 export function StillCard({
   ref,
   children,
-}: Readonly<{ ref?: Ref<HTMLElement>; children?: ReactNode }>) {
+}: Readonly<{ ref?: Ref<HTMLDivElement>; children?: ReactNode }>) {
   return (
-    <main ref={ref} className="gaia-sign-in has-still">
+    <div ref={ref} className="gaia-sign-in has-still">
       <div className="still" aria-hidden="true">
         <div className="glass" />
         <Image
@@ -57,7 +57,7 @@ export function StillCard({
         />
       </div>
       <div className="words">{children}</div>
-    </main>
+    </div>
   );
 }
 
@@ -78,7 +78,7 @@ export function GaiaCard({
   server,
   next,
 }: Readonly<GaiaCardProps>) {
-  const card = useRef<HTMLElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   // The animation is most of the page's weight: it starts with the page, behind what the card needs.
   for (const file of Object.values(FILES))
     preload(file, {
