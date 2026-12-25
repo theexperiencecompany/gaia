@@ -161,6 +161,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
+@source "../../../../../../libs/shared/ts/src/constants/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";

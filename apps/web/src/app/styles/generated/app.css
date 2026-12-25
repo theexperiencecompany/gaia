@@ -430,6 +430,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/billing.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
+@source "../../../../../../libs/shared/ts/src/constants/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/preferences.ts";
@@ -477,6 +478,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/settings/houses.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
@@ -733,7 +735,6 @@
 @source "../../../features/connected-apps/components/ConsentNotice.tsx";
 @source "../../../features/connected-apps/components/McpServerUrl.tsx";
 @source "../../../features/connected-apps/components/ProRequirement.tsx";
-@source "../../../features/connected-apps/hooks/useConnectedApps.ts";
 @source "../../../features/connected-apps/hooks/useConsentRequest.ts";
 @source "../../../features/desktop-popup/components/AssistantPopup.tsx";
 @source "../../../features/desktop-popup/components/PopupComposer.tsx";

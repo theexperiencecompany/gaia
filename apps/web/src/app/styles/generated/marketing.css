@@ -312,6 +312,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/attachments.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
+@source "../../../../../../libs/shared/ts/src/constants/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
@@ -353,6 +354,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/settings/houses.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";

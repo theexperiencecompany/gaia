@@ -14,6 +14,12 @@ export {
 export type { BriefsOffBlock } from "./briefsOffBlock";
 export type { ChannelToggle } from "./channels";
 export { channelToggleMutation } from "./channels";
+export type { ConnectedAppsApi } from "./connectedApps";
+export {
+  ACCESS_LABELS,
+  disconnectQuestion,
+  useConnectedApps,
+} from "./connectedApps";
 export { getHouseImage, type House, normalizeHouse } from "./houses";
 export { useInstructionsDraft } from "./instructions";
 export type { MemoryListApi } from "./memories";

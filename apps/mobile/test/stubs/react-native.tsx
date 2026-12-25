@@ -137,6 +137,14 @@ export const Modal = ({
 export const BackHandler = {
   addEventListener: () => ({ remove: () => undefined }),
 };
+interface AlertButton {
+  text: string;
+  onPress?: () => void;
+}
+export const Alert = {
+  alert: (_title: string, _message?: string, _buttons?: AlertButton[]) =>
+    undefined,
+};
 export const Share = { share: async () => ({ action: "sharedAction" }) };
 export const PixelRatio = { getFontScale: () => 1 };
 const appListeners = new Set<(state: string) => void>();

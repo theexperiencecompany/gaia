@@ -23,6 +23,7 @@ const STATES: Record<string, { words: NoteWords; way: string }> = {
   },
   "no-chats": { words: NOTES.noChats, way: "New chat" },
   "no-apps": { words: NOTES.noApps, way: "Connect Gmail" },
+  "no-connected-apps": { words: NOTES.noConnectedApps, way: "Back" },
   "no-memories": { words: NOTES.noMemories, way: "Add a memory" },
   offline: { words: failureNote(new ApiError("", 0)), way: "Try again" },
   failed: { words: failureNote(new ApiError("", 500)), way: "Try again" },
