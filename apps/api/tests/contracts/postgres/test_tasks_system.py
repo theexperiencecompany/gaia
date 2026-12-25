@@ -197,7 +197,8 @@ async def test_a_change_that_will_be_tried_again_is_not_bad_news_yet(world: Worl
     )
     world.web.put("https://shop.example/", "<b>$80</b>")
     await world.live_through(HOUR + timedelta(minutes=5), result=HARMLESS)
-    assert len(await world.runs(task)) == 1
+    told, work = await world.runs(task)
+    assert (told.summary, told.status, work.status) == ("Desk: $80 (was $120)", "success", "failed")
     assert await _bad_news(world) == []
     await world.live_through(12 * HOUR, result=HARMLESS)
     assert len(await _bad_news(world)) == 1
