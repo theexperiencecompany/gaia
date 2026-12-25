@@ -5,7 +5,7 @@
   "tagline": "AI-powered email client built on Gmail",
   "description": "Shortwave is an AI email client that layers intelligent writing assistance, thread summarization, and inbox automation on top of Gmail. GAIA is a proactive productivity OS that manages your email alongside your calendar, tasks, workflows, and the rest of your tools — all from a single assistant.",
   "metaTitle": "Shortwave Alternative: AI Email Plus Calendar and Tasks",
-  "metaDescription": "Shortwave adds AI to Gmail, but email is where it stops. GAIA triages Gmail and also runs your calendar, tasks, and workflows. Compare features and pricing.",
+  "metaDescription": "Shortwave is an AI email client for Gmail. GAIA triages Gmail and also works from your chat apps, running calendar, tasks and workflows. Compare features.",
   "keywords": [
     "GAIA vs Shortwave",
     "AI email client",
@@ -21,7 +21,7 @@
     {
       "feature": "Core approach",
       "gaia": "Proactive productivity OS that monitors and acts across email, calendar, tasks, and the rest of your tools: without waiting to be asked",
-      "competitor": "AI-enhanced email client built on Gmail: adds intelligent writing, summarization, and inbox automation to your existing email workflow"
+      "competitor": "AI email client for Gmail with an agent that organizes, schedules, writes and searches from a prompt, with integrations and AI filters"
     },
     {
       "feature": "Email management",
@@ -36,42 +36,42 @@
     {
       "feature": "Task management",
       "gaia": "AI-powered todo management with semantic search, labels, priorities, projects, deadlines, and automatic task creation from email or conversation",
-      "competitor": "Can create tasks and reminders from email threads, but task management is not a core product surface: no dedicated task view, projects, or priorities"
+      "competitor": "Turns emails into Todos you can group, annotate and reorder in the inbox; a projects or priorities view is not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Creates and edits Google Calendar events, finds free slots, schedules meetings, generates meeting briefings, and links calendar context back to email and tasks",
-      "competitor": "AI-generated scheduling emails and one-click calendar event creation from email threads; checks availability when composing; does not manage events or generate meeting briefings autonomously"
+      "competitor": "AI creates and manages Google Calendar events, checks your and attendees' availability, and writes scheduling emails"
     },
     {
       "feature": "Cross-tool automation",
       "gaia": "Multi-step natural-language workflows with triggers, conditions, and actions spanning email, calendar, Slack, Notion, GitHub, Linear, Todoist, and other tools",
-      "competitor": "Integrates with Slack, Notion, Asana, HubSpot, and Linear for contextual actions from within email threads; no general-purpose workflow automation engine"
+      "competitor": "AI filters and MCP integrations; Tasklet, from the same team, runs triggered workflows across 3,000+ apps"
     },
     {
       "feature": "Memory and context",
       "gaia": "Graph-based persistent memory that structurally connects tasks to projects, meetings to people, and emails to outcomes: builds a knowledge graph of your work over time",
-      "competitor": "Learns your writing style and facts about you from emails you send to personalize reply drafts; no cross-tool knowledge graph or persistent behavioral memory"
+      "competitor": "Learns your writing style and facts from sent emails, and keeps AI memories of your preferences and work context"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations including Gmail, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp, and Jira with deep bi-directional actions",
-      "competitor": "Connects with Slack, Notion, Asana, HubSpot, Linear, and others for contextual email actions; integrations are email-centric rather than broadly bi-directional"
+      "competitor": "Built-in integrations such as Slack, Notion, Asana, HubSpot and Zapier, plus custom MCP servers, on paid plans"
     },
     {
       "feature": "Platform availability",
-      "gaia": "Web, desktop (Electron), CLI, Discord bot, Slack bot, and Telegram bot",
-      "competitor": "Web app, iOS app, and Android app; no desktop app, CLI, or bot interfaces"
+      "gaia": "Web, macOS, Windows and Linux desktop apps, iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "Web, iOS, Android, Mac and Windows apps; a CLI or chat-app bot is not listed on its site as of December 2026"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker, own your data entirely, and never have your information used for model training when self-hosted",
+      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose; GAIA never trains AI on your data",
       "competitor": "Closed-source proprietary platform; data processed by Shortwave and its AI providers; no self-hosting option"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Shortwave has a free plan, per its help docs; paid Business, Premier and Max plans are per seat, with a 14-day trial"
     }
   ],
   "gaiaAdvantages": [
@@ -79,14 +79,14 @@
     "Proactively triages your inbox by urgency and executes actions without requiring you to open a chat or click a button",
     "Graph-based memory models structured relationships between emails, tasks, meetings, and people for deep contextual reasoning",
     "Multi-step workflow automation with natural-language triggers and cross-tool execution far beyond what an email client can offer",
-    "Source-available (PolyForm Noncommercial) and self-hostable: complete data ownership with no dependency on a third-party email client vendor"
+    "Source-available (PolyForm Noncommercial) and self-hostable for personal use: runs on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Best-in-class email-native AI with reply drafts that learn your personal writing style, tone controls, and an AI editor built directly into composition",
     "Deep inbox intelligence including thread summarization, natural-language custom filters, and smart snooze: purpose-built for power email users",
-    "More affordable entry price with a free plan and paid Personal tier for users whose primary bottleneck is email rather than their broader workflow"
+    "Shortwave has a free plan for users whose main bottleneck is email, plus native iOS and Android apps, which GAIA does not offer"
   ],
-  "verdict": "Shortwave is an excellent choice if your primary productivity challenge is your Gmail inbox — its AI writing assistance, thread summarization, and inbox automation are best-in-class for an email client. GAIA is built for people who need an assistant that goes further: one that proactively manages email alongside calendar, tasks, and multi-step automations across your tools, learns from everything it sees, and can be self-hosted for full data control.",
+  "verdict": "Shortwave is an excellent choice if your primary productivity challenge is your Gmail inbox, its AI writing assistance, thread summarization, and inbox automation are best-in-class for an email client. GAIA is built for people who need an assistant that goes further: one that proactively manages email alongside calendar, tasks, and multi-step automations across your tools, learns from everything it sees, and can be self-hosted on your own server with the AI model you choose.",
   "faqs": [
     {
       "question": "Can GAIA do everything Shortwave does for email?",
@@ -98,11 +98,11 @@
     },
     {
       "question": "How does GAIA's memory differ from Shortwave's writing style learning?",
-      "answer": "Shortwave learns your writing style and personal facts from sent emails to make AI reply drafts sound more like you. GAIA uses a graph-based memory system that models structural relationships across your entire work context — connecting an email thread to the task it created, the meeting where it was discussed, and the person responsible. GAIA's memory informs actions across email, calendar, and tasks, not just the tone of a drafted reply."
+      "answer": "Shortwave learns your writing style and personal facts from sent emails to make drafts sound like you, and keeps AI memories of your preferences. GAIA uses a graph-based memory system that models structural relationships across your entire work context, connecting an email thread to the task it created, the meeting where it was discussed, and the person responsible. GAIA's memory informs actions across email, calendar, and tasks."
     },
     {
       "question": "Is GAIA more expensive than Shortwave?",
-      "answer": "GAIA's Pro plan starts at ${{PRO_MONTHLY_PRICE}}/month, which is higher than Shortwave's paid Personal or Pro plans. However, GAIA covers a far broader scope than an email client — replacing the need for separate task managers, automation tools, and calendar assistants. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs), and full data ownership, which Shortwave does not offer."
+      "answer": "Shortwave has a free plan, so you can start for less; its paid plans are Business, Premier and Max. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month and also covers tasks and automations. GAIA can be self-hosted free for personal, noncommercial use, plus your own model costs."
     }
   ],
   "relatedPersonas": [

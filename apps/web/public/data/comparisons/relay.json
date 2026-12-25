@@ -2,10 +2,10 @@
   "slug": "relay",
   "name": "Relay.app",
   "domain": "relay.app",
-  "tagline": "Human-in-the-loop workflow automation combining AI and human judgment",
-  "description": "Relay.app is a workflow automation platform distinguished by its human-in-the-loop architecture — workflows can pause and wait for human approval, review, or input at any step, blending AI actions with human judgment. GAIA is a proactive AI productivity OS that manages email, calendar, tasks, and the rest of your tools autonomously through natural language, built for individuals who want AI to handle the operational layer of their work rather than build and maintain approval-gated workflow chains.",
-  "metaTitle": "Relay vs GAIA: Proactive AI Workflows",
-  "metaDescription": "Relay.app vs GAIA: Relay.app blends AI steps with human approvals; GAIA triages email, manages tasks, and runs workflows across your tools.",
+  "tagline": "Human-in-the-loop AI automation that shut down in September 2026",
+  "description": "Relay.app was a human-in-the-loop workflow automation platform that shut down in September 2026. GAIA is a proactive AI assistant that manages email, calendar, tasks, and your tools through natural language, and checks with you before anything you didn't clearly ask for.",
+  "metaTitle": "Relay.app Shut Down: GAIA as a Proactive Alternative",
+  "metaDescription": "Relay.app shut down in September 2026. GAIA triages email, manages tasks, and runs workflows across your tools, and checks with you when it isn't sure.",
   "keywords": [
     "GAIA vs Relay",
     "AI workflow automation",
@@ -16,57 +16,57 @@
     "workflow automation for individuals",
     "proactive AI vs approval-based workflow"
   ],
-  "intro": "Relay.app has carved out a distinctive position in the automation market with its human-in-the-loop architecture. Most automation platforms treat human intervention as a failure mode — something that happens when a workflow breaks. Relay makes it a design primitive. Workflows can pause at any point and wait for a human to approve an action, fill in a field, or make a judgment call before execution continues. This makes Relay genuinely useful for processes where full automation is premature: approving an AI-generated draft before it sends, routing a customer escalation to the right person before responding, or reviewing extracted data before it updates a CRM record.\n\nRelay also includes strong AI capabilities for its plan tier: all plans include AI credits for GPT-4o, Claude, and Gemini actions, enabling text summarization, data extraction, audio transcription, and AI-generated drafts as workflow steps. The Team plan adds multi-user workflows and shared app connections, making it viable for small operations teams.\n\nThe design philosophy, however, is still fundamentally builder-oriented. To get value from Relay, you design workflow templates: define the trigger, sequence the steps, place the human checkpoints, and wire up the AI actions. Each workflow is a finite, pre-defined process. Relay does not monitor your inbox or calendar proactively, learn your preferences over time, or decide which workflow to trigger based on context — a human (you) must design every automation in advance.\n\nGAIA operates from a different premise. Rather than requiring you to build workflows that incorporate human approval steps, GAIA acts as a proactive AI that monitors your environment and takes action — and surfaces items that require your attention without requiring you to design a workflow template first. When a high-priority email arrives, GAIA triages it, drafts a reply, and flags it for your review — effectively creating a human-in-the-loop moment naturally, through its interface, without requiring you to pre-configure an approval step.\n\nThe more fundamental difference is scope. Relay is a workflow automation platform: you use it to automate specific repeatable processes. GAIA is an AI assistant: you use it to manage your entire daily work life — inbox, calendar, tasks, projects, and cross-tool coordination — through natural conversation and proactive monitoring. Relay is the right tool when you know exactly what process you want to automate. GAIA is the right tool when you want an AI to handle the operational overhead of your work continuously, whether or not you know in advance what actions will be needed.",
+  "intro": "Relay.app shut down in September 2026. Paying customers lost access on September 14, free users on August 15, and all accounts, workflows and run history were permanently deleted. Its founder and some staff joined Google's Chrome team.\n\nRelay was known for human-in-the-loop automation. Workflows could pause and wait for a person to approve an action, fill in a field or make a judgment call, with AI actions as steps in between. It suited processes where full automation was premature, such as checking an AI draft before it was sent.\n\nGAIA is one place former users can go, though it works differently. GAIA is a personal AI assistant you talk to in plain language. It manages your inbox, calendar, tasks and projects across your tools, can run workflows on a schedule or on an event, and checks with you before anything you didn't clearly ask for. When an important email arrives, it can triage it, draft a reply and flag it for your review.\n\nGAIA is not a shared approval-chain builder for teams. If you need formal, auditable checkpoints for a business process, look for an automation platform that offers them. If you mainly used Relay.app to get your own email, calendar and task work done, GAIA can take that on.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI productivity OS: monitors email, calendar, tasks, and the rest of your tools continuously and acts autonomously based on evolving context",
-      "competitor": "Human-in-the-loop automation platform: build workflow templates that blend AI actions with structured human approval and input steps"
+      "competitor": "Shut down in September 2026. It was a human-in-the-loop platform that blended AI steps with human approval steps"
     },
     {
       "feature": "Human oversight model",
-      "gaia": "AI acts autonomously by default; surfaces items for your review through its interface when decisions require judgment; authorization model for sensitive actions",
-      "competitor": "Core differentiator: workflows pause and wait for human approval, data entry, or review at explicitly designed checkpoints before execution continues"
+      "gaia": "AI handles routine work; it checks with you before anything you didn't clearly ask for",
+      "competitor": "Gone since September 2026; its workflows used to pause for human approval, data entry or review at set checkpoints"
     },
     {
       "feature": "Setup approach",
       "gaia": "Natural language: describe what you want; GAIA handles intent, context, and execution without designing workflow templates",
-      "competitor": "Template-based workflow design: define trigger, sequence AI steps and human steps, configure conditions; each workflow is an explicit design artifact"
+      "competitor": "Shut down, so nothing can be set up; it used templates with a trigger, AI steps and human steps"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail automation: triages inbox by urgency, drafts context-aware replies, auto-labels, and converts emails to tasks and calendar events",
-      "competitor": "Gmail trigger and action modules; email workflows require designing a template; no AI-driven autonomous triage or context-aware drafting based on email content"
+      "competitor": "No longer available; it offered Gmail steps inside workflows that you designed"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Creates and edits Google Calendar events, finds open slots, schedules meetings, and auto-generates pre-meeting briefing documents",
-      "competitor": "Calendar integrations available as workflow steps; scheduling logic requires explicit workflow design; no autonomous slot-finding or briefing generation"
+      "competitor": "No longer available; it offered calendar steps inside workflows that you designed"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered task creation from emails and conversations; full native todo system with projects, priorities, labels, deadlines, and semantic search",
-      "competitor": "Task creation via workflow steps to external tools; no native task management system; tasks created only when a workflow template fires"
+      "competitor": "No longer available; it created tasks in other tools from workflow steps"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Full AI reasoning layer with graph-based memory: reads email content, understands context across tools, and improves actions over time",
-      "competitor": "AI credits for GPT-4o, Claude, and Gemini actions within workflow steps; AI is a step in a sequence, not a contextual reasoning layer across your work"
+      "competitor": "No longer available; it offered GPT, Claude and Gemini actions as steps in a workflow"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors inbox, calendar, and connected tools; surfaces insights and executes tasks before you ask",
-      "competitor": "Workflows run on triggers or schedules you define; no proactive monitoring layer; the system does not act without a pre-designed workflow firing"
+      "competitor": "Nothing runs any more: all Relay.app accounts, workflows and run history were deleted"
     },
     {
       "feature": "Source-available & self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker, own your data entirely, no data used for model training when self-hosted",
-      "competitor": "Closed-source SaaS; no self-hosting option; data subject to Relay's privacy policy"
+      "gaia": "Source-available (PolyForm Noncommercial): self-host with Docker for personal use, with the AI model you choose",
+      "competitor": "Shut down, hosted service; no self-hosted version to keep running"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan with 200 steps/month and 500 AI credits; Professional at undisclosed pricing per month; Team plan with 2,000 steps/month and 10 users; Enterprise for compliance"
+      "competitor": "No longer sold. Relay.app shut down in September 2026, free and paid plans included."
     }
   ],
   "gaiaAdvantages": [
@@ -74,26 +74,26 @@
     "Natural language setup: no workflow design, no template configuration; describe what you want and the AI handles the rest",
     "Graph-based memory connects emails to people, meetings to projects, and tasks to outcomes so every action benefits from your full work context",
     "Full email management layer: autonomous triage, context-aware drafting, and downstream task/calendar creation from email content",
-    "Source-available and self-hostable: complete data ownership with no step-based billing when self-hosted"
+    "Source-available and self-hostable for personal, noncommercial use, on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
-    "Human-in-the-loop as a design primitive: workflows pause for human approval, review, or data entry, making it ideal for processes where full automation is inappropriate or premature",
-    "AI actions from GPT-4o, Claude, and Gemini are first-class workflow steps, enabling AI-assisted drafts, data extraction, and summarization inside structured approval workflows",
-    "Team plan includes multi-user workflows with shared app connections and up to 10 users: making it genuinely viable for small ops teams coordinating automation together"
+    "It made human-in-the-loop a design primitive: workflows paused for approval, review or data entry. The product is now shut down",
+    "It offered GPT, Claude and Gemini actions as steps inside structured approval workflows, before it shut down in September 2026",
+    "Its team features let small ops teams share workflows and app connections; former users now need a replacement"
   ],
-  "verdict": "Relay.app is the right choice for teams that need structured workflows where human oversight is a deliberate design requirement — approval chains, review steps, and escalation paths where AI alone should not make the final call. GAIA is the right choice for individuals who want a proactive AI to continuously manage their email, calendar, tasks, and cross-tool workflows without building and maintaining workflow templates. Relay gives humans control over automated processes; GAIA reduces how many processes require human attention in the first place.",
+  "verdict": "Relay.app shut down in September 2026, so it is no longer an option. GAIA is a good choice for individuals who want a proactive AI to manage their email, calendar, tasks, and cross-tool workflows, checking with you before anything you didn't clearly ask for. Teams that need formal approval chains should pick a current automation platform that has them.",
   "faqs": [
     {
       "question": "Can GAIA handle the human-in-the-loop use cases that Relay.app is designed for?",
-      "answer": "GAIA does not have Relay's structured approval-gate architecture where workflows explicitly pause for human review. However, GAIA surfaces items for your attention naturally through its interface — flagging high-priority emails, presenting draft replies for your review before sending, and notifying you when a decision requires input. For most personal productivity workflows, this conversational oversight model is sufficient. For business processes where a formal, auditable approval chain is required — legal review, financial approvals, customer escalations — Relay's explicit checkpoint model is more appropriate."
+      "answer": "Relay.app shut down in September 2026. GAIA does not have its approval-gate workflow builder, but it checks with you before anything you didn't clearly ask for, and shows draft replies before sending. For most personal productivity work that is enough. For formal, auditable approval chains, use a current automation platform that offers them."
     },
     {
       "question": "Does GAIA require workflow templates like Relay?",
-      "answer": "No. GAIA does not require designing workflow templates. You interact with it in natural language — describing what you want it to do with your email, calendar, and tasks — and GAIA handles interpretation and execution. Relay's template-based model means every automation is a pre-defined artifact you design and maintain. GAIA's model is conversational and adaptive, meaning it can handle novel situations and adjust based on your feedback without redesigning a workflow."
+      "answer": "No. You describe what you want in natural language and GAIA interprets and carries it out, with scheduled or event workflows when you want them. Relay.app, which used templates, shut down in September 2026."
     },
     {
       "question": "How does Relay.app pricing compare to GAIA?",
-      "answer": "Relay's Free plan is limited to 200 steps per month, which is very restrictive for active email and calendar workflows. Paid plans include Professional and Team tiers, with step-based usage limits. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no step-based billing, and self-hosting is free for non-commercial use (plus your own model API costs). For individuals running continuous email and productivity workflows, GAIA's flat-rate model is typically more cost-predictable than step-based billing that scales with automation volume."
+      "answer": "Relay.app is no longer sold: it shut down in September 2026. GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance, and self-hosting is free for non-commercial use (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

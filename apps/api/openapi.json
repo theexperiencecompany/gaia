@@ -20362,6 +20362,45 @@
         "title": "OnboardingAnswers",
         "type": "object"
       },
+      "OnboardingDraft": {
+        "description": "The answers given so far, saved as each question is confirmed.",
+        "properties": {
+          "needs": {
+            "description": "The jobs the user handed GAIA (onboarding Q2, up to three)",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingNeed"
+            },
+            "maxItems": 3,
+            "title": "Needs",
+            "type": "array"
+          },
+          "other_need": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the user typed under 'Something else' in Q2, verbatim",
+            "title": "Other Need"
+          },
+          "profession": {
+            "description": "User's profession",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Profession",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profession"
+        ],
+        "title": "OnboardingDraft",
+        "type": "object"
+      },
       "OnboardingNeed": {
         "description": "The pains the user handed GAIA during onboarding (Q2, up to three picks).\n\nSix are shown to everyone; the rest come in pairs, one pair per Q1 role, and\nonly that role sees its pair (``ROLE_NEEDS``). Each value is a different job\nGAIA can start on, so the picks carry signal into the first thread, the\nbot opener and the comms playbooks.",
         "enum": [
@@ -35917,6 +35956,17 @@
         ],
         "title": "WeeklyBriefSettings",
         "type": "object"
+      },
+      "WhyLeftReason": {
+        "description": "The one-tap answers to \"What stopped you?\".",
+        "enum": [
+          "too_expensive",
+          "unsure_what_it_does",
+          "payment_failed",
+          "not_now"
+        ],
+        "title": "WhyLeftReason",
+        "type": "string"
       },
       "WorkCancelled": {
         "description": "Everything one stop cancelled; all empty when the conversation was idle.",
@@ -51912,6 +51962,166 @@
         ]
       }
     },
+    "/api/v1/nurture/why-left/{token}": {
+      "get": {
+        "description": "Show where the tapped answer leads; records nothing and unsubscribes nobody.",
+        "operationId": "nurture_open_why_left",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WhyLeftReason"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unknown link"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Open Why Left",
+        "tags": [
+          "Nurture"
+        ]
+      },
+      "post": {
+        "description": "Record the first answer: sent by the opened page, or by the \"Not now\" button.",
+        "operationId": "nurture_send_why_left",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WhyLeftReason"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unknown link"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Send Why Left",
+        "tags": [
+          "Nurture"
+        ]
+      }
+    },
     "/api/v1/oauth/client-metadata.json": {
       "get": {
         "description": "OAuth Client ID Metadata Document per draft-ietf-oauth-client-id-metadata-document-00.\n\nAuthorization servers fetch this document when encountering a URL-formatted\nclient_id. This enables OAuth flows without pre-registration or DCR.\n\nThe document URL is used as the client_id value.\nSee: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00",
@@ -52993,6 +53203,68 @@
           }
         },
         "summary": "Save Answers",
+        "tags": [
+          "Onboarding"
+        ]
+      }
+    },
+    "/api/v1/onboarding/answers/draft": {
+      "put": {
+        "description": "Keep what the wizard has been told so far, after each question.",
+        "operationId": "onboarding_save_draft_answers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Save Draft Answers",
         "tags": [
           "Onboarding"
         ]

@@ -16,14 +16,14 @@
   ],
   "whyPeopleLook": "Saner.AI is a thoughtful product for people with ADHD: one place for notes, emails and to-dos, with an assistant called Skai that organizes what you capture and drafts a plan each morning. People look for an alternative when their work outgrows the note app. They want replies drafted, meetings booked, tasks created in the tools their team already uses and routines that run on their own, and they want to reach the assistant from the chat apps they already check.",
   "painPoints": [
-    "Email and calendar arrive as information to read, not work that gets done",
-    "No workflow builder for routines that should run on their own",
+    "Emails and events come in as notes to plan from, not as an inbox you work in end to end",
+    "No workflow builder listed on its site for routines that should run on their own",
     "Tasks live in Saner.AI rather than in the task tools your team uses",
-    "No way to reach it from WhatsApp, Telegram, Slack or iMessage",
+    "Its site does not list a way to reach it from WhatsApp, Telegram or iMessage",
     "Proprietary, with no way to self-host or read the code"
   ],
   "gaiaReplaces": [
-    "Reading emails in Saner.AI and then replying in another app",
+    "Sorting your inbox and writing replies by hand",
     "Copying tasks from your notes into Todoist, Asana or Linear",
     "Morning planning you redo by hand every day",
     "Switching apps to check your calendar before booking a meeting"
@@ -74,7 +74,7 @@
     {
       "feature": "Email",
       "gaia": "Triages Gmail and Outlook, drafts replies and turns threads into tasks",
-      "competitor": "Pulls in Gmail and shows what needs attention; an Outlook connector arrived in late 2025 as early access"
+      "competitor": "Pulls in Gmail and Outlook mail, shows what needs attention and turns emails into tasks"
     },
     {
       "feature": "Tasks and planning",
@@ -84,12 +84,12 @@
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows on a schedule or triggered by Gmail, Google Calendar, Slack, GitHub and more",
-      "competitor": "No general workflow builder; proactive help centers on the daily plan and reminders"
+      "competitor": "No general workflow builder listed on its site; scheduled proactive updates cover daily plans and reminders"
     },
     {
       "feature": "Integrations",
       "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, HubSpot and more, plus custom MCP servers",
-      "competitor": "Gmail, Slack, Google Calendar and Google Drive, plus Outlook in early access"
+      "competitor": "Gmail, Google Calendar, Google Drive, Slack, and Outlook mail and calendar"
     },
     {
       "feature": "Where you use it",
@@ -106,5 +106,6 @@
       "gaia": "Hosted Pro at ${{PRO_MONTHLY_PRICE}}/month per person; GAIA Enterprise priced on request",
       "competitor": "A free plan with monthly AI limits, then paid Starter and Standard plans billed monthly or yearly"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

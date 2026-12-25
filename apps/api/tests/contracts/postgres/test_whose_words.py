@@ -329,7 +329,7 @@ async def test_what_was_there_before_is_placed_once_migrated(
             created_at=NOW - timedelta(hours=1),
         )
     )
-    migration = importlib.import_module("app.db.migrations.versions.0039_whose_words")
+    migration = importlib.import_module("app.db.migrations.versions.0040_whose_words")
     async with pg_engine.begin() as connection:
         # As the new columns find them.
         await connection.execute(text("UPDATE workflows SET worded_through_seq = DEFAULT"))

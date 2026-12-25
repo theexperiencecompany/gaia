@@ -42,7 +42,8 @@ export function canSubmitNeeds(s: OnboardingState): boolean {
  * with no cache resumes from, instead of re-asking Q1/Q2 and overwriting them.
  *
  * `null` means the account has answered nothing (also the signal a local
- * draft's `preferencesPersisted` is stale). `GET /user/me` reports unset
+ * draft's `preferencesPersisted` is stale). Answers given part-way resume at
+ * the next question. `GET /user/me` reports unset
  * onboarding as `preferences: {}`, never a missing field, so presence alone says nothing — a recorded profession is the first thing saved.
  */
 export function draftFromServerPreferences(
@@ -52,6 +53,13 @@ export function draftFromServerPreferences(
   if (!preferences?.profession) return null;
 
   const otherNeed = preferences.other_need ?? "";
+  // Each answer is saved as it is given, so a profession alone no longer means
+  // the questions are over: the server's stamp does.
+  const answered =
+    onboarding?.completed ||
+    (onboarding?.steps_reached?.includes("questions_answered") ?? false);
+  const pickedNeeds = (preferences.needs?.length ?? 0) > 0 || otherNeed !== "";
+  const resumeAt = pickedNeeds ? 2 : 1;
   return {
     responses: {
       [FIELD_NAMES.PROFESSION]: preferences.profession,
@@ -59,12 +67,12 @@ export function draftFromServerPreferences(
         ? { [FIELD_NAMES.HEARD_FROM]: preferences.heard_from }
         : {}),
     },
-    questionIndex: questions.length,
+    questionIndex: answered ? questions.length : resumeAt,
     // A need the API no longer accepts must not come back as a chip.
     selectedNeeds: (preferences.needs ?? []).filter(isKnownNeed),
     otherNeed,
     otherNeedOpen: otherNeed !== "",
-    preferencesPersisted: true,
+    preferencesPersisted: answered,
     paidRevealAcked:
       onboarding?.steps_reached?.includes("paid_reveal_seen") ?? false,
   };
