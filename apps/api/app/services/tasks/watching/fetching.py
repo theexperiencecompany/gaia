@@ -137,12 +137,15 @@ async def _served(url: str) -> Fetched:
                 return refused
             body = await _body(response)
             encoding, final = response.encoding, str(response.url)
-            is_plain = _IS_PLAIN.match(response.headers.get(_CONTENT_TYPE, "")) is not None
+            kind = response.headers.get(_CONTENT_TYPE)
     except (httpx.HTTPError, TimeoutError, ValueError):
         return Unseen(BlindReason.UNREACHABLE, "it didn't answer")
     if body is None:
         return _TOO_LARGE
-    return await _read(_decoded(body, encoding), final, is_plain=is_plain)
+    is_plain = kind is not None and _IS_PLAIN.match(kind) is not None
+    # The client has turned an encoding nobody knows into utf-8 already.
+    text = body.decode(encoding or _UTF8, _WHAT_IT_CAN)
+    return await _read(text, final, is_plain=is_plain)
 
 
 async def _drawn(url: str) -> Fetched:
@@ -177,13 +180,6 @@ async def _body(response: httpx.Response) -> bytes | None:
         if len(body) > WATCH_READ_MAX_BYTES:
             return None
     return bytes(body)
-
-
-def _decoded(body: bytes, encoding: str | None) -> str:
-    try:
-        return body.decode(encoding or _UTF8, _WHAT_IT_CAN)
-    except LookupError:
-        return body.decode(_UTF8, _WHAT_IT_CAN)
 
 
 def _refusal(status: int) -> Unseen | None:

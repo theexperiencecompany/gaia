@@ -545,6 +545,8 @@ def test_a_feed_without_a_title_does_not_take_its_first_entrys() -> None:
         ("<title>One</title>", "One"),
         ("<guid>g1</guid><description>Words only</description>", "Words only"),
         ("<link>/1</link><description>Words only</description>", "Words only"),
+        ("<title>One</title><link>/1</link><description>Words</description>", "One"),
+        ("<guid>g1</guid><link>/1</link>", "/1"),
         ("<title>One <b>two</b></title><description>Words</description>", "One two"),
     ],
 )

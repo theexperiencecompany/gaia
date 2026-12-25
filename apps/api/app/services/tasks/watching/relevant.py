@@ -122,19 +122,14 @@ def worth_of_lines(page: Page, sentence: str, *near: str) -> list[float]:
         score += _UNDER_IT * sum(rare[word] for word in _words(line.heading) & wanted)
         if asks_a_value and _VALUE.search(line.text) and any(map(str.isdigit, line.text)):
             score += _HAS_A_VALUE
-        if line.is_data:
-            score += _worth_of_field(line)
+        if line.is_data and _TELLING_FIELD.search(line.path):
+            score += _IS_TELLING
+        if line.is_data and line.row == -1 and line.path.count(".") < _FACTS_DEEP:
+            score += _IS_A_FACT
         if first is not None and at - first in _AFTER_HEADING:
             score += _FIRST_AFTER_HEADING - (at - first) * _LESS_EACH_LINE
         worth.append(score * _A_TEXT_IS_WORTH if len(line.text) > _TEXT_CHARS else score)
     return worth
-
-
-def _worth_of_field(line: Line) -> float:
-    is_of_the_whole = line.row == -1 and line.path.count(".") < _FACTS_DEEP
-    return (
-        _TELLING_FIELD.search(line.path) is not None
-    ) * _IS_TELLING + is_of_the_whole * _IS_A_FACT
 
 
 def _words(text: str) -> set[str]:

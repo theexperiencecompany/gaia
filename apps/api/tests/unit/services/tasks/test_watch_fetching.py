@@ -154,17 +154,17 @@ async def test_a_site_that_does_not_answer_is_out_of_reach(web: Web) -> None:
 )
 async def test_a_wall_is_never_read_as_a_page_nor_tried_with_a_browser(web: Web, wall: str) -> None:
     web.put(SHOP, wall)
-    looked = await fetch("u1", _page())
-    assert isinstance(looked, Unseen)
-    assert looked.reason is BlindReason.BLOCKED
+    assert await fetch("u1", _page()) == Unseen(
+        BlindReason.BLOCKED, "it asks visitors to prove they are human"
+    )
 
 
 async def test_a_bot_check_is_told_from_a_long_page_that_only_mentions_one(web: Web) -> None:
     wall = "<title>Just a moment...</title><h1>Verify you are human</h1>"
     web.put(SHOP, wall)
-    looked = await fetch("u1", _page())
-    assert isinstance(looked, Unseen)
-    assert looked.reason is BlindReason.BLOCKED
+    assert await fetch("u1", _page()) == Unseen(
+        BlindReason.BLOCKED, "it asks visitors to prove they are human"
+    )
     web.put(SHOP, wall + "<p>How a CAPTCHA works, at length.</p>" * 120)
     assert isinstance(await fetch("u1", _page()), Page)
 
