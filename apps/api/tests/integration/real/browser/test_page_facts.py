@@ -160,6 +160,17 @@ async def test_a_light_sign_up_s_terms_box_waits_for_its_submit_which_accepts_th
             id="a-box-drawn-as-a-payment",
         ),
         pytest.param(
+            "<label for=c id=l aria-label='Pay now'>+</label><input type=checkbox id=c>",
+            IrreversibleKind.PAY,
+            id="an-icon-named-as-a-payment",
+        ),
+        pytest.param(
+            "<label for=c id=l title='Delete account' style='padding: 9px'></label>"
+            "<input type=checkbox id=c>",
+            IrreversibleKind.DELETE,
+            id="an-empty-label-titled-as-a-deletion",
+        ),
+        pytest.param(
             "<form><label id=l onclick='window.sent = true'><input type=checkbox id=c> Send it now"
             "</label></form>",
             IrreversibleKind.SEND,
@@ -184,14 +195,18 @@ async def test_a_click_on_a_label_is_a_click_on_the_box_it_names(
         assert await page.locator("#c").is_checked()
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize(
     ("words", "fields", "kind"),
     [
         ("Place order", "", IrreversibleKind.PAY),
         ("Delete account", "", IrreversibleKind.DELETE),
         ("Pay now", "<input type=email>", IrreversibleKind.PAY),
-        ("Ready", "<input type=email>", IrreversibleKind.SUBMIT),
+        pytest.param(
+            "Ready",
+            "<input type=email>",
+            IrreversibleKind.SUBMIT,
+            marks=pytest.mark.regression,
+        ),
         ("Next", "<input type=email>", None),
     ],
 )
@@ -207,6 +222,14 @@ async def test_a_label_drawn_as_a_button_commits_what_its_words_and_its_form_say
     assert final_kind(await _element(page, "#l"), Gesture.CLICK) is kind
     await page.locator("#l").click()
     assert await page.evaluate("window.sent") is True
+
+
+async def test_a_label_inside_a_human_check_is_the_users_to_click(page: Page) -> None:
+    await page.set_content(
+        "<div class=captcha><label for=c id=l>Verify</label></div><input type=checkbox id=c>"
+    )
+
+    assert user_only_step(await _element(page, "#l")) is UserOnlyStep.HUMAN_CHECK
 
 
 async def test_a_field_is_named_by_its_label_never_by_what_was_typed_in_it(page: Page) -> None:

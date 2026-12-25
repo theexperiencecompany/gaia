@@ -20,3 +20,15 @@ Source: https://aziru.email/pricing
 - Models: hosted uses "a leading AI model"; self-hosted any OpenAI-compatible provider or local Ollama.
 - Self-host: Docker and Docker Compose (web, API, worker, Postgres, Redis).
 - Calendar, tasks, workflow triggers, chat apps: not stated on aziru.email as of 2026-12-19.
+
+## Rechecked 2026-12-25
+Status: Live. The page quoted Aziru prices and gave a GAIA integration count; the rival's features checked out.
+
+- Aziru works with Gmail and Outlook. "Aziru works with both Gmail and Outlook" (https://aziru.email/)
+- Outlook is beta and read-only per the repo. "Gmail-first AI email triage assistant, with read-only Outlook support in beta." (https://github.com/aziruhq/aziru)
+- Aziru never sends or deletes. "can never send, delete, or move your mail" (https://aziru.email/)
+- Free plan sorts 50 threads a month. "50 threads sorted / month" (https://aziru.email/pricing)
+- Paid plans have a 14-day trial. "Start 14-day trial" (https://aziru.email/pricing)
+- Open source under AGPL-3.0, self-host free. "Aziru is open source under AGPL-3.0." (https://aziru.email/pricing)
+- Extension side panel next to Gmail and Outlook. "the extension puts Aziru in a side panel next to Gmail and Outlook" (https://aziru.email/)
+- Self-hosting is community supported. "Self-hosting is free and unsupported, with community support available on GitHub." (https://aziru.email/)

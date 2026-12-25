@@ -7,11 +7,13 @@ fails loudly here instead of quietly reaching Postgres/Redis in a unit test
 and passing for the wrong reason.
 """
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from app.agents.context import assemble
 from app.agents.context.sections import Section
@@ -108,6 +110,13 @@ def unhurried_context_sections() -> Generator[None]:
         return [replace(s, budget_seconds=_UNHURRIED_SECONDS) for s in sections_for(tier, slot)]
 
     with patch.object(assemble, "sections_for", unhurried):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def unhurried_context() -> Iterator[None]:
+    """Lift the section budgets of a tier whose conftest imports this: its stores are real, and a loaded runner overran them."""
+    with unhurried_context_sections():
         yield
 
 
