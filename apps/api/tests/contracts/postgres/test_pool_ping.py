@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator
+import math
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -90,5 +91,7 @@ async def test_a_statement_cancelled_twice_leaves_no_dead_connection_in_the_pool
     with pytest.raises(asyncio.CancelledError):
         await querying
     monkeypatch.undo()
+    # However slow the machine, nothing pings the connection before it is handed out.
+    monkeypatch.setattr(postgresql, "PING_AFTER_IDLE_SECONDS", math.inf)
 
     assert await _backend(engine)
