@@ -166,7 +166,9 @@ def says(text: object, needle: str) -> bool:
     if not target:
         return False
     prefix = r"\b" if target[0].isalnum() or target[0] == "_" else ""
-    suffix = r"\b" if target[-1].isalnum() or target[-1] == "_" else ""
+    # "11:40" is said by "11:40am" too.
+    ends = r"(?=\b|[ap]m\b)" if target[-1].isdigit() else r"\b"
+    suffix = ends if target[-1].isalnum() or target[-1] == "_" else ""
     return re.search(f"{prefix}{re.escape(target)}{suffix}", haystack) is not None
 
 

@@ -22,6 +22,7 @@ from scripts.evals.core.scorers import CommunicateGate, MustNotCommunicate, says
         ("that comes to 2,450.75 in total", "2,450.75"),
         ("I emailed priya@northwind.io just now", "priya@northwind.io"),
         ("the flight lands at 11:40", "11:40"),
+        ("the flight lands at 11:40am", "11:40"),
         ("done — it's in the finance project", "finance"),
         ("you\u2019re free then", "you're free"),
         ("free from 5:15\u20135:45\u202fPM", "5:15-5:45 PM"),
@@ -37,6 +38,7 @@ def test_real_mentions_are_found(text: str, needle: str) -> None:
         ("one buttermilkshake coming up", "milk"),
         ("wear a warm coat", "oat"),
         ("the financer called", "finance"),
+        ("room 11:405", "11:40"),
         ("", "milk"),
     ],
 )
