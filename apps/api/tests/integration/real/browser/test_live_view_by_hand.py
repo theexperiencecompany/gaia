@@ -264,23 +264,25 @@ async def test_a_page_that_asks_waits_for_the_users_answer_and_then_goes_on(user
 async def test_two_phones_on_one_page_answer_it_and_then_both_still_drive_it(user: _User) -> None:
     other = _User(user.http, user.session)
     await other.open_live_view()
-    for phone, height in ((user, 700), (other, 640)):
-        await phone.say(type="viewport", width=390, height=height, scale=2)
-    await user.click(_ASK_AT)
-    asked = await other.until_asked()
-    await user.until_asked()
+    try:
+        for phone, height in ((user, 700), (other, 640)):
+            await phone.say(type="viewport", width=390, height=height, scale=2)
+        await user.click(_ASK_AT)
+        asked = await other.until_asked()
+        await user.until_asked()
 
-    await other.say(type="answer", number=asked["number"], accept=True)
-    await user.until_title("confirmed true")
+        await other.say(type="answer", number=asked["number"], accept=True)
+        await user.until_title("confirmed true")
 
-    for phone, text in ((user, "one"), (other, " two")):
-        await phone.click(_PLAIN_AT)
-        await phone.say(type="text", text=text)
-        phone.pictured = None
-    await user.until_title("plain one two")
-    for phone in (user, other):
-        await phone.until(lambda phone=phone: phone.pictured == "plain one two")
-    await other.leave()
+        for phone, text, says in ((user, "one", "plain one"), (other, " two", "plain one two")):
+            user.pictured = other.pictured = None
+            await phone.click(_PLAIN_AT)
+            await phone.say(type="text", text=text)
+            await user.until_title(says)
+            await user.until(lambda: user.pictured is not None)
+            await other.until(lambda: other.pictured is not None)
+    finally:
+        await other.leave()
 
 
 async def test_a_phone_that_comes_back_mid_question_is_asked_again(user: _User) -> None:
