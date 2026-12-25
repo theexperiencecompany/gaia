@@ -11,6 +11,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionWorkflowSync
 from app.models.document_models import StoredDocument
+from app.models.email_models import EmailMessage
 from app.models.field_types import Int32, NonBlankStr
 from app.models.payment_models import Seller
 
@@ -117,8 +118,16 @@ class AppleEndedEmail(OutboxPayload):
     subscription_id: str
 
 
+class OutboundEmail(OutboxPayload):
+    """Send one rendered email."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.EMAIL
+
+    message: EmailMessage
+
+
 class SupportEmails(OutboxPayload):
-    """Queue a stored support request's emails: one per support address, then the user's confirmation."""
+    """Email a stored support request: to each support address, then the user's confirmation."""
 
     effect: ClassVar[OutboxEffect] = OutboxEffect.SUPPORT_EMAILS
 
