@@ -70,7 +70,7 @@ function WhenMark({ when }: { when: TaskWhen }) {
   if (when.watch) return <WatchIcon source={when.watch.source} size={15} />;
   if (when.app) return <AppIcon id={when.app} size={15} />;
   const Icon = when.webhook ? WebhookIcon : WHEN_ICONS[when.kind];
-  return <Icon className="size-4 shrink-0 opacity-70" />;
+  return <Icon className="size-4 shrink-0 text-ink-faint" />;
 }
 
 /** When a task is due or runs, on one line. The detail is one click away. */
@@ -576,7 +576,7 @@ export function WhenPopover({
         offset={6}
         className={shapeVariants({
           shape: "xl",
-          className: "w-[21rem] overflow-y-auto outline-none",
+          className: "w-[21rem] overflow-y-auto",
         })}
       >
         <I18nProvider locale={locale}>

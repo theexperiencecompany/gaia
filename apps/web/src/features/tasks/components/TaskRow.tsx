@@ -63,6 +63,7 @@ export default function TaskRow(props: TaskRowProps) {
   const { task, onOpen, isSelected, isNeedFirst } = props;
   const isDone = task.state === "done";
   const need = needLabel(task);
+  const isOff = task.state === "paused" && !need;
   const priority =
     task.priority === "none" || !takesPriority(task.when)
       ? null
@@ -79,12 +80,7 @@ export default function TaskRow(props: TaskRowProps) {
         onPress={() => onOpen(task)}
         className="absolute inset-0 h-full w-full min-w-0"
       />
-      <div
-        className={cn(
-          "pointer-events-none relative flex gap-3 px-2 py-2",
-          (isDone || (task.state === "paused" && !need)) && "opacity-45",
-        )}
-      >
+      <div className="pointer-events-none relative flex gap-3 px-2 py-2">
         <span className="flex size-7 shrink-0 -translate-y-0.5 items-center justify-center">
           <Leading {...props} />
         </span>
@@ -95,9 +91,8 @@ export default function TaskRow(props: TaskRowProps) {
             data-full={task.title}
             className={cn(
               "truncate text-sm leading-5",
-              isDone
-                ? "text-ink-muted line-through decoration-line-strong"
-                : "text-ink",
+              isDone || isOff ? "text-ink-muted" : "text-ink",
+              isDone && "line-through decoration-line-strong",
               !task.title && "text-ink-faint",
             )}
           >
