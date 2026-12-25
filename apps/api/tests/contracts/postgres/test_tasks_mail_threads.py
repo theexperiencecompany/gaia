@@ -630,6 +630,19 @@ async def test_a_mail_that_sends_the_user_on_gets_a_new_mail_drafted_to_whom_it_
     assert await _heard_on(sent_on) == [[THREAD, opened]] * 2
 
 
+async def test_a_new_mail_is_read_in_the_account_its_thread_is_in(
+    db: AsyncEngine, gmail: Mailbox, sent_on: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = make_integration_record(make_integration_account("ca_2"), user_id=ME)
+    monkeypatch.setattr(thread_reader, "get_account_record", AsyncMock(return_value=record))
+    async with db.begin() as connection:
+        await connection.execute(text("UPDATE tasks SET external_ref_account = 'ca_2'"))
+    gmail.asked_as.clear()
+    gmail.says = [decision()]
+    await _run_by_hand(sent_on)
+    assert gmail.asked_as == {(ME, provider_account_id("ca_2"))}
+
+
 async def test_a_listener_of_the_users_own_hears_what_they_chose_whatever_is_drafted(
     db: AsyncEngine, gmail: Mailbox, sent_on: str
 ) -> None:
