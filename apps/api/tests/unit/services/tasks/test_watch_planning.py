@@ -573,16 +573,27 @@ async def test_a_file_of_text_is_watched_as_what_is_written_into_it(web: Web) ->
     assert read.watch is not None
     assert read.watch.source.pick == WatchPick(list_path="pre")
     assert (read.watch.source.rung, read.reading) == (WatchRung.PAGE, "3 there now")
+    assert read.watch.condition.counts == "a new release"
+    # Not every line written into a file is what they wait for, whatever the model says.
+    _set_up(web, kind="list", which_list="A", lines=[], counts=None)
+    read = await _read(BLOG, "released")
+    assert read.watch is not None
+    assert read.watch.condition.counts == "tell me when it is released"
+    web.put(OTHER, _blog(*POSTS))
+    read = await _read(OTHER, "released")
+    assert read.watch is not None
+    assert read.watch.condition.counts is None
 
 
 TERMS = "<title>Terms of use</title><h1>Terms</h1><p>We may change these.</p><p>Be kind.</p>"
 
 
+@pytest.mark.parametrize("setup", [{"kind": "elsewhere"}, {"kind": "state", "lines": []}])
 async def test_a_named_page_that_does_not_say_it_yet_is_watched_for_the_day_it_does(
-    web: Web,
+    web: Web, setup: dict[str, object]
 ) -> None:
     web.put(SHOP, TERMS)
-    _set_up(web, kind="elsewhere")
+    _set_up(web, **setup)
     web.model.says["task_watch_plan"] = {"search": "terms"}
     web.finds["terms"] = {"https://news.example/1": "Terms"}
     web.put("https://news.example/1", "", 403)

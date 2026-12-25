@@ -28,7 +28,7 @@ from app.services.tasks.watching import questions
 from app.services.tasks.watching.beginning import first_look, slowest_allowed, watch_of
 from app.services.tasks.watching.documents import FEED_PATH
 from app.services.tasks.watching.fetching import Fetched, Unseen, fetch
-from app.services.tasks.watching.lists import EntryList, lists_on, title_key
+from app.services.tasks.watching.lists import FILE_OF_TEXT, EntryList, lists_on, title_key
 from app.services.tasks.watching.looked import Unproven
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
@@ -213,10 +213,9 @@ async def _on_page(
     if setup.question is not None:
         return WatchReadResponse(question=setup.question)
     pick, not_there = _pick(setup, page), f"GAIA couldn't find it on {source.site or 'that page'}"
-    if setup.kind == "elsewhere" and _ABOUT_MONEY.search(sentence) is None:
-        return _NotThereYet(trouble=not_there)
     if setup.kind == "elsewhere" or (pick is None and setup.kind != "uptime"):
-        return WatchReadResponse(trouble=not_there)
+        is_price = setup.kind == "number" or _ABOUT_MONEY.search(sentence) is not None
+        return (WatchReadResponse if is_price else _NotThereYet)(trouble=not_there)
     awaited = _awaited(sentence, setup)
     if awaited is not None and setup.is_true_now:
         return _so_already(setup.label, setup.value or awaited)
@@ -365,11 +364,19 @@ def _drafted(sentence: str, setup: questions.SetUp, source: WatchSource) -> Watc
             target=_awaited(sentence, setup),
             states=setup.states if template is WatchTemplate.STATE else [],
             final_states=setup.final_states if template is WatchTemplate.STATE else [],
-            counts=setup.counts if template is WatchTemplate.NEW_ITEMS else None,
+            counts=_counting(sentence, setup, source),
             reply_by=setup.by.astimezone(UTC) if setup.by is not None else None,
         ),
         every_minutes=max(wanted, slowest),
     )
+
+
+def _counting(sentence: str, setup: questions.SetUp, source: WatchSource) -> str | None:
+    """Return which entries of a list count; None when every one does, which no file of text means by its lines."""
+    if setup.kind != "list":
+        return None
+    is_text = source.pick is not None and source.pick.list_path == FILE_OF_TEXT
+    return setup.counts or (sentence if is_text else None)
 
 
 def _awaited(sentence: str, setup: questions.SetUp) -> str | None:
