@@ -451,7 +451,6 @@
 @source "../../[locale]/(landing)/page.tsx";
 @source "../../[locale]/(unindexed)/error.tsx";
 @source "../../[locale]/(unindexed)/layout.tsx";
-@source "../../[locale]/(unindexed)/loading.tsx";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";
 @source "../../../components/ui/holo-card/BackCardContent.tsx";
@@ -482,6 +481,7 @@
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignInCard.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
+@source "../../../features/auth/components/StillCard.tsx";
 @source "../../../features/auth/hooks/useAuth.ts";
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";
@@ -731,8 +731,11 @@
 @source "../../[locale]/(landing)/use-cases/page.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/desktop-login-client.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/layout.tsx";
+@source "../../[locale]/(unindexed)/desktop-login/loading.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/page.tsx";
+@source "../../[locale]/(unindexed)/login/loading.tsx";
 @source "../../[locale]/(unindexed)/login/page.tsx";
+@source "../../[locale]/(unindexed)/payment/loading.tsx";
 @source "../../../features/artifacts/openui/components/barLayout.ts";
 @source "../../../features/artifacts/openui/components/BarsView.tsx";
 @source "../../../features/artifacts/openui/components/ChartFigure.tsx";
