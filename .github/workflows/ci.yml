@@ -390,17 +390,10 @@ jobs:
 
       # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
       # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
-      # Tag-pinned so CI and `mise install` (mise.toml [tools]) run one binary.
+      # The version mise.toml [tools] pins, so CI and `mise install` run one binary.
       - name: Install ratchet
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
-        shell: bash
-        env:
-          RATCHET_VERSION: v0.1.4
-        run: |
-          if ! command -v ratchet >/dev/null 2>&1; then
-            curl -fsSL "https://raw.githubusercontent.com/itsthecsguy/ratchet/$RATCHET_VERSION/scripts/install.sh" | sh
-            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          fi
+        run: bash scripts/ci/audit.sh ratchet
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.

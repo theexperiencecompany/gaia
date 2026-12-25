@@ -1,7 +1,7 @@
 """ci_speed.py — which CI and deploy steps got slower, and what to say about them, behind speed.py.
 
 A step is slower when its last STREAK runs each took RATIO times its usual time and
-MIN_SECONDS more. Replayed over 120 runs of December 2026 that is about 3 alerts a day,
+MIN_SECONDS more, or passed its limit in BUDGET_SECONDS. Replayed over 120 runs of December 2026 that is about 3 alerts a day,
 all real; one slow machine never makes one.
 """
 
@@ -37,6 +37,11 @@ BUDGET_SECONDS: Mapping[str, float] = {
     f"{QUEUE}: {WHOLE_RUN}": 12 * 60,
     f"{DEPLOY}: {WHOLE_RUN}": 20 * 60,
     SHIPPED_TO_MERGED: 30 * 60,
+    # These take as long as the change makes them. Limits are well above the slowest healthy run
+    # of 2026-12-20 to 25: 279 s, 326 s and 126 s.
+    f"{QUEUE}: verify-contracts / Run this job's checks through nx": 7 * 60,
+    f"{QUEUE}: verify-python / Run this job's checks through nx": 8 * 60,
+    f"{DEPLOY}: build-images / docker-apps (voice-agent) / Build and push the image": 4 * 60,
 }
 
 ISSUE_LABEL = "ci-slower"
@@ -104,6 +109,9 @@ def slowdowns(runs: Sequence[Run], accepted: Mapping[str, float]) -> list[Slowdo
         if key in BUDGET_SECONDS:
             usual = max(BUDGET_SECONDS[key], accepted.get(key, 0.0))
             limit = usual
+        elif any(limited.startswith(f"{key} / ") for limited in BUDGET_SECONDS):
+            # A job is as long as its limited step: that step's limit judges it.
+            continue
         else:
             measured = _usual(values)
             if measured is None:

@@ -62,6 +62,26 @@ detect_secrets = "uvx detect-secrets scan --all-files"  # pragma: allowlist secr
 
 
 [dependency-groups]
+# What python -m app.browser_host imports, and nothing else: the Dockerfile's browser-host image
+# installs only this. Unpinned: the lock resolves each beside the backend group's own bounds.
+browser-host = [
+  "cryptography",
+  "fastapi",
+  "filelock",
+  "h2",
+  "httpcore",
+  "httpx",
+  "loguru",
+  "meteorjson[orjson]",
+  "pillow",
+  "playwright",
+  "psutil",
+  "pydantic-settings",
+  "python-dotenv",
+  "tldextract",
+  "uvicorn",
+  "websockets",
+]
 dev = [
   # the migration tool's load path is tested against the real schema (tests/contracts/postgres)
   "gaia-db-migration",

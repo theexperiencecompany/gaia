@@ -34,6 +34,7 @@ JS = {
     "bot-telegram",
     "bot-whatsapp",
     "bots-e2e",
+    "browser-host-worker",
     "cli",
     "desktop",
     "mobile",
