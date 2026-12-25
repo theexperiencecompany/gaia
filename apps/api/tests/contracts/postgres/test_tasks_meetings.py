@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
 from langchain_core.runnables import RunnableConfig
+from pydantic import ValidationError
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -46,7 +47,7 @@ from app.models.web_search_models import SearchResultItem, WebSearchResult
 from app.schemas.tasks import TaskCreateRequest
 from app.services import checked_call
 from app.services.tasks import writing
-from app.services.tasks.engine import checks, pipelines
+from app.services.tasks.engine import checks, delivering, pipelines
 from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
@@ -405,7 +406,10 @@ async def test_a_briefing_that_does_not_hold_is_written_again_told_why(
 ) -> None:
     task = await _task(pg_engine, MEETING_PREP_KEY, MEETING_PREP_BODY)
     calendar.events = {"e1": _event("Acme kickoff", "alice@acme.com")}
-    broken = MalformedStructuredOutputError("no answer", llm_output="Sorry")
+    broken = MalformedStructuredOutputError("not a briefing", llm_output="{}")
+    with pytest.raises(ValidationError) as missing:
+        MeetingBrief.model_validate({})
+    broken.__cause__ = missing.value
     calendar.briefs = [
         broken,
         MeetingBrief(message="See https://made.up", work="A deck"),
@@ -416,7 +420,7 @@ async def test_a_briefing_that_does_not_hold_is_written_again_told_why(
         await _run(task)
     first, second, third = calendar.prompts
     assert second == first + "\n\n" + MEETING_BRIEF_UNREADABLE.format(
-        problems=broken.reason, reply="Sorry"
+        problems="message: Field required; work: Field required", reply="{}"
     )
     assert third == first + "\n\n" + MEETING_BRIEF_REJECTED.format(
         problems="- the link https://made.up is not in the facts\n"
@@ -425,6 +429,43 @@ async def test_a_briefing_that_does_not_hold_is_written_again_told_why(
     about = [line["extra"] for line in logged if "checked_call" in line["message"]]
     assert [(line["area"], line["call"]) for line in about] == [("meeting_prep", "brief")] * 2
     assert await _said(pg_engine) == ["Acme kickoff"]
+
+
+async def test_what_gaia_is_not_sure_it_remembers_is_left_out(
+    pg_engine: AsyncEngine, calendar: Calendar, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unsure = MemorySearchResult(
+        memories=[MemoryEntry(content="Another Alice sails")], has_confident_match=False
+    )
+    monkeypatch.setattr(prep, "recall", AsyncMock(return_value=unsure))
+    task = await _task(pg_engine, MEETING_PREP_KEY, MEETING_PREP_BODY)
+    calendar.events = {"e1": _event("Acme kickoff", "alice@acme.com")}
+    calendar.briefs = [MeetingBrief(message="Acme kickoff", work="")]
+    await _starts_soon("e1")
+    await _run(task)
+    (prompt,) = calendar.prompts
+    assert "Another Alice sails" not in prompt
+    assert "WHAT GAIA REMEMBERS\n" not in prompt
+
+
+async def test_a_briefing_they_want_in_their_daily_brief_waits_for_it(
+    pg_engine: AsyncEngine, calendar: Calendar
+) -> None:
+    task = await _task(pg_engine, MEETING_PREP_KEY, MEETING_PREP_BODY)
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("UPDATE tasks SET delivery = 'brief'"))
+    calendar.events = {"e1": _event("Acme kickoff", "alice@acme.com")}
+    calendar.briefs = [MeetingBrief(message="With Alice", work="")]
+    await _starts_soon("e1")
+    with (
+        patch.object(delivering, "brief_carries_today", AsyncMock(return_value=True)),
+        patch.object(delivering, "hold_for_brief", AsyncMock()) as hold,
+    ):
+        await _run(task)
+    assert hold.await_args is not None
+    [owner, source, lines] = hold.await_args.args
+    assert (owner, source.id, lines) == (ME, task.id, ["With Alice"])
+    assert await _said(pg_engine) == []
 
 
 async def test_two_meetings_at_once_are_briefed_and_left_to_the_agent_each_with_its_own_facts(
