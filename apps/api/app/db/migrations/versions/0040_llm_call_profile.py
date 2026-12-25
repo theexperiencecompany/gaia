@@ -1,7 +1,7 @@
 """Label every model call with its job and step, and record what its input was made of.
 
-Revision ID: 0035_llm_call_profile
-Revises: 0034_repair_profile_phrases
+Revision ID: 0040_llm_call_profile
+Revises: 0038_email_topics
 Create Date: 2026-12-23
 """
 
@@ -31,8 +31,8 @@ _ERROR_FAMILIES_AFTER = (
     "'timeout'"
 )
 
-revision: str = "0035_llm_call_profile"
-down_revision: str | Sequence[str] | None = "0034_repair_profile_phrases"
+revision: str = "0040_llm_call_profile"
+down_revision: str | Sequence[str] | None = "0038_email_topics"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
