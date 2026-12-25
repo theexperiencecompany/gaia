@@ -22,7 +22,7 @@ from app.agents.core.outcome_review import (
 )
 from app.agents.prompts import todo_prompts
 from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
-from app.agents.tools.finish_task_tool import finish_task
+from app.agents.tools.finish_task_tool import finish_run
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
@@ -324,7 +324,7 @@ class TestTheRunSaysItFoundNothingForTheUser:
         )
 
     def test_the_tool_takes_the_argument_the_review_reads(self) -> None:
-        assert finish_task.args["nothing_for_user"]["type"] == "boolean"
+        assert finish_run.args["nothing_for_user"]["type"] == "boolean"
 
 
 class TestReviewRun:

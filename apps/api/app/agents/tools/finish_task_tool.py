@@ -1,7 +1,7 @@
-"""Finish task tool: how a subagent, and the executor, end a run.
+"""How a run ends: finish_task for a subagent, finish_run for the executor.
 
-The tool name MUST match `FINISH_TASK_NAME` in `app.constants.general` —
-the bigtool router and subagent runner key off that constant.
+Both are FINISH_TASK_NAME to their model: the bigtool router and the subagent runner key off that
+name. Only the executor's run is held to an outcome, so only its version asks for one.
 """
 
 from typing import Annotated
@@ -11,24 +11,29 @@ from langchain_core.tools import tool
 from app.constants.agents import OUTCOMES_EXPLAINED, OutcomeState
 from app.constants.general import FINISH_TASK_NAME
 
-
-@tool(
-    description=(
-        "Finish the task and return the final result to the parent. `result` must "
-        "contain the ACTUAL deliverable in full, not a description of what you did. "
-        "If the task asked for a list, records, or data, include every item with its "
-        "details (do not return a count, a few highlights, or a 'successfully "
-        "retrieved X' summary in place of the data). The data itself is the result; "
-        "the parent only sees what you put here."
-    )
+_FINISHES_WITH_THE_DELIVERABLE = (
+    "Finish the task and return the final result to the parent. `result` must "
+    "contain the ACTUAL deliverable in full, not a description of what you did. "
+    "If the task asked for a list, records, or data, include every item with its "
+    "details (do not return a count, a few highlights, or a 'successfully "
+    "retrieved X' summary in place of the data). The data itself is the result; "
+    "the parent only sees what you put here."
 )
-async def finish_task(
+
+
+@tool(FINISH_TASK_NAME, description=_FINISHES_WITH_THE_DELIVERABLE)
+async def finish_task(result: str) -> str:
+    return result
+
+
+@tool(FINISH_TASK_NAME, description=_FINISHES_WITH_THE_DELIVERABLE)
+async def finish_run(
     result: str,
     outcome: Annotated[
-        OutcomeState | None,
-        f"Where the request stands. {OUTCOMES_EXPLAINED} The executor always sets it. "
+        OutcomeState,
+        f"Where the request stands. {OUTCOMES_EXPLAINED} "
         "When the run needs something only the user can give, call ask_user instead.",
-    ] = None,
+    ],
     nothing_for_user: Annotated[
         bool,
         "Leave false unless this run's own instructions say when to set it. true: the run "
@@ -39,12 +44,3 @@ async def finish_task(
     # Both are read off the tool call by the run's outcome review, not returned.
     del outcome, nothing_for_user
     return result
-
-
-# Import-time guarantee that a rename doesn't silently break the
-# finish_task → END short-circuit.
-# nosec B101 — intentional invariant, not security-sensitive.
-assert finish_task.name == FINISH_TASK_NAME, (  # nosec B101
-    f"finish_task tool name mismatch: tool exposes {finish_task.name!r} but "
-    f"FINISH_TASK_NAME is {FINISH_TASK_NAME!r}"
-)

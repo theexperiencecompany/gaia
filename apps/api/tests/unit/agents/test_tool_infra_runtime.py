@@ -12,6 +12,7 @@ from langchain_core.tools import BaseTool, tool
 from langgraph.store.base import SearchOp
 import pytest
 
+from app.agents.core.graph_builder.build_graph import executor_tool_dict
 from app.agents.core.nodes.pre_model_hooks import worker_pre_model_hooks
 from app.agents.core.subagents.base_subagent import (
     SubAgentFactory,
@@ -37,6 +38,7 @@ from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
     build_provider_parent_tool_runtime_config,
 )
+from app.agents.tools.finish_task_tool import finish_run, finish_task
 from app.agents.tools.instructions_tools import (
     get_user_instructions,
     update_integration_instructions,
@@ -1117,6 +1119,14 @@ def test_a_scoped_subagent_binds_its_space_the_proxy_and_finish_task():
     assert {name: tool.name for name, tool in scoped.items() if name in initial_ids} == {
         name: name for name in initial_ids
     }
+
+
+def test_only_the_executor_ends_through_the_finish_that_requires_an_outcome():
+    registry = cast(ToolRegistry, _DummyRegistry([normal_tool], {"normal_tool": normal_tool}))
+    scoped, _ = _scoped_provider_tools()
+
+    assert scoped[FINISH_TASK_NAME] is finish_task
+    assert executor_tool_dict(registry)[FINISH_TASK_NAME] is finish_run
 
 
 def test_a_scoped_subagent_can_read_and_save_only_its_own_integrations_instructions():
