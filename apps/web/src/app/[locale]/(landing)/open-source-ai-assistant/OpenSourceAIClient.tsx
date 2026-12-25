@@ -2,9 +2,9 @@
 
 import { ArrowUpRight01Icon, Tick02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
-import Link from "next/link";
 import ComparisonTable from "@/components/seo/ComparisonTable";
 import FAQAccordion from "@/components/seo/FAQAccordion";
+import { LinkButton } from "@/components/shared/LinkButton";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import PersonaSEOSection from "@/features/landing/components/sections/PersonaSEOSection";
@@ -152,7 +152,11 @@ function TitledCardGrid({ cards }: { readonly cards: readonly TitledCard[] }) {
       {cards.map((card) => (
         <div
           key={card.title}
-          className={surfaceVariants({ tone: "panel", size: "lg" })}
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className: "rounded-[2rem]",
+          })}
         >
           <h3 className="mb-2 text-lg font-semibold text-ink-strong">
             {card.title}
@@ -223,7 +227,13 @@ export default function OpenSourceAIClient() {
           description="An assistant reads your email and acts in your accounts. Being able to read its code and choose where it runs changes how far you can trust it."
         />
         <div className="w-full max-w-3xl">
-          <div className={surfaceVariants({ tone: "panel", size: "lg" })}>
+          <div
+            className={surfaceVariants({
+              tone: "panel",
+              size: "lg",
+              className: "rounded-[2rem]",
+            })}
+          >
             <div className="space-y-6 text-left">
               {openSourceReasons.map((reason) => (
                 <div key={reason.title}>
@@ -302,45 +312,32 @@ export default function OpenSourceAIClient() {
             }))}
           />
           <div className="mt-6 flex flex-wrap items-center gap-4">
-            <Link
-              href="/cli"
-              className={surfaceVariants({
-                pad: "none",
-                className:
-                  "inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover",
-              })}
-            >
-              Install guide
-            </Link>
-            <Link
+            <LinkButton href="/cli">Install guide</LinkButton>
+            <LinkButton
               href="https://github.com/theexperiencecompany/gaia"
-              className={surfaceVariants({
-                pad: "none",
-                className:
-                  "inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover",
-              })}
+              variant="default-soft"
               target="_blank"
               rel="noopener noreferrer"
             >
               View on GitHub
               <ArrowUpRight01Icon className="h-4 w-4" />
-            </Link>
-            <Link
+            </LinkButton>
+            <LinkButton
               href="https://docs.heygaia.io"
-              className="inline-flex items-center gap-2 rounded-2xl border border-line-strong px-5 py-3 text-sm font-medium text-ink-body transition hover:border-ink-ghost hover:text-ink-strong"
+              variant="default-soft"
               target="_blank"
               rel="noopener noreferrer"
             >
               Read the docs
               <ArrowUpRight01Icon className="h-4 w-4" />
-            </Link>
+            </LinkButton>
           </div>
         </div>
       </section>
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
+        <h2 className="title-section mb-2 text-center">
           Frequently asked questions
         </h2>
         <p className="mb-10 text-center text-ink-muted">

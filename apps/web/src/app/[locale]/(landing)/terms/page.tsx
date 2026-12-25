@@ -1,3 +1,4 @@
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 
@@ -14,6 +15,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Review GAIA's Terms of Service to understand your rights, responsibilities, and the terms governing your use of our AI assistant platform and services.",
   path: "/terms",
+  card: { title: "Terms of service", pose: "folder" },
   keywords: [
     "Terms of Service",
     "User Agreement",
@@ -27,7 +29,8 @@ export const metadata: Metadata = generatePageMetadata({
 function TermsIntro() {
   return (
     <>
-      <h1 className="mb-4 text-3xl font-bold">Terms of Service Agreement</h1>
+      <PageGaia pose="folder" isLeft />
+      <h1 className="title-page mb-4">Terms of Service Agreement</h1>
       <p className="mb-4 text-sm">Effective Date: August 14, 2026</p>
       <p className="mb-4">
         This Terms of Service Agreement (this "Agreement") is entered into by

@@ -1,21 +1,13 @@
-import Image from "next/image";
-import Link from "next/link";
-import { cloneElement, isValidElement } from "react";
 import type { SiteNavigationElement, WebPage, WithContext } from "schema-dts";
 import { FooterWordmark } from "@/components/navigation/FooterWordmark";
-import { StatusBadge } from "@/components/navigation/StatusBadge";
+import { FooterBar } from "@/components/navigation/footer/FooterBar";
+import { FooterLinks } from "@/components/navigation/footer/FooterLinks";
+import { Valley, ValleySky } from "@/components/navigation/footer/Valley";
 import JsonLd from "@/components/seo/JsonLd";
-import { SiteLink } from "@/components/seo/SiteLink";
-import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
-import { GrainOverlay } from "@/components/ui/GrainOverlay";
-import { connect, footerSections } from "@/config/appConfig";
-import { getImageDimensions } from "@/lib/imageDimensions";
+import { footerSections } from "@/config/appConfig";
 import { siteConfig } from "@/lib/seo";
 
-const FOOTER_GLOW = getImageDimensions(
-  "/images/wallpapers/subtle_glow_deep_blues.webp",
-);
-
+/** The page turns into the valley's sky; GAIA's name stands behind the pines, and the links lie on glass. */
 export default function Footer() {
   const navigationSchema: WithContext<SiteNavigationElement> = {
     "@context": "https://schema.org",
@@ -40,128 +32,21 @@ export default function Footer() {
   return (
     <>
       <JsonLd data={navigationSchema} />
-      {/* z above the fixed bottom BlurStack (z-10) so the wordmark is never
-          blurred by the viewport-edge blur — but below the fixed navbar
-          (z-nav) so the footer can never paint over navigation. The footer's
-          height is set by its own content; the glow wallpaper fills behind it
-          and is anchored to the bottom so the brightest part of the glow sits
-          under the wordmark on every viewport. */}
-      <footer className="relative z-20 w-full overflow-hidden bg-background">
-        <GlowBackdrop glow="footer" className="origin-bottom object-bottom">
-          <Image
-            src="/images/wallpapers/subtle_glow_deep_blues.webp"
-            alt=""
-            width={FOOTER_GLOW.width}
-            height={FOOTER_GLOW.height}
-            sizes="100vw"
-            priority={false}
-            className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-150 object-cover object-bottom select-none"
-          />
-        </GlowBackdrop>
-
-        {/* Fade the footer's top edge into the page background above, so the
-            wallpaper's edge never reads as a hard line against the last
-            section. The via-stop holds the background color a beat longer
-            before easing out, so the transition reads as a soft glow instead
-            of a straight ramp. z-0 (not a higher layer) keeps the fade in the
-            same paint step as the wallpaper, above it by DOM order but below
-            the content below — otherwise its lower half washes over the link
-            column headings, which sit inside the fade's 12rem band. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 hidden h-48 bg-linear-to-b from-background dark:block via-background/50 to-transparent" />
-
-        {/* Film-grain over the wallpaper — breaks up gradient banding in the
-            glow and gives the footer a tactile, printed feel. */}
-        <GrainOverlay variant="surface" className="z-20" />
-
-        {/* Content: link columns and the halftone wordmark. This is what sets
-            the footer's height — the top padding leaves the dark upper part of
-            the glow visible so the footer blends into the page above.
-            Deliberately NO z-index: a z-index here would create a stacking
-            context, which isolates blending and would leave the wordmark's
-            mix-blend-mode with an empty backdrop instead of the wallpaper.
-            Paint order over the wallpaper comes from `relative` + DOM order. */}
-        <div className="relative flex flex-col gap-8 px-6 pt-24 pb-1 sm:gap-10 sm:px-8 lg:px-10">
-          <div className="mx-auto flex w-full max-w-7xl flex-wrap justify-between gap-10">
-            {footerSections.map((section) => (
-              <div key={section.title} className="flex flex-col items-start">
-                <div className="mb-3 font-serif text-sm font-medium uppercase tracking-wider text-ink-strong">
-                  {section.title}
-                </div>
-                {section.links.map((link) => (
-                  <SiteLink
-                    key={link.href}
-                    href={link.href}
-                    prefetch={false}
-                    target={link.external ? "_blank" : undefined}
-                    rel={link.external ? "noopener noreferrer" : undefined}
-                    aria-label={link.ariaLabel}
-                    className="py-1 text-sm text-ink transition-colors hover:text-accent"
-                  >
-                    {link.label}
-                  </SiteLink>
-                ))}
-              </div>
-            ))}
-          </div>
-
-          <div className="mx-auto w-full max-w-7xl">
-            <FooterWordmark />
-          </div>
-
-          {/* Bottom bar under the wordmark. A 3-column grid rather than
-              flex+space-between, so the company mark is centered against the
-              footer itself and does not drift as the status badge and the
-              social row change width. */}
-          <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center justify-items-center gap-6 sm:grid-cols-3">
-            <StatusBadge />
-
-            <Link
-              href="https://twitter.com/madebyexp"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-6 items-center gap-2 rounded-full bg-glass px-3 py-1 text-sm text-ink transition-colors hover:text-accent"
-            >
-              {/* Sized to the text's line box so the mark and the wordmark
-                  share one height instead of the mark towering over it. */}
-              <Image
-                src="/brand/experience_logo_white.svg"
-                alt=""
-                width={20}
-                height={20}
-                className="flip-on-light h-5 w-5"
-              />
-              The Experience Company Inc.
-            </Link>
-
-            <div className="flex items-center gap-4 rounded-full bg-glass px-3 py-1.5 sm:justify-self-end">
-              {connect.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  target={link.external ? "_blank" : undefined}
-                  rel={link.external ? "noopener noreferrer" : undefined}
-                  title={link.description}
-                  aria-label={`${link.label}: ${link.description}`}
-                  className="-m-2 p-2 text-ink transition-colors hover:text-accent"
-                >
-                  {/* Drop each icon's brand color so the row reads as one set
-                      and inherits the hover state. The icon is decorative:
-                      the link already carries its name in aria-label. */}
-                  {isValidElement<{
-                    color?: string;
-                    "aria-hidden"?: boolean;
-                  }>(link.icon)
-                    ? cloneElement(link.icon, {
-                        color: undefined,
-                        "aria-hidden": true,
-                      })
-                    : link.icon}
-                </Link>
-              ))}
+      <div className="relative">
+        <ValleySky />
+        {/* Above the blur at the bottom of the screen (z-10) and below the navbar (z-nav). */}
+        <footer className="relative isolate z-20 overflow-x-clip [--above:6.75rem] [--ground:0] [--melt:15rem] sm:[--above:4.625rem] sm:[--ground:1] sm:[--melt:23rem]">
+          <Valley>
+            <div className="mx-auto w-[88%] max-w-[92rem] pt-36 sm:w-[89%] sm:pt-43">
+              <FooterWordmark />
             </div>
+          </Valley>
+          <div className="on-media relative mx-3 mt-24 mb-3 rounded-[2.25rem] bg-[rgb(9_30_38/0.34)] px-6 pt-12 pb-8 backdrop-blur-2xl backdrop-saturate-150 sm:mx-6 sm:mt-24 sm:mb-6 sm:rounded-[2.75rem] sm:px-12 sm:pt-16">
+            <FooterLinks />
+            <FooterBar />
           </div>
-        </div>
-      </footer>
+        </footer>
+      </div>
     </>
   );
 }

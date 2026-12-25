@@ -49,7 +49,10 @@ export function PickCard({
   return (
     <section
       id={id}
-      className={surfaceVariants({ size: "lg", className: "scroll-mt-32" })}
+      className={surfaceVariants({
+        size: "lg",
+        className: "rounded-[2rem] scroll-mt-32",
+      })}
     >
       {(rankLabel || sponsoredLabel) && (
         <p className="mb-1 flex items-center gap-3 text-sm text-ink-faint">

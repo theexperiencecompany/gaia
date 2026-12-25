@@ -52,17 +52,9 @@ export default function UserContainer() {
           </div>
         </div>
         {isOpen ? (
-          <ChevronsDownUp
-            className="text-ink-faint transition"
-            width={20}
-            height={20}
-          />
+          <ChevronsDownUp className="transition" width={20} height={20} />
         ) : (
-          <ChevronsUpDown
-            className="text-ink-faint transition"
-            width={20}
-            height={20}
-          />
+          <ChevronsUpDown className="transition" width={20} height={20} />
         )}
       </GaiaButton>
     </SettingsMenu>

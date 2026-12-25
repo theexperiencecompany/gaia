@@ -1,9 +1,9 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ExperimentalFeatureRow } from "@/features/settings/components/ExperimentalFeatureRow";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
-import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { useFeatureFlags } from "@/features/settings/hooks/useFeatureFlags";
 
@@ -33,9 +33,11 @@ export default function ExperimentalFeaturesSettings() {
           </div>
         )}
         {isEmpty && (
-          <SettingsRow
-            label="Nothing to try right now"
-            description="New experiments will show up here."
+          <EmptyState
+            size="card"
+            pose="brush"
+            title="Nothing to try right now"
+            description="New experiments show up here first."
           />
         )}
         {features.map((feature) => (

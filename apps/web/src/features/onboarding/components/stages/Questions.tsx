@@ -46,7 +46,7 @@ function AnswersSaveStatus({
         <OnboardingBotBubble lines={[ANSWERS_SAVE_FAILED_MESSAGE]} />
         <OnboardingCTAButton
           className="sm:ml-10.75"
-          onClick={answersSave.retry}
+          onPress={() => answersSave.retry()}
         >
           {FINISH_RETRY_LABEL}
         </OnboardingCTAButton>

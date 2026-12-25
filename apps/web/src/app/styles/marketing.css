@@ -12,3 +12,35 @@
 @custom-variant dark (&:is(.dark *));
 @custom-variant light (&:is(.light *));
 @plugin "tailwindcss-animate";
+
+/* Homepage motion: things that hang in the air, rows that drift by, a line
+ * that arrives and GAIA's pointer reaching its button. */
+@keyframes home-float {
+  from {
+    transform: translateY(-7px);
+  }
+  to {
+    transform: translateY(7px);
+  }
+}
+@keyframes home-drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes home-point {
+  0%,
+  100% {
+    transform: translate(120px, -90px);
+  }
+  35%,
+  70% {
+    transform: translate(-46px, -18px);
+  }
+}

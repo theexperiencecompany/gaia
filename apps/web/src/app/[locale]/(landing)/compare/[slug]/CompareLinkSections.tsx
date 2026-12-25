@@ -50,7 +50,7 @@ export function CompareRelatedSections({
 
       {relatedComparisons.length > 0 && (
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+          <h2 className="title-section mb-6">
             {t("comparisons.compare_more_tools", { category: category.label })}
           </h2>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -59,7 +59,8 @@ export function CompareRelatedSections({
                 key={comp.slug}
                 href={`/compare/${comp.slug}`}
                 className={surfaceVariants({
-                  className: "group transition-colors hover:bg-card-hover",
+                  className:
+                    "rounded-[2rem] group transition-colors hover:bg-card-hover",
                 })}
               >
                 <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-ink-strong group-hover:text-accent">
@@ -89,7 +90,7 @@ export function CompareRelatedSections({
 
       {relatedPersonas.length > 0 && (
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+          <h2 className="title-section mb-6">
             {t("comparisons.gaia_for_role")}
           </h2>
           <div className="grid gap-4 sm:grid-cols-3">
@@ -98,7 +99,8 @@ export function CompareRelatedSections({
                 key={persona.slug}
                 href={`/for/${persona.slug}`}
                 className={surfaceVariants({
-                  className: "group transition-colors hover:bg-card-hover",
+                  className:
+                    "rounded-[2rem] group transition-colors hover:bg-card-hover",
                 })}
               >
                 <h3 className="mb-2 text-base font-medium text-ink-strong group-hover:text-accent">
@@ -123,9 +125,7 @@ export function CompareExploreMore({
 }: Pick<CompareLinkSectionsProps, "name" | "hubHref" | "t">) {
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-        {t("common.explore_more")}
-      </h2>
+      <h2 className="title-section mb-6">{t("common.explore_more")}</h2>
       <div className="grid gap-4 sm:grid-cols-3">
         <LinkCard
           href={hubHref}

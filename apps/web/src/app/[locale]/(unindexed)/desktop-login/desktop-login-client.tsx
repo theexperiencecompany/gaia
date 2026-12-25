@@ -9,7 +9,6 @@ import { type ReactNode, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ArrowUpRight } from "@/components/shared/icons";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
-import { RaisedButton } from "@/components/ui/raised-button";
 import { authApi } from "@/features/auth/api/authApi";
 import { useElectron } from "@/hooks/useElectron";
 import { track } from "@/lib/analytics";
@@ -162,10 +161,10 @@ export function DesktopLoginClient({
     loginBody = (
       <>
         {status === "ready" && (
-          <RaisedButton className="w-fit gap-3" onClick={handleOpenLogin}>
+          <GaiaButton className="w-fit gap-3" onPress={handleOpenLogin}>
             <ArrowUpRight className="h-5 w-5" />
             Open Login in Browser
-          </RaisedButton>
+          </GaiaButton>
         )}
 
         {status === "opened" && (
@@ -225,7 +224,6 @@ export function DesktopLoginClient({
             <SelfHostServerForm currentOrigin={null} unreachable={false} />
           ) : (
             <GaiaButton
-              shape="pill"
               variant="ghost"
               size="sm"
               tone="muted"

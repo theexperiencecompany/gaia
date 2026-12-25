@@ -6,6 +6,7 @@ import { formatDay } from "@shared/utils";
 import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -15,7 +16,6 @@ import { track } from "@/lib/analytics";
 import { whenIdle } from "@/lib/idle";
 import { NotificationStatus } from "../../../types/features/notificationTypes";
 import { NotificationConnectBanner } from "./NotificationConnectBanner";
-import { NotificationsEmptyState } from "./NotificationsEmptyState";
 import { UnreadCountChip } from "./UnreadCountChip";
 
 interface NotificationCenterProps {
@@ -113,20 +113,20 @@ export function NotificationCenter({
     );
   } else if (filteredNotifications.length === 0) {
     body = (
-      <div className="flex items-center justify-center px-6 py-12">
-        <NotificationsEmptyState
-          title={
-            activeTab === "unread"
-              ? "No unread notifications"
-              : "No notifications yet"
-          }
-          description={
-            activeTab === "unread"
-              ? "You're all caught up."
-              : "New notifications will show up here."
-          }
-        />
-      </div>
+      <EmptyState
+        size="card"
+        pose="asleep"
+        title={
+          activeTab === "unread"
+            ? "You're all caught up"
+            : "No notifications yet"
+        }
+        description={
+          activeTab === "unread"
+            ? "Nothing needs you right now."
+            : "New ones show up here."
+        }
+      />
     );
   } else {
     body = (
@@ -161,7 +161,7 @@ export function NotificationCenter({
             variant="ghost"
             aria-label="Notifications"
             tone="muted"
-            hoverTone="accent"
+            hoverTone="ink"
           >
             {/* pointer-events-none on the count lets the bell underneath
                 capture hover/press; select-none keeps it from being

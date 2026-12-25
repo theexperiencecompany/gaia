@@ -1,49 +1,29 @@
 import type { ReactNode } from "react";
-import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
-import HeroImage from "@/features/landing/components/hero/HeroImage";
+import { PageGaia } from "@/components/shared/PageGaia";
+import type { GaiaPose } from "@/config/gaiaPoses";
 
 interface AuthShellProps {
+  pose: GaiaPose;
   title: string;
   subtitle: string;
   children: ReactNode;
 }
 
-/**
- * Full-screen backdrop + centered glass card shared by the signup page and
- * the local-mode login page. Matches the existing auth surfaces (desktop-login,
- * RedirectLoader): blue gradient wallpaper behind a frosted zinc card with the
- * GAIA wordmark and an Inter heading.
- */
+/** The page the sign-up and the local-mode sign-in forms stand on. */
 export function AuthShell({
+  pose,
   title,
   subtitle,
   children,
 }: Readonly<AuthShellProps>) {
   return (
-    <div
-      data-photo-hero
-      className="on-media relative flex min-h-screen w-full items-center justify-center bg-void"
-    >
-      <div className="fixed inset-0 z-0 opacity-60">
-        <HeroImage />
-      </div>
-
-      <div className="relative z-10 w-full max-w-md px-6">
-        <div className="flex flex-col rounded-3xl bg-frost p-8 backdrop-blur-lg">
-          <div className="mb-6 flex justify-center">
-            <GaiaWordmark alt="GAIA" width={120} height={36} priority />
-          </div>
-
-          <h1 className="mb-1 text-center text-2xl font-semibold text-ink-strong">
-            {title}
-          </h1>
-          <p className="mb-8 text-center text-sm font-light text-ink-body">
-            {subtitle}
-          </p>
-
-          {children}
-        </div>
-      </div>
+    <div className="flex min-h-[80vh] w-full flex-col items-center justify-center px-6 pt-32 pb-16">
+      <PageGaia pose={pose} />
+      <h1 className="title-page text-center">{title}</h1>
+      <p className="mt-4 text-center text-lg text-ink-muted sm:text-xl">
+        {subtitle}
+      </p>
+      <div className="mt-9 w-full max-w-sm">{children}</div>
     </div>
   );
 }

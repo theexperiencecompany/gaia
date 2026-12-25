@@ -1,11 +1,14 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { HubSectionHeader } from "@/components/seo/HubSectionHeader";
+import { buttonVariants } from "@/components/shared/buttonVariants";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/content.css";
 import type { Metadata } from "next";
 import type { ImageProps } from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { VersusLogos } from "@/components/seo/VersusLogos";
 import type { AlternativeData } from "@/features/alternatives/data/alternativesData";
 import { getTranslatedAlternatives } from "@/features/alternatives/data/getTranslatedAlternative";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
@@ -31,6 +34,7 @@ export async function generateMetadata({
     title: t("hub_meta_title"),
     description: t("hub_meta_description"),
     path: "/alternative-to",
+    card: { title: t("hub_title"), pose: "door" },
     markdown: true,
     keywords: [
       "notion alternative",
@@ -82,10 +86,16 @@ function AlternativeCard({
       className={surfaceVariants({
         size: "lg",
         className:
-          "group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+          "rounded-[2rem] group flex flex-col gap-3 transition-colors hover:bg-card-hover",
       })}
     >
-      <VersusLogos name={alt.name} slug={alt.slug} loading={loading} />
+      <BrandIcon
+        size={48}
+        decorative
+        name={alt.name}
+        slug={alt.slug}
+        loading={loading}
+      />
       <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
         {alt.name}
       </h3>
@@ -156,23 +166,20 @@ export default async function AlternativesHubPage({ params }: PageProps) {
     <>
       <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
 
-      <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
+      <div className="mx-auto max-w-6xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-            {t("hub_title")}
-          </h1>
+          <PageGaia pose="door" />
+          <h1 className="title-page mb-4">{t("hub_title")}</h1>
           <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
         </header>
 
-        <div className="space-y-16">
+        <div className="space-y-20">
           {pageCategories.map(([category, items], sectionIndex) => (
             <section key={category}>
-              <h2 className="mb-6 text-2xl font-semibold text-ink-strong">
-                {t(CATEGORY_LABEL_KEYS[category])}
-              </h2>
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              <HubSectionHeader title={t(CATEGORY_LABEL_KEYS[category])} />
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {items.map((alt, index) => (
                   <AlternativeCard
                     key={alt.slug}
@@ -189,18 +196,16 @@ export default async function AlternativesHubPage({ params }: PageProps) {
         <section
           className={surfaceVariants({
             size: "lg",
-            className: "mt-20 text-center",
+            className: "rounded-[2rem] mt-20 text-center",
           })}
         >
-          <h2 className="mb-3 text-2xl font-semibold text-ink-strong">
-            {t("dont_see_your_tool")}
-          </h2>
+          <h2 className="title-part mb-3">{t("dont_see_your_tool")}</h2>
           <p className="mx-auto mb-6 max-w-lg text-ink-muted">
             {t("dont_see_your_tool_desc")}
           </p>
           <SiteLink
             href="/compare"
-            className="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-medium text-on-bright transition-opacity hover:opacity-90"
+            className={buttonVariants({ variant: "primary" })}
           >
             {tCommon("view_comparisons")}
           </SiteLink>

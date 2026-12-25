@@ -182,7 +182,7 @@ export function HandoffDecision({
       {primary}
       {resumable && (
         <Button
-          variant={primary ? "tertiary" : "primary"}
+          variant={primary ? "default-soft" : "primary"}
           tone={primary ? "ink" : "default"}
           className="flex-1 font-semibold"
           onPress={() => decide("continue")}

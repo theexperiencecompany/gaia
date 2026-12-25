@@ -1,3 +1,4 @@
+import "../../../styles/app.css";
 import { LinkUnavailable } from "@/features/short-links/components/LinkUnavailable";
 
 export default function ShortLinkNotFound() {

@@ -46,7 +46,7 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
               tone: "panel",
               pad: "none",
               className:
-                "flex h-13 cursor-pointer items-center gap-2.5 px-4 py-2 transition-colors hover:bg-tint",
+                "rounded-[2rem] flex h-13 cursor-pointer items-center gap-2.5 px-4 py-2 transition-colors hover:bg-tint",
             })}
           >
             <div className="flex min-h-8 items-center -space-x-1.5">
@@ -102,7 +102,7 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
                     tone: "panel",
                     pad: "none",
                     className:
-                      "cursor-pointer px-4 py-2 transition-colors hover:bg-tint",
+                      "rounded-[2rem] cursor-pointer px-4 py-2 transition-colors hover:bg-tint",
                   })}
                 >
                   <div className="flex items-center gap-2">

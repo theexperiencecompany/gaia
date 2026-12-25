@@ -108,10 +108,11 @@ export function SkillRow({
             isIconOnly
             size="sm"
             variant="ghost"
+            tone="muted"
             aria-label={`Edit ${skill.name}`}
             onPress={() => onEdit(skill)}
           >
-            <PencilEdit02Icon className="size-4 text-ink-muted" />
+            <PencilEdit02Icon className="size-4" />
           </GaiaButton>
           <GaiaButton
             isIconOnly

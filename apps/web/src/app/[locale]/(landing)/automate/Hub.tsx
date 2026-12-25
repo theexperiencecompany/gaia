@@ -4,8 +4,10 @@ import { surfaceVariants } from "@shared/cards/surface";
 import Image, { type ImageProps } from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { HubPagination } from "@/components/seo/HubPagination";
+import { HubSectionHeader } from "@/components/seo/HubSectionHeader";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { PageGaia } from "@/components/shared/PageGaia";
 import { getTranslatedCombos } from "@/features/integrations/data/getTranslatedCombo";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import {
@@ -154,11 +156,10 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
     <>
       <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
 
-      <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
+      <div className="mx-auto max-w-6xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-            {t("hub_title")}
-          </h1>
+          <PageGaia pose="machine" />
+          <h1 className="title-page mb-4">{t("hub_title")}</h1>
           <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
@@ -168,7 +169,7 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
         </header>
 
         {/* Letter jump nav */}
-        <div className="mb-12 flex flex-wrap gap-2">
+        <div className="mb-16 flex flex-wrap justify-center gap-2">
           {letters.map((letter) => {
             const targetPage = letterPages.get(letter) ?? 1;
             return (
@@ -179,7 +180,7 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
                     ? `#letter-${letter}`
                     : `${hubPageHref("/automate", targetPage)}#letter-${letter}`
                 }
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-card text-sm font-medium text-ink-muted transition hover:bg-tint hover:text-ink-strong"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-card text-sm font-medium text-ink-muted transition hover:bg-tint hover:text-ink-strong"
               >
                 {letter}
               </SiteLink>
@@ -189,10 +190,8 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
 
         {/* Grouped combos */}
         {pageLetters.map((letter, letterIndex) => (
-          <div key={letter} id={`letter-${letter}`} className="mb-12">
-            <h2 className="mb-4 border-b border-line-strong pb-2 text-xl font-semibold text-ink-body">
-              {letter}
-            </h2>
+          <div key={letter} id={`letter-${letter}`} className="mb-16">
+            <HubSectionHeader title={letter} />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {grouped[letter].map((combo, index) => (
                 <SiteLink
@@ -201,7 +200,7 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
                   className={surfaceVariants({
                     size: "lg",
                     className:
-                      "group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                      "rounded-[2rem] group flex flex-col gap-3 transition-colors hover:bg-card-hover",
                   })}
                 >
                   <div className="flex items-center -space-x-2">
@@ -242,12 +241,10 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
         <div
           className={surfaceVariants({
             size: "lg",
-            className: "mt-8 text-center",
+            className: "rounded-[2rem] mt-8 text-center",
           })}
         >
-          <h2 className="mb-3 text-2xl font-semibold text-ink-strong">
-            {t("dont_see_your_combo")}
-          </h2>
+          <h2 className="title-part mb-3">{t("dont_see_your_combo")}</h2>
           <p className="mb-6 text-ink-muted">{t("dont_see_your_combo_desc")}</p>
           <SiteLink
             className={buttonVariants({ variant: "primary" })}

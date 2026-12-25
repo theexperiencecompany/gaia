@@ -13,6 +13,7 @@ import {
 } from "@icons";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import Spinner from "@/components/ui/spinner";
 import AddProjectModal from "@/features/todo/components/AddProjectModal";
@@ -120,7 +121,7 @@ function SidebarSection({
         key={item.href}
         fullWidth
         className="justify-start text-start text-sm"
-        variant={activeItem === item.href ? "tertiary" : "ghost"}
+        variant={activeItem === item.href ? "nav-active" : "nav"}
         tone={activeItem === item.href ? "body" : "faint"}
         hoverTone={activeItem === item.href ? "none" : "body"}
         inset="tight"
@@ -142,11 +143,7 @@ function SidebarSection({
         </div>
       );
     } else {
-      sectionBody = (
-        <div className="text-center text-xs text-ink-faint italic">
-          {emptyState.message}
-        </div>
-      );
+      sectionBody = <EmptyState size="line" title={emptyState.message} />;
     }
   }
 

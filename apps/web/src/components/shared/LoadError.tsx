@@ -1,4 +1,5 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { cn } from "@/lib/utils";
 
@@ -34,29 +35,16 @@ export function LoadError({
     );
   }
   return (
-    <div
-      className={cn(
-        surfaceVariants({
-          tone: "panel",
-          size: "lg",
-          className: "flex flex-col items-center gap-3 text-center",
-        }),
-        className,
-      )}
+    <EmptyState
+      size="card"
+      pose="stuck"
+      title={title}
+      description={description}
+      className={cn(surfaceVariants({ tone: "panel", pad: "none" }), className)}
     >
-      <p className="text-sm font-medium text-ink">{title}</p>
-      {description && (
-        <p className="max-w-sm text-xs text-ink-faint">{description}</p>
-      )}
-      <GaiaButton
-        size="sm"
-        variant="accent-soft"
-        shape="pill"
-        className="mt-1 font-medium"
-        onPress={onRetry}
-      >
+      <GaiaButton size="sm" variant="default-soft" onPress={onRetry}>
         Try again
       </GaiaButton>
-    </div>
+    </EmptyState>
   );
 }

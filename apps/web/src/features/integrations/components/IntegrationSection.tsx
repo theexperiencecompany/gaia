@@ -94,7 +94,7 @@ const IntegrationRow: React.FC<{
           !isConnected &&
           !integration.instanceSetupRequired && (
             <GaiaButton
-              variant={needsAttention ? "warning-soft" : "accent-soft"}
+              variant={needsAttention ? "warning-soft" : "default-soft"}
               size="sm"
               onPress={() => {
                 onConnect(integration.id);

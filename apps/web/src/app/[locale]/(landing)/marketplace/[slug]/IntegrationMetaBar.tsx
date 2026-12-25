@@ -30,7 +30,7 @@ function MetaCard({ children }: Readonly<{ children: ReactNode }>) {
         tone: "panel",
         size: "sm",
         pad: "none",
-        className: "flex items-center gap-2 px-4 py-3",
+        className: "rounded-[2rem] flex items-center gap-2 px-4 py-3",
       })}
     >
       {children}

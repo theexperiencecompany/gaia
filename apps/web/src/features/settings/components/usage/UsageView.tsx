@@ -14,6 +14,7 @@ import type { FeatureUsage, UsageActivity, UsageSummary } from "@shared/types";
 import { formatCompactNumber, formatDateUTC } from "@shared/utils";
 import { useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
 import { shapeVariants } from "@/components/shared/shape";
@@ -606,9 +607,12 @@ function Trend({
         )}
       </div>
       {isEmpty && (
-        <div className="flex aspect-[16/6] w-full items-center justify-center text-sm text-ink-ghost">
-          Nothing used yet this {monthName}. Your trend will appear here.
-        </div>
+        <EmptyState
+          size="card"
+          pose="glasses"
+          title={`Nothing used yet this ${monthName}`}
+          description="Your days show up here as you go."
+        />
       )}
       {!isEmpty &&
         (R ? (
@@ -718,7 +722,7 @@ function Tools({
         </Tabs>
       </div>
       {rows.length === 0 ? (
-        <p className="py-6 text-sm text-ink-ghost">No tool usage yet.</p>
+        <EmptyState size="line" title="No tools used yet" />
       ) : (
         <>
           <div className="flex flex-col divide-y divide-line">

@@ -91,19 +91,20 @@ export function FirstStepsWidget() {
           // and a button inside a button is not valid markup. It is sized to
           // the glyph, not to a button, so the pill can stay short.
           <span className="ml-auto grid size-5 shrink-0 place-items-center">
-            <ArrowExpand01Icon className="size-4 text-ink-muted" />
+            <ArrowExpand01Icon className="size-4" />
           </span>
         ) : (
           <GaiaButton
             isIconOnly
             size="sm"
             variant="ghost"
+            tone="muted"
             className="ml-auto cursor-pointer"
             aria-expanded
             aria-label="Collapse first steps"
             onPress={toggleCollapsed}
           >
-            <ArrowShrink02Icon className="size-4 text-ink-muted" />
+            <ArrowShrink02Icon className="size-4" />
           </GaiaButton>
         )}
       </div>

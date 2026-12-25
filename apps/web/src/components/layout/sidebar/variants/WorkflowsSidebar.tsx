@@ -3,6 +3,7 @@
 import { Kbd, Spinner, Tooltip, useOverlayState } from "@heroui/react";
 import { ZapIcon } from "@icons";
 import { type ReactNode, useRef, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import CreateWorkflowModal from "@/features/workflows/components/CreateWorkflowModal";
 import WorkflowIcons from "@/features/workflows/components/shared/WorkflowIcons";
@@ -34,9 +35,7 @@ export default function WorkflowsSidebar() {
       </div>
     );
   } else if (workflows.length === 0) {
-    workflowRows = (
-      <p className="text-xs text-ink-faint px-2 py-2">No workflows yet</p>
-    );
+    workflowRows = <EmptyState size="line" title="No workflows yet" />;
   } else {
     workflowRows = workflows.map((workflow) => (
       <button
@@ -64,8 +63,7 @@ export default function WorkflowsSidebar() {
       <div className="flex flex-col gap-3">
         <Tooltip>
           <GaiaButton
-            variant="accent-soft"
-            tone="accent"
+            variant="nav-accent"
             size="sm"
             fullWidth
             className="mb-2 flex justify-start text-sm font-medium"

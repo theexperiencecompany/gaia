@@ -5,6 +5,7 @@ import { ShuffleIcon } from "@icons";
 import type { UsageActivity } from "@shared/types";
 import { formatCompactNumber, formatDateUTC } from "@shared/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
@@ -190,7 +191,6 @@ function TokenScaleLine({ tokens }: Readonly<{ tokens: number }>) {
       </p>
       {lines.length > 1 && (
         <GaiaButton
-          shape="pill"
           isIconOnly
           size="sm"
           variant="ghost"
@@ -380,9 +380,11 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
       </div>
 
       {isEmpty ? (
-        <div className="flex h-28 w-full items-center justify-center text-sm text-ink-ghost">
-          Nothing in the last {rangeLabel}.
-        </div>
+        <EmptyState
+          size="line"
+          title={`Nothing in the last ${rangeLabel}`}
+          className="py-12"
+        />
       ) : (
         <DayChart rows={rows} metric={metric} range={range} />
       )}

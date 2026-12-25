@@ -15,7 +15,6 @@ const DIR = path.resolve(import.meta.dirname, "../public/images/wallpapers");
 const GLOWS = [
   { source: "bands_gradient_1.webp", smooth: 24 },
   { source: "bands_gradient_black.png", smooth: 24 },
-  { source: "subtle_glow_deep_blues.webp", smooth: 60 },
 ];
 
 for (const { source, smooth } of GLOWS) {

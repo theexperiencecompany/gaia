@@ -81,8 +81,7 @@ export default function SendStopButton({
   return (
     <Tooltip>
       <GaiaButton
-        variant={bg === "primary" ? "primary" : "default-solid"}
-        shape="pill"
+        variant={bg === "primary" ? "primary" : "default-soft"}
         isIconOnly
         aria-label={MODE_ARIA_LABEL[mode]}
         // The muted icon colour already reads as not-ready; v2 never dimmed it further.

@@ -29,6 +29,7 @@ import Image from "next/image";
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
 import { useConfirmation } from "@/hooks/useConfirmation";
@@ -287,21 +288,13 @@ export function SavedLogins() {
     );
   } else if (logins.length === 0) {
     body = (
-      <div
-        className={surfaceVariants({
-          tone: "panel",
-          size: "lg",
-          className:
-            "flex flex-col items-center justify-center gap-3 text-center",
-        })}
+      <EmptyState
+        size="card"
+        pose="browser"
+        title="Nothing saved yet"
+        description="Bring over the sites you're signed in to, so GAIA can use them for you."
+        className={surfaceVariants({ tone: "panel", pad: "none" })}
       >
-        <div className="rounded-full bg-inset p-3">
-          <GlobalIcon className="size-5 text-ink-faint" />
-        </div>
-        <p className="text-sm text-ink-muted">Nothing saved yet</p>
-        <p className="truncate text-xs text-ink-faint">
-          Import logins from your computer's browser to get started.
-        </p>
         <GaiaButton
           size="sm"
           onPress={() => setConnectOpen(true)}
@@ -309,16 +302,14 @@ export function SavedLogins() {
         >
           Import
         </GaiaButton>
-      </div>
+      </EmptyState>
     );
   } else {
     body = (
       <ScrollShadow className="max-h-135">
         <div className="flex flex-col gap-2 pr-1">
           {filtered.length === 0 ? (
-            <p className="py-6 text-center text-xs text-ink-faint">
-              No saved sites match &ldquo;{query}&rdquo;.
-            </p>
+            <EmptyState size="line" title={`No saved sites match "${query}"`} />
           ) : null}
           {filtered.map((login) => (
             <LoginRow

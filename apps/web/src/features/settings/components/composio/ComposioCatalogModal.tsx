@@ -5,6 +5,7 @@ import { Search01Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useDeferredValue, useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
@@ -132,9 +133,11 @@ export function ComposioCatalogModal({
                       {!catalog.isLoading &&
                         !catalog.error &&
                         entries.length === 0 && (
-                          <p className="p-3 text-sm text-ink-muted">
-                            No app matches that search.
-                          </p>
+                          <EmptyState
+                            size="card"
+                            title="No app matches that search"
+                            description="Try fewer words."
+                          />
                         )}
                       {entries.map((toolkit) => (
                         <ComposioToolkitListItem
@@ -147,7 +150,7 @@ export function ComposioCatalogModal({
                       {catalog.hasNextPage && (
                         <GaiaButton
                           size="sm"
-                          variant="secondary"
+                          variant="default-soft"
                           isPending={catalog.isFetchingNextPage}
                           onPress={() => void catalog.fetchNextPage()}
                         >

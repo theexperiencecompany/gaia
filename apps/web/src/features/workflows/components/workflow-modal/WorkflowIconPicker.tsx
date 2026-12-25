@@ -6,6 +6,7 @@ import {
   inputVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   searchWorkflowIcons,
@@ -40,7 +41,7 @@ function IconGrid({ icons, selectedName, onPick }: Readonly<IconGridProps>) {
           <GaiaButton
             isIconOnly
             size="sm"
-            variant={selectedName === def.name ? "default-solid" : "ghost"}
+            variant={selectedName === def.name ? "default-soft" : "ghost"}
             tone="body"
             aria-label={workflowIconLabel(def.name)}
             onPress={() => onPick(def)}
@@ -114,19 +115,15 @@ export default function WorkflowIconPicker({
     >
       <GaiaButton
         isIconOnly
-        variant={selected ? "picked-soft" : "tertiary"}
+        variant={selected ? "picked-soft" : "default-soft"}
         aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
         className="-mt-0.5 size-10 min-w-10 shrink-0"
         style={{ "--picked": color }}
       >
         {selected ? (
-          <selected.Icon
-            size={20}
-            className="text-picked"
-            style={{ "--picked": color }}
-          />
+          <selected.Icon size={20} />
         ) : (
-          <PlusSignIcon className="size-5 text-ink-faint" />
+          <PlusSignIcon className="size-5" />
         )}
       </GaiaButton>
       <Popover.Content
@@ -151,7 +148,6 @@ export default function WorkflowIconPicker({
           <div className="flex items-center justify-between gap-1">
             {WORKFLOW_ICON_COLORS.map((swatch) => (
               <GaiaButton
-                shape="pill"
                 variant="picked"
                 key={swatch}
                 isIconOnly
@@ -184,9 +180,7 @@ export default function WorkflowIconPicker({
           </div>
 
           {results.length === 0 && (
-            <p className="py-4 text-center text-xs text-ink-faint">
-              No icons match your search
-            </p>
+            <EmptyState size="line" title="No icons match your search" />
           )}
 
           {selected && (

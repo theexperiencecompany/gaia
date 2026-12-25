@@ -39,6 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: feature.metaTitle,
     description: feature.subheadline,
     path: `/features/${slug}`,
+    card: { title: feature.title, pose: feature.pose },
     markdown: true,
     keywords: [
       feature.title,

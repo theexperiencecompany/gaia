@@ -3,6 +3,7 @@ import type { FeatureData } from "../featuresData";
 export const MULTI_PLATFORM_FEATURES: FeatureData[] = [
   {
     slug: "voice",
+    pose: "chats",
     category: "Multi-Platform",
     icon: "MicrophoneIcon",
     title: "Voice",
@@ -95,6 +96,7 @@ export const MULTI_PLATFORM_FEATURES: FeatureData[] = [
   },
   {
     slug: "slack-bot",
+    pose: "chats",
     category: "Multi-Platform",
     icon: "MessageMultiple02Icon",
     title: "Slack Bot",
@@ -187,6 +189,7 @@ export const MULTI_PLATFORM_FEATURES: FeatureData[] = [
   },
   {
     slug: "discord-bot",
+    pose: "chats",
     category: "Multi-Platform",
     icon: "GameboyIcon",
     title: "Discord Bot",
@@ -279,6 +282,7 @@ export const MULTI_PLATFORM_FEATURES: FeatureData[] = [
   },
   {
     slug: "telegram-bot",
+    pose: "chats",
     category: "Multi-Platform",
     icon: "AirplaneIcon",
     title: "Telegram Bot",
@@ -371,6 +375,7 @@ export const MULTI_PLATFORM_FEATURES: FeatureData[] = [
   },
   {
     slug: "mobile",
+    pose: "chats",
     category: "Multi-Platform",
     icon: "SmartPhone01Icon",
     title: "Mobile App",

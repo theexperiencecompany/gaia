@@ -7,11 +7,7 @@ import { LinkButton } from "./LinkButton";
 
 describe("a pill link button", () => {
   it("rounds it instead of leaking shape onto the anchor", () => {
-    render(
-      <LinkButton href="/c" shape="pill">
-        Open
-      </LinkButton>,
-    );
+    render(<LinkButton href="/c">Open</LinkButton>);
     const link = screen.getByRole("link", { name: "Open" });
     expect(link.className).toContain("gaia-pill");
     expect(link.hasAttribute("shape")).toBe(false);

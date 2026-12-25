@@ -12,7 +12,6 @@ import * as m from "motion/react-m";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { PaymentBackdrop } from "@/features/pricing/components/PaymentBackdrop";
 import { PostPaymentReceipt } from "@/features/pricing/components/PostPaymentReceipt";
@@ -169,13 +168,13 @@ export default function PaymentSuccessPage() {
                 <p className="mb-6 text-balance text-sm font-light text-ink-muted">
                   You're all set, everything's unlocked. Let's go!
                 </p>
-                <RaisedButton
-                  className="w-full"
-                  onClick={() => router.push(continueDestination)}
+                <GaiaButton
+                  fullWidth
+                  onPress={() => router.push(continueDestination)}
                 >
                   {isMidOnboarding ? "Finish setting up" : "Continue to chat"}
                   <CircleArrowRight02Icon className="size-4" />
-                </RaisedButton>
+                </GaiaButton>
               </>
             )}
           </div>
@@ -215,14 +214,14 @@ export default function PaymentSuccessPage() {
             {errorMessage ?? "Something went wrong with your payment."}
           </p>
           <div className="flex flex-col gap-2">
-            <RaisedButton
-              className="w-full"
-              onClick={handleTryAgain}
-              disabled={isRestarting}
+            <GaiaButton
+              fullWidth
+              onPress={handleTryAgain}
+              isDisabled={isRestarting}
             >
               {isRestarting ? "Starting checkout" : "Try again"}
               {!isRestarting && <RedoIcon className="size-4" />}
-            </RaisedButton>
+            </GaiaButton>
             <GaiaButton
               variant="default-soft"
               className="w-full"

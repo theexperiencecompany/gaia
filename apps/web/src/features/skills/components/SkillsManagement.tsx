@@ -140,7 +140,6 @@ export default function SkillsManagement() {
         </SearchField>
         <GaiaButton
           size="sm"
-          shape="md"
           className="shrink-0"
           onPress={openCreate}
           variant="primary"

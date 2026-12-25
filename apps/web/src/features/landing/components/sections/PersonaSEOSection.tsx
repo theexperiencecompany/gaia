@@ -50,7 +50,7 @@ export default function PersonaSEOSection({
             key={stat.label}
             className={surfaceVariants({
               tone: "panel",
-              className: "text-center",
+              className: "rounded-[2rem] text-center",
             })}
           >
             <p className="mb-1 text-2xl font-semibold text-accent">
@@ -63,7 +63,7 @@ export default function PersonaSEOSection({
 
       {/* Pain Points */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+        <h2 className="title-section mb-6">
           Challenges {persona} Face Every Day
         </h2>
         <div className="space-y-3">
@@ -72,7 +72,7 @@ export default function PersonaSEOSection({
               key={point}
               className={surfaceVariants({
                 tone: "panel",
-                className: "flex items-start gap-3",
+                className: "rounded-[2rem] flex items-start gap-3",
               })}
             >
               <span className="mt-0.5 shrink-0 text-danger">✕</span>
@@ -84,14 +84,16 @@ export default function PersonaSEOSection({
 
       {/* Features */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-          How GAIA Helps {persona}
-        </h2>
+        <h2 className="title-section mb-6">How GAIA Helps {persona}</h2>
         <div className="grid gap-6 md:grid-cols-2">
           {features.map((feature) => (
             <div
               key={feature.title}
-              className={surfaceVariants({ tone: "panel", size: "lg" })}
+              className={surfaceVariants({
+                tone: "panel",
+                size: "lg",
+                className: "rounded-[2rem]",
+              })}
             >
               <h3 className="mb-3 text-lg font-medium text-success">
                 {feature.title}
@@ -108,18 +110,14 @@ export default function PersonaSEOSection({
           via generateFAQSchema, fed from the same faqs array. */}
       {faqs.length > 0 && (
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            Frequently Asked Questions
-          </h2>
+          <h2 className="title-section mb-6">Frequently Asked Questions</h2>
           <FAQAccordion faqs={faqs} />
         </section>
       )}
 
       {/* Related Roles */}
       <section>
-        <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-          GAIA for Other Roles
-        </h2>
+        <h2 className="title-section mb-6">GAIA for Other Roles</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {relatedRoles.map((relatedRole) => (
             <a
@@ -127,7 +125,8 @@ export default function PersonaSEOSection({
               href={relatedRole.href}
               className={surfaceVariants({
                 tone: "panel",
-                className: "group transition-colors hover:bg-card-hover",
+                className:
+                  "rounded-[2rem] group transition-colors hover:bg-card-hover",
               })}
             >
               <h3 className="mb-2 text-base font-medium text-ink-strong transition-colors group-hover:text-accent">

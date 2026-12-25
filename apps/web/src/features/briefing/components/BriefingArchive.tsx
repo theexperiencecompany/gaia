@@ -1,7 +1,6 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
-import { News01Icon } from "@icons";
 import type { BriefCard } from "@shared/api/generated";
 import { foldedBrief } from "@shared/cards/brief";
 import { surfaceVariants } from "@shared/cards/surface";
@@ -15,8 +14,8 @@ import {
   startOfWeek,
   subWeeks,
 } from "date-fns";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { IconTile } from "@/components/shared/IconTile";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { LoadError } from "@/components/shared/LoadError";
 import { cn } from "@/lib/utils";
@@ -84,29 +83,20 @@ function WeekHeader({ start }: Readonly<{ start: Date }>) {
 /** No brief has arrived yet: what this page will hold, and where to set when they come. */
 function ArchiveEmpty() {
   return (
-    <div
-      className={surfaceVariants({
-        tone: "panel",
-        pad: "none",
-        className: "flex flex-col items-center gap-3 px-6 py-14 text-center",
-      })}
+    <EmptyState
+      pose="coffee"
+      title="No briefs yet"
+      description="Every brief GAIA sends you is kept here by week, ready to open again."
+      className={surfaceVariants({ tone: "panel", pad: "none" })}
     >
-      <IconTile size="md">
-        <News01Icon className="size-5 text-ink-muted" />
-      </IconTile>
-      <p className="text-sm font-medium text-ink">No briefs yet</p>
-      <p className="max-w-xs text-sm text-pretty text-ink-faint">
-        Every brief GAIA sends you is filed here by week, ready to unfold again.
-      </p>
       <LinkButton
         href={BRIEFINGS_SETTINGS_PATH}
         size="sm"
         variant="default-soft"
-        className="mt-1"
       >
         Set your brief schedule
       </LinkButton>
-    </div>
+    </EmptyState>
   );
 }
 

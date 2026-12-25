@@ -10,12 +10,7 @@ import { WORKOS_SIGNUP_URL } from "../utils/signupCta";
 export function HostedSignupActions() {
   return (
     <>
-      <LinkButton
-        href={WORKOS_SIGNUP_URL}
-        variant="primary"
-        shape="pill"
-        fullWidth
-      >
+      <LinkButton href={WORKOS_SIGNUP_URL} variant="primary" fullWidth>
         Sign up
       </LinkButton>
       <p className="mt-4 text-center text-sm text-ink-body">

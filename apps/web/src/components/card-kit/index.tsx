@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 /**
  * The web half of `@card-kit`, the only UI module a shared tool card may import.
  * The phone half (apps/mobile/src/components/card-kit) exports the same names.
@@ -22,7 +24,6 @@ export {
   chipVariants,
   separatorVariants,
 } from "@/components/shared/controlVariants";
-export { GaiaButton as Button } from "@/components/shared/GaiaButton";
 export { LinkButton } from "@/components/shared/LinkButton";
 export { shapeVariants } from "@/components/shared/shape";
 export { TruncatedText } from "@/components/shared/TruncatedText";
@@ -71,3 +72,11 @@ export const CodeBlock = ({
   code: string;
   language: string;
 }) => <ChatCodeBlock className={`language-${language}`}>{code}</ChatCodeBlock>;
+
+/** The cards' button. The phone app draws its corners from shape; here every button already has round ends. */
+export function Button({
+  shape: _shape,
+  ...props
+}: ComponentProps<typeof GaiaButton> & { shape?: "pill" | "xl" }) {
+  return <GaiaButton {...props} />;
+}

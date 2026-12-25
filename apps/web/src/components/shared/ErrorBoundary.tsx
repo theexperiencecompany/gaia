@@ -2,6 +2,7 @@
 
 import { Home01Icon } from "@icons";
 import React from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft } from "@/components/shared/icons";
 import { track } from "@/lib/analytics";
 import { reportToSentry } from "@/lib/observability/reportToSentry";
@@ -70,21 +71,16 @@ class ErrorBoundary extends React.Component<
             </p>
           )}
           <div className="flex items-center gap-4 pt-5">
-            <button
-              type="button"
-              className="flex gap-2 rounded-lg bg-void p-2 px-3 text-on-dark transition-opacity hover:opacity-80"
-              onClick={() => window.location.replace("/")}
-            >
+            <GaiaButton onPress={() => window.location.replace("/")}>
               <Home01Icon width={20} />
-              <span>Home</span>
-            </button>
-            <button
-              type="button"
-              className="flex gap-2 rounded-lg bg-sheet p-2 px-3 font-medium text-on-bright transition-opacity hover:opacity-80"
-              onClick={() => window.history.back()}
+              Home
+            </GaiaButton>
+            <GaiaButton
+              variant="default-soft"
+              onPress={() => window.history.back()}
             >
               <ChevronLeft width={20} /> Back
-            </button>
+            </GaiaButton>
           </div>
         </div>
       );

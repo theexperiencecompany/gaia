@@ -43,8 +43,7 @@ export default function Sidebar() {
       <div className="flex w-full justify-center">
         <Tooltip>
           <LinkButton
-            variant="accent-soft"
-            tone="accent"
+            variant="nav-accent"
             href="/c"
             onClick={prepareNewChat}
             size="sm"

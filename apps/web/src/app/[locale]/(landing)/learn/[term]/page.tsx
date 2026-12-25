@@ -1,4 +1,5 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -68,6 +69,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/learn/${term}`,
+    card: { title: data.term, pose: "research" },
     markdown: true,
     keywords: data.keywords,
     locale,
@@ -167,10 +169,14 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Definition Hero */}
         <header className="mb-16">
-          <h1 className="mb-6 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-            {data.term}
-          </h1>
-          <div className={surfaceVariants({ size: "lg" })}>
+          <PageGaia pose="research" isLeft />
+          <h1 className="title-page mb-6">{data.term}</h1>
+          <div
+            className={surfaceVariants({
+              size: "lg",
+              className: "rounded-[2rem]",
+            })}
+          >
             <p className="text-xl leading-relaxed text-ink">
               {data.definition}
             </p>
@@ -179,7 +185,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Extended Description */}
         <section className="mb-16">
-          <h2 className="mb-4 text-3xl font-semibold text-ink-strong">
+          <h2 className="title-section mb-4">
             {t("glossary.understanding")} {data.term}
           </h2>
           <ProseParagraphs
@@ -190,9 +196,12 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* How GAIA Uses It */}
         <section
-          className={surfaceVariants({ size: "lg", className: "mb-16" })}
+          className={surfaceVariants({
+            size: "lg",
+            className: "rounded-[2rem] mb-16",
+          })}
         >
-          <h2 className="mb-4 text-2xl font-semibold text-success">
+          <h2 className="title-part mb-4">
             {t("glossary.how_gaia_uses")} {data.term}
           </h2>
           <ProseParagraphs
@@ -213,7 +222,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
         {/* Related Terms */}
         {relatedTerms.length > 0 && (
           <section className="mb-16">
-            <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
+            <h2 className="title-section mb-6">
               {t("glossary.related_concepts")}
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -232,9 +241,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* FAQ */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            {t("common.faq")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.faq")}</h2>
           <FAQAccordion faqs={data.faqs} />
         </section>
 
@@ -256,9 +263,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
 
         {/* Explore More */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            {t("common.explore_more")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.explore_more")}</h2>
           <div className="grid gap-4 sm:grid-cols-3">
             <LinkCard
               href={hubHref}

@@ -30,7 +30,7 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
         surface: "plain",
         className: fillVariants({
           fill: "card",
-          className: "overflow-hidden rounded-3xl",
+          className: "overflow-hidden rounded-[2rem]",
         }),
       })}
     >
@@ -44,13 +44,9 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
               key={col.key}
               id={col.key}
               isRowHeader={index === 0}
-              className={fillVariants({
-                fill: "tint",
-                className: hairlineVariants({
-                  side: "bottom",
-                  tone: "strong",
-                  className: `text-sm font-medium ${col.headerClassName ?? ""}`,
-                }),
+              className={hairlineVariants({
+                side: "bottom",
+                className: `bg-transparent px-4 pt-5 pb-3 text-sm font-normal text-ink-muted ${col.headerClassName ?? ""}`,
               })}
             >
               {col.label}
@@ -70,10 +66,9 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
                 id={rowId}
                 className={hairlineVariants({
                   side: "bottom",
-                  tone: "strong",
                   className: fillVariants({
                     hoverFill: "tint",
-                    className: "transition-colors",
+                    className: "transition-colors last:border-b-0",
                   }),
                 })}
               >

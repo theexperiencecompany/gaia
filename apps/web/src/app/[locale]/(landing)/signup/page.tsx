@@ -32,6 +32,7 @@ export const metadata: Metadata = generatePageMetadata({
   title: TITLE,
   description: DESCRIPTION,
   path: "/signup",
+  card: { title: "Meet your GAIA", pose: "party" },
   keywords: ["GAIA sign up", "create GAIA account", "AI assistant sign up"],
 });
 
@@ -56,6 +57,7 @@ export default async function SignupPage({
     const mode = resolveSignupMode(status, invite);
     return (
       <AuthShell
+        pose={mode === "closed" ? "door" : "party"}
         title={
           mode === "closed" ? "Sign-ups are closed" : "Create your account"
         }
@@ -82,8 +84,9 @@ export default async function SignupPage({
         ]}
       />
       <AuthShell
+        pose="party"
         title="Create your GAIA account"
-        subtitle="Your proactive AI assistant for email, calendar, tasks and workflows."
+        subtitle="Hand me anything. I'll get it done."
       >
         <HostedSignupActions />
       </AuthShell>

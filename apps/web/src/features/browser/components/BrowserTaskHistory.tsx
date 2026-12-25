@@ -16,6 +16,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BOT_PLATFORM_LABELS, isBotPlatform } from "@/config/botPlatforms";
 import { useBrowserTasks } from "../hooks/useBrowserTasks";
@@ -126,7 +127,6 @@ function TaskActions({
     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
       {canOpenChat && (
         <GaiaButton
-          shape="pill"
           isIconOnly
           size="sm"
           variant="ghost"
@@ -138,7 +138,6 @@ function TaskActions({
         </GaiaButton>
       )}
       <GaiaButton
-        shape="pill"
         isIconOnly
         size="sm"
         variant="ghost"
@@ -251,23 +250,13 @@ export function BrowserTaskHistory() {
     );
   } else if (tasks.length === 0) {
     body = (
-      <div
-        className={surfaceVariants({
-          tone: "panel",
-          size: "lg",
-          className:
-            "flex flex-col items-center justify-center gap-3 text-center",
-        })}
-      >
-        <div className="rounded-full bg-inset p-3">
-          <AiWebBrowsingIcon className="size-5 text-ink-faint" />
-        </div>
-        <p className="text-sm text-ink-muted">No browser tasks yet</p>
-        <p className="max-w-xs text-xs text-ink-faint">
-          Ask GAIA to do something on the web and it will show up here with a
-          replayable recap.
-        </p>
-      </div>
+      <EmptyState
+        size="card"
+        pose="browser"
+        title="No browser tasks yet"
+        description="Ask GAIA to do something on the web, and you can replay it here."
+        className={surfaceVariants({ tone: "panel", pad: "none" })}
+      />
     );
   } else {
     body = (

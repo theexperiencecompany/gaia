@@ -8,7 +8,7 @@
     min-width: var(--gaia-button-md-min-width);
     padding-inline: var(--gaia-button-md-padding);
     font-size: var(--gaia-button-md-font-size);
-    --gaia-button-radius: var(--gaia-radius-md);
+    --gaia-button-radius: var(--gaia-radius-button);
     border-radius: var(--gaia-button-radius);
     /* v2 clipped every button; it also drops an inline button's baseline gap (32px row, not 34) */
     overflow: hidden;
@@ -20,14 +20,12 @@
     min-width: var(--gaia-button-sm-min-width);
     padding-inline: var(--gaia-button-sm-padding);
     font-size: var(--gaia-button-sm-font-size);
-    --gaia-button-radius: var(--gaia-radius-sm);
   }
   .button--lg {
     height: var(--gaia-button-lg-height);
     min-width: var(--gaia-button-lg-min-width);
     padding-inline: var(--gaia-button-lg-padding);
     font-size: var(--gaia-button-lg-font-size);
-    --gaia-button-radius: var(--gaia-radius-lg);
   }
   /* v3 sizes every button icon to 16px; v2 left an icon's own width/height alone.
      width:auto hands an svg back its width/height attributes. */
@@ -40,6 +38,17 @@
      grows a row holding a nested inline icon; v2 icons had no margin. */
   .button svg {
     margin: 0;
+  }
+  /* The one main button of a screen is raised: lit from above, with an edge of light along its top. */
+  .button--primary {
+    background-image: linear-gradient(
+      color-mix(in srgb, var(--color-gleam) 30%, transparent),
+      transparent
+    );
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-gleam) 60%, transparent);
+  }
+  .button.gaia-nav-row {
+    border-radius: var(--gaia-radius-sm);
   }
   .button--icon-only {
     min-width: var(--gaia-button-md-height);
@@ -69,28 +78,28 @@
   }
   .button-group--horizontal > .button:first-child,
   .button-group--horizontal > :first-child > .button {
-    border-start-start-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
-    border-end-start-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
+    border-start-start-radius: var(--gaia-button-radius);
+    border-end-start-radius: var(--gaia-button-radius);
   }
   .button-group--horizontal > .button:last-child,
   .button-group--horizontal > :last-child > .button {
-    border-start-end-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
-    border-end-end-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
+    border-start-end-radius: var(--gaia-button-radius);
+    border-end-end-radius: var(--gaia-button-radius);
   }
   .button-group--vertical > .button:first-child,
   .button-group--vertical > :first-child > .button {
-    border-start-start-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
-    border-start-end-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
+    border-start-start-radius: var(--gaia-button-radius);
+    border-start-end-radius: var(--gaia-button-radius);
   }
   .button-group--vertical > .button:last-child,
   .button-group--vertical > :last-child > .button {
-    border-end-start-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
-    border-end-end-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
+    border-end-start-radius: var(--gaia-button-radius);
+    border-end-end-radius: var(--gaia-button-radius);
   }
   .button-group--horizontal > .button:first-child:last-child,
   .button-group--vertical > .button:first-child:last-child,
   .button-group > :only-child > .button {
-    border-radius: var(--gaia-button-group-radius, var(--gaia-button-radius));
+    border-radius: var(--gaia-button-radius);
   }
 
   /* Card: v2's unpadded root whose header, body and footer each carry 12px. */
@@ -373,7 +382,6 @@
   /* A status control hands its icon the full colour beside the darker word (roles.css). */
   .menu-item--danger,
   .list-box-item--danger,
-  .button--danger-soft,
   .chip--soft.chip--danger {
     --icon: var(--color-danger);
   }
@@ -761,7 +769,6 @@
   :is(.textfield, .select, .combo-box, .search-field, .number-field, .input, .textarea, .input-group).gaia-pill {
     --field-radius: var(--gaia-radius-pill);
   }
-  .button.gaia-pill,
   .chip.gaia-pill,
   .gaia-pill .tabs__list,
   .gaia-pill .tabs__tab,
@@ -820,45 +827,21 @@
   :is(.textfield, .select, .combo-box, .search-field, .number-field, .input, .textarea, .input-group).gaia-radius-xl {
     --field-radius: var(--gaia-radius-xl);
   }
-  .button.gaia-sharp,
   .chip.gaia-sharp {
     border-radius: var(--gaia-radius-xs);
   }
-  .button.gaia-radius-sm,
   .chip.gaia-radius-sm,
   .tooltip.gaia-radius-sm {
     border-radius: var(--gaia-radius-sm);
   }
-  .button.gaia-radius-md,
   .chip.gaia-radius-md {
     border-radius: var(--gaia-radius-md);
   }
-  .button.gaia-radius-lg,
   .chip.gaia-radius-lg {
     border-radius: var(--gaia-radius-lg);
   }
-  .button.gaia-radius-xl,
   .chip.gaia-radius-xl {
     border-radius: var(--gaia-radius-xl);
-  }
-  /* A shaped ButtonGroup rounds its end buttons, not itself (v2's group radius). */
-  .button-group.gaia-pill {
-    --gaia-button-group-radius: var(--gaia-radius-pill);
-  }
-  .button-group.gaia-sharp {
-    --gaia-button-group-radius: var(--gaia-radius-xs);
-  }
-  .button-group.gaia-radius-sm {
-    --gaia-button-group-radius: var(--gaia-radius-sm);
-  }
-  .button-group.gaia-radius-md {
-    --gaia-button-group-radius: var(--gaia-radius-md);
-  }
-  .button-group.gaia-radius-lg {
-    --gaia-button-group-radius: var(--gaia-radius-lg);
-  }
-  .button-group.gaia-radius-xl {
-    --gaia-button-group-radius: var(--gaia-radius-xl);
   }
 
   /* v2's 12px small-button label sat on a 16px line (v3: 12px on 17.14px). */

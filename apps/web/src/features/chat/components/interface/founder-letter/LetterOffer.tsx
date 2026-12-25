@@ -6,7 +6,7 @@ import {
   Copy01Icon,
 } from "@icons";
 
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useAnnualSavings } from "@/features/pricing/hooks/useAnnualSavings";
 
 import {
@@ -65,15 +65,10 @@ export function LetterOffer({
         </button>
         at checkout.{yearlyNote && ` ${yearlyNote}`}
       </p>
-      <RaisedButton
-        tone="void"
-        size="sm"
-        className="mt-1 font-semibold"
-        onClick={onClaim}
-      >
+      <GaiaButton size="sm" className="mt-1 font-semibold" onPress={onClaim}>
         Claim {DISCOUNT_PERCENT}% off
         <CircleArrowRight02Icon className="h-4 w-4" />
-      </RaisedButton>
+      </GaiaButton>
       <p
         className="opacity-60"
         style={{ fontSize: "calc(var(--letter-small) * 0.92)" }}

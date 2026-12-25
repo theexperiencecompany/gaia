@@ -469,7 +469,9 @@ function DetectionLog({ history }: Readonly<{ history: DetectionRecord[] }>) {
           </span>
         </div>
         {history.length === 0 ? (
-          <p className="font-mono text-sm text-ink-faint">No detections yet.</p>
+          <p className="font-mono text-sm text-ink-faint">
+            Waiting for the wake word.
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {history.map((h) => (

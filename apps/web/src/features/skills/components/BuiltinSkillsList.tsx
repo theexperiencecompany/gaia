@@ -80,12 +80,7 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
         })}
       >
         <p className="text-sm text-ink-muted">Couldn't load built-in skills.</p>
-        <GaiaButton
-          size="sm"
-          shape="md"
-          variant="default-soft"
-          onPress={() => load()}
-        >
+        <GaiaButton size="sm" variant="default-soft" onPress={() => load()}>
           Retry
         </GaiaButton>
       </div>
@@ -123,7 +118,7 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
                     </Chip.Label>
                   </Chip>
                   <LinkButton
-                    variant="accent-soft"
+                    variant="default-soft"
                     href={integrationPagePath(group.icon)}
                     size="sm"
                   >

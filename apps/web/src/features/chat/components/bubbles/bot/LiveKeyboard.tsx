@@ -30,7 +30,6 @@ export function LiveKeyboard({ live, className }: Readonly<LiveKeyboardProps>) {
         className="fixed -left-250 top-0 size-px text-base opacity-0"
       />
       <GaiaButton
-        shape="pill"
         size="sm"
         variant="default-soft"
         className={className}

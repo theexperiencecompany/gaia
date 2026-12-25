@@ -5,7 +5,7 @@
 @theme {
   /* Font Family */
   --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-serif: var(--font-aeonik), system-ui, sans-serif;
+  --font-serif: var(--font-gaia-soft), system-ui, sans-serif;
   --font-mono:
     var(--font-geist-mono), ui-monospace, "Cascadia Code", "Source Code Pro",
     Menlo, Consolas, "DejaVu Sans Mono", monospace;
@@ -31,7 +31,6 @@
 
   /* Landing display type, and the tracked-out capitals of a printed label. */
   --text-display: clamp(2.8rem, 8.3vw, 5rem);
-  --text-watermark: 40vw;
   --text-intro: clamp(3rem, 9vw, 7.5rem);
   --text-intro-sm: clamp(1.375rem, 3.2vw, 2.75rem);
   --background-image-bands: url("/images/wallpapers/bands_gradient_black.png");
@@ -76,4 +75,33 @@
       background: rgb(0 0 0 / 0.8);
     }
   }
+}
+
+/* The three headings of a public page, in GAIA's own face: its title, a section, and a part of one. */
+@utility title-page {
+  font-family: var(--font-serif);
+  font-size: clamp(2.25rem, 1.5rem + 2.9vw, 3.75rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--color-ink-strong);
+}
+@utility title-section {
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 1.35rem + 1.5vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--color-ink-strong);
+}
+@utility title-part {
+  font-family: var(--font-serif);
+  font-size: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem);
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: var(--color-ink-strong);
 }

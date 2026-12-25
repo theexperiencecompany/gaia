@@ -6,6 +6,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { formatDistanceToNow } from "date-fns";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
@@ -78,14 +79,12 @@ export function ConnectedAppsList() {
 
   if (apps.length === 0) {
     return (
-      <div
-        className={surfaceVariants({
-          size: "lg",
-          className: "text-center text-sm text-ink-muted",
-        })}
-      >
-        No apps connected yet. Apps you connect show up here.
-      </div>
+      <EmptyState
+        pose="plug"
+        title="No apps connected yet"
+        description="Apps you let into GAIA show up here."
+        className={surfaceVariants({ pad: "none" })}
+      />
     );
   }
 

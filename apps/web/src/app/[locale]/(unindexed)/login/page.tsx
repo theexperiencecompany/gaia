@@ -34,6 +34,7 @@ export default async function LoginPage({
   if (authMode === "local") {
     return (
       <AuthShell
+        pose="wink"
         title="Welcome back"
         subtitle="Sign in to your self-hosted GAIA instance."
       >

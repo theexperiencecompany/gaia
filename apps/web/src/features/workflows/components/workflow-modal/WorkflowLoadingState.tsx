@@ -85,7 +85,7 @@ export default function WorkflowLoadingState({
                 : ""}
             </p>
           </div>
-          <GaiaButton variant="accent-soft" onPress={onClose}>
+          <GaiaButton variant="primary" onPress={onClose}>
             Done
           </GaiaButton>
         </div>

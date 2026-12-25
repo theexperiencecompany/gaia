@@ -42,8 +42,8 @@ export function DownloadAsset({
 
   const bgClass =
     backgroundColor === "dark"
-      ? "bg-void outline-1 outline-line-strong"
-      : "bg-sheet";
+      ? "scheme-dark bg-panel"
+      : "scheme-light bg-panel";
 
   return (
     <div
@@ -52,15 +52,15 @@ export function DownloadAsset({
       onMouseLeave={() => setIsHovered(false)}
     >
       <div
-        className={`relative aspect-[4/3] overflow-hidden rounded-3xl ${bgClass}`}
+        className={`relative h-72 overflow-hidden rounded-[2.75rem] ${bgClass}`}
       >
-        <div className="flex h-full items-center justify-center p-12">
+        <div className="flex h-full items-center justify-center p-8">
           <Image
             src={imagePath}
             alt={imageAlt}
             width={800}
             height={600}
-            className="h-auto w-full object-contain p-10"
+            className="h-28 w-auto max-w-[70%] object-contain"
             loading={loading}
           />
         </div>
@@ -71,7 +71,7 @@ export function DownloadAsset({
         >
           {downloadOptions.map((option) => (
             <GaiaButton
-              variant="default-solid"
+              variant="default-soft"
               key={`${option.format}-${option.variant || "default"}`}
               size="sm"
               onPress={() => downloadAsset(option.path, option.format)}
@@ -86,8 +86,11 @@ export function DownloadAsset({
       </div>
 
       {/* Asset Name */}
-      <div className="mt-4 text-center">
-        <h3 className="text-sm font-semibold">{name}</h3>
+      <div className="mt-4 flex items-baseline justify-between px-3">
+        <h3 className="font-semibold text-ink-strong">{name}</h3>
+        <p className="text-sm text-ink-muted">
+          {downloadOptions.map(({ format }) => format).join(", ")}
+        </p>
       </div>
     </div>
   );

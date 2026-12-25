@@ -7,8 +7,13 @@ import { BrandIcon } from "./BrandIcon";
 
 export function BestHubPick({ config }: BestHubConfigProps) {
   return (
-    <section className={surfaceVariants({ size: "lg", className: "mb-16" })}>
-      <h2 className="mb-4 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
+    <section
+      className={surfaceVariants({
+        size: "lg",
+        className: "rounded-[2rem] mb-16",
+      })}
+    >
+      <h2 className="title-part mb-4 flex items-center gap-2.5">
         <BrandIcon name="GAIA" slug="gaia" size={24} decorative />
         <span>Our pick: GAIA</span>
       </h2>
@@ -33,9 +38,7 @@ export function BestHubPick({ config }: BestHubConfigProps) {
 export function BestHubFaq({ config }: BestHubConfigProps) {
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-        Common questions
-      </h2>
+      <h2 className="title-section mb-6">Common questions</h2>
       <FAQAccordion faqs={config.faqs} />
     </section>
   );

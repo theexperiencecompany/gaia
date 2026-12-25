@@ -45,7 +45,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
             tone: "panel",
             pad: "none",
             className:
-              "group flex items-center gap-3 px-4 py-3 transition-colors duration-200 hover:border-accent hover:bg-tint",
+              "rounded-[1.25rem] group flex items-center gap-3 px-4 py-3 transition-colors duration-200 hover:bg-tint",
           })}
         >
           <div

@@ -151,6 +151,8 @@ html {
   --gaia-radius-lg: 0.875rem;
   --gaia-radius-xl: 1rem;
   --gaia-radius-pill: 9999px;
+  /* Half the tallest button, so every one has round ends and a button grown to several lines still has corners. */
+  --gaia-radius-button: 1.5rem;
   --gaia-list-item-height: 2rem;
   --gaia-list-item-padding-x: 0.5rem;
   --gaia-list-item-gap: 0.5rem;

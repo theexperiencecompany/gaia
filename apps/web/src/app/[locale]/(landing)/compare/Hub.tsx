@@ -1,7 +1,8 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { HubPagination } from "@/components/seo/HubPagination";
+import { HubSectionHeader } from "@/components/seo/HubSectionHeader";
 import JsonLd from "@/components/seo/JsonLd";
-import { SiteLink } from "@/components/seo/SiteLink";
+import { PageGaia } from "@/components/shared/PageGaia";
 import {
   comparisonCategoryGroups,
   comparisonCategoryPath,
@@ -74,32 +75,27 @@ export async function ComparisonsHub({ locale, page }: ComparisonsHubProps) {
     <>
       <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
 
-      <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
+      <div className="mx-auto max-w-6xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-            {t("hub_title")}
-          </h1>
+          <PageGaia pose="monocle" />
+          <h1 className="title-page mb-4">{t("hub_title")}</h1>
           <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
         </header>
 
         {pageSections.map(({ category, items }, sectionIndex) => (
-          <div key={category.slug} id={category.slug} className="mb-14">
-            <div className="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-b border-line-strong pb-3">
-              <h2 className="text-xl font-semibold text-ink-body">
-                {category.label}
-              </h2>
-              <SiteLink
-                href={comparisonCategoryPath(category.slug)}
-                className="text-sm text-ink-muted underline underline-offset-2 hover:text-ink"
-              >
-                {t("all_category_comparisons", {
+          <div key={category.slug} id={category.slug} className="mb-20">
+            <HubSectionHeader
+              title={category.label}
+              link={{
+                href: comparisonCategoryPath(category.slug),
+                label: t("all_category_comparisons", {
                   count: category.items.length,
                   category: category.label,
-                })}
-              </SiteLink>
-            </div>
+                }),
+              }}
+            />
             <ComparisonCardGrid
               comparisons={items}
               vsLabel={(name) => t("gaia_vs", { name })}

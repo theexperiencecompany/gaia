@@ -8,6 +8,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { PageGaia } from "@/components/shared/PageGaia";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import CopyButton from "@/components/ui/CopyButton";
 import InlineCode from "@/components/ui/InlineCode";
@@ -43,17 +44,19 @@ function CodeBlock({ code }: Readonly<{ code: string }>) {
         tone: "panel",
         pad: "none",
         className:
-          "relative flex items-center gap-2 p-1 px-4 hover:bg-tint transition-colors",
+          "rounded-[2rem] relative flex items-center gap-2 p-1 px-4 hover:bg-tint transition-colors",
       })}
     >
       <Tooltip closeDelay={0}>
-        <Tooltip.Trigger className="flex-1">
+        <Tooltip.Trigger className="min-w-0 flex-1">
           <button
             type="button"
             onClick={handleCopy}
             className="w-full cursor-pointer text-left"
           >
-            <code className="text-sm text-accent">{code}</code>
+            <code className="text-sm break-words text-accent max-sm:text-xs">
+              {code}
+            </code>
           </button>
         </Tooltip.Trigger>
         <Tooltip.Content>
@@ -206,22 +209,9 @@ const steps = [
 export function InstallPageClient() {
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center">
-      <div className="mx-auto mt-24 w-full max-w-4xl px-4 sm:mt-32 sm:px-6">
-        <div className="relative aspect-video w-full overflow-hidden rounded-4xl bg-panel">
-          <Image
-            src="/images/readme/self-host-installer.jpg"
-            alt="The GAIA installer: Node.js, the GAIA CLI and Docker installed, then GAIA downloading with a progress bar and a row per service"
-            width={2400}
-            height={1350}
-            priority
-            sizes="(min-width: 896px) 896px, 100vw"
-            className="h-full w-full rounded-4xl object-cover"
-          />
-        </div>
-      </div>
-
-      <section className="relative z-10 mt-5 flex w-full max-w-5xl flex-col items-center gap-4 px-6">
-        <h1 className="mt-8 text-center font-serif text-4xl font-medium text-ink-strong sm:text-7xl">
+      <section className="flex w-full max-w-5xl flex-col items-center gap-4 px-6 pt-32">
+        <PageGaia pose="coder" />
+        <h1 className="title-page max-w-2xl text-center">
           Your own GAIA, on your own machine
         </h1>
         <p className="max-w-xl text-center text-lg text-ink-muted">
@@ -229,6 +219,20 @@ export function InstallPageClient() {
           machine, and your AI keys stay yours.
         </p>
       </section>
+
+      <div className="mx-auto mt-14 w-full max-w-5xl px-4 sm:px-6">
+        <div className="relative aspect-video w-full overflow-hidden rounded-[2.75rem] bg-panel">
+          <Image
+            src="/images/readme/self-host-installer.jpg"
+            alt="The GAIA installer: Node.js, the GAIA CLI and Docker installed, then GAIA downloading with a progress bar and a row per service"
+            width={2400}
+            height={1350}
+            priority
+            sizes="(min-width: 1024px) 976px, 100vw"
+            className="h-full w-full object-cover"
+          />
+        </div>
+      </div>
 
       <section className="relative z-10 w-full max-w-3xl px-6 pt-20">
         <SectionHeader
@@ -240,9 +244,7 @@ export function InstallPageClient() {
       </section>
 
       <section className="relative z-10 w-full max-w-3xl px-6 pt-20">
-        <h2 className="mb-8 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
-          Questions, answered
-        </h2>
+        <h2 className="title-section mb-8 text-center">Questions, answered</h2>
         <FAQAccordion faqs={CLI_FAQS} />
       </section>
 
@@ -259,7 +261,7 @@ export function InstallPageClient() {
           href={siteConfig.links.repo}
           target="_blank"
           rel="noopener noreferrer"
-          variant="outline"
+          variant="default-soft"
         >
           View on GitHub
         </LinkButton>

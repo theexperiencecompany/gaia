@@ -3,7 +3,6 @@
 import { Modal, Spinner } from "@heroui/react";
 import { Alert01Icon, Login02Icon } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import { handleAuthLogin } from "@/features/auth/hooks/handleAuthLogin";
 import {
   useLoginModal,
@@ -137,9 +136,10 @@ function SignInButton({
   else if (isLocalAuth) destination = "/login";
 
   return (
-    <RaisedButton
-      className="text-base w-full"
-      onClick={() => {
+    <GaiaButton
+      size="lg"
+      fullWidth
+      onPress={() => {
         track("navigation:cta_clicked", {
           location: "login_modal",
           destination,
@@ -158,6 +158,6 @@ function SignInButton({
     >
       <Login02Icon width={22} height={22} />
       Sign in
-    </RaisedButton>
+    </GaiaButton>
   );
 }

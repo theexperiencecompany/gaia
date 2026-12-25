@@ -16,9 +16,7 @@ export function BestHubSiblingLinks({
   );
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-ink-strong">
-        More buyer's guides
-      </h2>
+      <h2 className="title-section mb-4">More buyer's guides</h2>
       <ul className="space-y-2 text-ink-muted">
         {siblings.map((page) => (
           <li key={page.path}>

@@ -70,8 +70,7 @@ export default function SettingsSidebar() {
               key={item.key}
               onPress={navigate}
               size="sm"
-              variant="accent-soft"
-              tone="accent"
+              variant="nav-accent"
               className="group flex w-full justify-start"
             >
               {label}
@@ -81,7 +80,7 @@ export default function SettingsSidebar() {
               key={item.key}
               onPress={navigate}
               size="sm"
-              variant="ghost"
+              variant="nav"
               tone="muted"
               hoverTone="strong"
               className="group flex w-full justify-start"

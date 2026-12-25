@@ -92,7 +92,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
             </p>
             {onConnect && (
               <GaiaButton
-                variant="tertiary"
+                variant="default-soft"
                 size="sm"
                 onPress={() => onConnect(connectIntegrationId || "")}
               >

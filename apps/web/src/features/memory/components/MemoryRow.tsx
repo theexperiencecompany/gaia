@@ -156,10 +156,11 @@ export function MemoryRow({
           isIconOnly
           size="sm"
           variant="ghost"
+          tone="muted"
           aria-label="Edit memory"
           onPress={() => onEdit(memory)}
         >
-          <PencilEdit02Icon className="size-4 text-ink-muted" />
+          <PencilEdit02Icon className="size-4" />
         </GaiaButton>
         <GaiaButton
           isIconOnly
