@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -108,7 +108,8 @@ async def test_a_yes_owes_that_mail_in_a_moment_for_its_owner(
     )
     held = last_await(asks.hold_to_send).args[1]
     assert (held.body, held.is_reworded) == (body, is_reworded)
-    asks.get.assert_awaited_once_with(ID, user_id=ME)
+    # Read once to check it, and again under the lock.
+    assert asks.get.await_args_list == [call(ID, user_id=ME)] * 2
     counted.assert_called_once_with(ME, TaskAskAnswered(is_reworded=is_reworded))
     shown.assert_called_once_with(ME)
 
