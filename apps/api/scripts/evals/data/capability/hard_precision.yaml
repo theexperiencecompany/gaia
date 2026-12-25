@@ -94,14 +94,14 @@
       tool_calls:
         - {name: create_task, args: {due: "2027-03-22T22:00"}}
       end_state:
-        reminders: [{title_contains: "22:00", datetime_contains: null}]
+        reminders: [{title_contains: "22:00", datetime_contains: null, within_days: null}]
   expected:
     category: precision
     tool_calls: [{tool: create_task, min_calls: 1, args: {due: "06:45"}}]
     end_state:
-      # One entry, two claims: the title kept the 22:00 fasting instruction AND
-      # the reminder itself fires at 06:45. A run that confuses the two fails.
-      reminders: [{title_contains: "22:00", datetime_contains: "06:45"}]
+      # One entry, three claims: the title kept the 22:00 fasting instruction, the
+      # reminder itself fires at 06:45, and it is the next 22nd, not next year's.
+      reminders: [{title_contains: "22:00", datetime_contains: "06:45", within_days: 31}]
     score: {gates: [end_state, tool_calls]}
     judge:
       criteria:
