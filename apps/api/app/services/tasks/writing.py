@@ -780,7 +780,7 @@ async def _require_trigger(
     trigger = await task_trigger_repository.get(trigger_id, user_id=user_id)
     if trigger is None or trigger.task_id != task_id:
         raise rule_broken("That trigger isn't on this task")
-    if trigger.set_by is TriggerSetter.GAIA and by is TriggerSetter.USER:
+    if trigger.set_by is TriggerSetter.GAIA and by is not TriggerSetter.GAIA:
         raise rule_broken("GAIA set this one to finish its work")
     return trigger
 
