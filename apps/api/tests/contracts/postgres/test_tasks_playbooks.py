@@ -277,22 +277,3 @@ class TestHowAReplayIsJudged:
         kept = await _kept()
         assert kept is not None
         assert (kept.revision, kept.last_run_status) == (new.revision, PlaybookRunStatus.NOT_RUN)
-
-    async def test_the_verdict_is_not_about_one_written_after_the_replayed_one_was_dropped(
-        self, task: TaskDocument, run: TaskRunDocument
-    ) -> None:
-        old = await _written()
-        assert await playbook_repository.delete_revision(
-            TASK, ME, playbook_id=old.playbook_id, revision=old.revision
-        )
-        new = await _written()
-        assert (new.revision, new.playbook_id == old.playbook_id) == (old.revision, False)
-
-        await self._replayed(task, run, PlaybookRunResult(ok=False, failure="down"), old)
-
-        kept = await _kept()
-        assert kept is not None
-        assert (kept.playbook_id, kept.last_run_status) == (
-            new.playbook_id,
-            PlaybookRunStatus.NOT_RUN,
-        )

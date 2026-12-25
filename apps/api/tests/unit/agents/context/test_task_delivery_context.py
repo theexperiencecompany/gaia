@@ -64,7 +64,7 @@ async def _note_after(run: TodoRun, past: list[TaskRunDocument]) -> str:
     """Write the note for a run of the desk that has these runs behind it, newest first."""
     notes = [TaskNote(kind=TaskDocumentKind.CANVAS, body=CANVAS, updated_at=DESK.created_at)]
     tasks = MagicMock(notes=AsyncMock(return_value=notes))
-    runs = MagicMock(page=AsyncMock(return_value=past))
+    runs = MagicMock(that_ran=AsyncMock(return_value=past))
     with (
         patch.object(delivering, "task_repository", tasks),
         patch.object(delivering, "task_run_repository", runs),
@@ -137,8 +137,6 @@ async def test_the_record_says_what_reached_the_user_not_only_that_the_run_worke
     note = await _note_after(
         run,
         [
-            _past("run-now", 9, status="running"),
-            _past("e", 8, status="skipped", summary="No usage left"),
             _past("d", 7, status="failed", summary=None),
             _past("c", 6, delivery=TaskDelivery.BRIEF, summary="Two invoices"),
             _past("b", 5, summary="Nothing new"),
@@ -153,5 +151,3 @@ async def test_the_record_says_what_reached_the_user_not_only_that_the_run_worke
         "- 2026-12-06T06:00:00+00:00 held for their brief: Two invoices\n"
         "- 2026-12-07T06:00:00+00:00 broke before it had anything to say\n"
     ) in note
-    assert "run-now" not in note
-    assert "No usage left" not in note
