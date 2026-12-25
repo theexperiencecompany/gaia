@@ -125,7 +125,7 @@ class Gaia:
 
 @pytest.fixture
 async def gaia(
-    rig_for: runtime.RigFactory, pg_engine: AsyncEngine, manager: CheckpointerManager
+    rig_for: runtime.RigFactory, pg_engine: AsyncEngine, checkpointer_manager: CheckpointerManager
 ) -> AsyncIterator[Gaia]:
     rig = await rig_for(
         gated("Two invoices are unpaid: Acme and Globex", "Second", "Third"),
@@ -145,7 +145,7 @@ async def gaia(
             (
                 checkpoint_thread_reset,
                 "get_checkpointer_manager",
-                AsyncMock(return_value=manager),
+                AsyncMock(return_value=checkpointer_manager),
             ),
             (notification_service, "notify", here.sent),
             (agent, "enqueue_worker_job", _enqueue),
