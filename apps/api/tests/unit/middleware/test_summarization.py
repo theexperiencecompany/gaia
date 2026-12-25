@@ -1416,12 +1416,32 @@ async def test_a_folded_turn_s_recall_and_clock_fold_with_it_and_are_never_summa
     assert result is not None
     summary, *removals = result["messages"]
     assert summary.id == "r1"
-    assert {r.id for r in removals} == {"h1", "t1", "a1", "r2", "h2", "t2", "a2"}
+    assert {r.id for r in removals} == {"h1", "t1", "a1", "r2", "h2", "t2"}
     [prompt] = model.prompts
     assert "question 1" in prompt
-    assert "answer 2" in prompt
+    assert "question 2" in prompt
     for note in ("recall 1", "clock 1", "recall 2", "clock 2"):
         assert note not in prompt
+
+
+@pytest.mark.regression
+async def test_a_run_keeps_the_clock_its_request_was_sent_with() -> None:
+    """Regression: a run's first fold took its clock, so the model no longer knew what day it was."""
+    mw = _middleware(trigger=("messages", 4), keep=("messages", 2), archive=None)
+    history: list[AnyMessage] = [
+        HumanMessage("the task", id="task"),
+        HumanMessage("[clock]", additional_kwargs={"time_context": True}, id="clock"),
+        *_tool_step(1),
+        *_tool_step(2),
+        *_tool_step(3),
+    ]
+
+    result = await mw.afold({"messages": history}, _config())
+
+    assert result is not None
+    summary, *removals = result["messages"]
+    assert summary.id == "call1"
+    assert {r.id for r in removals} == {"res1", "call2", "res2"}
 
 
 async def test_a_run_that_opens_the_thread_keeps_its_request_when_the_clock_ends_it() -> None:

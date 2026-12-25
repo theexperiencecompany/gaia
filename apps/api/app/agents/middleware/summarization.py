@@ -654,23 +654,24 @@ def _render_folded(folded: _FoldedMessages, recorded: str | None = None) -> str:
 def _foldable(conversation: list[AnyMessage], cutoff: int) -> _FoldedMessages:
     """Return what to fold: history before the running turn, else that turn's finished steps.
 
-    Never the running turn's request nor the notes opening it (its recall block).
+    Never the running turn's request nor the notes around it (its recall block and clock).
     With only an old summary or notes before it (a long executor run), its finished
     tool steps fold instead; cutoff is already a safe tool-pair boundary.
     """
     request = _running_request(conversation)
     if not request:
         return _FoldedMessages(older=conversation[:cutoff], progress=[])
-    opening, start = request.start, request.stop - 1
-    before = conversation[: min(opening, cutoff)]
+    before = conversation[: min(request.start, cutoff)]
     if any(not (is_conversation_summary(m) or is_gaia_authored_note(m)) for m in before):
         return _FoldedMessages(older=before, progress=[])
-    steps = conversation[start + 1 : cutoff]
+    steps = conversation[request.stop : cutoff]
     # Nothing new to fold: re-summarizing the old summary alone frees no context.
     if not steps:
         return _FoldedMessages(older=[], progress=[])
-    asked = extract_text_content(conversation[start].content)
-    return _FoldedMessages(older=before, progress=steps, request=asked)
+    asked = next(m for m in conversation[request.start :] if not is_gaia_authored_note(m))
+    return _FoldedMessages(
+        older=before, progress=steps, request=extract_text_content(asked.content)
+    )
 
 
 def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -679,14 +680,19 @@ def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:
 
 
 def _running_request(conversation: list[AnyMessage]) -> range:
-    """Return the indices of the running turn's request and the notes opening it; empty when none."""
+    """Return the indices of the running turn's request and the notes around it; empty when none.
+
+    Its clock closes it: folded away with the first steps, the run no longer knew what day it was.
+    """
     start = running_turn_start(conversation)
     if start is None:
         return range(0)
-    opening = start
+    opening, end = start, start + 1
     while opening > 0 and is_gaia_authored_note(conversation[opening - 1]):
         opening -= 1
-    return range(opening, start + 1)
+    while end < len(conversation) and is_gaia_authored_note(conversation[end]):
+        end += 1
+    return range(opening, end)
 
 
 def _took_running_steps(conversation: list[AnyMessage], folded: list[AnyMessage]) -> bool:
