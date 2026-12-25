@@ -48,6 +48,7 @@ from app.constants.briefing import (
     BriefingKind,
     BriefingRunOutcome,
 )
+from app.constants.email import EmailTopic
 from app.constants.notifications import (
     NotificationChannel,
     NotificationKind,
@@ -480,10 +481,18 @@ class TestHowARunEnds:
         [warning] = [w for w in event["warnings"] if w["msg"] == "briefing.email_not_sent"]
         assert warning["statuses"] == {"inapp": "delivered", "email": "failed"}
 
+    @pytest.mark.parametrize(
+        "off",
+        [
+            {"notification_channel_prefs": {"email": False}},
+            {"email_topic_prefs": {EmailTopic.BRIEFS: False}},
+        ],
+    )
     async def test_a_reader_who_turned_email_off_is_notified_in_app_only(
-        self, world: World
+        self, world: World, off: dict[str, dict[str, bool]]
     ) -> None:
-        world.user.notification_channel_prefs = {"email": False}
+        for field, value in off.items():
+            setattr(world.user, field, value)
         world.notify.return_value = notified(delivered(NotificationChannel.INAPP))
 
         await run_brief(USER, BriefingKind.DAILY)
