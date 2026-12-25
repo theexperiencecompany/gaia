@@ -1,0 +1,18 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A shade named anywhere, a className, a constant or classList alike, looks right in one theme only.
+or {
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|olive|mist|taupe)-[0-9]{2,3})(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-\(--color-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9])[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|olive|mist|taupe)-[0-9]{2,3})(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-\(--color-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9])[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|mauve|olive|mist|taupe)-[0-9]{2,3})(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-\(--color-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9])[\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "Name the job, not the shade: a surface or ink role that follows the theme, or on-bright, on-dark, sheet, void, scrim, gleam for what stays the same in both. DESIGN.md, Light and dark.",
+    severity = "error"
+  )
+}

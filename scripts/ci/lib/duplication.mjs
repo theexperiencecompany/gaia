@@ -2,7 +2,6 @@
 // repo-wide). Reached through `checks.mjs duplication`; never run directly.
 import { execFile, execFileSync, execSync } from "node:child_process";
 import {
-  existsSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -12,10 +11,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-
-// The whole-tree scan peaks near 2.5 GB; Node's default heap on an 8 GB
-// runner (blacksmith-2vcpu) is ~2 GB and runs out of memory there.
-const JSCPD_HEAP_MB = 4096;
 
 const DUPLICATION_THRESHOLD = 3;
 
@@ -101,50 +96,35 @@ export async function cmdDuplication() {
     configPath,
     JSON.stringify({ ...config, ignore: [...config.ignore, ...gitIgnored] }),
   );
-  // A clone never crosses languages, and python shares no format with the JS
-  // family (tsx files also report javascript and css), so the two scan in parallel.
-  const scans = [
-    config.format.filter((f) => f === "python"),
-    config.format.filter((f) => f !== "python"),
-  ].filter((formats) => formats.length);
-  const scanned = await Promise.all(
-    scans.map(async (formats, index) => {
-      const output = join(outDir, String(index));
-      const { stderr } = await promisify(execFile)(
-        JSCPD_BIN,
-        [
-          "-c",
-          configPath,
-          "--format",
-          formats.join(","),
-          "--reporters",
-          "json",
-          "--output",
-          output,
-          "--silent",
-          ".",
-        ],
-        {
-          cwd: repoRoot,
-          env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=${JSCPD_HEAP_MB}` },
-          maxBuffer: 64 * 1024 * 1024,
-        },
-      );
-      process.stderr.write(stderr);
-      // jscpd writes no report when the tree holds no file of these formats.
-      const written = join(output, "jscpd-report.json");
-      return existsSync(written) ? JSON.parse(readFileSync(written, "utf8")) : null;
-    }),
+  const { stderr } = await promisify(execFile)(
+    JSCPD_BIN,
+    [
+      "-c",
+      configPath,
+      "--reporters",
+      "json",
+      // The report counts the files it analyzed; only the summary names them.
+      "--summary",
+      "--summary-top",
+      String(Number.MAX_SAFE_INTEGER),
+      "--output",
+      outDir,
+      "--silent",
+      ".",
+    ],
+    { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 },
   );
-  const reports = scanned.filter(Boolean);
-  if (!reports.length) throw new Error("jscpd wrote no report for any format");
+  process.stderr.write(stderr);
+  const report = JSON.parse(
+    readFileSync(join(outDir, "jscpd-report.json"), "utf8"),
+  );
 
   // Files jscpd analyzed — defines the denominator scope, like SonarCloud.
-  const analyzed = new Set();
-  for (const report of reports) {
-    for (const fmt of Object.values(report.statistics?.formats ?? {})) {
-      for (const f of Object.keys(fmt.sources ?? {})) analyzed.add(rel(f));
-    }
+  const analyzed = new Set(report.summary.files.map((f) => rel(f.path)));
+  if (analyzed.size !== report.statistics.total.sources) {
+    throw new Error(
+      `jscpd analyzed ${report.statistics.total.sources} files but named ${analyzed.size}`,
+    );
   }
 
   // Lines covered by at least one clone, per file.
@@ -154,7 +134,7 @@ export async function cmdDuplication() {
     if (!set) covered.set(f, (set = new Set()));
     for (let i = s; i <= e; i++) set.add(i);
   };
-  for (const d of reports.flatMap((report) => report.duplicates ?? [])) {
+  for (const d of report.duplicates) {
     cover(rel(d.firstFile.name), d.firstFile.start, d.firstFile.end);
     cover(rel(d.secondFile.name), d.secondFile.start, d.secondFile.end);
   }

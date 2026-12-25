@@ -851,6 +851,7 @@ class TestFileServiceDelete:
         with pytest.raises(HTTPException) as exc_info:
             await FileService.delete(file_id="f-nonexistent", user_id=USER_ID)
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "File not found"
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_delete_count_zero_raises_404(self, mock_del_cache, mock_file_repo):
@@ -959,6 +960,7 @@ class TestFileServiceUpdate:
                 update_data=UpdateFileRequest(filename="new.pdf"),
             )
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "File not found"
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_success_with_metadata_only(self, mock_del_cache, mock_file_repo):

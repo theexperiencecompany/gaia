@@ -22,7 +22,7 @@ const DummyIntegrationsCard: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(true);
 
   return (
-    <div className="mx-2 mb-3 border-b-1 border-zinc-800">
+    <div className="mx-2 mb-3 border-b-1 border-line">
       <Accordion
         variant="default"
         className={accordionStyles.base()}
@@ -32,7 +32,7 @@ const DummyIntegrationsCard: React.FC = () => {
           setIsExpanded(expanded);
         }}
       >
-        <Accordion.Item id="integrations" className="pb-1">
+        <Accordion.Item id="integrations">
           <Accordion.Heading>
             <Accordion.Trigger
               className={accordionStyles.trigger({
@@ -42,10 +42,10 @@ const DummyIntegrationsCard: React.FC = () => {
               <div className="flex items-center gap-3 px-1 pt-1">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-normal text-zinc-400">
+                    <span className="text-xs font-normal text-ink-muted">
                       Integrations
                     </span>
-                    <span className="text-xs font-light text-zinc-400">
+                    <span className="text-xs font-light text-ink-muted">
                       {dummyIntegrations.length}/{dummyIntegrations.length}
                     </span>
                   </div>
@@ -77,7 +77,7 @@ const DummyIntegrationsCard: React.FC = () => {
 
                       {/* Name */}
                       <div className="min-w-0 flex-1">
-                        <span className="block truncate text-xs text-zinc-300">
+                        <span className="block truncate text-xs text-ink-body">
                           {integration.name}
                         </span>
                       </div>
@@ -557,7 +557,7 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
             damping: 20,
             stiffness: 300,
           }}
-          className="relative z-[200] mx-auto flex w-full flex-col overflow-hidden rounded-3xl border-1 border-zinc-700 bg-zinc-900/60 shadow-2xl backdrop-blur-2xl"
+          className="relative z-menu mx-auto flex w-full flex-col overflow-hidden rounded-3xl border-1 border-line-strong bg-glass backdrop-blur-2xl"
           style={{ height: "min(60vh, 420px)" }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -612,13 +612,13 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
                       e.stopPropagation();
                       setSelectedCategory(category);
                     }}
-                    className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all ${selectedCategory === category ? "bg-zinc-700 text-white" : "text-zinc-400 hover:bg-white/10 hover:text-zinc-300"}`}
+                    className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all ${selectedCategory === category ? "bg-control text-ink-strong" : "text-ink-muted hover:bg-tint hover:text-ink-body"}`}
                   >
                     {category === "all" ? (
                       <GridIcon
                         size={16}
                         strokeWidth={2}
-                        className="text-gray-400"
+                        className="text-ink-muted"
                       />
                     ) : (
                       getToolCategoryIcon(category)
@@ -644,7 +644,7 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
                 <div key={tool.name} className="mx-2 mb-1">
                   <button
                     type="button"
-                    className="relative block w-full cursor-pointer rounded-xl border border-transparent text-left transition-colors duration-150 hover:border-zinc-600 hover:bg-white/5"
+                    className="relative block w-full cursor-pointer rounded-xl border border-transparent text-left transition-colors duration-150 hover:border-line-strong hover:bg-tint"
                     onClick={() => handleToolClick(tool.name)}
                   >
                     <div className="flex items-center gap-3 p-3">
@@ -654,19 +654,19 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm text-zinc-300">
+                          <span className="truncate text-sm text-ink-body">
                             {formatToolName(tool.name)}
                           </span>
                           <div className="flex items-center gap-2">
                             {selectedCategory === "all" && (
-                              <span className="rounded-full bg-zinc-600 px-2 py-0.5 text-xs text-zinc-200 capitalize">
+                              <span className="rounded-full bg-control-hover px-2 py-0.5 text-xs text-ink capitalize">
                                 {tool.category.replace("_", " ")}
                               </span>
                             )}
                             {tool.required_integration && (
                               <div className="flex items-center gap-1">
-                                <Tick02Icon className="h-3 w-3 text-green-400" />
-                                <span className="text-xs text-green-400">
+                                <Tick02Icon className="h-3 w-3 text-success" />
+                                <span className="text-xs text-success">
                                   Connected
                                 </span>
                               </div>

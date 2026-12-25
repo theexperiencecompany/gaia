@@ -48,6 +48,7 @@ from app.models.trigger_subscription_models import (
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.conversation.tell_queue import tell_user
 from app.services.todo_activity import ActivityFacts, record_todo_activity
@@ -110,6 +111,8 @@ async def dispatch_to_subscribed_todos(
 
     fired = 0
     for todo in await todo_repository.find_open_by_ids(matched):
+        if await is_being_deleted(todo.user_id):
+            continue
         fired += await dispatch_to_todo(todo, trigger_name, trigger_id, payload)
 
     log.set_ns("trigger", todo_actions_fired=fired)
@@ -201,7 +204,7 @@ def _event_matches(
     """Whether a live subscription wants this event: trigger, instance, account and conditions."""
     # A resource-scoped subscription must only fire for one of the instances it
     # registered — without this gate, an event from one resource would fire a
-    # todo subscribed to a different one. Account-level subscriptions register no instance.
+    # subscriber of a different one. Account-level subscriptions register no instance.
     return (
         subscription.trigger_name == trigger_name
         and (

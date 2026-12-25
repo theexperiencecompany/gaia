@@ -1,6 +1,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "./theme.css";
+@import "./roles.css";
 
 @import "./generated/marketing.css";
 
@@ -9,4 +10,5 @@
 @reference "@heroui/styles/variants";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant light (&:is(.light *));
 @plugin "tailwindcss-animate";

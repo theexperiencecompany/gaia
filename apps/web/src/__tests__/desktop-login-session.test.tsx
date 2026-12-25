@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const signalReady = vi.fn();
+const openExternal = vi.fn();
 const fetchUserInfo = vi.fn();
 const redirect = vi.fn();
 const connectSelfHostServer = vi.fn();
@@ -20,7 +21,7 @@ vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/hooks/useElectron", () => ({
   useElectron: () => ({
     isElectron: true,
-    openExternal: vi.fn(),
+    openExternal,
     signalReady,
   }),
 }));
@@ -66,16 +67,21 @@ describe("DesktopLoginClient", () => {
     await waitFor(() => expect(redirect).toHaveBeenCalledWith("/c", "replace"));
   });
 
-  it("keeps the hosted page's black backdrop and card shape", () => {
-    fetchUserInfo.mockReturnValueOnce(new Promise(() => undefined));
+  it.each([
+    ["Continue with Google", "?provider=google"],
+    ["Continue with email", ""],
+  ])("%s opens that sign-in in the browser", async (name, query) => {
+    fetchUserInfo.mockRejectedValueOnce(new Error("401"));
 
-    const { container, getByRole } = render(
-      <DesktopLoginClient isSelfHosted={false} serverFormReason={null} />,
+    render(<DesktopLoginClient isSelfHosted={false} serverFormReason={null} />);
+    fireEvent.click(screen.getByRole("button", { name }));
+
+    expect(openExternal).toHaveBeenCalledWith(
+      expect.stringMatching(
+        new RegExp(`oauth/login/workos/desktop${query.replace("?", "\\?")}$`),
+      ),
     );
-
-    expect(container.firstElementChild?.className).toContain("bg-black");
-    const heading = getByRole("heading", { name: "Welcome to GAIA Desktop" });
-    expect(heading.closest(".rounded-4xl")).not.toBeNull();
+    await screen.findByRole("heading", { name: "Finish in your browser" });
   });
 
   it("opens the server form from the tray without skipping to the app", async () => {
@@ -123,7 +129,7 @@ describe("DesktopLoginClient", () => {
 
     await screen.findByText(/Couldn't reach https:\/\/gaia\.example\.com/);
     expect(
-      screen.queryByRole("button", { name: "Open Login in Browser" }),
+      screen.queryByRole("button", { name: "Continue with Google" }),
     ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Use GAIA Cloud" }));
     expect(switchToGaiaCloud).toHaveBeenCalledOnce();

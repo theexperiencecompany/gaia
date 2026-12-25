@@ -16,7 +16,7 @@ staged="$home/.home.tgz"
 exec 9>"$home/.save.lock"
 flock 9
 
-if [ -f "$db" ]; then
+if [[ -f "$db" ]]; then
     sqlite3 "$db" ".backup '{{DB_SNAPSHOT}}'"
 fi
 
@@ -30,7 +30,7 @@ done
 rc=0
 tar -czf "$staged" "${args[@]}" --exclude 'opencode.db' --exclude 'opencode.db-*' \
     -C "$home" work state config || rc=$?
-[ "$rc" -le 1 ]
+[[ "$rc" -le 1 ]]
 
 mkdir -p "$(dirname "$archive")"
 cp "$staged" "$archive.tmp"

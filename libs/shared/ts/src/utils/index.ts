@@ -97,3 +97,4 @@ export type { RateLimitResetInfo } from "./rateLimitReset";
 export { rateLimitResetInfo } from "./rateLimitReset";
 export type { ParsedContent } from "./thinkingParser";
 export { parseThinkingFromText } from "./thinkingParser";
+export { trimTrailingSlashes } from "./trailingSlashes";

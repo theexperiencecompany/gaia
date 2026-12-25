@@ -172,7 +172,7 @@
   }
 
   /* ComboBoxInput is v2's Autocomplete field: the row is the filled field,
-     lifting to zinc-700 on hover (ringed, not lifted, on keyboard focus), and
+     lifting to control on hover (ringed, not lifted, on keyboard focus), and
      the input, start content, clear button and chevron all sit inside it. */
   .combo-box__input-group {
     border-radius: var(--gaia-radius-md);
@@ -218,7 +218,8 @@
 
   /* inputVariants({ variant: "bare" }): v2 flat fields whose wrapper was made transparent, unpadded and ringless. */
   .input.gaia-input-bare,
-  .textarea.gaia-input-bare {
+  .textarea.gaia-input-bare,
+  .input-group.gaia-input-bare {
     padding: 0;
     border: none;
     border-radius: 0;
@@ -273,7 +274,7 @@
     --input-bg-focus: transparent;
   }
 
-  /* inputVariants({ variant: "subtle" }): zinc-800 at 30%, lifting to 50% on hover. */
+  /* inputVariants({ variant: "subtle" }): the row tint, lifting to the field fill on hover. */
   .input.gaia-input-subtle,
   .textarea.gaia-input-subtle,
   .input-group.gaia-input-subtle,
@@ -290,7 +291,7 @@
   }
 
   /* inputVariants({ variant: "translucent" }): v2's see-through settings field,
-     zinc-800 at 50% that lifts to zinc-700 at 50% on hover. */
+     the field fill, lifting to the card hover. */
   .input.gaia-input-translucent,
   .textarea.gaia-input-translucent,
   .input-group.gaia-input-translucent,
@@ -309,17 +310,9 @@
   /* A danger menu item is red whether or not its text sits in a Label slot,
      as v2's danger DropdownItem was (v3 colours only the Label). */
   .menu-item--danger {
-    color: var(--danger);
+    color: var(--text-color-danger);
   }
 
-  /* overlayVariants({ surface }): raised is v2's zinc-800 popover and tooltip
-     surface off a zinc-900 page; secondary is the #1a1a1a sidebar surface. */
-  .gaia-overlay-raised {
-    --overlay: var(--gaia-overlay-raised);
-  }
-  .gaia-overlay-secondary {
-    --overlay: var(--gaia-overlay-secondary);
-  }
   /* overlayVariants({ backdrop: "opaque" }): v2's backdrop="opaque" popover, the
      page dimmed behind it; a viewport-wide spread shadow, since v3 popovers have no backdrop. */
   .gaia-overlay-opaque {
@@ -372,22 +365,33 @@
     }
   }
 
-  /* tint light (SOFT_TINT_CLASSES): v2's 15% status tint on a soft Chip or Button. */
-  .gaia-tint-light {
-    --accent-soft: color-mix(in oklab, var(--accent) var(--gaia-soft-tint-light), transparent);
-    --success-soft: color-mix(in oklab, var(--success) var(--gaia-soft-tint-light), transparent);
-    --warning-soft: color-mix(in oklab, var(--warning) var(--gaia-soft-tint-light), transparent);
-    --danger-soft: color-mix(in oklab, var(--danger) var(--gaia-soft-tint-light), transparent);
+  /* hue secondary (chipVariants): the violet tag colours on an accent chip. */
+  .gaia-hue-secondary {
+    --accent-soft: var(--color-tag-violet-soft);
+    --accent-soft-foreground: var(--text-color-tag-violet);
   }
 
-  /* hue secondary (chipVariants): v2's dark secondary, #9353d3 at 20% behind its #ae7ede text. */
-  /* hue brand (chipVariants): v2's flat primary chip whose label was text-primary, the brand #00bbff. */
-  .gaia-hue-brand {
-    --accent-soft-foreground: var(--accent);
+  /* A status control hands its icon the full colour beside the darker word (roles.css). */
+  .menu-item--danger,
+  .list-box-item--danger,
+  .button--danger-soft,
+  .chip--soft.chip--danger {
+    --icon: var(--color-danger);
   }
-  .gaia-hue-secondary {
-    --accent-soft: color-mix(in oklab, #9353d3 20%, transparent);
-    --accent-soft-foreground: #ae7ede;
+  .chip--soft.chip--accent {
+    --icon: var(--color-accent);
+  }
+  .chip--soft.chip--success {
+    --icon: var(--color-success);
+  }
+  .chip--soft.chip--warning {
+    --icon: var(--color-warning);
+  }
+  /* A chip on a GlowBackdrop: light's soft accent would be blue on blue. */
+  .gaia-chip-on-glow {
+    --accent-soft: var(--color-accent-on-glow);
+    --default-soft: var(--color-accent-on-glow);
+    color: light-dark(var(--text-color-accent), var(--color-on-dark));
   }
 
   /* ComboBoxInput (components/shared/ComboBoxInput.tsx): start/end content sits
@@ -483,11 +487,6 @@
   .chip.gaia-chip-bordered {
     border: 1px solid var(--separator);
   }
-  .chip.gaia-chip-selected {
-    box-shadow:
-      0 10px 15px -3px color-mix(in oklab, var(--chip-bg) 50%, transparent),
-      0 4px 6px -4px color-mix(in oklab, var(--chip-bg) 50%, transparent);
-  }
   .avatar.gaia-avatar-bordered,
   .avatar-group--ring > .avatar.gaia-avatar-bordered {
     box-shadow:
@@ -497,7 +496,7 @@
   }
   .avatar.gaia-avatar-tile {
     border-radius: var(--gaia-radius-md);
-    background-color: var(--color-zinc-900);
+    background-color: var(--color-inset);
   }
   /* v3's optional ListContainer paints the track and is a block, so in a column
      (a modal body) the track spans the row; v2's track hugged its tabs. */
@@ -577,6 +576,13 @@
     margin-block: calc((var(--gaia-slider-sm-thumb) - var(--gaia-slider-sm-track)) / 2);
   }
 
+  /* What is loading shows on every surface: v3's shade is a card's own. */
+  .skeleton {
+    --surface-tertiary: var(--color-card-hover);
+  }
+  .switch__thumb {
+    box-shadow: none;
+  }
   .modal__dialog--full {
     border-radius: 0;
     box-shadow: none;
@@ -602,7 +608,7 @@
 
   /* Select and ComboBox lists: v2's 8px inset, rows 2px apart with 8px
      padding and gap, a 12px check, and the focused row (the selected one on
-     open) on v2's zinc-700. */
+     open) on v2's control. */
   .select__popover .list-box,
   .combo-box__popover .list-box {
     padding: var(--gaia-list-inset);
@@ -639,7 +645,7 @@
   }
 
   /* Table: v2's rows, 8px by 12px unfilled start-aligned cells with no row
-     rules, and the selected row on zinc-700 at 60%, rounded 8px at its ends. */
+     rules, and the selected row on control at 60%, rounded 8px at its ends. */
   .table__cell {
     padding: var(--gaia-table-cell-padding-y) var(--gaia-table-cell-padding-x);
     text-align: start;
@@ -673,7 +679,7 @@
     border-end-end-radius: var(--gaia-radius-sm);
   }
 
-  /* Table header: v2's 40px zinc-800 strip, rounded 8px at its ends, in 12px
+  /* Table header: v2's 40px card strip, rounded 8px at its ends, in 12px
      semibold with no column rules, 5px above the first row. */
   .table__header {
     border-bottom-width: 0;
@@ -708,12 +714,19 @@
   }
 
   /* tableVariants({ surface }): card is v2's default Table wrapper, a 16px
-     padded zinc-900 card; plain is v2's removed wrapper. */
+     padded panel card; plain is v2's removed wrapper; flush is a card whose
+     rows run to its edges. */
   .table-root.gaia-table-card {
     padding: var(--gaia-table-card-padding);
     border-radius: var(--gaia-radius-lg);
-    background-color: var(--color-zinc-900);
-    box-shadow: var(--gaia-table-card-shadow);
+    background-color: var(--color-panel);
+  }
+  .table-root.gaia-table-flush {
+    --gaia-table-cell-padding-x: 1rem;
+    --gaia-table-cell-padding-y: 1rem;
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--gaia-radius-lg);
   }
   .table-root.gaia-table-plain {
     padding: 0;
@@ -729,7 +742,7 @@
     background-color: var(--background);
   }
 
-  /* separatorVariants({ surface: "raised" }): v2's zinc-700/50 divider on a zinc-800 card. */
+  /* separatorVariants({ surface: "raised" }): v2's strong-line divider on a card card. */
   .separator.gaia-separator-raised {
     background-color: var(--gaia-separator-raised);
   }
@@ -786,7 +799,7 @@
   /* checkboxVariants({ ring }): an unchecked control as a dashed ring in its colour. */
   .checkbox.gaia-checkbox-ring:not([data-selected="true"]) .checkbox__control {
     border: 1px dashed var(--gaia-checkbox-ring-color);
-    background-color: var(--color-zinc-900);
+    background-color: var(--color-inset);
   }
   .gaia-checkbox-ring-danger {
     --gaia-checkbox-ring-color: var(--color-red-500);
@@ -798,7 +811,7 @@
     --gaia-checkbox-ring-color: var(--color-blue-500);
   }
   .gaia-checkbox-ring-muted {
-    --gaia-checkbox-ring-color: var(--color-zinc-500);
+    --gaia-checkbox-ring-color: var(--color-ink-faint);
   }
   /* shape sharp/sm/md/xl: a fixed radius whatever the control's size (v2's radius prop). */
   :is(.textfield, .select, .combo-box, .search-field, .number-field, .input, .textarea, .input-group).gaia-sharp {
@@ -862,30 +875,25 @@
     line-height: 1rem;
   }
 
-  /* Overlay surfaces, v2's: a tooltip and a modal lift on shadow-small, a
-     popover, menu or ComboBox list on shadow-medium (v3 dark: a 30% white hairline, read
-     as an outline), and an arrow is the surface with no stroke. */
-  .tooltip,
-  .modal__dialog {
-    box-shadow: var(--gaia-shadow-small);
-  }
+  /* A menu, popover or tooltip is the sheet everything else is. With no shadow,
+     a gap of page white parts it from a sheet it opens over. */
   .popover,
   .dropdown__popover,
+  .select__popover,
   .combo-box__popover {
-    box-shadow: var(--gaia-shadow-medium);
+    outline: 3px solid var(--color-gap);
   }
   .tooltip [data-slot="overlay-arrow"],
   .popover [data-slot="popover-overlay-arrow"] {
     stroke: transparent;
   }
   /* overlayVariants({ surface: "bare" }): an overlay whose content is its own
-     card, so it draws no body, padding or shadow of its own. */
+     card, so it draws no body or padding of its own. */
   .tooltip.gaia-overlay-bare,
   .popover.gaia-overlay-bare {
     --overlay: transparent;
     background-color: transparent;
     padding: 0;
-    box-shadow: none;
   }
   /* overlayVariants({ surface: accent | foreground | danger }): v2's coloured
      tooltips, body and arrow alike. */
@@ -895,11 +903,11 @@
   }
   .gaia-overlay-foreground {
     --overlay: var(--foreground);
-    color: var(--color-black);
+    color: var(--background);
   }
   .gaia-overlay-danger {
     --overlay: var(--danger);
-    color: var(--color-white);
+    color: var(--color-on-dark);
   }
   /* v2's popover content: 4px by 10px around its body (v3: 16px). */
   .popover__dialog {
@@ -924,13 +932,13 @@
     padding-inline-end: var(--gaia-menu-indicator-inset);
   }
 
-  /* Card, v2's: 14px corners on shadow-medium, a regular 16px title. */
+  /* Card, v2's: 14px corners, a regular 16px title. */
   .card {
     border-radius: var(--gaia-radius-lg);
-    box-shadow: var(--gaia-shadow-medium);
+    background-color: var(--color-panel);
   }
   .card--transparent {
-    box-shadow: none;
+    background-color: transparent;
   }
   .card__title {
     font-size: var(--text-base);

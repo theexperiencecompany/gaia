@@ -5,6 +5,7 @@ import { RedirectLoader } from "@/components/shared/RedirectLoader";
 import { resolveInstanceAuthMode } from "@/features/auth/api/serverSetupStatusApi";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import { LoginForm } from "@/features/auth/components/LoginForm";
+import { SignInCard } from "@/features/auth/components/SignInCard";
 import { apiBaseUrl } from "@/lib/api/client";
 import { generatePageMetadata } from "@/lib/seo";
 import { isSafeInternalPath } from "@/lib/url-safety";
@@ -21,9 +22,13 @@ export const metadata: Metadata = generatePageMetadata({
 export default async function LoginPage({
   searchParams,
 }: Readonly<{
-  searchParams: Promise<{ return_url?: string }>;
+  searchParams: Promise<{
+    return_url?: string;
+    error?: string;
+    preview?: string;
+  }>;
 }>) {
-  const { return_url: returnUrl } = await searchParams;
+  const { return_url: returnUrl, error, preview } = await searchParams;
   // URL-parser validation rejects `//evil.com`, `/\evil.com`, and
   // whitespace/control-character smuggling (`/\t/evil.com`).
   const safeReturnUrl =
@@ -42,7 +47,17 @@ export default async function LoginPage({
     );
   }
 
-  const oauthUrl = `${apiBaseUrl}/oauth/login/workos${safeReturnUrl ? `?return_url=${encodeURIComponent(safeReturnUrl)}` : ""}`;
+  // Our own card is tried out on the live site at /login?preview before everybody gets it.
+  if (preview !== undefined) {
+    return (
+      <SignInCard returnUrl={safeReturnUrl} hasFailed={error !== undefined} />
+    );
+  }
+
+  const returnQuery = safeReturnUrl
+    ? `?return_url=${encodeURIComponent(safeReturnUrl)}`
+    : "";
+  const oauthUrl = `${apiBaseUrl}/oauth/login/workos${returnQuery}`;
 
   return (
     <div className="h-screen">

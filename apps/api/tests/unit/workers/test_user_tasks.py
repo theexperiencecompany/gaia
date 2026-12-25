@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 from arq import Retry
 import pytest
 
+from app.constants.email import EmailTopic
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
 from app.models.user_models import UserDocument
 from app.workers.task_envelope import RETRY_BACKOFF_BASE
@@ -51,13 +52,20 @@ class TestShouldSendInactiveEmail:
         )
         assert _should_send_inactive_email(user, now) is False
 
-    def test_a_user_who_turned_email_off_is_never_emailed(self):
+    @pytest.mark.parametrize(
+        "off",
+        [
+            {"notification_channel_prefs": {"email": False}},
+            {"email_topic_prefs": {EmailTopic.TIPS: False}},
+        ],
+    )
+    def test_a_user_who_turned_email_or_tips_off_is_never_emailed(self, off):
         now = datetime.now(UTC)
         user = UserDocument(
             email="user@example.com",
             last_active_at=now - timedelta(days=10),
             last_inactive_email_sent=None,
-            notification_channel_prefs={"email": False},
+            **off,
         )
         assert _should_send_inactive_email(user, now) is False
 
@@ -136,6 +144,15 @@ class TestCheckInactiveUsers:
     @pytest.fixture
     def ctx(self) -> dict:
         return {}
+
+    async def test_nobody_is_looked_up_when_users_cannot_be_emailed(self, ctx) -> None:
+        with (
+            patch("app.services.email.can_email_users", new=AsyncMock(return_value=False)),
+            patch(_FIND, new_callable=AsyncMock) as find,
+        ):
+            assert await check_inactive_users(ctx) == "skipped: email not configured"
+
+        find.assert_not_awaited()
 
     async def test_no_inactive_users_sends_no_emails(self, ctx):
         with (

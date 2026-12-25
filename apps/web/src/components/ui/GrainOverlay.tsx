@@ -21,6 +21,7 @@ const GRAIN_TILE =
  */
 const VARIANT_CLASSES = {
   photo: "opacity-[0.24]",
+  strong: "opacity-34",
   surface: "opacity-[0.06] mix-blend-overlay",
 } as const;
 

@@ -88,6 +88,9 @@ class UserRow(Base):
     notification_channel_prefs: Mapped[dict[str, object] | None] = mapped_column(
         jsonb(), comment="Per-channel notification opt-ins, read and written whole"
     )
+    email_topic_prefs: Mapped[dict[str, bool] | None] = mapped_column(
+        jsonb(), comment="EmailTopic name to on/off; a topic not listed is on"
+    )
     chat_channel_priority: Mapped[list[str] | None] = mapped_column(array_of(Text))
     starred_voice_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
     selected_voice_id: Mapped[str | None] = mapped_column(
@@ -425,6 +428,7 @@ class DeviceTokenRow(Base):
         one_of("platform", members(PlatformType)),
         PrimaryKeyConstraint("token"),
         Index("ix_device_tokens_user_id_is_active", "user_id", "is_active"),
+        Index("ix_device_tokens_device_id", "device_id"),
     )
 
 

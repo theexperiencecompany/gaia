@@ -26,7 +26,6 @@ export function OnboardingCTAButton({
   endContent,
   hideEndIcon = false,
   href,
-  color = "#00bbff",
   className,
   onClick,
   type,
@@ -51,7 +50,6 @@ export function OnboardingCTAButton({
 
   return (
     <RaisedButton
-      color={color}
       className={className}
       type={href ? "button" : type}
       onClick={handleClick}

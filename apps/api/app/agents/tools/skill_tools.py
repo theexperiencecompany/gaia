@@ -304,8 +304,7 @@ def _compose_learned_skill_md(spec: LearnedSkillSpec) -> str:
     """Compose the SKILL.md body (markdown instructions) from a structured spec."""
     lines: list[str] = []
     if spec.when_to_use:
-        lines.append("## When to Activate")
-        lines.append(spec.when_to_use.strip())
+        lines.extend(("## When to Activate", spec.when_to_use.strip()))
         lines.append("")
 
     if spec.integrations:
@@ -320,9 +319,7 @@ def _compose_learned_skill_md(spec: LearnedSkillSpec) -> str:
         lines.append(f"### Step {index}: {step.goal.strip()}")
         lines.append(f"Call `{step.tool}` with:")
         if step.args:
-            lines.append("```json")
-            lines.append(json.dumps(step.args, indent=2, ensure_ascii=False))
-            lines.append("```")
+            lines.extend(("```json", json.dumps(step.args, indent=2, ensure_ascii=False), "```"))
         else:
             lines.append("- no arguments")
         if step.notes:

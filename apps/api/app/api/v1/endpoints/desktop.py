@@ -10,7 +10,7 @@ Two concerns share the ``/desktop`` prefix:
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.models.user_models import AuthenticatedUser
@@ -56,9 +56,6 @@ async def desktop_tool_result(
     deliveries can't double-resolve a request.
     """
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="user_id is required")
-
     log.set(
         user={"id": user_id},
         desktop_tool={"request_id": payload.request_id, "ok": payload.ok},

@@ -123,7 +123,7 @@ export function useHandoffView(
   );
   return {
     screen: isInline && view.socketUrl && (
-      <div className="mt-3 overflow-hidden rounded-xl bg-zinc-900">
+      <div className="mt-3 overflow-hidden rounded-xl bg-inset">
         <LiveScreen live={live} interactive />
         {isMobile && live.status === "live" && (
           <div className="px-3 py-2">

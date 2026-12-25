@@ -6,10 +6,16 @@ ScriptedWorker), the tools, and the context, store, checkpointer and workspace s
 Not exercised: a real model's choices, a real Postgres checkpointer.
 """
 
+import asyncio
+from collections.abc import AsyncIterator
 from itertools import pairwise
+from typing import Any
 from unittest.mock import patch
 
+from langchain_core.messages import BaseMessage, SystemMessage
+from langchain_core.outputs import ChatGenerationChunk
 from langchain_core.tools import tool
+from pydantic import PrivateAttr
 import pytest
 
 from app.agents.core.subagents import spawn_agent
@@ -95,6 +101,53 @@ async def test_run_needing_four_times_the_cap_completes() -> None:
     assert folds, "the run never folded, so its context bound was not exercised"
     assert len(folds) <= MAX_FOLDS, folds
     assert all(later - earlier > 1 for earlier, later in pairwise(folds)), folds
+    assert max(llm.log.request_tokens) <= MAX_REQUEST_TOKENS
+
+
+#: Worker calls a summary needs to see made before it answers: a real one takes about three.
+CALLS_WHILE_SUMMARIZING = 2
+
+
+class SlowSummaryWorker(EffectWorker):
+    """Its summaries answer only once the run has made more calls, so a run that waits for one stalls."""
+
+    _stalled: int = PrivateAttr(default=0)
+    _called: asyncio.Condition = PrivateAttr(default_factory=asyncio.Condition)
+
+    @property
+    def stalled(self) -> int:
+        return self._stalled
+
+    async def _astream(
+        self, messages: list[BaseMessage], *args: Any, **kwargs: Any
+    ) -> AsyncIterator[ChatGenerationChunk]:
+        if not isinstance(messages[0], SystemMessage):
+            wanted = len(self.log.request_tokens) + CALLS_WHILE_SUMMARIZING
+            try:
+                async with asyncio.timeout(1), self._called:
+                    await self._called.wait_for(lambda: len(self.log.request_tokens) >= wanted)
+            except TimeoutError:
+                self._stalled += 1
+        async for chunk in super()._astream(messages, *args, **kwargs):
+            yield chunk
+        async with self._called:
+            self._called.notify_all()
+
+
+async def test_a_long_run_keeps_working_while_its_history_is_summarized() -> None:
+    @tool
+    async def record_effect(index: int) -> str:
+        """Save one record."""
+        return f"record {index} saved\n" + f"{index:04d} " * (EFFECT_OUTPUT_CHARS // 5)
+
+    llm = SlowSummaryWorker()
+    run = await run_spawn(
+        llm, [record_effect], "Save records 0 to 59, one per call.", context_tokens=PREFIX_TOKENS
+    )
+
+    assert run.result == f"recorded {EFFECTS} effects"
+    assert llm.log.fold_points
+    assert llm.stalled == 0, "the run waited for a summary instead of working on"
     assert max(llm.log.request_tokens) <= MAX_REQUEST_TOKENS
 
 

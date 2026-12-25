@@ -13,6 +13,7 @@ import { GoogleCalendarIcon } from "@shared/cards/brand-icons";
 import { FIXED_LOCALE, formatDay, formatTimeRange } from "@shared/utils";
 import type React from "react";
 import { useMemo } from "react";
+import { Press } from "@/components/card-kit/press";
 import { getEventColor } from "@/features/calendar/utils/eventColors";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
@@ -84,9 +85,9 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
     // Sort events within each day
     const getSortDate = (ev: GoogleCalendarEvent) =>
       new Date(ev.start.dateTime || ev.start.date || "").getTime();
-    Object.values(eventsByDay).forEach((arr) =>
-      arr.sort((a, b) => getSortDate(a) - getSortDate(b)),
-    );
+    for (const dayEvents of Object.values(eventsByDay)) {
+      dayEvents.sort((a, b) => getSortDate(a) - getSortDate(b));
+    }
     return eventsByDay;
   }, [events]);
 
@@ -99,7 +100,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
         label: "Brief me on today",
         description:
           "Get context on each meeting: attendees, history, prep needed",
-        icon: <Brain02Icon className="size-4 text-zinc-400" />,
+        icon: <Brain02Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Give me a briefing for each of my meetings today. For each one, tell me who's attending, what we discussed last time if applicable, and what I should prepare or know before going in.",
@@ -109,7 +110,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
         key: "prep-next-meeting",
         label: "Prep next meeting",
         description: "Generate an agenda and talking points for my next event",
-        icon: <Edit02Icon className="size-4 text-zinc-400" />,
+        icon: <Edit02Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Look at my next upcoming calendar event and generate a structured agenda with talking points and any questions I should raise.",
@@ -119,7 +120,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
         key: "async-candidates",
         label: "Which meetings can be emails?",
         description: "Identify low-value meetings and draft async alternatives",
-        icon: <Mail01Icon className="size-4 text-zinc-400" />,
+        icon: <Mail01Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Review my upcoming meetings and identify which ones could be replaced with a short email or async update instead. For each candidate, draft the async message.",
@@ -129,7 +130,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
         key: "focus-blocks",
         label: "Find focus blocks",
         description: "Spot gaps in my calendar and suggest deep-work slots",
-        icon: <Target02Icon className="size-4 text-zinc-400" />,
+        icon: <Target02Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Look at my calendar for the next 7 days and identify the best gaps where I could block time for focused, deep work. Suggest specific slots with reasoning.",
@@ -140,7 +141,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
         label: "Detect back-to-backs",
         description:
           "Flag days with no breathing room and suggest what to reschedule",
-        icon: <Alert01Icon className="size-4 text-zinc-400" />,
+        icon: <Alert01Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Check my upcoming calendar for days with back-to-back meetings or no breaks. Flag the worst days and suggest which meetings I could move or decline.",
@@ -151,7 +152,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
         label: "Summarise last week",
         description:
           "Recap everything discussed in meetings over the past 7 days",
-        icon: <ChartLineData01Icon className="size-4 text-zinc-400" />,
+        icon: <ChartLineData01Icon className="size-4 text-ink-muted" />,
         onPress: () =>
           appendToInput(
             "Summarise everything I discussed and decided in my meetings over the past 7 days. Give me a concise recap by day.",
@@ -164,7 +165,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
   return (
     <BaseCardView
       title="Upcoming events"
-      icon={<CalendarUpload01Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<CalendarUpload01Icon className="h-6 w-6 text-ink-faint" />}
       isEmpty={!hasEvents}
       emptyMessage="No upcoming events"
       errorMessage="Failed to load upcoming events"
@@ -185,7 +186,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
               <div className="w-1/5 flex-shrink-0">
                 <div className="sticky top-0 z-10 px-2 pt-1">
                   <span
-                    className={`text-sm ${index === 0 ? "text-accent" : "text-zinc-600"}`}
+                    className={`text-sm ${index === 0 ? "text-accent" : "text-ink-ghost"}`}
                   >
                     {formatDay(dateString, "fullDay", FIXED_LOCALE)}
                   </span>
@@ -198,22 +199,19 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
                   const isPassed = isEventPassed(event);
 
                   return (
-                    <button
-                      type="button"
+                    <Press
                       key={event.id}
-                      className="relative flex w-full cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 text-left transition-colors hover:bg-zinc-700/30"
+                      className="relative flex w-full cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 text-left transition-colors hover:bg-tint bg-picked-soft"
                       aria-label={`Event ${event.summary}`}
-                      onClick={() => onEventClick?.(event)}
-                      style={{
-                        backgroundColor: `${getEventColor(event, calendars)}10`,
-                      }}
+                      onPress={() => onEventClick?.(event)}
+                      style={{ "--picked": getEventColor(event, calendars) }}
                     >
                       {/* Colored Pill */}
                       <div className="absolute top-0 left-1 flex h-full items-center">
                         <div
-                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full"
+                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full bg-picked"
                           style={{
-                            backgroundColor: getEventColor(event, calendars),
+                            "--picked": getEventColor(event, calendars),
                             opacity: isPassed ? 0.5 : 1,
                           }}
                         />
@@ -223,14 +221,14 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
                       <div className="min-w-0 flex-1">
                         {/* Title */}
                         <div
-                          className={`text-base leading-tight font-medium ${isPassed ? "text-zinc-500" : "text-white"}`}
+                          className={`text-base leading-tight font-medium ${isPassed ? "text-ink-faint" : "text-ink-strong"}`}
                         >
                           {event.summary}
                         </div>
 
                         {/* Time */}
                         <div
-                          className={`mt-0.5 text-xs ${isPassed ? "text-zinc-600" : "text-zinc-400"}`}
+                          className={`mt-0.5 text-xs ${isPassed ? "text-ink-ghost" : "text-ink-muted"}`}
                         >
                           {event.start.dateTime && event.end.dateTime
                             ? formatTimeRange(
@@ -240,7 +238,7 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
                             : "All day"}
                         </div>
                       </div>
-                    </button>
+                    </Press>
                   );
                 })}
               </div>

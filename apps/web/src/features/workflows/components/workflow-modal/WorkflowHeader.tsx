@@ -23,10 +23,7 @@ import {
 } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { type Control, Controller, type FieldErrors } from "react-hook-form";
-import {
-  chipVariants,
-  inputVariants,
-} from "@/components/shared/controlVariants";
+import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { cn } from "@/lib/utils";
 import type { Workflow } from "../../api/workflowApi";
@@ -34,7 +31,7 @@ import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 import { NeedsSetupChip } from "../shared/WorkflowCardComponents";
 import WorkflowIconPicker from "./WorkflowIconPicker";
 
-const iconClasses = "size-5 text-zinc-400 pointer-events-none shrink-0";
+const iconClasses = "size-5 text-ink-muted pointer-events-none shrink-0";
 
 interface WorkflowHeaderProps {
   mode: "create" | "edit" | "preview";
@@ -100,9 +97,9 @@ export default function WorkflowHeader({
                 }
                 className={inputVariants({
                   variant: "bare",
-                  placeholder: "subtle",
+                  placeholder: "ghost",
                   className: toneVariants({
-                    tone: "white",
+                    tone: "strong",
                     className: "h-auto min-h-0 text-2xl font-semibold",
                   }),
                 })}
@@ -121,9 +118,6 @@ export default function WorkflowHeader({
                 size="sm"
                 variant={isActivated ? "soft" : "secondary"}
                 color={isActivated ? "success" : "default"}
-                className={chipVariants({
-                  tint: isActivated ? "light" : "default",
-                })}
               >
                 <Chip.Label className="text-xs font-medium">
                   {isActivated ? "Active" : "Paused"}
@@ -238,7 +232,7 @@ export default function WorkflowHeader({
               className={inputVariants({
                 variant: "bare",
                 className: toneVariants({
-                  tone: "dim",
+                  tone: "body",
                   className:
                     "resize-none text-sm field-sizing-content max-h-20",
                 }),

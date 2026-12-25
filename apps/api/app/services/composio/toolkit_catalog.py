@@ -49,7 +49,6 @@ def _summary(item: ToolkitListItem) -> ComposioToolkit:
 @Cacheable(
     key_pattern=COMPOSIO_TOOLKIT_CATALOG_KEY,
     ttl=COMPOSIO_TOOLKIT_CATALOG_TTL,
-    model=list[ComposioToolkit],
 )
 async def cached_toolkits() -> list[ComposioToolkit]:
     """Return every toolkit in Composio's catalog, from cache when warm."""

@@ -24,7 +24,8 @@ export function printUpSummary(store: CLIStore): void {
   if (!outcome) return;
   const summary = buildUpSummary(outcome);
   out();
-  out(`${summary.tone === "success" ? `${MARK.ok} ` : ""}${summary.headline}`);
+  const mark = summary.tone === "success" ? `${MARK.ok} ` : "";
+  out(`${mark}${summary.headline}`);
   for (const row of summary.rows) {
     out(`  ${row.label.padEnd(ROW_LABEL_WIDTH)}${row.text}`);
   }

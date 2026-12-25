@@ -3,6 +3,7 @@ import { DraftEditor } from "@card-kit/app";
 import { FlowIcon, PencilEdit01Icon } from "@icons";
 import { useState } from "react";
 import type { DraftedWorkflow } from "../api/generated";
+import { surfaceVariants } from "./surface";
 import { WorkflowTriggerChip } from "./WorkflowTriggerChip";
 import type { DraftApproval } from "./workflow-draft";
 
@@ -25,7 +26,13 @@ export function WorkflowDraftCard({
   return (
     <>
       {showCard && (
-        <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl border border-dashed border-warning/40 bg-zinc-800/40 p-4 backdrop-blur-lg transition-colors hover:bg-zinc-700/50">
+        <Box
+          className={surfaceVariants({
+            tone: "panel",
+            className:
+              "group relative z-1 flex w-full max-w-md flex-col gap-3 border border-dashed border-warning-soft transition-colors hover:bg-card-hover",
+          })}
+        >
           <Chip
             size="sm"
             variant="soft"
@@ -41,14 +48,14 @@ export function WorkflowDraftCard({
           >
             <Box className="flex flex-wrap items-start justify-between gap-3">
               <Box className="flex min-w-0 items-center gap-3">
-                <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15">
+                <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft">
                   <FlowIcon className="size-5 text-accent" />
                 </Box>
                 <Box className="flex flex-col">
                   <Text className="line-clamp-2 text-base font-medium leading-tight">
                     {draft.title}
                   </Text>
-                  <Text className="text-xs text-warning/80">
+                  <Text className="text-xs text-warning">
                     Review to create workflow
                   </Text>
                 </Box>
@@ -56,18 +63,18 @@ export function WorkflowDraftCard({
               <WorkflowTriggerChip trigger={trigger} />
             </Box>
 
-            <Paragraph className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
+            <Paragraph className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
               {draft.description}
             </Paragraph>
 
             {trigger.type === "integration" && draft.runs_only_when && (
-              <Paragraph className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
+              <Paragraph className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
                 Runs only when: {draft.runs_only_when}
               </Paragraph>
             )}
 
             {trigger.type === "integration" && (
-              <Paragraph className="text-xs text-zinc-500">
+              <Paragraph className="text-xs text-ink-faint">
                 Configure trigger settings to complete setup
               </Paragraph>
             )}

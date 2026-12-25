@@ -21,6 +21,7 @@ from app.constants.auth import (
     OAUTH_FLOW_WEB,
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
+    LoginProvider,
     MobileLoginProvider,
 )
 from app.constants.cache import LOGIN_STATE_TTL, MOBILE_REDIRECT_TTL
@@ -53,6 +54,9 @@ from app.utils.configured import configured
 from app.utils.mcp_oauth_utils import get_client_metadata_document_url
 from shared.py.wide_events import OAuthContext, log
 
+LOGIN_SUCCEEDED = "login succeeded"
+
+
 router = APIRouter()
 http_async_client = httpx.AsyncClient()
 
@@ -61,6 +65,11 @@ _LOGIN_STATE_PREFIX = "oauth_login_state"
 _WORKOS_MOBILE_PROVIDERS: dict[MobileLoginProvider, UserManagementProviderType] = {
     MobileLoginProvider.APPLE: "AppleOAuth",
     MobileLoginProvider.GOOGLE: "GoogleOAuth",
+}
+
+_WORKOS_PROVIDERS: dict[LoginProvider, UserManagementProviderType] = {
+    LoginProvider.AUTHKIT: "authkit",
+    LoginProvider.GOOGLE: "GoogleOAuth",
 }
 
 
@@ -131,7 +140,9 @@ async def get_client_metadata() -> OAuthClientMetadataResponse:
 )
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos(
-    return_url: str | None = None, screen_hint: ScreenHintType | None = None
+    return_url: str | None = None,
+    screen_hint: ScreenHintType | None = None,
+    provider: LoginProvider = LoginProvider.AUTHKIT,
 ) -> RedirectResponse:
     """
     Start the WorkOS SSO authentication flow.
@@ -139,13 +150,15 @@ async def login_workos(
     Args:
         return_url: Optional URL to redirect to after authentication.
         screen_hint: The AuthKit screen to open on; /signup asks for sign-up.
+        provider: Go straight to Google's own page, or show the full login page
 
     Returns:
         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
     """
+    workos_provider = _WORKOS_PROVIDERS[provider]
     log.set(
         oauth_flow_type=OAUTH_FLOW_WEB,
-        oauth=OAuthContext(operation="authorize", provider="authkit"),
+        oauth=OAuthContext(operation="authorize", provider=workos_provider),
     )
     state = secrets.token_urlsafe(32)
 
@@ -155,7 +168,7 @@ async def login_workos(
     await _store_login_state(OAUTH_FLOW_WEB, state, return_url or "")
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
-        provider="authkit",
+        provider=workos_provider,
         redirect_uri=settings.WORKOS_REDIRECT_URI,
         state=state,
         screen_hint=screen_hint,
@@ -176,7 +189,7 @@ async def _get_and_delete_mobile_redirect(state: str) -> str | None:
     return uri
 
 
-@router.get("/login/workos/mobile")
+@router.get("/login/workos/mobile", responses=error_responses({400: "Invalid redirect_uri"}))
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos_mobile(redirect_uri: str | None = None) -> MobileLoginUrlResponse:
     """
@@ -209,7 +222,7 @@ async def login_workos_mobile(redirect_uri: str | None = None) -> MobileLoginUrl
     return MobileLoginUrlResponse(url=authorization_url)
 
 
-@router.get("/login/{provider}/mobile")
+@router.get("/login/{provider}/mobile", responses=error_responses({400: "Invalid redirect_uri"}))
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_provider_mobile(
     provider: MobileLoginProvider, redirect_uri: str | None = None
@@ -311,7 +324,7 @@ async def workos_mobile_callback(
         )
         log.set(user_id=str(user_id), is_new_user=is_new_user)
         log.audit(
-            "login succeeded",
+            LOGIN_SUCCEEDED,
             actor=str(user_id),
             flow="mobile",
             provider="authkit",
@@ -347,6 +360,7 @@ async def workos_mobile_callback(
 async def login_workos_desktop(
     # FastAPI reads the default from the route's own signature and always passes nonce.
     nonce: Annotated[str, Query(max_length=DESKTOP_NONCE_MAX_LENGTH)] = "",  # pragma: no mutate
+    provider: LoginProvider = LoginProvider.AUTHKIT,
 ) -> RedirectResponse:
     """
     Start the WorkOS SSO authentication flow for desktop app.
@@ -354,18 +368,20 @@ async def login_workos_desktop(
 
     Args:
         nonce: Handed back beside the token, so the app takes only a sign-in it started
+        provider: Go straight to Google's own page, or show the full login page
 
     Returns:
         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
     """
+    workos_provider = _WORKOS_PROVIDERS[provider]
     log.set(
         oauth_flow_type=OAUTH_FLOW_DESKTOP,
-        oauth=OAuthContext(operation="authorize", provider="authkit"),
+        oauth=OAuthContext(operation="authorize", provider=workos_provider),
     )
     state = secrets.token_urlsafe(32)
     await _store_login_state(OAUTH_FLOW_DESKTOP, state, nonce)
     authorization_url = get_workos_client().user_management.get_authorization_url(
-        provider="authkit",
+        provider=workos_provider,
         redirect_uri=settings.WORKOS_DESKTOP_REDIRECT_URI,
         state=state,
     )
@@ -434,7 +450,7 @@ async def workos_desktop_callback(
         )
         log.set(user_id=str(user_id), is_new_user=is_new_user)
         log.audit(
-            "login succeeded",
+            LOGIN_SUCCEEDED,
             actor=str(user_id),
             flow="desktop",
             provider="authkit",
@@ -542,7 +558,7 @@ async def workos_callback(
             )
         else:
             log.audit(
-                "login succeeded",
+                LOGIN_SUCCEEDED,
                 actor=str(user_id),
                 flow="web",
                 provider="authkit",
@@ -645,7 +661,7 @@ async def composio_callback(
     state: str,
     background_tasks: BackgroundTasks,
     browser: Annotated[ArrivingBrowser, Depends(arriving_browser)],
-    connectedAccountId: str | None = None,
+    connected_account_id: Annotated[str | None, Query(alias="connectedAccountId")] = None,
     error: str | None = None,
 ) -> RedirectResponse:
     """
@@ -656,7 +672,7 @@ async def composio_callback(
         state: Secure state token for CSRF protection and redirect path
         background_tasks: FastAPI background tasks for async operations
         browser: The browser the provider sent back
-        connectedAccountId: Unique identifier for the connected account (optional for failures)
+        connected_account_id: Unique identifier for the connected account (optional for failures)
         error: Error code from OAuth provider (optional)
 
     Returns:
@@ -676,14 +692,14 @@ async def composio_callback(
             f"{LogTag.OAUTH} Composio connection failed",
             status=status,
             error=error,
-            connected_account_id=connectedAccountId,
+            connected_account_id=connected_account_id,
         )
         if error == "access_denied":
             return _composio_failure(redirect_path, "cancelled", OAuthCallbackOutcome.CANCELLED)
         return _composio_failure(redirect_path, "failed")
 
     # The state's own account wins: the address is the browser's word for which one was signed in.
-    connected_account_id = state_data["connected_account_id"] or connectedAccountId
+    connected_account_id = state_data["connected_account_id"] or connected_account_id
     if not connected_account_id:
         log.error(
             f"{LogTag.OAUTH} Connected account ID missing for successful connection",

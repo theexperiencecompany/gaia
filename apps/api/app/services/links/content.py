@@ -68,6 +68,12 @@ from shared.py.analytics.catalog.short_links import (
 )
 from shared.py.wide_events import log
 
+VIDEO_WEBM = "video/webm"
+AUDIO_OGG = "audio/ogg"
+AUDIO_WAV = "audio/wav"
+AUDIO_X_WAV = "audio/x-wav"
+
+
 # Declared types served as themselves once the bytes agree; anything else is TEXT or a download.
 _RENDER_BY_MIME: dict[str, RenderMode] = {
     "text/html": RenderMode.FRAME_ACTIVE,
@@ -80,11 +86,11 @@ _RENDER_BY_MIME: dict[str, RenderMode] = {
     "image/svg+xml": RenderMode.IMAGE_SVG,
     "application/pdf": RenderMode.PDF,
     "video/mp4": RenderMode.MEDIA,
-    "video/webm": RenderMode.MEDIA,
+    VIDEO_WEBM: RenderMode.MEDIA,
     "audio/mpeg": RenderMode.MEDIA,
-    "audio/ogg": RenderMode.MEDIA,
-    "audio/wav": RenderMode.MEDIA,
-    "audio/x-wav": RenderMode.MEDIA,
+    AUDIO_OGG: RenderMode.MEDIA,
+    AUDIO_WAV: RenderMode.MEDIA,
+    AUDIO_X_WAV: RenderMode.MEDIA,
 }
 # Declared types outside text/* that are still text, so they are served as TEXT.
 _TEXT_APPLICATION_TYPES = frozenset(
@@ -101,10 +107,10 @@ _TEXT_APPLICATION_TYPES = frozenset(
 _TEXTUAL_RENDERS = frozenset({RenderMode.FRAME_ACTIVE, RenderMode.IMAGE_SVG, RenderMode.TEXT})
 # What filetype reports for a matching binary: webm and wav sniff under another name.
 _MAGIC_ALIASES: dict[str, frozenset[str]] = {
-    "video/webm": frozenset({"video/webm", "video/x-matroska"}),
-    "audio/wav": frozenset({"audio/x-wav", "audio/wav"}),
-    "audio/x-wav": frozenset({"audio/x-wav", "audio/wav"}),
-    "audio/ogg": frozenset({"audio/ogg", "video/ogg"}),
+    VIDEO_WEBM: frozenset({VIDEO_WEBM, "video/x-matroska"}),
+    AUDIO_WAV: frozenset({AUDIO_X_WAV, AUDIO_WAV}),
+    AUDIO_X_WAV: frozenset({AUDIO_X_WAV, AUDIO_WAV}),
+    AUDIO_OGG: frozenset({AUDIO_OGG, "video/ogg"}),
 }
 _SIZE_CAPS: dict[RenderMode, int] = {
     RenderMode.FRAME_ACTIVE: MAX_HTML_SNAPSHOT_BYTES,

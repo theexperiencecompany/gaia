@@ -32,7 +32,7 @@ import { LiveScreen } from "../bubbles/bot/LiveScreen";
 
 // The tab's surface color — the cove curves and the toolbar must all be
 // exactly this so tab → toolbar reads as one continuous piece of chrome.
-const TAB_SURFACE = "#27272a"; // zinc-800
+const TAB_SURFACE = "var(--color-card)";
 
 // Long enough to read the final status, short enough not to feel stuck open.
 const PANEL_CLOSE_DELAY_MS = 2500;
@@ -109,7 +109,7 @@ export function BrowserLivePanel({
   const control = panelControl(phase, currentTask, pendingHandoff, stop);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-zinc-900">
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-inset">
       <TabStrip
         title={live.page.title}
         host={hostnameOf(live.page.url)}
@@ -122,7 +122,7 @@ export function BrowserLivePanel({
         {socketUrl ? (
           <LiveScreen live={live} interactive={interactive} />
         ) : (
-          <div className="flex aspect-[8/5] items-center justify-center bg-zinc-800 text-sm text-zinc-500">
+          <div className="flex aspect-[8/5] items-center justify-center bg-raised text-sm text-ink-faint">
             {ended ? "This browser session has ended." : "Connecting…"}
           </div>
         )}
@@ -150,7 +150,7 @@ function TabStrip({
   const iconSrc = favicon || (host ? faviconUrl(host, 64) : null);
   return (
     <div className="flex items-end px-4 pt-2">
-      <div className="relative flex h-9 min-w-0 max-w-[60%] items-center gap-2 rounded-t-[14px] bg-zinc-800 px-4">
+      <div className="relative flex h-9 min-w-0 max-w-[60%] items-center gap-2 rounded-t-xl bg-card px-4">
         <TabCove side="left" />
         {iconSrc && !faviconFailed ? (
           <Image
@@ -163,11 +163,9 @@ function TabStrip({
             onError={() => setFaviconFailed(true)}
           />
         ) : (
-          <AiWebBrowsingIcon className="size-3.5 shrink-0 text-zinc-400" />
+          <AiWebBrowsingIcon className="size-3.5 shrink-0 text-ink-muted" />
         )}
-        <span className="truncate text-xs text-zinc-200">
-          {title || "New tab"}
-        </span>
+        <span className="truncate text-xs text-ink">{title || "New tab"}</span>
         <TabCove side="right" />
       </div>
       <div className="ml-auto flex items-center gap-1.5 pb-1.5 pl-4">
@@ -199,12 +197,12 @@ function Omnibox({
   pageUrl: string | null;
 }>) {
   return (
-    <div className="flex items-center gap-2 bg-zinc-800 px-4 py-2">
-      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-zinc-900 px-3.5 py-1.5">
+    <div className="flex items-center gap-2 bg-card px-4 py-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-inset px-3.5 py-1.5">
         {url?.startsWith("https://") && (
-          <SquareLock02Icon className="size-3 shrink-0 text-zinc-500" />
+          <SquareLock02Icon className="size-3 shrink-0 text-ink-faint" />
         )}
-        <span className="truncate text-xs text-zinc-400">
+        <span className="truncate text-xs text-ink-muted">
           {displayUrl(url)}
         </span>
       </div>

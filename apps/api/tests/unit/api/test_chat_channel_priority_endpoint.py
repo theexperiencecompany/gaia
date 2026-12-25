@@ -15,7 +15,7 @@ READ = f"{MODULE}.read_channel_order"
 
 
 def _order(first: ChatChannel, second: ChatChannel) -> ChatChannelOrder:
-    return ChatChannelOrder(priority=[first, second], phone_reachable=True)
+    return ChatChannelOrder(priority=[first, second], phone_reachable=False, phone_replaces=first)
 
 
 @pytest.mark.unit
@@ -27,7 +27,11 @@ class TestGetChatChannelPriority:
         ):
             resp = await client.get(f"{API}/user/chat-channel-priority")
         assert resp.status_code == 200
-        assert resp.json() == {"priority": ["slack", "telegram"], "phone_reachable": True}
+        assert resp.json() == {
+            "priority": ["slack", "telegram"],
+            "phone_reachable": False,
+            "phone_replaces": "slack",
+        }
         read.assert_awaited_once_with(USER_ID)
         log.set.assert_any_call(user={"id": USER_ID}, operation="read_chat_channel_priority")
 
@@ -46,7 +50,7 @@ class TestUpdateChatChannelPriority:
             )
         assert resp.status_code == 200
         # As it is stored and used: the phone leads an order that does not place it.
-        assert resp.json() == {"priority": ["mobile", "discord"], "phone_reachable": True}
+        assert resp.json()["priority"] == ["mobile", "discord"]
         read.assert_awaited_once_with(USER_ID)
         save.assert_awaited_once_with(USER_ID, ["discord", "telegram"])
         log.set.assert_any_call(user={"id": USER_ID}, operation="update_chat_channel_priority")

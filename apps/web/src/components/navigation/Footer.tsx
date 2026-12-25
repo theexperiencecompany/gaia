@@ -3,8 +3,10 @@ import Link from "next/link";
 import { cloneElement, isValidElement } from "react";
 import type { SiteNavigationElement, WebPage, WithContext } from "schema-dts";
 import { FooterWordmark } from "@/components/navigation/FooterWordmark";
+import { StatusBadge } from "@/components/navigation/StatusBadge";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import { GrainOverlay } from "@/components/ui/GrainOverlay";
 import { connect, footerSections } from "@/config/appConfig";
 import { getImageDimensions } from "@/lib/imageDimensions";
@@ -40,20 +42,22 @@ export default function Footer() {
       <JsonLd data={navigationSchema} />
       {/* z above the fixed bottom BlurStack (z-10) so the wordmark is never
           blurred by the viewport-edge blur — but below the fixed navbar
-          (z-50) so the footer can never paint over navigation. The footer's
+          (z-nav) so the footer can never paint over navigation. The footer's
           height is set by its own content; the glow wallpaper fills behind it
           and is anchored to the bottom so the brightest part of the glow sits
           under the wordmark on every viewport. */}
-      <footer className="relative z-20 w-full overflow-hidden">
-        <Image
-          src="/images/wallpapers/subtle_glow_deep_blues.webp"
-          alt=""
-          width={FOOTER_GLOW.width}
-          height={FOOTER_GLOW.height}
-          sizes="100vw"
-          priority={false}
-          className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-150 object-cover object-bottom select-none"
-        />
+      <footer className="relative z-20 w-full overflow-hidden bg-background">
+        <GlowBackdrop glow="footer" className="origin-bottom object-bottom">
+          <Image
+            src="/images/wallpapers/subtle_glow_deep_blues.webp"
+            alt=""
+            width={FOOTER_GLOW.width}
+            height={FOOTER_GLOW.height}
+            sizes="100vw"
+            priority={false}
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full origin-bottom scale-150 object-cover object-bottom select-none"
+          />
+        </GlowBackdrop>
 
         {/* Fade the footer's top edge into the page background above, so the
             wallpaper's edge never reads as a hard line against the last
@@ -63,7 +67,7 @@ export default function Footer() {
             same paint step as the wallpaper, above it by DOM order but below
             the content below — otherwise its lower half washes over the link
             column headings, which sit inside the fade's 12rem band. */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-48 bg-linear-to-b from-background via-background/50 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-0 hidden h-48 bg-linear-to-b from-background dark:block via-background/50 to-transparent" />
 
         {/* Film-grain over the wallpaper — breaks up gradient banding in the
             glow and gives the footer a tactile, printed feel. */}
@@ -80,7 +84,7 @@ export default function Footer() {
           <div className="mx-auto flex w-full max-w-7xl flex-wrap justify-between gap-10">
             {footerSections.map((section) => (
               <div key={section.title} className="flex flex-col items-start">
-                <div className="mb-3 font-serif text-sm font-medium uppercase tracking-wider text-white">
+                <div className="mb-3 font-serif text-sm font-medium uppercase tracking-wider text-ink-strong">
                   {section.title}
                 </div>
                 {section.links.map((link) => (
@@ -91,7 +95,7 @@ export default function Footer() {
                     target={link.external ? "_blank" : undefined}
                     rel={link.external ? "noopener noreferrer" : undefined}
                     aria-label={link.ariaLabel}
-                    className="py-1 text-sm text-zinc-200 transition-colors hover:text-accent"
+                    className="py-1 text-sm text-ink transition-colors hover:text-accent"
                   >
                     {link.label}
                   </SiteLink>
@@ -109,27 +113,13 @@ export default function Footer() {
               footer itself and does not drift as the status badge and the
               social row change width. */}
           <div className="mx-auto grid w-full max-w-7xl grid-cols-1 items-center justify-items-center gap-6 sm:grid-cols-3">
-            {/* Cross-origin frame: `ph-no-capture` stops PostHog from reaching
-                into it, which throws a SecurityError. The badge endpoint is
-                static HTML/CSS with a target="_blank" link, so `allow-popups`
-                is the only capability it needs — scripts, forms, and same-origin
-                access stay blocked. */}
-            <iframe
-              src="https://status.heygaia.io/badge?theme=dark"
-              title="GAIA API Status"
-              className="ph-no-capture sm:justify-self-start"
-              scrolling="no"
-              height={30}
-              width={186}
-              sandbox="allow-popups"
-              style={{ colorScheme: "normal" }}
-            />
+            <StatusBadge />
 
             <Link
               href="https://twitter.com/madebyexp"
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-h-6 items-center gap-2 text-sm text-zinc-200 transition-colors hover:text-accent"
+              className="flex min-h-6 items-center gap-2 rounded-full bg-glass px-3 py-1 text-sm text-ink transition-colors hover:text-accent"
             >
               {/* Sized to the text's line box so the mark and the wordmark
                   share one height instead of the mark towering over it. */}
@@ -138,12 +128,12 @@ export default function Footer() {
                 alt=""
                 width={20}
                 height={20}
-                className="h-5 w-5"
+                className="flip-on-light h-5 w-5"
               />
               The Experience Company Inc.
             </Link>
 
-            <div className="flex items-center gap-4 sm:justify-self-end">
+            <div className="flex items-center gap-4 rounded-full bg-glass px-3 py-1.5 sm:justify-self-end">
               {connect.map((link) => (
                 <Link
                   key={link.href}
@@ -152,7 +142,7 @@ export default function Footer() {
                   rel={link.external ? "noopener noreferrer" : undefined}
                   title={link.description}
                   aria-label={`${link.label}: ${link.description}`}
-                  className="-m-2 p-2 text-zinc-200 transition-colors hover:text-accent"
+                  className="-m-2 p-2 text-ink transition-colors hover:text-accent"
                 >
                   {/* Drop each icon's brand color so the row reads as one set
                       and inherits the hover state. The icon is decorative:

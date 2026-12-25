@@ -166,6 +166,19 @@ def pick_place(
     return None
 
 
+def phone_replaces(
+    priority: list[str],
+    linked: Mapping[str, PlatformLinkEntry],
+    preferences: Mapping[str, bool],
+    *,
+    phone_reachable: bool,
+) -> ConversationSource | None:
+    """Return the chat app the user is reached on now and would not be once a phone is in reach."""
+    now = pick_place(priority, linked, preferences, phone_reachable=phone_reachable)
+    then = pick_place(priority, linked, preferences, phone_reachable=True)
+    return now.source if isinstance(now, ChatChannel) and isinstance(then, Phone) else None
+
+
 def channel_for(user: UserDocument, source: ConversationSource) -> ChatChannel | None:
     """Return the user's account on this one platform, whatever their order and preferences say.
 
@@ -188,14 +201,23 @@ async def is_phone_reachable(user_id: str) -> bool:
 
 
 async def read_channel_order(user_id: str) -> ChatChannelOrder:
-    """Return the order the settings show: the user's own or the default, and whether a phone is in reach."""
+    """Return the order the settings show, the user's own or the default, and what a phone changes in it."""
     user = await user_repository.get(user_id)
+    priority = resolve_channel_priority(user.chat_channel_priority if user else None)
+    reachable = await is_phone_reachable(user_id)
+    replaced = phone_replaces(
+        priority,
+        linked_platforms_of(user) if user else {},
+        normalize_channel_preferences(user.notification_channel_prefs if user else None),
+        phone_reachable=reachable,
+    )
     # Validated, not cast: the stored strings are checked against the ChatChannel
     # set the same way a request body is.
     return ChatChannelOrder.model_validate(
         {
-            "priority": resolve_channel_priority(user.chat_channel_priority if user else None),
-            "phone_reachable": await is_phone_reachable(user_id),
+            "priority": priority,
+            "phone_reachable": reachable,
+            "phone_replaces": replaced.value if replaced else None,
         }
     )
 

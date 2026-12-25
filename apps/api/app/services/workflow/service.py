@@ -1088,7 +1088,6 @@ class WorkflowService:
     @Cacheable(
         key_pattern=COMMUNITY_WORKFLOWS_CACHE_PREFIX + ":{limit}:{offset}:{user_id}",
         ttl=300,
-        model=PublicWorkflowsResponse,
     )
     async def get_community_workflows(
         limit: int = 20,
@@ -1147,7 +1146,7 @@ class WorkflowService:
         )
 
     @staticmethod
-    @Cacheable(smart_hash=True, ttl=600, model=PublicWorkflowsResponse)
+    @Cacheable(smart_hash=True, ttl=600)
     async def get_explore_workflows(
         limit: int = 25,
         offset: int = 0,
