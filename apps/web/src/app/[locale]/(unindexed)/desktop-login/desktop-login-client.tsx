@@ -6,7 +6,8 @@ import type { Ways } from "@shared/sign-in/way-in";
 import { RedirectType, redirect, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { authApi } from "@/features/auth/api/authApi";
-import { GaiaCard, StillCard } from "@/features/auth/components/GaiaCard";
+import { GaiaCard } from "@/features/auth/components/GaiaCard";
+import { StillCard } from "@/features/auth/components/StillCard";
 import {
   DESKTOP_LOGIN_PATH,
   LOGIN_PATH,
