@@ -70,8 +70,7 @@ const SETTINGS_SECTIONS = (() => {
 const AREA_RULES = [
   [/^\/c(\/|$)/, "chat"],
   [/^\/pins/, "chat"],
-  [/^\/todos/, "todos"],
-  [/^\/workflows/, "workflows"],
+  [/^\/tasks/, "tasks"],
   [/^\/settings/, "settings"],
   [/^\/(onboarding|setup)/, "onboarding"],
   [/^\/(desktop-popup|wake-listener)/, "desktop popup"],
@@ -97,11 +96,11 @@ const SKIP = {
 const BINDERS = {
   "/c/[id]": () => Object.entries(seed.conversations).map(([k, id]) => ({ url: `/c/${id}`, label: `chat: ${k}` })),
   "/settings/[section]": () => SETTINGS_SECTIONS.map((s) => ({ url: `/settings/${s}`, label: `settings: ${s}` })),
-  "/todos/label/[label]": () => [{ url: "/todos/label/design", label: "todos: label design" }],
-  "/todos/priority/[priority]": () => [{ url: "/todos/priority/high", label: "todos: high priority" }],
-  "/todos/project/[projectId]": () => [{ url: `/todos/project/${seed.projects.work}`, label: "todos: project Work" }],
-  "/workflows/[id]": () => [{ url: `/workflows/${seed.workflows.digest}`, label: "workflow: morning digest" }],
-  "/use-cases/[slug]": () => [{ url: `/use-cases/${seed.useCaseSlug}`, label: "use case: seeded public workflow" }],
+  "/tasks/[id]": () => [
+    { url: `/tasks/${seed.tasks["Ship the HeroUI v3 review"]}`, label: "task: the user's own" },
+    { url: `/tasks/${seed.tasks.digest}`, label: "task: GAIA's, each morning" },
+  ],
+  "/use-cases/[slug]": () => [{ url: `/use-cases/${seed.useCaseSlug}`, label: "use case: seeded public task" }],
   "/profile/[id]": () => [{ url: `/profile/${seed.users.review.id}`, label: "profile: review user" }],
 };
 

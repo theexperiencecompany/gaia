@@ -1,8 +1,6 @@
 /** Windows and panels whose button does not say it opens one, beyond those states.json recorded. A new one goes here. */
 export const WINDOWS = [
-  { page: /^\/workflows$/, open: { role: "button", name: "Create New Workflow", nth: 0 } },
-  { page: /^\/todos$/, open: { role: "button", name: "Add Task", nth: 0 } },
-  { page: /^\/todos$/, open: { role: "clickable-text", name: "Prepare quarterly roadmap", nth: 0 } },
+  { page: /^\/tasks$/, open: { role: "button", name: "New task", nth: 0 } },
   { page: /^\/integrations$/, open: { role: "button", name: "Add MCP server", nth: 0 } },
   { page: /^\/integrations$/, open: { role: "clickable-text", name: "GitHub", nth: 0 } },
   { page: /^\/settings\/preferences$/, open: { role: "button", name: "Clear All", nth: 0 } },

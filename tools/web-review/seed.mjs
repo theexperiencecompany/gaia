@@ -65,19 +65,16 @@ const uuid = (n) => `5eed0000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const seededAt = new Date();
 seededAt.setUTCSeconds(0, 0);
 const at = (minutesAgo) => new Date(seededAt.getTime() - minutesAgo * 60_000).toISOString();
-const inDays = (d, hour = 17) => {
-  const t = new Date(seededAt);
-  t.setUTCDate(t.getUTCDate() + d);
-  t.setUTCHours(hour, 0, 0, 0);
-  return t.toISOString();
-};
+/** The date d days from the seed, on the user's own calendar. */
+const dayIn = (d) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(new Date(seededAt.getTime() + d * 86_400_000));
 
 // One conversation per area, so each /c/<id> route reviews a coherent set of cards.
 const CHAT_GROUPS = [
   { key: "search", title: "Research and search", tools: ["weather_data", "search_results", "deep_research_results", "people_search_data", "contacts_data"] },
   { key: "mail", title: "Inbox triage", tools: ["email_fetch_data", "email_thread_data", "email_compose_data", "email_sent_data"] },
   { key: "calendar", title: "Planning the week", tools: ["calendar_options", "calendar_fetch_data", "calendar_list_fetch_data", "calendar_edit_options", "calendar_delete_options"] },
-  { key: "tasks", title: "Todos and workflows", tools: ["todo_data", "todo_progress", "workflow_draft", "workflow_created", "notification_data", "send_notification_data", "support_ticket_data"] },
+  { key: "tasks", title: "Tasks", tools: ["task_data", "todo_progress", "notification_data", "send_notification_data"] },
   { key: "content", title: "Docs, code and social", tools: ["google_docs_data", "code_data", "artifact_data", "twitter_search_data", "twitter_user_data", "reddit_data"] },
   { key: "system", title: "Integrations and approvals", tools: ["integration_connection_required", "integration_list_data", "connection_status_data", "connect_options", "approval_request", "device_onboarding_required", "device_approval_required", "rate_limit_data", "memory_data", "mcp_app", "tool_calls_data", "chart_data", "screenshot_data", "browser_task_data"] },
 ];
@@ -109,7 +106,7 @@ const MARKDOWN_REPLY = [
   "console.log(focus.join(\" -> \"));",
   "```",
   "",
-  "Want me to add these as todos? You can also [open your todos](/todos).",
+  "Want me to add these as tasks? You can also [open your tasks](/tasks).",
 ].join("\n");
 
 function chatMessages(group, base) {
@@ -133,16 +130,8 @@ function chatMessages(group, base) {
   return messages;
 }
 
-/** Delete a user and what dev teardown leaves behind: workflows (a Pro-only read, so only for the Pro user). */
-async function resetUser(email, { ownsWorkflows }) {
-  const exists = await fetch(`${API}/user/me`, { headers: { "X-Dev-User": email } });
-  if (![200, 401].includes(exists.status)) throw new Error(`GET /user/me as ${email} -> ${exists.status}`);
-  if (exists.status === 200 && ownsWorkflows) {
-    const { workflows } = await call("GET", "/workflows", { user: email });
-    for (const w of workflows) await call("DELETE", `/workflows/${w.id}`, { user: email });
-  }
-  await dev("DELETE", `/users/${encodeURIComponent(email)}`, undefined, [200, 404]);
-}
+/** Delete a user with everything of theirs. */
+const resetUser = (email) => dev("DELETE", `/users/${encodeURIComponent(email)}`, undefined, [200, 404]);
 
 /** Run one of this folder's Python seeds inside the API environment, for what no endpoint can write. */
 async function runInApi(script, args, input = "") {
@@ -157,9 +146,9 @@ async function runInApi(script, args, input = "") {
 }
 
 async function seedReviewUser() {
-  await resetUser(REVIEW_USER, { ownsWorkflows: true });
+  await resetUser(REVIEW_USER);
   const user = await dev("POST", "/users", { email: REVIEW_USER, name: "Alex Morgan" });
-  await dev("POST", "/seed", { email: REVIEW_USER, todos: 0, conversations: 0, platform_links: ["telegram", "discord"], pro: true });
+  await dev("POST", "/seed", { email: REVIEW_USER, tasks: 0, conversations: 0, platform_links: ["telegram", "discord"], pro: true });
   const tz = await fetch(`${API}/user/timezone`, {
     method: "PATCH",
     headers: { "X-Dev-User": REVIEW_USER },
@@ -167,46 +156,45 @@ async function seedReviewUser() {
   });
   if (!tz.ok) throw new Error(`PATCH /user/timezone -> ${tz.status}: ${await tz.text()}`);
 
-  const projects = {};
-  for (const [key, name, color] of [
-    ["work", "Work", "#00bbff"],
-    ["personal", "Personal", "#22c55e"],
-    ["offsite", "Team offsite", "#f59e0b"],
-  ]) {
-    projects[key] = (await call("POST", "/projects", { body: { name, color, description: `${name} tasks` } })).id;
-  }
-
-  const TODOS = [
-    { title: "Ship the HeroUI v3 review", project: "work", priority: "high", due: 0, labels: ["design", "urgent"], subtasks: ["Capture v2", "Capture v3", "Triage diffs"] },
-    { title: "Reply to Priya about the design review", project: "work", priority: "medium", due: 0, labels: ["email"] },
-    { title: "Prepare quarterly roadmap", project: "work", priority: "medium", due: 3, labels: ["planning"], description: "Draft the Q1 roadmap and share with the team." },
-    { title: "Fix flaky login test", project: "work", priority: "low", due: -2, labels: ["bug"] },
-    { title: "Book flights for the offsite", project: "offsite", priority: "high", due: 1, labels: ["travel"] },
-    { title: "Shortlist venues", project: "offsite", priority: "none", due: 6, labels: ["travel", "planning"], subtasks: ["Goa", "Udaipur"] },
-    { title: "Renew passport", project: "personal", priority: "high", due: 10, labels: ["admin"] },
-    { title: "Buy groceries", project: "personal", priority: "none", due: 0, labels: [] },
-    { title: "Call the dentist", project: "personal", priority: "low", due: 2, labels: ["health"] },
-    { title: "Read the new design system doc", project: null, priority: "none", due: null, labels: ["design"] },
-    { title: "Send weekly status email", project: "work", priority: "medium", due: -1, labels: ["email"], completed: true },
-    { title: "Archive old Figma files", project: "work", priority: "low", due: null, labels: ["design"], completed: true },
+  const every = (cron) => [{ kind: "schedule", cron }];
+  const TASKS = [
+    { title: "Ship the HeroUI v3 review", priority: "high", due: 0, checklist: ["Capture v2", "Capture v3", "Triage differences"], body: "Compare both builds page by page.\n\nPriya signs off on Friday." },
+    { title: "Reply to Priya about the design review", priority: "medium", due: 0 },
+    { title: "Prepare quarterly roadmap", priority: "medium", due: 3, body: "Draft the Q1 roadmap and share it with the team." },
+    { title: "Fix flaky login test", priority: "low", due: -2 },
+    { title: "Book flights for the offsite", priority: "high", due: 1 },
+    { title: "Shortlist venues", due: 6, checklist: ["Goa", "Udaipur"] },
+    { title: "Renew passport", priority: "high", due: 10 },
+    { title: "Call the dentist", priority: "low", due: 2, time: "10:30", isReminder: true },
+    { title: "Read the new design system doc" },
+    { title: "Send weekly status email", priority: "medium", due: -1, isDone: true },
+    { title: "Archive old Figma files", priority: "low", isDone: true },
+    { key: "digest", title: "Morning inbox digest", body: "Read my unread email and send me one line for each.", triggers: every("0 8 * * *"), isPublished: true },
+    { title: "Standup notes", body: "Turn yesterday's commits into standup notes." },
+    { title: "Weekly review", body: "Every Friday, look back at the week and plan the next.", triggers: every("0 17 * * 5"), isPaused: true },
   ];
-  const todos = {};
-  for (const t of TODOS) {
-    const created = await call("POST", "/todos", {
+  const tasks = {};
+  let useCaseSlug = null;
+  for (const t of TASKS) {
+    const isGaias = t.body !== undefined && t.due === undefined;
+    const { id } = await call("POST", "/tasks", {
       body: {
         title: t.title,
-        description: t.description,
-        labels: t.labels,
+        body: t.body,
+        assignee: isGaias ? "gaia" : "user",
         priority: t.priority,
-        project_id: t.project ? projects[t.project] : undefined,
-        due_date: t.due === null ? undefined : inDays(t.due),
-        due_date_timezone: t.due === null ? undefined : TIMEZONE,
-        subtasks: (t.subtasks ?? []).map((title, i) => ({ id: `st-${i}`, title, completed: i === 0 })),
+        due: t.due === undefined ? undefined : { on: dayIn(t.due), time: t.time, timezone: TIMEZONE },
+        is_reminder: t.isReminder,
+        checklist: t.checklist,
+        triggers: t.triggers,
       },
     });
-    if (t.completed) await call("PUT", `/todos/${created.id}`, { body: { completed: true } });
-    todos[t.title] = created.id;
+    if (t.isDone) await call("PATCH", `/tasks/${id}`, { body: { is_done: true } });
+    if (t.isPaused) await call("PATCH", `/tasks/${id}`, { body: { is_paused: true } });
+    if (t.isPublished) useCaseSlug = (await call("PUT", `/tasks/${id}/template`)).slug;
+    tasks[t.key ?? t.title] = id;
   }
+  if (!useCaseSlug) throw new Error("publishing the digest task returned no slug");
 
   const conversations = {};
   const chats = [];
@@ -223,7 +211,7 @@ async function seedReviewUser() {
     conversation_id: textId,
     messages: [
       { type: "user", text: "What should I focus on this week?", id: "seed-text-u0" },
-      { type: "bot", text: MARKDOWN_REPLY, id: "seed-text-b0", follow_up_actions: ["Add these as todos", "Block focus time"] },
+      { type: "bot", text: MARKDOWN_REPLY, id: "seed-text-b0", follow_up_actions: ["Add these as tasks", "Block focus time"] },
     ],
   });
   await runInApi("seed_messages.py", [user.id, seededAt.toISOString()], JSON.stringify(chats));
@@ -231,33 +219,11 @@ async function seedReviewUser() {
   await call("PUT", `/conversations/${textId}/star`, { body: { starred: true } });
   await call("PUT", `/conversations/${textId}/messages/seed-text-u0/pin`, { body: { pinned: true } });
 
-  const workflows = {};
-  const STEPS = [
-    { title: "Fetch unread email", category: "gmail", description: "Read the unread messages from the last day." },
-    { title: "Summarise", category: "general", description: "Summarise each thread in one line." },
-    { title: "Send the digest", category: "notifications", description: "Send the summary to me on Telegram." },
-  ];
-  const WORKFLOWS = [
-    { key: "digest", title: "Morning inbox digest", description: "A one-line summary of every unread email, every morning.", trigger: { type: "schedule", cron_expression: "0 8 * * *", timezone: TIMEZONE }, publish: true },
-    { key: "standup", title: "Standup notes", description: "Turn yesterday's commits into standup notes.", trigger: { type: "manual" } },
-    { key: "weekly", title: "Weekly review", description: "Every Friday, review the week's todos and plan the next.", trigger: { type: "schedule", cron_expression: "0 17 * * 5", timezone: TIMEZONE } },
-  ];
-  let useCaseSlug = null;
-  for (const w of WORKFLOWS) {
-    const created = await call("POST", "/workflows", {
-      body: { title: w.title, description: w.description, prompt: `${w.description} Keep it short.`, trigger_config: w.trigger, steps: STEPS, delivery: "now" },
-    });
-    const workflow = created.workflow ?? created;
-    workflows[w.key] = workflow.id;
-    if (w.publish) useCaseSlug = (await call("POST", `/workflows/${workflow.id}/publish`)).slug;
-  }
-  if (!useCaseSlug) throw new Error("publishing the digest workflow returned no slug");
-
-  return { userId: user.id, projects, todos, conversations, workflows, useCaseSlug };
+  return { userId: user.id, tasks, conversations, useCaseSlug };
 }
 
 async function seedOnboardingUser() {
-  await resetUser(ONBOARDING_USER, { ownsWorkflows: false });
+  await resetUser(ONBOARDING_USER);
   const user = await dev("POST", "/users", { email: ONBOARDING_USER, name: "Sam Lee" });
   return { userId: user.id };
 }
@@ -271,13 +237,11 @@ const state = {
   seededAt: seededAt.toISOString(),
   api: API,
   users: { review: { email: REVIEW_USER, id: review.userId }, onboarding: { email: ONBOARDING_USER, id: onboarding.userId } },
-  projects: review.projects,
-  todos: review.todos,
+  tasks: review.tasks,
   conversations: review.conversations,
   chatGroups: CHAT_GROUPS.map(({ key, title, tools }) => ({ key, title, tools })),
-  workflows: review.workflows,
   useCaseSlug: review.useCaseSlug,
 };
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "seed-state.json"), JSON.stringify(state, null, 2));
-console.log(`seeded ${Object.keys(state.todos).length} todos, ${Object.keys(state.conversations).length} chats, ${Object.keys(state.workflows).length} workflows -> ${join(OUT, "seed-state.json")}`);
+console.log(`seeded ${Object.keys(state.tasks).length} tasks, ${Object.keys(state.conversations).length} chats -> ${join(OUT, "seed-state.json")}`);

@@ -36,7 +36,7 @@ NOTIFICATIONS: list[tuple[str, str, NotificationSourceEnum, NotificationType, bo
         20,
     ),
     (
-        "Added a todo from your email",
+        "Added a task from your email",
         "Book flights for the offsite, due tomorrow.",
         NotificationSourceEnum.AI_TODO_ADDED,
         NotificationType.SUCCESS,
@@ -53,7 +53,7 @@ NOTIFICATIONS: list[tuple[str, str, NotificationSourceEnum, NotificationType, bo
     ),
     (
         "Weekly review failed to run",
-        "Gmail needs to be reconnected before the workflow can read your inbox.",
+        "Gmail needs to be reconnected before this task can read your inbox.",
         NotificationSourceEnum.AI_AGENT,
         NotificationType.ERROR,
         True,
@@ -74,7 +74,7 @@ async def seed(user_id: str, seeded_at: datetime) -> None:
                 type=ActionType.REDIRECT,
                 label="Open",
                 style=ActionStyle.PRIMARY,
-                config=ActionConfig(redirect=RedirectConfig(url="/todos", open_in_new_tab=False)),
+                config=ActionConfig(redirect=RedirectConfig(url="/tasks", open_in_new_tab=False)),
             )
         ]
         request = NotificationRequest(
