@@ -50,7 +50,7 @@ from tests.integration.agents.conftest import POSTGRES_TEST_URL
 # The hooks build_comms_graph declares, in run order. manage_system_prompts_node
 # runs last so the request it builds is the one the model sees.
 COMMS_PRE_MODEL_HOOKS = ["manage_system_prompts_node"]
-COMMS_END_GRAPH_HOOKS = ["follow_up_actions_node", "memory_node"]
+COMMS_END_GRAPH_HOOKS = ["memory_node", "follow_up_actions_node"]
 COMMS_HOOKS = COMMS_PRE_MODEL_HOOKS + COMMS_END_GRAPH_HOOKS
 
 # "select_tools" is absent because the comms graph is built with
