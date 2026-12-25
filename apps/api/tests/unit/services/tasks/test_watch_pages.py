@@ -179,6 +179,8 @@ def test_what_is_added_at_the_end_of_a_long_text_is_seen(before: str, after: str
     was, now = set(_texts(read_page(before, URL))), _texts(read_page(after, URL))
     assert " ".join(now) == f"{TERMS} Disputes go to arbitration.".replace("  ", " ")
     [new] = [text for text in now if text not in was]
+    goes_on = [line.is_rest for line in read_page(after, URL).lines]
+    assert goes_on == [False] + [True] * (len(now) - 1)
     assert new.endswith("which may change. Disputes go to arbitration.")
     assert max(map(len, now)) <= LINE_MAX_CHARS
 
@@ -211,6 +213,29 @@ def test_a_directorys_listing_is_a_list_of_its_files() -> None:
     [found] = [each for each in lists_on(page) if each.entries[0].link]
     assert [entry.link for entry in found.entries] == [
         f"https://shop.example/v{n}.iso" for n in range(1, 4)
+    ]
+
+
+@pytest.mark.parametrize("deep", range(115, 126))
+def test_what_stands_after_a_box_at_any_depth_is_read_after_it(deep: int) -> None:
+    page = _html("<div>" * deep + "<div>One<p>Two</p></div><p>Three</p>" + "</div>" * deep)
+    assert _texts(page) == ["One", "Two", "Three"]
+
+
+def test_a_page_is_in_the_letters_it_was_sent_in_whatever_it_says_of_itself() -> None:
+    assert _texts(_html("<p>49 €</p>", "<meta charset='windows-1252'>")) == ["49 €"]
+
+
+def test_all_that_lies_in_a_link_leads_where_it_leads() -> None:
+    page = _html(
+        "<a href='/1'><div><h3>Oak desk</h3><p>Pune <a>now</a></p></div></a><p>Terms</p>"
+        "<a><div><p>Nowhere</p></div></a>"
+    )
+    assert [(line.text, line.link) for line in page.lines] == [
+        ("Oak desk", "https://shop.example/1"),
+        ("Pune now", "https://shop.example/1"),
+        ("Terms", None),
+        ("Nowhere", None),
     ]
 
 
@@ -263,6 +288,7 @@ def test_the_words_of_nested_tags_are_one_line_and_its_first_link_counts() -> No
         ("<a href='/1'>One</a><b>and</b><a href='/2'>Two</a>", ["One", "and", "Two"]),
         ("See <a href='/1'>One</a> and <a href='/2'>Two</a>", ["See One and Two"]),
         ("<a href='/1'>One</a> or", ["One or"]),
+        ("<a href='/1'>One</a> |", ["One |"]),
         ("<b>One</b> | <b>Two</b>", ["One | Two"]),
     ],
 )
@@ -289,7 +315,8 @@ def test_a_small_box_is_one_row_and_a_row_is_never_taken_into_another() -> None:
         return [line.row for line in _html(body).lines]
 
     item = "<li><p>{}</p><p>Up</p></li>"
-    assert rows(f"<ul>{item.format('API')}{item.format('Mail')}</ul><p>End</p>") == [0, 0, 1, 1, -1]
+    three = "".join(item.format(x) for x in ("API", "Mail", "Web"))
+    assert rows(f"<ul>{three}</ul><p>End</p>") == [0, 0, 1, 1, 2, 2, -1]
     assert rows(f"<ul>{item.format('API')}</ul><p>End</p>") == [0, 0, -1]
     assert rows(f"<div><p>{'x' * 158}</p><p>Up</p></div>") == [0, 0]
     assert rows(f"<div><p>{'x' * 159}</p><p>Up</p></div>") == [-1, -1]
@@ -406,7 +433,9 @@ def test_a_page_names_its_feeds() -> None:
         f"<link rel='stylesheet' href='/style'><link {kind}><link {kind.upper()} href='/feed'>"
         f"<link {kind} href='/feed'>" + "".join(f"<link {kind} href='/{n}'>" for n in range(9))
     )
-    page = _html(f"<a {kind} href='/not'>x</a>", head)
+    assert _html(f"<a {kind} href='/not'>x</a>").feeds == ()
+    page = _html("<p>x</p>", head)
+    assert page.url == URL
     assert page.feeds == tuple(f"https://shop.example/{x}" for x in ("feed", 0, 1, 2, 3))
 
 
@@ -543,6 +572,8 @@ def test_a_feed_without_a_title_does_not_take_its_first_entrys() -> None:
         ("<title>One</title>", "One"),
         ("<guid>g1</guid><description>Words only</description>", "Words only"),
         ("<link>/1</link><description>Words only</description>", "Words only"),
+        ("<title>One</title><link>/1</link><description>Words</description>", "One"),
+        ("<guid>g1</guid><link>/1</link>", "/1"),
         ("<title>One <b>two</b></title><description>Words</description>", "One two"),
     ],
 )

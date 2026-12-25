@@ -212,3 +212,15 @@ async def test_news_beside_a_list_is_told_and_what_has_to_wait_is_not_forgotten(
     assert told(await jobs.sees(page, after=timedelta(minutes=30))) is None
     assert web.model.count("task_watch_news") == 2
     assert told(await jobs.sees(page)) == "Rangers wanted"
+    assert "At its usual place it reads '3 there now'." in web.model.asked[-1][1]
+
+
+async def test_a_new_entry_is_known_by_its_title_too_when_all_links_move_later(web: Web) -> None:
+    jobs = await _hiring(web, None)
+    assert told(await jobs.sees(_jobs("Nurse", "Cook", "Driver", "Baker"))) == "Nurse"
+    moved = "".join(
+        f"<li><a href='/v2/{title}'>{title}</a></li>"
+        for title in ("Nurse", "Cook", "Driver", "Baker")
+    )
+    page = read_page(f"<title>Jobs</title><h1>Jobs</h1><ul>{moved}</ul>", URL)
+    assert told(await jobs.sees(page)) is None

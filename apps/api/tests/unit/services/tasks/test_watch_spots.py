@@ -5,11 +5,13 @@ from __future__ import annotations
 import pytest
 
 from app.models.watch_models import WatchSpot
+from app.services.tasks.watching import spots
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.spots import (
     Company,
     Found,
+    _Sought,
     find,
     is_same_name,
     is_sure,
@@ -102,6 +104,11 @@ def test_a_status_that_changed_its_words_is_still_there_though_not_the_same() ->
     assert not is_sure(spot, found, company)
 
 
+@pytest.fixture(autouse=True)
+def _nothing_worked_out_before() -> None:
+    spots._alike_paths.cache_clear()
+
+
 def _likeness(before: str, now: str, text: str = "$120") -> float:
     """Return how alike the likeliest line of a page is to the line that said text."""
     found = find(_spot(_page(before), text), Company(_page(now)))
@@ -192,6 +199,53 @@ def test_a_field_of_the_whole_answer_has_the_other_ones_beside_it() -> None:
     assert _spot(page, "120").before == ["oak desk"]
 
 
+def test_what_a_page_says_in_its_head_has_its_own_kind_beside_it() -> None:
+    head = "".join(
+        f"<meta property='{name}' content='{said}'>"
+        for name, said in (
+            ("og:title", "Oak desk"),
+            ("product:price:amount", "120"),
+            ("product:price:currency", "USD"),
+        )
+    )
+    assert _spot(_page(f"{head}<p>Oak</p>"), "120").before == ["usd"]
+
+
+def test_other_words_in_a_place_need_less_and_the_same_words_or_a_field_more() -> None:
+    def is_still_there(before: str, now: str, text: str) -> bool:
+        spot, company = _spot(_page(before), text), Company(_page(now))
+        return is_there(spot, find(spot, company), company)
+
+    status = OAK.replace("$120", "Fine")
+    renamed = status.replace("class='price'", "class='cost'")
+    assert is_still_there(status, renamed.replace("Fine", "Outage"), "Fine")
+    # As much is lost here, but these are the words a proven line would still say.
+    moved = status.replace("<p>Two</p>", "<p>Ten</p>").replace("<p>Three</p>", "<p>Six</p>")
+    assert not is_still_there(status, moved, "Fine")
+    stock = '{"desk": {"name": "Oak", "stock": "%s", "place": "%s"}}'
+    assert is_still_there(stock % ("yes", "Pune"), stock % ("no", "Pune"), "yes")
+    assert not is_still_there(stock % ("yes", "Pune"), stock % ("no", "Goa"), "yes")
+
+
+def test_how_alike_a_line_must_be_is_met_by_just_as_much_and_twins_are_closer_than_the_margin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = Company(_page(OAK.replace("class='price'", "class='cost'")))
+    spot = _spot(_page(OAK), "$120")
+    found = find(spot, now)
+    assert found is not None
+    monkeypatch.setattr(spots, "SURE", found.likeness)
+    assert is_there(spot, found, now)
+    twins = Company(_page("<p>$120</p>" + REST + "<p class='cost'>$120</p>"))
+    first = spot_at(twins, 0).model_copy(update={"before": [], "after": []})
+    likely = _Sought(first)
+    second = likely.likeness(twins, len(twins.page.lines) - 1)
+    monkeypatch.setattr(spots, "_MARGIN", likely.likeness(twins, 0) - second)
+    apart = find(first, twins)
+    assert apart is not None
+    assert apart.alike == (0,)
+
+
 def test_a_shown_line_is_not_looked_for_among_fields() -> None:
     assert find(DESK, Company(_page('{"price": 120}'))) is None
     assert not is_there(DESK, None, Company(_page("<p>Desk</p>")))
@@ -237,6 +291,7 @@ def test_the_first_of_equal_lines_is_the_likeliest() -> None:
     [
         ("Oak desk", "Oak desk - 20% off", True),
         ("Oak desk (3)", "Oak desk", True),
+        ("Oak desk (3)", "Oak desk lamp", True),
         ("Oak desk", "Oak desk lamp", True),
         ("Oak desk lamp", "Oak desk", True),
         ("", "Oak desk", True),

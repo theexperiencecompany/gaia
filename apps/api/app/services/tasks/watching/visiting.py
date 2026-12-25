@@ -39,7 +39,9 @@ async def _look(watched: Watched, fetches: Fetches, now: datetime) -> tuple[Look
     if isinstance(page, Unseen):
         return Unproven(page.reason, page.why, memory), source
     looked = await look(watched, page, now)
-    if source.rung is not WatchRung.PAGE or not _is_drawing_worth_it(looked, now):
+    if not (
+        source.rung is WatchRung.PAGE and page.is_web_page and _is_drawing_worth_it(looked, now)
+    ):
         return looked, source
     drawn_source = source.model_copy(update={"rung": WatchRung.BROWSER})
     drawn = await fetches.fetch(watched.user_id, drawn_source)

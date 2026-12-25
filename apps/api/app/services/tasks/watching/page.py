@@ -22,6 +22,8 @@ _PART = re.compile(
 )
 #: Where the paths of a JSON answer begin, so they are never taken for a page's.
 JSON_ROOT: Final = "json:"
+#: Where every line stands of what is no page but a file of text.
+FILE_OF_TEXT: Final = "pre"
 #: What stands for a list of a JSON answer that has nothing in it, so that it can be seen to be there.
 NOTHING_IN_IT: Final = "(nothing)"
 _NAME_MAX_CHARS: Final = 80
@@ -47,6 +49,8 @@ class Line:
     row: int = -1
     #: More about it that is not shown as a line: a feed entry's summary.
     detail: str = ""
+    #: It goes on from the line before: both are one text, too long for one line.
+    is_rest: bool = False
 
     @property
     def is_data(self) -> bool:
@@ -73,6 +77,12 @@ class Page:
     @property
     def is_json(self) -> bool:
         return bool(self.lines) and self.lines[0].path.startswith(JSON_ROOT)
+
+    @property
+    def is_web_page(self) -> bool:
+        """Whether a browser may show more of it than was sent: data, a feed and a file of text have no scripts."""
+        is_text = bool(self.lines) and all(line.path == FILE_OF_TEXT for line in self.lines)
+        return not (self.is_feed or self.is_json or is_text)
 
 
 def is_field(path: str) -> bool:
@@ -111,7 +121,8 @@ def data_lines(value: object, root: str, *, limit: int) -> list[Line]:
         elif here is not None and (words := _worded(here)):
             names = words_of(path)
             lines.extend(
-                Line(x, path, names=names, heading=named, row=row) for x in in_lines(words)
+                Line(part, path, names=names, heading=named, row=row, is_rest=at > 0)
+                for at, part in enumerate(in_lines(words))
             )
 
     _add(value, root, "", -1)

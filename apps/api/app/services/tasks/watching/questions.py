@@ -37,6 +37,7 @@ _LOOK_CHARS: Final = 6000
 _LIST_CHARS: Final = 3500
 #: Entries are numbered from here, so a rank written on the page is never taken for a number of ours.
 _ENTRY_NUMBERS_FROM: Final = 101
+_IN_NO_ROW: Final = -1
 #: How far apart the lines of one row can be.
 _ROW_WITHIN: Final = 8
 #: How much of what stands beside each entry is shown, shared out among them.
@@ -250,16 +251,16 @@ def _new_line(page: Page, at: int) -> str:
 def _numbered(page: Page, shown: Iterable[int]) -> str:
     """Write lines with their numbers, those of one row together."""
     written: list[str] = []
-    row: int | None = None
+    row = _IN_NO_ROW  # pragma: no mutate — the first line joins none either way
     for at in shown:
         line = page.lines[at]
         field = f"data {line.path.split(':', 1)[1]} = " if line.is_data else ""
         said = f"{at}: {field}{line.text}"
-        if line.row == row:
+        if line.row == row != _IN_NO_ROW:
             written[-1] += f" | {said}"
         else:
             written.append(said)
-        row = line.row if line.row >= 0 else None
+        row = line.row
     return "\n".join(written)
 
 

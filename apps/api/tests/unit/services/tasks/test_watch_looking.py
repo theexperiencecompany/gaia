@@ -12,9 +12,11 @@ import pytest
 from app.constants.tasks import BlindReason
 from app.models.task_models import WatchCondition
 from app.models.watch_models import WatchPick
+from app.services.tasks.watching import value_look
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.looked import Finding, Proven, Unproven, shown_value
 from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.spots import Company, find
 from app.services.tasks.watching.value_look import (
     currency_at,
     has_number,
@@ -101,6 +103,16 @@ async def test_the_same_puzzling_page_is_asked_about_once_a_day(desk: Watcher) -
     assert desk.web.model.count("task_watch_look") == 1
     await desk.sees(lamp, after=timedelta(hours=5))
     assert desk.web.model.count("task_watch_look") == 2
+
+
+async def test_another_puzzling_page_is_asked_about_at_once(desk: Watcher) -> None:
+    for name in ("Desk lamp", "Desk chair", "Desk lamp"):
+        assert isinstance(await desk.sees(_page("$30", title=name)), Unproven)
+    assert desk.web.model.count("task_watch_look") == 2
+    # Under the same name too, unless only its numbers are others.
+    for says in ("Ask for 1 price", "Ask for 2 prices", "Ask for 3 prices"):
+        assert isinstance(await desk.sees(_page("", more=f"<i>{says}</i>")), Unproven)
+    assert desk.web.model.count("task_watch_look") == 4
 
 
 async def test_what_the_model_finds_is_read_by_code_from_then_on(desk: Watcher) -> None:
@@ -221,6 +233,7 @@ async def test_a_passing_price_new_elsewhere_is_asked_about_and_others_are_not(
     looked = await desk.sees(deal)
     assert isinstance(looked, Proven)
     assert looked.finding == Finding("With code OAK: $95")
+    assert "At its usual place it reads '$120'." in desk.web.model.asked[-1][1]
 
 
 async def test_news_from_a_line_nobody_can_find_is_told_with_the_doubt(desk: Watcher) -> None:
@@ -438,6 +451,43 @@ async def test_a_no_without_a_line_stands_for_the_line_that_is_surely_it(web: We
     assert isinstance(await flight.sees(moved), Unproven)
 
 
+async def test_a_place_with_nothing_of_its_kind_left_is_a_doubt_like_any_other(web: Web) -> None:
+    said = '<script type="application/ld+json">{"name":"Desk","offers":{"price":120}}</script>'
+    page = _page("$120", more=said)
+    lines = [line_at(page, "$120"), next(at for at, x in enumerate(page.lines) if x.text == "120")]
+    pick = WatchPick(title=page.title, spots=spots_for(page, lines, 0))
+    desk = Watcher(a_watch("threshold", URL, pick, direction="below", value=100), web, NOW)
+    await desk.begin(page)
+    assert isinstance(await desk.sees(_page("$115")), Unproven)
+    assert _doubt(desk) == (
+        "Where it was read looks different now.",
+        "Where it said '$120', the likeliest line now is 2: '$115'.",
+    )
+
+
+async def test_the_very_first_line_of_a_page_can_be_the_one(web: Web) -> None:
+    flight = await _follow(web, "boarding", [])
+    page = read_page("<title>AI 101 | Shop</title><p>Boarding now</p><h1>AI 101</h1>", URL)
+    _see(web, page, "Boarding", "", "yes")
+    assert told(await flight.sees(page)) == "Boarding now"
+
+
+async def test_how_alike_a_line_must_be_is_met_by_just_as_much(
+    web: Web, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    flight = await _follow(web, "boarding", [])
+    late = _page("Delayed", title="AI 101")
+    found = find(flight.memory.pick.spots[0], Company(late))
+    assert found is not None
+    monkeypatch.setattr(value_look, "LIKELY", found.likeness)
+    monkeypatch.setattr(value_look, "SURE", found.likeness)
+    _see(web, late, "Delayed", "", "no", lines=[])
+    looked = await flight.sees(late)
+    assert isinstance(looked, Proven)
+    assert looked.value == "Delayed"
+    assert "the likeliest line now is 2: 'Delayed'" in _doubt(flight)[1]
+
+
 async def test_of_a_long_page_the_model_is_shown_its_headings_and_the_likeliest_line(
     web: Web,
 ) -> None:
@@ -492,6 +542,7 @@ def test_a_number_passes_only_on_its_side_of_a_limit_there_is() -> None:
         ('"price": 120, "priceCurrency": "USD"', "$"),
         ('"price": 120, "note": "We take USD and more"', None),
         ('"price": 120, "note": "New"', None),
+        ('"price": 120, "in": "US $"', "$"),
         ('"price": "€120", "priceCurrency": "USD"', "€"),
     ],
 )

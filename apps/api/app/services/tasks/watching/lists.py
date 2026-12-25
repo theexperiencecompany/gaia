@@ -2,13 +2,13 @@
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 import re
 from typing import Final
 
 from app.services.tasks.watching.documents import FEED_PATH
-from app.services.tasks.watching.page import Line, Page
+from app.services.tasks.watching.page import FILE_OF_TEXT, Line, Page
 
 _TITLE_FIELD = re.compile(
     r"(?:^|[._\]])(title|name|headline|position|subject|summary|label|question)$", re.IGNORECASE
@@ -23,8 +23,6 @@ _MENUS = re.compile(r"(?:^|/)(nav|footer|header|aside)(?:/| |$)")
 #: A list whose entries are headings is what the page is about, however short their titles are.
 _HEADED = re.compile(r"(?:^|/)h[1-6](?:/| |$)")
 _ARRAY: Final = "[]"
-#: Where every line stands of what is no page but a file of text.
-_FILE_OF_TEXT: Final = "pre"
 _TITLE_MAX_CHARS: Final = 200
 _FIELD_MAX_CHARS: Final = 300
 _DETAIL_MAX_CHARS: Final = 900
@@ -96,7 +94,8 @@ def _size(each: EntryList) -> int:
 
 
 def _feed_entry(line: Line) -> Entry:
-    return Entry(line.text, next(iter(line.names), line.text), line.link, line.detail)
+    [key] = line.names
+    return Entry(line.text, key, line.link, line.detail)
 
 
 # ---- JSON ----
@@ -111,15 +110,28 @@ def _json_lists(lines: Sequence[Line]) -> list[EntryList]:
             rows.setdefault(path, {}).setdefault(line.row, []).append(line)
     found = []
     for path, objects in rows.items():
-        title_path = _title_path(path, list(objects.values()))
+        things = [_whole(lines) for lines in objects.values()]
+        title_path = _title_path(path, things)
         entries = [
             entry
-            for fields in objects.values()
+            for fields in things
             if (entry := _json_entry(path, fields, title_path)) is not None
         ]
         if entries:
             found.append(EntryList(path, tuple(entries)))
     return found
+
+
+def _whole(lines: Sequence[Line]) -> list[Line]:
+    """Return a thing's fields, each text that is several lines put back together."""
+    fields: list[Line] = []
+    for line in lines:
+        if line.is_rest:
+            begun = fields.pop()
+            fields.append(replace(begun, text=f"{begun.text} {line.text}"))
+        else:
+            fields.append(line)
+    return fields
 
 
 def _is_own(path: str, line: Line) -> bool:
@@ -234,9 +246,9 @@ def _rows(lines: Sequence[Line]) -> dict[str, list[Entry]]:
 
 def _written(lines: Sequence[Line]) -> dict[str, list[Entry]]:
     """Return the lines of a file of text as a list, a changelog or an index: what is written into it is new."""
-    if any(line.path != _FILE_OF_TEXT or line.link is not None for line in lines):
+    if any(line.path != FILE_OF_TEXT or line.link is not None for line in lines):
         return {}
-    return {_FILE_OF_TEXT: [Entry(line.text, title_key(line.text)) for line in lines]}
+    return {FILE_OF_TEXT: [Entry(line.text, title_key(line.text)) for line in lines]}
 
 
 def by_title(entries: Iterable[Entry]) -> dict[str, Entry]:

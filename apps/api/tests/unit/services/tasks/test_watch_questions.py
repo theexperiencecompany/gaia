@@ -121,6 +121,7 @@ OAK = (
 )
 OAK_LINES = "0: Oak desk\n1: $120\n2: Lamp | 3: Chair"
 OAK_LISTS = "A (2 entries): 'Lamp'; 'Chair'"
+FILLER = "".join(f"<p>Paragraph {n} about the weather in spring</p>" for n in range(500))
 
 
 @pytest.fixture
@@ -144,6 +145,36 @@ async def test_what_to_watch_is_asked_with_the_whole_page_and_who_named_it(web: 
             lines=OAK_LINES,
             lists=OAK_LISTS,
         )
+
+
+@pytest.mark.parametrize("says", ["Walnut bench", "Oak desk"])
+async def test_of_a_long_page_what_was_asked_and_what_it_is_called_is_shown(
+    web: Web, says: str
+) -> None:
+    page = read_page(f"<main>{FILLER}</main><p>{says}</p><main>{FILLER}</main>", URL)
+    asked = WATCH.model_copy(update={"sentence": "tell me about the walnut bench"})
+    at = next(at for at, line in enumerate(page.lines) if line.text == says)
+    await questions.look_again("u1", asked, WatchPick(), page, doubt="", about=[])
+    await questions.find_the_list("u1", asked, WatchPick(), page)
+    if says == "Walnut bench":
+        await questions.what_to_watch("u1", asked.sentence, page, NOW, is_named=True)
+    assert all(f"\n{at}: {says}\n" in prompt for _, prompt in web.model.asked)
+
+
+async def test_a_line_in_doubt_is_shown_wherever_it_stands(web: Web) -> None:
+    page = read_page(f"<main>{FILLER}{FILLER}</main>", URL)
+    await questions.look_again("u1", WATCH, WatchPick(), page, doubt="", about=[700])
+    assert "\n700: Paragraph 200 " in web.model.asked[-1][1]
+
+
+async def test_every_list_shown_has_a_line_of_its_own(web: Web) -> None:
+    lists = "".join(
+        f"<{tag}><li><a href='/{tag}1'>One {tag}</a></li><li><a href='/{tag}2'>Two</a></li></{tag}>"
+        for tag in ("ul", "ol")
+    )
+    await questions.find_the_list("u1", WATCH, WatchPick(), read_page(lists, URL))
+    said = "\nA (2 entries): 'One ul'; 'Two'\nB (2 entries): 'One ol'; 'Two'\n"
+    assert said in web.model.asked[-1][1]
 
 
 async def test_where_to_look_is_asked_with_the_time_and_the_words(web: Web) -> None:

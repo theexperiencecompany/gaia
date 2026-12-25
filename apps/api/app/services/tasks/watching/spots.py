@@ -172,7 +172,7 @@ def is_there(spot: WatchSpot, found: Found | None, company: Company) -> bool:
 def is_same_name(one: str, other: str) -> bool:
     """Whether two titles name one thing: one may say more, neither may say something else."""
     first, second = _named(one), _named(other)
-    return first <= second or second <= first
+    return first.issubset(second) or second.issubset(first)
 
 
 def is_called(one: str, other: str) -> bool:

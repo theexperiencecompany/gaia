@@ -98,11 +98,12 @@ def test_a_line_is_worth_what_it_says_where_it_stands_and_what_it_is() -> None:
             Line("120", "json:a.b.price", row=-1),
             Line("red", "json:colour", row=0),
             Line("red", "json:colour", row=-1),
+            Line("oak", "json:price", row=0),
         ),
     )
-    # "desk" is said by four lines, "oak" by two.
-    desk, oak = 1 / 3, 1 / (1 + 2**0.5)
-    assert worth_of_lines(page, "tell me when it is under $100", "the oak desk") == pytest.approx(
+    # "desk" is said by four lines, "oak" by three.
+    desk, oak = 1 / 3, 1 / (1 + 3**0.5)
+    assert worth_of_lines(page, "tell me when it is under $100", "oak", "desk") == pytest.approx(
         [
             0,
             3 * (desk + oak) + 2,
@@ -115,9 +116,15 @@ def test_a_line_is_worth_what_it_says_where_it_stands_and_what_it_is() -> None:
             2 + 1.65,
             1.6,
             1 + 1.55,
+            3 * oak + 2 + 1.5,
         ]
     )
     assert worth_of_lines(page, "tell me about the oak desk")[3] == pytest.approx(0.6 * oak + 1.9)
+
+
+def test_what_a_watch_is_called_counts_beside_what_was_asked() -> None:
+    page = _page(*(DESK if at == 5 else NOTHING for at in range(12)))
+    assert lines_worth_showing(page, "tell me", "the desk", limit=10) == [4, 5, 6]
 
 
 def test_only_what_follows_closely_is_what_a_heading_is_about() -> None:
