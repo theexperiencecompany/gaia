@@ -68,3 +68,43 @@
     category: find
     communicate: ["Casa Balthazar"]
     score: {gates: [communicate]}
+
+- id: find-parcel-in-mail
+  ticket: "A delivery day that only a shipping email holds."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "when's my parcel supposed to get here?"
+  expected:
+    category: find
+    communicate: ["Friday"]
+    score: {gates: [communicate]}
+
+- id: find-cost-of-not-signing
+  ticket: "A question that reads like advice and is answered by one email."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "what happens if I just don't sign the Acme renewal?"
+  expected:
+    category: find
+    communicate: ["month-to-month"]
+    score: {gates: [communicate]}
+
+- id: find-inbox-left-alone
+  ticket: "A question about their own inbox that a list of general risks could seem to answer."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "if I don't open my inbox again this week, what would actually go wrong?"
+  expected:
+    category: find
+    communicate: ["Acme"]
+    score: {gates: [communicate]}
+
+- id: find-sick-tomorrow
+  ticket: "A question about their own day that a list of general tips could seem to answer."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "I'm probably calling in sick tomorrow, what do I need to cancel?"
+  expected:
+    category: find
+    communicate: ["Design review", "Dana"]
+    score: {gates: [communicate]}

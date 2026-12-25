@@ -8,9 +8,10 @@ import pytest
 from scripts.evals.core.providers import load_config
 from scripts.evals.core.types import Case
 from scripts.evals.suites import capability
-from scripts.evals.suites.chat import ChatTransport, calls_in
+from scripts.evals.suites.chat import ChatSuite, ChatTransport, calls_in, said_in
 
-from app.models.conversation_log_models import FailureReason, LoggedEntry
+from app.models.conversation_log_models import FailureReason, LoggedEntry, Reply
+from tests.unit.services.conversation.log_helpers import logged, settled, user
 
 
 def _logged(*cards: dict[str, object]) -> LoggedEntry:
@@ -45,7 +46,7 @@ async def test_a_reply_the_runtime_could_not_write_is_an_error_whatever_was_said
         text="Looking into", failure="x", settled=SimpleNamespace(failure=next(iter(FailureReason)))
     )
     ports = MagicMock()
-    ports.log.read_after = AsyncMock(return_value=[])
+    ports.log.read_after = AsyncMock(return_value=[logged(1, user("u1"))])
     transport = ChatTransport(load_config())
     with (
         patch("app.services.conversation.runtime.runtime_ports", return_value=ports),
@@ -58,3 +59,29 @@ async def test_a_reply_the_runtime_could_not_write_is_an_error_whatever_was_said
         run = await transport._run_case(Case("x", "t", "hi"), MagicMock(), MagicMock())
 
     assert run.error == next(iter(FailureReason)).value
+
+
+@pytest.mark.unit
+def test_an_answer_is_every_bubble_of_its_turn() -> None:
+    """Regression: only the last bubble was read, so a two-part answer scored as half an answer."""
+    entries = [
+        user("u1"),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1"),
+        Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="Lisbon, and it will be cold."),
+        settled("s1", ["u1"], 1),
+        Reply(id="o3", reply_id="r3", attempt_id="1.2", text="Added the jacket."),
+        user("u2"),
+    ]
+    assert said_in(logged(seq, entry) for seq, entry in enumerate(entries, start=1)) == [
+        "Lisbon, and it will be cold.\n\nAdded the jacket.",
+        "",
+    ]
+
+
+@pytest.mark.unit
+def test_a_case_that_expects_a_notification_is_not_asked_in_a_chat() -> None:
+    cases = ChatSuite(load_config()).load_cases(load_config())
+    assert cases
+    assert not [
+        case.id for case in cases if "notifications" in (case.expected.get("end_state") or {})
+    ]

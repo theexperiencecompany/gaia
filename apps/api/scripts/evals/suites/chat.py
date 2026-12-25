@@ -42,6 +42,19 @@ def calls_in(entries: Iterable[LoggedEntry]) -> list[dict[str, object]]:
     return list(calls.values())
 
 
+def said_in(entries: Iterable[LoggedEntry]) -> list[str]:
+    """Return what GAIA said after each of the user's messages: every bubble they read, not only the last."""
+    from app.models.conversation_log_models import Reply, UserMessage
+
+    said: list[list[str]] = []
+    for logged in entries:
+        if isinstance(logged.entry, UserMessage):
+            said.append([])
+        elif isinstance(logged.entry, Reply) and logged.entry.text and said:
+            said[-1].append(logged.entry.text)
+    return ["\n\n".join(bubbles) for bubbles in said]
+
+
 class ChatTransport(capability.CapabilityTransport):
     """Sends each turn as a message and waits until everything it started has been answered."""
 
@@ -63,11 +76,14 @@ class ChatTransport(capability.CapabilityTransport):
         conversation_id = str(uuid.uuid4())
         turns = turns_for(case)
         outcomes = [await self._say(user, conversation_id, turn) for turn in turns]
-        answers = [o.text or f"[{o.failure or 'no answer'}]" for o in outcomes]
         failures = [o.settled.failure for o in outcomes if o.settled and o.settled.failure]
         entries: Sequence[LoggedEntry] = await runtime_ports().log.read_after(
             conversation_id, user.user_id, 0
         )
+        answers = [
+            said or f"[{outcome.failure or 'no answer'}]"
+            for said, outcome in zip(said_in(entries), outcomes, strict=True)
+        ]
         return CaseRun(
             case_id=case.id,
             messages=capability._to_messages(turns, answers),
@@ -117,3 +133,12 @@ class ChatSuite(capability.CapabilitySuite):
     def __init__(self, cfg: EvalConfig) -> None:
         super().__init__(cfg)
         self._transport = ChatTransport(cfg)
+
+    @override
+    def load_cases(self, cfg: EvalConfig) -> list[Case]:
+        """Leave out what expects a notification: someone reading the chat is told in the reply instead."""
+        return [
+            case
+            for case in super().load_cases(cfg)
+            if "notifications" not in (case.expected.get("end_state") or {})
+        ]
