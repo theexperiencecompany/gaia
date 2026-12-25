@@ -35,9 +35,9 @@ OUTCOMES = {
 @pytest.fixture(autouse=True)
 def reads() -> Iterator[AsyncMock]:
     async def of_tasks(
-        _conversation_id: str, *, user_id: str, through_seq: int, task_ids: list[str]
+        conversation_id: str, *, user_id: str, through_seq: int, task_ids: list[str]
     ) -> list[LoggedEntry]:
-        assert user_id == "u1"
+        assert (conversation_id, user_id) == ("c1", "u1")
         numbered = [logged(seq, entry) for seq, entry in enumerate(LOG, start=1)]
         return [
             e

@@ -100,6 +100,7 @@ class Seams:
     log: MagicMock
     owner: AsyncMock
     target: AsyncMock
+    task_entries: AsyncMock
 
 
 @pytest.fixture
@@ -155,6 +156,7 @@ def seams() -> Iterator[Seams]:
             log,
             owner,
             target,
+            task_log.read_task_entries,
         )
 
 
@@ -650,6 +652,9 @@ async def test_finished_work_tells_the_reply_what_the_user_already_answered_on_e
         turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
     seams.log.state.assert_awaited_once_with(CONVERSATION, USER)
+    seams.task_entries.assert_awaited_once_with(
+        CONVERSATION, user_id=USER, through_seq=6, task_ids=["t1"]
+    )
     assert [call.args for call in ledger.get_by_approval_id.await_args_list] == [
         ("ap1",),
         ("ap2",),
@@ -659,7 +664,7 @@ async def test_finished_work_tells_the_reply_what_the_user_already_answered_on_e
     lines = (
         "- Add Manufact: the user said yes; the result says how it went\n"
         "- Disconnect keyloom: the user said no, so it was NOT done\n"
-        "- Add a todo: nobody answered in time, so it was NOT done"
+        "- Add a todo: its approval expired before the user answered, so it was NOT done"
     )
     assert turn.closing == [
         HumanMessage(content=DECIDED_APPROVALS_NOTE.format(decisions=lines)),

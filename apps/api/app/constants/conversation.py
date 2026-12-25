@@ -118,7 +118,7 @@ SETTLED_AS: Mapping[ApprovalOutcome, str] = MappingProxyType(
     {
         ApprovalOutcome.APPROVED: "the user said yes; the result says how it went",
         ApprovalOutcome.DENIED: "the user said no, so it was NOT done",
-        ApprovalOutcome.EXPIRED: "nobody answered in time, so it was NOT done",
+        ApprovalOutcome.EXPIRED: "its approval expired before the user answered, so it was NOT done",
         ApprovalOutcome.CANCELLED: "it was called off, so it was NOT done",
         ApprovalOutcome.WITHDRAWN: "it was withdrawn before an answer, so it was NOT done",
     }
