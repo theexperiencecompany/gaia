@@ -1,4 +1,4 @@
-"""Executor tools for comms agent: delegate tasks and cancel running tasks.
+"""Executor tools for comms agent: delegate tasks and cancel running tasks, here or in another chat.
 
 Non-blocking: spawns executor as a background asyncio task and returns
 immediately. The executor saves its terminal text as a new bot message
@@ -7,6 +7,7 @@ run_executor_background.
 """
 
 import asyncio
+from collections.abc import Sequence
 import time
 from typing import Annotated
 from uuid import uuid4
@@ -14,6 +15,7 @@ from uuid import uuid4
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
 
+from app.agents.context.live_work import running_elsewhere_text
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import (
     build_lock_value,
@@ -40,17 +42,20 @@ from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.models.agent_config import StepTurnRef, get_user_id
+from app.models.agent_config import StepTurnRef, get_user_id, home_timezone_from_config
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.ownership_models import ExecutorIntent
 from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
+from app.services.conversation.running_work import RunningWork, running_elsewhere
 from app.services.conversation.work_log import (
     approvals_awaited_by,
     record_gaia_stop,
     record_work_started,
 )
+from app.services.conversation_stop_service import press_stop
 from app.services.hil.open_items import chat_question_answered
+from app.services.hil.when import UserClock
 from app.services.question_service import close_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
@@ -440,7 +445,8 @@ async def cancel_executor(
     config: RunnableConfig,
     task_ids: Annotated[
         list[str],
-        "List of task_ids to cancel. Empty list = cancel ALL (running + pending).",
+        "Ids to cancel: task_ids of this chat, or ids of work listed as running outside it. "
+        "Empty list = cancel ALL of this chat's work (running + pending), nothing outside it.",
     ] = [],  # noqa: B006 -- empty default is the cancel-all sentinel; list is never mutated
     message: Annotated[
         str | None,
@@ -449,15 +455,19 @@ async def cancel_executor(
         "stop, so prefer this over a separate call_executor for a redirect.",
     ] = None,
 ) -> str:
-    """Cancel background executor tasks by their task_ids.
+    """Cancel background executor tasks by their task_ids, or work running outside this chat by its id.
 
     task_ids behavior:
-    - Empty list [] = cancel EVERYTHING (running task + all queued).
+    - Empty list [] = cancel EVERYTHING in this chat (running task + all queued).
       Use for: "stop everything", "cancel all", or generic "stop that".
     - Specific task_ids = cancel only those (running or pending), keep rest.
       Use for: "cancel the search task" / "stop the second one".
       Match user intent to task_ids from call_executor responses in
       conversation history (e.g. "Handed to the executor (task_id: abc-123)").
+    - An id from the list of what runs outside this chat (a workflow run, a to-do
+      run, another chat's work) = stop that run and everything else in its chat.
+      When several could be the one they mean, ask which, by name and start time.
+      When nothing matches, the answer lists what is running outside this chat now.
 
     For a redirect ("stop that, do X instead") pass ``message="X"``. The stop
     and the new instruction reach the executor together, so it cannot resume the
@@ -479,12 +489,25 @@ async def cancel_executor(
 
     user_id = get_user_id(config)
     try:
-        if task_ids:
-            approvals = await approvals_awaited_by(conversation_id, user_id, task_ids)
+        # An outside app's turn neither sees nor stops what else the user has going.
+        elsewhere = (
+            []
+            if configurable.get("connected_app_grant_id")
+            else await running_elsewhere(user_id, conversation_id)
+        )
+        named = [work for work in elsewhere if work.id in task_ids]
+        for running in named:
+            await press_stop(running.conversation_id, user_id)
+        here = [task_id for task_id in task_ids if task_id not in {work.id for work in named}]
+        if named and not here:
+            # Never on to the stop below: no ids there means everything in this chat.
+            return _stopped_elsewhere_report(named, message)
+        if here:
+            approvals = await approvals_awaited_by(conversation_id, user_id, here)
             work = await cancel_named_work(
                 conversation_id,
                 user_id,
-                task_ids,
+                here,
                 approval_ids=approvals,
                 redirect=message,
             )
@@ -498,7 +521,25 @@ async def cancel_executor(
         # let two executors run concurrently on one conversation. TTL recovers it.
         log.error(f"{LogTag.TOOL} cancel_executor failed", error=str(e))
         return f"Cancellation attempted but hit an error: {e}"
-    return _cancel_report(work, targeted=bool(task_ids))
+    report = _cancel_report(work, targeted=bool(here))
+    if named:
+        return f"{_stopped_elsewhere_report(named, None)} {report}"
+    if elsewhere and not work.stopped_anything:
+        clock = UserClock.current(home_timezone_from_config(config))
+        return f"{report}\n{running_elsewhere_text(elsewhere, clock)}"
+    return report
+
+
+def _stopped_elsewhere_report(stopped: Sequence[RunningWork], redirect: str | None) -> str:
+    """Say what stopped outside this chat, and what the stop left alone."""
+    names = ", ".join(work.name for work in stopped)
+    report = (
+        f"Stopped outside this chat: {names}. Only what was running stopped; whatever starts "
+        "it again (a schedule, a trigger, a next check) is unchanged."
+    )
+    if redirect:
+        report += " The new instruction was not started: hand it to call_executor."
+    return report
 
 
 def _cancel_report(work: WorkCancelled, *, targeted: bool) -> str:

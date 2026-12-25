@@ -1183,6 +1183,7 @@ async def test_a_stopped_run_reports_who_stopped_it(
     report = last_await(record).args[4]
     assert last_await(record).args[3] is WorkOutcome.CANCELLED
     assert report.text == getattr(conversation_constants, said)
+    assert report.interrupted is (cut == "interrupted")
 
 
 @pytest.mark.parametrize(
