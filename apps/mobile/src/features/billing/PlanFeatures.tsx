@@ -1,9 +1,11 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Tick02Icon } from "@/components/icons";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 /** What Pro includes, in the server's own words. */
 export function PlanFeatures({ features }: { features: readonly string[] }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.features}>
       {features.map((feature) => (
@@ -16,7 +18,7 @@ export function PlanFeatures({ features }: { features: readonly string[] }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   features: { gap: 14 },
   feature: { flexDirection: "row", gap: 12 },
   featureText: {
@@ -26,4 +28,4 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 21,
   },
-});
+}));

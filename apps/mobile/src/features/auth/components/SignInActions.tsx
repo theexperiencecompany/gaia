@@ -7,7 +7,7 @@ import { SignInButton } from "@/features/auth/components/SignInButton";
 import { webUrl } from "@/lib/constants";
 import { haptics } from "@/ui/haptics";
 import { ScanIcon } from "@/ui/ScanIcon";
-import { colors, fonts } from "@/ui/theme";
+import { fonts } from "@/ui/theme";
 
 interface SignInActionsProps {
   /** Done once they are in or have changed their mind. */
@@ -72,7 +72,7 @@ export function SignInActions({ signIn, onScan, onBusy }: SignInActionsProps) {
       <SignInButton
         testID="login-qr-scan-button"
         label="Scan from your computer"
-        icon={<ScanIcon size={24} color={colors.text} />}
+        icon={<ScanIcon size={24} color={"#ffffff"} />}
         disabled={busy !== null}
         onPress={onScan}
       />

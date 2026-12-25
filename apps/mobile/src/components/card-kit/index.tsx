@@ -27,7 +27,7 @@ export { Skeleton, Spinner } from "./loading";
 export { Markdown } from "./markdown";
 export { Avatar, Picture } from "./media";
 export { Collapse, PopIn } from "./motion";
-export { pickedInk } from "./pickedInk";
+export { usePickedInk } from "./pickedInk";
 export { Popup } from "./popup";
 export { OptionToggle, Press } from "./press";
 export { ProgressBar } from "./progress-bar";

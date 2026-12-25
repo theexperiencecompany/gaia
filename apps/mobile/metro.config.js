@@ -11,7 +11,10 @@ const workspaceRoot = path.resolve(projectRoot, "../..");
 const DEV_SERVER_MAX_WORKERS = 4;
 
 writeNativeTheme(
-  [path.join(workspaceRoot, "libs/shared/ts/src/styles/colors.css")],
+  [
+    path.join(workspaceRoot, "libs/shared/ts/src/styles/colors.css"),
+    path.join(projectRoot, "theme.css"),
+  ],
   path.join(projectRoot, "generated/theme.css"),
 );
 

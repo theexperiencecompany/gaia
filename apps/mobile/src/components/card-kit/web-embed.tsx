@@ -81,8 +81,8 @@ export function WebEmbed<V extends EmbedView>({
 
   if (status === "failed")
     return (
-      <Box className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-800 p-4">
-        <Text className="text-sm text-zinc-400">Couldn't load this view.</Text>
+      <Box className="flex items-center justify-between gap-3 rounded-2xl bg-card p-4">
+        <Text className="text-sm text-ink-muted">Couldn't load this view.</Text>
         <Button
           size="sm"
           variant="tertiary"
