@@ -207,6 +207,9 @@ class Settings(BrowserHostSettings):
     # per-user E2B sandbox, controllable from chat. Off by default; PostHog
     # targeting enables it for specific users.
     ENABLE_AGENT_LAB: bool = False
+    # People deleting their own account from Settings. Off by default; PostHog
+    # targeting enables it for specific users.
+    ENABLE_ACCOUNT_DELETION: bool = False
 
     @field_validator("HOST", "FRONTEND_URL", "WEB_INTERNAL_URL", "SHORTLINK_BASE_URL", mode="after")
     @classmethod
@@ -249,6 +252,12 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     POSTHOG_PROJECT_TOKEN: str | None = None
     POSTHOG_HOST: str | None = None
+    # Erasing an account deletes its PostHog person and events, which the capture token
+    # cannot do: a personal API key scoped to person:write on this project.
+    POSTHOG_PERSONAL_API_KEY: str | None = None
+    POSTHOG_PROJECT_ID: str | None = None
+    # The private API's host; POSTHOG_HOST is the ingestion one.
+    POSTHOG_API_HOST: str = "https://us.posthog.com"
 
     # Secret token Prometheus sends as "Authorization: Bearer <token>" when
     # scraping /metrics. Generate with: openssl rand -hex 32

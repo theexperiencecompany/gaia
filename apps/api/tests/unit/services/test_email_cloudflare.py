@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Iterator
 import json
+from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
 import httpx
@@ -13,6 +14,7 @@ from app.agents.tools.execute.effect_claims import EffectKeyReused, StoredEffect
 from app.config.settings import settings
 from app.constants.email import EmailProviderName
 from app.models.email_models import EmailMessage
+from app.services.email import forget_recipient, remove_marketing_contact
 from app.services.email.providers import get_email_provider, get_marketing_contacts
 from app.services.email.providers.base import EmailProvider
 from app.services.email.providers.cloudflare_provider import CloudflareEmailProvider
@@ -20,7 +22,9 @@ from app.services.email.providers.resend_provider import ResendEmailProvider
 from app.services.outbox.errors import EffectGivenUpError
 from tests.helpers import captured_wide_event
 
-SEND_URL = "https://api.cloudflare.com/client/v4/accounts/account-1/email/sending/send"
+SENDING_URL = "https://api.cloudflare.com/client/v4/accounts/account-1/email/sending"
+SEND_URL = f"{SENDING_URL}/send"
+SUPPRESSIONS_URL = f"{SENDING_URL}/suppressions"
 MESSAGE_ID = "<OysnoAbm8exuag7l9N55facdiwzsgXa4doFI@heygaia.io>"
 MESSAGE = EmailMessage(
     sender="Aryan from GAIA <aryan@heygaia.io>",
@@ -307,3 +311,105 @@ def test_the_setting_picks_the_sender_and_the_audience_stays_with_resend(
 def test_a_deployment_without_an_audience_has_no_contacts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", None)
     assert get_marketing_contacts() is None
+
+
+@pytest.fixture
+def sends_with_cloudflare(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setattr(settings, "EMAIL_PROVIDER", EmailProviderName.CLOUDFLARE)
+    get_email_provider.cache_clear()
+    yield
+    get_email_provider.cache_clear()
+
+
+@pytest.mark.usefixtures("sends_with_cloudflare")
+@pytest.mark.parametrize(("audience", "removed"), [("aud", 1), (None, 0)])
+async def test_an_erased_person_leaves_resends_audience_though_cloudflare_sends(
+    audience: str | None, removed: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", audience)
+    module = "app.services.email.providers.resend_provider"
+    with (
+        patch.object(ResendEmailProvider, "_apply_api_key", AsyncMock()),
+        patch(f"{module}.resend.Contacts.remove") as remove,
+    ):
+        await remove_marketing_contact("reader@example.com")
+
+    assert [call.kwargs for call in remove.call_args_list] == [
+        {"audience_id": "aud", "email": "reader@example.com"}
+    ] * removed
+
+
+def _blocked(*ids: str, read_only: str = "", cursor: str | None = None) -> httpx.Response:
+    entries = [{"id": i, "email": MESSAGE.to[0], "read_only": i == read_only} for i in ids]
+    return httpx.Response(200, json={"result": entries, "result_info": {"next_cursor": cursor}})
+
+
+async def test_forgetting_a_person_drops_their_claims_and_every_entry_blocking_them(
+    fake_redis: fakeredis.aioredis.FakeRedis,
+) -> None:
+    claims = "execute:effect:cloudflare_email:"
+    await fake_redis.mset({f"{claims}{key}": "1" for key in ("theirs", "theirs-too", "another")})
+    with respx.MockRouter() as router:
+        listed = router.get(SUPPRESSIONS_URL).mock(
+            side_effect=[_blocked("s1", cursor="more"), _blocked("s2")]
+        )
+        deleted = router.delete(url__startswith=f"{SUPPRESSIONS_URL}/").mock(
+            side_effect=[httpx.Response(200), httpx.Response(404)]
+        )
+        await CloudflareEmailProvider().forget(MESSAGE.to[0], ["theirs", "theirs-too"])
+
+        assert [dict(call.request.url.params) for call in listed.calls] == [
+            {"email": MESSAGE.to[0]},
+            {"email": MESSAGE.to[0], "cursor": "more"},
+        ]
+        assert [call.request.url.path.rpartition("/")[2] for call in deleted.calls] == ["s1", "s2"]
+        assert deleted.calls.last.request.headers["Authorization"] == "Bearer cf-token"
+    assert await fake_redis.keys("*") == [f"{claims}another"]
+
+
+async def test_an_entry_cloudflare_lets_nobody_delete_does_not_stop_an_erasure() -> None:
+    with respx.MockRouter() as router:
+        router.get(SUPPRESSIONS_URL).mock(return_value=_blocked("s1", "s2", read_only="s1"))
+        other = router.delete(f"{SUPPRESSIONS_URL}/s2").respond(200)
+        async with captured_wide_event() as event:
+            await CloudflareEmailProvider().forget(MESSAGE.to[0], [])
+
+        assert other.called
+    assert event["warnings"] == [{"msg": "email.suppression_read_only", "suppression_id": "s1"}]
+
+
+@pytest.mark.parametrize(("listing", "deleting"), [(500, 200), (200, 403)])
+async def test_an_entry_that_stays_fails_the_erasure(listing: int, deleting: int) -> None:
+    found = _blocked("s1") if listing == 200 else httpx.Response(listing)
+    with respx.MockRouter(assert_all_called=False) as router:
+        router.get(SUPPRESSIONS_URL).mock(return_value=found)
+        router.delete(f"{SUPPRESSIONS_URL}/s1").respond(deleting)
+        with pytest.raises(httpx.HTTPStatusError):
+            await CloudflareEmailProvider().forget(MESSAGE.to[0], [])
+
+
+@pytest.mark.parametrize("ready", [ResendEmailProvider, CloudflareEmailProvider])
+async def test_every_provider_set_up_forgets_whichever_one_sends(
+    ready: type[EmailProvider],
+) -> None:
+    """One that sent before EMAIL_PROVIDER changed still keeps addresses."""
+    asked: dict[type[EmailProvider], AsyncMock] = {}
+    with (
+        patch.object(ResendEmailProvider, "forget") as asked[ResendEmailProvider],
+        patch.object(CloudflareEmailProvider, "forget") as asked[CloudflareEmailProvider],
+        patch.object(
+            ResendEmailProvider,
+            "is_configured",
+            AsyncMock(return_value=ready is ResendEmailProvider),
+        ),
+        patch.object(
+            CloudflareEmailProvider,
+            "is_configured",
+            AsyncMock(return_value=ready is CloudflareEmailProvider),
+        ),
+    ):
+        await forget_recipient("reader@example.com", ["k"])
+
+    for adapter, forget in asked.items():
+        assert forget.await_count == (adapter is ready), adapter
+    asked[ready].assert_awaited_once_with("reader@example.com", ["k"])

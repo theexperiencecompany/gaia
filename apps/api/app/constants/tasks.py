@@ -230,6 +230,8 @@ EVENT_QUIET_CAP: Final = timedelta(minutes=15)
 TASK_RUN_EVENTS_MAX: Final = 50
 #: How long after a failed attempt the next one starts, one entry an attempt.
 TASK_RETRY_AFTER: Final = (timedelta(hours=1), timedelta(hours=4))
+#: How often what would run for an account waiting to be erased is tried again, in case it is restored.
+OWNER_LEAVING_RECHECK: Final = timedelta(days=1)
 #: How many runs may fail over one event before it is let go.
 TASK_EVENT_TRIES: Final = 1 + len(TASK_RETRY_AFTER)
 #: How long a run may go without a sign of life, and how often it gives one.

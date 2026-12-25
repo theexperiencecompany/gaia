@@ -16,6 +16,7 @@ import { NotificationHost } from "./NotificationHost";
 
 const phone = vi.hoisted(() => ({
   tapped: null as unknown,
+  isAllowed: false,
   listeners: new Set<() => void>(),
   restart: vi.fn(async () => undefined),
   browse: vi.fn<(link: string) => Promise<void>>(),
@@ -36,7 +37,13 @@ vi.mock("expo-notifications", async () => {
     AndroidImportance: {},
     AndroidNotificationVisibility: {},
     setNotificationHandler: () => undefined,
-    getPermissionsAsync: async () => ({ granted: false, canAskAgain: false }),
+    getPermissionsAsync: async () => ({
+      granted: phone.isAllowed,
+      canAskAgain: false,
+    }),
+    getExpoPushTokenAsync: async () => ({ data: "ExponentPushToken[ada]" }),
+    setNotificationCategoryAsync: async () => null,
+    getPresentedNotificationsAsync: async () => [],
     unregisterForNotificationsAsync: async () => undefined,
     dismissAllNotificationsAsync: async () => undefined,
     setBadgeCountAsync: async () => true,
@@ -55,7 +62,7 @@ vi.mock("expo-web-browser", () => ({
   maybeCompleteAuthSession: () => undefined,
   openBrowserAsync: phone.browse,
 }));
-vi.mock("./OfferSheet", () => ({ OfferSheet: () => null }));
+vi.mock("./OfferSheet", () => ({ OfferSheet: () => "Can I reach you?" }));
 
 const LISBON = "11111111-1111-4111-8111-111111111111";
 const LINK = "https://browser.test/step";
@@ -78,12 +85,12 @@ const press = (push: PushData, actionIdentifier: string, userText?: string) =>
 const tap = (push: PushData) =>
   press(push, "expo.modules.notifications.actions.DEFAULT");
 /** The saved sign-in was read. */
-const restoreSession = () =>
+const restoreSession = (eraseAfter: string | null = null) =>
   act(async () =>
     useSessionStore.getState().setSession({
       origin: "https://api.test",
       token: "gmd_ada",
-      user: { id: "ada", email: "ada@example.test", name: "Ada" },
+      user: { id: "ada", email: "ada@example.test", name: "Ada", eraseAfter },
     }),
   );
 
@@ -112,6 +119,7 @@ beforeEach(() => {
   // Behind another app nothing but unfinished work keeps a new version waiting.
   Object.assign(AppState, { currentState: "background" });
   notePath("/");
+  phone.isAllowed = false;
   useSessionStore.setState({ status: "loading", session: null });
 });
 
@@ -154,6 +162,28 @@ it("does not restart under the page a tap opened until it is closed", async () =
 
   await act(async () => close());
   expect(restartsForUpdate()).toBe(true);
+});
+
+it("asks and registers nothing while the account waits to be erased, and both at once when it is restored", async () => {
+  phone.isAllowed = true;
+  const server = vi.fn<typeof fetch>(
+    async () => new Response(null, { status: 204 }),
+  );
+  vi.stubGlobal("fetch", server);
+  const registered = () =>
+    server.mock.calls.filter(([url]) =>
+      String(url).endsWith("/notifications/register-device"),
+    ).length;
+  const { container } = render(<NotificationHost />);
+
+  await restoreSession("2027-01-07T09:00:00Z");
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(container.textContent).toBe("");
+  expect(registered()).toBe(0);
+
+  await restoreSession(null);
+  expect(container.textContent).toBe("Can I reach you?");
+  await vi.waitFor(() => expect(registered()).toBe(1));
 });
 
 describe("Reply on a notification", () => {

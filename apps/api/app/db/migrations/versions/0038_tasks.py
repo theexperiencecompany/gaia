@@ -1,9 +1,9 @@
 """Create the tasks tables: one task whoever does it, and a row for everything that starts one.
 
-They replace todos, workflows and reminders. 0034 fills them; nothing here touches the old tables.
+They replace todos, workflows and reminders. 0039 fills them; nothing here touches the old tables.
 
-Revision ID: 0033_tasks
-Revises: 0032_push_token_phone_index
+Revision ID: 0038_tasks
+Revises: 0037_daily_product_totals
 Create Date: 2026-12-22
 """
 
@@ -15,8 +15,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = '0033_tasks'
-down_revision: str | Sequence[str] | None = '0032_push_token_phone_index'
+revision: str = '0038_tasks'
+down_revision: str | Sequence[str] | None = '0037_daily_product_totals'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -33,7 +33,10 @@ _TOUCHED = (
 )
 #: What the outbox could owe before this.
 _EFFECTS = (
+    "account_deletion",
+    "account_deletion_email",
     "apple_ended_email",
+    "email",
     "inbox_desk_provision",
     "paid_person_sync",
     "provider_account_revoke",
@@ -408,11 +411,11 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("(status = 'running') = (completed_at IS NULL)", name=op.f('task_runs_running_until_completed_check')),
     sa.CheckConstraint("(status = 'running') = (lease_expires_at IS NOT NULL)", name=op.f('task_runs_only_live_runs_are_leased_check')),
-    sa.CheckConstraint("(status = 'skipped') = (end_reason IS NOT NULL AND end_reason IN ('awaiting_answer', 'cost_budget', 'not_connected', 'onboarding_incomplete', 'overlapped', 'owner_dormant', 'quota_exhausted', 'unpaid'))", name=op.f('task_runs_skip_reason_only_when_skipped_check')),
+    sa.CheckConstraint("(status = 'skipped') = (end_reason IS NOT NULL AND end_reason IN ('awaiting_answer', 'cost_budget', 'not_connected', 'onboarding_incomplete', 'overlapped', 'owner_dormant', 'owner_leaving', 'quota_exhausted', 'unpaid'))", name=op.f('task_runs_skip_reason_only_when_skipped_check')),
     sa.CheckConstraint("(status IN ('running', 'success')) = (end_reason IS NULL)", name=op.f('task_runs_end_reason_unless_running_or_success_check')),
     sa.CheckConstraint("cause IN ('event', 'manual', 'resume', 'schedule', 'task', 'watch', 'webhook')", name=op.f('task_runs_cause_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('task_runs_delivery_check')),
-    sa.CheckConstraint("end_reason IN ('agent_error', 'awaiting_answer', 'cost_budget', 'interrupted', 'not_connected', 'onboarding_incomplete', 'overlapped', 'owner_dormant', 'playbook_fallback_failed', 'quota_exhausted', 'stopped', 'timed_out', 'unpaid')", name=op.f('task_runs_end_reason_check')),
+    sa.CheckConstraint("end_reason IN ('agent_error', 'awaiting_answer', 'cost_budget', 'interrupted', 'not_connected', 'onboarding_incomplete', 'overlapped', 'owner_dormant', 'owner_leaving', 'playbook_fallback_failed', 'quota_exhausted', 'stopped', 'timed_out', 'unpaid')", name=op.f('task_runs_end_reason_check')),
     sa.CheckConstraint("playbook_reason IN ('heal', 'heal_attempts_exhausted', 'lookup_failed', 'no_playbook', 'replay_stopped', 'replay_suspect', 'several_events', 'stale_workflow_hash', 'stopped_by_user', 'wait_met', 'workflow_hash_match')", name=op.f('task_runs_playbook_reason_check')),
     sa.CheckConstraint("retry_at IS NULL OR (status = 'failed' AND NOT changed_something)", name=op.f('task_runs_only_a_harmless_failure_is_retried_check')),
     sa.CheckConstraint("run_mode IN ('agent', 'heal', 'replay', 'replay_fallback', 'system')", name=op.f('task_runs_run_mode_check')),

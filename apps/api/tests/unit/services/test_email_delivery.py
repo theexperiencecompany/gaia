@@ -5,13 +5,16 @@ Covers what test_email_senders.py does not: the Resend adapter itself
 and the support/pro senders (per-recipient isolation).
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
+import json
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import resend
+from resend.exceptions import ResendError
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -521,3 +524,79 @@ class TestSendProSubscriptionEmail:
                 "error_type": "RuntimeError",
             }
         ]
+
+
+class TestResendProviderRemoveContact:
+    @pytest.mark.parametrize("code", [404, "404"])
+    async def test_a_contact_already_gone_is_removed(self, code: int | str) -> None:
+        with _audience_refusing(code) as remove:
+            await ResendEmailProvider().remove_contact("mira@example.com")
+        remove.assert_called_once_with(audience_id="aud", email="mira@example.com")
+
+    @pytest.mark.parametrize("code", [401, 429, 500])
+    async def test_any_other_refusal_fails_the_step(self, code: int) -> None:
+        with _audience_refusing(code), pytest.raises(ResendError):
+            await ResendEmailProvider().remove_contact("mira@example.com")
+
+    async def test_an_instance_with_no_audience_removes_nothing(self) -> None:
+        with (
+            _audience_refusing(500) as remove,
+            patch(f"{PROVIDER_MOD}.settings.RESEND_AUDIENCE_ID", None),
+        ):
+            await ResendEmailProvider().remove_contact("mira@example.com")
+        remove.assert_not_called()
+
+
+class TestResendProviderForget:
+    """Taking an address off the suppression list, whose endpoint the pinned SDK has no call for."""
+
+    @pytest.fixture
+    def http(self, mock_resend: object) -> Iterator[MagicMock]:
+        del mock_resend
+        client = MagicMock()
+        with patch("resend.default_http_client", client):
+            yield client
+
+    @pytest.mark.parametrize(
+        ("status", "answer"),
+        [
+            (200, {"object": "suppression", "id": "s1", "deleted": True}),
+            (404, {"statusCode": 404, "name": "not_found", "message": "Suppression not found"}),
+        ],
+    )
+    async def test_the_address_is_off_the_list(
+        self, http: MagicMock, status: int, answer: dict[str, object]
+    ) -> None:
+        http.request.return_value = (json.dumps(answer).encode(), status, _JSON)
+
+        await ResendEmailProvider().forget("mira+a/b@example.com", ["key"])
+
+        [asked] = http.request.call_args_list
+        assert (asked.kwargs["method"], asked.kwargs["url"]) == (
+            "delete",
+            "https://api.resend.com/suppressions/mira%2Ba%2Fb%40example.com",
+        )
+        # What the SDK sends with a delete of its own.
+        assert asked.kwargs["json"] == {}
+        assert asked.kwargs["headers"]["Authorization"] == "Bearer re-stored"
+
+    async def test_a_key_that_may_only_send_fails_the_erasure(self, http: MagicMock) -> None:
+        refused = {"statusCode": 401, "name": "restricted_api_key", "message": "only send emails"}
+        http.request.return_value = (json.dumps(refused).encode(), 401, _JSON)
+
+        with pytest.raises(ResendError, match="only send emails"):
+            await ResendEmailProvider().forget("mira@example.com", [])
+
+
+_JSON = {"content-type": "application/json"}
+
+
+@contextmanager
+def _audience_refusing(code: int | str) -> Generator[MagicMock]:
+    refusal = ResendError(code, "error", "refused", "")
+    with (
+        patch(f"{PROVIDER_MOD}.settings.RESEND_AUDIENCE_ID", "aud"),
+        patch.object(ResendEmailProvider, "_apply_api_key", AsyncMock()),
+        patch(f"{PROVIDER_MOD}.resend.Contacts.remove", side_effect=refusal) as remove,
+    ):
+        yield remove

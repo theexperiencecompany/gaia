@@ -203,6 +203,8 @@ SIGNUP_EMAIL_SWEEP_LOOKBACK_DAYS = 7
 SIGNUP_EMAIL_SWEEP_MAX_USERS_PER_RUN = 200
 
 SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "support-email:{ticket_id}:{recipient}"
+# One email per request: deleting again after a restore is a new date, so a new email.
+ACCOUNT_DELETION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "account-deletion:{user_id}:{requested_at}"
 
 # Email profile previews (email links in chat markdown)
 MAILTO_PREFIX = "mailto:"

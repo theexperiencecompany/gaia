@@ -48,6 +48,7 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     #                               change — a 402 during the cache window would show a
     #                               just-paid user the paywall
     "/api/v1/user/logout",  # a lapsed user must be able to leave
+    "/api/v1/user/deletion",  # and to delete their account, or take that back
     "/api/v1/oauth",  # login redirects + provider callbacks (no session yet)
     "/api/v1/mobile-auth",  # linking a phone is signing in, and the plans are sold there;
     #                         a lapsed user must also be able to unlink one they lost

@@ -21,6 +21,7 @@ from sqlalchemy.engine import RowMapping
 from app.constants.tasks import EVENT_KINDS, TriggerKind, TriggerStatus, WebhookSigning
 from app.db.repositories.gate_skips import TRIGGER_SKIPS, stored_gate
 from app.db.repositories.postgres_base import ASCENDING, UserScopedPostgresRepository
+from app.db.tables.account_deletions import AccountDeletionRow
 from app.db.tables.identity import UserRow
 from app.db.tables.tasks import (
     TaskRow,
@@ -45,6 +46,8 @@ from app.models.task_models import (
 from app.models.trigger_gate_models import GateSkipRecord
 
 _THIS_TRIGGER: ColumnElement[str] = literal_column("task_triggers.id", Text())
+#: Its owner's account is not waiting to be erased: nothing listens or looks for one that is.
+_OWNER_STAYS = ~exists().where(AccountDeletionRow.user_id == TaskTriggerRow.user_id)
 
 
 def _side_row(
@@ -193,6 +196,7 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
             TaskTriggerRow.status == TriggerStatus.ACTIVE.value,
             or_(*whose),
             hears,
+            _OWNER_STAYS,
             sort=[("task_id", ASCENDING), ("id", ASCENDING)],
         )
 
@@ -236,6 +240,7 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
         return await self._find(
             TaskTriggerRow.next_fire_at <= now,
             TaskTriggerRow.kind == TriggerKind.WATCH.value,
+            _OWNER_STAYS,
             sort=[("next_fire_at", ASCENDING)],
             limit=limit,
         )

@@ -624,9 +624,10 @@ def _create_test_app() -> FastAPI:
 
         app = create_app()
 
-    from app.api.v1.dependencies.oauth_dependencies import get_current_user
+    from app.api.v1.dependencies.oauth_dependencies import get_account_holder, get_current_user
 
     app.dependency_overrides[get_current_user] = lambda: FAKE_USER
+    app.dependency_overrides[get_account_holder] = lambda: FAKE_USER
 
     return app
 
@@ -732,9 +733,13 @@ async def gated_client(test_app: FastAPI) -> AsyncGenerator[AsyncClient, None]:
 @pytest.fixture
 async def unauthed_client(test_app: FastAPI) -> AsyncGenerator[AsyncClient, None]:
     """Client without auth — requests will get 401."""
-    from app.api.v1.dependencies.oauth_dependencies import get_current_user
+    from app.api.v1.dependencies.oauth_dependencies import get_account_holder, get_current_user
 
-    original = test_app.dependency_overrides.pop(get_current_user, None)
+    signed_in = {
+        dependency: test_app.dependency_overrides.pop(dependency)
+        for dependency in (get_account_holder, get_current_user)
+        if dependency in test_app.dependency_overrides
+    }
     try:
         transport = ASGITransport(app=test_app, raise_app_exceptions=False)
         async with AsyncClient(
@@ -743,8 +748,8 @@ async def unauthed_client(test_app: FastAPI) -> AsyncGenerator[AsyncClient, None
         ) as ac:
             yield ac
     finally:
-        if original is not None:
-            test_app.dependency_overrides[get_current_user] = original
+        for dependency, override in signed_in.items():
+            test_app.dependency_overrides[dependency] = override
 
 
 @pytest.fixture

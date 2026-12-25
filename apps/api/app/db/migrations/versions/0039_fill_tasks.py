@@ -9,8 +9,8 @@ run become subtasks of their todo.
 Nothing here can ping anyone: migrated to-dos are told in the brief as they are today, and no
 task carries a run the user has not been told about.
 
-Revision ID: 0034_fill_tasks
-Revises: 0033_tasks
+Revision ID: 0039_fill_tasks
+Revises: 0038_tasks
 Create Date: 2026-12-22
 """
 
@@ -18,8 +18,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0034_fill_tasks"
-down_revision: str | Sequence[str] | None = "0033_tasks"
+revision: str = "0039_fill_tasks"
+down_revision: str | Sequence[str] | None = "0038_tasks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -532,7 +532,7 @@ _FILL = (
     "-- squawk-ignore ban-drop-table\nDROP TABLE zone_of, app_of_trigger, due_of, kept_workflow",
 )
 
-#: The tables 0033 made, children before their parents.
+#: The tables 0038 made, children before their parents.
 _TABLES = (
     "task_template_apps",
     "task_trigger_holds",
