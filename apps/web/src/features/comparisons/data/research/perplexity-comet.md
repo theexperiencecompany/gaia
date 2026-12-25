@@ -20,3 +20,14 @@ Comet is Perplexity's AI browser. Perplexity made it free worldwide on Oct 2, 20
 
 ## Not stated
 - No scheduled or event-triggered workflows, editable long-term memory or self-hosting described on the pages read.
+
+## Rechecked 2026-12-25
+Status: Live. The page said editable memory and scheduled workflows were not described, but Perplexity offers both.
+
+- Comet is free. "Comet is a free AI browser from Perplexity." (https://www.perplexity.ai/comet)
+- Comet runs on Mac, Windows, iOS and Android. "Comet is available on Mac, Windows, iOS, and Android platforms." (https://www.perplexity.ai/comet)
+- Comet can manage inboxes and calendars. "Delegate everything from managing inboxes to ordering groceries. Comet can help plan vacations, organize calendars, and stay on top of finances." (https://www.perplexity.ai/comet)
+- Comet has a Gmail connector for email and calendar queries. "Gmail connector for enhanced email and calendar query capabilities" (https://www.perplexity.ai/help-center/comet/en/articles/11583745-getting-started-with-comet-set-up.md)
+- Comet uses Perplexity's memory, which you can review and delete. "review or delete anything you no longer want stored" (https://www.perplexity.ai/help-center/comet/en/articles/12658438-comet-memory.md)
+- Perplexity Computer Automations run on schedules or app events. "Automations let Perplexity Computer run recurring work, such as monitoring, reports, and briefings, on a schedule or when something happens in a connected app." (https://www.perplexity.ai/help-center/en/articles/11521526-perplexity-tasks.md)
+- Comet Enterprise is SOC 2 Type II and HIPAA compliant. "SOC 2 Type II and HIPAA compliant." (https://www.perplexity.ai/comet)

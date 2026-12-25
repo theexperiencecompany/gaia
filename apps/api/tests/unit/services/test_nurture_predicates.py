@@ -18,7 +18,9 @@ from app.services.nurture.predicates import (
     has_handed_over,
     linked_platform,
     onboarding_completed,
+    stopped_in_questions,
     used_chat,
+    used_gaia,
     uses_own_tasks,
 )
 
@@ -114,3 +116,36 @@ def test_skip_predicates_map_exposes_every_predicate() -> None:
     }
     for predicate in SKIP_PREDICATES.values():
         assert callable(predicate)
+
+
+@pytest.mark.parametrize(
+    ("onboarding", "stopped"),
+    [
+        (None, False),
+        ({"completed": True, "preferences": {"profession": "founder"}}, False),
+        (
+            {
+                "preferences": {"profession": "founder"},
+                "steps_reached": {"questions_answered": "2026-06-01T00:00:00Z"},
+            },
+            False,
+        ),
+        ({"preferences": None}, False),
+        ({"preferences": {"needs": ["inbox"]}}, False),
+        ({"preferences": {"profession": "founder"}}, True),
+    ],
+)
+async def test_stopped_in_questions_needs_a_saved_answer_and_no_finish(
+    onboarding: dict[str, object] | None, stopped: bool
+) -> None:
+    assert await stopped_in_questions(_user(onboarding=onboarding)) is stopped
+
+
+async def test_used_gaia_asks_about_this_account() -> None:
+    with patch(
+        "app.services.nurture.predicates.conversation_repository.has_sent_message",
+        new=AsyncMock(return_value=True),
+    ) as sent:
+        assert await used_gaia(_user()) is True
+
+    sent.assert_awaited_once_with("a24a7f55f278dd49fb1f99c5")

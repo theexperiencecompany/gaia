@@ -21,7 +21,7 @@
   "rows": [
     {
       "feature": "Core approach",
-      "gaia": "Proactive personal assistant that works inside your real tools: email, calendar, todos, and 37 integrations, on a schedule or when something happens",
+      "gaia": "Proactive personal assistant that works inside your real tools: email, calendar, todos, Slack, Notion and more, on a schedule or when something happens",
       "competitor": "AI email assistant: plain-English rules sort the inbox, draft replies and archive noise, with its own email app on web, desktop and iPhone"
     },
     {
@@ -42,12 +42,12 @@
     {
       "feature": "Automation and integrations",
       "gaia": "Workflows start on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives; connects Notion, Linear, Jira, Asana, HubSpot, Slack and any MCP server",
-      "competitor": "Slack integration and app integrations from the Plus plan; Telegram; agent connections through MCP are mentioned on its homepage"
+      "competitor": "Slack and app integrations from the Plus plan; Telegram and Teams chat; its own MCP server, a CLI and a public API"
     },
     {
       "feature": "Where you use it",
       "gaia": "Web app, desktop app (macOS, Windows, Linux), voice, and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
-      "competitor": "Email app on web, desktop and iPhone, plus chat from Slack or Telegram"
+      "competitor": "Email app on web, Mac, Windows and iPhone, an older Android app, plus chat from Slack, Telegram or Teams"
     },
     {
       "feature": "Memory and context",
@@ -62,7 +62,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan",
-      "competitor": "Per user per month: Starter $25 (less billed annually), Plus $35 ($28), Professional $50 ($40); two email accounts per user and a 7-day free trial (as of 2026-12-19)"
+      "competitor": "Paid Starter, Plus and Professional plans, billed per user, with a 7-day free trial; no free plan is listed"
     }
   ],
   "gaiaAdvantages": [
@@ -70,12 +70,12 @@
     "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear, not only on a schedule",
     "Reach it where you already are: WhatsApp, Telegram, iMessage, Discord, Slack, voice and a desktop app with a wake word",
     "Long-term memory you can read, edit and delete, so GAIA knows your people and preferences across chats",
-    "Source-available with a self-host option, so personal users can keep their data on their own machine"
+    "Source-available with a self-host option, so personal users can run it on their own server with the AI model they choose"
   ],
   "competitorAdvantages": [
     "A purpose-built email app and a deeper inbox toolkit: bulk unsubscribe, bulk archive, cold email blocker and analytics",
     "Automatic inbox rules work on both Gmail and Outlook, while GAIA's automatic inbox desk is Gmail-only",
-    "Lower entry price: Starter is $25 per user per month, less billed annually, and the code is on GitHub for self-hosting",
+    "Self-hosting is open to personal use and small teams under five business users, with the code on GitHub",
     "An iPhone email app is included in every plan"
   ],
   "verdict": "Pick Inbox Zero if the inbox is the whole problem, you want an email app built around AI rules, or you need automatic triage on Outlook as well as Gmail. Pick GAIA if email is one part of a busy day and you want the same assistant to turn emails into todos, manage your calendar, run workflows across your other apps and brief you each morning.",
@@ -94,7 +94,7 @@
     },
     {
       "question": "How much do Inbox Zero and GAIA cost?",
-      "answer": "Inbox Zero's pricing page (checked 2026-12-19) lists Starter at $25 per user per month, or less billed annually, Plus at $35 ($28 annually) and Professional at $50 ($40 annually), with a 7-day free trial. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; self-hosting is free for personal and other noncommercial use, plus your own model costs."
+      "answer": "Inbox Zero sells Starter, Plus and Professional plans per user, with a 7-day free trial and no free plan listed. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; self-hosting is free for personal and other noncommercial use, plus your own model costs."
     },
     {
       "question": "Does GAIA send emails without asking?",

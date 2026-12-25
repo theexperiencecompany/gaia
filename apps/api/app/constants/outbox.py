@@ -18,6 +18,7 @@ class OutboxEffect(StrEnum):
     ACCOUNT_DELETION_EMAIL = "account_deletion_email"
     SELLER_OVERLAP = "seller_overlap"
     APPLE_ENDED_EMAIL = "apple_ended_email"
+    MARKETING_CONTACT_REMOVAL = "marketing_contact_removal"
     TASK_RUN = "task_run"
     TASK_REMINDER = "task_reminder"
     TELL = "tell"

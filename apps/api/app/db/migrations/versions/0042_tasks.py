@@ -38,6 +38,7 @@ _EFFECTS = (
     "apple_ended_email",
     "email",
     "inbox_desk_provision",
+    "marketing_contact_removal",
     "paid_person_sync",
     "provider_account_revoke",
     "seller_overlap",

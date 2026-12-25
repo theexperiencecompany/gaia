@@ -15,7 +15,7 @@
     "Obsidian vs AI productivity tool",
     "Obsidian vs GAIA"
   ],
-  "intro": "Obsidian has built a devoted following among knowledge workers, researchers, and writers who want a local-first, Markdown-based system for capturing and connecting ideas. Its bidirectional linking, graph view, and extensive plugin ecosystem make it one of the most flexible personal knowledge bases available. But Obsidian is fundamentally a note-taking and knowledge management tool — it does not manage your inbox, automate your calendar, or execute tasks on your behalf. GAIA operates in an entirely different category. Rather than giving you a place to store and connect your notes, GAIA actively monitors your digital life: triaging email, preparing meeting briefings, managing your todos, and running multi-step automations across your tools without being prompted. If Obsidian is your second brain for knowledge, GAIA is the assistant that handles your workflow.",
+  "intro": "Obsidian has built a devoted following among knowledge workers, researchers, and writers who want a local-first, Markdown-based system for capturing and connecting ideas. Its bidirectional linking, graph view, and extensive plugin ecosystem make it one of the most flexible personal knowledge bases available. It has no built-in AI, though its command line and agent skills let tools like Claude or Codex work in your vault. But Obsidian is fundamentally a note-taking and knowledge management tool: managing your inbox and calendar is not part of it. GAIA operates in a different category. Rather than giving you a place to store and connect notes, GAIA is an assistant that sorts email and drafts replies, prepares meeting briefings, manages your todos, and runs multi-step automations across your tools. If Obsidian is your second brain for knowledge, GAIA is the assistant that handles your workflow.",
   "rows": [
     {
       "feature": "Core approach",
@@ -24,28 +24,28 @@
     },
     {
       "feature": "Note-taking",
-      "gaia": "Captures notes and context through conversation, email, and meetings; stores information in a graph-based persistent memory connecting people, tasks, and projects",
+      "gaia": "Captures notes and context through conversation, email, and calendar events; stores information in a graph-based memory connecting people, tasks, and projects",
       "competitor": "Best-in-class Markdown editor with bidirectional links, tags, graph view, canvas, and an extensive plugin ecosystem for building a personal knowledge base"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail automation: triages inbox by urgency, drafts context-aware replies, auto-labels threads, and creates tasks directly from emails",
-      "competitor": "No email integration. Email content must be manually copied or routed into the vault; no triage, drafting, or automation"
+      "competitor": "No built-in email integration listed; email reaches the vault by hand, through plugins, or through an outside agent"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered todos with priorities, projects, deadlines, and automatic task creation from emails, calendar events, and conversations",
-      "competitor": "Supports task syntax in Markdown and community plugins like Tasks and Dataview for querying todos, but all capture and management is manual"
+      "competitor": "Markdown task syntax, with community plugins like Tasks and Dataview for querying; outside agents can add tasks through the CLI"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Native proactive AI that creates tasks, drafts emails, schedules meetings, executes automations, and surfaces insights without being prompted",
-      "competitor": "No built-in AI; community plugins provide LLM-powered features such as text generation and summarization, but require manual invocation for every action"
+      "competitor": "No built-in AI; an official CLI and agent skills let Claude, Codex, or other agents work in your vault, and community plugins add AI"
     },
     {
       "feature": "Automation",
       "gaia": "Natural language multi-step automations with triggers and cross-tool actions spanning email, calendar, Slack, Notion, GitHub, and more",
-      "competitor": "Templater and community plugins enable scripted note creation and some automation within the vault; no cross-tool or external service automation"
+      "competitor": "Templater, community plugins, and an official CLI that scripts and agents can drive; built-in cross-service automation is not listed"
     },
     {
       "feature": "Sync / cloud",
@@ -54,13 +54,13 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: deploy on your own infrastructure, own your data entirely, and never have it used for model training when self-hosted",
-      "competitor": "Core app is free but closed-source; local files are yours, but the application itself is proprietary and cannot be self-hosted or audited"
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server with the AI model you choose; GAIA never trains AI on your data",
+      "competitor": "Core app is free but closed-source; your notes are local files you own, and security audits are published"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available."
+      "competitor": "Obsidian is free to use without limits; Sync and Publish are paid add-ons"
     }
   ],
   "gaiaAdvantages": [
@@ -68,7 +68,7 @@
     "Full Gmail automation turns your email into an action system: drafting replies, labeling threads, and creating tasks automatically",
     "MCP integrations connect GAIA to Slack, Notion, GitHub, Linear, and more for genuine cross-tool orchestration",
     "Natural language automations replace manual, repetitive workflows across your entire tool stack: not just inside a single vault",
-    "Source-available (PolyForm Noncommercial) and self-hostable for complete data sovereignty with no vendor lock-in"
+    "Source-available (PolyForm Noncommercial) and self-hostable on your own server with the AI model you choose"
   ],
   "competitorAdvantages": [
     "Best-in-class Markdown editing with bidirectional links, graph view, canvas, and a rich plugin ecosystem tailored for knowledge management",
@@ -79,7 +79,7 @@
   "faqs": [
     {
       "question": "Can GAIA replace Obsidian for note-taking?",
-      "answer": "GAIA captures contextual information through conversation, email, and meetings and stores it in a graph-based memory system, but it is not a dedicated Markdown editor or personal knowledge base. If rich note-taking with bidirectional links, graph view, and local Markdown files is central to your workflow, Obsidian remains the better fit for that specific job. Many users find GAIA and Obsidian complementary: GAIA handles proactive task execution and inbox management while Obsidian serves as the long-form knowledge repository."
+      "answer": "GAIA captures context through conversation, email, and calendar events and stores it in a graph-based memory, but it is not a dedicated Markdown editor or personal knowledge base. If rich note-taking with bidirectional links, graph view, and local Markdown files is central to your workflow, Obsidian remains the better fit for that job. Many users find the two complementary: GAIA handles tasks and inbox management while Obsidian serves as the long-form knowledge repository."
     },
     {
       "question": "Does GAIA have a knowledge graph like Obsidian?",
@@ -87,7 +87,7 @@
     },
     {
       "question": "Obsidian keeps my notes local. Is my data safe with GAIA?",
-      "answer": "GAIA is source-available (PolyForm Noncommercial) and can be self-hosted on your own infrastructure, giving you the same data ownership and control that Obsidian's local-first model provides. Self-host GAIA and your data is never used for model training when self-hosted. If data sovereignty is a priority, GAIA's self-hosting option puts you in full control of where your data lives and who can access it."
+      "answer": "GAIA is source-available (PolyForm Noncommercial) and can be self-hosted for noncommercial use, so it runs on your own server with the AI model you choose. That is not the same as Obsidian's files on your device: unless you pick a local model, what a task needs is sent to the model provider. GAIA never sells your data or trains AI on it. If keeping notes on your own device matters most, Obsidian is the stronger choice."
     }
   ],
   "relatedPersonas": [

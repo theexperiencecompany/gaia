@@ -1,0 +1,91 @@
+{
+  "slug": "meta-muse",
+  "name": "Meta Muse",
+  "domain": "muse.ai",
+  "category": "ai-assistant",
+  "tagline": "Hand things over from whichever chat app you like, and keep the code in the open.",
+  "metaTitle": "Meta Muse Alternative You Can Text and Self-Host",
+  "metaDescription": "Looking for a Meta Muse alternative? GAIA works in iMessage, WhatsApp, Telegram, Slack and Discord, never trains on your data, and can run on your server.",
+  "keywords": [
+    "meta muse alternative",
+    "muse alternative",
+    "muse ai alternative",
+    "muse alternative open source",
+    "apps like meta muse",
+    "meta muse alternative for android"
+  ],
+  "whyPeopleLook": "Muse made a good case for handing things over: tell it to book the trip or chase the refund and it gets on with it. People who look elsewhere usually like the idea and want it on different terms. Some don't want Meta holding their email, calendar and logins. Some live in iMessage, Telegram or Slack. Some are waiting for it to reach their country or their phone, since Meta is launching it place by place. And some need help with work, in the tools their team uses.",
+  "painPoints": [
+    "You talk to it in its own app, on the web or in WhatsApp, so iMessage, Telegram, Slack and Discord are out",
+    "It arrives country by country, and India got it on iPhone before Android",
+    "Your conversations can help train Meta's AI unless you opt out",
+    "It runs only on Meta's cloud, and the code is closed",
+    "You may not want your email and calendar with the company behind Facebook and Instagram"
+  ],
+  "gaiaFitScore": 4,
+  "gaiaReplaces": [
+    "Errands on websites, such as bookings, forms and price checks",
+    "Emails you want written, checked with you, then sent",
+    "Plans for a trip, a dinner or a bigger goal, with the follow-ups done",
+    "Reminders and nudges that arrive before you think of them"
+  ],
+  "gaiaAdvantages": [
+    "Text it on iMessage, WhatsApp, Telegram, Slack or Discord, with one memory across all of them",
+    "GAIA never sells your data or trains AI on it",
+    "Works in Notion, Linear, GitHub, HubSpot and other tools your job depends on",
+    "Say a weekly job once and it repeats it for you",
+    "Public code, and you can run the whole thing on your own server"
+  ],
+  "migrationSteps": [
+    "Write down the three things you ask Muse for most",
+    "Connect your email, calendar and the apps those jobs touch",
+    "Link the chat app you use most and text GAIA the first job",
+    "Ask Muse what it remembers about you, then tell GAIA the parts worth keeping"
+  ],
+  "faqs": [
+    {
+      "question": "What is the best alternative to Meta Muse?",
+      "answer": "It depends on why you're leaving. For work and life in one assistant you can text from any chat app and host yourself, try GAIA. For office work inside Claude, look at Claude Duet. For a team of bots, look at Grok Bot. If free is what matters most, Muse itself is hard to beat."
+    },
+    {
+      "question": "Is there an open source alternative to Meta Muse?",
+      "answer": "GAIA's code is public under the PolyForm Noncommercial license. You can read it, change it and run it on your own server free for personal, noncommercial use. Businesses need an enterprise license or the hosted plan."
+    },
+    {
+      "question": "How much does GAIA cost compared with Muse?",
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. Muse is free for most of what people need, with paid plans for heavier use. Self-hosted GAIA has no subscription for noncommercial use; you pay for the AI models it calls."
+    },
+    {
+      "question": "Can GAIA buy things for me like Muse does?",
+      "answer": "GAIA can find what you want, fill the basket and take you to the payment page, then you pay. Muse can check out for you through Link after you approve it, so it goes a step further there."
+    }
+  ],
+  "comparisonRows": [
+    {
+      "feature": "Chat apps",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "WhatsApp"
+    },
+    {
+      "feature": "Computers",
+      "gaia": "Web, plus desktop apps for macOS, Windows and Linux",
+      "competitor": "Web and a desktop app"
+    },
+    {
+      "feature": "Work tools",
+      "gaia": "Slack, Notion, Linear, GitHub, HubSpot and any remote MCP server",
+      "competitor": "Email, calendar, Instagram and shopping brands, with more being added"
+    },
+    {
+      "feature": "Training on your data",
+      "gaia": "Never",
+      "competitor": "Can be used for Meta's AI unless you opt out"
+    },
+    {
+      "feature": "Run it yourself",
+      "gaia": "Yes, with Docker",
+      "competitor": "No, it runs on Meta's cloud"
+    }
+  ],
+  "updated": "2026-12-25"
+}

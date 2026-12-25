@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, patch
 from freezegun import freeze_time as _freeze_time
 import pytest
 
+from app.constants.nurture import NurtureAudience
 from app.models.user_models import OnboardingPhase, UserDocument
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.cleanup_tasks import cleanup_stuck_personalization
@@ -280,6 +281,10 @@ class TestUserTasks:
                 "app.workers.tasks.user_tasks.user_repository.record_inactive_email",
                 new_callable=AsyncMock,
             ) as mock_record,
+            patch(
+                "app.workers.tasks.user_tasks.nurture_audience",
+                new=AsyncMock(return_value=NurtureAudience.HAS_ACCESS),
+            ),
             patch("app.services.email.send_inactive_user_email") as mock_send,
         ):
             result = await check_inactive_users(ARQ_CTX)
@@ -335,6 +340,10 @@ class TestUserTasks:
             patch(
                 "app.workers.tasks.user_tasks.user_repository.record_inactive_email",
                 new_callable=AsyncMock,
+            ),
+            patch(
+                "app.workers.tasks.user_tasks.nurture_audience",
+                new=AsyncMock(return_value=NurtureAudience.HAS_ACCESS),
             ),
             patch("app.services.email.send_inactive_user_email") as mock_send,
         ):
