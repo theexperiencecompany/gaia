@@ -207,22 +207,7 @@ EMAIL_TOPICS: Final[Mapping[EmailKind, EmailTopic | None]] = {
 }
 
 
-class SignupDelivery(StrEnum):
-    """The outbound effects a signup owes a new user, one per ESP round-trip.
-
-    Each member's value is BOTH the users field stamped when that delivery
-    lands and the matching UserDocument attribute, so the job, the
-    repository and the recovery sweep name the field exactly once. Absence of
-    the stamp is the durable record that the delivery is still owed — it is what
-    find_undelivered_signup_ids selects on and what stops a re-run of a job
-    whose worker died mid-send from mailing the same person twice.
-    """
-
-    WELCOME_EMAIL = "welcome_email_sent_at"
-    MARKETING_CONTACT = "marketing_contact_added_at"
-
-
-# The ARQ task that owns both deliveries; named here so the enqueue side
+# The ARQ task that sends the welcome email; named here so the enqueue side
 # (services/email/signup_delivery.py) and the task module cannot drift.
 SIGNUP_EMAIL_TASK = "deliver_signup_emails"
 # One ARQ job per user. Signup's own enqueue and the recovery sweep derive the
@@ -242,11 +227,11 @@ WELCOME_EMAIL_RESEND_WINDOW = timedelta(hours=23)
 # stalled Redis must cost the signup this long at most, not the OAuth callback.
 SIGNUP_EMAIL_ENQUEUE_TIMEOUT_SECONDS = 5
 # How far back the recovery sweep looks. This is a safety bound, not a tuning
-# knob: every account created before these stamps existed carries neither, so an
+# knob: every account created before this stamp existed lacks it, so an
 # unbounded window would re-mail the entire user base on the first run.
 SIGNUP_EMAIL_SWEEP_LOOKBACK_DAYS = 7
 # Capped per run so a backlog drains gradually rather than spiking the ESP; the
-# stamps make the next run resume with whoever is left.
+# stamp makes the next run resume with whoever is left.
 SIGNUP_EMAIL_SWEEP_MAX_USERS_PER_RUN = 200
 
 SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "support-email:{ticket_id}:{recipient}"

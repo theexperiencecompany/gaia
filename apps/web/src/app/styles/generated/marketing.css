@@ -482,6 +482,7 @@
 @source "../../../features/artifacts/openui/renderContext.ts";
 @source "../../../features/auth/api/authApi.ts";
 @source "../../../features/auth/api/serverSetupStatusApi.ts";
+@source "../../../features/auth/api/signInHost.ts";
 @source "../../../features/auth/components/AuthShell.tsx";
 @source "../../../features/auth/components/GaiaCard.tsx";
 @source "../../../features/auth/components/LoginForm.tsx";

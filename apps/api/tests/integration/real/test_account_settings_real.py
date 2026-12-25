@@ -95,7 +95,11 @@ class TestVoiceSelection:
         )
         with (
             patch.object(account_settings, "list_voices", return_value=canned_catalog),
-            patch.object(voice_service, "_known_voice_ids", return_value={"v-real-1"}),
+            patch.object(
+                voice_service,
+                "get_elevenlabs_voices",
+                return_value=[SimpleNamespace(voice_id="v-real-1")],
+            ),
             patch.object(voice_service, "get_shared_voices", return_value=[]),
         ):
             result = await account_settings.select_voice(USER_ID, voice="Rachel")
@@ -107,7 +111,7 @@ class TestVoiceSelection:
         canned_catalog = SimpleNamespace(voices=[], selected_voice_id=None)
         with (
             patch.object(account_settings, "list_voices", return_value=canned_catalog),
-            patch.object(voice_service, "_known_voice_ids", return_value=set()),
+            patch.object(voice_service, "get_elevenlabs_voices", return_value=[]),
             patch.object(voice_service, "get_shared_voices", return_value=[]),
         ):
             with pytest.raises(AppError):

@@ -64,28 +64,6 @@ class ResendEmailProvider:
         log.set(resend_message_id=response["id"])
         return True
 
-    async def add_contact(self, user_email: str, user_name: str | None = None) -> None:
-        """Add a contact to the Resend audience. No-op when RESEND_AUDIENCE_ID is unset."""
-        await self._apply_api_key()
-        if not settings.RESEND_AUDIENCE_ID:
-            return
-
-        first_name = ""
-        last_name = ""
-        if user_name:
-            name_parts = user_name.strip().split()
-            first_name = name_parts[0] if name_parts else ""
-            last_name = " ".join(name_parts[1:]) if len(name_parts) > 1 else ""
-
-        params: resend.Contacts.CreateParams = {
-            "email": user_email,
-            "first_name": first_name,
-            "last_name": last_name,
-            "unsubscribed": False,
-            "audience_id": settings.RESEND_AUDIENCE_ID,
-        }
-        await asyncio.to_thread(resend.Contacts.create, params)
-
     async def remove_contact(self, user_email: str) -> None:
         """Remove a contact from the Resend audience; one it no longer has is already gone."""
         await self._apply_api_key()

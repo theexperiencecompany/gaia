@@ -2,7 +2,6 @@
 
 from app.models.email_models import EmailMessage
 from app.services.email.senders import (
-    add_marketing_contact,
     remove_marketing_contact,
     send_account_deletion_email,
     send_apple_ended_email,
@@ -23,7 +22,6 @@ from app.services.email.service import (
 
 __all__ = [
     "EmailMessage",
-    "add_marketing_contact",
     "can_email_users",
     "forget_recipient",
     "remove_marketing_contact",

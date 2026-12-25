@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 export type Skin = MascotLook["skin"];
 
 /** The skins an orb goes through, mixed so that each looks nothing like the one before. */
-export const SKINS: readonly Skin[] = [
+const SKINS: readonly Skin[] = [
   "koi-pond",
   "race-day",
   "lavender",

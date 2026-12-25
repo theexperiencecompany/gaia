@@ -1,36 +1,23 @@
 "use client";
 
-import { ApiError } from "@shared/api";
 import type { ServerHost, SignInHost } from "@shared/sign-in/host.types";
 import { mountSignIn } from "@shared/sign-in/mount";
-import { explainRefusal, OFFLINE } from "@shared/sign-in/refusals";
+import { OFFLINE } from "@shared/sign-in/refusals";
 import { type Ways, wayInHtml } from "@shared/sign-in/way-in";
 import { useEffect, useRef } from "react";
-import { authApi } from "@/features/auth/api/authApi";
 import { MASCOT_FILES } from "@/features/mascot/config/files";
 import { preloadMascot } from "@/features/mascot/lib/preloadMascot";
-import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 import { StillCard } from "./StillCard";
 
-function explain(error: unknown): { ok: false; message: string } {
-  const isAnswer =
-    error instanceof ApiError && error.status !== TRANSPORT_FAILURE_STATUS;
-  const message = isAnswer
-    ? explainRefusal(error.status, error.envelope ?? undefined)
-    : OFFLINE;
-  return { ok: false, message };
-}
+// Most people take Google, which is a link: what the emailed code needs is asked for only here.
+const loadHost = () => import("../api/signInHost");
+const unreachable = () => ({ ok: false as const, message: OFFLINE });
 
 const HOST: SignInHost = {
   sendCode: (email) =>
-    authApi.sendEmailCode(email).then(() => ({ ok: true }), explain),
+    loadHost().then(({ sendCode }) => sendCode(email), unreachable),
   checkCode: (email, code) =>
-    authApi
-      .signInWithEmailCode(email, code)
-      .then(
-        ({ is_new_user }) => ({ ok: true, isNewUser: is_new_user }),
-        explain,
-      ),
+    loadHost().then(({ checkCode }) => checkCode(email, code), unreachable),
 };
 
 interface GaiaCardProps {
@@ -66,10 +53,14 @@ export function GaiaCard({
       // A full load: everything the page holds was fetched for somebody signed out.
       onDone: () => window.location.assign(next),
       signal: leaving.signal,
-    }).catch((error: unknown) => {
-      // The card works without its animation, which is all that can fail here.
-      console.error("[GaiaCard] The card stays still:", error);
-    });
+    })
+      .catch((error: unknown) => {
+        // The card works without its animation, which is all that can fail here.
+        console.error("[GaiaCard] The card stays still:", error);
+      })
+      // Ready before anybody has typed an address. Asked for again if this does not arrive.
+      .then(loadHost)
+      .catch(console.error);
     return () => leaving.abort();
   }, [ways, server, next]);
 
