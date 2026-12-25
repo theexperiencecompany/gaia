@@ -27,7 +27,6 @@ from app.constants.meetings import (
     MEETING_PAGES_EACH,
     MEETING_PREP_BODY,
     MEETING_RESEARCHED,
-    MEETING_TASKS_READ,
     MEETING_TITLE_WORDS,
 )
 from app.db.repositories.task_events import task_event_repository
@@ -182,10 +181,9 @@ async def _remembered(user_id: str, meeting: Meeting) -> str:
 
 async def _tasks_naming(user_id: str, people: Sequence[Guest]) -> str:
     names = [person.name.casefold() for person in people]
-    open_tasks = await task_repository.list_open(user_id, limit=MEETING_TASKS_READ)
     return "\n".join(
         f"- {task.title}"
-        for task in open_tasks
+        for task in await task_repository.list_open(user_id)
         if any(name in f"{task.title} {task.body}".casefold() for name in names)
     )
 
@@ -202,8 +200,11 @@ async def _looked_up(person: Guest) -> str:
 async def _decide(
     wake: JobRun, facts: list[MeetingFacts]
 ) -> list[tuple[MeetingFacts, MeetingBrief]]:
-    briefs = await asyncio.gather(*(_brief(wake, each) for each in facts))
-    return [(each, brief) for each, brief in zip(facts, briefs, strict=True) if brief is not None]
+    async def _briefed(each: MeetingFacts) -> tuple[MeetingFacts, MeetingBrief | None]:
+        return each, await _brief(wake, each)
+
+    briefed = await asyncio.gather(*(_briefed(each) for each in facts))
+    return [(each, brief) for each, brief in briefed if brief is not None]
 
 
 async def _brief(wake: JobRun, facts: MeetingFacts) -> MeetingBrief | None:
