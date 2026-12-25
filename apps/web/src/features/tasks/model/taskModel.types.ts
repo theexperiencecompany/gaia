@@ -70,12 +70,10 @@ export interface WatchView {
   /** The latest reading, and when it was taken (ISO). */
   reading?: { value: string; at: string };
   everyMinutes: number;
-  /** Read twice, a minute apart, before telling you. */
-  confirmTwice: boolean;
   /** Every watch ends by this (ISO); unset until it is saved. */
   expiresAt?: string;
   /** Unset while GAIA can see it. */
-  blind?: { reason: BlindReason; since: string };
+  blind?: { reason: BlindReason; why?: string };
   /** Times it has told you, read against ends.afterRuns. */
   alerts: number;
 }

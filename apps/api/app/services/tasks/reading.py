@@ -36,7 +36,7 @@ from app.schemas.tasks import (
     TaskRunResponse,
     TaskTriggerResponse,
 )
-from app.services.tasks.asks import asks_of, shown_ask
+from app.services.tasks.asks import asks_of, shown_ask, shown_fix
 from app.services.tasks.errors import task_not_found
 from app.services.tasks.run_steps import steps_of
 from app.services.tasks.state import delivery_of, is_repeating, need_of, state_of
@@ -177,6 +177,11 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     state = state_of(task, triggers, run, ask, now)
     is_put_off = state is TaskState.DONE and task.completed_at is None
     needs = None if is_put_off else need_of(task, triggers, apps, ask, now)
+    shown = None
+    if ask is not None and ask.kind is needs:
+        shown = shown_ask(task, ask, parts.zone, now)
+    elif needs is not None:
+        shown = shown_fix(task, needs, apps, triggers)
     return TaskResponse(
         **task.model_dump(
             include={
@@ -201,7 +206,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         ),
         state=state,
         needs=needs,
-        ask=shown_ask(task, needs, ask, apps, parts.zone, now),
+        ask=shown,
         is_repeating=is_repeating(triggers),
         parent_title=parts.parents.get(task.parent_id) if task.parent_id else None,
         delivery=delivery_of(task, triggers),

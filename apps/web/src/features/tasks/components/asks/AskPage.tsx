@@ -37,7 +37,7 @@ export function AskPage({
   const { ask } = task;
   const [words, setWords] = useState<string>();
   const answer = useAskAnswer(task, place.onNext ?? place.onBack ?? onClose);
-  const main = mainButton(task, answer, words);
+  const main = mainButton(task, answer, words, onDetails);
   useAskKeys({
     onYes: main?.onPress,
     onBack: place.onBack,

@@ -11,6 +11,7 @@ import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import {
   canWait,
   denyButton,
+  isFixedInSettings,
   mainButton,
 } from "@/features/tasks/model/askButtons";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
@@ -29,7 +30,7 @@ export function AskCard({
   const { ask } = task;
   const [words, setWords] = useState<string>();
   const answer = useAskAnswer(task);
-  const main = mainButton(task, answer, words);
+  const main = mainButton(task, answer, words, onOpenPage);
   const deny = denyButton(task, answer);
 
   return (
@@ -105,7 +106,7 @@ export function AskCard({
             Remind me tomorrow
           </GaiaButton>
         )}
-        <FullPageButton onPress={onOpenPage} />
+        {!isFixedInSettings(task) && <FullPageButton onPress={onOpenPage} />}
       </div>
     </div>
   );

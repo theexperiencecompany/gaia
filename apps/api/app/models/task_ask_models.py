@@ -1,8 +1,9 @@
 """What a task asks of the user, in the words every surface shows: the page, a message and the brief."""
 
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
@@ -87,8 +88,16 @@ class KeptAsk(OwnedDocument):
     send_at: datetime | None = None
     #: Why the last yes did not go out, as the user reads it.
     problem: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _it_reads_or_sends(self) -> Self:
+        if self.draft is not None and self.result is not None:
+            raise ValueError("an ask is a mail to send or a result to read, not both")
+        if self.send_at is not None and self.draft is None:
+            raise ValueError("only a mail can be on its way out")
+        return self
 
 
 class KeptAskUpdate(BaseModel):

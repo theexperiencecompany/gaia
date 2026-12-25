@@ -15,23 +15,27 @@ import type {
 /** The hour a "reply by" deadline falls at on its day. */
 export const DEADLINE_HOUR = 17;
 
-/** A watch that can't see its value for this long pauses itself. */
-export const BLIND_PAUSE_HOURS = 72;
-
-/** The fastest each source may be read, in minutes (the plan's cadence floors). */
+/** The fastest each source may be read, in minutes, as the server holds it. */
 const CADENCE_FLOOR: Record<WatchSource["rung"], number> = {
-  connector: 1,
+  connector: 15,
   api: 1,
   feed: 1,
   page: 15,
-  browser: 30,
-  agent: 60,
+  browser: 120,
+  agent: 1440,
 };
+const UPTIME_FLOOR = 1;
+const SEARCH_FLOOR = 180;
+
+function fastest({ kind, source }: WatchView): number {
+  if (kind === "uptime") return UPTIME_FLOOR;
+  return source.query ? SEARCH_FLOOR : CADENCE_FLOOR[source.rung];
+}
 
 /** An open watch has no single source, so it is one look a day. */
 const OPEN_EVERY = 1440;
 
-const CADENCES = [1, 15, 60, 360, 1440];
+const CADENCES = [1, 15, 60, 180, 360, 1440];
 
 export function cadenceLabel(minutes: number): string {
   if (minutes >= 1440) return "Once a day";
@@ -45,8 +49,7 @@ export function cadenceLabel(minutes: number): string {
 /** The speeds a watch can be checked at, from its source's floor up. */
 export function cadenceChoices(watch: WatchView): number[] {
   if (watch.kind === "open") return [OPEN_EVERY];
-  const floor = CADENCE_FLOOR[watch.source.rung];
-  return CADENCES.filter((minutes) => minutes >= floor);
+  return CADENCES.filter((minutes) => minutes >= fastest(watch));
 }
 
 /** "$50", "150,000 USD": the unit leads when it is a symbol. */
@@ -102,7 +105,6 @@ export const lookDaily = (sentence: string): TaskWhen =>
       source: { rung: "agent", label: asLabel(sentence) },
       condition: {},
       everyMinutes: OPEN_EVERY,
-      confirmTwice: false,
       alerts: 0,
     },
     { afterRuns: 1 },

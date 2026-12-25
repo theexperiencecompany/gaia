@@ -49,11 +49,13 @@ const asking = (count: number) =>
   }) as unknown as AskingTask;
 
 function open(task: AskingTask) {
+  const onOpenPage = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AskCard task={task} onOpenPage={vi.fn()} />
+      <AskCard task={task} onOpenPage={onOpenPage} />
     </QueryClientProvider>,
   );
+  return onOpenPage;
 }
 
 const press = (name: string) =>
@@ -147,4 +149,13 @@ it("answers a lone action by itself, with what it does in sight", async () => {
     expect(api.decide).toHaveBeenCalledWith("apr_1", "approve"),
   );
   expect(api.decideMany).not.toHaveBeenCalled();
+});
+
+it("sends you to the settings for what no button on the card can put right", () => {
+  const task = asking(0);
+  task.ask.kind = "blind";
+  const onOpenPage = open(task);
+  expect(screen.queryByRole("button", { name: "Full page" })).toBeNull();
+  press("Fix it");
+  expect(onOpenPage).toHaveBeenCalledOnce();
 });

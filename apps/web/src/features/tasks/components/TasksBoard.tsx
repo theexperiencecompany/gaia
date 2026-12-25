@@ -27,6 +27,7 @@ import {
   useTaskActions,
   useTasks,
 } from "@/features/tasks/hooks/useTasks";
+import { isFixedInSettings } from "@/features/tasks/model/askButtons";
 import {
   groupsOf,
   isAsking,
@@ -136,6 +137,10 @@ export default function TasksBoard({
     setOpenId(task.id);
     setIsDetails(false);
     showInAddress(task.id);
+  };
+  const openAsk = (item: AskItem) => {
+    open(item);
+    setIsDetails(!isQuickReplies(item) && isFixedInSettings(item));
   };
   const close = () => {
     setOpenId(null);
@@ -258,7 +263,7 @@ export default function TasksBoard({
 
           {needsYou.length > 0 && (
             <section aria-labelledby="section-needs-you">
-              <AskList groups={askGroups} onOpenPage={open} />
+              <AskList groups={askGroups} onOpenPage={openAsk} />
             </section>
           )}
 

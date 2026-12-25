@@ -1,7 +1,7 @@
 """What waits for the user on their tasks: one ask a task, in the words the list, the page and a message all show."""
 
 from collections.abc import Sequence
-from datetime import datetime, tzinfo
+from datetime import UTC, datetime, tzinfo
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import GMAIL_SENDING_TOOLS
@@ -13,7 +13,7 @@ from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import ApprovalRequested
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.task_ask_models import AskAction, AskDraft, KeptAsk
-from app.models.task_models import TaskApp, TaskAsk, TaskDocument
+from app.models.task_models import TaskApp, TaskAsk, TaskDocument, TaskTriggerDocument
 from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskAskResponse
 from app.services.conversation.work_log import logged_requests
@@ -23,10 +23,13 @@ from app.services.tasks.jobs.mail_thread.timing import nudge_at
 _TO_PUT_RIGHT = {
     TaskNeed.RECONNECT: ("GAIA was signed out of {app}.", "Sign in to {app} again?"),
     TaskNeed.CONNECT: ("This needs {app}, which isn't connected.", "Connect {app}?"),
-    TaskNeed.BLIND: ("GAIA can't see what this watches any more.", "Change where it looks?"),
     TaskNeed.BROKEN_LINK: ("The task this waited for was deleted.", "Choose when it starts?"),
 }
 _UNNAMED_APP = "an app it uses"
+#: A watch that can't see its source, with why when it is known.
+_BLIND = "GAIA can't see {label} right now."
+_BLIND_BECAUSE = "GAIA can't see {label}: {why}."
+_LOOK_ELSEWHERE = "Look somewhere else?"
 #: The same for several calls a task stopped at.
 _MANY_MAILS = ("{count} emails are ready to send.", "Check them?")
 _MANY_THINGS = ("GAIA wants to do {count} things.", "Check them?")
@@ -97,7 +100,7 @@ def _of_draft(ask: KeptAsk) -> TaskAsk:
         kind=TaskNeed.DRAFT,
         id=ask.task_id,
         prompt=ask.question,
-        asked_at=_time_of(ask),
+        asked_at=ask.created_at,
         happened=ask.happened,
         because=ask.because,
         mail=ask.mail,
@@ -114,16 +117,10 @@ def _of_result(ask: KeptAsk) -> TaskAsk:
         kind=TaskNeed.READ,
         id=ask.task_id,
         prompt=ask.question,
-        asked_at=_time_of(ask),
+        asked_at=ask.created_at,
         happened=ask.happened,
         result=ask.result,
     )
-
-
-def _time_of(ask: KeptAsk) -> datetime:
-    if ask.created_at is None:
-        raise ValueError(f"the ask of task {ask.task_id} has no time")
-    return ask.created_at
 
 
 def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
@@ -165,30 +162,41 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
     )
 
 
-def shown_ask(
+def shown_fix(
     task: TaskDocument,
-    need: TaskNeed | None,
-    ask: TaskAsk | None,
+    need: TaskNeed,
     apps: Sequence[TaskApp],
-    zone: tzinfo,
-    now: datetime,
-) -> TaskAskResponse | None:
-    """Return what waits for the user on a task as it is shown; None when nothing does."""
-    if need is None:
-        return None
-    if ask is None or ask.kind is not need:
-        happened, question = _TO_PUT_RIGHT[need]
-        app = _app_in_the_way(apps)
+    triggers: Sequence[TaskTriggerDocument],
+) -> TaskAskResponse:
+    """Return what the user has to put right before a task can go on, as it is shown."""
+    app = _app_in_the_way(apps)
+    if need is TaskNeed.BLIND:
+        happened, question = _out_of_sight(triggers), _LOOK_ELSEWHERE
+    else:
         name = app.name if app is not None else _UNNAMED_APP
-        return TaskAskResponse(
-            kind=need,
-            group=AskGroup.FIX,
-            id=task.id,
-            happened=happened.format(app=name),
-            prompt=question.format(app=name),
-            connects=app.integration_id if app is not None else None,
-            choices=[],
-        )
+        happened, question = (words.format(app=name) for words in _TO_PUT_RIGHT[need])
+    return TaskAskResponse(
+        kind=need,
+        group=AskGroup.FIX,
+        id=task.id,
+        happened=happened,
+        prompt=question,
+        connects=app.integration_id if app is not None else None,
+        choices=[],
+    )
+
+
+def _out_of_sight(triggers: Sequence[TaskTriggerDocument]) -> str:
+    """Say which source a task's watch can't see, and why; the one out of sight longest when several are."""
+    blind = [t.watch for t in triggers if t.watch is not None and t.watch.blind_since is not None]
+    watch = min(blind, key=lambda each: each.blind_since or datetime.max.replace(tzinfo=UTC))
+    if watch.blind_why is None:
+        return _BLIND.format(label=watch.source.label)
+    return _BLIND_BECAUSE.format(label=watch.source.label, why=watch.blind_why.rstrip("."))
+
+
+def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> TaskAskResponse:
+    """Return what a task asks of the user as it is shown."""
     return TaskAskResponse(
         **ask.model_dump(exclude={"task_id", "asked_at", "because"}),
         because=_WHAT_FOR.format(title=task.title) if len(ask.actions) > 1 else ask.because,

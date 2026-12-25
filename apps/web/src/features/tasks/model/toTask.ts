@@ -48,11 +48,10 @@ function toWatch(
         ? { value: watch.last_value, at: watch.last_checked_at }
         : undefined,
     everyMinutes: watch.every_minutes,
-    confirmTwice: watch.confirm_twice,
     expiresAt: trigger.expires_at ?? undefined,
     blind:
       watch.blind_reason && watch.blind_since
-        ? { reason: watch.blind_reason, since: watch.blind_since }
+        ? { reason: watch.blind_reason, why: watch.blind_why ?? undefined }
         : undefined,
     alerts: trigger.fire_count,
   };

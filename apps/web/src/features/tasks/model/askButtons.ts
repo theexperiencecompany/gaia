@@ -6,14 +6,23 @@ export interface AskButton {
   onPress: () => void;
 }
 
+/** Nothing on its card can put it right: a page GAIA can't see, a start that is gone, an app nobody named. */
+export const isFixedInSettings = ({ ask }: AskingTask) =>
+  ask.kind === "blind" ||
+  ask.kind === "broken_link" ||
+  ((ask.kind === "connect" || ask.kind === "reconnect") && !ask.connects);
+
 /** The one thing an ask wants from you; unset when it is answered in words or by picking. */
 export function mainButton(
   task: AskingTask,
   answer: AskAnswer,
   /** The mail in your own words, while you are changing it. */
-  words?: string,
+  words: string | undefined,
+  /** Opens the task's settings, where some things are put right. */
+  onFix: () => void,
 ): AskButton | undefined {
   const { ask } = task;
+  if (isFixedInSettings(task)) return { label: "Fix it", onPress: onFix };
   switch (ask.kind) {
     case "draft":
       return {
@@ -30,7 +39,6 @@ export function mainButton(
       return { label: "Mark as read", onPress: () => void answer.markRead() };
     case "connect":
     case "reconnect":
-      if (!ask.connects) return undefined;
       return {
         label: ask.kind === "connect" ? "Connect" : "Sign in",
         onPress: answer.signIn,
