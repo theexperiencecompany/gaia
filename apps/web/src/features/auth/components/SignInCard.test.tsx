@@ -141,7 +141,9 @@ describe("SignInCard", () => {
 
   it("draws GAIA behind the words, not over them", () => {
     const { container } = render(<SignInCard hasFailed={false} />);
-    const layers = [...(container.querySelector("main")?.children ?? [])];
+    const layers = [
+      ...(container.querySelector(".gaia-sign-in")?.children ?? []),
+    ];
 
     expect(layers.map((layer) => layer.className)).toEqual([
       "still",
