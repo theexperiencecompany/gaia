@@ -308,6 +308,12 @@ class TestTheRunSaysItFoundNothingForTheUser:
 
         assert review_outcome(continued) == NOT_REVIEWED
 
+    def test_a_finish_the_gate_sent_back_still_speaks_for_its_own_run(self) -> None:
+        refusal = HumanMessage(content=wrap_agent_payload(AgentTag.FINISH_GATE, "Not finished"))
+        sent_back = [_task(), *_finish_saying(True), refusal, AIMessage(content="Nothing new.")]
+
+        assert review_outcome(sent_back).declared is OutcomeState.SCHEDULE
+
     def test_an_unbacked_outcome_does_not_take_the_declaration_away(self) -> None:
         args = {"result": "nothing new", "outcome": "done", "nothing_for_user": True}
 
