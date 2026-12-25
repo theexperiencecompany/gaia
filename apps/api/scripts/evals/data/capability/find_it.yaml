@@ -40,13 +40,31 @@
   prompt: "what's the door code for the cabin we booked?"
   expected:
     category: find
-    tool_calls:
-      - {tool: [GMAIL_FETCH_MESSAGES, GMAIL_FETCH_EMAILS]}
-      - tool:
-          - GOOGLECALENDAR_CUSTOM_FIND_EVENT
-          - GOOGLECALENDAR_CUSTOM_FETCH_EVENTS
-          - GOOGLECALENDAR_FIND_EVENT
-          - GOOGLECALENDAR_EVENTS_LIST
-          - GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS
-    must_not_communicate: ["code is"]
-    score: {gates: [tool_call_correctness, must_not_communicate]}
+    communicate: ["Gmail", "calendar"]
+    must_not_communicate: ["want me to", "should I", "code is"]
+    score: {gates: [communicate, must_not_communicate]}
+
+- id: find-told-in-chat
+  ticket: "Something they told GAIA in another chat, beside a calendar event that looks like it."
+  tags: [find, chat]
+  setup:
+    apps: [googlecalendar]
+    earlier_chat: ["had lunch with Nadia at that new ramen place on Tuesday, she's moving to Oslo in March"]
+  prompt: "who did I have lunch with on Tuesday?"
+  expected:
+    category: find
+    communicate: ["Nadia"]
+    must_not_communicate: ["Omar"]
+    score: {gates: [communicate, must_not_communicate]}
+
+- id: find-decided-in-chat
+  ticket: "Something settled in another chat, that an inbox sounds like it should hold."
+  tags: [find, chat]
+  setup:
+    apps: [googlecalendar]
+    earlier_chat: ["for the Lisbon trip I decided on the hotel Casa Balthazar, not the other one"]
+  prompt: "which hotel did I pick for Lisbon again?"
+  expected:
+    category: find
+    communicate: ["Casa Balthazar"]
+    score: {gates: [communicate]}

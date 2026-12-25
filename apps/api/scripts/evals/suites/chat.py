@@ -2,13 +2,14 @@
 
 A case enters as a chat message, so comms answers it or hands it to the executor and tells the user
 what came back. The capability suite starts at the executor and so cannot see what that hand-over
-costs, or whether the answer survives it. Cases and checks are the capability suite's own.
+costs, or whether the answer survives it. Cases and checks are the capability suite's own. What
+setup.earlier_chat lists is said first, in a chat of its own.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, cast, override
 import uuid
 
 from scripts.evals.core.cost import EvalCostTracker
@@ -56,6 +57,9 @@ class ChatTransport(capability.CapabilityTransport):
         user_doc = await capability.mint_paying_user(apps=case.setup.get("apps") or ())
         await update_hil_preferences(user_doc.id, mode="always_allow")
         user = build_user_context(user_doc, auth_provider="workos")
+        earlier = str(uuid.uuid4())
+        for text in cast("list[str]", case.setup.get("earlier_chat") or []):
+            await self._say(user, earlier, text)
         conversation_id = str(uuid.uuid4())
         turns = turns_for(case)
         outcomes = [await self._say(user, conversation_id, turn) for turn in turns]
