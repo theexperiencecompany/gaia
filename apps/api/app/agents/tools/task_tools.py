@@ -126,8 +126,8 @@ def _tells_refusals(run: Callable[P, Awaitable[Answer]]) -> Callable[P, Awaitabl
         try:
             return await run(*args, **kwargs)
         except AppError as refused:
-            why = " ".join(part for part in (refused.message, refused.fix) if part)
-            return {"error": f"{why}. Nothing was saved." if not why.endswith(".") else why}
+            why = [part.removesuffix(".") for part in (refused.message, refused.fix) if part]
+            return {"error": f"{'. '.join(why)}. Nothing was saved."}
 
     return answered
 
@@ -202,15 +202,10 @@ async def _the_same_already(user_id: str, request: TaskCreateRequest) -> TaskDoc
         == ((request.due.on, request.due.time) if request.due else (None, None))
     ]
     triggers = await task_trigger_repository.for_tasks(user_id, [task.id for task in alike])
-    wanted = sorted(getattr(trigger, "cron", "") or trigger.kind for trigger in request.triggers)
+    # Only a schedule can start the user's own; anything else is refused when it is made.
+    repeats = {getattr(trigger, "cron", trigger.kind) for trigger in request.triggers}
     return next(
-        (
-            task
-            for task in alike
-            if sorted(t.cron or t.kind for t in triggers.get(task.id, []) if t.set_by == "user")
-            == wanted
-        ),
-        None,
+        (task for task in alike if {t.cron for t in triggers.get(task.id, [])} == repeats), None
     )
 
 
@@ -300,11 +295,11 @@ async def create_task(
     is_gaias = who == TaskAssignee.GAIA
     if is_gaias:
         _refuse_for_an_outside_app(run)
-    if details and details.strip(" .").casefold() == title.casefold():
-        details = None
+    is_title_again = details is not None and details.strip(" .").casefold() == title.casefold()
+    says_more = None if is_title_again else details
     request = TaskCreateRequest(
         title=title,
-        body=details if is_gaias else their_note(details, notes, done_when or [], evidence),
+        body=says_more if is_gaias else their_note(says_more, notes, done_when or [], evidence),
         assignee=TaskAssignee(who),
         priority=priority,
         parent_id=part_of,
@@ -349,7 +344,7 @@ async def create_task(
         )
     elif not is_gaias and (same := await _the_same_already(user_id, request)) is not None:
         task, said = same, "They already have this one; nothing was added."
-        if request.body and request.body not in (same.body or ""):
+        if request.body and (same.body is None or request.body not in same.body):
             said += " Its note was not kept: add it to its details with update_task."
     else:
         looks = [AtTriggerInput(run_at=step.check_at)] if step else []
@@ -412,8 +407,7 @@ async def _apply(user_id: str, task_id: str, zone: str, edit: _Edit) -> None:
             task_id,
             TaskUpdateRequest.model_validate(edit.fields),
             zone,
-            TaskCompleter.GAIA,
-            edit.by_gaia,
+            by_gaia=edit.by_gaia,
         )
     if edit.hidden:
         await writing.update_extras(user_id, task_id, TaskExtrasUpdate.model_validate(edit.hidden))
@@ -689,9 +683,11 @@ async def list_tasks(
         include_done=TaskState.DONE in (states or []) or email_thread is not None,
     )
     last_day = read_due(due_by, zone).on if due_by else None
-    about = set()
-    if email_thread is not None:
-        about = {task.id for task in await task_repository.about_thread(user_id, email_thread)}
+    about = (
+        None
+        if email_thread is None
+        else {task.id for task in await task_repository.about_thread(user_id, email_thread)}
+    )
     rows = [
         task
         for task in page.tasks
@@ -700,7 +696,7 @@ async def list_tasks(
         and (last_day is None or (task.due_on is not None and task.due_on <= last_day))
         and (not needs_user or task.needs is not None)
         and (part_of is None or task.parent_id == part_of)
-        and (email_thread is None or task.id in about)
+        and (about is None or task.id in about)
         and set(flags or []) <= set(task.flags)
     ]
     _show_rows(TaskCardAction.LISTED, rows[:_LIST_MAX])
