@@ -17,6 +17,7 @@ project and a standalone nested one, so discovery and staleness are both real.
 from __future__ import annotations
 
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import tarfile
 import textwrap
+import threading
 import tomllib
 from typing import Any
 
@@ -847,6 +849,53 @@ def test_semgrep_scan_that_errors_is_never_a_pass(tmp_path: Path, semgrep_repo: 
 
     assert proc.returncode == 1
     assert "the scan itself failed (exit 2)" in proc.stderr
+
+
+# --- ratchet ----------------------------------------------------------------
+
+
+def test_ratchet_install_survives_a_download_that_fails_once(tmp_path: Path) -> None:
+    """A single HTTP error on the download ejected a merge queue batch."""
+    stub = tmp_path / "ratchet"
+    stub.write_text("#!/usr/bin/env bash\necho ratchet-stub\n")
+    stub.chmod(0o755)
+    archive = tmp_path / "ratchet.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(stub, arcname="ratchet-stub-build/ratchet")
+    served: list[int] = []
+
+    class FailsOnce(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            served.append(503 if not served else 200)
+            self.send_response(served[-1])
+            self.end_headers()
+            if served[-1] == 200:
+                self.wfile.write(archive.read_bytes())
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FailsOnce)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        proc = subprocess.run(
+            ["bash", str(SCRIPT), "ratchet"],
+            env={
+                **os.environ,
+                "RUNNER_TEMP": str(tmp_path),
+                "GITHUB_PATH": str(tmp_path / "github-path"),
+                "RATCHET_RELEASE_URL": f"http://127.0.0.1:{server.server_port}/ratchet.tar.gz",
+                "RATCHET_SHA256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            },
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+
+    assert proc.returncode == 0, proc.stderr
+    assert served == [503, 200]
+    assert (tmp_path / "bin" / "ratchet").read_text() == stub.read_text()
+    assert (tmp_path / "github-path").read_text() == f"{tmp_path / 'bin'}\n"
 
 
 # --- db-tools ---------------------------------------------------------------
