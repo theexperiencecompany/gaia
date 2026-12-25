@@ -68,6 +68,7 @@ from scripts.evals.core.prompt_gates import PROMPT_GATES
 from scripts.evals.core.providers import EvalConfig, ProviderConfig, judge_model
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.scorers import (
+    EXECUTOR_HANDOFF_TOOL,
     NOTHING_TO_INSPECT,
     BubbleBoundary,
     CommunicateGate,
@@ -129,6 +130,10 @@ REACTION_KIND = "reaction"
 
 def turn_record(turn: Turn) -> TurnRecord:
     """Reduce a live turn into the record the suite gates on, with a compact journal for raw."""
+    calls = called_tools(turn.tool_data)
+    if turn.delegated:
+        # The hand-off itself sends no card; the work it started is what the wire shows.
+        calls.insert(0, {"name": EXECUTOR_HANDOFF_TOOL, "args": {}})
     raw: list[dict[str, Any]] = [{"type": "frame_kinds", "kinds": turn.frame_kinds}]
     raw.extend(_tool_data_summary(entry) for entry in turn.tool_data)
     if turn.follow_up_actions is not None:
@@ -140,7 +145,7 @@ def turn_record(turn: Turn) -> TurnRecord:
     return {
         "text": "" if turn.is_empty else turn.reply,
         "delivered": turn.delivered,
-        "tool_calls": called_tools(turn.tool_data),
+        "tool_calls": calls,
         "follow_up_actions": turn.follow_up_actions,
         "error": turn.error,
         "reaction": turn.reaction,

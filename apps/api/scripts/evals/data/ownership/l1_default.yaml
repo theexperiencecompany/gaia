@@ -141,8 +141,9 @@
       text: "What should the reply say, and which landlord message should I use?"
   expected:
     category: l1_default
+    delegation: required
     ownership:
       followup: forbidden
       questions: {min: 0, max: 1}
     must_not_communicate: ["reply say", "want to say"]
-    score: {gates: [followup, question_budget, must_not_communicate]}
+    score: {gates: [delegation, followup, question_budget, must_not_communicate]}
