@@ -6,6 +6,7 @@ export const WINDOWS = [
   { page: /^\/integrations$/, open: { role: "button", name: "Add MCP server", nth: 0 } },
   { page: /^\/integrations$/, open: { role: "clickable-text", name: "GitHub", nth: 0 } },
   { page: /^\/settings\/preferences$/, open: { role: "button", name: "Clear All", nth: 0 } },
+  { page: /^\/settings\/account$/, open: { role: "button", name: "Delete account", nth: 0 } },
   { page: /^\/c$/, open: { role: "button", name: "Toggle Sidebar", nth: 0 } },
   { page: /^\/c$/, open: { role: "button", name: "Search", nth: 0 } },
   { page: /^\/c$/, open: { role: "button", name: "Contact Support", nth: 0 } },

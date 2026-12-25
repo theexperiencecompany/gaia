@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.feature_flags import FeatureFlag
-from app.constants.email import SignupDelivery
+from app.constants.email import EmailTopic, SignupDelivery
 from app.constants.hil import PermissionScope
 from app.constants.user_activity import DORMANT_AFTER, IDLE_AFTER, ActivityStatus
 from app.db.repositories import users as users_module
@@ -419,6 +419,15 @@ class TestOnboardingWrites:
 
 
 class TestSettingsWrites:
+    async def test_set_email_topics_patches_only_given_topics(self, repo, new_user):
+        created = await repo.create(new_user(email="topics@b.com"))
+        await repo.set_email_topics(created.id, {EmailTopic.TIPS: False})
+        await repo.set_email_topics(created.id, {EmailTopic.UPDATES: True})
+        await repo.set_email_topics(created.id, {})
+
+        stored = await repo.get(created.id)
+        assert stored.email_topic_prefs == {EmailTopic.TIPS: False, EmailTopic.UPDATES: True}
+
     async def test_set_channel_preferences_patches_only_given_channels(self, repo, new_user):
         created = await repo.create(new_user())
         await repo.set_channel_preferences(created.id, {"telegram": True, "slack": False})
@@ -935,8 +944,8 @@ class TestSignInStamps:
 
 
 _GUARD = (
-    "a new user's onboarding, platform links, tool overrides, standing permissions"
-    " and nurture history are written by their own methods"
+    "a new user's onboarding, platform links, deletion, tool overrides, standing"
+    " permissions and nurture history are written by their own methods"
 )
 _EDGE_NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 
@@ -1181,6 +1190,7 @@ class TestANewUserCarriesNoChildRows:
         [
             {"onboarding": OnboardingSubdocument()},
             {"platform_links": {"telegram": {"id": "t"}}},
+            {"deletion": {"erase_after": datetime(2026, 1, 1, tzinfo=UTC)}},
             {"nurture": NurtureState(completed_steps=["welcome"])},
             {"hil_preferences": {"tool_overrides": {"send": True}}},
             {
@@ -1191,7 +1201,7 @@ class TestANewUserCarriesNoChildRows:
                 }
             },
         ],
-        ids=["onboarding", "links", "nurture", "overrides", "permissions"],
+        ids=["onboarding", "links", "deletion", "nurture", "overrides", "permissions"],
     )
     async def test_each_belongs_to_its_own_method(self, repo, new_user, fields):
         with pytest.raises(ValueError, match=f"^{re.escape(_GUARD)}$"):

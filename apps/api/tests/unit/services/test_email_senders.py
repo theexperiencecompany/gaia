@@ -8,14 +8,16 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.constants.email import EmailKind, EmailTopic
 from app.constants.log_tags import LogTag
 from app.services.email import (
     add_marketing_contact,
+    send_badge_earned_email,
     send_inactive_user_email,
     send_welcome_email,
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 SENDER_USER_ID = "507f1f77bcf86cd799439011"
 
@@ -189,11 +191,10 @@ class TestSendInactiveUserEmail:
     # Throttle policy lives in the check_inactive_users worker task, not here —
     # see tests/unit/workers/test_user_tasks.py.
 
-    @patch(f"{SENDERS}.build_unsubscribe_headers", return_value={"List-Unsubscribe": "<url>"})
     @patch(f"{SENDERS}.build_unsubscribe_url", return_value="https://unsub")
     @patch(f"{SENDERS}.send_email")
     @patch(f"{SENDERS}.render_email_template", return_value="<h1>Miss you</h1>")
-    async def test_success(self, mock_render, mock_send, mock_unsub_url, mock_unsub_headers):
+    async def test_success(self, mock_render, mock_send, mock_unsub_url):
         await send_inactive_user_email("user@example.com", "user-123", "Alice")
 
         assert mock_render.call_args[0][0] == "inactive.html"
@@ -202,15 +203,14 @@ class TestSendInactiveUserEmail:
         message = mock_send.call_args[0][0]
         assert message.to == ["user@example.com"]
         assert message.html == "<h1>Miss you</h1>"
-        assert message.headers == {"List-Unsubscribe": "<url>"}
+        assert mock_render.call_args[1]["unsubscribe_url"] == "https://unsub"
+        mock_unsub_url.assert_called_once_with("user-123", EmailTopic.TIPS)
+        assert mock_send.await_args.kwargs == {"kind": EmailKind.WIN_BACK, "user_id": "user-123"}
 
-    @patch(f"{SENDERS}.build_unsubscribe_headers", return_value={})
     @patch(f"{SENDERS}.build_unsubscribe_url", return_value="https://unsub")
     @patch(f"{SENDERS}.send_email", side_effect=RuntimeError("send failed"))
     @patch(f"{SENDERS}.render_email_template", return_value="<h1>ok</h1>")
-    async def test_propagates_exception(
-        self, mock_render, mock_send, mock_unsub_url, mock_unsub_headers
-    ):
+    async def test_propagates_exception(self, mock_render, mock_send, mock_unsub_url):
         """The failure is recorded against the user ID — the field every dashboard groups by — and carries no email address."""
         async with captured_wide_event() as event:
             with pytest.raises(RuntimeError, match="send failed"):
@@ -224,3 +224,20 @@ class TestSendInactiveUserEmail:
                 "error_type": "RuntimeError",
             }
         ]
+
+
+@pytest.mark.parametrize("left_on", [True, False])
+async def test_a_badge_email_can_be_turned_off_and_says_whether_it_went(left_on: bool) -> None:
+    """Regression: badge emails had no unsubscribe link and went to people who had opted out."""
+    with (
+        patch(f"{SENDERS}.build_unsubscribe_url", return_value="https://unsub.test/tips") as link,
+        patch(f"{SENDERS}.send_email", new=AsyncMock(return_value=left_on)) as send,
+    ):
+        sent = await send_badge_earned_email("a@example.com", "Alice", SENDER_USER_ID, "gold", "1%")
+
+    assert sent is left_on
+    link.assert_called_once_with(SENDER_USER_ID, EmailTopic.TIPS)
+    message = last_await(send).args[0]
+    assert message.subject == "You're in the top 1% of GAIA users"
+    assert 'href="https://unsub.test/tips"' in message.html
+    assert last_await(send).kwargs == {"kind": EmailKind.BADGE, "user_id": SENDER_USER_ID}
