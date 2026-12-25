@@ -13,7 +13,8 @@ from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.tasks import TASKS_CHANGED_EVENT, TaskNeed, TaskState
 from app.models.agent_config import AgentConfigurableView
-from app.models.task_models import RunResult
+from app.models.task_models import RunResult, TaskAnswer
+from app.models.typed_answer import TypedAnswer
 from app.schemas.tasks import TaskCreateRequest, TaskDetailResponse
 from app.services.question_service import ask_question
 from app.services.tasks import reading, talking, templates, writing
@@ -79,8 +80,10 @@ async def test_an_answer_from_the_panel_closes_the_question_and_starts_the_next_
     await talking.answer(ME, task.id, "Aisle")
 
     async with db.connect() as connection:
-        said = await connection.execute(text("SELECT payload ->> 'note' FROM task_events"))
-        assert said.scalar_one().endswith("\n\nAisle")
+        (payload,) = (await connection.execute(text("SELECT payload FROM task_events"))).scalars()
+    kept = TaskAnswer.model_validate(payload)
+    assert kept.note.endswith("\n\nAisle")
+    assert kept.answered == TypedAnswer(question="Window or aisle?", words="Aisle")
     assert (await reading.get_task(ME, task.id)).ask is None
     assert await start_due(datetime.now(UTC)) == 1
     assert (await reading.get_task(ME, task.id)).state is TaskState.RUNNING

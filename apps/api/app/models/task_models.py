@@ -41,6 +41,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionCondition,
     SubscriptionResolution,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.workflow_execution_models import (
     SKIP_END_REASONS,
     RecordedCall,
@@ -552,8 +553,8 @@ class TaskAnswer(BaseModel):
     conversation_id: str | None = None
     #: What was approved, in a line its chat shows; None for any other answer.
     approved: str | None = None
-    #: What they typed to answer the run that asked, theirs for the run that goes on with it.
-    answered: str | None = None
+    #: The question a run asked and what they typed to it, theirs for the run that goes on with it.
+    answered: TypedAnswer | None = None
 
 
 class RunResult(BaseModel):

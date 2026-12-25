@@ -17,6 +17,7 @@ from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
 from app.models.task_models import TaskAnswer
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
@@ -109,15 +110,17 @@ async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
     return True
 
 
-async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
+async def resume_with_answer(
+    question: WaitDocument, answer: str, via: ClosedBy, *, typed: str | None = None
+) -> bool:
     """Close the question and continue its owner's run with the answer; False when it was already closed.
 
-    A task runs again on the thread that asked; a chat's executor is handed the answer in the
-    chat that asked, whichever chat the user answered in. A chat's own question answered in that chat is closed by the dispatch that
-    carries its answer on (call_executor), which does not come through here.
+    A task runs again on the thread that asked; a chat's executor hears it in the chat that asked,
+    whichever chat the user answered in. typed is the user's own message, which may let the run act
+    unasked; answer may be the offered choice it was matched to, in GAIA's words.
     """
     if question.waiter is WaiterKind.TASK:
-        return await _answer_task(question, answer, via)
+        return await _answer_task(question, answer, via, typed)
     if not await close_question(question, via):
         return False
     from app.agents.core.background.executor_runner import (  # noqa: PLC0415 -- the executor runner reaches this module through the task tools, so a top-level import is circular
@@ -133,7 +136,9 @@ async def resume_with_answer(question: WaitDocument, answer: str, via: ClosedBy)
 
 
 @unit_of_work
-async def _answer_task(question: WaitDocument, answer: str, via: ClosedBy) -> bool:
+async def _answer_task(
+    question: WaitDocument, answer: str, via: ClosedBy, typed: str | None
+) -> bool:
     """Close a task's question and keep its answer for the run that goes on, both or neither."""
     if not await close_question(question, via):
         return False
@@ -144,7 +149,11 @@ async def _answer_task(question: WaitDocument, answer: str, via: ClosedBy) -> bo
         TaskAnswer(
             note=question_answered_brief(question.subject_name, answer),
             conversation_id=question.subject_id,
-            answered=answer if via == "reply" else None,
+            answered=(
+                TypedAnswer(question=question.subject_name, words=typed)
+                if typed is not None
+                else None
+            ),
         ),
         datetime.now(UTC),
     )

@@ -47,6 +47,7 @@ from app.models.conversation_log_models import (
     WorkFinished,
     WorkOutcome,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation.outcome import EntryOutcome
@@ -69,7 +70,7 @@ REQUEST = TodoRunRequest(
     task_run_id="run_1",
     on_paused=AsyncMock(),
     their_words=TheirWords(("Task: Watch the Acme thread",)),
-    answered="The one on Hill Road",
+    answered=TypedAnswer(question="Which flat?", words="The one on Hill Road"),
 )
 WOKE = LoggedEntry(seq=3, at=datetime.now(UTC), entry=TodoWoke(id="todo:run_1", run=RUN))
 
@@ -259,7 +260,8 @@ class TestARunPastItsTimeSlot:
         )
         assert paused.root_request_id == "root-run"
         # What the user answered it stands for the rest of the run, however many slots it takes.
-        assert paused.answered == "The one on Hill Road"
+        assert paused.answered == REQUEST.answered
+        seams.finish.assert_not_awaited()
 
     async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
         paused = PausedTodoRun(
@@ -623,7 +625,11 @@ async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_wh
         )
         nobody = last_await(built).kwargs["turn"]
         await _todo_run_configurable(
-            replace(REQUEST, their_words=TheirWords(("pay the rent",), chat), answered="y" * 9_000),
+            replace(
+                REQUEST,
+                their_words=TheirWords(("pay the rent",), chat),
+                answered=TypedAnswer(question="Pay it on the 1st?", words="y" * 9_000),
+            ),
             "stream-1",
         )
         answered = last_await(built).kwargs["turn"]
@@ -632,10 +638,14 @@ async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_wh
     # A long message is as likely to end on "but send nothing yet" as to start on it.
     assert (nobody.user_messages, nobody.user_request) == ([], "Watch the Acme thread")
     assert answered.user_messages == ["pay the rent", "y" * 9_000]
-    assert (nobody.answered, answered.answered) == (None, "y" * 9_000)
+    assert nobody.answered is None
     # GAIA's own lines say what a bare "yes" answers; they come beside the user's words, never as them.
     assert nobody.recent_conversation == []
-    assert answered.recent_conversation == [*chat, {"speaker": "user", "text": "y" * 9_000}]
+    assert answered.recent_conversation == [
+        chat[0],
+        {"speaker": "assistant", "text": "Pay it on the 1st?"},
+        {"speaker": "user", "text": "y" * 9_000},
+    ]
 
 
 async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> None:
