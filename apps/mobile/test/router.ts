@@ -4,3 +4,6 @@ import { create } from "zustand";
 export const useRoute = create<{ path: string; go: (path: string) => void }>(
   (set) => ({ path: "/", go: (path) => set({ path }) }),
 );
+
+/** What the address asks of the screen that is open, such as `?id=slack`. */
+export const useParams = create<Record<string, string | undefined>>(() => ({}));

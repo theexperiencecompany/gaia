@@ -70,6 +70,7 @@ from app.workers.tasks import (
     sweep_idle_sandboxes,
     sweep_undelivered_signup_emails,
 )
+from app.workers.tasks.account_deletion_tasks import account_erasure_cron
 from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
@@ -96,6 +97,7 @@ from app.workers.tasks.paused_work_tasks import resume_paused_work_task
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
+from app.workers.tasks.product_total_tasks import product_totals_cron
 from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.push_tasks import check_push_receipts, send_push
 from app.workers.tasks.ring_tasks import ring_for_approval, ring_for_reply, send_badge
@@ -167,7 +169,10 @@ _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION
 _provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
-_forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
+# Only drops what a disconnected app left behind.
+_forget_scout = func(
+    arq_task(forget_scout_task, runs_for_leaving_owner=True), name=FORGET_SCOUT_TASK
+)
 _resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED_WORK_TASK)
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
@@ -312,6 +317,10 @@ WorkerSettings.cron_jobs = [
     conversation_sweep_cron(),
     # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
     outbox_drain_cron(),
+    # Hourly: accounts deleted 14 days ago are erased, and one that failed is tried again.
+    account_erasure_cron(),
+    # Nightly: yesterday's use, counted without a user id, so an erased account never changes it.
+    product_totals_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight

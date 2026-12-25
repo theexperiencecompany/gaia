@@ -9,7 +9,6 @@ one fails. Linux-only: Fortress ships no macOS build.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterator
 import http.server
 import json
@@ -23,6 +22,7 @@ from app.browser_host.cdp_mux import cdp_call
 from app.browser_host.host import BrowserHost, HostSession
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import BrowserEngine
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.stack import required_binary
 
 pytestmark = pytest.mark.skipif(
@@ -78,8 +78,6 @@ _READ_IDENTITY = (
 })()"""
 )
 _LOADED = "location.origin + '|' + document.readyState"
-_LOAD_POLLS = 100
-_LOAD_POLL_SECONDS = 0.1
 
 
 async def _read_identity(session: HostSession, origin: str) -> dict[str, Any]:
@@ -87,18 +85,17 @@ async def _read_identity(session: HostSession, origin: str) -> dict[str, Any]:
     await cdp_call(
         session.mux, "Page.navigate", {"url": f"{origin}/"}, session_id=session.page_session
     )
-    for _ in range(_LOAD_POLLS):
-        loaded = await cdp_call(
+
+    async def loaded() -> bool:
+        state = await cdp_call(
             session.mux,
             "Runtime.evaluate",
             {"expression": _LOADED, "returnByValue": True},
             session_id=session.page_session,
         )
-        if loaded["result"].get("value") == f"{origin}|complete":
-            break
-        await asyncio.sleep(_LOAD_POLL_SECONDS)
-    else:
-        pytest.fail(f"the echo page never loaded in context {session.context_id}")
+        return state["result"].get("value") == f"{origin}|complete"
+
+    await until(loaded, f"the echo page loading in context {session.context_id}")
     result = await cdp_call(
         session.mux,
         "Runtime.evaluate",

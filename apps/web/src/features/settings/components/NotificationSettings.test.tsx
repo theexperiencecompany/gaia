@@ -29,16 +29,26 @@ vi.mock("@/lib/toast", () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }));
 
-const { getChannels, putChannels, getLinks, fetchPriority, updatePriority } =
-  vi.hoisted(() => ({
-    getChannels: vi.fn(),
-    putChannels: vi.fn(),
-    getLinks: vi.fn(),
-    fetchPriority: vi.fn(),
-    updatePriority: vi.fn(),
-  }));
+const {
+  getChannels,
+  putChannels,
+  getTopics,
+  putTopics,
+  getLinks,
+  fetchPriority,
+  updatePriority,
+} = vi.hoisted(() => ({
+  getChannels: vi.fn(),
+  putChannels: vi.fn(),
+  getTopics: vi.fn(),
+  putTopics: vi.fn(),
+  getLinks: vi.fn(),
+  fetchPriority: vi.fn(),
+  updatePriority: vi.fn(),
+}));
 const READS: Record<string, () => unknown> = {
   "/api/v1/notifications/preferences/channels": () => getChannels(),
+  "/api/v1/notifications/preferences/email-topics": () => getTopics(),
   "/api/v1/platform-links": () => getLinks(),
   "/api/v1/user/chat-channel-priority": () => fetchPriority(),
 };
@@ -47,8 +57,10 @@ vi.mock("@/lib/api/typed", () => ({
     get: (path: string) => READS[path](),
     patch: (_path: string, init: { body: { priority: string[] } }) =>
       updatePriority(init.body.priority),
-    put: (_path: string, init: { body: Partial<ChannelPreferences> }) =>
-      putChannels(init.body),
+    put: (path: string, init: { body: Record<string, boolean> }) =>
+      path.endsWith("/email-topics")
+        ? putTopics(init.body)
+        : putChannels(init.body),
     post: vi.fn(),
     delete: vi.fn(),
   },
@@ -97,6 +109,7 @@ describe("NotificationSettings", () => {
     vi.clearAllMocks();
     mockLinked("telegram");
     getChannels.mockResolvedValue(ALL_ON);
+    getTopics.mockResolvedValue({ updates: true, tips: true });
     fetchPriority.mockResolvedValue({ priority: [], phone_reachable: false });
     updatePriority.mockImplementation((priority: string[]) =>
       Promise.resolve({ priority, phone_reachable: false }),
@@ -185,6 +198,49 @@ describe("NotificationSettings", () => {
     render(<NotificationSettings />);
 
     expect(await screen.findByText(EMAIL_CHANNEL_DESCRIPTION)).toBeTruthy();
+  });
+
+  it("turns tips off on their own, and back on when the save fails", async () => {
+    putTopics.mockRejectedValue(new Error("boom"));
+    render(<NotificationSettings />);
+    const tips = (await screen.findByRole("switch", {
+      name: "Email me tips and check-ins",
+    })) as HTMLInputElement;
+
+    fireEvent.click(tips);
+
+    await waitFor(() =>
+      expect(putTopics).toHaveBeenCalledWith({ tips: false }),
+    );
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(tips.checked).toBe(true);
+    expect(putChannels).not.toHaveBeenCalled();
+  });
+
+  it("shows a stored choice, never a guess, and points briefs at their own settings", async () => {
+    getTopics
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce({ updates: true, tips: false });
+    render(<NotificationSettings />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+
+    const tips = (await screen.findByRole("switch", {
+      name: "Email me tips and check-ins",
+    })) as HTMLInputElement;
+    expect(tips.checked).toBe(false);
+    expect(
+      screen.getByRole("link", { name: "Brief settings" }).getAttribute("href"),
+    ).toBe("/settings/briefings");
+  });
+
+  it("hides what to email once email is off", async () => {
+    getChannels.mockResolvedValue({ ...ALL_ON, email: false });
+    render(<NotificationSettings />);
+
+    await findChannels();
+
+    expect(screen.queryByRole("region", { name: "Emails" })).toBeNull();
   });
 
   it("shows each chat app's link status and groups the rest into one row to Linked Accounts", async () => {

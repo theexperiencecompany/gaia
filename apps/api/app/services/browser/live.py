@@ -67,13 +67,13 @@ from app.services.browser.exceptions import (
     BrowserUnavailableError,
     BrowserWaitsOnUser,
 )
+from app.services.browser.host_provider import new_session_host_url
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused, take_paused
 from app.services.browser.run_rules import unreachable
 from app.services.browser.sandbox_runner import navigation_cell, run_cell
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import (
     BrowserHostSession,
-    chrome_host_url,
     engine_failure,
     open_host_session,
     release_host_session,
@@ -324,7 +324,7 @@ async def _open(owner: BrowserOwner, start_url: str, task: str, secrets: RunSecr
     async with _opening_for(owner.user_id):
         await _make_room(owner.user_id)
         host = await open_host_session(
-            user_id=owner.user_id, host_url=chrome_host_url(), start_url=start_url
+            user_id=owner.user_id, host_url=new_session_host_url(), start_url=start_url
         )
         record = BrowserRecord(
             user_id=owner.user_id,

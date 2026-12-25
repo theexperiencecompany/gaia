@@ -1,8 +1,12 @@
 import type {
+  AccountDeletionStarted,
+  AccountDeletionStatus,
   AuthenticatedUserResponse,
   BriefingScheduleState,
   ChannelPreferences,
   ChatChannelOrder,
+  ConnectedAppListResponse,
+  ConnectedAppResponse,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
   InitiatePlatformConnectResponse,
@@ -14,21 +18,28 @@ import type {
   PostmarksResponse,
   QrDevicesResponse,
   QuietHours,
+  SetupStatusResponse,
   SkillListResponse,
   SkillTargetsResponse,
   UpdateInstructionsRequest,
+  UsageHistoryEntry,
   UserSubscriptionStatus,
   UserUpdateResponse,
 } from "@gaia/shared/api/generated";
+import { MCP_RESOURCE_PATH } from "@gaia/shared/constants/connectedApps";
 import type {
+  AccountDeletionApi,
   BriefingScheduleApi,
+  ConnectedAppsApi,
   MemoryListApi,
   PlatformLinksApi,
   PreferencesApi,
   SkillsApi,
 } from "@gaia/shared/settings";
+import { oldestFirst } from "@gaia/shared/settings";
 import type { UsageActivity, UsageSummary } from "@gaia/shared/types";
-import { api, type UploadedFile } from "@/lib/api";
+import { api, getApiOrigin, type UploadedFile } from "@/lib/api";
+import { CLOUD_API_ORIGIN } from "@/lib/constants";
 
 const CHANNELS_PATH = "/notifications/preferences/channels";
 
@@ -67,6 +78,30 @@ export const platformLinksApi: PlatformLinksApi = {
     api.delete<DisconnectPlatformResponse>(`/platform-links/${platform}`),
 };
 
+export const connectedAppsApi: ConnectedAppsApi = {
+  list: () => api.get<ConnectedAppListResponse>("/connected-apps/grants"),
+  disconnect: (id) => api.delete(`/connected-apps/grants/${id}`),
+  makeReadOnly: (id) =>
+    api.patch<ConnectedAppResponse>(`/connected-apps/grants/${id}`, {
+      access: "read",
+    }),
+};
+
+/** The address other apps reach this GAIA at; null where the server takes none. */
+export const mcpAddressQuery = () => {
+  const origin = getApiOrigin();
+  return {
+    queryKey: ["mcp-address", origin],
+    queryFn: async () => {
+      // GAIA Cloud has no setup to ask about; a self-hosted server says whether it takes apps.
+      if (origin === CLOUD_API_ORIGIN) return `${origin}${MCP_RESOURCE_PATH}`;
+      const { deployment } =
+        await api.get<SetupStatusResponse>("/setup/status");
+      return deployment.mcp_server_url;
+    },
+  };
+};
+
 export const subscriptionStatusQuery = {
   queryKey: ["user", "subscription-status"],
   queryFn: () =>
@@ -87,6 +122,13 @@ export const profileApi = {
   unlinkPhone: (id: string) => api.delete(`/mobile-auth/devices/${id}`),
 };
 
+export const accountDeletionApi: AccountDeletionApi = {
+  fetch: () => api.get<AccountDeletionStatus>("/user/deletion"),
+  request: () =>
+    api.post<AccountDeletionStarted>("/user/deletion", { confirm: "DELETE" }),
+  restore: () => api.delete("/user/deletion"),
+};
+
 export const profileCardQuery = {
   queryKey: ["user", "profile-card"],
   queryFn: () =>
@@ -96,6 +138,16 @@ export const profileCardQuery = {
 export const usageQuery = {
   queryKey: ["usage", "summary"],
   queryFn: () => api.get<UsageSummary>("/usage/summary"),
+};
+
+const HISTORY_DAYS = 30;
+
+export const usageHistoryQuery = {
+  queryKey: ["usage", "history"],
+  queryFn: async () =>
+    oldestFirst(
+      await api.get<UsageHistoryEntry[]>(`/usage/history?days=${HISTORY_DAYS}`),
+    ),
 };
 
 const ACTIVITY_DAYS = 365;

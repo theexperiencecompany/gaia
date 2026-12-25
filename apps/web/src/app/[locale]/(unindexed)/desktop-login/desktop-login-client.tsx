@@ -1,20 +1,24 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
-import { CancelCircleIcon } from "@icons";
 import type { DesktopServerFormReason } from "@shared/desktop-tools";
-import Image from "next/image";
+import type { ServerHost } from "@shared/sign-in/host.types";
+import type { Ways } from "@shared/sign-in/way-in";
 import { RedirectType, redirect, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
-import { GaiaButton } from "@/components/shared/GaiaButton";
-import { ArrowUpRight } from "@/components/shared/icons";
-import ProgressiveImage from "@/components/ui/ProgressiveImage";
-import { RaisedButton } from "@/components/ui/raised-button";
+import { useEffect, useMemo, useState } from "react";
 import { authApi } from "@/features/auth/api/authApi";
+import { GaiaCard, StillCard } from "@/features/auth/components/GaiaCard";
+import {
+  DESKTOP_LOGIN_PATH,
+  LOGIN_PATH,
+  SIGN_IN_FAILED,
+} from "@/features/auth/constants";
 import { useElectron } from "@/hooks/useElectron";
 import { track } from "@/lib/analytics";
+import { apiBaseUrl } from "@/lib/api/client";
 import { getElectronAPI } from "@/lib/electron/api";
-import { SelfHostServerForm } from "./self-host-server-form";
+
+const AFTER_SIGN_IN = "/c";
+const NOT_IN_APP = "Open this page in the GAIA desktop app.";
 
 interface DesktopLoginClientProps {
   /** True when a self-hosted server (AUTH_MODE=local) serves this page: the
@@ -23,37 +27,36 @@ interface DesktopLoginClientProps {
   /** Why the desktop app opened this page on its server form (tray or a
    * failed server load), or null for a normal launch. */
   serverFormReason: DesktopServerFormReason | null;
+  /** They are back from a browser sign-in that did not work. */
+  hasFailed: boolean;
 }
 
 /**
- * Desktop Login Page
- *
- * A polished, centered login page for the desktop app. On GAIA Cloud it opens
- * the system browser for OAuth and waits for the deep link callback, and offers
- * connecting to a self-hosted server instead. Located in (unindexed) to avoid
- * sidebar layout.
+ * The desktop app's login on the web. The app signs people in itself since 0.11;
+ * this page is for older installs, for the server form, and for when the app's own
+ * page fails. Google opens in the system browser and comes back by deep link.
  */
 export function DesktopLoginClient({
   isSelfHosted,
   serverFormReason,
+  hasFailed,
 }: Readonly<DesktopLoginClientProps>) {
   const { isElectron, openExternal, signalReady } = useElectron();
   const router = useRouter();
-  const [status, setStatus] = useState<
-    "ready" | "opened" | "waiting" | "redirecting" | "signed-out" | "error"
-  >("ready");
-  const [showServerForm, setShowServerForm] = useState(
-    serverFormReason !== null,
+  const [status, setStatus] = useState<"here" | "signed-in" | "signed-out">(
+    "here",
   );
-  const [selfHostOrigin, setSelfHostOrigin] = useState<string | null>(null);
+  const asksForServer = serverFormReason !== null;
+  /** The server the app runs on, null on GAIA Cloud, undefined until the app has said. */
+  const [origin, setOrigin] = useState<string | null>();
 
   useEffect(() => {
-    if (isSelfHosted) return;
+    if (!asksForServer) return;
     let cancelled = false;
     getElectronAPI()
       ?.getDesktopSettings()
       .then(({ settings }) => {
-        if (!cancelled) setSelfHostOrigin(settings.selfHostOrigin);
+        if (!cancelled) setOrigin(settings.selfHostOrigin);
       })
       .catch((error: unknown) => {
         console.error("Failed to read the desktop settings:", error);
@@ -61,7 +64,7 @@ export function DesktopLoginClient({
     return () => {
       cancelled = true;
     };
-  }, [isSelfHosted]);
+  }, [asksForServer]);
 
   // Redirect to normal login if not in Electron (after brief check)
   useEffect(() => {
@@ -69,7 +72,7 @@ export function DesktopLoginClient({
 
     const timeout = setTimeout(() => {
       if (!isElectron) {
-        router.replace("/login");
+        router.replace(LOGIN_PATH);
       }
     }, 1000);
 
@@ -89,7 +92,7 @@ export function DesktopLoginClient({
     authApi
       .fetchUserInfo()
       .then(() => {
-        if (!cancelled) setStatus("redirecting");
+        if (!cancelled) setStatus("signed-in");
       })
       .catch(() => {
         if (cancelled) return;
@@ -107,177 +110,82 @@ export function DesktopLoginClient({
     // Desktop builds older than the auth-redirect event do not expose it.
     if (typeof api?.onAuthRedirecting !== "function") return;
     return api.onAuthRedirecting(() => {
-      setStatus("redirecting");
+      setStatus("signed-in");
     });
   }, []);
 
   // Resolved during render, not an effect, so this screen never paints before
   // navigating to the app.
-  if (status === "redirecting") {
-    redirect("/c", RedirectType.replace);
+  if (status === "signed-in") {
+    redirect(AFTER_SIGN_IN, RedirectType.replace);
   }
   if (status === "signed-out") {
-    redirect("/login", RedirectType.replace);
+    redirect(LOGIN_PATH, RedirectType.replace);
   }
 
-  const handleOpenLogin = () => {
-    const apiBaseUrl =
-      process.env.NEXT_PUBLIC_API_BASE_URL || "https://api.heygaia.io/api/v1/";
-    const loginUrl = `${apiBaseUrl}oauth/login/workos/desktop`;
+  const host = useMemo<ServerHost>(
+    () => ({
+      current: origin
+        ? {
+            origin,
+            isUnreachable: serverFormReason === "unreachable",
+            useCloud: () => getElectronAPI()?.switchToGaiaCloud(),
+          }
+        : null,
+      connect: async (address) =>
+        (await getElectronAPI()?.connectSelfHostServer(address)) ?? {
+          ok: false,
+          error: NOT_IN_APP,
+        },
+    }),
+    [origin, serverFormReason],
+  );
+  const server = useMemo(
+    () =>
+      asksForServer
+        ? // Without the form's reason, the app shows its own sign-in again.
+          { host, onBack: () => router.replace(DESKTOP_LOGIN_PATH) }
+        : undefined,
+    [asksForServer, host, router],
+  );
+  const ways = useMemo<Ways>(
+    () => ({
+      google: {
+        act: () => {
+          track("navigation:cta_clicked", {
+            location: "desktop_login_page",
+            destination: "workos_oauth",
+          });
+          openExternal(
+            `${apiBaseUrl}/oauth/login/workos/desktop?provider=google`,
+          );
+        },
+      },
+      terms: { href: "/terms" },
+      privacy: { href: "/privacy" },
+      aside: { label: "Use my own server", server: host },
+    }),
+    [host, openExternal],
+  );
 
-    track("navigation:cta_clicked", {
-      location: "desktop_login_page",
-      destination: "workos_oauth",
-    });
-
-    try {
-      openExternal(loginUrl);
-      setStatus("opened");
-
-      // After a short delay, show waiting state
-      setTimeout(() => {
-        setStatus("waiting");
-      }, 1500);
-    } catch (error) {
-      console.error("Failed to open external URL:", error);
-      setStatus("error");
-    }
-  };
-
-  let loginBody: ReactNode;
   if (isSelfHosted) {
-    loginBody = (
-      <div className="flex justify-center py-4">
-        <Spinner color="accent" />
-      </div>
-    );
-  } else if (selfHostOrigin) {
-    loginBody = (
-      <SelfHostServerForm
-        currentOrigin={selfHostOrigin}
-        unreachable={serverFormReason === "unreachable"}
-      />
-    );
-  } else {
-    loginBody = (
-      <>
-        {status === "ready" && (
-          <RaisedButton className="w-fit gap-3" onClick={handleOpenLogin}>
-            <ArrowUpRight className="h-5 w-5" />
-            Open Login in Browser
-          </RaisedButton>
-        )}
-
-        {status === "opened" && (
-          <div className="flex flex-col items-center gap-4 py-4">
-            <Spinner color="accent" />
-            <p className="text-center text-sm text-ink-muted">
-              Opening your browser...
-            </p>
-          </div>
-        )}
-
-        {status === "waiting" && (
-          <div className="flex flex-col items-center gap-4 py-4">
-            <Spinner color="accent" />
-            <div className="text-center">
-              <p className="font-medium text-ink-strong">
-                Complete login in your browser
-              </p>
-              <p className="mt-1 text-sm text-ink-muted">
-                You&apos;ll be redirected back automatically
-              </p>
-            </div>
-            <GaiaButton
-              variant="ghost"
-              size="sm"
-              tone="faint"
-              className="mt-2"
-              onPress={() => setStatus("ready")}
-            >
-              Try again
-            </GaiaButton>
-          </div>
-        )}
-
-        {status === "error" && (
-          <div className="flex flex-col items-center gap-4 py-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft">
-              <CancelCircleIcon
-                size={24}
-                className="text-danger"
-                aria-hidden="true"
-              />
-            </div>
-            <p className="text-center text-danger">Failed to open browser</p>
-            <GaiaButton
-              variant="default-soft"
-              size="sm"
-              onPress={() => setStatus("ready")}
-            >
-              Try Again
-            </GaiaButton>
-          </div>
-        )}
-
-        <div className="mt-6 flex w-full justify-center">
-          {showServerForm ? (
-            <SelfHostServerForm currentOrigin={null} unreachable={false} />
-          ) : (
-            <GaiaButton
-              shape="pill"
-              variant="ghost"
-              size="sm"
-              tone="muted"
-              onPress={() => setShowServerForm(true)}
-            >
-              Use my own server
-            </GaiaButton>
-          )}
-        </div>
-      </>
+    return (
+      <StillCard>
+        <section>
+          <h1>One moment</h1>
+          <p role="status">Opening your server.</p>
+        </section>
+      </StillCard>
     );
   }
-
+  if (asksForServer && origin === undefined) return <StillCard />;
   return (
-    <div className="on-media relative flex min-h-screen w-full items-center justify-center bg-void">
-      <div className="fixed inset-0 z-0 opacity-60">
-        <ProgressiveImage
-          webpSrc="/images/wallpapers/ethereal_alpine_valley.webp"
-          alt=""
-          priority
-          sizes="100vw"
-        />
-      </div>
-      <div className="relative z-10 w-full max-w-xl px-6">
-        <div className="rounded-4xl bg-frost p-8 backdrop-blur-lg flex items-center flex-col">
-          <div className="mb-8 flex justify-center">
-            <Image
-              // src="/images/logos/macos.png"
-              src={"/images/screenshots/desktop_dock.png"}
-              alt="GAIA"
-              width={700}
-              height={100}
-              priority
-              className="rounded-2xl"
-            />
-          </div>
-
-          <h1 className="mb-2 text-center text-4xl font-semibold text-ink-strong">
-            Welcome to GAIA Desktop
-          </h1>
-          <p className="mb-8 text-center text-ink-body text-xl font-light">
-            Sign in to your account to continue
-          </p>
-
-          {loginBody}
-        </div>
-
-        {/* Footer text */}
-        <p className="mt-6 text-center text-xs text-ink-faint font-light">
-          By signing in, you agree to our Terms of Service and Privacy Policy
-        </p>
-      </div>
-    </div>
+    <GaiaCard
+      key={serverFormReason}
+      ways={ways}
+      line={hasFailed ? SIGN_IN_FAILED : undefined}
+      server={server}
+      next={AFTER_SIGN_IN}
+    />
   );
 }

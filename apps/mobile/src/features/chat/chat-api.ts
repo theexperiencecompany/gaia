@@ -7,7 +7,6 @@ import type {
   RetryMessageRequest,
   SendMessageRequest,
 } from "@gaia/shared/api/generated";
-import { EVENTS_WIRE } from "@gaia/shared/conversation";
 import { api } from "@/lib/api";
 import { EventStreamHttpError, readEventStream } from "@/lib/sse-client";
 
@@ -84,7 +83,7 @@ async function subscribeToConversationEvents(
   signal: AbortSignal,
   after: number | null,
 ): Promise<void> {
-  const endpoint = `/conversations/${encodeURIComponent(conversationId)}/events?wire=${EVENTS_WIRE}`;
+  const endpoint = `/conversations/${encodeURIComponent(conversationId)}/events`;
   try {
     await readEventStream(endpoint, onData, signal, { after });
   } catch (error) {

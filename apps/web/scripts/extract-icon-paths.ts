@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 // biome-ignore lint/plugin/no-direct-gaia-icons-import: offline generator reads the icon package's path data directly
 import {
   Add01Icon,
+  AiBrain01Icon,
   AiBrainIcon,
   AiChat02Icon,
   AiChipIcon,
@@ -42,6 +43,7 @@ import {
   BodyPartMuscleIcon,
   BookBookmark02Icon,
   BookOpen01Icon,
+  BowTieIcon,
   Brain02Icon,
   BrainIcon,
   Briefcase01Icon,
@@ -56,6 +58,7 @@ import {
   Call02Icon,
   Camera01Icon,
   Cancel01Icon,
+  CapIcon,
   Chart02Icon,
   ChartBarLineIcon,
   ChartIcon,
@@ -113,6 +116,7 @@ import {
   FileEditIcon,
   FileEmpty02Icon,
   FileSearchIcon,
+  Fire02Icon,
   Flag01Icon,
   Flag02Icon,
   FlashIcon,
@@ -124,12 +128,16 @@ import {
   FolderFileStorageIcon,
   FolderIcon,
   FullScreenIcon,
+  Github01Icon,
   GithubIcon,
   GitPullRequestIcon,
+  GlassesIcon,
+  GlobalIcon,
   Globe02Icon,
   GlobeIcon,
   GoogleIcon,
   GridIcon,
+  HeadphonesIcon,
   HelpCircleIcon,
   HourglassIcon,
   Html5Icon,
@@ -160,6 +168,7 @@ import {
   MailOpen01Icon,
   MailSend01Icon,
   MapsIcon,
+  MaskTheater01Icon,
   MaximizeScreenIcon,
   Megaphone01Icon,
   Menu01Icon,
@@ -192,6 +201,7 @@ import {
   PuzzleIcon,
   PythonIcon,
   QrCode01Icon,
+  QuillWrite01Icon,
   RedditIcon,
   RefreshIcon,
   RepeatIcon,
@@ -206,6 +216,7 @@ import {
   ShareIcon,
   ShieldIcon,
   ShieldUserIcon,
+  ShuffleIcon,
   SidebarLeft01Icon,
   SidebarRight01Icon,
   SlackIcon,
@@ -217,11 +228,13 @@ import {
   StopCircleIcon,
   StopIcon,
   Sun03Icon,
+  SunglassesIcon,
   SunriseIcon,
   SunsetIcon,
   Tag01Icon,
   Target01Icon,
   Target02Icon,
+  TaskAddIcon,
   TaskDailyIcon,
   TaskDone01Icon,
   TaskEdit01Icon,
@@ -252,6 +265,8 @@ import {
   UserSearch01Icon,
   VideoIcon,
   VisionIcon,
+  VolumeHighIcon,
+  VolumeMute01Icon,
   WhatsappIcon,
   WorkflowCircle06Icon,
   WorkflowSquare01Icon,
@@ -261,6 +276,19 @@ import {
   YoutubeIcon,
   ZapIcon,
 } from "@theexperiencecompany/gaia-icons/solid-rounded";
+// biome-ignore lint/plugin/no-direct-gaia-icons-import: offline generator reads the icon package's path data directly
+import {
+  BowTieIcon as BowTieOutline,
+  CapIcon as CapOutline,
+  GlassesIcon as GlassesOutline,
+  HeadphonesIcon as HeadphonesOutline,
+  MaskTheater01Icon as MaskTheater01Outline,
+  PaintBoardIcon as PaintBoardOutline,
+  PuzzleIcon as PuzzleOutline,
+  SparklesIcon as SparklesOutline,
+  SunglassesIcon as SunglassesOutline,
+} from "@theexperiencecompany/gaia-icons/stroke-rounded";
+
 import * as React from "react";
 import * as ReactDOMServer from "react-dom/server";
 
@@ -320,6 +348,7 @@ function extractSvgPaths(
 
 // Solid-rounded tool category icons
 const solidIcons: Record<string, IconComponent> = {
+  AiBrain01Icon,
   AiChat02Icon,
   AiWebBrowsingIcon,
   AlarmClockIcon,
@@ -327,10 +356,12 @@ const solidIcons: Record<string, IconComponent> = {
   AttachmentIcon,
   BodyPartMuscleIcon,
   BookBookmark02Icon,
+  BowTieIcon,
   Brain02Icon,
   Briefcase01Icon,
   BubbleChatQuestionIcon,
   CalendarCheckIn01Icon,
+  CapIcon,
   ChartBarLineIcon,
   CheckListIcon,
   CircleArrowRight02Icon,
@@ -347,9 +378,13 @@ const solidIcons: Record<string, IconComponent> = {
   Folder01Icon,
   FolderFileStorageIcon,
   FullScreenIcon,
-  GithubIcon,
+  Github01Icon,
   GitPullRequestIcon,
+  GithubIcon,
+  GlassesIcon,
+  GlobalIcon,
   GoogleIcon,
+  HeadphonesIcon,
   HourglassIcon,
   Image02Icon,
   InboxIcon,
@@ -359,18 +394,20 @@ const solidIcons: Record<string, IconComponent> = {
   Layers01Icon,
   Linkedin01Icon,
   Logout02Icon,
+  MaskTheater01Icon,
   MaximizeScreenIcon,
   Megaphone01Icon,
   MoreHorizontalIcon,
   Mortarboard01Icon,
-  NewsIcon,
   NewTwitterIcon,
+  NewsIcon,
   NotificationIcon,
   PackageOpenIcon,
   PaintBoardIcon,
   PodcastIcon,
   PuzzleIcon,
   QrCode01Icon,
+  QuillWrite01Icon,
   RedditIcon,
   RefreshIcon,
   Rocket01Icon,
@@ -383,8 +420,10 @@ const solidIcons: Record<string, IconComponent> = {
   SquareArrowUpRight02Icon,
   StopCircleIcon,
   StopIcon,
+  SunglassesIcon,
   Target01Icon,
   Target02Icon,
+  TaskAddIcon,
   TaskDailyIcon,
   TaskEdit01Icon,
   TelescopeIcon,
@@ -476,6 +515,7 @@ const strokeIcons: Record<string, IconComponent> = {
   File02Icon,
   FileEditIcon,
   FileSearchIcon,
+  Fire02Icon,
   Flag02Icon,
   FlashIcon,
   FlowCircleIcon,
@@ -536,6 +576,7 @@ const strokeIcons: Record<string, IconComponent> = {
   Share08Icon,
   ShareIcon,
   ShieldUserIcon,
+  ShuffleIcon,
   SlackIcon,
   SquareArrowExpand01Icon,
   SquareRootSquareIcon,
@@ -564,11 +605,57 @@ const strokeIcons: Record<string, IconComponent> = {
   UserSearch01Icon,
   VideoIcon,
   VisionIcon,
+  VolumeHighIcon,
+  VolumeMute01Icon,
   WhatsappIcon,
   WorkflowSquare10Icon,
   Wrench01Icon,
   Xml01Icon,
 };
+
+/** The same icon in lines, for the phone's tabs at rest; picked, they show the filled one. */
+const outlineIcons: Record<string, IconComponent> = {
+  BowTieIcon: BowTieOutline,
+  CapIcon: CapOutline,
+  GlassesIcon: GlassesOutline,
+  HeadphonesIcon: HeadphonesOutline,
+  MaskTheater01Icon: MaskTheater01Outline,
+  PaintBoardIcon: PaintBoardOutline,
+  PuzzleIcon: PuzzleOutline,
+  SparklesIcon: SparklesOutline,
+  SunglassesIcon: SunglassesOutline,
+};
+
+interface OutlineIcon {
+  viewBox: string;
+  lines: { d: string; width: number }[];
+}
+
+const attribute = (element: string, name: string): string | undefined =>
+  element.match(new RegExp(`\\s${name}="([^"]+)"`))?.[1];
+
+/** A circle as a path, so an outline is one kind of shape. */
+function circlePath(element: string): string {
+  const [cx, cy, r] = ["cx", "cy", "r"].map((name) =>
+    Number(attribute(element, name)),
+  );
+  return `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+}
+
+function extractOutline(IconComponent: IconComponent): OutlineIcon {
+  const html = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(IconComponent, { size: 24, color: "currentColor" }),
+  );
+  const [, svg = "", shapes = ""] =
+    html.match(/^(<svg[^>]*>)([\s\S]*)<\/svg>$/) ?? [];
+  const lines = [...shapes.matchAll(/<(\w+)[^>]*>/g)].map(([element, kind]) => {
+    const d = kind === "circle" ? circlePath(element) : attribute(element, "d");
+    if (!d)
+      throw new Error(`An outline icon has a shape not known here: ${kind}`);
+    return { d, width: Number(attribute(element, "stroke-width") ?? 1.5) };
+  });
+  return { viewBox: attribute(svg, "viewBox") ?? "0 0 24 24", lines };
+}
 
 // Extract paths from all icons
 const iconPaths: Record<string, ExtractedSvgData> = {};
@@ -603,6 +690,21 @@ const sharedOutputPath = path.join(
 fs.mkdirSync(path.dirname(sharedOutputPath), { recursive: true });
 fs.writeFileSync(sharedOutputPath, JSON.stringify(iconPaths, null, 2));
 console.log(`Wrote icon paths to ${sharedOutputPath}`);
+
+const outlines = Object.fromEntries(
+  Object.entries(outlineIcons).map(([name, component]) => [
+    name,
+    extractOutline(component),
+  ]),
+);
+const outlinesPath = path.join(
+  __dirname,
+  "../../../libs/shared/ts/src/icons/icon-outlines.generated.json",
+);
+fs.writeFileSync(outlinesPath, JSON.stringify(outlines, null, 2));
+console.log(
+  `Wrote ${Object.keys(outlines).length} outlines to ${outlinesPath}`,
+);
 
 // Also output TypeScript file for type safety
 const tsContent = `/**

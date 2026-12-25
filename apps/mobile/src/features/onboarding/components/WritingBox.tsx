@@ -1,5 +1,4 @@
 import {
-  type ReactNode,
   type RefObject,
   useEffect,
   useEffectEvent,
@@ -19,7 +18,7 @@ import { colors, fonts } from "@/ui/theme";
 import { useMotion } from "../motion";
 import type { OwnWordsPrompt } from "../own-words-prompt";
 import { useCue } from "../rehearsal";
-import type { Writing } from "../thread-context";
+import type { Writing } from "../writing";
 
 const COUNTER_WINDOW = 10;
 
@@ -30,12 +29,9 @@ interface WritingBoxProps {
   writing: Writing | null;
   inputRef: RefObject<TextInputRef | null>;
   space: FooterSpace;
-  onResize: (height: number) => void;
   onPutAway: () => void;
   /** Whether the keyboard went because they sent it away. */
   wasPutAway: () => boolean;
-  /** Floats over it. */
-  children?: ReactNode;
 }
 
 /**
@@ -47,10 +43,8 @@ export function WritingBox({
   writing,
   inputRef,
   space,
-  onResize,
   onPutAway,
   wasPutAway,
-  children,
 }: WritingBoxProps) {
   const {
     fade: { duration },
@@ -111,8 +105,7 @@ export function WritingBox({
       accessibilityElementsHidden={!isOpen}
       importantForAccessibility={isOpen ? "auto" : "no-hide-descendants"}
     >
-      <FloatingFooter space={space} onResize={onResize} shown={shown}>
-        {children}
+      <FloatingFooter space={space} shown={shown}>
         <MessageBox
           inputRef={inputRef}
           testID="onboarding-own-words"

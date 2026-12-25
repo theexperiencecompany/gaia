@@ -3,7 +3,7 @@ import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { BrandIcon } from "@/components/seo/BrandIcon";
+import { ConnectToolSection } from "@/components/seo/ConnectToolSection";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { GaiaVsTable } from "@/components/seo/GaiaVsTable";
@@ -287,24 +287,11 @@ function AlternativeArticle({
 
       {/* Connect CTA: only rendered when the marketplace page exists */}
       {marketplacePath && (
-        <section
-          className={surfaceVariants({ size: "lg", className: "mb-16" })}
-        >
-          <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
-            <BrandIcon name={data.name} slug={data.slug} size={22} decorative />
-            <span>Connect {data.name} to GAIA</span>
-          </h2>
-          <p className="mb-6 leading-relaxed text-ink-muted">
-            Use {data.name} with your AI assistant: connect it in under two
-            minutes, then automate {data.name} workflows in plain English.
-          </p>
-          <SiteLink
-            href={marketplacePath}
-            className="inline-flex items-center rounded-full bg-accent px-6 py-3 text-sm font-medium text-on-bright transition-opacity hover:opacity-90"
-          >
-            Connect {data.name}
-          </SiteLink>
-        </section>
+        <ConnectToolSection
+          name={data.name}
+          slug={data.slug}
+          marketplacePath={marketplacePath}
+        />
       )}
 
       <AlternativeRelatedLinks

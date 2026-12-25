@@ -1,4 +1,4 @@
-"""The changes that carry one JSON value to the next, as wire 2 sends a change to an item or a timeline.
+"""The changes that carry one JSON value to the next, as the stream sends a change to an item or a timeline.
 
 A change names a path from the root and what happens there, so a tool call's output landing
 inside a long timeline is sent as that output, not as the timeline again.

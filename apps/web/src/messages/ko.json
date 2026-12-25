@@ -11,7 +11,10 @@
     "view_comparisons": "비교 보기",
     "get_started": "시작하기",
     "docs_guides": "문서의 가이드",
-    "section_nav_label": "섹션으로 이동"
+    "section_nav_label": "섹션으로 이동",
+    "connect_tool_heading": "GAIA에 {name} 연결하기",
+    "connect_tool_desc": "AI 어시스턴트에 {name} 연결은 2분이면 충분합니다. 그다음에는 평소 쓰는 말로 {name} 작업을 자동화하세요.",
+    "connect_tool": "{name} 연결하기"
   },
   "alternatives": {
     "breadcrumb": "대안",

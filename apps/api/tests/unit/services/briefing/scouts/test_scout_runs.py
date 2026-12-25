@@ -16,6 +16,8 @@ import fakeredis.aioredis
 from langchain_core.tools import BaseTool, tool
 from prometheus_client import REGISTRY
 import pytest
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import never, quiet
 from tests.factories import make_user_id, stable_object_id
 from tests.helpers import captured_wide_event, last_await
 import time_machine
@@ -659,11 +661,11 @@ class TestScoutsRunTogether:
         scouts.keep(_scout(GITHUB))
         scouts.keep(_scout(LINEAR))
         monkeypatch.setattr(service, "SCOUT_CONCURRENCY", 1)
-        monkeypatch.setattr(turn, "SCOUT_TURN_TIMEOUT", timedelta(seconds=0.05))
+        clock = LoopClock(monkeypatch)
 
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
-            if frozen.integration.integration_id == "github":
-                await asyncio.sleep(0.04)
+            clock.move(turn.SCOUT_TURN_TIMEOUT.total_seconds() * 0.8)
+            await quiet()
             return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
@@ -680,11 +682,14 @@ class TestScoutsRunTogether:
         for app in apps:
             scouts.keep(_scout(app))
         monkeypatch.setattr(service, "SCOUT_CONCURRENCY", 1)
-        monkeypatch.setattr(service, "SCOUT_TIME_CAP", timedelta(seconds=0.05))
+        clock = LoopClock(monkeypatch)
+        # The cap, not a scout's own limit, is what passes.
+        monkeypatch.setattr(turn, "SCOUT_TURN_TIMEOUT", 2 * service.SCOUT_TIME_CAP)
 
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "app-1":
-                await asyncio.sleep(3600)
+                clock.move(service.SCOUT_TIME_CAP.total_seconds())
+                await never()
             return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
@@ -717,10 +722,7 @@ class TestScoutsRunTogether:
         monkeypatch.setattr(turn, "SCOUT_TURN_TIMEOUT", timedelta(milliseconds=20))
         monkeypatch.setattr(service, "SCOUT_TIME_CAP", timedelta(seconds=60))
 
-        async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
-            await asyncio.sleep(3600)
-
-        scouts.watch.side_effect = watch
+        scouts.watch.side_effect = never
 
         [linear] = await service.run_scouts(USER)
 
@@ -772,16 +774,18 @@ class TestOneScoutFailing:
     async def test_a_scout_that_never_returns_is_skipped_so_the_next_one_still_runs(
         self, scouts: Scouts, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        clock = LoopClock(monkeypatch)
+
         async def watch(user: Any, user_id: str, frozen: FrozenWatch, tools: ScoutTools) -> Any:
             if frozen.integration.integration_id == "github":
-                await asyncio.sleep(3600)
+                clock.move(turn.SCOUT_TURN_TIMEOUT.total_seconds())
+                await never()
             return Watched([_signal(frozen.integration, "replayed-1")], complete=False)
 
         scouts.watch.side_effect = watch
         scouts.integrations = [GITHUB, LINEAR]
         scouts.keep(_scout(GITHUB))
         scouts.keep(_scout(LINEAR))
-        monkeypatch.setattr(turn, "SCOUT_TURN_TIMEOUT", timedelta(milliseconds=50))
 
         github, linear = await service.run_scouts(USER)
 

@@ -25,8 +25,15 @@ export const useSharedValue = <T,>(first: T) =>
   useState(() => createValue(first))[0];
 export const useDerivedValue = <T,>(get: () => T) => ({ get });
 export const useAnimatedStyle = () => ({});
+export const useFrameCallback = () => undefined;
+export const measure = () => null;
 export const useAnimatedReaction = () => undefined;
 export const useAnimatedRef = () => useRef(null);
+export const SensorType = { GRAVITY: 3 };
+/** A phone that feels nothing. */
+export const useAnimatedSensor = () => ({
+  sensor: useSharedValue({ x: 0, y: 0, z: 0 }),
+});
 export const useScrollOffset = () => useSharedValue(0);
 export const useReducedMotion = () => false;
 export const withSpring = arrive;
@@ -38,7 +45,15 @@ export const cancelAnimation = () => undefined;
 export const scrollTo = () => undefined;
 export const interpolate = () => 1;
 export const interpolateColor = () => "#000000";
-export const Easing = { bezier: () => undefined };
+/** How a thing enters is never seen here. */
+export const FadeIn = undefined;
+export const FadeInDown = undefined;
+export const Easing = {
+  bezier: () => undefined,
+  inOut: () => undefined,
+  sin: undefined,
+  linear: undefined,
+};
 export const LayoutAnimationConfig = ({ children }: { children: ReactNode }) =>
   children;
 /** An animated view is never flattened away. */
@@ -48,5 +63,6 @@ const AnimatedView = (props: ComponentProps<typeof ReactNative.View>) => (
 export default {
   View: AnimatedView,
   ScrollView: ReactNative.ScrollView,
+  Text: ReactNative.Text,
   createAnimatedComponent: <T,>(component: T) => component,
 };

@@ -34,7 +34,6 @@ from pydantic import (
 )
 from pydantic.fields import FieldInfo
 import pytest
-from redis.asyncio import Redis
 from sqlalchemy import (
     CheckConstraint,
     Float,
@@ -45,12 +44,12 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.worker_redis import worker_redis
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
     ensure_postgres_user,
     worker_database_url,
-    worker_redis_url,
 )
 
 from app.agents.skills.models import Skill
@@ -65,7 +64,7 @@ from app.db.repositories.postgres_base import (
     UserScopedPostgresRepository,
     _PostgresBase,
 )
-from app.models.field_types import EMAIL_SHAPE, is_iso_day
+from app.models.field_types import EMAIL_SHAPE, is_iso_day, is_month_start
 from app.models.workflow_models import WorkflowOrigin
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.ids import new_object_id
@@ -205,8 +204,9 @@ _ZONE_NAMES = sorted(
     name for name in zoneinfo.available_timezones() if Timezone.try_parse(name) is not None
 )
 _ZONE_VALIDATOR = cast(Callable[[str], str], cast(AfterValidator, get_args(ValidTimezone)[1]).func)
-_VALIDATED_SHAPES: dict[Callable[[str], str], st.SearchStrategy[str]] = {
+_VALIDATED_SHAPES: dict[Callable[..., object], st.SearchStrategy[object]] = {
     is_iso_day: st.dates().map(date.isoformat),
+    is_month_start: st.dates().map(lambda day: day.replace(day=1)),
     _ZONE_VALIDATOR: st.sampled_from([*_ZONE_NAMES, "+05:30", "-08:00"]),
 }
 
@@ -362,6 +362,7 @@ def _as_a_new_user(values: dict[str, Any]) -> dict[str, Any]:
         "platform_links": None,
         "platform_links_connected_at": None,
         "nurture": None,
+        "deletion": None,
         "hil_preferences": preferences,
     }
 
@@ -456,9 +457,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
-    client: Redis = Redis.from_url(
-        worker_redis_url("redis://localhost:6379/0"), decode_responses=True
-    )
+    client = worker_redis()
     monkeypatch.setattr(redis_cache, "redis", client)
     yield Database(runner, engine)
     runner.run(client.aclose())

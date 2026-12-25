@@ -11,7 +11,10 @@
     "view_comparisons": "Ver comparativas",
     "get_started": "Comenzar",
     "docs_guides": "Guías en la documentación",
-    "section_nav_label": "Ir a una sección"
+    "section_nav_label": "Ir a una sección",
+    "connect_tool_heading": "Conecta {name} con GAIA",
+    "connect_tool_desc": "Usa {name} con tu asistente de IA: conéctalo en menos de dos minutos y automatiza lo que haces en {name} con tus propias palabras.",
+    "connect_tool": "Conectar {name}"
   },
   "alternatives": {
     "breadcrumb": "Alternativas",

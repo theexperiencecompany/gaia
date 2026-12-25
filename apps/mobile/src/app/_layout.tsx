@@ -14,7 +14,6 @@ import {
 } from "@expo-google-fonts/inter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { DarkTheme, Stack, ThemeProvider } from "expo-router";
-import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { HeroUINativeProviderRaw } from "heroui-native/provider-raw";
@@ -29,16 +28,24 @@ import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { usePurchaseUpdates } from "@/features/billing/purchases";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
+import { DevMenuItems } from "@/features/dev-menu/DevMenuItems";
+import { markOpened } from "@/features/first-launch/lib/first-open";
 import { NotificationHost } from "@/features/notifications/components/NotificationHost";
 import { ServerMark } from "@/features/test-people/ServerMark";
 import { SelfUpdate } from "@/features/updates/SelfUpdate";
 import { noteTouch } from "@/features/updates/self-updater";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
+import { hideSplash, holdSplash } from "@/lib/splash";
 import { colors } from "@/ui/theme";
 
-SplashScreen.preventAutoHideAsync().catch(() => undefined);
+/** What stands in for any screen that breaks. */
+export { CrashScreen as ErrorBoundary } from "@/components/CrashScreen";
+
+holdSplash();
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+
+const LOGIN_PATIENCE_MS = 1500;
 
 const HEROUI = { devInfo: { stylingPrinciples: false } };
 
@@ -97,10 +104,16 @@ export default function RootLayout() {
   }, [status]);
 
   useEffect(() => {
-    if (fontsLoaded) {
-      SplashScreen.hideAsync().catch(() => undefined);
+    if (!fontsLoaded || status === "loading") return;
+    if (status === "signedIn") {
+      markOpened();
+      hideSplash();
+      return;
     }
-  }, [fontsLoaded]);
+    // Signed out, the login screen shows itself when it is ready; a link may have opened another.
+    const timer = setTimeout(hideSplash, LOGIN_PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, [fontsLoaded, status]);
 
   if (!fontsLoaded) return null;
 
@@ -137,6 +150,18 @@ export default function RootLayout() {
                     options={{ animation: "default" }}
                   />
                   <Stack.Screen
+                    name="integrations/index"
+                    options={{ animation: "default" }}
+                  />
+                  <Stack.Screen
+                    name="integrations/community"
+                    options={{ animation: "default" }}
+                  />
+                  <Stack.Screen
+                    name="wardrobe"
+                    options={{ presentation: "fullScreenModal" }}
+                  />
+                  <Stack.Screen
                     name="image"
                     options={{ presentation: "fullScreenModal" }}
                   />
@@ -161,6 +186,7 @@ export default function RootLayout() {
               <ActionSheetHost />
               <Toaster theme="dark" position="top-center" />
               <SelfUpdate />
+              <DevMenuItems />
             </HeroUINativeProviderRaw>
           </QueryClientProvider>
         </SafeAreaProvider>

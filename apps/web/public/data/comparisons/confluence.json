@@ -5,7 +5,7 @@
   "tagline": "Atlassian's team wiki and documentation platform",
   "description": "Confluence is Atlassian's enterprise team wiki and knowledge management platform, widely used alongside Jira for software teams. GAIA is a proactive AI assistant that connects documentation to email, tasks, calendar, and the rest of your tools with autonomous action.",
   "metaTitle": "Confluence Alternative With AI: Confluence vs GAIA",
-  "metaDescription": "Confluence holds your team wiki, but you still dig for answers. GAIA works with Jira, email, and tasks and surfaces what you need. See if it fits small teams.",
+  "metaDescription": "Confluence holds your team wiki, with Rovo AI on paid plans. GAIA works with Jira, email, calendar and tasks. See which fits a small team.",
   "keywords": [
     "confluence alternative",
     "gaia vs confluence",
@@ -17,7 +17,7 @@
     "confluence replacement",
     "confluence for small teams alternative"
   ],
-  "intro": "Confluence has been the team wiki of choice for software organizations for nearly two decades. Developed by Atlassian and designed to sit alongside Jira, it provides a structured space for engineering teams, product managers, and technical writers to create and maintain documentation, runbooks, decision logs, project plans, and internal knowledge bases. Its deep Jira integration — linking Confluence pages directly to Jira issues and epics — makes it the natural documentation layer for teams already running on the Atlassian stack.\n\nBut Confluence has a well-known challenge: content creation requires significant manual effort, and pages decay quickly as projects evolve. Teams often end up with outdated documentation that nobody maintains, not because they don't want to, but because keeping Confluence in sync with the fast-moving reality captured in Jira tickets, Slack threads, and email threads is genuinely hard work. Confluence is a passive repository — it stores what you explicitly write into it, but it has no awareness of what is happening in your inbox, your meetings, or your connected tools.\n\nGAIA approaches this differently. As a proactive AI assistant, GAIA can read your Gmail inbox, monitor your Jira board, participate in your Slack threads, and synthesize that information into structured summaries, action items, and documentation — automatically. Rather than requiring engineers and PMs to stop and write up what happened, GAIA captures the signal from where work actually occurs and surfaces it in the format you need. It integrates with Jira, Slack, GitHub, Linear, Notion, and other tools, making it possible to coordinate documentation and action across your entire stack from a single interface.\n\nFor large enterprises deeply invested in the Atlassian ecosystem — with existing Jira integrations, custom Confluence spaces, and established documentation workflows — Confluence remains a powerful choice for structured knowledge management. But for teams who find Confluence becoming a documentation graveyard, or who want an AI assistant that actively keeps their knowledge base current rather than waiting for manual updates, GAIA offers a more dynamic and automated alternative.",
+  "intro": "Confluence has been the team wiki of choice for software organizations for nearly two decades. Developed by Atlassian and designed to sit alongside Jira, it provides a structured space for engineering teams, product managers, and technical writers to create and maintain documentation, runbooks, decision logs, project plans, and internal knowledge bases. Its deep Jira integration, linking Confluence pages directly to Jira issues and epics, makes it the natural documentation layer for teams already running on the Atlassian stack.\n\nBut Confluence has a well-known challenge: content creation requires significant manual effort, and pages decay quickly as projects evolve. Teams often end up with outdated documentation that nobody maintains, not because they don't want to, but because keeping Confluence in sync with the fast-moving reality captured in Jira tickets, Slack threads, and email threads is genuinely hard work. Rovo, Atlassian's AI, now searches connected apps, including email and calendar, and runs agents, but it is built around a company's shared work rather than managing your own inbox and day.\n\nGAIA approaches this differently. As a proactive AI assistant, GAIA can read your Gmail inbox, monitor your Jira board, participate in your Slack threads, and synthesize that information into structured summaries, action items, and documentation, automatically. Rather than requiring engineers and PMs to stop and write up what happened, GAIA captures the signal from where work actually occurs and surfaces it in the format you need. It integrates with Jira, Slack, GitHub, Linear, Notion, and other tools, making it possible to coordinate documentation and action across your entire stack from a single interface.\n\nFor large enterprises deeply invested in the Atlassian ecosystem, with existing Jira integrations, custom Confluence spaces, and established documentation workflows, Confluence remains a powerful choice for structured knowledge management. But for teams who find Confluence becoming a documentation graveyard, or who want a personal assistant that also manages their inbox and calendar, GAIA offers a more dynamic and automated alternative.",
   "rows": [
     {
       "feature": "Core approach",
@@ -27,7 +27,7 @@
     {
       "feature": "AI capabilities",
       "gaia": "Proactive AI reads email, Jira tickets, and Slack to auto-generate summaries, action items, and documentation drafts",
-      "competitor": "Atlassian Intelligence provides in-editor AI writing assistance, page summaries, and Jira-linked smart summaries on demand"
+      "competitor": "Rovo AI search, chat and agents on paid plans, with in-page writing help, summaries and meeting notes"
     },
     {
       "feature": "Jira integration",
@@ -37,12 +37,12 @@
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: reads, triages, drafts replies, and creates tasks or documentation from emails automatically",
-      "competitor": "No email integration; content must be manually entered into Confluence pages"
+      "competitor": "No inbox management listed; Rovo connectors can search Gmail and Outlook mail alongside company knowledge"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and connected tools to surface insights and act before you ask",
-      "competitor": "Passive knowledge base: notifies of page comments and mentions; does not monitor external context"
+      "competitor": "Rovo suggests, drafts and surfaces help before you ask (paid plans), and its agents keep team workflows moving"
     },
     {
       "feature": "Task management",
@@ -52,12 +52,12 @@
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events; generates pre-meeting briefings automatically",
-      "competitor": "Team calendars for tracking team events; no external calendar automation"
+      "competitor": "Team calendars, and Rovo connectors that find events in Google and Outlook calendars"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Todoist, Linear, Jira, and more via MCP",
-      "competitor": "Strong Atlassian ecosystem integration (Jira, Trello, Bitbucket); 3,000+ marketplace apps for broader tool connections"
+      "competitor": "Strong Atlassian ecosystem integration, Rovo connectors, an MCP server and thousands of Marketplace apps"
     },
     {
       "feature": "Collaboration",
@@ -66,34 +66,34 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: data stays in your own infrastructure",
-      "competitor": "Cloud SaaS and Data Center (self-managed) options available; Data Center self-hosting requires a paid license"
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
+      "competitor": "Cloud SaaS; self-managed Data Center closed to new customers in March 2026 and reaches end of life in March 2029"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Confluence has a Free plan for 10 users; paid plans are per seat, with enterprise tiers."
     },
     {
       "feature": "Search and retrieval",
       "gaia": "Semantic search across email, tasks, calendar, and connected tools with AI-powered context understanding",
-      "competitor": "Full-text search across all Confluence content with filtering by space, author, and date"
+      "competitor": "Full-text search with filters, plus Rovo Search across Confluence, Jira, Slack and connected apps"
     }
   ],
   "gaiaAdvantages": [
-    "Proactively generates documentation and summaries from email, meetings, and Jira tickets: no manual writing required",
+    "Proactively generates documentation and summaries from email, calendar, and Jira tickets: no manual writing required",
     "Deep integrations span the full tool stack beyond the Atlassian ecosystem",
     "AI monitors your inbox and Slack to surface action items and keep documentation current automatically",
-    "Source-available and self-hostable: full data ownership with no per-seat licensing cost when self-hosted",
+    "Source-available and self-hostable on your own server, with the AI model you choose",
     "Unified interface for email, tasks, calendar, and documentation instead of switching between Confluence and Jira",
     "Graph-based memory connects people, projects, decisions, and communications across every tool"
   ],
   "competitorAdvantages": [
     "Industry-leading team wiki with deep Jira integration: purpose-built for structured software team documentation",
     "Powerful collaborative editing with version history, comments, and structured page templates for every use case",
-    "Massive marketplace of 3,000+ apps and established enterprise-grade permissions, compliance, and audit features"
+    "Massive marketplace of apps and established enterprise-grade permissions, compliance, and audit features"
   ],
-  "verdict": "Choose Confluence if your organization is invested in the Atlassian stack and needs a structured, enterprise-grade knowledge base tightly integrated with Jira. Choose GAIA if you want an AI assistant that proactively generates and updates documentation from your email, meetings, and Jira tickets — reducing the manual effort that causes Confluence pages to go stale.",
+  "verdict": "Choose Confluence if your organization is invested in the Atlassian stack and needs a structured, enterprise-grade knowledge base tightly integrated with Jira. Choose GAIA if you want an AI assistant that proactively generates and updates documentation from your email, calendar, and Jira tickets — reducing the manual effort that causes Confluence pages to go stale.",
   "faqs": [
     {
       "question": "Can GAIA integrate with Jira like Confluence does?",
@@ -105,7 +105,7 @@
     },
     {
       "question": "How does GAIA help with documentation compared to Confluence?",
-      "answer": "Confluence requires you to manually write and maintain documentation. GAIA can automatically generate summaries, meeting notes, and action items from your email, calendar, and Jira tickets — reducing the effort required to keep knowledge current. You can also ask GAIA to draft or update documentation using natural language."
+      "answer": "Confluence has Rovo on paid plans to draft, summarize and capture meeting notes around your team's pages. GAIA works from your own email, calendar and Jira tickets to draft summaries and action items, and you can ask it to update documentation in plain language. It does not join or record meetings."
     },
     {
       "question": "Can GAIA replace Confluence for engineering team wikis?",

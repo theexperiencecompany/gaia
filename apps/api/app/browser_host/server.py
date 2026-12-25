@@ -48,7 +48,6 @@ from app.browser_host.screencast import run_live_view
 from app.browser_host.storage import add_login
 from app.browser_host.typing import FieldNotForSecretError, FieldNotOnSiteError, type_into_focus
 from app.browser_host.wire import (
-    BrowserHolder,
     ConflictReason,
     CreatedSession,
     CreateSessionRequest,
@@ -372,12 +371,7 @@ async def give_browser(request: Request, session: LiveSession, payload: HolderRe
             "holder": payload.holder.value,
         }
     )
-    give = (
-        session.fit.give_to_user
-        if payload.holder is BrowserHolder.USER
-        else session.fit.give_to_agent
-    )
-    await _within_deadline(request, give)
+    await _within_deadline(request, partial(_host.give_browser, session, payload.holder))
 
 
 @router.post("/sessions/{session_id}/login", status_code=204)

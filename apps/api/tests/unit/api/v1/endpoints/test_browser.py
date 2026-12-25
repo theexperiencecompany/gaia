@@ -14,6 +14,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, call, patch
 
@@ -375,6 +376,20 @@ class TestDecideBrowserHandoff:
             assert (exc.value.status_code, exc.value.detail) == (410, BROWSER_HANDOFF_GONE_DETAIL)
 
         assert button_world.sent == []
+
+    async def test_reopen_starts_nothing_for_an_account_being_deleted(
+        self, button_world: _ButtonWorld, account_owner: AsyncMock
+    ) -> None:
+        """The link needs no sign-in, so the locked account's own sign-in check never sees it."""
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+        account_owner.return_value = SimpleNamespace(deletion=object())
+
+        with pytest.raises(HTTPException) as exc:
+            await live_view_ep.reopen_lapsed_live_view(code)
+
+        assert exc.value.status_code == 410
+        account_owner.assert_awaited_once_with(USER_ID)
+        assert (button_world.sent, button_world.charged) == ([], [])
 
     async def test_a_decision_is_counted_once_as_the_users(
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch

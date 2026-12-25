@@ -4,6 +4,7 @@ import {
   SmartPhone01Icon,
   WorkflowSquare05Icon,
 } from "@icons";
+import { FIRST_JOB_PROMPT } from "@shared/chat";
 import type { Transition } from "motion/react";
 import type React from "react";
 import { LINKED_ACCOUNTS_SETTINGS_PATH } from "@/features/settings/constants";
@@ -23,10 +24,6 @@ export const FIRST_STEPS_WIDGET_HIDDEN_ROUTES: readonly string[] = [
   "/dashboard",
   "/settings",
 ];
-
-/** Asks for one job done now, not a tour: "what can you do" drew feature lists. */
-export const SAY_HI_PROMPT =
-  "What's one thing you can take care of for me today? Start on it.";
 
 /** Under 300ms and ease-out, per the house animation rules. Shared by the
  * chevron, the collapse and the rows so all three move as one gesture. */
@@ -56,7 +53,7 @@ export const FIRST_STEP_DEFINITIONS: Record<FirstStepKey, FirstStepDefinition> =
       label: "Say hi",
       description: "Hand GAIA its first job",
       icon: BubbleChatIcon,
-      action: { kind: "chat", prompt: SAY_HI_PROMPT },
+      action: { kind: "chat", prompt: FIRST_JOB_PROMPT },
     },
     connect_integration: {
       label: "Connect an integration",

@@ -20,13 +20,13 @@ from app.constants.nurture import (
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
     NURTURE_SEND_HOUR_LOCAL,
     NURTURE_STEPS,
-    NURTURE_UTM_MEDIUM,
-    NURTURE_UTM_SOURCE,
+    NurtureAudience,
 )
 from app.models.nurture_models import NurtureHistoryEntry, NurtureStepStatus
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
-from app.services.nurture.predicates import SKIP_PREDICATES
+from app.services.nurture.predicates import REQUIREMENTS, SKIP_PREDICATES
 from app.services.nurture.service import _within_frequency_caps
+from app.utils.timezone import Timezone
 
 _TEMPLATES_DIR = Path(app.__file__).resolve().parent / "templates"
 
@@ -39,7 +39,8 @@ class TestStepRegistry:
     def test_day_offsets_follow_the_documented_schedule(self) -> None:
         # The module docstring documents the run: 1,2,3,5,8,11,14,21. A new
         # step must declare its offset explicitly in the same ascending run.
-        assert [step.day_offset for step in NURTURE_STEPS] == [1, 2, 3, 5, 8, 11, 14, 21]
+        members = [s for s in NURTURE_STEPS if s.audience == NurtureAudience.HAS_ACCESS]
+        assert [step.day_offset for step in members] == [1, 2, 3, 5, 8, 11, 14, 21]
 
     def test_only_morning_brief_is_disabled(self) -> None:
         # The docstring pins this step pending the daily-briefing launch.
@@ -47,7 +48,7 @@ class TestStepRegistry:
         assert disabled == ["morning_brief"]
 
     def test_first_step_teaches_chat_on_day_one(self) -> None:
-        first = NURTURE_STEPS[0]
+        first = next(s for s in NURTURE_STEPS if s.audience == NurtureAudience.HAS_ACCESS)
         assert first.key == "first_win"
         assert first.day_offset == 1
 
@@ -57,6 +58,21 @@ class TestStepRegistry:
                 assert step.skip_predicate in SKIP_PREDICATES, (
                     f"step {step.key}: unknown skip predicate {step.skip_predicate!r}"
                 )
+
+    def test_every_requirement_resolves(self) -> None:
+        for step in NURTURE_STEPS:
+            if step.requires is not None:
+                assert step.requires in REQUIREMENTS, f"step {step.key}: unknown requirement"
+
+    def test_a_followed_step_exists_and_shares_the_audience(self) -> None:
+        by_key = {step.key: step for step in NURTURE_STEPS}
+        for step in NURTURE_STEPS:
+            if step.follows is not None:
+                assert by_key[step.follows].audience == step.audience
+
+    def test_never_paid_people_get_only_the_recovery_emails(self) -> None:
+        recovery = [s.key for s in NURTURE_STEPS if s.audience == NurtureAudience.NEVER_PAID]
+        assert recovery == ["recovery_ready", "recovery_stopped", "recovery_why_left"]
 
     def test_every_context_builder_resolves(self) -> None:
         for step in NURTURE_STEPS:
@@ -93,10 +109,6 @@ class TestGuardrailValues:
         assert NURTURE_MAX_EMAILS_PER_WEEK == 3
         assert NURTURE_MIN_DAYS_BETWEEN_EMAILS == 2
 
-    def test_utm_tags(self) -> None:
-        assert NURTURE_UTM_SOURCE == "nurture"
-        assert NURTURE_UTM_MEDIUM == "email"
-
 
 class TestScheduleFitsTheCaps:
     """Simulate the sequence sending each step at its earliest possible day and prove the 3/week + 2-day spacing cap starves no enabled step."""
@@ -108,11 +120,15 @@ class TestScheduleFitsTheCaps:
     def test_every_enabled_step_can_send_within_its_window(self) -> None:
         sent: list[NurtureHistoryEntry] = []
         for step in NURTURE_STEPS:
-            if not step.enabled:
+            if not step.enabled or step.audience != NurtureAudience.HAS_ACCESS:
                 continue
             window = range(step.day_offset, step.day_offset + NURTURE_BACKFILL_GRACE_DAYS + 1)
             send_day = next(
-                (day for day in window if _within_frequency_caps(sent, self._day(day))),
+                (
+                    day
+                    for day in window
+                    if _within_frequency_caps(sent, self._day(day), Timezone.utc())
+                ),
                 None,
             )
             assert send_day is not None, (

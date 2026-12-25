@@ -1,91 +1,92 @@
 {
   "category": "ai-assistant",
-  "domain": "instinct.co",
+  "domain": "instinct.com",
   "faqs": [
     {
-      "answer": "GAIA works in WhatsApp and Telegram as well as on the web. You text it tasks the same way, and it sees your email and calendar when it acts.",
-      "question": "Can I text GAIA like Instinct?"
+      "question": "What is the best alternative to Instinct?",
+      "answer": "For errands and work in one assistant you can text, try GAIA. For free help with personal errands, Meta's Muse is the closest match and works in WhatsApp. If you already pay for ChatGPT or Claude, look at Dots or Claude Duet."
     },
     {
-      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. There is no per-task metering and no hardware to buy.",
-      "question": "How much does GAIA cost?"
+      "question": "Which assistant can I use on WhatsApp instead of Instinct?",
+      "answer": "GAIA works on WhatsApp today, and on iMessage, Telegram, Slack and Discord with the same memory. Meta's own Muse works there too. Meta's rules for assistants on WhatsApp are changing, so it's worth linking a second app."
     },
     {
-      "answer": "Connect Gmail and Google Calendar first so GAIA has context. Then connect Slack, Notion, or your task tool. Most people delegate their first errand within minutes.",
-      "question": "How do I move from Instinct to GAIA?"
+      "question": "Can GAIA call people like Instinct does?",
+      "answer": "No. GAIA works by text, on the web and in your apps, and you can talk to it by voice, but it doesn't phone businesses for you. If calls are what you need, Instinct is the better pick."
+    },
+    {
+      "question": "How much does GAIA cost?",
+      "answer": "Hosted GAIA is ${{PRO_MONTHLY_PRICE}}/month. You can also host it yourself, free for personal, noncommercial use, and pay only for the AI models it calls."
     }
   ],
   "gaiaAdvantages": [
-    "Text GAIA in WhatsApp and Telegram, the same habit you already have",
-    "Reads email and calendar before acting, so errands fit your schedule",
-    "Graph-based memory that carries context across weeks and months",
-    "Deep integrations instead of one texting channel",
-    "Source-available and self-hostable via Docker"
+    "Text it on iMessage, WhatsApp, Telegram, Slack or Discord",
+    "Handles work too: research, decks, spreadsheets, Slack, Notion, GitHub",
+    "Say a weekly job once and it repeats it",
+    "GAIA never sells your data or trains AI on it",
+    "Public code, and you can run it on your own server"
   ],
   "gaiaFitScore": 4,
   "gaiaReplaces": [
-    "Travel and errand requests you currently text to Instinct",
-    "Copying booking details into your calendar by hand",
-    "Following up on errands across separate apps",
-    "Keeping trip context in your head instead of your assistant"
+    "Trips, tables and bookings on websites",
+    "Emails and follow-ups you'd rather not write",
+    "Reminders that turn up at the right moment",
+    "Plans you keep putting off, with the research done"
   ],
   "keywords": [
     "instinct alternative",
     "instinct ai alternative",
-    "instinct sms alternative",
-    "instinct source-available alternative",
-    "instinct ai replacement",
+    "instinct alternatives",
+    "apps like instinct",
+    "instinct whatsapp alternative",
+    "open source instinct alternative",
     "instinct alternative {{CURRENT_YEAR}}"
   ],
-  "metaDescription": "Need an Instinct alternative you can inspect? GAIA texts back in WhatsApp and Telegram, and adds source-available code, deep tools, and self-hosting.",
-  "metaTitle": "Best Instinct Alternative: Source-Available SMS AI",
+  "metaDescription": "Looking for an Instinct alternative? Text GAIA on iMessage, WhatsApp, Telegram, Slack or Discord and hand over work as well as errands. Its code is public.",
+  "metaTitle": "Best Instinct Alternative: Text It or Host It",
   "migrationSteps": [
-    "List the errands you text to Instinct most: travel, bookings, reminders",
-    "Connect Gmail and Google Calendar so GAIA has your schedule and inbox",
-    "Message GAIA in WhatsApp or Telegram with your next errand",
-    "Review how GAIA connects the errand to your calendar, then keep delegating"
+    "Write down the last five things you asked Instinct to do",
+    "Connect your email, calendar and the apps those jobs touch",
+    "Link the chat app you use most and text GAIA the first one",
+    "Remove Instinct's access to accounts you no longer want it to see"
   ],
   "name": "Instinct",
   "painPoints": [
-    "Instinct handles errands by text and call, with your context held inside a closed product",
-    "Waitlist-era access means availability and features keep shifting",
-    "Travel and errands are the focus, so broader automation across dozens of tools lives elsewhere",
-    "Closed product with no self-hosted option and no public roadmap",
-    "Preferences and history stay inside a system you cannot inspect or self-host"
+    "Off WhatsApp since December 14, 2026, except in Europe, Brazil and Turkey",
+    "Access was still by invitation in early December 2026",
+    "Made for errands, so there's less for your work tools",
+    "Some information may be used to train AI unless you opt out",
+    "Free for now, with fees possible later"
   ],
   "slug": "instinct",
-  "tagline": "Errands by text, minus the open code.",
-  "whyPeopleLook": "Instinct proves that texting an errand beats opening an app. But users outgrow the closed channel: the context stays inside a product they cannot inspect or self-host. People looking for an Instinct alternative want the same texting habit backed by source-available code, broader integrations, and memory they control.",
+  "tagline": "Keep texting your assistant. Give it bigger jobs.",
+  "whyPeopleLook": "Instinct proved that texting an errand beats opening an app. People look for an alternative for a few reasons. Some used it on WhatsApp, where it stopped working in most countries on December 14, 2026. Some are still waiting for an invitation. Some want help with work, in tools Instinct doesn't cover. And some would like to know more about what happens to the things they tell it.",
   "comparisonRows": [
     {
-      "feature": "Core approach",
-      "gaia": "Keep the texting habit and gain an OS that connects errands to email, calendar, and tasks",
-      "competitor": "Runs travel bookings and errands through text messages"
+      "feature": "Chat apps",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "iMessage, SMS, RCS in the US, Telegram and Signal; WhatsApp in a few regions"
     },
     {
-      "feature": "Interface",
-      "gaia": "Text from WhatsApp and Telegram plus full apps on web, desktop, and mobile",
-      "competitor": "Text or call over WhatsApp, iMessage, and email"
+      "feature": "Best at",
+      "gaia": "Work and life in one place",
+      "competitor": "Everyday errands"
     },
     {
-      "feature": "Email and calendar",
-      "gaia": "Every request checked against Gmail and Calendar, so errands fit the real schedule",
-      "competitor": "Connects to email, messages, calendar, and devices"
+      "feature": "Phone calls",
+      "gaia": "No",
+      "competitor": "Yes"
     },
     {
-      "feature": "Memory",
-      "gaia": "Context carried across weeks and months, growing with every connected tool",
-      "competitor": "Stores your preferences and acts across connected apps"
+      "feature": "Training on your data",
+      "gaia": "Never",
+      "competitor": "Some information, unless you opt out"
     },
     {
-      "feature": "Openness",
-      "gaia": "Code you can inspect and a stack you can self-host for non-commercial use",
-      "competitor": "Closed product on a waitlist rollout"
-    },
-    {
-      "feature": "Setup",
-      "gaia": "Tools connected once, then text, talk, or type from anywhere",
-      "competitor": "Text and go, nothing to configure"
+      "feature": "Run it yourself",
+      "gaia": "Yes, with Docker",
+      "competitor": "No"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

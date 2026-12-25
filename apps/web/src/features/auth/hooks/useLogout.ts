@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { del } from "idb-keyval";
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
+import { DESKTOP_LOGIN_PATH } from "@/features/auth/constants";
 import { useElectron } from "@/hooks/useElectron";
 import { resetUser } from "@/lib/analytics";
 import { db } from "@/lib/db/chatDb";
@@ -103,7 +104,7 @@ export const useLogout = () => {
       // Electron, (landing) has no ElectronRouteGuard to bounce logged-out
       // users, so desktop goes to the desktop login screen instead of "/".
       if (returnUrl) router.push(loginHref(returnUrl));
-      else router.push(isElectron ? "/desktop-login" : "/");
+      else router.push(isElectron ? DESKTOP_LOGIN_PATH : "/");
     },
     [clearAllStorage, router, isElectron],
   );

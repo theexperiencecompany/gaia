@@ -12,6 +12,7 @@ from app.constants.log_tags import LogTag
 from app.db.rabbitmq import RabbitMQPublisher
 from app.services import readiness
 from app.services.readiness import DependencyNotConnectedError
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event
 
 
@@ -23,15 +24,11 @@ async def _refuses() -> None:
     raise ConnectionRefusedError("connect to chromadb:8000 refused — secret-host")
 
 
-async def _hangs() -> None:
-    await asyncio.sleep(60)
-
-
 async def _hangs_through_cancellation() -> None:
     try:
-        await asyncio.sleep(60)
+        await never()
     except asyncio.CancelledError:
-        await asyncio.sleep(60)  # asyncpg's cancel waits on a paused server
+        await never()  # asyncpg's cancel waits on a paused server
 
 
 @pytest.fixture
@@ -40,7 +37,7 @@ def checks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         readiness,
         "DEPENDENCY_CHECKS",
-        {"postgres": _answers, "chromadb": _refuses, "redis": _hangs},
+        {"postgres": _answers, "chromadb": _refuses, "redis": never},
     )
 
 
@@ -52,14 +49,6 @@ async def test_each_dependency_reports_its_own_outcome(checks: None) -> None:
     assert by_name["postgres"].ok is True
     assert by_name["chromadb"].error_type == "ConnectionRefusedError"
     assert by_name["redis"].error_type == "TimeoutError"
-
-
-async def test_a_hung_dependency_is_cut_off_at_the_timeout(checks: None) -> None:
-    started = asyncio.get_running_loop().time()
-
-    await readiness.check_readiness()
-
-    assert asyncio.get_running_loop().time() - started < 1
 
 
 async def test_a_ping_that_outlives_its_cancellation_cannot_stall_the_probe(
@@ -135,7 +124,7 @@ async def test_an_abandoned_ping_is_held_until_it_finishes_then_released(
 
     async def slow_to_stop() -> None:
         try:
-            await asyncio.sleep(60)
+            await never()
         except asyncio.CancelledError:
             await release.wait()
             raise
@@ -157,7 +146,7 @@ async def test_an_abandoned_ping_that_fails_while_stopping_is_never_reported_unr
 ) -> None:
     async def fails_while_stopping() -> None:
         try:
-            await asyncio.sleep(60)
+            await never()
         except asyncio.CancelledError:
             raise ConnectionError("pool closed") from None
 

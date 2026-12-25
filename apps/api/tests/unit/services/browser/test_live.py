@@ -59,6 +59,7 @@ from app.services.browser.exceptions import (
     BrowserUnavailableError,
     BrowserWaitsOnUser,
 )
+from app.services.browser.host_provider import chrome_host_url
 from app.services.browser.live import (
     LiveBrowser,
     after_run,
@@ -70,7 +71,7 @@ from app.services.browser.live import (
 )
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.sandbox_runner import Answerer, CellResult, navigation_cell
-from app.services.browser.session import BrowserHostSession, chrome_host_url
+from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import (
     BrowserRecord,
@@ -87,6 +88,7 @@ from app.services.browser.tasks import site_waiting_on_user
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.conversation_wire import ToolDataEntry
+from tests._harness.waits import quiet
 from tests.unit.services.browser.conftest import (
     FakeHostClient,
     browser_owner,
@@ -1206,7 +1208,7 @@ async def test_two_chats_opening_at_once_never_exceed_the_cap(
     opened = host.open_host_session
 
     async def slow(*, user_id: str, host_url: str, start_url: str) -> BrowserHostSession:
-        await asyncio.sleep(0.05)
+        await quiet()
         return await opened(user_id=user_id, host_url=host_url, start_url=start_url)
 
     monkeypatch.setattr(live, "open_host_session", slow)
@@ -1386,7 +1388,7 @@ async def test_a_release_waits_for_the_card_still_publishing(host: _Host) -> Non
     published: list[str] = []
 
     async def publishing() -> None:
-        await asyncio.sleep(0.01)
+        await quiet()
         published.append("card")
 
     browser.card_publish = asyncio.create_task(publishing())

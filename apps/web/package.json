@@ -18,6 +18,7 @@
   ],
   "scripts": {
     "extract-icons": "tsx scripts/extract-icon-paths.ts",
+    "render-held-logos": "tsx scripts/render-held-logos.ts",
     "sync-wake-word-runtime": "node scripts/sync-wake-word-runtime.mjs",
     "extract-blog": "node scripts/extract-blog-data.mjs",
     "image-dimensions": "node scripts/generate-image-dimensions.mjs",
@@ -79,6 +80,7 @@
     "@radix-ui/react-tooltip": "^1.2.12",
     "@radix-ui/react-visually-hidden": "^1.2.7",
     "@react-types/shared": "^3.36.0",
+    "@rive-app/webgl2": "^2.61.0",
     "@sentry/nextjs": "^10.75.2",
     "@shadcn/react": "^0.2.1",
     "@supermemory/memory-graph": "^0.2.3",

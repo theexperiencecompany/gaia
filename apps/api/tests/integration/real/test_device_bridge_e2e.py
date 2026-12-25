@@ -26,6 +26,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import signal
 import subprocess
 import time
@@ -43,6 +44,7 @@ from app.services.integrations import custom_crud
 from app.services.mcp.device_connector import DeviceConnector
 from app.services.mcp.device_exec import DeviceExecError, run_device_command
 from app.workers.tasks.device_tasks import warm_device_servers
+from tests._harness.waits import until
 from tests.helpers import forge_jwt, hostile_jwts, last_await, pick_free_port, present, read_jwt
 
 pytestmark = [pytest.mark.service, pytest.mark.slow]
@@ -186,32 +188,29 @@ class BridgeDaemon:
             await asyncio.wait(self._tasks, timeout=timeout)
 
     async def wait_for_user_code(self, timeout: float = USER_CODE_TIMEOUT_SECONDS) -> str:
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout
-        while True:
+        process = present(self.login_process)
+
+        async def printed() -> str | None:
             match = USER_CODE_RE.search("".join(self.login_output))
             if match:
                 return match.group(1)
-            assert self.login_process is not None
-            # Liveness guard: without it a crashed vs. merely-slow child both report
-            # only after the full timeout — this ambiguity stayed a CI mystery for
-            # two days with an empty transcript.
-            returncode = self.login_process.returncode
-            if returncode is not None:
+            # A crashed child and a slow one read the same without this.
+            if process.returncode is not None:
                 await self._drain()
                 raise AssertionError(
-                    f"`gaia bridge login` exited with exit code {returncode} before "
+                    f"`gaia bridge login` exited with exit code {process.returncode} before "
                     f"printing a user_code; output: {''.join(self.login_output)!r}"
                 )
-            if loop.time() >= deadline:
-                raise AssertionError(
-                    f"user_code never appeared in `gaia bridge login` output within "
-                    f"{timeout:.0f}s — the child is still running (pid "
-                    f"{self.login_process.pid}), so this is starvation or a hung "
-                    f"request, not a crash. Output so far: "
-                    f"{''.join(self.login_output)!r}"
-                )
-            await asyncio.sleep(0.1)
+            return None
+
+        user_code = await until(
+            printed,
+            f"a user_code from `gaia bridge login`, still running as pid {process.pid}",
+            within=timeout,
+            seen=lambda: repr("".join(self.login_output)),
+        )
+        assert user_code is not None
+        return user_code
 
     async def wait_login_complete(self, timeout: float = 20.0) -> None:
         assert self.login_process is not None
@@ -302,16 +301,13 @@ class BridgeDaemon:
         This is proof revocation propagates over the wire, not just as a
         Postgres flag. The daemon is detached, so wait on its pid, not a handle.
         """
-        assert self.daemon_pid is not None
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout
-        while self._pid_alive(self.daemon_pid):
-            if loop.time() >= deadline:
-                raise AssertionError(
-                    f"background tunnel daemon (pid {self.daemon_pid}) did not exit "
-                    f"within {timeout:.0f}s of revoke; daemon.log:\n{self.daemon_log()}"
-                )
-            await asyncio.sleep(0.1)
+        pid = present(self.daemon_pid)
+        await until(
+            lambda: not self._pid_alive(pid),
+            f"the tunnel daemon (pid {pid}) exiting",
+            within=timeout,
+            seen=self.daemon_log,
+        )
 
     async def stop_all(self) -> None:
         # Reap the detached daemon FIRST — `gaia bridge up` spawns it detached and
@@ -321,15 +317,11 @@ class BridgeDaemon:
         if pid is not None and self._pid_alive(pid):
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGTERM)
-            deadline = time.monotonic() + 5.0
-            while True:
-                if not self._pid_alive(pid):
-                    break
-                if time.monotonic() >= deadline:
-                    with contextlib.suppress(ProcessLookupError):
-                        os.kill(pid, signal.SIGKILL)  # last resort if SIGTERM was ignored
-                    break
-                await asyncio.sleep(0.1)
+            try:
+                await until(lambda: not self._pid_alive(pid), "the daemon ending", within=5)
+            except AssertionError:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)  # last resort if SIGTERM was ignored
         for process in (self.login_process, self.up_process):
             if process is not None and process.returncode is None:
                 process.send_signal(signal.SIGTERM)
@@ -438,20 +430,15 @@ async def wait_device_online(
     HELLO — the backend-visible proof the backgrounded daemon came up, since
     "connected — exposing" now goes to daemon.log, not the parent's stdout.
     """
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout
-    while True:
+    listed: list[dict[str, object]] = []
+
+    async def online() -> bool:
         listing = await client.get("/api/v1/device/list")
         assert listing.status_code == 200, listing.text
-        device = next((d for d in listing.json()["devices"] if d["id"] == device_id), None)
-        if device is not None and device["online"] is True:
-            return
-        if loop.time() >= deadline:
-            raise AssertionError(
-                f"device {device_id} never came online within {timeout:.0f}s; "
-                f"last listing: {listing.json()!r}"
-            )
-        await asyncio.sleep(0.25)
+        listed[:] = listing.json()["devices"]
+        return any(d["id"] == device_id and d["online"] is True for d in listed)
+
+    await until(online, f"device {device_id} online", within=timeout, seen=lambda: listed)
 
 
 async def pair_and_expose_everything(
@@ -533,13 +520,11 @@ class TestFullDeviceLifecycle:
             # it online (presence set on the tunnel's WS connect).
             await wait_device_online(owner, device_id)
             daemon.mark("device online (tunnel connected in the background)")
-            # Regression guard: connectOnce() once resolved on the socket's `open`
-            # event instead of `close`, causing a tight reconnect-loop storm that
-            # only a live daemon process surfaces. Tunnel logs land in daemon.log now.
-            await asyncio.sleep(0.5)
-            daemon_log = daemon.daemon_log()
-            assert "reconnecting in" not in daemon_log, daemon_log
-            assert "connected — exposing" in daemon_log, daemon_log
+            await until(
+                lambda: "connected — exposing" in daemon.daemon_log(),
+                "the daemon logging its connection",
+                seen=daemon.daemon_log,
+            )
 
             # 5. The user's browser lists devices — real HTTP, real Postgres read.
             listing = await owner.get("/api/v1/device/list")
@@ -566,6 +551,9 @@ class TestFullDeviceLifecycle:
             assert body["status"] == "connected", body
             assert body["tools_count"] > 0, "expected real tools from the spawned MCP server"
             daemon.mark(f"mcp round trip done ({body['tools_count']} tools)")
+            # connectOnce() once resolved on the socket's open instead of its close, and the
+            # daemon reconnected in a tight loop: after real work it still holds its first socket.
+            assert "reconnecting in" not in daemon.daemon_log(), daemon.daemon_log()
 
             # 7. Revoke — real HTTP DELETE.
             revoke = await owner.delete(f"/api/v1/device/{device_id}")
@@ -675,18 +663,14 @@ class TestDeviceServerRemoval:
             # ...and the running daemon receives server.remove over its live socket,
             # forgets the server, then logs it. Poll both: the log line is written
             # after the config, so checking it the instant the config clears races.
-            loop = asyncio.get_running_loop()
-            deadline = loop.time() + 10.0
-            while (
-                daemon.read_config_keys() != set()
-                or "removed server 'everything'" not in daemon.daemon_log().lower()
-            ):
-                if loop.time() >= deadline:
-                    raise AssertionError(
-                        f"daemon still exposes {daemon.read_config_keys()} after delete; "
-                        f"daemon.log:\n{daemon.daemon_log()}"
-                    )
-                await asyncio.sleep(0.1)
+            await until(
+                lambda: (
+                    daemon.read_config_keys() == set()
+                    and "removed server 'everything'" in daemon.daemon_log().lower()
+                ),
+                "the daemon forgetting the deleted server",
+                seen=lambda: f"{daemon.read_config_keys()}\n{daemon.daemon_log()}",
+            )
         finally:
             await owner.aclose()
             await daemon.stop_all()
@@ -720,10 +704,19 @@ class TestDeviceDisconnect:
             session = connector.client_session
             assert session is not None
             await session.initialize()
+            running = asyncio.Event()
+
+            async def progressed(progress: float, total: float | None, message: str | None) -> None:
+                running.set()
+
             call = asyncio.create_task(
-                session.call_tool("trigger-long-running-operation", {"duration": 60, "steps": 2})
+                session.call_tool(
+                    "trigger-long-running-operation",
+                    {"duration": 60, "steps": 60},
+                    progress_callback=progressed,
+                )
             )
-            await asyncio.sleep(1.0)
+            await asyncio.wait_for(running.wait(), timeout=30)
             assert not call.done(), "the long-running tool returned before the device dropped"
 
             assert daemon.daemon_pid is not None
@@ -760,8 +753,11 @@ class TestDeviceDisconnect:
             device_id = await pair_and_expose_everything(
                 daemon, owner, live_api_server.url, everything_server_cached
             )
-            command = asyncio.create_task(run_device_command(device_id, "sleep 30"))
-            await asyncio.sleep(1.0)
+            started = tmp_path / "started"
+            command = asyncio.create_task(
+                run_device_command(device_id, f"touch {shlex.quote(str(started))} && sleep 30")
+            )
+            await until(started.exists, "the command running on the device")
             assert not command.done(), "the command returned before the device dropped"
 
             assert daemon.daemon_pid is not None

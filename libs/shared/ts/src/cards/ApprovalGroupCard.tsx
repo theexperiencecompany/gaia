@@ -1,5 +1,5 @@
 import { Box, Button } from "@card-kit";
-import { approvalsApi, toast } from "@card-kit/app";
+import { approvalsApi, isAskedAtMessageBox, toast } from "@card-kit/app";
 import { ShieldIcon } from "@icons";
 import { useState } from "react";
 import type { ApprovalDecision, ApprovalRequestData } from "../chat";
@@ -56,7 +56,7 @@ export function ApprovalGroupCard({ items }: Readonly<ApprovalGroupCardProps>) {
 
   return (
     <Box className="flex w-full max-w-2xl flex-col gap-3">
-      {pending.length > 1 && (
+      {pending.length > 1 && !isAskedAtMessageBox && (
         <Box
           className={surfaceVariants({
             className: "flex w-full items-center gap-3",

@@ -20,6 +20,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.schemas.browser import LapsedCodeRecord
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.browser.exceptions import BrowserHandoffNotOwned
 from app.services.browser.live import settle_handoff
@@ -80,9 +81,12 @@ async def decide_handoff_by_button(
 
 
 async def step_still_waiting(code: str) -> LapsedCodeRecord | None:
-    """Return the step a lapsed link was sent for while it still waits on the user, its browser paused or about to be; else None."""
+    """Return the step a lapsed link was sent for while it still waits on the user, its browser paused or about to be; else None.
+
+    None too for an account being deleted: the link needs no sign-in, so it would start a run for them.
+    """
     lapsed = await read_lapsed_code(code)
-    if lapsed is None:
+    if lapsed is None or await is_being_deleted(lapsed.user_id):
         return None
     paused = await load_paused(lapsed.conversation_id)
     if paused is not None and paused.handoff_id == lapsed.handoff_id:
