@@ -154,6 +154,8 @@ export default function TaskPanel({
   // Switched off by you, not paused by GAIA.
   const isSwitchedOff = isOff && !task.pauseReason;
   const repeats = isRepeating(task.when);
+  // Waiting for its date, which you may not want to wait for.
+  const isAhead = task.state === "scheduled" && task.when.kind === "at";
 
   /** Does one thing at a time; the API client says why when it can't. */
   const act = async (action: () => Promise<unknown>) => {
@@ -288,7 +290,7 @@ export default function TaskPanel({
       )}
 
       <div className="flex items-center gap-2 p-3">
-        {!isYours && !isOff && (repeats || task.isOnDemand) && (
+        {!isYours && !isOff && (repeats || task.isOnDemand || isAhead) && (
           <GaiaButton
             size="sm"
             variant="default-soft"
@@ -299,7 +301,7 @@ export default function TaskPanel({
             className="text-sm"
           >
             <PlayIcon className="size-4" />
-            Run now
+            {isAhead ? "Start now" : "Run now"}
           </GaiaButton>
         )}
         {!isYours && (

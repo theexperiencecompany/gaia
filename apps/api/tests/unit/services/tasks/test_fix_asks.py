@@ -94,6 +94,13 @@ def test_an_app_that_signed_gaia_out_is_named_and_can_be_signed_in_to() -> None:
     )
 
 
+def test_an_app_never_connected_is_asked_for_by_the_task_that_needs_it() -> None:
+    """Regression: the list said "This needs Gmail" and nothing on the page said what "this" was."""
+    gmail = TaskApp(integration_id="gmail", name="Gmail", is_connected=False, is_expired=False)
+    ask = shown_fix(TASK, TaskNeed.CONNECT, [gmail], [])
+    assert ask.happened == f"“{TASK.title}” needs Gmail, which isn't connected."
+
+
 def _wait(**fields: object) -> WaitDocument:
     said = {
         "id": WAIT,

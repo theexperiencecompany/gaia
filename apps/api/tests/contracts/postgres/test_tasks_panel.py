@@ -110,7 +110,7 @@ async def test_a_question_a_sign_in_answers_is_asked_as_that_sign_in(db: AsyncEn
         "gmail",
     )
     assert (shown.ask.happened, shown.ask.prompt) == (
-        "This needs Gmail, which isn't connected.",
+        f"“{task.title}” needs Gmail, which isn't connected.",
         "Connect Gmail?",
     )
 

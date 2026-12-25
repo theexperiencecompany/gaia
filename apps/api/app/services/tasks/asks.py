@@ -20,11 +20,11 @@ from app.schemas.tasks import TaskAskResponse
 from app.services.conversation.work_log import logged_requests
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
 
-#: What happened and what the user is asked, where only code can know it; {app} is the app it needs.
+#: What happened and what the user is asked, where only code can know it; {what} is the task, {app} the app it needs.
 _TO_PUT_RIGHT = {
     TaskNeed.RECONNECT: ("GAIA was signed out of {app}.", "Sign in to {app} again?"),
-    TaskNeed.CONNECT: ("This needs {app}, which isn't connected.", "Connect {app}?"),
-    TaskNeed.BROKEN_LINK: ("The task this waited for was deleted.", "Choose when it starts?"),
+    TaskNeed.CONNECT: ("{what} needs {app}, which isn't connected.", "Connect {app}?"),
+    TaskNeed.BROKEN_LINK: ("The task {what} waited for was deleted.", "Choose when it starts?"),
 }
 _UNNAMED_APP = "an app it uses"
 #: A watch that can't see its source, with why when it is known.
@@ -131,13 +131,13 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
     """
     app = get_integration_by_id(wait.connects_integration) if wait.connects_integration else None
     if app is not None:
-        happened, question = _TO_PUT_RIGHT[TaskNeed.CONNECT]
+        happened, question = _to_put_right(TaskNeed.CONNECT, "This", app.name)
         return TaskAsk(
             task_id=wait.waiter_id,
             kind=TaskNeed.CONNECT,
             id=wait.id,
-            happened=happened.format(app=app.name),
-            prompt=question.format(app=app.name),
+            happened=happened,
+            prompt=question,
             asked_at=wait.created_at,
             connects=app.id,
         )
@@ -175,7 +175,7 @@ def shown_fix(
         happened, question = _out_of_sight(triggers), _LOOK_ELSEWHERE
     else:
         name = app.name if app is not None else _UNNAMED_APP
-        happened, question = (words.format(app=name) for words in _TO_PUT_RIGHT[need])
+        happened, question = _to_put_right(need, _quoted(task), name)
     return TaskAskResponse(
         kind=need,
         group=AskGroup.FIX,
@@ -185,6 +185,15 @@ def shown_fix(
         connects=app.integration_id if app is not None else None,
         choices=[],
     )
+
+
+def _to_put_right(need: TaskNeed, what: str, app: str) -> tuple[str, str]:
+    happened, question = _TO_PUT_RIGHT[need]
+    return happened.format(what=what, app=app), question.format(app=app)
+
+
+def _quoted(task: TaskDocument) -> str:
+    return f"“{task.title}”"
 
 
 def _out_of_sight(triggers: Sequence[TaskTriggerDocument]) -> str:
@@ -201,9 +210,16 @@ def _out_of_sight(triggers: Sequence[TaskTriggerDocument]) -> str:
 
 
 def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> TaskAskResponse:
-    """Return what a task asks of the user as it is shown."""
+    """Return what a task asks of the user as it is shown, in a list that names no task beside it."""
+    app = get_integration_by_id(ask.connects) if ask.connects else None
+    happened = (
+        ask.happened
+        if app is None
+        else _to_put_right(TaskNeed.CONNECT, _quoted(task), app.name)[0]
+    )
     return TaskAskResponse(
-        **ask.model_dump(exclude={"because"}),
+        **ask.model_dump(exclude={"because", "happened"}),
+        happened=happened,
         because=_WHAT_FOR.format(title=task.title) if len(ask.actions) > 1 else ask.because,
         group=_group_of(task, ask),
         after=_after(ask.draft, zone, now) if ask.draft is not None else None,

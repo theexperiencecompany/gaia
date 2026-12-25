@@ -87,6 +87,15 @@ async def run_now(user_id: str, task_id: str, now: datetime) -> TaskRunDocument:
         raise rule_broken("This task is done. Reopen it to run it again")
     if await task_run_repository.live(task_id) is not None:
         raise rule_broken("It's already running")
+    triggers = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
+    for trigger in triggers:
+        # Started early, a one-off must not start a second time on its date.
+        if trigger.kind is TriggerKind.AT and trigger.next_fire_at is not None:
+            await task_trigger_repository.update(
+                trigger.id,
+                user_id=user_id,
+                update=_moved_on(trigger, None, now, is_missed=False),
+            )
     return await _open(task, _Start(RunCause.MANUAL), now)
 
 

@@ -184,19 +184,19 @@ function every(step: number, unit: "minute" | "hour"): string {
 /** The most times a day a label lists before it counts them instead. */
 const MAX_LISTED_TIMES = 2;
 
+/** "Every 3 days, 9 AM", or null for any other cron. */
+function fewDaysLabel(cron: string): string | null {
+  const few = /^(\d+) (\d+) \*\/(\d+) \* \*$/.exec(cron.trim());
+  if (!few) return null;
+  return `Every ${few[3]} days, ${clock(Number(few[2]), Number(few[1]))}`;
+}
+
 /** Short labels for the common crons the picker cannot hold: steps and several times a day. */
 function patternLabel(cron: string): string | null {
   const [minute, hour, dayOfMonth, month, dayOfWeek, ...rest] = cron
     .trim()
     .split(/\s+/);
   if (rest.length > 0 || month !== "*") return null;
-  const dayStep = readStep(dayOfMonth ?? "");
-  if (dayStep && dayStep.step > 1 && dayStep.from === undefined) {
-    const isDaily = dayOfWeek === "*" && WHOLE.test(minute) && WHOLE.test(hour);
-    return isDaily
-      ? `Every ${dayStep.step} days, ${clock(Number(hour), Number(minute))}`
-      : null;
-  }
   if (dayOfMonth !== "*") return null;
   const days = dayOfWeek === "*" ? null : readDays(dayOfWeek ?? "");
   if (dayOfWeek !== "*" && !days) return null;
@@ -249,7 +249,9 @@ function daysUntilNext(repeat: Repeat): number | undefined {
 /** On repeat: the cron, in the timezone it runs in. */
 export function onSchedule(cron: string, timezone?: string): TaskWhen {
   const repeat = fromCron(cron);
-  const named = repeat ? repeatLabel(repeat) : patternLabel(cron);
+  const named = repeat
+    ? repeatLabel(repeat)
+    : (fewDaysLabel(cron) ?? patternLabel(cron));
   return {
     kind: "schedule",
     cron,

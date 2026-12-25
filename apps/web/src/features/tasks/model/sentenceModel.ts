@@ -152,8 +152,7 @@ const ARRANGES =
   /^(book|reserve|find|look up|compare|research|plan|prepare|draft|organi[sz]e|arrange|order)\b/i;
 
 const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-const DAY =
-  "(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?s?";
+const DAY = "(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?s?";
 const PLURAL_DAY = "(?:sun|mon|tues|wednes|thurs|fri|satur)days";
 const AND = String.raw`(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)`;
 const listOf = (day: string) => `${day}(?:${AND}${day})*`;
@@ -435,10 +434,7 @@ export function readSentence(
   const askGaia = ASK_GAIA.exec(text);
 
   const leads = [spanOf(remind, "who"), spanOf(askGaia, "who")];
-  const named = [
-    ...read.marks,
-    ...leads,
-  ].filter((mark) => mark !== null);
+  const named = [...read.marks, ...leads].filter((mark) => mark !== null);
   const verb = titleWithout(text, named);
   const handsOver =
     !remind &&
@@ -450,8 +446,12 @@ export function readSentence(
   const isYours = assignee ? assignee === "you" : !handsOver;
 
   const isKept = isYours || waitsFor(read.role, verb);
-  const when = isKept ? { ...read.when, ...(stops && { ends: stops.ends }) } : NO_WHEN;
-  const whenMarks = isKept ? [...read.marks, ...(stops ? [stops.mark] : [])] : [];
+  const when = isKept
+    ? { ...read.when, ...(stops && { ends: stops.ends }) }
+    : NO_WHEN;
+  const whenMarks = isKept
+    ? [...read.marks, ...(stops ? [stops.mark] : [])]
+    : [];
   // An event, a watch or the day a thing is for stays in the title: "add it to Notion" alone loses what "it" is.
   const staysInTitle =
     when.kind === "event" || when.kind === "watch" || read.role === "about";
