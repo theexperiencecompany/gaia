@@ -59,6 +59,7 @@ from app.services.browser.exceptions import (
     BrowserUnavailableError,
     BrowserWaitsOnUser,
 )
+from app.services.browser.host_provider import chrome_host_url
 from app.services.browser.live import (
     LiveBrowser,
     after_run,
@@ -70,7 +71,7 @@ from app.services.browser.live import (
 )
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.sandbox_runner import Answerer, CellResult, navigation_cell
-from app.services.browser.session import BrowserHostSession, chrome_host_url
+from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import (
     BrowserRecord,

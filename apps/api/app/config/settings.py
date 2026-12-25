@@ -32,7 +32,7 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
-from app.constants.browser import BROWSER_RUN_CAP_SECONDS
+from app.constants.browser import BROWSER_RUN_CAP_SECONDS, BrowserProvider
 from app.constants.email import BRIEF_SENDER, EmailProviderName, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
@@ -295,6 +295,19 @@ class Settings(BrowserHostSettings):
         except (TypeError, ValueError):
             return CRAWL4AI_DEFAULT_MAX_BROWSERS
         return max(CRAWL4AI_MIN_MAX_BROWSERS, parsed)
+
+    # --- Browser providers: "local" (our servers) or "cloudflare", one switch per job ---
+
+    # PDF exports and brief images; cloudflare opens a Browser Run session.
+    RENDER_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # Page fetch, deep research and profile crawls; cloudflare reads pages through Browser Run.
+    CRAWL_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # The agent's live browser; cloudflare gives each session its own Container.
+    LIVE_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # API token with "Browser Run - Edit", on CLOUDFLARE_ACCOUNT_ID.
+    CLOUDFLARE_BROWSER_RUN_TOKEN: str | None = None
+    # https origin of apps/browser-host-worker; it shares BROWSER_HOST_KEY with the API.
+    BROWSER_CONTAINERS_URL: str | None = None
 
     # --- Browser automation ---
     # Always on in every environment; an unreachable host fails loudly at task time.
@@ -770,6 +783,35 @@ class Settings(BrowserHostSettings):
                 "set the new name and remove the old one."
             )
         return self
+
+    @model_validator(mode="after")
+    def _cloudflare_browsers_can_be_reached(self) -> Self:
+        """Refuse a cloudflare browser provider whose keys are missing: every browser it opens would fail."""
+        needed: dict[str, tuple[BrowserProvider, dict[str, str | None]]] = {
+            "RENDER_BROWSER_PROVIDER": (self.RENDER_BROWSER_PROVIDER, self._browser_run_keys()),
+            "CRAWL_BROWSER_PROVIDER": (self.CRAWL_BROWSER_PROVIDER, self._browser_run_keys()),
+            "LIVE_BROWSER_PROVIDER": (
+                self.LIVE_BROWSER_PROVIDER,
+                {
+                    "BROWSER_CONTAINERS_URL": self.BROWSER_CONTAINERS_URL,
+                    "BROWSER_HOST_KEY": self.BROWSER_HOST_KEY,
+                },
+            ),
+        }
+        for setting, (provider, keys) in needed.items():
+            missing = [name for name, value in keys.items() if not value]
+            if provider is BrowserProvider.CLOUDFLARE and missing:
+                raise RuntimeError(
+                    f"{setting}=cloudflare needs {' and '.join(missing)}; "
+                    f"set them, or set {setting}=local."
+                )
+        return self
+
+    def _browser_run_keys(self) -> dict[str, str | None]:
+        return {
+            "CLOUDFLARE_ACCOUNT_ID": self.CLOUDFLARE_ACCOUNT_ID,
+            "CLOUDFLARE_BROWSER_RUN_TOKEN": self.CLOUDFLARE_BROWSER_RUN_TOKEN,
+        }
 
     @model_validator(mode="after")
     def _browser_takeover_links_can_be_signed(self) -> Self:

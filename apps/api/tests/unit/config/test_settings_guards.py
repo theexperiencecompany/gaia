@@ -808,3 +808,24 @@ def test_a_content_origin_on_a_cookie_host_is_refused(template: str) -> None:
         FRONTEND_URL="https://heygaia.io",
     )
     assert settings_obj.LINK_CONTENT_URL_TEMPLATE is None
+
+
+@pytest.mark.parametrize(
+    ("setting", "keys"),
+    [
+        ("RENDER_BROWSER_PROVIDER", ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN")),
+        ("CRAWL_BROWSER_PROVIDER", ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN")),
+        ("LIVE_BROWSER_PROVIDER", ("BROWSER_CONTAINERS_URL", "BROWSER_HOST_KEY")),
+    ],
+)
+def test_a_cloudflare_browser_provider_boots_only_with_all_its_keys(monkeypatch, setting, keys):
+    monkeypatch.setenv(setting, "cloudflare")
+    for key in keys:
+        monkeypatch.setenv(key, "set")
+    assert getattr(_prod_settings(), setting) == "cloudflare"
+
+    for missing in keys:
+        with monkeypatch.context() as unset:
+            unset.delenv(missing)
+            with pytest.raises(RuntimeError, match=rf"^{setting}=cloudflare needs {missing};"):
+                _prod_settings()
