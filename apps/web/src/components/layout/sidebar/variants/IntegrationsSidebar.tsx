@@ -5,6 +5,7 @@ import { InternetIcon, PuzzleIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
@@ -12,7 +13,7 @@ import { useIntegrationModalActions } from "@/stores/uiStore";
 
 function renderIntegrationItem(integration: MyIntegrationItem) {
   const isConnected = integration.status === "connected";
-  const isCreated = integration.status === "created";
+  const isPending = integration.connectionState === "pending";
   const isPublic = integration.isPublic === true;
 
   return (
@@ -36,7 +37,7 @@ function renderIntegrationItem(integration: MyIntegrationItem) {
         />
       </div>
       <div className="flex items-center justify-between w-full">
-        <span className="truncate">{integration.name}</span>
+        <TruncatedText>{integration.name}</TruncatedText>
 
         <div className="flex items-center gap-2">
           {isPublic && (
@@ -45,7 +46,7 @@ function renderIntegrationItem(integration: MyIntegrationItem) {
           {isConnected && (
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
           )}
-          {isCreated && (
+          {isPending && (
             <span className="h-1.5 w-1.5 rounded-full bg-warning" />
           )}
         </div>

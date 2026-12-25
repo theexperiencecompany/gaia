@@ -35,6 +35,7 @@ from sqlalchemy.dialects.postgresql import JSONB, Insert, aggregate_order_by, in
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.db import INTEGRATION_SLUG_LOCK_CLASS, INTEGRATION_TOOLS_LOCK_CLASS
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING
@@ -328,6 +329,16 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             IntegrationRow.mcp_server_url_normalized == key,
         )
 
+    async def find_custom_connector(
+        self, created_by: str, provider_domain: str
+    ) -> Integration | None:
+        """Return the user's own connector for a provider; one exists per creator and domain."""
+        return await self._find_one(
+            # Only a custom connector holds a spec, so the domain alone names one.
+            IntegrationRow.created_by == created_by,
+            IntegrationRow.connector_config.op("->>")("provider_domain") == provider_domain,
+        )
+
     async def platform_ids(self) -> list[str]:
         """Every registered platform integration id, whether or not the catalogue still defines it."""
         return await self._distinct(self.identity_field, IntegrationRow.source == _PLATFORM)
@@ -340,6 +351,31 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         """Delete a custom integration only if created_by owns it (creator-only)."""
         return await self._remove(
             integration_id, _is_custom(), IntegrationRow.created_by == created_by
+        )
+
+    async def retire_custom(self, integration_id: str, created_by: str) -> bool:
+        """Detach a creator's custom integration instead of deleting it: private, unpublished, creator gone.
+
+        Its row stays for the users who keep running an approved copy of it, since deleting
+        it would cascade their records and credentials away. Creator-only, like delete_custom.
+        """
+        stored = await self._set(
+            {"is_public": False, "published_at": None, "slug": None, "created_by": None},
+            self._identity_is(integration_id),
+            # A platform row has no creator, so this names a custom one.
+            IntegrationRow.created_by == created_by,
+        )
+        return stored is not None
+
+    async def delete_abandoned(self, integration_id: str) -> bool:
+        """Delete a retired connector once nobody has it: its row was kept only for the users running a copy."""
+        return await self._remove(
+            integration_id,
+            _is_custom(),
+            IntegrationRow.managed_by == MANAGED_BY_CONNECTOR,
+            IntegrationRow.created_by.is_(None),
+            IntegrationRow.is_public.is_(False),
+            ~exists().where(UserIntegrationRow.integration_id == IntegrationRow.integration_id),
         )
 
     async def list_public_custom(self, category: str | None = None) -> list[IntegrationWithCreator]:

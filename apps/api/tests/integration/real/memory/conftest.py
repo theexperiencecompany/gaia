@@ -26,7 +26,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.deployment import DeploymentProfile
 from app.config.settings import settings
-from app.constants.memory import CONSOLIDATION_PENDING_KEY
+from app.constants.memory import (
+    CONSOLIDATION_PENDING_KEY,
+)
 from app.db.redis import redis_cache
 import app.embeddings.engine as embeddings_module
 from app.embeddings.local import embed_local_sync, rerank_local_sync

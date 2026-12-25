@@ -1,4 +1,9 @@
-import type { UpdateIntegrationAccountRequest } from "@shared/api/generated";
+import type {
+  CliLoginCodeRequest,
+  ConnectIntegrationResponse,
+  UpdateIntegrationAccountRequest,
+} from "@shared/api/generated";
+import { CredentialRefusedError } from "@shared/cards/useConnectAttempt";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
 import { api } from "@/lib/api/typed";
 import { getElectronAPI } from "@/lib/electron/api";
@@ -13,6 +18,20 @@ import type {
 
 /** The desktop app signs in through the person's own browser, on a GAIA link that browser may finish. */
 const signInPlace = () => (getElectronAPI() ? "desktop" : "web");
+
+/** The error a failed connect throws; a form clears only a key the service itself refused. */
+function connectError(
+  {
+    error,
+    credentialRefused,
+  }: Pick<ConnectIntegrationResponse, "error" | "credentialRefused">,
+  fallback: string,
+): Error {
+  const message = error || fallback;
+  return credentialRefused
+    ? new CredentialRefusedError(message)
+    : new Error(message);
+}
 
 /** Go to an app's sign-in: this tab leaves for it, while the desktop app stays and opens a browser. */
 function leaveForSignIn(redirectUrl: string): "redirecting" | "opened" {
@@ -62,7 +81,7 @@ export const integrationsApi = {
    */
   connectIntegration: async (
     integrationId: string,
-    { bearerToken, accountId }: IntegrationConnectOptions = {},
+    options: IntegrationConnectOptions = {},
   ): Promise<ConnectIntegrationOutcome> => {
     if (typeof window === "undefined")
       return {
@@ -72,7 +91,9 @@ export const integrationsApi = {
         message: null,
         redirectUrl: null,
         toolsCount: null,
+        accountLabel: null,
         error: null,
+        credentialRefused: false,
       };
 
     const url = new URL(window.location.href);
@@ -86,10 +107,9 @@ export const integrationsApi = {
       {
         path: { integration_id: integrationId.toLowerCase() },
         body: {
+          ...options,
           redirect_path: redirectPath,
           return_to: signInPlace(),
-          bearer_token: bearerToken,
-          account_id: accountId,
         },
       },
     );
@@ -99,11 +119,40 @@ export const integrationsApi = {
     }
 
     if (response.status === "error") {
-      throw new Error(response.error || "Failed to connect integration");
+      throw connectError(response, "Failed to connect integration");
     }
 
     return response;
   },
+
+  /** Where the user's CLI sign-in for a connector is; null when none was started. */
+  getCliLogin: (integrationId: string) =>
+    api.get("/api/v1/integrations/{integration_id}/cli-login", {
+      path: { integration_id: integrationId },
+      silent: true,
+      background: true,
+    }),
+
+  /** Start the connector's CLI sign-in, or get the one already under way. */
+  startCliLogin: (integrationId: string) =>
+    api.post("/api/v1/integrations/{integration_id}/cli-login", {
+      path: { integration_id: integrationId },
+      silent: true,
+    }),
+
+  /** Type the code the provider showed back into the waiting CLI. */
+  submitCliLoginCode: (integrationId: string, body: CliLoginCodeRequest) =>
+    api.post("/api/v1/integrations/{integration_id}/cli-login/code", {
+      path: { integration_id: integrationId },
+      body,
+      silent: true,
+    }),
+
+  cancelCliLogin: (integrationId: string) =>
+    api.delete("/api/v1/integrations/{integration_id}/cli-login", {
+      path: { integration_id: integrationId },
+      silent: true,
+    }),
 
   /**
    * Disconnect an integration. The success toast is fired by the hook caller
@@ -210,7 +259,7 @@ export const integrationsApi = {
    */
   addIntegration: async (
     integrationId: string,
-    bearerToken?: string,
+    options: IntegrationConnectOptions = {},
   ): Promise<AddIntegrationOutcome> => {
     if (typeof window === "undefined") {
       return {
@@ -221,6 +270,7 @@ export const integrationsApi = {
         redirectUrl: null,
         toolsCount: null,
         error: null,
+        credentialRefused: false,
       };
     }
 
@@ -231,9 +281,9 @@ export const integrationsApi = {
       {
         path: { integration_id: integrationId },
         body: {
+          ...options,
           redirect_path: redirectPath,
           return_to: signInPlace(),
-          bearer_token: bearerToken,
         },
       },
     );
@@ -248,7 +298,7 @@ export const integrationsApi = {
     }
 
     if (response.status === "error") {
-      throw new Error(response.error || "Failed to add integration");
+      throw connectError(response, "Failed to add integration");
     }
 
     return response;

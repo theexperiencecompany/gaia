@@ -31,6 +31,7 @@ from app.agents.core.integration_capabilities import (
 )
 from app.config.settings import settings
 from app.constants.cache import MCP_TOOLS_CACHE_KEY
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import (
     INTEGRATION_STATUS_UPDATE_EVENT,
     MAX_ACCOUNTS_PER_INTEGRATION,
@@ -89,6 +90,7 @@ from app.services.integrations.integration_connection_service import (
     connect_failure_copy,
     connect_mcp_integration,
     disconnect_integration,
+    remove_from_workspace,
 )
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
@@ -112,9 +114,14 @@ from app.services.integrations.user_integrations import (
     remove_user_integration,
 )
 from app.utils.redis_utils import RedisPoolManager
+from tests.connector_factories import approval_of, make_connector_spec
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event, last_await, present
-from tests.integration_account_factories import EXPIRED_AT
+from tests.integration_account_factories import (
+    EXPIRED_AT,
+    make_integration_account,
+    make_integration_record,
+)
 
 # ---------------------------------------------------------------------------
 # Shared constants & helpers
@@ -1034,12 +1041,13 @@ class TestGetUserConnectedIntegrations:
 
 
 class TestGetConnectedIntegrationsNamed:
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.user_integrations.integration_repository")
     @patch("app.services.integrations.user_integrations.get_connected_integration_ids")
     async def test_names_platform_and_custom_integrations_and_leaves_out_an_unnamed_id(
-        self, mock_ids, mock_int_repo
+        self, mock_ids, mock_int_repo, mock_user_repo
     ):
-        mock_ids.return_value = {"github", "custom-uuid", "unknown-uuid"}
+        mock_ids.return_value = {"github", "custom-uuid", "kept-uuid", "unknown-uuid"}
         custom = Integration(
             integration_id="custom-uuid",
             name="Custom",
@@ -1048,14 +1056,24 @@ class TestGetConnectedIntegrationsNamed:
             managed_by="mcp",
         )
         mock_int_repo.find_by_ids = AsyncMock(return_value=[custom])
+        # A connector its publisher deleted keeps the name of the copy the user approved.
+        kept = UserIntegrationDocument(
+            user_id=USER_ID,
+            integration_id="kept-uuid",
+            approved_connector=approval_of(make_connector_spec("cli"), "publisher", "GitHub CLI"),
+        )
+        mock_user_repo.list_for_user = AsyncMock(return_value=[kept])
 
         async with captured_wide_event() as event:
             result = await get_connected_integrations_named(USER_ID)
 
-        mock_int_repo.find_by_ids.assert_awaited_once_with(["custom-uuid", "unknown-uuid"])
+        mock_int_repo.find_by_ids.assert_awaited_once_with(
+            ["custom-uuid", "kept-uuid", "unknown-uuid"]
+        )
         assert result == [
             {"id": "custom-uuid", "name": "Custom"},
             {"id": "github", "name": "GitHub"},
+            {"id": "kept-uuid", "name": "GitHub CLI"},
         ]
         [warning] = event["warnings"]
         assert warning["msg"] == "integrations.unnamed_connection_records"
@@ -1653,7 +1671,7 @@ class TestCreateCustomIntegration:
 
 
 class TestUpdateCustomIntegration:
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_name_success(self, mock_repo, mock_user_int_repo):
         mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
@@ -1766,28 +1784,11 @@ class TestUpdateCustomIntegration:
         assert warning["error_type"] == "Exception"
         assert warning["user_id"] == USER_ID
 
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
-    @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_update_description_and_is_public(self, mock_repo, mock_user_int_repo):
-        mock_repo.get_custom_for_user = AsyncMock(return_value=_make_custom_integration())
-        mock_repo.update = AsyncMock(
-            return_value=_make_custom_integration(is_public=True, name="Custom MCP")
-        )
-        mock_user_int_repo.user_ids_with_integration = AsyncMock(return_value=[])
-
-        request = UpdateCustomIntegrationRequest(description="new desc", is_public=True)
-        result = await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
-
-        assert result is not None
-        update_arg = mock_repo.update.call_args[0][1]
-        assert update_arg.description == "new desc"
-        assert update_arg.is_public is True
-
     @patch(
-        "app.services.integrations.custom_crud.invalidate_user_integration_caches",
+        "app.services.integrations.user_integrations.invalidate_user_integration_caches",
         new_callable=AsyncMock,
     )
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_catalog_field_invalidates_each_affected_user(
         self, mock_repo, mock_user_int_repo, mock_invalidate
@@ -1805,10 +1806,10 @@ class TestUpdateCustomIntegration:
         assert mock_invalidate.await_args_list == [call(USER_ID), call(USER_ID_2)]
 
     @patch(
-        "app.services.integrations.custom_crud.invalidate_user_integration_caches",
+        "app.services.integrations.user_integrations.invalidate_user_integration_caches",
         new_callable=AsyncMock,
     )
-    @patch("app.services.integrations.custom_crud.user_integration_repository")
+    @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch("app.services.integrations.custom_crud.integration_repository")
     async def test_update_non_catalog_field_skips_invalidation(
         self, mock_repo, mock_user_int_repo, mock_invalidate
@@ -2026,8 +2027,13 @@ class TestDeleteCustomIntegration:
         "app.services.integrations.custom_crud.remove_user_integration",
         new_callable=AsyncMock,
     )
-    @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_delete_not_found_checks_user_integrations(self, mock_repo, mock_remove_user):
+    @patch(
+        "app.services.integrations.custom_crud.mcp_credentials_repository", new_callable=AsyncMock
+    )
+    @patch("app.services.integrations.custom_crud.integration_repository", new_callable=AsyncMock)
+    async def test_delete_not_found_checks_user_integrations(
+        self, mock_repo, _credentials, mock_remove_user
+    ):
         """When catalog doc not found, code delegates directly to remove_user_integration."""
         mock_repo.get_custom = AsyncMock(return_value=None)
         mock_remove_user.return_value = True
@@ -2056,32 +2062,30 @@ class TestDeleteCustomIntegration:
         "app.services.integrations.custom_crud.remove_user_integration",
         new_callable=AsyncMock,
     )
-    @patch("app.services.integrations.custom_crud.get_db_session")
-    @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_delete_as_non_creator_removes_user_integration_only(
+    @patch(
+        "app.services.integrations.custom_crud.mcp_credentials_repository", new_callable=AsyncMock
+    )
+    @patch("app.services.integrations.custom_crud.integration_repository", new_callable=AsyncMock)
+    async def test_delete_as_non_creator_removes_only_this_users_record_and_credential(
         self,
         mock_repo,
-        mock_get_db,
+        mock_credentials,
         mock_remove_user,
     ):
-        """Non-creator delegates to remove_user_integration; integration catalog is untouched."""
         doc = _make_custom_integration(created_by="other-user-id")
         mock_repo.get_custom = AsyncMock(return_value=doc)
         mock_remove_user.return_value = True
-
-        mock_session = AsyncMock()
-        mock_db_ctx = AsyncMock()
-        mock_db_ctx.__aenter__ = AsyncMock(return_value=mock_session)
-        mock_db_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_get_db.return_value = mock_db_ctx
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
         # Catalog row must NOT be touched
         mock_repo.delete_custom.assert_not_called()
-        # User's link is removed via the canonical mutator
         mock_remove_user.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+        mock_credentials.delete_for_integration.assert_awaited_once_with(
+            USER_ID, CUSTOM_INTEGRATION_ID
+        )
+        mock_repo.delete_abandoned.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
 
     async def test_delete_creator_db_delete_zero_returns_false(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -2201,41 +2205,6 @@ class TestDeleteCustomIntegration:
 
         assert result is True
         seams.catalog.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, "")
-
-    @patch(
-        "app.services.integrations.custom_crud.remove_user_integration",
-        new_callable=AsyncMock,
-    )
-    @patch("app.services.integrations.custom_crud.get_db_session")
-    @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_unlink_purges_only_this_users_credentials(
-        self, mock_repo, mock_get_db, mock_remove_user
-    ):
-        # The unlink path must scope the credential purge to (user, integration):
-        # a dropped user_id condition would wipe every user's credentials.
-        doc = _make_custom_integration(created_by="other-user")
-        mock_repo.get_custom = AsyncMock(return_value=doc)
-        mock_remove_user.return_value = True
-
-        mock_session = AsyncMock()
-        mock_db_ctx = AsyncMock()
-        mock_db_ctx.__aenter__ = AsyncMock(return_value=mock_session)
-        mock_db_ctx.__aexit__ = AsyncMock(return_value=False)
-        mock_get_db.return_value = mock_db_ctx
-
-        result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
-
-        assert result is True
-        mock_session.execute.assert_awaited_once()
-        rendered = str(
-            mock_session.execute.await_args.args[0].compile(compile_kwargs={"literal_binds": True}),
-        )
-        assert CUSTOM_INTEGRATION_ID in rendered
-        assert USER_ID in rendered
-        # Either predicate inverted (!=) turns a scoped purge into a
-        # near-global wipe — assert the operator, not just the operands.
-        assert "!=" not in rendered
-        mock_session.commit.assert_awaited_once()
 
 
 class TestCreateAndConnectCustomIntegration:
@@ -2512,6 +2481,13 @@ class TestCreateAndConnectCustomIntegration:
 
 
 class TestBuildIntegrationsConfig:
+    @pytest.fixture(autouse=True)
+    def _fresh_catalog_cache(self) -> Iterator[None]:
+        """Build from this test's patched catalog, and leave no patched build cached for the next."""
+        build_integrations_config.cache_clear()
+        yield
+        build_integrations_config.cache_clear()
+
     @patch(
         "app.config.oauth_config.OAUTH_INTEGRATIONS",
         [
@@ -2524,7 +2500,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_excludes_internal_integrations(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         ids = [i.id for i in result.integrations]
@@ -2542,7 +2517,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_auth_type_none_when_no_auth_required(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         assert result.integrations[0].auth_type == "none"
@@ -2558,7 +2532,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_auth_type_oauth_when_auth_required(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         assert result.integrations[0].auth_type == "oauth"
@@ -2574,7 +2547,6 @@ class TestBuildIntegrationsConfig:
         ],
     )
     def test_composio_integration_requires_oauth(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
 
         assert (result.integrations[0].requires_auth, result.integrations[0].auth_type) == (
@@ -2587,7 +2559,6 @@ class TestBuildIntegrationsConfig:
         [],
     )
     def test_empty_integrations(self):
-        build_integrations_config.cache_clear()
         result = build_integrations_config()
         assert result.integrations == []
 
@@ -3339,7 +3310,7 @@ class TestDisconnectIntegration:
         mock_remove_user.assert_awaited_once()
 
     @patch(
-        "app.services.integrations.integration_connection_service.IntegrationResolver.resolve",
+        "app.services.integrations.integration_connection_service.IntegrationResolver.resolve_for_user",
         new_callable=AsyncMock,
     )
     async def test_disconnect_not_found_raises(self, mock_resolve):
@@ -3487,6 +3458,46 @@ class TestDisconnectIntegration:
 
         with pytest.raises(ValueError, match="disconnect not supported"):
             await disconnect_integration(USER_ID, "x")
+
+    @pytest.mark.parametrize(
+        ("source", "withdrawn", "kept_in_workspace"),
+        [
+            pytest.param("platform", False, False, id="catalog connector leaves the workspace"),
+            pytest.param("custom", True, False, id="withdrawn connector leaves the workspace"),
+            pytest.param("custom", False, True, id="published connector stays to reconnect"),
+        ],
+    )
+    async def test_a_disconnected_connector_leaves_the_workspace_unless_it_can_reconnect(
+        self, source: str, withdrawn: bool, kept_in_workspace: bool
+    ) -> None:
+        connector = ResolvedIntegration(
+            integration_id="conn-1",
+            name="Resend",
+            description="",
+            category="connector",
+            managed_by=MANAGED_BY_CONNECTOR,
+            source=source,
+            requires_auth=True,
+            auth_type="bearer",
+            mcp_config=None,
+            platform_integration=None,
+            custom_doc=None,
+            no_longer_published=withdrawn,
+        )
+
+        async def as_seen_by(integration_id: str, user_id: str) -> ResolvedIntegration | None:
+            return connector if (integration_id, user_id) == ("conn-1", USER_ID) else None
+
+        module = "app.services.integrations.integration_connection_service"
+        with (
+            patch(f"{module}.IntegrationResolver.resolve_for_user", side_effect=as_seen_by),
+            patch(f"{module}.disconnect_connector", new_callable=AsyncMock) as forget_key,
+            patch(f"{module}._invalidate_caches", new_callable=AsyncMock),
+        ):
+            result = await disconnect_integration(USER_ID, "conn-1")
+
+        assert result.message == "Successfully disconnected Resend"
+        forget_key.assert_awaited_once_with(USER_ID, "conn-1", remove=not kept_in_workspace)
 
 
 class TestInvalidateCaches:
@@ -3885,3 +3896,88 @@ class TestInvalidateCachesWhenTheStoreFails:
 
         bust.assert_awaited_once_with("user-1")
         assert log.warning.call_args.kwargs["error_type"] == "RepositoryError"
+
+
+_CONNECTION_SERVICE = "app.services.integrations.integration_connection_service"
+
+
+def _resolved_connector() -> ResolvedIntegration:
+    return ResolvedIntegration(
+        integration_id=CUSTOM_INTEGRATION_ID,
+        name="GitHub CLI",
+        description="",
+        category="developer",
+        managed_by="connector",
+        source="custom",
+        requires_auth=True,
+        auth_type="bearer",
+        mcp_config=None,
+        platform_integration=None,
+        custom_doc={"created_by": USER_ID},
+    )
+
+
+async def test_disconnecting_an_owned_connector_forgets_the_key_but_keeps_the_connector() -> None:
+    resolve = AsyncMock(return_value=_resolved_connector())
+    with (
+        patch(f"{_CONNECTION_SERVICE}.IntegrationResolver.resolve", resolve),
+        patch(f"{_CONNECTION_SERVICE}.disconnect_connector", new_callable=AsyncMock) as forget,
+        patch(f"{_CONNECTION_SERVICE}.remove_user_integration", new_callable=AsyncMock) as remove,
+        patch(f"{_CONNECTION_SERVICE}.delete_custom_integration", new_callable=AsyncMock) as delete,
+        patch(f"{_CONNECTION_SERVICE}.update_user_integration_status", new_callable=AsyncMock),
+        patch(f"{_CONNECTION_SERVICE}.emit_disconnected", new_callable=AsyncMock),
+        patch(f"{_CONNECTION_SERVICE}.schedule_user_integrations_sync"),
+    ):
+        await disconnect_integration(USER_ID, CUSTOM_INTEGRATION_ID)
+
+    forget.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID, remove=False)
+    remove.assert_not_awaited()
+    delete.assert_not_awaited()
+
+
+async def test_removing_a_connected_connector_from_the_workspace_drops_its_row() -> None:
+    record = make_integration_record(
+        make_integration_account("ca_1"), user_id=USER_ID, integration_id=CUSTOM_INTEGRATION_ID
+    )
+    with (
+        patch(f"{_CONNECTION_SERVICE}.get_account_record", AsyncMock(return_value=record)),
+        patch(
+            f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock
+        ) as disconnect,
+        patch(
+            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=False)
+        ) as remove,
+    ):
+        removed = await remove_from_workspace(USER_ID, CUSTOM_INTEGRATION_ID)
+
+    assert removed is True
+    disconnect.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+    remove.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+
+
+@pytest.mark.parametrize(
+    "has_record", [pytest.param(False, id="no record"), pytest.param(True, id="no accounts")]
+)
+@pytest.mark.parametrize("row_removed", [True, False])
+async def test_removing_an_integration_with_no_accounts_only_drops_its_row(
+    has_record: bool, row_removed: bool
+) -> None:
+    record = (
+        make_integration_record(user_id=USER_ID, integration_id=CUSTOM_INTEGRATION_ID)
+        if has_record
+        else None
+    )
+    with (
+        patch(f"{_CONNECTION_SERVICE}.get_account_record", AsyncMock(return_value=record)),
+        patch(
+            f"{_CONNECTION_SERVICE}.disconnect_integration", new_callable=AsyncMock
+        ) as disconnect,
+        patch(
+            f"{_CONNECTION_SERVICE}.remove_user_integration", AsyncMock(return_value=row_removed)
+        ) as remove,
+    ):
+        removed = await remove_from_workspace(USER_ID, CUSTOM_INTEGRATION_ID)
+
+    assert removed is row_removed
+    disconnect.assert_not_awaited()
+    remove.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)

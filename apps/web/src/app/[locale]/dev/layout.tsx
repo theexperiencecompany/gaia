@@ -1,4 +1,4 @@
-import "../../styles/app.css";
+import "../../styles/dev.css";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Toaster } from "@/components/ui/Toaster";

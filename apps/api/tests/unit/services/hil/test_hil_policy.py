@@ -77,7 +77,7 @@ class TestResolvePolicy:
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs(mode))),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=destructive)),
         ):
-            assert await resolve_policy(make_request(), USER_ID, "send_email") == expected
+            assert await resolve_policy(make_request(), USER_ID, "send_email", None) == expected
 
     async def test_auto_mode_asks_in_a_conversation_a_connected_app_opened(self) -> None:
         request = make_request(configurable={"user_id": USER_ID, "connected_app_grant_id": "g1"})
@@ -94,7 +94,9 @@ class TestResolvePolicy:
             ),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock()) as classify,
         ):
-            assert await resolve_policy(make_request(), USER_ID, "delete_everything") == "allow"
+            assert (
+                await resolve_policy(make_request(), USER_ID, "delete_everything", None) == "allow"
+            )
         assert classify.await_count == 0
 
     async def test_the_callers_tool_name_reaches_the_gate(self) -> None:
@@ -108,7 +110,7 @@ class TestResolvePolicy:
             ),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
         ):
-            assert await resolve_policy(make_request(), USER_ID, "send_email") == "allow"
+            assert await resolve_policy(make_request(), USER_ID, "send_email", None) == "allow"
 
     @pytest.mark.parametrize(
         ("mode", "should_ask", "expected"),
@@ -129,7 +131,7 @@ class TestResolvePolicy:
             ),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=not should_ask)),
         ):
-            assert await resolve_policy(make_request(), USER_ID, "send_email") == expected
+            assert await resolve_policy(make_request(), USER_ID, "send_email", None) == expected
 
     async def test_an_mcp_override_is_read_on_the_pending_calls_own_server(self) -> None:
         choice = HILPreferences(mode="auto", tool_overrides={"mcp:srv_a:delete_item": True})
@@ -140,7 +142,7 @@ class TestResolvePolicy:
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=choice)),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
         ):
-            assert await resolve_policy(request, USER_ID, "delete_item") == "ask"
+            assert await resolve_policy(request, USER_ID, "delete_item", None) == "ask"
 
     async def test_the_pending_calls_tool_object_reaches_the_classifier(self) -> None:
         # Attack: dropping the request's tool loses its description and MCP
@@ -157,7 +159,7 @@ class TestResolvePolicy:
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("auto"))),
             patch(f"{MODULE}.is_tool_destructive", side_effect=classify),
         ):
-            assert await resolve_policy(request, USER_ID, "send_email") == "allow"
+            assert await resolve_policy(request, USER_ID, "send_email", None) == "allow"
 
 
 class TestOverrides:
@@ -196,7 +198,7 @@ async def test_an_explicit_ask_rule_on_a_destructive_tool_asks_in_every_mode(mod
         ),
         patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
     ):
-        assert await resolve_policy(make_request(), USER_ID, "GMAIL_SEND_EMAIL") == "ask"
+        assert await resolve_policy(make_request(), USER_ID, "GMAIL_SEND_EMAIL", None) == "ask"
 
 
 def _mcp_tool(name: str, *, integration_id: str, server_name: str | None = None) -> BaseTool:
@@ -261,14 +263,14 @@ class TestPreferencesFailure:
             patch(f"{MODULE}.get_hil_preferences", side_effect=ConnectionError("redis down")),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
         ):
-            assert await resolve_policy(make_request(), USER_ID, "delete_everything") == "ask"
+            assert await resolve_policy(make_request(), USER_ID, "delete_everything", None) == "ask"
 
     async def test_an_unreadable_store_still_lets_a_harmless_call_through(self) -> None:
         with (
             patch(f"{MODULE}.get_hil_preferences", side_effect=ConnectionError("redis down")),
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)),
         ):
-            assert await resolve_policy(make_request(), USER_ID, "list_todos") == "allow"
+            assert await resolve_policy(make_request(), USER_ID, "list_todos", None) == "allow"
 
     @pytest.mark.regression
     async def test_the_failure_is_logged_as_a_warning_with_its_reason(self) -> None:
@@ -277,7 +279,7 @@ class TestPreferencesFailure:
             patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
             patch(f"{MODULE}.log") as log_mock,
         ):
-            await resolve_policy(make_request(), USER_ID, "delete_everything")
+            await resolve_policy(make_request(), USER_ID, "delete_everything", None)
 
         log_mock.error.assert_not_called()
         (fields,) = [
@@ -298,7 +300,9 @@ class TestAlwaysGate:
             f"{MODULE}._preferences",
             new=AsyncMock(side_effect=AssertionError("must not read prefs")),
         ) as prefs_read:
-            assert await resolve_policy(make_request(), USER_ID, "update_preferences") == "ask"
+            assert (
+                await resolve_policy(make_request(), USER_ID, "update_preferences", None) == "ask"
+            )
         prefs_read.assert_not_awaited()
 
     async def test_per_tool_allow_override_does_not_bypass_it(self) -> None:
@@ -328,7 +332,8 @@ class TestAlwaysGate:
             ),
         ):
             assert (
-                await resolve_policy(make_request(), USER_ID, "update_user_instructions") == "ask"
+                await resolve_policy(make_request(), USER_ID, "update_user_instructions", None)
+                == "ask"
             )
 
 
@@ -347,7 +352,7 @@ class TestAsksEveryTime:
     def test_a_call_asks_in_every_mode_only_when_its_name_or_args_say_so(
         self, tool_name: str, args: dict[str, object] | None, asks: bool
     ) -> None:
-        assert asks_every_time(tool_name, args) is asks
+        assert asks_every_time(tool_name, args, None) is asks
 
 
 class TestArgumentGate:
@@ -361,7 +366,7 @@ class TestArgumentGate:
             f"{MODULE}._preferences",
             new=AsyncMock(side_effect=AssertionError("must not read prefs")),
         ):
-            assert await resolve_policy(request, USER_ID, "manage_linked_account") == "ask"
+            assert await resolve_policy(request, USER_ID, "manage_linked_account", None) == "ask"
 
     async def test_generate_link_falls_through_to_normal_resolution(self) -> None:
         request = make_request(
@@ -370,7 +375,7 @@ class TestArgumentGate:
         with patch(
             f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
         ):
-            assert await resolve_policy(request, USER_ID, "manage_linked_account") == "allow"
+            assert await resolve_policy(request, USER_ID, "manage_linked_account", None) == "allow"
 
     async def test_is_gated_honors_the_argument_gate_on_its_own(self) -> None:
         # Direct gate checks (e.g. a sibling scan) must hit on the call's own
@@ -394,7 +399,7 @@ class TestPresenceArgumentGate:
             name="connect_integration", args={"name": "Acme", "server_url": "https://x"}
         )
         with patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs(mode))):
-            assert await resolve_policy(request, USER_ID, "connect_integration") == "ask"
+            assert await resolve_policy(request, USER_ID, "connect_integration", None) == "ask"
 
     @pytest.mark.parametrize("args", [{"name": "Acme"}, {"name": "Acme", "server_url": ""}])
     async def test_missing_or_empty_server_url_follows_the_normal_path(
@@ -404,7 +409,7 @@ class TestPresenceArgumentGate:
         with patch(
             f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs("always_allow"))
         ):
-            assert await resolve_policy(request, USER_ID, "connect_integration") == "allow"
+            assert await resolve_policy(request, USER_ID, "connect_integration", None) == "allow"
 
     async def test_is_gated_honors_a_server_url_on_its_own(self) -> None:
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)):
@@ -422,8 +427,8 @@ class TestPresenceArgumentGate:
             )
 
     def test_value_gated_tools_are_unaffected_by_the_presence_sentinel(self) -> None:
-        assert asks_every_time("manage_linked_account", {"action": "disconnect"}) is True
-        assert asks_every_time("manage_linked_account", {"action": "generate_link"}) is False
+        assert asks_every_time("manage_linked_account", {"action": "disconnect"}, None) is True
+        assert asks_every_time("manage_linked_account", {"action": "generate_link"}, None) is False
 
 
 class TestTheRealToolBehindACall:

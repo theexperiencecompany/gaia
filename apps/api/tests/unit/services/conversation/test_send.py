@@ -105,6 +105,7 @@ class World:
     charge: AsyncMock
     token: MagicMock
     prep: MagicMock
+    login_reply: AsyncMock
     adopt: AsyncMock
 
     def assert_charged_once(self) -> None:
@@ -152,6 +153,7 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         charge=AsyncMock(),
         token=MagicMock(return_value="session-token"),
         prep=MagicMock(),
+        login_reply=AsyncMock(return_value=None),
         adopt=AsyncMock(return_value=0),
     )
     with (
@@ -167,6 +169,7 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         patch(f"{SEND}.enforce_turn_limits", world.charge),
         patch(f"{SEND}.create_bot_session_token", world.token),
         patch(f"{SEND}.start_turn_prep", world.prep),
+        patch(f"{SEND}.take_login_reply", world.login_reply),
         patch(
             "app.services.conversation.bot_followers.bot_session_repository.get_by_conversation_id",
             AsyncMock(return_value=None),
@@ -422,6 +425,32 @@ async def test_a_bot_message_lands_in_its_session_under_its_platform_message_id(
             source="telegram", has_files=True, stream_id="telegram:77", is_retry=False
         ),
     )
+    world.token.assert_called_once_with(
+        user_id=USER, platform=Platform.TELEGRAM, platform_user_id="pu1"
+    )
+    world.login_reply.assert_not_awaited()
+
+
+async def test_a_code_sent_to_a_waiting_sign_in_goes_to_it_and_is_never_logged_or_charged(
+    world: World,
+) -> None:
+    world.log.opened.add(CONVERSATION)
+    world.login_reply.return_value = 4
+
+    accepted = await submit_bot_message(_bot_request(message="482913"), world.user)
+
+    assert accepted == BotMessageAccepted(
+        conversation_id=CONVERSATION,
+        message_id="telegram:77",
+        seq=4,
+        session_token="session-token",
+        after_seq=3,
+    )
+    world.login_reply.assert_awaited_once_with(CONVERSATION, USER, "482913")
+    assert await world.entries() == []
+    world.charge.assert_not_awaited()
+    world.prep.assert_not_called()
+    world.capture.assert_not_called()
     world.token.assert_called_once_with(
         user_id=USER, platform=Platform.TELEGRAM, platform_user_id="pu1"
     )

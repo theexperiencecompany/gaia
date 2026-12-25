@@ -80,6 +80,11 @@ class Settings(BrowserHostSettings):
     # Where the scripted stub lives when sim mode is on; every sim client (models,
     # artifacts, embeddings) asks it there (defaults to SIM_STUB_BASE_URL when unset).
     OPENROUTER_BASE_URL: str | None = None
+    # tools/provider-sim's CA: a self-host call container trusts it, so a connector's real CLI or
+    # SDK talks to the simulated provider over TLS (tests/e2e/connectors).
+    CONNECTOR_SIM_CA_PATH: str | None = None
+    # host:port the simulator answers this process on: every REST connector call dials it instead.
+    CONNECTOR_SIM_ADDRESS: str | None = None
     # Every request authenticates as this user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
@@ -589,7 +594,13 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     # MCP OAuth Credentials
     # ----------------------------------------------
+
+    # The key ring sealing every stored credential (services/mcp/credential_cipher.py): this is
+    # key id 1, MCP_ENCRYPTION_KEYS adds ids as JSON {"2": "<Fernet.generate_key()>"}, and new
+    # writes seal under MCP_ENCRYPTION_KEY_ID while every listed key still reads.
     MCP_ENCRYPTION_KEY: str | None = None
+    MCP_ENCRYPTION_KEYS: dict[int, str] = Field(default_factory=dict)
+    MCP_ENCRYPTION_KEY_ID: int = 1
     VERCEL_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_ID: str | None = None
     NOTION_MCP_CLIENT_SECRET: str | None = None
@@ -843,6 +854,8 @@ class Settings(BrowserHostSettings):
             "DEV_UNLIMITED_RATE_LIMITS": self.DEV_UNLIMITED_RATE_LIMITS,
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
+            "CONNECTOR_SIM_CA_PATH": bool(self.CONNECTOR_SIM_CA_PATH),
+            "CONNECTOR_SIM_ADDRESS": bool(self.CONNECTOR_SIM_ADDRESS),
             "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
             "APPLE_LOCAL_STORE_KEY": bool(self.APPLE_LOCAL_STORE_KEY),
         }

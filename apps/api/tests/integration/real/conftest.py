@@ -55,10 +55,8 @@ from app.db.redis import redis_cache
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.subscriptions import subscription_repository
-from app.db.repositories.users import user_repository
 from app.models.conversation_models import ConversationDocument
 from app.models.payment_models import PlanType, SubscriptionDocument, SubscriptionStatus
-from app.models.user_models import UserDocument
 from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports
@@ -76,6 +74,8 @@ from tests.helpers import (
     worker_redis_url,
 )
 from tests.integration.real.db_fixtures import (
+    make_connector_row,
+    make_user,
     pg_engine,
     postgres_url,
     real_redis,
@@ -94,6 +94,8 @@ from tests.unit.services.conversation.runtime_doubles import (
 
 __all__ = [
     "edges",
+    "make_connector_row",
+    "make_user",
     "pg_engine",
     "postgres_url",
     "real_redis",
@@ -387,30 +389,6 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
     dir_root = Path(__file__).resolve().parent
     mark_real_services(item for item in items if item.path.is_relative_to(dir_root))
-
-
-@pytest.fixture
-async def make_user(real_redis: Redis) -> AsyncIterator[Callable[[], Awaitable[str]]]:
-    """Create real users rows through the repository, as every signed-in request's activity write demands, and delete them after."""
-    seeded: list[str] = []
-
-    async def _make() -> str:
-        # A fresh signup, so the user is active and their tracked todos run.
-        user = await user_repository.create(
-            UserDocument(
-                email=f"{new_object_id()}@gaia.local",
-                name="Real Infra",
-                timezone="UTC",
-                created_at=datetime.now(UTC),
-            )
-        )
-        seeded.append(user.id)
-        return user.id
-
-    yield _make
-
-    for user in seeded:
-        await user_repository.delete(user)
 
 
 @pytest.fixture

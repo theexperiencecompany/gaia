@@ -1,20 +1,19 @@
 """Custom integration CRUD operations."""
 
+import asyncio
 from datetime import UTC, datetime
 import uuid
 
 from mcp_use.client.exceptions import OAuthAuthenticationError
-from sqlalchemy import delete
 
 from app.constants.device_bridge import DEVICE_CATEGORY
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.public_pages import PublicPageDomain
-from app.db.postgresql import get_db_session
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.mcp_credentials import mcp_credentials_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.tables.oauth import MCPCredential
 from app.db.unit_of_work import unit_of_work
 from app.db.vector.public_integration_store import remove_public_integration
 from app.db.vector.tool_catalog import cleanup_integration_catalog
@@ -38,6 +37,7 @@ from app.services.integrations.user_integration_status import (
 )
 from app.services.integrations.user_integrations import (
     add_user_integration,
+    invalidate_integration_users_caches,
     invalidate_user_integration_caches,
     remove_user_integration,
 )
@@ -103,15 +103,8 @@ async def create_custom_integration(
         published_at=None,
     )
 
-    @unit_of_work
-    async def create() -> None:
-        await integration_repository.create(integration)
-        await add_user_integration(
-            user_id, integration_id, initial_status=IntegrationStatus.CREATED
-        )
-
     try:
-        await create()
+        await insert_custom_integration(user_id, integration)
     except AlreadyExistsError:
         winner = await integration_repository.find_custom_by_server_url(request.server_url, user_id)
         if winner is None:
@@ -122,8 +115,19 @@ async def create_custom_integration(
             integration_id=winner.integration_id,
         )
         return winner
-
     return integration
+
+
+@unit_of_work
+async def insert_custom_integration(user_id: str, integration: Integration) -> None:
+    """Store a new custom integration and add it to its creator's workspace, in one transaction.
+
+    Raises AlreadyExistsError when the creator already holds its dedup key (a unique index).
+    """
+    await integration_repository.create(integration)
+    await add_user_integration(
+        user_id, integration.integration_id, initial_status=IntegrationStatus.CREATED
+    )
 
 
 async def _build_updated_mcp_config(
@@ -188,8 +192,6 @@ async def update_custom_integration(
         changes["name"] = request.name
     if request.description is not None:
         changes["description"] = request.description
-    if request.is_public is not None:
-        changes["is_public"] = request.is_public
 
     mcp_config = await _build_updated_mcp_config(request, doc, integration_id, user_id)
     if mcp_config is not None:
@@ -202,17 +204,23 @@ async def update_custom_integration(
     if updated is not None and (doc.is_public or updated.is_public):
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
 
-    # name / description / is_public all embed into every connected user's cached
+    # name / description embed into every connected user's cached
     # catalog item (MyIntegrationItem + connected-list). Bust those users so the
     # change shows next turn instead of lingering for the 24h cache TTL.
-    catalog_fields = {"name", "description", "is_public"}
+    catalog_fields = {"name", "description"}
     if catalog_fields & update.model_dump(exclude_unset=True).keys():
-        for affected_user_id in await user_integration_repository.user_ids_with_integration(
-            integration_id
-        ):
-            await invalidate_user_integration_caches(affected_user_id)
+        await invalidate_integration_users_caches(integration_id)
 
     return updated
+
+
+async def _adopters_keeping(doc: Integration, owner_id: str) -> set[str]:
+    """Return who keeps running a deleted connector: everyone but its owner whose connect approved it."""
+    if doc.connector_config is None:
+        return set()
+    return set(
+        await user_integration_repository.user_ids_keeping_connector(doc.integration_id, owner_id)
+    )
 
 
 async def _delete_owned_integration(doc: Integration, user_id: str, integration_id: str) -> bool:
@@ -221,6 +229,9 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
         await remove_public_integration(integration_id)
 
     affected_user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
+    keepers = await _adopters_keeping(doc, user_id)
+    if keepers:
+        return await _retire_kept_connector(doc, user_id, affected_user_ids, keepers)
     # Read before the delete: the server row cascades away with its integration.
     device_server = (
         await device_server_for_integration(integration_id)
@@ -268,26 +279,39 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
     return True
 
 
+async def _retire_kept_connector(
+    doc: Integration, user_id: str, affected_user_ids: list[str], keepers: set[str]
+) -> bool:
+    """Delete a connector others keep running: its row stays for them, everyone else is unlinked."""
+    leavers = [affected for affected in affected_user_ids if affected not in keepers]
+    if not await _retire_and_unlink(doc.integration_id, user_id, leavers):
+        return False
+    if doc.is_public:
+        await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
+    # After the commit: a read before it would cache what the unit is removing.
+    await asyncio.gather(
+        *(invalidate_user_integration_caches(affected) for affected in affected_user_ids)
+    )
+    return True
+
+
+@unit_of_work
+async def _retire_and_unlink(integration_id: str, owner_id: str, leavers: list[str]) -> bool:
+    """Retire the owner's row and unlink everyone not keeping it, in one transaction."""
+    if not await integration_repository.retire_custom(integration_id, owner_id):
+        return False
+    for leaver in leavers:
+        await _unlink_member(leaver, integration_id)
+    return True
+
+
+@unit_of_work
 async def _unlink_member(user_id: str, integration_id: str) -> bool:
-    """Non-creator delete: unlink this user and drop their per-user credentials."""
+    """Non-creator delete: drop this user's record and credential, and a retired row nobody else has."""
     if not await remove_user_integration(user_id, integration_id):
         return False
-    try:
-        async with get_db_session() as session:
-            await session.execute(
-                delete(MCPCredential).where(
-                    MCPCredential.integration_id == integration_id,
-                    MCPCredential.user_id == user_id,
-                )
-            )
-            await session.commit()
-    except Exception as e:
-        log.debug(
-            f"{LogTag.INTEGRATION} MCP credential deletion failed for",
-            integration_id=integration_id,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
+    await mcp_credentials_repository.delete_for_integration(user_id, integration_id)
+    await integration_repository.delete_abandoned(integration_id)
     return True
 
 
@@ -296,13 +320,8 @@ async def delete_custom_integration(user_id: str, integration_id: str) -> bool:
     log.set(integration={"provider": integration_id, "action": "delete_custom_integration"})
     doc = await integration_repository.get_custom(integration_id)
 
-    if not doc:
-        # No catalog row — drop this user's link. Mutator deletes+invalidates
-        # atomically (False if nothing); cast back since @CacheInvalidator
-        # erases the return type to Any (app/decorators/caching.py).
-        return await remove_user_integration(user_id, integration_id)
-
-    if doc.created_by == user_id:
+    # No catalog row (a connector copy its publisher deleted) is a member unlink too.
+    if doc is not None and doc.created_by == user_id:
         return await _delete_owned_integration(doc, user_id, integration_id)
     return await _unlink_member(user_id, integration_id)
 

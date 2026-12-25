@@ -21,6 +21,9 @@ export const integrationKeys = {
   /** The accounts connected to one integration (GET /integrations/{id}/accounts). */
   accounts: (integrationId: string) =>
     ["integrations", integrationId, "accounts"] as const,
+  /** The user's CLI sign-in for one connector (GET /integrations/{id}/cli-login). */
+  cliLogin: (integrationId: string) =>
+    ["integrations", integrationId, "cli-login"] as const,
 };
 
 export const toolKeys = {

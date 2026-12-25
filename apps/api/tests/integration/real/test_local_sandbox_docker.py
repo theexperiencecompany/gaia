@@ -48,7 +48,7 @@ def _uid() -> str:
 
 
 async def _docker(*args: str) -> None:
-    """Drive the daemon directly, never through _spawn_process, which a test may break."""
+    """Drive the daemon directly, never through spawn_process, which a test may break."""
     proc = await asyncio.create_subprocess_exec(
         "docker", *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
@@ -292,7 +292,7 @@ async def test_a_broken_daemon_reads_as_not_running(
 
         return _Proc()
 
-    monkeypatch.setattr("app.services.sandbox.local_sandbox._spawn_process", broken_spawn)
+    monkeypatch.setattr("app.services.sandbox.local_sandbox.spawn_process", broken_spawn)
     sandbox = LocalDockerSandbox(_uid())
     assert await sandbox.is_running() is False
 
@@ -309,7 +309,7 @@ async def test_acquire_sandbox_routes_selfhost_no_key_to_a_real_container() -> N
         with (
             patch.object(settings, "ENV", "selfhost"),
             patch.object(settings, "LOCAL_CODE_SANDBOX", True),
-            patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=None)),
+            patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value=None)),
         ):
             async with acquire_sandbox(uid) as sbx:
                 assert isinstance(sbx, LocalDockerSandbox)
@@ -364,7 +364,7 @@ def selfhost_local_code_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "LOCAL_CODE_SANDBOX", True)
     monkeypatch.setattr(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", "s" * 48)
     monkeypatch.setattr(settings, "SANDBOX_EXECUTE_CALLBACK_URL", "http://api.test/sandbox/execute")
-    monkeypatch.setattr(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value=None))
+    monkeypatch.setattr(lifecycle, "resolved_e2b_access", AsyncMock(return_value=None))
     monkeypatch.setattr(lifecycle, "enforce_rate_limit", AsyncMock(return_value={}))
     monkeypatch.setattr(script_run, "is_code_mode_enabled", AsyncMock(return_value=True))
     monkeypatch.setattr(script_run, "enforce_tiered_limit", AsyncMock())

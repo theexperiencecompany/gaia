@@ -1,0 +1,33 @@
+# gaia-connector-runner-spend: fires when runners burn more than ten runner-hours in an hour; quiet at an ordinary hour's use.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-connector-runner-spend fires when runners burn twelve runner-hours an hour
+    interval: 1m
+    input_series:
+      - series: 'gaia_connector_runner_seconds_total{job="gaia-api",runner="e2b",kind="cli"}'
+        values: '0+500x120'
+      - series: 'gaia_connector_runner_seconds_total{job="arq_worker",runner="e2b",kind="rest"}'
+        values: '0+220x120'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: gaia-connector-runner-spend
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: api
+            exp_annotations:
+              description: >-
+                Users' connector calls are holding sandboxes for far longer than normal, which is billed sandbox time. Users see nothing. Split the counter by runner and kind, then find who: PostHog event integration:connector_call_ran by user, summing duration_ms. One user looping long calls is abuse or a stuck agent; many users at once is a slow install or a provider hanging. Per-plan limits live in app/config/rate_limits.py (connector_calls, connector_runner_seconds, CONNECTOR_CONCURRENT_RUNNERS).
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-connector-runner-spend
+
+  - name: gaia-connector-runner-spend stays quiet at two runner-hours an hour
+    interval: 1m
+    input_series:
+      - series: 'gaia_connector_runner_seconds_total{job="gaia-api",runner="e2b",kind="cli"}'
+        values: '0+120x120'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: gaia-connector-runner-spend
+        exp_alerts: []

@@ -33,6 +33,21 @@ describe("deriveToolCallDisplay", () => {
     expect(display.secondaryLabel).not.toContain("spawn_subagent");
   });
 
+  it("words a connector call in the past tense once it has its output", () => {
+    const running = entry({
+      tool_name: "run_connector",
+      message: "Running a connector command",
+      finished_message: "Ran a connector command",
+    });
+
+    expect(deriveToolCallDisplay(running).primaryLabel).toBe(
+      "Running a connector command",
+    );
+    expect(
+      deriveToolCallDisplay({ ...running, output: "ok" }).primaryLabel,
+    ).toBe("Ran a connector command");
+  });
+
   it("still names the app a tool belongs to", () => {
     const display = deriveToolCallDisplay(
       entry({

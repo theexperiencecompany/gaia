@@ -25,6 +25,7 @@ import {
   readDockerComposePortOverrides,
 } from "../../lib/env-writer.js";
 import { apiEnvPath, findInstallRoot } from "../../lib/install-root.js";
+import { ensureApiMachineSecrets } from "../../lib/machine-secrets.js";
 import {
   homeRelative,
   SELFHOST_COMPOSE_FILE,
@@ -85,7 +86,7 @@ export function resolveRestoreFiles(
 export function restoreWarnings(files: ResolvedRestoreFiles): string[] {
   if (!files.postgresFile || files.apiEnvFile) return [];
   return [
-    "Restoring PostgreSQL without the backup's apps/api/.env: the stored provider credentials decrypt only under the INSTANCE_SECRET they were saved with. " +
+    "Restoring PostgreSQL without the backup's apps/api/.env: the stored provider credentials and the MCP and connector sign-ins decrypt only under the INSTANCE_SECRET and MCP_ENCRYPTION_KEY they were saved with. " +
       "If this install's apps/api/.env is not the one the dump was taken with, they will not decrypt. Pass the backup's api-env-<stamp>.env with --env, or restore with --from <dir>.",
   ];
 }
@@ -183,6 +184,8 @@ export async function runRestore(
   if (apiEnvFile) {
     report.onPart("settings");
     restoreApiEnv(apiEnvFile, repoPath);
+    // A backup taken on an older release can lack a secret this one boots with.
+    ensureApiMachineSecrets(repoPath);
   }
 
   if (postgresFile) {

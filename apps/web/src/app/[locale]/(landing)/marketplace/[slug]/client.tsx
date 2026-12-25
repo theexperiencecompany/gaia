@@ -117,13 +117,7 @@ export function IntegrationDetailClient({
         </div>
       </div>
 
-      <BearerTokenModal
-        isOpen={add.bearer.isOpen}
-        onClose={add.bearer.close}
-        integrationId={add.bearer.integrationId}
-        integrationName={add.bearer.integrationName}
-        onSubmit={add.bearer.submit}
-      />
+      <BearerTokenModal {...add.keyForm} />
     </div>
   );
 }

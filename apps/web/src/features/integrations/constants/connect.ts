@@ -28,6 +28,9 @@ export const AccountOutcome = {
   ALREADY_CONNECTED: "already_connected",
 } as const;
 
+/** How often a live CLI sign-in is re-read while the user approves it. */
+export const CLI_LOGIN_POLL_MS = 1500;
+
 /** Said when the desktop app has opened an app's sign-in in the browser. */
 export const finishInBrowserMessage = (name: string) =>
   `Finish connecting ${name} in your browser.`;

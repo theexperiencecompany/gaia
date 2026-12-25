@@ -36,6 +36,7 @@ from app.db.tables.integrations import UserIntegrationAccountRow, UserIntegratio
 from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.integration_models import (
+    ApprovedConnector,
     IntegrationAccount,
     UserIntegrationDocument,
     UserIntegrationUpdate,
@@ -482,6 +483,14 @@ class UserIntegrationsRepository(
         )
         return stored is not None
 
+    async def set_approved_connector(
+        self, user_id: str, integration_id: str, approved: ApprovedConnector
+    ) -> None:
+        """Record the connector the user's connect approved; a later spec asks again."""
+        # A spec holds only JSON's own types today, so the mode shows only once a field adds another.
+        stored = approved.model_dump(mode="json")  # pragma: no mutate
+        await self._upsert(user_id, integration_id, {"approved_connector": stored})
+
     async def set_read_issue(
         self,
         user_id: str,
@@ -560,6 +569,15 @@ class UserIntegrationsRepository(
         if not await self._scalars(renamed):
             return None
         return await self._refresh(user_id, integration_id)
+
+    async def user_ids_keeping_connector(self, integration_id: str, publisher_id: str) -> list[str]:
+        """Every user other than the publisher whose connect approved this connector, so they keep a copy."""
+        return await self._distinct(
+            "user_id",
+            UserIntegrationRow.integration_id == integration_id,
+            UserIntegrationRow.user_id != publisher_id,
+            UserIntegrationRow.approved_connector.is_not(None),
+        )
 
 
 user_integration_repository = UserIntegrationsRepository()

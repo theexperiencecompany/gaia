@@ -73,7 +73,7 @@ export function IntegrationAccounts({
           onMakePrimary={() => makePrimary(account.id)}
           onRename={() => setRenaming(account)}
           onReconnect={() =>
-            onConnect(integration.id, { accountId: account.id })
+            onConnect(integration.id, { account_id: account.id })
           }
           onRemove={() => setRemoving(account)}
         />

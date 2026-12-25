@@ -116,8 +116,10 @@ class AsyncRedisCommands(Protocol):
         """RENAME — atomically move a key; raises ResponseError if src is absent."""
         ...
 
-    async def expire(self, name: str, time: int) -> bool:
-        """Set a TTL in seconds on an existing key."""
+    # pragma: no mutate start — a Protocol stub: only the real client's defaults ever apply
+    async def expire(self, name: str, time: int, *, nx: bool = False, gt: bool = False) -> bool:
+        # pragma: no mutate end
+        """Set a TTL in seconds on an existing key: with nx only where it has none, with gt only a later one."""
         ...
 
     async def ttl(self, name: str) -> int:
@@ -162,6 +164,10 @@ class AsyncRedisCommands(Protocol):
 
     async def hset(self, name: str, *, mapping: Mapping[str, str]) -> int:
         """HSET from a mapping — returns how many fields were newly added."""
+        ...
+
+    async def hsetnx(self, name: str, key: str, value: str) -> bool:
+        """HSETNX — set one field only when absent; True when this call set it."""
         ...
 
     async def hgetall(self, name: str) -> dict[str, str]:

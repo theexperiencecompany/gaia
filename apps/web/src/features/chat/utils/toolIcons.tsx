@@ -41,6 +41,7 @@ import {
 import { resolveToolIcon } from "@shared/icons";
 import type { ImageProps } from "next/image";
 import { AutoInvertIcon } from "./AutoInvertIcon";
+import { isSvgSrc } from "./logoSrc";
 
 interface IconProps {
   size?: number;
@@ -54,6 +55,9 @@ interface IconProps {
   /** Eager for an image icon that opens in the first viewport. */
   loading?: ImageProps["loading"];
 }
+
+/** p-1 on each side of an icon tile. */
+const TILE_PADDING_PX = 4;
 
 /** Map icon component names to actual React components */
 const iconComponentMap: Record<string, React.ComponentType<IconProps>> = {
@@ -112,6 +116,20 @@ export const getToolCategoryIcon = (
 ) => {
   const icon = resolveToolIcon(category, iconUrl);
   if (!icon) return null;
+
+  // A favicon has its own background, so it fills the tile a drawing sits on.
+  if (showBackground && icon.src && icon.src === iconUrl && !isSvgSrc(icon.src))
+    return (
+      <AutoInvertIcon
+        alt={`${category} Icon`}
+        size={size + TILE_PADDING_PX * 2}
+        width={width + TILE_PADDING_PX * 2}
+        height={height + TILE_PADDING_PX * 2}
+        className={pulsating ? `${className ?? ""} animate-pulse` : className}
+        src={icon.src}
+        loading={loading}
+      />
+    );
 
   const Glyph = iconComponentMap[icon.glyph] ?? ToolsIcon;
   const iconElement = icon.src ? (

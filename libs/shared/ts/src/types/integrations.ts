@@ -11,7 +11,9 @@
 import type {
   CommunityIntegrationCreator,
   CommunityIntegrationItem,
+  IntegrationConnectionState,
   IntegrationTool,
+  MyIntegrationItem,
   PublicIntegrationDetailResponse,
 } from "../api/generated";
 
@@ -52,7 +54,7 @@ export type { IntegrationConnectionData } from "../api/generated";
 
 export type IntegrationAuthType = "oauth" | "bearer" | "none";
 
-export type IntegrationManagedBy = "composio" | "mcp" | "internal";
+export type IntegrationManagedBy = MyIntegrationItem["managedBy"];
 
 export type IntegrationCreator = CommunityIntegrationCreator;
 
@@ -88,12 +90,14 @@ export type CommunityIntegration = CommunityIntegrationItem;
 export interface IntegrationStatusRecord {
   integrationId: string;
   connected: boolean;
-  /**
-   * The raw backend status. `connected` alone cannot tell a never-connected
-   * integration from one whose grant died, so any surface rendering a CTA reads
-   * this (via `integrationConnectionState`) instead of saying "Connect" for both.
-   */
+  /** The raw backend status. */
   status: IntegrationStatusValue;
+  /**
+   * The state the server decided this integration is in. `connected` alone cannot
+   * tell a never-connected integration from one whose grant died, so any surface
+   * rendering a CTA reads this instead of saying "Connect" for both.
+   */
+  connectionState: IntegrationConnectionState;
   lastConnected?: string;
   error?: string;
   metadata?: Record<string, unknown>;

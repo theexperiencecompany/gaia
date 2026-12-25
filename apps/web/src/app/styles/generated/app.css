@@ -106,6 +106,7 @@
 @source "../../../services/syncService.ts";
 @source "../../../stores/chatStore.ts";
 @source "../../../stores/composerStore.ts";
+@source "../../../stores/keyConnectStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/maintenanceStore.ts";
@@ -208,6 +209,7 @@
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/SuspenseLoader.tsx";
 @source "../../../components/shared/tabsVariants.ts";
+@source "../../../components/shared/terminalVariants.ts";
 @source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/shared/WaveSpinnerSquare.tsx";
 @source "../../../components/ui/accordion.tsx";
@@ -372,6 +374,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/IntegrationConnectCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/IntegrationListCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/IntegrationListRows.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/IntegrationStatusChip.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/LinkRows.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/mcp-app-host.ts";
 @source "../../../../../../libs/shared/ts/src/cards/MemoryCard.tsx";
@@ -405,6 +408,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/TwitterSearchCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/TwitterUserCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/useBrowserTask.ts";
+@source "../../../../../../libs/shared/ts/src/cards/useConnectAttempt.ts";
 @source "../../../../../../libs/shared/ts/src/cards/useHandoffDecision.ts";
 @source "../../../../../../libs/shared/ts/src/cards/useInlineConnect.ts";
 @source "../../../../../../libs/shared/ts/src/cards/useNotificationActions.ts";
@@ -543,7 +547,6 @@
 @source "../../[locale]/(main)/layout.tsx";
 @source "../../[locale]/(main)/loading.tsx";
 @source "../../[locale]/artifact-print/page.tsx";
-@source "../../[locale]/dev/layout.tsx";
 @source "../../connect/[code]/route.ts";
 @source "../../../components/layout/headers/BriefingsHeader.tsx";
 @source "../../../components/layout/headers/ChatHeader.tsx";
@@ -717,6 +720,7 @@
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";
 @source "../../../features/chat/utils/currentConversationId.ts";
+@source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/mathPlugin.ts";
 @source "../../../features/chat/utils/messageBreakUtils.ts";
 @source "../../../features/chat/utils/messageContentUtils.ts";
@@ -773,10 +777,17 @@
 @source "../../../features/integrations/api/queryKeys.ts";
 @source "../../../features/integrations/components/BearerTokenModal.tsx";
 @source "../../../features/integrations/components/CategoryFilter.tsx";
+@source "../../../features/integrations/components/CliLoginApproval.tsx";
+@source "../../../features/integrations/components/CliLoginFlow.tsx";
 @source "../../../features/integrations/components/ConnectLinkCard.tsx";
 @source "../../../features/integrations/components/ConnectLinkExpired.tsx";
 @source "../../../features/integrations/components/ConnectLinkLogos.tsx";
 @source "../../../features/integrations/components/ConnectLinkOtherAccount.tsx";
+@source "../../../features/integrations/components/ConnectorConnect.tsx";
+@source "../../../features/integrations/components/ConnectorKeyForm.tsx";
+@source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
+@source "../../../features/integrations/components/ConnectorTerminal.tsx";
+@source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/GlobalIntegrationModal.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
@@ -789,19 +800,21 @@
 @source "../../../features/integrations/components/IntegrationSection.tsx";
 @source "../../../features/integrations/components/IntegrationsList.tsx";
 @source "../../../features/integrations/components/IntegrationsSearchInput.tsx";
+@source "../../../features/integrations/components/KeyConnectModal.tsx";
 @source "../../../features/integrations/components/LazyMentionEditor.tsx";
 @source "../../../features/integrations/components/MCPIntegrationModal.tsx";
 @source "../../../features/integrations/components/MentionChip.tsx";
 @source "../../../features/integrations/components/MentionEditor.tsx";
 @source "../../../features/integrations/components/mentionExtensions.tsx";
 @source "../../../features/integrations/components/MentionList.tsx";
+@source "../../../features/integrations/components/NoLongerPublishedNote.tsx";
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/constants/readIssue.ts";
-@source "../../../features/integrations/hooks/useBearerTokenModal.ts";
+@source "../../../features/integrations/hooks/useCliLogin.ts";
 @source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
 @source "../../../features/integrations/hooks/useIntegrationDeepLink.ts";
@@ -814,9 +827,11 @@
 @source "../../../features/integrations/hooks/useIntegrationStatusWebSocket.ts";
 @source "../../../features/integrations/hooks/useIntegrationTools.ts";
 @source "../../../features/integrations/hooks/usePendingDeepLink.ts";
+@source "../../../features/integrations/hooks/usePrimaryAccountName.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/utils/catalog.ts";
+@source "../../../features/integrations/utils/connectMethods.ts";
 @source "../../../features/integrations/utils/instructionsPreview.ts";
 @source "../../../features/integrations/utils/mentionDoc.ts";
 @source "../../../features/integrations/utils/permissionCopy.ts";
@@ -1199,7 +1214,6 @@
 @source "../../[locale]/(main)/todos/loading.tsx";
 @source "../../[locale]/(main)/todos/page.tsx";
 @source "../../[locale]/(main)/workflows/page.tsx";
-@source "../../[locale]/dev/tool-gallery/layout.tsx";
 @source "../../[locale]/embed/artifact/page.tsx";
 @source "../../[locale]/embed/mcp-app/page.tsx";
 @source "../../[locale]/l/[slug]/not-found.tsx";
@@ -1443,6 +1457,8 @@
 @source "../../[locale]/(main)/todos/upcoming/page.tsx";
 @source "../../[locale]/(main)/workflows/[id]/page.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectedActions.tsx";
+@source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectorDetails.tsx";
+@source "../../../components/layout/sidebar/right-variants/integration-sidebar/ConnectorToolList.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationAccountRenameModal.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationAccountRow.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationAccounts.tsx";
@@ -1450,6 +1466,7 @@
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationHeaderChips.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/IntegrationToolsHeading.tsx";
 @source "../../../components/layout/sidebar/right-variants/integration-sidebar/NotConnectedActions.tsx";
+@source "../../../components/layout/sidebar/right-variants/integration-sidebar/ToolChip.tsx";
 @source "../../../features/chat/components/bubbles/actions/ChatBubble_Actions_Image.tsx";
 @source "../../../features/chat/components/bubbles/actions/ChatBubble_Actions.tsx";
 @source "../../../features/chat/components/bubbles/bot/BotBubbleChrome.tsx";

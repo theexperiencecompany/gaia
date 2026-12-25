@@ -3,6 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.connector_factories import approval_of, make_connector_doc, make_connector_spec
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -12,6 +13,7 @@ from app.utils.exceptions import ProviderNotConfiguredError
 from shared.py.wide_events import OAuthContext
 
 pytestmark = pytest.mark.unit
+_LISTING = "app.services.integrations.user_integrations"
 
 
 @pytest.fixture(autouse=True)
@@ -530,3 +532,32 @@ class TestGetAllIntegrationsStatus:
 # ---------------------------------------------------------------------------
 # check_integration_status
 # ---------------------------------------------------------------------------
+
+
+async def test_a_connector_whose_spec_changed_since_it_was_connected_is_not_connected(
+    mock_user_integration_repo: MagicMock,
+    mock_integration_repo: MagicMock,
+    mock_composio_service: AsyncMock,
+) -> None:
+    """Reported connected, its card shows no form, so the user has no way to approve the new spec."""
+    approved, changed = make_connector_spec("cli"), make_connector_spec("cli", capability="More")
+    records = [
+        _ui_doc(connector_id, IntegrationStatus.CONNECTED).model_copy(
+            update={"approved_connector": approval_of(approved, publisher_id="user123")}
+        )
+        for connector_id in ("same", "changed")
+    ]
+    mock_user_integration_repo.list_for_user.return_value = records
+    mock_integration_repo.find_by_ids.return_value = [
+        make_connector_doc("same", "user123", approved),
+        make_connector_doc("changed", "user123", changed),
+    ]
+    with (
+        patch(f"{_LISTING}.user_integration_repository") as listing,
+        patch(f"{_LISTING}.user_repository.find_by_ids", AsyncMock(return_value=[])),
+    ):
+        listing.list_for_user_newest_first = AsyncMock(return_value=records)
+        status = await get_all_integrations_status("user123")
+
+    assert (status["same"], status["changed"]) == (True, False)
+    listing.list_for_user_newest_first.assert_awaited_once_with("user123")

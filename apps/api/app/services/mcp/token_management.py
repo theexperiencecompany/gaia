@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_GRANT_REJECTED_REASON
+from app.db.unit_of_work import unit_of_work
 from app.models.mcp_config import (
     MCPConfig,
     OAuthDiscovery,
@@ -19,6 +20,7 @@ from app.models.mcp_config import (
 )
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.integrations.user_integration_status import update_user_integration_status
+from app.services.mcp.credential_cipher import CredentialPurpose
 from app.services.mcp.mcp_token_store import GrantFate, MCPTokenStore
 from app.services.mcp.oauth_client import resolve_client_credentials, resolve_oauth_client
 from app.utils.mcp_oauth_utils import (
@@ -89,7 +91,7 @@ async def try_refresh_token(
     """Attempt to refresh OAuth token using stored refresh_token."""
     log.set_ns("oauth", operation="refresh", integration_id=integration_id, success=False)
 
-    refresh_token = await token_store.get_refresh_token(integration_id)
+    refresh_token = await token_store.get_refresh_token(integration_id, CredentialPurpose.REFRESH)
     if not refresh_token:
         log.warning(
             f"{LogTag.MCP} try_refresh_token: no refresh_token stored for user=; user must re-OAuth",
@@ -103,7 +105,9 @@ async def try_refresh_token(
         await assert_may_carry_credentials(token_endpoint)
 
         configured_client_id, _ = resolve_client_credentials(mcp_config)
-        client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+        client = await resolve_oauth_client(
+            token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.REFRESH
+        )
         if client is None:
             # A config gap (an unset client_id_env, a localhost HOST) can cause this, so
             # the grant is kept for when it is fixed; the operator has to see it.
@@ -207,6 +211,15 @@ async def try_refresh_token(
         return False
 
 
+@unit_of_work
+async def _stored_grant(token_store: MCPTokenStore, integration_id: str) -> list[tuple[str, str]]:
+    """Return the grant's stored tokens, each with its RFC 7009 type hint, the refresh token first."""
+    refresh_token = await token_store.get_refresh_token(integration_id, CredentialPurpose.REVOKE)
+    access_token = await token_store.get_oauth_token(integration_id, CredentialPurpose.REVOKE)
+    stored = [("refresh_token", refresh_token), ("access_token", access_token)]
+    return [(hint, token) for hint, token in stored if token]
+
+
 async def revoke_tokens(
     token_store: MCPTokenStore,
     integration_id: str,
@@ -218,17 +231,11 @@ async def revoke_tokens(
         return
     revocation_endpoint = str(oauth_config.as_metadata.revocation_endpoint)
 
-    client = await resolve_oauth_client(token_store, integration_id, mcp_config, oauth_config)
+    client = await resolve_oauth_client(
+        token_store, integration_id, mcp_config, oauth_config, CredentialPurpose.REVOKE
+    )
 
-    tokens_to_revoke: list[tuple[str, str]] = []
-
-    refresh_token = await token_store.get_refresh_token(integration_id)
-    if refresh_token:
-        tokens_to_revoke.append(("refresh_token", refresh_token))
-
-    access_token = await token_store.get_oauth_token(integration_id)
-    if access_token:
-        tokens_to_revoke.append(("access_token", access_token))
+    tokens_to_revoke = await _stored_grant(token_store, integration_id)
 
     try:
         await assert_may_carry_credentials(revocation_endpoint)

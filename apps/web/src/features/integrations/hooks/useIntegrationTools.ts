@@ -1,4 +1,7 @@
-import type { MyIntegrationItem } from "@shared/api/generated";
+import type {
+  ConnectorToolEntry,
+  MyIntegrationItem,
+} from "@shared/api/generated";
 import { formatToolName, toTitleCase } from "@shared/utils";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -31,6 +34,8 @@ function ruleLabel(
 export interface UseIntegrationToolsReturn {
   tools: IntegrationToolEntry[];
   mentionNames: string[];
+  /** A connector's commands or endpoints, grouped by the server; empty for any other integration. */
+  connectorTools: ConnectorToolEntry[];
   isLoading: boolean;
 }
 
@@ -82,5 +87,10 @@ export const useIntegrationTools = (
     return { tools: entries, mentionNames };
   }, [data, categoryPrefix]);
 
-  return { tools, mentionNames, isLoading };
+  return {
+    tools,
+    mentionNames,
+    connectorTools: data?.connectorTools ?? [],
+    isLoading,
+  };
 };

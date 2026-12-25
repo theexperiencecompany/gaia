@@ -32,6 +32,7 @@ from app.models.short_link_models import DeletedTarget, ShortLinkTargetType
 from app.models.todo_models import InboxDeskState, SubTask, TodoDocument
 from app.models.workflow_execution_models import WorkflowExecutionDocument
 from app.models.workflow_models import WorkflowDocument, WorkflowStep
+from tests.connector_factories import make_connector_doc, make_connector_spec
 from tests.helpers import value_error_match
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -277,3 +278,33 @@ def test_a_skill_targets_an_integration_that_runs_a_subagent() -> None:
     with pytest.raises(ValidationError):
         Skill.model_validate({**fields, "integration_id": "no_such_integration"})
     assert Skill.model_validate(fields).target
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        pytest.param({"connector_config": None}, id="a connector with no spec"),
+        pytest.param({"managed_by": "mcp"}, id="a spec on another kind of integration"),
+        pytest.param({"source": "platform"}, id="a spec on a platform integration's row"),
+    ],
+)
+def test_a_spec_is_stored_exactly_on_a_custom_connector(changed: dict[str, object]) -> None:
+    connector = make_connector_doc("conn-1", OWNER, make_connector_spec("rest")).model_dump()
+
+    assert Integration.model_validate(connector).connector_config is not None
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("a custom connector carries its spec, and nothing else does"),
+    ):
+        Integration.model_validate({**connector, **changed})
+
+
+def test_only_a_connector_has_a_time_it_was_verified() -> None:
+    connector = make_connector_doc("conn-1", OWNER, make_connector_spec("rest")).model_dump()
+    verified = {"connector_verified_at": NOW}
+
+    assert Integration.model_validate({**connector, **verified}).connector_verified_at == NOW
+    with pytest.raises(ValidationError, match=value_error_match("only a connector is verified")):
+        Integration.model_validate(
+            {**connector, **verified, "managed_by": "mcp", "connector_config": None}
+        )

@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    CheckConstraint,
     ForeignKey,
     Identity,
     Integer,
@@ -46,6 +47,8 @@ class MCPCredential(Base):
     refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     token_expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     client_registration: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A connector's sealed credential (its key's field values or a CLI login's files); only connectors use it.
+    credential: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     connected_at: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     created_at: Mapped[datetime] = created_at_column()
@@ -55,4 +58,12 @@ class MCPCredential(Base):
         UniqueConstraint("user_id", "integration_id", name="uq_mcp_creds_user_integration"),
         one_of("auth_type", members(MCPAuthType)),
         one_of("status", members(MCPCredentialStatus)),
+        # A connector holds its one sealed credential and no token; nothing else holds one.
+        CheckConstraint(
+            f"CASE WHEN auth_type = '{MCPAuthType.CONNECTOR}'"
+            " THEN num_nonnulls(access_token, refresh_token, token_expires_at, client_registration) = 0"
+            f" AND (status <> '{MCPCredentialStatus.CONNECTED}' OR credential IS NOT NULL)"
+            " ELSE credential IS NULL END",
+            name="connector_credential_whole",
+        ),
     )

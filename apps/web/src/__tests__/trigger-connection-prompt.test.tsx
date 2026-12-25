@@ -7,6 +7,7 @@
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeMyIntegration } from "./fixtures/integration";
 
 let integrations: MyIntegrationItem[] = [];
 let isLoading = false;
@@ -18,16 +19,10 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
 
 import { TriggerConnectionPrompt } from "@/features/workflows/triggers/components/TriggerConnectionPrompt";
 
-const ASANA: MyIntegrationItem = {
-  id: "asana",
+const ASANA = makeMyIntegration("asana", {
   name: "Asana",
   description: "Asana integration",
-  category: "productivity",
-  status: "not_connected",
-  managedBy: "composio",
-  source: "platform",
-  slug: "asana",
-};
+});
 
 describe("TriggerConnectionPrompt", () => {
   beforeEach(() => {

@@ -1,0 +1,29 @@
+# "Connect my Supabase account" on a chat platform, the CLI sign-in kind. The sign-in link
+# arrives in the chat, the provider approves it (the provider simulator, standing in for the
+# user's browser), and the code the provider then shows is pasted back in chat: it goes to
+# the login, never to the model, and the chat is told who it connected as.
+#
+# Needs the provider simulator and a stack that trusts its CA, so it is not in scenarios/
+# (the CI shards play those). Run it with: mise connectors:bots-e2e
+name: connector sign-in paste back
+emulate: telegram
+user: bot-connector-signin-scenario@gaia.local
+settleMs: 20000
+turns:
+  - send: 'connect my supabase account [[tool:run_connector {"connector_id":"supabase-cli","argv":["projects","list"]}]] [[say:Supabase request handled.]]'
+    settleMs: 60000
+    expect:
+      - contains: "Sign in to Supabase CLI"
+      - contains: "reply with the code it shows"
+  - beforeSend:
+      - uv
+      - run
+      - --project
+      - apps/api
+      - python
+      - apps/bots/harness/scenarios-provider-sim/approve_supabase.py
+    send: "ABCD1234"
+    settleMs: 60000
+    expect:
+      - contains: "Supabase CLI is connected as Sim Org"
+      - excludes: ["That code didn't work", "ok (llm-stub)"]

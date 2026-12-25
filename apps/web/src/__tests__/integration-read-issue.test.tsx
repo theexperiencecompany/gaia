@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { IntegrationSection } from "@/features/integrations/components/IntegrationSection";
 
 function notion(
-  status: MyIntegrationItem["status"],
+  status: "connected" | "expired",
   readIssue: MyIntegrationItem["readIssue"],
 ): MyIntegrationItem {
   return {
@@ -28,6 +28,9 @@ function notion(
     toolCount: 0,
     cloneCount: 0,
     readIssue,
+    connectionState: status,
+    connectMethods: [],
+    disconnectRemoves: false,
   };
 }
 

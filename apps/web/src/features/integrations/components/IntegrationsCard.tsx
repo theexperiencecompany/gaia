@@ -1,19 +1,18 @@
 import type { Key } from "@heroui/react";
-import { Accordion } from "@heroui/react";
-import { Add01Icon, RedoIcon } from "@icons";
+import { Accordion, Tooltip } from "@heroui/react";
+import { Add01Icon, ConnectIcon, RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import {
-  CONNECT_ACTION_LABEL,
-  INTEGRATION_STATE_ORDER,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import type React from "react";
 import type { ReactNode } from "react";
 import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { byConnectionStateThenName } from "@/features/integrations/utils/catalog";
 import { useRouter } from "@/i18n/navigation";
 import { useIntegrationsAccordion } from "@/stores/uiStore";
 
@@ -34,13 +33,14 @@ const IntegrationItem: React.FC<{
   onClick: (id: string) => void;
   size: keyof typeof ITEM_SIZE_CLASSES;
 }> = ({ integration, onConnect, onClick, size }) => {
-  const state = integrationConnectionState(integration.status);
+  const state = integration.connectionState;
   const isConnected = state === "connected";
   // Custom integrations are always available, platform integrations use available field
   const isAvailable = integration.source === "custom" || integration.available;
   // Pending or expired grants need user action — same treatment as the rows
   // on the integrations page (IntegrationsList): amber retry/reconnect affordance.
   const needsAttention = state === "pending" || state === "expired";
+  const actionLabel = CONNECT_ACTION_LABEL[state];
 
   const handleClick = () => {
     onClick(integration.id);
@@ -56,7 +56,8 @@ const IntegrationItem: React.FC<{
   } else if (integration.instanceSetupRequired) {
     connectionAction = <InstanceSetupNotice />;
   } else {
-    connectionAction = (isAvailable || needsAttention) && (
+    const isActionable = isAvailable || needsAttention;
+    connectionAction = isActionable && size !== "small" && (
       <GaiaButton
         size="sm"
         variant="secondary"
@@ -64,9 +65,27 @@ const IntegrationItem: React.FC<{
         onPress={handleConnectClick}
       >
         {needsAttention && <RedoIcon width={16} height={16} />}
-        {CONNECT_ACTION_LABEL[state]}
+        {actionLabel}
       </GaiaButton>
     );
+    // A small tile keeps its width for the name; the action is an icon.
+    if (isActionable && size === "small") {
+      const ActionIcon = needsAttention ? RedoIcon : ConnectIcon;
+      connectionAction = (
+        <Tooltip>
+          <GaiaButton
+            size="sm"
+            variant="secondary"
+            isIconOnly
+            aria-label={actionLabel}
+            onPress={handleConnectClick}
+          >
+            <ActionIcon width={16} height={16} />
+          </GaiaButton>
+          <Tooltip.Content>{actionLabel}</Tooltip.Content>
+        </Tooltip>
+      );
+    }
   }
 
   return (
@@ -88,14 +107,20 @@ const IntegrationItem: React.FC<{
 
         {size !== "small" ? (
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="text-sm font-medium">{integration.name}</div>
-            <div className="truncate text-xs font-light text-ink-muted">
-              {integration.description}
+            <div className="text-sm font-medium">
+              <TruncatedText>{integration.name}</TruncatedText>
             </div>
+            {integration.noLongerPublished ? (
+              <NoLongerPublishedNote integration={integration} />
+            ) : (
+              <div className="text-xs font-light text-ink-muted">
+                <TruncatedText>{integration.description}</TruncatedText>
+              </div>
+            )}
           </div>
         ) : (
-          <div className="min-w-0 flex-1 truncate text-left text-sm font-medium">
-            {integration.name}
+          <div className="min-w-0 flex-1 text-left text-sm font-medium">
+            <TruncatedText>{integration.name}</TruncatedText>
           </div>
         )}
       </Press>
@@ -117,11 +142,11 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
   const { isExpanded, setExpanded } = useIntegrationsAccordion();
   const router = useRouter();
 
-  // Only the user's own integrations — connected, created (added, not yet
-  // authenticated) or expired (connected once, now broken). The full catalog
-  // lives on the integrations page.
+  // Only the user's own integrations: connected, added but not connected yet
+  // (a drafted connector included) or expired. The full catalog lives on the
+  // integrations page.
   const myIntegrations = integrations.filter(
-    (i) => integrationConnectionState(i.status) !== "disconnected",
+    (i) => i.status !== "not_connected",
   );
 
   // Accordion expansion state, derived from the shared store
@@ -176,19 +201,7 @@ export const IntegrationsCard: React.FC<IntegrationsCardProps> = ({
               <Accordion.Body>
                 <div className="grid grid-cols-2 gap-2 pl-1">
                   {myIntegrations
-                    .toSorted((a, b) => {
-                      // Needs-attention first, then connected, then alphabetically
-                      const aOrder =
-                        INTEGRATION_STATE_ORDER[
-                          integrationConnectionState(a.status)
-                        ];
-                      const bOrder =
-                        INTEGRATION_STATE_ORDER[
-                          integrationConnectionState(b.status)
-                        ];
-                      if (aOrder !== bOrder) return aOrder - bOrder;
-                      return a.name.localeCompare(b.name);
-                    })
+                    .toSorted(byConnectionStateThenName)
                     .map((integration) => (
                       <IntegrationItem
                         key={integration.id}

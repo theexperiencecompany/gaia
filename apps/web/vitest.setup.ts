@@ -13,3 +13,9 @@ if (typeof window !== "undefined" && !("ResizeObserver" in globalThis)) {
     }
   };
 }
+
+// jsdom has no Web Animations API; HeroUI's Tabs indicator and TextMorph read
+// Element.getAnimations to wait out their transitions.
+if (typeof Element !== "undefined" && !Element.prototype.getAnimations) {
+  Element.prototype.getAnimations = () => [];
+}

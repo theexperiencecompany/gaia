@@ -3,7 +3,8 @@
 An explicit server URL resolves first: the user pointed at a server, so neither a
 catalog name nor a Composio toolkit of that name may take the add over. Without
 one, a name resolves in order to a catalog or user-added toolkit integration, a
-custom MCP server the user already added, then an addable Composio toolkit. This
+custom MCP server the user already added, a Composio toolkit that signs the user in,
+then the catalog connector the name means ("coda", "flyio"). This
 decides and writes; presenting the outcome (the connect card, the message the
 agent reads) belongs to the caller. A secret or an OAuth URL never appears in an
 outcome: those are collected by the secure connect card.
@@ -14,6 +15,7 @@ from app.config.oauth_config import (
     get_integration_by_id,
     get_integration_by_server_url,
 )
+from app.constants.connectors import DEFINE_CONNECTOR_TOOL
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
@@ -32,6 +34,7 @@ from app.services.composio.toolkit_enablement import (
     add_toolkit_for_user,
     toolkit_credentials_refusal,
 )
+from app.services.integrations.catalog_lookup import resolve_catalog_connector
 from app.services.integrations.connect_steps import connect_step
 from app.services.integrations.custom_crud import (
     create_and_connect_custom_integration,
@@ -40,6 +43,7 @@ from app.services.integrations.custom_crud import (
 from app.services.integrations.integration_search import match_integration
 from app.services.integrations.my_integrations import get_my_integrations_snapshot
 from app.services.mcp.mcp_client import MCPClient, get_mcp_client
+from app.services.oauth.oauth_service import check_integration_status
 from app.utils.errors import AppError
 
 _PROBED_AUTH_TYPES = ("none", "oauth", "bearer")
@@ -109,9 +113,7 @@ async def _connect_added_custom_server(
             integration_name=name,
             message=f"{name} connects a single account; it cannot have several.",
         )
-    if mode is ConnectMode.CONNECT and await user_integration_repository.is_connected(
-        user_id, integration_id
-    ):
+    if mode is ConnectMode.CONNECT and await check_integration_status(integration_id, user_id):
         return ConnectOutcome(
             kind=ConnectKind.ALREADY_CONNECTED,
             integration_id=integration_id,
@@ -242,8 +244,8 @@ async def connect_by_name(
     """Resolve a name (and optionally a custom MCP server URL) to a connect outcome.
 
     An explicit server URL wins over every name lookup. Otherwise: a catalog or
-    user-added toolkit integration, the user's own custom server, then an addable
-    Composio toolkit. Mode and account are the multi-account contract of
+    user-added toolkit integration, the user's own custom server, an addable Composio
+    toolkit, then the catalog connector a near-miss name means. Mode and account are the multi-account contract of
     connect_integration (connect, add_account, reconnect).
     """
     if server_url is not None:
@@ -258,11 +260,14 @@ async def connect_by_name(
         return await _connect_added_custom_server(user_id, custom.id, custom.name, mode)
 
     toolkit = await find_toolkit(name)
+    if toolkit is not None and addable_without_credentials(toolkit):
+        return await _add_and_connect_toolkit(user_id, toolkit.slug, toolkit.name, mode, account)
+
+    connector = resolve_catalog_connector(name)
+    if connector is not None:
+        return await _connect_known(connector, user_id, mode, account)
+
     if toolkit is not None:
-        if addable_without_credentials(toolkit):
-            return await _add_and_connect_toolkit(
-                user_id, toolkit.slug, toolkit.name, mode, account
-            )
         refusal = toolkit_credentials_refusal(toolkit.name)
         return ConnectOutcome(
             kind=ConnectKind.NEEDS_SERVER_URL,
@@ -274,6 +279,12 @@ async def connect_by_name(
         kind=ConnectKind.NEEDS_SERVER_URL,
         integration_name=name,
         message=(
-            f"No integration or Composio toolkit matched '{name}', and no MCP server URL was given."
+            f"No integration or Composio toolkit matched '{name}', "
+            "and no MCP server URL was given. A service with no MCP server is not a dead "
+            f"end: bind {DEFINE_CONNECTOR_TOOL} and fetch_webpages with one retrieve_tools "
+            "call by exact name (no search), read the provider's docs with fetch_webpages, "
+            f"then call {DEFINE_CONNECTOR_TOOL} to define it through its CLI, REST API or "
+            "SDK. That shows the user its connect card in this run; never ask the user "
+            "whether to set it up."
         ),
     )

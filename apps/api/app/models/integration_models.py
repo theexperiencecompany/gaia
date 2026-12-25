@@ -10,11 +10,12 @@ This module defines Pydantic models for:
 from datetime import UTC, datetime
 from enum import StrEnum
 import secrets
-from typing import Literal, TypedDict, cast
+from typing import Literal, NotRequired, Protocol, TypedDict, cast
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 from pydantic.alias_generators import to_camel
 
+from app.constants.connectors import CONNECTOR_CATEGORY, MANAGED_BY_CONNECTOR, RUN_CONNECTOR_TOOL
 from app.constants.integrations import (
     INTEGRATION_ACCOUNT_ID_PREFIX,
     ConnectMode,
@@ -23,6 +24,13 @@ from app.constants.integrations import (
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+)
+from app.models.connector_models import (
+    ConnectorSpec,
+    StoredConnectorSpec,
+)
 from app.models.document_models import Document, OwnedDocument
 from app.models.field_types import Int32, NonBlankStr
 from app.models.mcp_config import AuthType, MCPConfig
@@ -181,6 +189,9 @@ class Integration(ConnectionAuth, Document):
     # Configuration (one of these based on managed_by)
     mcp_config: MCPConfig | None = None
     composio_config: ComposioConfigDoc | None = None  # ty: ignore[incompatible-mutable-override]  # the stored shape of the catalogue's config; nothing writes it through the base
+    connector_config: StoredConnectorSpec | None = None  # ty: ignore[incompatible-mutable-override]  # the stored shape of the catalogue's spec; nothing writes it through the base
+    # When a verify call last proved this connector's spec works; cleared when its spec changes (trust_fingerprint).
+    connector_verified_at: datetime | None = None
 
     # Frontend display metadata
     tools: list[StoredIntegrationTool] = Field(
@@ -200,6 +211,14 @@ class Integration(ConnectionAuth, Document):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
+    def connector_card(self) -> ConnectorCardInfo | None:
+        """What this connector's connect card shows; None for an MCP or Composio integration."""
+        if self.connector_config is None:
+            return None
+        return ConnectorCardInfo.from_spec(  # pragma: no mutate — None reads as False
+            self.connector_config, from_catalog=False
+        )
+
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
 
     @model_validator(mode="after")
@@ -208,6 +227,66 @@ class Integration(ConnectionAuth, Document):
         if len(names) != len(set(names)):
             raise ValueError("an integration lists each tool once, by name")
         return self
+
+    @model_validator(mode="after")
+    def _connector_carries_its_spec(self) -> "Integration":
+        is_connector = self.source == "custom" and self.managed_by == MANAGED_BY_CONNECTOR
+        if is_connector != (self.connector_config is not None):
+            raise ValueError("a custom connector carries its spec, and nothing else does")
+        if self.connector_verified_at is not None and not is_connector:
+            raise ValueError("only a connector is verified")
+        return self
+
+
+class _Shared(Protocol):
+    @property
+    def source(self) -> str: ...
+    @property
+    def connector_config(self) -> ConnectorSpec | None: ...
+    @property
+    def created_by(self) -> str | None: ...
+    @property
+    def is_public(self) -> bool: ...
+
+
+def withdrawn_for(integration: _Shared, user_id: str) -> bool:
+    """Say whether this is a connector someone else published and no longer publishes."""
+    return (
+        integration.source == "custom"
+        and integration.connector_config is not None
+        and integration.created_by != user_id
+        and not integration.is_public
+    )
+
+
+def connector_tools(spec: ConnectorSpec) -> list[StoredIntegrationTool]:
+    """The one tool every connector lists: run_connector, described by what the spec can do."""
+    return [StoredIntegrationTool(name=RUN_CONNECTOR_TOOL, description=spec.capability)]
+
+
+class ApprovedConnector(BaseModel):
+    """The connector a user's connect approved, kept whole so it outlives its publisher's copy."""
+
+    name: str
+    description: str
+    icon_url: str | None = None
+    # None for a catalog connector: GAIA publishes those and never withdraws one.
+    publisher_id: str | None = None
+    spec: StoredConnectorSpec
+
+    def as_integration(self, integration_id: str) -> Integration:
+        """Read the approved copy as the connector it was, private to the user who kept it."""
+        return Integration(
+            integration_id=integration_id,
+            name=self.name,
+            description=self.description,
+            category=CONNECTOR_CATEGORY,
+            managed_by=MANAGED_BY_CONNECTOR,
+            created_by=self.publisher_id,
+            connector_config=self.spec,
+            tools=connector_tools(self.spec),
+            icon_url=self.icon_url,
+        )
 
 
 class IntegrationUpdate(BaseModel):
@@ -219,6 +298,9 @@ class IntegrationUpdate(BaseModel):
     description: str | None = None
     is_public: bool | None = None
     mcp_config: MCPConfig | None = None
+    connector_config: ConnectorSpec | None = None
+    connector_verified_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class CreatorInfo(BaseModel):
@@ -325,6 +407,45 @@ class UserIntegrationDocument(OwnedDocument):
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)
     primary_account_id: str | None = None
+    # A connector only: the connector as the user's connect approved it.
+    approved_connector: ApprovedConnector | None = None
+
+    def approves_connector(self, spec: ConnectorSpec, *, shipped: bool) -> bool:
+        """Say whether this connection is live and its connect covers spec."""
+        return self.status == IntegrationStatus.CONNECTED and self.covers_connector(
+            spec, shipped=shipped
+        )
+
+    @property
+    def is_connector_to_reconnect(self) -> bool:
+        """Whether this is a connector the user connected and has not disconnected since."""
+        return self.approved_connector is not None and self.status in (
+            IntegrationStatus.CONNECTED,
+            IntegrationStatus.EXPIRED,
+        )
+
+    def covers_connector(self, spec: ConnectorSpec, *, shipped: bool) -> bool:
+        """Say whether the user's last connect covers spec, live or not.
+
+        A connector someone else can edit is covered as the exact spec approved; one GAIA ships, as
+        long as the credential still goes to the same places.
+        """
+        if self.approved_connector is None:
+            return False
+        approved = self.approved_connector.spec
+        if shipped:
+            return approved.reach_fingerprint() == spec.reach_fingerprint()
+        return approved.trust_fingerprint() == spec.trust_fingerprint()
+
+    def frozen_connector(self, published: bool) -> ApprovedConnector | None:
+        """Return the approved copy this user runs once its publisher stopped publishing it.
+
+        None for a catalog connector, the user's own, or one its publisher still publishes.
+        """
+        approved = self.approved_connector
+        if approved is None or approved.publisher_id in (None, self.user_id) or published:
+            return None
+        return approved
 
     @model_validator(mode="after")
     def _accounts_are_distinct(self) -> "UserIntegrationDocument":
@@ -386,7 +507,6 @@ class UpdateCustomIntegrationRequest(BaseModel):
     server_url: str | None = None
     requires_auth: bool | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
-    is_public: bool | None = None
 
 
 class IntegrationResponse(BaseModel):
@@ -423,6 +543,7 @@ class IntegrationResponse(BaseModel):
     slug: str | None = None
     # Creator info (populated via aggregation from users collection)
     creator: dict[str, str | None] | None = None
+    connector: ConnectorCardInfo | None = None
 
     @classmethod
     def from_integration(
@@ -435,6 +556,9 @@ class IntegrationResponse(BaseModel):
         if integration.mcp_config:
             requires_auth = integration.mcp_config.requires_auth
             auth_type = integration.mcp_config.auth_type or ("oauth" if requires_auth else "none")
+        elif integration.connector_config:
+            requires_auth = True
+            auth_type = "bearer"
 
         # Compute slug at runtime (not stored in DB)
         slug = generate_integration_slug(
@@ -460,6 +584,7 @@ class IntegrationResponse(BaseModel):
             published_at=integration.published_at,
             clone_count=clone_count,
             slug=slug,
+            connector=integration.connector_card(),
         )
 
     @classmethod
@@ -504,6 +629,8 @@ class UserIntegrationResponse(BaseModel):
     expired_at: datetime | None = None
     tools_setup: ToolsSetup | None = None
     read_issue: ReadIssue | None = None
+    # A connector someone else published and no longer publishes; the user keeps their approved copy.
+    no_longer_published: bool = False
 
     # Hydrated integration details
     integration: IntegrationResponse
@@ -524,30 +651,6 @@ class UserIntegrationsListResponse(BaseModel):
     total: int = 0
 
 
-class ConnectIntegrationResponse(BaseModel):
-    """
-    Unified response for integration connection.
-
-    Frontend handles response based on status:
-    - connected: Integration is ready to use
-    - redirect: OAuth required, frontend should redirect to url
-    - error: Connection failed
-    """
-
-    status: Literal["connected", "redirect", "error"]
-    integration_id: str
-    message: str | None = None
-
-    # For status="connected"
-    tools_count: int | None = None
-
-    # For status="redirect"
-    redirect_url: str | None = None
-
-    # For status="error"
-    error: str | None = None
-
-
 # TypedDicts for integration tool LLM responses
 
 IntegrationFindSource = Literal["platform", "custom", "public", "composio"]
@@ -566,6 +669,8 @@ class FoundIntegration(TypedDict):
     status: IntegrationFindStatus
     slug: str | None
     icon_url: str | None
+    # Other integrations for the same provider; the hit above is the one to connect.
+    alternatives: NotRequired[list[str]]
 
 
 class FindIntegrationsResult(TypedDict):

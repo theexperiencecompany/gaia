@@ -40,7 +40,15 @@ function detailRows(
       {rows.map((detail) => (
         <Box key={detail.label} className="text-xs">
           <Box className="mb-0.5 text-2xs text-ink-faint">{detail.label}</Box>
-          <Box className="break-words text-ink">{detail.value}</Box>
+          <Box
+            className={
+              detail.code
+                ? "whitespace-pre-wrap break-all font-mono text-ink"
+                : "break-words text-ink"
+            }
+          >
+            {detail.value}
+          </Box>
         </Box>
       ))}
     </Box>
@@ -111,6 +119,8 @@ export function ApprovalRequestCard({
   const { description } = data;
   const facts = description.details.filter((detail) => !detail.expandable);
   const longText = description.details.filter((detail) => detail.expandable);
+  // Facts that already say the whole call leave nothing behind "Show all".
+  const hasMoreToShow = longText.length > 0 || !description.covers_call;
   const integrationIcon = data.integration_name
     ? toolkitIcon(data.integration_name, 20)
     : null;
@@ -238,19 +248,21 @@ export function ApprovalRequestCard({
       {description.details.length === 0 || showAllArgs ? (
         <>
           {longText.length > 0 && detailRows(longText)}
-          <ArgsPreview args={data.args_preview} />
+          {!description.covers_call && <ArgsPreview args={data.args_preview} />}
         </>
       ) : (
-        <Button
-          className="mt-1 self-start"
-          size="sm"
-          variant="ghost"
-          inset="none"
-          tone="muted"
-          onPress={() => setShowAllArgs(true)}
-        >
-          {APPROVAL_COPY.showAllDetails}
-        </Button>
+        hasMoreToShow && (
+          <Button
+            className="mt-1 self-start"
+            size="sm"
+            variant="ghost"
+            inset="none"
+            tone="muted"
+            onPress={() => setShowAllArgs(true)}
+          >
+            {APPROVAL_COPY.showAllDetails}
+          </Button>
+        )
       )}
 
       <Box className="mt-3 flex flex-wrap items-center gap-2">

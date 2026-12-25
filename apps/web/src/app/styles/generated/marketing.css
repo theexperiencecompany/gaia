@@ -102,6 +102,7 @@
 @source "../../../lib/utils.ts";
 @source "../../../stores/chatStore.ts";
 @source "../../../stores/composerStore.ts";
+@source "../../../stores/keyConnectStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/todoStore.ts";
@@ -199,6 +200,7 @@
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/SuspenseLoader.tsx";
 @source "../../../components/shared/tabsVariants.ts";
+@source "../../../components/shared/terminalVariants.ts";
 @source "../../../components/shared/TruncatedText.tsx";
 @source "../../../components/ui/accordion.tsx";
 @source "../../../components/ui/avatar.tsx";
@@ -296,6 +298,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/mcp-app-host.ts";
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
+@source "../../../../../../libs/shared/ts/src/cards/useConnectAttempt.ts";
 @source "../../../../../../libs/shared/ts/src/cards/useHandoffDecision.ts";
 @source "../../../../../../libs/shared/ts/src/cards/useRecipientSelection.ts";
 @source "../../../../../../libs/shared/ts/src/cards/workflow-draft.ts";
@@ -511,6 +514,7 @@
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/callToolResult.ts";
 @source "../../../features/chat/utils/currentConversationId.ts";
+@source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/mathPlugin.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/comparisonsData.ts";
@@ -528,6 +532,13 @@
 @source "../../../features/integrations/api/integrationsApi.ts";
 @source "../../../features/integrations/api/queries.ts";
 @source "../../../features/integrations/api/queryKeys.ts";
+@source "../../../features/integrations/components/CliLoginApproval.tsx";
+@source "../../../features/integrations/components/CliLoginFlow.tsx";
+@source "../../../features/integrations/components/ConnectorConnect.tsx";
+@source "../../../features/integrations/components/ConnectorKeyForm.tsx";
+@source "../../../features/integrations/components/ConnectorKeyInfo.tsx";
+@source "../../../features/integrations/components/ConnectorTerminal.tsx";
+@source "../../../features/integrations/components/CredentialInput.tsx";
 @source "../../../features/integrations/components/InstanceSetupNotice.tsx";
 @source "../../../features/integrations/components/IntegrationChipLink.tsx";
 @source "../../../features/integrations/components/IntegrationIcon.tsx";
@@ -538,12 +549,16 @@
 @source "../../../features/integrations/components/MentionList.tsx";
 @source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
+@source "../../../features/integrations/hooks/useCliLogin.ts";
+@source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
 @source "../../../features/integrations/hooks/useIntegrationLookup.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
+@source "../../../features/integrations/hooks/usePrimaryAccountName.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";
 @source "../../../features/integrations/utils/catalog.ts";
+@source "../../../features/integrations/utils/connectMethods.ts";
 @source "../../../features/integrations/utils/mentionDoc.ts";
 @source "../../../features/integrations/utils/toolMentions.ts";
 @source "../../../features/landing/components/LazyMotionProvider.tsx";

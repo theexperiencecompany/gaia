@@ -474,6 +474,7 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "billing": ("general", False, None, False, False),
     "manual": ("general", False, None, False, False),
     "memory": ("general", False, None, False, False),
+    "connectors": ("general", True, "connector", False, False),
     "integrations": ("general", False, None, False, False),
     "instructions": ("general", False, None, False, True),
     "development": ("general", False, None, False, True),
@@ -591,6 +592,7 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         artifact_tool,
         browser_tools,
         coding,
+        connector_tools,
         context_tool,
         desktop_tools,
         download_tool,
@@ -640,12 +642,14 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "billing": {t.name for t in subscription_tool.tools},
         "manual": {t.name for t in manual_tool.tools},
         "memory": {t.name for t in memory_tools.tools},
+        "connectors": {connector_tools.run_connector.name},
         "integrations": {
             t.name
             for t in [
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 *access_tool.tools,
+                connector_tools.define_connector,
             ]
         },
         "instructions": {t.name for t in instructions_tools.tools},
@@ -1153,6 +1157,7 @@ class TestInitializedCategoryContract:
         "billing": {},
         "manual": {},
         "memory": {},
+        "connectors": {"require_integration": True, "integration_name": "connector"},
         "integrations": {},
         "instructions": {"internal": True},
         "development": {"internal": True},
@@ -1244,6 +1249,8 @@ class TestInitializedCategoryContract:
             "set_primary_integration_account": False,
             # Always asks: revoking the grant is undone only by signing in again.
             "disconnect_integration": False,
+            # Saves a private connector and shows its card, the consent; the key is never handled here.
+            "define_connector": False,
             # Read-only: says whether an app or site is signed in.
             "check_access": False,
             # Always asks: publishing puts the integration on the public marketplace.

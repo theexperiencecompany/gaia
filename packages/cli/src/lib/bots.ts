@@ -14,7 +14,7 @@ import * as path from "node:path";
 import type { ComposeContainerInfo } from "./docker.js";
 import { parseEnvFileValues, writeEnvFile } from "./env-writer.js";
 import {
-  collectMachineSecrets,
+  ensureApiMachineSecrets,
   generateMachineSecret,
 } from "./machine-secrets.js";
 
@@ -140,12 +140,7 @@ export function writeBotsEnv(repoPath: string, change: EnvChange = {}): void {
       `${apiEnvPath} does not exist; run 'gaia up' to configure the install first.`,
     );
   }
-  const missingSecrets = collectMachineSecrets(
-    fs.readFileSync(apiEnvPath, "utf-8"),
-  );
-  if (Object.keys(missingSecrets).length > 0) {
-    updateApiEnv(repoPath, { set: missingSecrets });
-  }
+  ensureApiMachineSecrets(repoPath);
   const apiEnv = readEnvValues(apiEnvDir(repoPath));
 
   const copied: Record<string, string> = {};

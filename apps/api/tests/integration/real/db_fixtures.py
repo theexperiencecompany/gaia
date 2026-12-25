@@ -13,7 +13,8 @@ each worker has its own Redis DB. Redis gets a real connection patched into redi
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 import os
 
 import pytest
@@ -25,6 +26,10 @@ from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.redis import redis_cache
 from app.db.repositories.integrations import integration_repository
+from app.db.repositories.users import user_repository
+from app.models.user_models import UserDocument
+from shared.py.ids import new_object_id
+from tests.connector_factories import make_connector_doc, make_connector_spec
 from tests.helpers import (
     create_test_engine,
     ensure_migrated_database,
@@ -117,3 +122,48 @@ async def real_redis(redis_url: str, monkeypatch):
 
     await client.flushdb()
     await client.aclose()
+
+
+@pytest.fixture
+async def make_user(real_redis: Redis) -> AsyncIterator[Callable[[], Awaitable[str]]]:
+    """Create real users rows through the repository, as every signed-in request's activity write demands, and delete them after."""
+    seeded: list[str] = []
+
+    async def _make() -> str:
+        # A fresh signup, so the user is active and their tracked todos run.
+        user = await user_repository.create(
+            UserDocument(
+                email=f"{new_object_id()}@gaia.local",
+                name="Real Infra",
+                timezone="UTC",
+                created_at=datetime.now(UTC),
+            )
+        )
+        seeded.append(user.id)
+        return user.id
+
+    yield _make
+
+    for user in seeded:
+        await user_repository.delete(user)
+
+
+@pytest.fixture
+async def make_connector_row() -> AsyncIterator[Callable[[str, str], Awaitable[None]]]:
+    """Store a connector's integration row under an id, as a credential's foreign key demands, and delete it after."""
+    seeded: list[tuple[str, str]] = []
+
+    async def _make(owner_id: str, integration_id: str) -> None:
+        await integration_repository.create(
+            make_connector_doc(
+                integration_id,
+                owner_id,
+                make_connector_spec(provider_domain=f"{integration_id}.example"),
+            )
+        )
+        seeded.append((integration_id, owner_id))
+
+    yield _make
+
+    for integration_id, owner_id in seeded:
+        await integration_repository.delete_custom(integration_id, owner_id)

@@ -1,12 +1,24 @@
 """Integration response models with camelCase aliases."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from pydantic.alias_generators import to_camel
 
-from app.constants.integrations import IntegrationStatus, ReadIssue, ToolsSetup
+from app.constants.connectors import MANAGED_BY_CONNECTOR
+from app.constants.integrations import (
+    IntegrationConnectionState,
+    IntegrationStatus,
+    ReadIssue,
+    ToolsSetup,
+)
+from app.models.connector_cards import (
+    ConnectorCardInfo,
+    MethodCard,
+    connect_methods,
+)
 from app.models.oauth_models import IntegrationContent, IntegrationOrigin, ManagedBy
 from app.schemas.common import ResponseModel, SuccessResponse
 
@@ -42,6 +54,7 @@ class IntegrationConfigItem(CamelModel):
     # "instance"/"user": a Composio toolkit an admin enabled or a user added; no hand-written tools or triggers.
     origin: IntegrationOrigin = "code"
     icon_url: str | None = None
+    connector: ConnectorCardInfo | None = None
 
 
 class IntegrationsConfigResponse(BaseModel):
@@ -160,6 +173,38 @@ class MyIntegrationItem(CamelModel):
     expired_at: datetime | None = None
     # When the stored status was last confirmed against the provider.
     last_verified_at: datetime | None = None
+
+    @computed_field
+    @property
+    def connection_state(self) -> IntegrationConnectionState:
+        """The state every surface renders; a connector added but never connected is not a pending sign-in."""
+        match self.status:
+            case IntegrationStatus.CONNECTED:
+                return IntegrationConnectionState.CONNECTED
+            case IntegrationStatus.EXPIRED:
+                return IntegrationConnectionState.EXPIRED
+            case IntegrationStatus.CREATED if self.managed_by != MANAGED_BY_CONNECTOR:
+                return IntegrationConnectionState.PENDING
+            case _:
+                return IntegrationConnectionState.DISCONNECTED
+
+    @computed_field
+    @property
+    def connect_methods(self) -> list[MethodCard]:
+        """The ways to connect, best first, for a connector and a bearer MCP server alike."""
+        return connect_methods(self.connector, self.auth_type)
+
+    @computed_field
+    @property
+    def disconnect_removes(self) -> bool:
+        """Whether disconnecting also removes it: a custom MCP goes, a connector stays to reconnect.
+
+        A connector no longer published goes too: nobody can add it again.
+        """
+        return self.source == "custom" and (
+            self.managed_by != MANAGED_BY_CONNECTOR or self.no_longer_published
+        )
+
     requires_auth: bool = False
     auth_type: Literal["none", "oauth", "bearer"] | None = None
     is_featured: bool = False
@@ -181,6 +226,9 @@ class MyIntegrationItem(CamelModel):
     published_at: datetime | None = None
     clone_count: int = 0
     creator: "CommunityIntegrationCreator | None" = None
+    connector: ConnectorCardInfo | None = None
+    # A connector someone else published and no longer publishes; the user keeps their approved copy.
+    no_longer_published: bool = False
 
 
 class MyIntegrationsResponse(ResponseModel):
@@ -190,11 +238,34 @@ class MyIntegrationsResponse(ResponseModel):
     total: int = 0
 
 
+class ConnectorToolGroup(StrEnum):
+    RUNS_FREELY = "runs_freely"
+    ASKS_FIRST = "asks_first"
+    ALWAYS_ALLOWED = "always_allowed"
+
+
+class ConnectorToolEntry(BaseModel):
+    """One command or endpoint a connector runs, and how GAIA treats it for this user."""
+
+    name: str
+    group: ConnectorToolGroup
+    command: str | None = Field(
+        default=None,
+        description="The raw command or endpoint behind a worded row, or its other spellings.",
+    )
+    approval_key: str | None = Field(
+        default=None,
+        description="Key of the user's stored approval for this row; clearing it revokes the choice.",
+    )
+
+
 class IntegrationToolsResponse(CamelModel, ResponseModel):
     """Full tool list for a single integration (catalog data, on demand)."""
 
     integration_id: str
     tools: list[IntegrationToolApproval] = []
+    # A connector only: its commands or endpoints grouped by how they run for this user.
+    connector_tools: list[ConnectorToolEntry] = []
     count: int = 0
 
 
@@ -208,6 +279,10 @@ class ConnectIntegrationResponse(ResponseModel, CamelModel):
     tools_count: int | None = None
     redirect_url: str | None = None
     error: str | None = None
+    # Who the key signed in as, when a connector's verify call named the account.
+    account_label: str | None = None
+    # The service itself refused the key, so the form clears it; any other error keeps what was typed.
+    credential_refused: bool = False
 
 
 class ConnectHandbackResponse(ResponseModel, CamelModel):
@@ -294,9 +369,17 @@ class PublicIntegrationDetailResponse(CamelModel):
     # Source type (platform or custom)
     source: Literal["platform", "custom"] | None = None
     auth_type: Literal["none", "oauth", "bearer"] | None = None
+    # What a connector's connect card shows; None for anything else.
+    connector: ConnectorCardInfo | None = None
 
     # Rich content — only present for native (platform) integrations
     content: IntegrationContent | None = None
+
+    @computed_field
+    @property
+    def connect_methods(self) -> list[MethodCard]:
+        """The ways to connect, best first, for a connector and a bearer MCP server alike."""
+        return connect_methods(self.connector, self.auth_type)
 
 
 class AddIntegrationResponse(ResponseModel, CamelModel):
@@ -309,6 +392,8 @@ class AddIntegrationResponse(ResponseModel, CamelModel):
     redirect_url: str | None = None
     tools_count: int | None = None
     error: str | None = None
+    # As ConnectIntegrationResponse.credential_refused.
+    credential_refused: bool = False
 
 
 class SearchIntegrationItem(CamelModel):

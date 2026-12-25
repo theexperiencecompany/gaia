@@ -14,7 +14,7 @@ import path from "node:path";
 import tailwind from "@tailwindcss/postcss";
 import postcss from "postcss";
 import { describe, expect, it } from "vitest";
-import { AREAS, BASE } from "../../scripts/generate-area-css.mjs";
+import { AREAS, areaEntries, BASE } from "../../scripts/generate-area-css.mjs";
 
 /**
  * Tailwind v4 resolves `@source` globs relative to the CSS file and silently
@@ -73,6 +73,20 @@ describe("bundles come from the import graph", () => {
         stdio: "pipe",
       },
     );
+  });
+
+  it("a dev-only page (page.dev.tsx) is styled by the dev sheet and never by app.css", () => {
+    const devPage = path.join(
+      WEB_DIR,
+      "src/app/[locale]/dev/connectors/page.dev.tsx",
+    );
+    expect(areaEntries("dev")).toContain(devPage);
+    expect(areaEntries("app")).not.toContain(devPage);
+    const appSources = readFileSync(
+      path.join(WEB_DIR, generated("app")),
+      "utf8",
+    );
+    expect(appSources).not.toContain("[locale]/dev/");
   });
 
   for (const bundle of BUNDLES) {

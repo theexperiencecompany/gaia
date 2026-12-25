@@ -8,6 +8,7 @@ import {
   Text,
   TruncatedText,
 } from "@card-kit";
+import { InlineTerminal } from "@card-kit/app";
 import { PuzzleIcon } from "@icons";
 import { useState } from "react";
 import type { ToolCallsDataEntryData } from "../../api/generated";
@@ -53,7 +54,8 @@ function ToolCallIcon({
   return (
     <IntegrationIcon
       integrationId={call.tool_category || "general"}
-      iconUrl={call.icon_url}
+      // An approved call's row is the approval's own, so its terminal says whose command ran.
+      iconUrl={call.terminal?.icon_url ?? call.icon_url}
       size={21}
       showBackground
     />
@@ -196,6 +198,18 @@ export function ToolCallRow({
           awaitingApproval={awaitingApproval}
           approvalOutcome={approvalOutcome}
         />
+        {call.terminal && (
+          <Box className="mt-1 mb-3">
+            <InlineTerminal
+              terminal={call.terminal}
+              title={
+                call.terminal.connector_name ??
+                call.integration_name ??
+                display.primaryLabel
+              }
+            />
+          </Box>
+        )}
         <ToolCallDetails call={call} display={display} expanded={expanded} />
       </Box>
     </Box>

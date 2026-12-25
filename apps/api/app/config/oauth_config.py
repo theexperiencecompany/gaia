@@ -94,6 +94,7 @@ from app.config.composio_auth_configs import (
     check_mcp_server_ids,
     composio_mcp_config,
 )
+from app.config.connector_catalog import CONNECTOR_CATALOG
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -883,6 +884,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         description="Manage repositories, issues, pull requests, and automate your development workflow",
         category="developer",
         provider="github",
+        provider_domain="github.com",
         available=True,
         short_name="github",
         managed_by="composio",
@@ -2153,6 +2155,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         ),
         content=POSTHOG_CONTENT,
     ),
+    *CONNECTOR_CATALOG,
 ]
 
 check_auth_config_ids(
@@ -2188,6 +2191,10 @@ _T = TypeVar("_T")
 
 class CatalogCached(Generic[_T]):
     """A zero-argument builder over the integration catalog, rebuilt when a toolkit layer changes."""
+
+    # Set by update_wrapper, so the cached builder keeps its builder's name and doc.
+    __name__: str
+    __wrapped__: Callable[[], _T]
 
     def __init__(self, build: Callable[[], _T]) -> None:
         self._build = build
@@ -2283,6 +2290,11 @@ def find_integration_by_name(name: str) -> OAuthIntegration | None:
         ),
         None,
     )
+
+
+def integrations_for_provider(provider_key: str) -> list[OAuthIntegration]:
+    """Return every integration that reaches one provider, by OAuthIntegration.provider_key."""
+    return [i for i in all_integrations() if i.provider_key == provider_key]
 
 
 def canonical_integration_id(integration_id: str) -> str:

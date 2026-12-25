@@ -114,6 +114,7 @@ ignore_decorators = [
   "@model_validator",
   "@field_serializer",
   "@model_serializer",
+  "@computed_field",  # pydantic serializes the property into every response that carries the model
   "@router.*",
   "@app.exception_handler",
   "@composio.tools.custom_tool",
@@ -646,7 +647,7 @@ docstring-code-format = true
 # ---------------------------------------------------------------------------
 [tool.ty.environment]
 python-version = "3.12"
-root = ["apps/api", "apps/voice-agent", "libs", "scripts/ci", "scripts/ci/tests", "tools/lints", "tools/alert-rules", "tools/evlog_map", "tools/logcheck", "tools/db-migration/src", "verification", "verification/python-protocols", "verification/python-contracts"]
+root = ["apps/api", "apps/voice-agent", "libs", "scripts/ci", "scripts/ci/tests", "tools/lints", "tools/alert-rules", "tools/evlog_map", "tools/logcheck", "tools/provider-sim", "tools/db-migration/src", "verification", "verification/python-protocols", "verification/python-contracts"]
 
 [tool.ty.project-manager]
 project = "uv"

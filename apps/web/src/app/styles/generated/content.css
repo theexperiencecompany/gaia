@@ -207,6 +207,7 @@
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/auth/utils/signupCta.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
+@source "../../../features/chat/utils/logoSrc.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/categories.ts";
 @source "../../../features/comparisons/data/comparisonCategories.ts";

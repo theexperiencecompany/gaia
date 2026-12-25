@@ -223,7 +223,7 @@ class TestRunScript:
         sbx = fake_sandbox(AsyncMock(side_effect=TimeoutException("deadline")))
         with (
             patch.object(lifecycle, "use_local_sandbox", AsyncMock(return_value=False)),
-            patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="key")),
+            patch.object(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value="key")),
             patch.object(settings, "E2B_TEMPLATE_ID", "tmpl"),
             patch.object(AsyncSandbox, "create", AsyncMock(return_value=sbx)),
             patch.object(lifecycle, "enforce_rate_limit", AsyncMock(return_value={})),

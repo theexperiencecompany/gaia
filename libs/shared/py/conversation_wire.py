@@ -148,6 +148,8 @@ class TimelineCard(BaseModel):
 
     key: str
     card: ToolDataEntry
+    # The reply introduces this card ("Getting you the connect card now"), so it follows the text instead of leading it.
+    after_text: bool = False
 
 
 class ToolProgress(BaseModel):

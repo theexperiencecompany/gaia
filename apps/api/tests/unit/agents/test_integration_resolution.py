@@ -14,7 +14,9 @@ from app.agents.core.subagents.integration_resolution import (
     is_per_user_mcp,
 )
 from app.agents.core.subagents.integration_target import (
+    ConnectorTarget,
     CustomMcpSubagent,
+    IntegrationTarget,
     get_integration_target,
 )
 from app.db.repositories.user_integrations import user_integration_repository
@@ -22,6 +24,7 @@ from app.models.integration_models import Integration
 from app.models.mcp_config import MCPConfig, SubAgentConfig
 from app.models.subagent_models import Subagent
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest, index_custom_mcp_as_subagent
+from tests.connector_factories import make_connector_spec
 
 RESOLUTION = "app.agents.core.subagents.integration_resolution"
 TARGET = "app.agents.core.subagents.integration_target"
@@ -81,11 +84,11 @@ def _ui_graph_run(writer: MagicMock, *, expired: bool = False) -> Generator[None
     """Make the connect prompt believe it is running inside a UI chat turn."""
     with (
         patch(
-            "app.services.integrations.integration_checker.get_config",
+            "app.services.integrations.connect_request.get_config",
             return_value={"configurable": {"source_category": "ui"}},
         ),
         patch(
-            "app.services.integrations.integration_checker.current_stream_writer",
+            "app.services.integrations.connect_request.current_stream_writer",
             return_value=writer,
         ),
         patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=expired)),
@@ -191,11 +194,26 @@ class TestGetIntegrationTarget:
             id="abc",
             name="My MCP",
             source="custom",
-            managed_by="mcp",
             mcp_config=MCPConfig(server_url="https://example.com"),
             icon_url="https://example.com/icon.png",
         )
         repo.find_by_id_prefix_or_name.assert_awaited_once_with("abc")
+
+    async def test_a_connector_resolves_to_its_connector_target(self):
+        connector = _integration(
+            "weather-abc",
+            "Weather",
+            managed_by="connector",
+            connector_config=make_connector_spec("rest"),
+        )
+        with (
+            patch(f"{TARGET}.get_subagent_by_id", return_value=None),
+            patch(f"{TARGET}.integration_repository") as repo,
+        ):
+            repo.find_by_id_prefix_or_name = AsyncMock(return_value=connector)
+            result = await get_integration_target("weather")
+
+        assert result == ConnectorTarget(id="weather-abc", name="Weather", source="custom")
 
     async def test_a_miss_everywhere_returns_none(self):
         with (
@@ -215,17 +233,17 @@ class TestIsPerUserMcp:
             (
                 _make_subagent(
                     "deepwiki",
-                    managed_by="mcp",
                     mcp_config=MCPConfig(server_url="https://example.com"),
                 ),
                 False,
             ),
             (_make_subagent("gmail", managed_by="composio"), False),
             (_make_subagent("todos", managed_by="internal"), False),
+            (ConnectorTarget(id="weather", name="Weather", source="custom"), False),
         ],
     )
     def test_only_custom_and_auth_required_mcp_are_per_user(
-        self, target: Subagent | CustomMcpSubagent, expected: bool
+        self, target: IntegrationTarget, expected: bool
     ) -> None:
         assert is_per_user_mcp(target) is expected
 
@@ -256,7 +274,6 @@ class TestCheckMcpConnection:
         custom = CustomMcpSubagent(
             id="abc123",
             name="My MCP",
-            managed_by="mcp",
             mcp_config=MCPConfig(server_url="https://example.com", requires_auth=True),
         )
         writer = MagicMock()
@@ -270,6 +287,21 @@ class TestCheckMcpConnection:
         assert result is not None and result.startswith("My MCP needs to be connected")
         assert _connect_card_ids(writer) == ["abc123"]
 
+    async def test_a_nameless_custom_mcp_is_named_by_its_id_in_the_connect_prompt(self):
+        custom = CustomMcpSubagent(
+            id="abc123",
+            mcp_config=MCPConfig(server_url="https://example.com", requires_auth=True),
+        )
+        writer = MagicMock()
+        with (
+            patch(f"{RESOLUTION}.get_integration_target", new=AsyncMock(return_value=custom)),
+            _token_store({"abc123": False}),
+            _ui_graph_run(writer),
+        ):
+            result = await check_mcp_connection("abc123", "user1")
+
+        assert result is not None and result.startswith("abc123 needs to be connected")
+
     @pytest.mark.parametrize(
         "target",
         [
@@ -279,10 +311,11 @@ class TestCheckMcpConnection:
             _make_subagent(
                 "deepwiki", managed_by="mcp", mcp_config=MCPConfig(server_url="https://x.test")
             ),
+            ConnectorTarget(id="weather", name="Weather", source="custom"),
         ],
     )
     async def test_targets_without_per_user_auth_are_never_gated(
-        self, target: Subagent | CustomMcpSubagent | None
+        self, target: IntegrationTarget | None
     ) -> None:
         with (
             patch(f"{RESOLUTION}.get_integration_target", new=AsyncMock(return_value=target)),

@@ -2,7 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, NamedTuple, TypedDict, cast
 
 from app.config.oauth_config import canonical_integration_id, get_integration_by_id
 from app.constants.cache import USER_INTEGRATION_CACHE_PATTERNS
@@ -13,7 +13,9 @@ from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.decorators.caching import CacheInvalidator
+from app.models.connector_models import ConnectorSpec
 from app.models.integration_models import (
+    Integration,
     IntegrationResponse,
     IntegrationToolsRecord,
     StoredIntegrationTool,
@@ -21,7 +23,9 @@ from app.models.integration_models import (
     UserIntegrationDocument,
     UserIntegrationResponse,
     UserIntegrationsListResponse,
+    withdrawn_for,
 )
+from app.services.integrations.catalog_lookup import is_shipped
 from app.services.integrations.marketplace import (
     CreatorDoc,
     assemble_integration_response,
@@ -89,35 +93,33 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
     # One query for every integration's stored doc (custom metadata + stored MCP
     # tools). Platform metadata comes from the in-memory catalog, so there are no
     # per-integration DB round trips.
-    int_docs: dict[str, _StoredIntegrationDoc] = {}
+    stored: dict[str, Integration] = {}
     if ids:
-        for doc_model in await integration_repository.find_by_ids(ids):
-            int_docs[doc_model.integration_id] = cast(_StoredIntegrationDoc, doc_model.model_dump())
+        stored = {doc.integration_id: doc for doc in await integration_repository.find_by_ids(ids)}
 
     # One query for all creators referenced by the user's custom integrations.
-    creator_ids = [owner for doc in int_docs.values() if (owner := doc.get("created_by"))]
+    creator_ids = [owner for doc in stored.values() if (owner := doc.created_by)]
     creators: dict[str, CreatorDoc] = {}
     for creator in await user_repository.find_by_ids(creator_ids):
         creators[creator.id] = CreatorDoc(name=creator.name, picture=creator.picture)
 
     user_integrations: list[UserIntegrationResponse] = []
     for ui in parsed:
-        integration = _build_integration_response(
-            ui.integration_id, int_docs.get(ui.integration_id), creators
-        )
-        if not integration:
+        listed = _listed_integration(ui, stored.get(ui.integration_id), creators)
+        if listed is None:
             continue
         user_integrations.append(
             UserIntegrationResponse(
                 integration_id=ui.integration_id,
-                status=ui.status,
+                status=_effective_status(ui, listed.connector_spec),
                 created_at=ui.created_at,
                 connected_at=ui.connected_at,
                 last_verified_at=ui.last_verified_at,
                 expired_at=ui.expired_at,
                 tools_setup=ui.tools_setup,
+                no_longer_published=listed.no_longer_published,
                 read_issue=ui.read_issue,
-                integration=integration,
+                integration=listed.integration,
             )
         )
 
@@ -125,6 +127,47 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
         integrations=user_integrations,
         total=len(user_integrations),
     )
+
+
+class _Listed(NamedTuple):
+    integration: IntegrationResponse
+    # The spec the user's connection must have approved; None for anything but a live connector.
+    connector_spec: ConnectorSpec | None
+    no_longer_published: bool
+
+
+def _listed_integration(
+    record: UserIntegrationDocument, doc: Integration | None, creators: dict[str, CreatorDoc]
+) -> _Listed | None:
+    """Return what the user's row shows: a withdrawn connector lists only as the copy they approved."""
+    if frozen := record.frozen_connector(published=doc is not None and doc.is_public):
+        approved = frozen.as_integration(record.integration_id)
+        return _Listed(IntegrationResponse.from_integration(approved), None, True)
+    if doc is not None and withdrawn_for(doc, record.user_id):
+        return None
+    integration = _build_integration_response(
+        record.integration_id,
+        cast(_StoredIntegrationDoc, doc.model_dump()) if doc else None,
+        creators,
+    )
+    if integration is None:
+        return None
+    platform = get_integration_by_id(record.integration_id)
+    spec = platform.connector_config if platform else doc.connector_config if doc else None
+    return _Listed(integration, spec, False)
+
+
+def _effective_status(
+    record: UserIntegrationDocument, spec: ConnectorSpec | None
+) -> IntegrationStatus:
+    """Read a connector the user's connect does not cover as it is now as expired: a reconnect approves it."""
+    if (
+        spec is not None
+        and record.status == IntegrationStatus.CONNECTED
+        and not record.approves_connector(spec, shipped=is_shipped(spec))
+    ):
+        return IntegrationStatus.EXPIRED
+    return record.status
 
 
 async def get_user_integration_records(user_id: str) -> list[UserIntegrationDocument]:
@@ -180,31 +223,41 @@ async def connected_tool_records(user_id: str) -> list[IntegrationToolsRecord]:
 
 async def get_connected_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return connected integration ids paired with their display name."""
-    return await name_integrations(await get_connected_integration_ids(user_id))
+    return await name_integrations(user_id, await get_connected_integration_ids(user_id))
 
 
 async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return the expired integrations, paired with their display name: each needs a reconnect."""
     return await name_integrations(
+        user_id,
         {
             record.integration_id
             for record in await get_user_integration_records(user_id)
             if record.status == IntegrationStatus.EXPIRED
-        }
+        },
     )
 
 
-async def name_integrations(integration_ids: set[str]) -> list[ConnectedIntegration]:
+async def _approved_copy_names(user_id: str) -> dict[str, str]:
+    """Name each connector by the copy the user approved, for one whose publisher deleted it."""
+    return {
+        record.integration_id: record.approved_connector.name
+        for record in await user_integration_repository.list_for_user(user_id)
+        if record.approved_connector
+    }
+
+
+async def name_integrations(user_id: str, integration_ids: set[str]) -> list[ConnectedIntegration]:
     """Pair each integration id with its display name, in id order."""
-    names = await integration_names(integration_ids)
+    names = await integration_names(user_id, integration_ids)
     return [ConnectedIntegration(id=iid, name=name) for iid, name in names.items()]
 
 
-async def integration_names(integration_ids: set[str]) -> dict[str, str]:
+async def integration_names(user_id: str, integration_ids: set[str]) -> dict[str, str]:
     """Map each integration id to its display name, in id order.
 
-    Platform names resolve from the in-memory OAuth config; custom MCP names
-    (UUIDs, absent from that config) come from a single batched catalog query. A retired id
+    Platform names resolve from the in-memory OAuth config; custom names (UUIDs) from one batched
+    catalog query, then a deleted connector's from the copy the user approved. A retired id
     reads as the integration it was renamed to; one naming no integration is left out.
     """
     connected = sorted({canonical_integration_id(iid) for iid in integration_ids})
@@ -224,6 +277,9 @@ async def integration_names(integration_ids: set[str]) -> dict[str, str]:
         for custom in await integration_repository.find_by_ids(unresolved):
             if custom.name:
                 names[custom.integration_id] = custom.name
+
+    if any(iid not in names for iid in unresolved):
+        names = {**await _approved_copy_names(user_id), **names}
 
     unnamed = [iid for iid in connected if iid not in names]
     if unnamed:
@@ -256,6 +312,12 @@ async def invalidate_user_integration_caches(user_id: str) -> None:
                 error_type=type(result).__name__,
                 error=str(result),
             )
+
+
+async def invalidate_integration_users_caches(integration_id: str) -> None:
+    """Bust the cached catalog of every user who added this integration, after its row changed."""
+    for user_id in await user_integration_repository.user_ids_with_integration(integration_id):
+        await invalidate_user_integration_caches(user_id)
 
 
 @CacheInvalidator(key_patterns=USER_INTEGRATION_CACHE_PATTERNS)

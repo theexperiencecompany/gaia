@@ -13,7 +13,7 @@ conversation. TTL of 30 minutes is a safety net — released explicitly.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -68,6 +68,7 @@ from app.constants.cache import (
     EXECUTOR_CONTINUE_BACKOFF,
     EXECUTOR_TIME_SLOT_SECONDS,
 )
+from app.constants.chat import INTEGRATION_CONNECTION_CARD
 from app.constants.conversation import (
     WORK_INTERRUPTED_REPORT,
     WORK_NOT_CONTINUED_REPORT,
@@ -90,6 +91,7 @@ from app.models.agent_models import (
     ExecutorRunItem,
     run_analytics_context,
 )
+from app.models.chat_models import SourceCategory
 from app.models.conversation_frame_models import ToolDataEvent
 from app.models.conversation_log_models import MadeInApp, WorkOutcome
 from app.models.user_models import AuthenticatedUser
@@ -776,6 +778,20 @@ def _work_outcome(outcome: TerminalOutcome, *, cut: RunCut | None) -> WorkOutcom
     return WorkOutcome.DONE
 
 
+def _asks_with_connect_card(
+    run: ExecutorRun, review: OutcomeReview, cards: Sequence[ToolDataEntry]
+) -> bool:
+    """Return whether the run ended asking the user to connect, on a card the app shows them.
+
+    A chat app has no card: its reply carries the connect link, so it still speaks.
+    """
+    return (
+        review.asked is not None
+        and run.source_category is SourceCategory.UI
+        and any(card["tool_name"] == INTEGRATION_CONNECTION_CARD for card in cards)
+    )
+
+
 async def _log_work_finished(
     run: ExecutorRun, outcome: TerminalOutcome, *, cut: RunCut | None
 ) -> None:
@@ -811,6 +827,7 @@ async def _log_work_finished(
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.asked is not None,
+                asked_by_card=_asks_with_connect_card(run, review, cards.tool_data),
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )

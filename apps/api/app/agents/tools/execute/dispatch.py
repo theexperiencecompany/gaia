@@ -13,10 +13,12 @@ model's mistake to correct.
 """
 
 import asyncio
-from collections.abc import Container
+from collections.abc import Container, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
+import uuid
 
+from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from prometheus_client import Counter
@@ -40,7 +42,7 @@ from app.agents.tools.execute.effect_claims import (
 from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
-from app.agents.tools.invocation import ViaExecute, invoke_tool
+from app.agents.tools.invocation import GRAPH_TOOL_CALL_TYPE, ViaExecute, invoke_tool
 from app.constants.execute import (
     DOC_CREATE_TOOLS,
     TICKET_APPROVE_NAME,
@@ -65,6 +67,7 @@ from app.models.execute_models import (
 )
 from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
+from app.services.hil.connector_risk import read_connector_call
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
 from shared.py.analytics import UserId
@@ -95,6 +98,8 @@ class ToolExecutionResult(BaseModel):
     error: DispatchError | None = None
     # The account the call ran as, named only when the user has several on that integration.
     account: str | None = None
+    # What a tool attached to its result beside the text (a connector call's terminal view).
+    artifact: Any = None
     # An outside app's call waiting on the user's approval in GAIA (error kind approval_pending).
     approval: ApprovalLink | None = None
 
@@ -158,6 +163,21 @@ class ToolSpace:
     def __post_init__(self) -> None:
         if (self.exposure is Exposure.EXTERNAL) != (self.app is not None):
             raise ValueError("An outside app's tool space names its app, and no other space does.")
+
+
+async def _unasked_connector_write(
+    user_id: str, tool_name: str, args: dict[str, object]
+) -> DispatchError | None:
+    """Refuse a connector write from a sandbox script: only the conversation can ask the user."""
+    risk = await read_connector_call(user_id, tool_name, args)
+    if risk is None or not (risk.plan.is_write or risk.always_asks):
+        return None
+    log.warning(f"{LogTag.TOOL} execute: connector write refused from a sandbox script")
+    return DispatchError(
+        kind=DispatchErrorKind.APPROVAL_REQUIRED,
+        detail=f"'{tool_name}' would change something, which needs the user's approval.",
+        hint="Make this call from the conversation with execute, where the user is asked first.",
+    )
 
 
 #: How each kind of caller finds a tool's exact name, and reads the schema its data must match.
@@ -381,6 +401,10 @@ async def _run_claimed(call: _Call, claim: EffectClaim) -> ToolExecutionResult:
 async def _run(call: _Call) -> ToolExecutionResult:
     """Run an admitted call as the account it names, once its outside app's user approves it."""
     user_id, resolved_name = call.user_id, call.resolved.name
+    if call.space.integration_only and user_id is not None:
+        unasked = await _unasked_connector_write(user_id, resolved_name, call.data)
+        if unasked is not None:
+            return _failure(user_id, resolved_name, unasked)
     choice = await choose_account(user_id, resolved_name, call.account)
     if isinstance(choice, DispatchError):
         log.warning(f"{LogTag.TOOL} execute: account not usable", tool_name=resolved_name)
@@ -427,6 +451,7 @@ async def _run(call: _Call) -> ToolExecutionResult:
             ),
         )
     log.set_ns("execute", outcome="ok")
+    output, artifact = _content_and_artifact(output)
 
     if call.resolved.is_integration:
         # Observed-shape learning rides every real response; fire-and-forget so
@@ -451,7 +476,27 @@ async def _run(call: _Call) -> ToolExecutionResult:
         await _keep_completed_create(
             doc_key, StoredEffect.of(resolved_name, output, account), output
         )
-    return ToolExecutionResult(ok=True, resolved_name=resolved_name, output=output, account=account)
+    return ToolExecutionResult(
+        ok=True, resolved_name=resolved_name, output=output, account=account, artifact=artifact
+    )
+
+
+def _content_and_artifact(output: object) -> tuple[object, object]:
+    """Split a graph call's ToolMessage into what the model reads and the artifact the UI renders."""
+    if isinstance(output, ToolMessage):
+        return output.content, output.artifact
+    return output, None
+
+
+def _as_graph_call(tool: BaseTool, args: Mapping[str, object]) -> Mapping[str, object]:
+    """Return the input that makes tool answer with its artifact: only a graph call carries it back."""
+    if tool.response_format != "content_and_artifact":
+        return args
+    return {
+        "type": GRAPH_TOOL_CALL_TYPE,
+        "id": f"execute-{uuid.uuid4().hex}",
+        "args": args,
+    }
 
 
 async def _keep_completed_create(doc_key: str, effect: StoredEffect, output: object) -> None:
@@ -489,7 +534,7 @@ async def _invoke_bounded(
     async with asyncio.timeout(bound):
         return await invoke_tool(
             resolved.tool,
-            validated,
+            _as_graph_call(resolved.tool, validated),
             with_account(config, choice),
             via=ViaExecute(choice.account_id if choice is not None else None),
         )
@@ -601,6 +646,7 @@ async def _dispatch_ticket(
             resolved_name=tool_name,
             output=f'Name the ticket: {tool_name} needs data {{"id": "<approval_id>"}}.',
         )
+    artifact = None
     if tool_name == TICKET_APPROVE_NAME:
         result = await redeem_approved(
             approval_id,
@@ -615,6 +661,7 @@ async def _dispatch_ticket(
             if result.ok
             else f"Could not run '{approval_id}': {result.detail}"
         )
+        artifact = result.result.artifact if result.result is not None else None
     elif tool_name == TICKET_REVOKE_NAME:
         text = await revoke_ticket(
             approval_id,
@@ -627,7 +674,7 @@ async def _dispatch_ticket(
         # that ever changes, so a new ticket name cannot fall through silent.
         raise ValueError(f"Unknown ticket operation '{tool_name}'.")
     _EXECUTE_DISPATCH_TOTAL.labels(outcome="ok").inc()
-    return ToolExecutionResult(ok=True, resolved_name=tool_name, output=text)
+    return ToolExecutionResult(ok=True, resolved_name=tool_name, output=text, artifact=artifact)
 
 
 def _failure(

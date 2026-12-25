@@ -24,6 +24,7 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.hil import (
     CONNECTED_APP_OWNER,
     DECISION_HANDOFF_LEASE,
@@ -79,6 +80,7 @@ from shared.py.analytics.catalog.hil import (
     HilRevoked,
 )
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
+from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import last_await, ledger_facts, value_error_match
 from tests.unit.services.conversation.log_helpers import described
 
@@ -2102,6 +2104,19 @@ class TestRedeemOutcomes:
         assert stands.outcome is ApprovalOutcome.APPROVED
         assert stands.action is ActionResult.EXECUTED
 
+    async def test_a_redeemed_call_hands_back_the_terminal_view_it_ran_with(
+        self, seams: LedgerSeams
+    ) -> None:
+        terminal = {"command": "gh pr create", "stdout": "ok", "stderr": "", "exit_code": 0}
+        seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
+        seams.dispatch.return_value = MagicMock(
+            ok=True, output="sent", error=None, artifact=terminal
+        )
+
+        result = await self._redeem(caller="gmail_conv-1")
+
+        assert result.result is not None and result.result.artifact == terminal
+
     async def test_another_worker_cannot_redeem(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
 
@@ -2491,6 +2506,21 @@ class TestDecideLedgerAlwaysToolScope:
     ) -> None:
         repo = _repo(_row(tool_name="update_preferences"))
         with pytest.raises(ToolAlwaysAsksError):
+            await self._decide(repo, decision="approve", scope="always_tool")
+        repo.settle.assert_not_awaited()
+
+    async def test_a_script_on_the_users_own_connector_refuses_the_always_scope(self) -> None:
+        connector_id = "c0ffee00-0000-4000-8000-000000000001"
+        spec = make_connector_spec("sdk")
+        row = _row(
+            tool_name=RUN_CONNECTOR_TOOL,
+            args={"connector_id": connector_id, "argv": ["-c", "print(1)"]},
+        )
+        repo = _repo(row)
+        with (
+            stored_connectors(make_connector_doc(connector_id, USER_ID, spec, name="OpenAI")),
+            pytest.raises(ToolAlwaysAsksError),
+        ):
             await self._decide(repo, decision="approve", scope="always_tool")
         repo.settle.assert_not_awaited()
 

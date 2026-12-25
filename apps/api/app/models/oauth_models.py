@@ -1,6 +1,7 @@
 """OAuth integration models."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -9,6 +10,8 @@ from pydantic.alias_generators import to_camel
 from typing_extensions import TypedDict
 
 from app.constants.integrations import ConnectEntry
+from app.models.connector_models import ConnectorSpec
+from app.models.document_models import OwnedDocument
 from app.models.mcp_config import (
     AuthType,
     ComposioConfig,
@@ -25,6 +28,7 @@ class MCPAuthType(StrEnum):
     NONE = "none"
     OAUTH = "oauth"
     BEARER = "bearer"
+    CONNECTOR = "connector"
 
 
 class MCPCredentialStatus(StrEnum):
@@ -94,22 +98,23 @@ class IntegrationContent(BaseModel):
     faqs: list[IntegrationFAQ] = []
 
 
-ManagedBy = Literal["composio", "mcp", "internal"]
+ManagedBy = Literal["composio", "mcp", "internal", "connector"]
 IntegrationOrigin = Literal["code", "instance", "user"]
 
 
 class ConnectionAuth:
-    """How connecting an integration authenticates, read off its MCP or Composio config."""
+    """How connecting an integration authenticates, read off its MCP, Composio or connector config."""
 
     mcp_config: MCPConfig | None
     composio_config: object | None
+    connector_config: object | None
 
     @property
     def requires_auth(self) -> bool:
         """Whether connecting this integration makes the user authenticate."""
         if self.mcp_config:
             return self.mcp_config.requires_auth
-        return self.composio_config is not None
+        return self.composio_config is not None or self.connector_config is not None
 
     @property
     def auth_type(self) -> AuthType | None:
@@ -118,6 +123,8 @@ class ConnectionAuth:
             return self.mcp_config.auth_type or (
                 "oauth" if self.mcp_config.requires_auth else "none"
             )
+        if self.connector_config:
+            return "bearer"
         return "oauth" if self.composio_config else None
 
 
@@ -140,6 +147,7 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
     managed_by: ManagedBy
     composio_config: ComposioConfig | None = None  # ty: ignore[incompatible-mutable-override]  # the catalogue's own config; nothing writes it through the base
     mcp_config: MCPConfig | None = None
+    connector_config: ConnectorSpec | None = None  # ty: ignore[incompatible-mutable-override]  # the catalogue's own spec; nothing writes it through the base
     # Error codes this MCP server puts in a tool result's body for a token it rejects
     # (PostHog: INVALID_API_KEY), where another server would answer 401.
     result_auth_error_codes: tuple[str, ...] = ()
@@ -154,6 +162,15 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
     # "instance": a Composio toolkit this instance's admin enabled; "user": one a user added.
     origin: IntegrationOrigin = "code"
     icon_url: str | None = None
+    # The provider's own domain, set where a catalog connector reaches the same provider.
+    provider_domain: str | None = None
+
+    @property
+    def provider_key(self) -> str:
+        """Name the provider this reaches; integrations sharing it show one connect card per run."""
+        if self.connector_config is not None:
+            return self.connector_config.provider_domain
+        return self.provider_domain or self.id
 
     @model_validator(mode="after")
     def _enforce_composio_invariant(self) -> "OAuthIntegration":
@@ -168,6 +185,10 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
         if self.managed_by == "composio" and self.composio_config is None:
             raise ValueError(
                 f"Integration {self.id!r} has managed_by='composio' but no composio_config."
+            )
+        if (self.managed_by == "connector") != (self.connector_config is not None):
+            raise ValueError(
+                f"Integration {self.id!r}: a connector sets connector_config and nothing else does."
             )
         # Available with an empty auth_config_id would mint Connect Links against
         # an empty Composio config; staged integrations keep available=False. An
@@ -207,3 +228,27 @@ class OAuthClientMetadataResponse(BaseModel):
     grant_types: list[str]
     response_types: list[str]
     token_endpoint_auth_method: Literal["none"] = "none"
+
+
+class MCPCredentialDocument(OwnedDocument):
+    """A user's stored credential for one integration; every secret in it is sealed."""
+
+    integration_id: str
+    auth_type: MCPAuthType
+    status: MCPCredentialStatus
+    access_token: str | None = None
+    refresh_token: str | None = None
+    token_expires_at: datetime | None = None
+    client_registration: str | None = None
+    credential: str | None = None
+    error_message: str | None = None
+    connected_at: datetime | None = None
+
+
+class MCPCredentialUpdate(BaseModel):
+    """The fields a caller may set on a stored credential."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: MCPCredentialStatus | None = None
+    error_message: str | None = None

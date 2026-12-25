@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import json
 from pathlib import Path
 from typing import Any
 
@@ -60,9 +61,12 @@ def test_every_cli_machine_secret_reaches_both_templates(
         for var in group
     ]
 
-    assert {"GAIA_BOT_API_KEY", "INTERNAL_API_TOKEN"} <= set(secrets)
+    # Render's generated value is base64 of 256 random bits, so it serves a Fernet key as it is.
+    fernet_keys = set(json.loads(dt.MACHINE_SECRETS.read_text())["fernetKeys"])
+    assert {"GAIA_BOT_API_KEY", "INTERNAL_API_TOKEN", "MCP_ENCRYPTION_KEY"} <= set(secrets)
     for name in secrets:
-        assert coolify_env[name].startswith("${SERVICE_PASSWORD_64_")
+        generator = "SERVICE_REALBASE64_32_" if name in fernet_keys else "SERVICE_PASSWORD_64_"
+        assert coolify_env[name].startswith("${" + generator)
         assert {"key": name, "generateValue": True} in render_backend
 
 

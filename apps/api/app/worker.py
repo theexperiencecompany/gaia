@@ -5,6 +5,7 @@ from arq.typing import WorkerSettingsBase
 import arq.worker
 from arq.worker import Worker, func
 
+from app.constants.connectors import CONNECTOR_CHAT_CONNECT_TASK
 from app.constants.delivery_alerts import (
     RECORD_DELIVERY_FAILURE_TASK,
     REFRESH_DELIVERY_INCIDENT_TASK,
@@ -74,6 +75,7 @@ from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
+from app.workers.tasks.connector_tasks import connector_chat_connect
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
     conversation_sweep_cron,
@@ -172,6 +174,7 @@ _resume_paused_work = func(arq_task(resume_paused_work_task), name=RESUME_PAUSED
 _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
+_connector_chat_connect = func(arq_task(connector_chat_connect), name=CONNECTOR_CHAT_CONNECT_TASK)
 # Named from the constant the ask queue enqueues by.
 _deliver_ask_batch = func(
     arq_task(deliver_ask_batch), name=ASK_BATCH_TASK, max_tries=ASK_BATCH_MAX_TRIES
@@ -300,6 +303,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _forget_scout,
     _resume_paused_work,
     _resume_waiter,
+    _connector_chat_connect,
     _deliver_ask_batch,
     _record_delivery_failure,
     _refresh_delivery_incident,

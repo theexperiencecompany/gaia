@@ -25,6 +25,7 @@ const ARXIV: PublicIntegrationResponse = {
   source: "custom",
   toolCount: 0,
   tools: [],
+  connectMethods: [],
   publishedAt: "2026-01-13T20:29:25.088Z",
   creator: { name: "Vinit Thakkar", picture: null },
 };

@@ -319,6 +319,8 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
+    # The ask is a card the user sees in the chat, so a reply saying it again only repeats the card.
+    asked_by_card: bool = False
     # Read only: an entry logged before ask_user, whose run ended blocked on the user.
     blocked: bool = False
 

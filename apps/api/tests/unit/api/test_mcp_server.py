@@ -460,7 +460,7 @@ def sandbox(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         return sbx
 
     monkeypatch.setattr(lifecycle, "use_local_sandbox", AsyncMock(return_value=False))
-    monkeypatch.setattr(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="e2b-key"))
+    monkeypatch.setattr(lifecycle, "resolved_e2b_api_key", AsyncMock(return_value="e2b-key"))
     monkeypatch.setattr(settings, "E2B_TEMPLATE_ID", "tmpl-default")
     monkeypatch.setattr(AsyncSandbox, "create", AsyncMock(side_effect=create))
     monkeypatch.setattr(lifecycle, "enforce_cost_budget", AsyncMock())

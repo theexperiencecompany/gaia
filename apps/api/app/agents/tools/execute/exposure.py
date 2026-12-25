@@ -193,7 +193,7 @@ async def access_level_categories(user_id: str) -> dict[ConnectedAppAccess, list
             can_change.append(category.consent_label)
     statuses = await get_all_integrations_status(user_id)
     connected: list[ConnectedIntegration] = await name_integrations(
-        {iid for iid, ok in statuses.items() if ok}
+        user_id, {iid for iid, ok in statuses.items() if ok}
     )
     if connected:
         names = ", ".join(integration["name"] for integration in connected)

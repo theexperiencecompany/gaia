@@ -70,7 +70,7 @@ def _make_integration(
 class TestConnectIntegration:
     @pytest.fixture(autouse=True)
     def _never_expired(self) -> Iterator[None]:
-        """Pin the stored status to never-expired since these tests cover the tool's own behaviour, not the expired wording (see test_integration_checker.py)."""
+        """Pin the stored status to never-expired since these tests cover the tool's own behaviour, not the expired wording (see test_connect_request.py)."""
         with (
             patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=False)),
             # An id outside the catalog is not a custom server this user added.
@@ -105,11 +105,10 @@ class TestConnectIntegration:
         # module's — and a source category has to exist for a card to be sent.
         with (
             patch(
-                "app.services.integrations.integration_checker.current_stream_writer",
-                return_value=w,
+                "app.services.integrations.connect_request.current_stream_writer", return_value=w
             ),
             patch(
-                "app.services.integrations.integration_checker.get_config",
+                "app.services.integrations.connect_request.get_config",
                 return_value={"configurable": {"source_category": "ui"}},
             ),
         ):
@@ -140,15 +139,15 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.services.integrations.integration_checker.get_config",
+                "app.services.integrations.connect_request.get_config",
                 return_value={"configurable": {"source_category": "bot"}},
             ),
             patch(
-                "app.services.integrations.integration_checker.current_stream_writer",
+                "app.services.integrations.connect_request.current_stream_writer",
                 return_value=_writer(),
             ),
             patch(
-                "app.services.integrations.integration_checker.build_connect_link_url",
+                "app.services.integrations.connect_copy.build_connect_link_url",
                 new=AsyncMock(return_value="https://app.example.com/connect/test-token"),
             ),
         ):
@@ -176,23 +175,23 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.services.integrations.integration_checker.get_config",
+                "app.services.integrations.connect_request.get_config",
                 return_value={"configurable": {"source_category": "bot"}},
             ),
             patch(
-                "app.services.integrations.integration_checker.current_stream_writer",
+                "app.services.integrations.connect_request.current_stream_writer",
                 return_value=_writer(),
             ),
             patch(
-                "app.services.integrations.integration_checker.get_mcp_client",
+                "app.services.integrations.standalone_auth.get_mcp_client",
                 new=AsyncMock(return_value=MagicMock()),
             ),
             patch(
-                "app.services.integrations.integration_checker.build_oauth_auth_url",
+                "app.services.integrations.standalone_auth.build_oauth_auth_url",
                 new=AsyncMock(return_value=auth_url),
             ),
             patch(
-                "app.services.integrations.integration_checker.build_connect_link_url",
+                "app.services.integrations.connect_copy.build_connect_link_url",
                 new=AsyncMock(return_value=connect_url),
             ),
         ):
@@ -226,15 +225,15 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.services.integrations.integration_checker.get_config",
+                "app.services.integrations.connect_request.get_config",
                 return_value={"configurable": {"source_category": "bot"}},
             ),
             patch(
-                "app.services.integrations.integration_checker.current_stream_writer",
+                "app.services.integrations.connect_request.current_stream_writer",
                 return_value=_writer(),
             ),
             patch(
-                "app.services.integrations.integration_checker.build_connect_link_url",
+                "app.services.integrations.connect_copy.build_connect_link_url",
                 new=AsyncMock(side_effect=_link),
             ),
         ):
@@ -263,11 +262,11 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.services.integrations.integration_checker.get_config",
+                "app.services.integrations.connect_request.get_config",
                 return_value={"configurable": {"source_category": "ui"}},
             ),
             patch(
-                "app.services.integrations.integration_checker.current_stream_writer",
+                "app.services.integrations.connect_request.current_stream_writer",
                 return_value=_writer(),
             ),
         ):
@@ -313,11 +312,11 @@ class TestConnectIntegration:
 
         with (
             patch(
-                "app.services.integrations.integration_checker.get_config",
+                "app.services.integrations.connect_request.get_config",
                 return_value={"configurable": {"source_category": "ui"}},
             ),
             patch(
-                "app.services.integrations.integration_checker.current_stream_writer",
+                "app.services.integrations.connect_request.current_stream_writer",
                 return_value=writer,
             ),
         ):

@@ -59,7 +59,10 @@ MCP_APP_CARD = "mcp_app"
 REASONING_STEP = "reasoning"
 #: On a tool call whose output was cut: how many characters the tool returned.
 OUTPUT_ORIGINAL_LENGTH = "output_original_length"
+#: On a connector call: its command and output, for the terminal view.
+TERMINAL = "terminal"
 _DEFAULT_TODO_SOURCE = "executor"
+_TERMINAL_STREAMS = ("stdout", "stderr")
 
 _Json = dict[str, object]
 _Group = dict[str, object]
@@ -212,6 +215,15 @@ def _capped_call(call: object, budget: _Budget) -> object:
             whole = call.get(OUTPUT_ORIGINAL_LENGTH)
             capped["output"] = kept
             capped[OUTPUT_ORIGINAL_LENGTH] = whole if isinstance(whole, int) else len(output)
+    if isinstance(terminal := call.get(TERMINAL), dict):
+        capped[TERMINAL] = {
+            **terminal,
+            **{
+                stream: budget.kept(text)
+                for stream in _TERMINAL_STREAMS
+                if isinstance(text := terminal.get(stream), str)
+            },
+        }
     return capped
 
 
@@ -356,24 +368,29 @@ def _take_output(cards: list[ToolDataEntry], output: ToolOutputPayload) -> None:
         data = card["data"]
         if isinstance(data, dict) and _refs(card).tool_call_id == output.tool_call_id:
             field = "tool_result" if card["tool_name"] == MCP_APP_CARD else "output"
-            cards[index] = {**card, "data": {**data, field: output.output, **_run_outcome(output)}}
+            cards[index] = {
+                **card,
+                "data": {**data, field: output.output, **_result_fields(output)},
+            }
 
 
 def _with_output(call: object, output: ToolOutputPayload) -> object:
     if isinstance(call, dict) and call.get("tool_call_id") == output.tool_call_id:
-        return {**call, "output": output.output, **_run_outcome(output)}
+        return {**call, "output": output.output, **_result_fields(output)}
     return call
 
 
-def _run_outcome(output: ToolOutputPayload) -> _Json:
-    """Return the exit code and failure a command tool's output carries; empty for any other tool."""
-    outcome: _Json = {}
+def _result_fields(output: ToolOutputPayload) -> _Json:
+    """Return what a tool's output carries beside its text: a connector call's terminal view, a command's exit code and failure."""
+    fields: _Json = {}
+    if output.terminal is not None:
+        fields[TERMINAL] = output.terminal.model_dump()
     if output.exit_code is not None:
-        outcome["exit_code"] = output.exit_code
+        fields["exit_code"] = output.exit_code
     if output.failed:
-        outcome["failed"] = True
-        outcome["failure_summary"] = summarize_bash_failure(output.output)
-    return outcome
+        fields["failed"] = True
+        fields["failure_summary"] = summarize_bash_failure(output.output)
+    return fields
 
 
 def _reasoning_step(content: str) -> _Json:

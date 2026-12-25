@@ -47,7 +47,7 @@ async def main() -> None:
         ),
     ):
         results = await asyncio.gather(
-            *(limiter._check_and_increment(USER, FEATURE, PlanType.FREE) for _ in range(2)),
+            *(limiter._check_and_increment(USER, FEATURE, PlanType.FREE, 1) for _ in range(2)),
             return_exceptions=True,
         )
         refused = sum(isinstance(r, RateLimitExceededException) for r in results)

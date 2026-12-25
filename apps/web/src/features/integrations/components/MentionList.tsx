@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Press } from "@/components/card-kit/press";
+import { TruncatedText } from "@/components/shared/TruncatedText";
 
 export interface MentionListHandle {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
@@ -98,7 +99,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
                   {renderIcon(name)}
                 </span>
               ) : null}
-              <span className="truncate">{name}</span>
+              <TruncatedText>{name}</TruncatedText>
             </Press>
           </li>
         ))}

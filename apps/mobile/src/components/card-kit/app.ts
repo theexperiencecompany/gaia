@@ -31,11 +31,16 @@ export { useAppendToInput } from "@/features/chat/draft-store";
 export { ArtifactProgram, useArtifact, useArtifactViewer } from "./artifacts";
 export { BriefMessage, FoldedBrief } from "./briefs";
 export { browserApi, useBrowserSurface, useHandoffView } from "./browser";
+export { ConnectorConnect } from "./connector-connect";
 export { useSessionFile, useSessionFiles } from "./files";
+export { InlineTerminal } from "./inline-terminal";
 export {
   InstanceSetupNotice,
   useAddCommunityIntegration,
+  useConnectIntegration,
+  useConnectorAccount,
   useIntegrationPages,
+  useRefreshIntegrations,
 } from "./integrations";
 export { LinkPreview } from "./link-preview";
 export { McpApp } from "./mcp-app";

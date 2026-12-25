@@ -21,6 +21,7 @@ import asyncio
 import base64
 from collections.abc import AsyncGenerator
 import contextlib
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
@@ -95,7 +96,7 @@ JFS_UNMOUNT_TIMEOUT_SECONDS = 15
 SANDBOX_CREATION_FEATURE_KEY = "sandbox_creation"
 
 
-async def _resolved_e2b_api_key() -> str | None:
+async def resolved_e2b_api_key() -> str | None:
     """Return the E2B key from the credential store, falling back to the environment.
 
     Single seam for every E2B routing decision here: a key saved in Settings
@@ -103,6 +104,24 @@ async def _resolved_e2b_api_key() -> str | None:
     """
     config: ProviderConfig | None = await resolve_e2b_config(CredentialProviderName.E2B)
     return config.api_key if config else None
+
+
+@dataclass(frozen=True)
+class E2BAccess:
+    """The E2B key and the API domain it belongs to, resolved together."""
+
+    api_key: str
+    domain: str | None
+
+
+async def resolved_e2b_access() -> E2BAccess | None:
+    """Return the E2B key plus the domain to call it against, or None when no key resolves.
+
+    Every AsyncSandbox call takes both from here, so a self-hosted E2B domain is
+    never dropped and the SDK never silently falls back to e2b.app.
+    """
+    api_key = await resolved_e2b_api_key()
+    return E2BAccess(api_key, settings.E2B_DOMAIN) if api_key else None
 
 
 async def use_local_sandbox() -> bool:
@@ -114,7 +133,7 @@ async def use_local_sandbox() -> bool:
     """
     if settings.deployment.kind is not DeploymentKind.SELFHOST:
         return False
-    if await _resolved_e2b_api_key() is not None:
+    if await resolved_e2b_api_key() is not None:
         return False
     if not settings.deployment.local_code_sandbox:
         raise CodeExecutionDisabledError
@@ -285,15 +304,16 @@ async def _create_e2b_sandbox(
     template_id: str, *, lifetime_seconds: int, metadata: dict[str, str]
 ) -> AsyncSandbox:
     """Provision an E2B sandbox on template_id, timed as a create; nothing is mounted or recorded."""
-    e2b_api_key = await _resolved_e2b_api_key()
-    if not e2b_api_key:
+    access = await resolved_e2b_access()
+    if access is None:
         raise SandboxAcquisitionError("E2B_API_KEY is not configured")
     async with fs_timer(FsOps.SBX_CREATE):
         return await AsyncSandbox.create(
             template=template_id,
             timeout=lifetime_seconds,
             metadata=metadata,
-            api_key=e2b_api_key,
+            api_key=access.api_key,
+            domain=access.domain,
         )
 
 
@@ -506,11 +526,16 @@ async def _connect_sandbox(sandbox_id: str, lifetime_seconds: int) -> AsyncSandb
     server-side lifetime; bounded so a hung E2B control-plane call falls
     through to a fresh create instead of stalling the agent.
     """
-    e2b_api_key = await _resolved_e2b_api_key()
+    access = await resolved_e2b_access()
     async with fs_timer(FsOps.SBX_CONNECT_RESUME):
         try:
             return await asyncio.wait_for(
-                AsyncSandbox.connect(sandbox_id, timeout=lifetime_seconds, api_key=e2b_api_key),
+                AsyncSandbox.connect(
+                    sandbox_id,
+                    timeout=lifetime_seconds,
+                    api_key=access.api_key if access else None,
+                    domain=access.domain if access else settings.E2B_DOMAIN,
+                ),
                 timeout=SANDBOX_CONNECT_TIMEOUT_SECONDS,
             )
         except Exception as e:
@@ -566,9 +591,14 @@ async def _liveness(sbx: AsyncSandbox) -> SandboxLiveness:
     """
     if await _health_probe(sbx):
         return SandboxLiveness.ALIVE
+    access = await resolved_e2b_access()
     try:
         info = await asyncio.wait_for(
-            AsyncSandbox.get_info(sbx.sandbox_id, api_key=await _resolved_e2b_api_key()),
+            AsyncSandbox.get_info(
+                sbx.sandbox_id,
+                api_key=access.api_key if access else None,
+                domain=access.domain if access else settings.E2B_DOMAIN,
+            ),
             timeout=SANDBOX_CONNECT_TIMEOUT_SECONDS,
         )
     except NotFoundException:
@@ -739,7 +769,12 @@ async def _acquire_or_create(user_id: str, template_id: str) -> PooledSandbox:
                 sandbox_id=doc.sandbox_id,
             )
             # Killed by id, not resumed first: its JuiceFS sessions go to the stale reaper.
-            await AsyncSandbox.kill(doc.sandbox_id, api_key=await _resolved_e2b_api_key())
+            access = await resolved_e2b_access()
+            await AsyncSandbox.kill(
+                doc.sandbox_id,
+                api_key=access.api_key if access else None,
+                domain=access.domain if access else settings.E2B_DOMAIN,
+            )
         else:
             sbx = await _resume_existing_sandbox(doc, mount_env)
             if sbx is not None:

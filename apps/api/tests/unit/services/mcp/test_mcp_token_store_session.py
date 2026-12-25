@@ -3,43 +3,43 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import cast
 from unittest.mock import patch
 
-from cryptography.fernet import Fernet
 import pytest
-from sqlalchemy import Table, select
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.tables.oauth import MCPCredential
 from app.models.mcp_config import DCRClientRegistration
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp import mcp_token_store
+from app.services.mcp.credential_cipher import CredentialColumn
+from app.services.mcp.credential_vault import CredentialVault
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.wide_events import log
+from tests.credential_tables import credentials_engine
 
 
 @pytest.fixture
 async def session_factory():
-    engine = create_async_engine("sqlite+aiosqlite://")
-    async with engine.begin() as conn:
-        await conn.run_sync(cast(Table, MCPCredential.__table__).create)
+    async with credentials_engine() as engine:
 
-    @asynccontextmanager
-    async def factory() -> AsyncGenerator[AsyncSession]:
-        async with AsyncSession(engine) as session:
-            yield session
+        @asynccontextmanager
+        async def factory() -> AsyncGenerator[AsyncSession]:
+            async with AsyncSession(engine) as session:
+                yield session
 
-    with patch.object(mcp_token_store, "get_db_session", factory):
-        yield factory
-    await engine.dispose()
+        with patch.object(mcp_token_store, "get_db_session", factory):
+            yield factory
 
 
 @pytest.fixture
-def store() -> MCPTokenStore:
-    token_store = MCPTokenStore("user-1")
-    token_store._cipher = Fernet(Fernet.generate_key())
-    return token_store
+def store(credential_key: None) -> MCPTokenStore:
+    return MCPTokenStore("user-1")
+
+
+def _sealed(column: CredentialColumn, plaintext: str) -> str:
+    return CredentialVault("user-1").seal("posthog", column, plaintext)
 
 
 async def _save(factory, **fields: object) -> None:
@@ -62,8 +62,8 @@ async def test_a_rejected_grant_is_forgotten_without_raising(session_factory, st
     await _save(
         session_factory,
         status=MCPCredentialStatus.CONNECTED,
-        access_token=store._encrypt("access"),
-        refresh_token=store._encrypt("refresh"),
+        access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "access"),
+        refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "refresh"),
         client_registration=DCRClientRegistration(client_id="dcr-client").model_dump_json(),
     )
 
@@ -90,8 +90,8 @@ async def test_a_rejected_grant_keeps_a_client_registered_under_another_id(
     await _save(
         session_factory,
         status=MCPCredentialStatus.CONNECTED,
-        access_token=store._encrypt("access"),
-        refresh_token=store._encrypt("refresh"),
+        access_token=_sealed(CredentialColumn.ACCESS_TOKEN, "access"),
+        refresh_token=_sealed(CredentialColumn.REFRESH_TOKEN, "refresh"),
         client_registration=registration,
     )
 

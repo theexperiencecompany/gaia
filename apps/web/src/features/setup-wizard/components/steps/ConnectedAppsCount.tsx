@@ -6,7 +6,6 @@
 
 "use client";
 
-import { integrationConnectionState } from "@shared/utils";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 
 export default function ConnectedAppsCount() {
@@ -15,7 +14,7 @@ export default function ConnectedAppsCount() {
   if (isLoading) return <span>Checking…</span>;
 
   const connected = integrations.filter(
-    (i) => integrationConnectionState(i.status) === "connected",
+    (i) => i.connectionState === "connected",
   ).length;
 
   return <span>{connected > 0 ? `${connected} linked` : "None yet"}</span>;

@@ -10,10 +10,7 @@
 import { Chip, Skeleton } from "@heroui/react";
 import { CircleArrowUpRight02Icon, ConnectIcon, KeyIcon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
-import {
-  CONNECT_ACTION_LABEL,
-  integrationConnectionState,
-} from "@shared/utils";
+import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import * as m from "motion/react-m";
 import { type ReactNode, useMemo } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -48,7 +45,7 @@ export function IntegrationsStep({
 
   const { suggested, connectedCount, needsSetupCount } = useMemo(() => {
     const connectable = integrations.filter((integration) => {
-      const state = integrationConnectionState(integration.status);
+      const state = integration.connectionState;
       const isAvailable =
         integration.source === "custom" || integration.available;
       // Pending ("added, never authenticated") rows stay visible with a Retry
@@ -62,7 +59,7 @@ export function IntegrationsStep({
     return {
       suggested: connectable.slice(0, MAX_SUGGESTED),
       connectedCount: integrations.filter(
-        (i) => integrationConnectionState(i.status) === "connected",
+        (i) => i.connectionState === "connected",
       ).length,
       needsSetupCount: integrations.filter((i) => i.instanceSetupRequired)
         .length,
@@ -92,7 +89,7 @@ export function IntegrationsStep({
     suggestions = (
       <div className="space-y-2">
         {suggested.map((integration) => {
-          const state = integrationConnectionState(integration.status);
+          const state = integration.connectionState;
           return (
             <div
               key={integration.id}

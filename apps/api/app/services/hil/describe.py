@@ -23,6 +23,7 @@ from app.constants.hil_descriptions import (
 )
 from app.constants.tool_labels import clean_tool_slug
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
+from app.services.hil.phrasing import capitalise, humanise_key, is_hidden_key, whole
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.general_utils import clip_text
 
@@ -43,7 +44,7 @@ class _Fact:
         text = " ".join(self.items)
         long_single = len(self.items) == 1 and len(text) > HIL_DESCRIPTION_VALUE_CHARS
         if self.role is DetailRole.CONTENT or long_single:
-            return ApprovalDetail(label=self.label, value=_quote(_whole(text)), expandable=True)
+            return ApprovalDetail(label=self.label, value=_quote(whole(text)), expandable=True)
         return ApprovalDetail(label=self.label, value=_join(self.items))
 
 
@@ -68,7 +69,7 @@ def describe_call(
         phrase += f" as {account}"
     return ApprovalDescription(
         action=spec.action,
-        headline=_capitalise(phrase),
+        headline=capitalise(phrase),
         details=[f.detail() for f in facts if f.role not in HIL_SENTENCE_ROLES][
             :HIL_DESCRIPTION_MAX_DETAILS
         ],
@@ -105,15 +106,15 @@ def _spec(
     title_key = next((key for key in HIL_FALLBACK_TITLE_KEYS if _values(args, key)), None)
     fields = tuple(
         DetailField(
-            _humanise_key(key),
+            humanise_key(key),
             (key,),
             DetailRole.TITLE if key == title_key else DetailRole.OTHER,
         )
         for key in args
-        if not _is_hidden_key(key)
+        if not is_hidden_key(key)
     )
     return ToolDescription(
-        action=_capitalise(f"{words}{place}"),
+        action=capitalise(f"{words}{place}"),
         phrase=(words, " {title}", place),
         fields=fields,
     )
@@ -191,12 +192,6 @@ def _items(value: object) -> list[str]:
     return []
 
 
-def _is_hidden_key(key: str) -> bool:
-    """Ids and timezone fields mean nothing to the person deciding."""
-    lowered = key.lower()
-    return lowered == "id" or lowered.endswith(("_id", "_ids", "_tz")) or "timezone" in lowered
-
-
 def _join(items: tuple[str, ...] | list[str], quoted: bool = False) -> str:
     shown = [clip_text(item, HIL_DESCRIPTION_VALUE_CHARS) for item in items]
     if quoted:
@@ -209,16 +204,3 @@ def _join(items: tuple[str, ...] | list[str], quoted: bool = False) -> str:
 
 def _quote(text: str) -> str:
     return f"“{text}”"
-
-
-def _whole(text: str) -> str:
-    """Return long text on one line and uncut: the user approves what it says, so every surface gets all of it."""
-    return " ".join(text.split())
-
-
-def _humanise_key(key: str) -> str:
-    return key.replace("_", " ").strip().capitalize()
-
-
-def _capitalise(text: str) -> str:
-    return text[:1].upper() + text[1:]

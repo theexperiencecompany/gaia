@@ -335,6 +335,27 @@ export default function TextBubble({
   // Dev-only: record what this bubble did with each card of the timeline.
   useToolRenderAudit(message_id, timeline);
 
+  const renderCard = ({ key: entryKey, card }: (typeof cards)[number]) => {
+    const toolName = card.tool_name;
+
+    const typedData = getTypedData(card, toolName);
+    if (!typedData) return null;
+
+    return (
+      <ChatItemBoundary
+        key={`${baseId}-tool-${entryKey}`}
+        item={toolName}
+        messageId={message_id}
+        resetKey={typedData}
+      >
+        {renderToolCard(toolName, typedData, {
+          timestamp: card.timestamp,
+          isStreaming: loading,
+        })}
+      </ChatItemBoundary>
+    );
+  };
+
   return (
     <>
       {timeline && steps.length > 0 && (
@@ -348,26 +369,7 @@ export default function TextBubble({
         </ChatItemBoundary>
       )}
 
-      {cards.map(({ key: entryKey, card }) => {
-        const toolName = card.tool_name;
-
-        const typedData = getTypedData(card, toolName);
-        if (!typedData) return null;
-
-        return (
-          <ChatItemBoundary
-            key={`${baseId}-tool-${entryKey}`}
-            item={toolName}
-            messageId={message_id}
-            resetKey={typedData}
-          >
-            {renderToolCard(toolName, typedData, {
-              timestamp: card.timestamp,
-              isStreaming: loading,
-            })}
-          </ChatItemBoundary>
-        );
-      })}
+      {cards.map((entry) => (entry.after_text ? null : renderCard(entry)))}
 
       {shouldShowTextBubble(text, isConvoSystemGenerated, systemPurpose) &&
         // Mid-stream a reply can have no bubbles yet, which would flash an empty bubble + tail.
@@ -440,6 +442,8 @@ export default function TextBubble({
             </ChatItemBoundary>
           );
         })()}
+
+      {cards.map((entry) => (entry.after_text ? renderCard(entry) : null))}
 
       {/* Every errored turn surfaces its failure and a retry. With no text this
           IS the message (a quiet error bubble, so reloads don't show an empty

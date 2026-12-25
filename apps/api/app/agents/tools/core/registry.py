@@ -8,6 +8,7 @@ from langchain_core.tools import BaseTool
 from app.config.oauth_config import all_integrations
 from app.config.settings import settings
 from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
+from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.execute_models import ToolEffect
@@ -404,6 +405,7 @@ class ToolRegistry:
             account_tools,
             artifact_tool,
             browser_tools,
+            connector_tools,
             context_tool,
             desktop_tools,
             download_tool,
@@ -654,12 +656,23 @@ class ToolRegistry:
                 destructive_tools=set(),
             ),
         )
+        # run_connector is execute-routed and gated per call by hil/policy (reads never ask); a
+        # read-only caller is refused it, since its spec, not the tool, says which calls only read.
+        self._add_category(
+            "connectors",
+            tools=[connector_tools.run_connector],
+            options=CategoryOptions(
+                require_integration=True, integration_name=MANAGED_BY_CONNECTOR
+            ),
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+        )
         self._add_category(
             "integrations",
             tools=[
                 *integration_tool.tools,
                 *integration_account_tools.tools,
                 *access_tool.tools,
+                connector_tools.define_connector,
             ],
             # Connecting, publishing, pairing a device or running on one would let an
             # outside app widen its own reach.
@@ -669,9 +682,8 @@ class ToolRegistry:
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"find_integrations", "list_devices"}),
-                # approve_device_pairing and disconnect_integration ask in every HIL mode
-                # (ALWAYS_ASK_TOOLS). A catalog connect needs no approval, since the user's
-                # own sign-in is the consent; a server_url connect always asks (policy.py).
+                # Pairing and disconnect always ask (ALWAYS_ASK_TOOLS); a catalog connect's sign-in
+                # is the consent; a server_url connect and a connector-replacing define ask (policy).
                 destructive_tools=set(),
             ),
         )

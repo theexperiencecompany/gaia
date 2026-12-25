@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from langchain_core.messages import ToolCall
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,13 +16,18 @@ from app.agents.tools.execute.unwrap import (
 )
 from app.config.oauth_config import get_integration_by_id, get_integration_by_tool_slug
 from app.constants.chat import TOOL_CALLS_CARD
+from app.constants.connectors import RUN_CONNECTOR_TOOL
 from app.constants.execute import (
     ACTIVATE_INTEGRATION_TOOL_NAME,
     TICKET_APPROVE_NAME,
     TICKET_REVOKE_NAME,
 )
 from app.constants.log_tags import LogTag
-from app.constants.tool_labels import TOOL_DISPLAY_NAMES, humanize_tool_name
+from app.constants.tool_labels import (
+    FINISHED_TOOL_DISPLAY_NAMES,
+    TOOL_DISPLAY_NAMES,
+    humanize_tool_name,
+)
 from app.db.repositories.integrations import integration_repository
 from app.models.oauth_models import OAuthIntegration
 from app.models.stream_events import (
@@ -66,6 +71,14 @@ class ActivateIntegrationCallArgs(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     integration_id: str | None = None
+
+
+class ConnectorCallArgs(BaseModel):
+    """The connector a call names, read from any core tool's arguments; None when it names none."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    connector_id: str | None = None
 
 
 class NodeMessagesUpdate(BaseModel):
@@ -213,6 +226,8 @@ async def format_tool_call_entry(
         if is_core_tool:
             icon_url = None
             integration_name = None
+            # One core tool runs every connector: its call shows as the connector it names.
+            integration_id = ConnectorCallArgs.model_validate(call_args).connector_id
 
     if task_description and tool_name_raw not in _SPECIAL_TOOLS:
         # A curated, user-facing primary label — the thread shows the raw tool
@@ -234,8 +249,10 @@ async def format_tool_call_entry(
         icon_url = icon_url or known_icon
         integration_name = integration_name or known_name
 
-    if tool_name_raw == ACTIVATE_INTEGRATION_TOOL_NAME and integration_name:
-        tool_display_name = _ACTIVATE_INTEGRATION_NAMED_LABEL.format(name=integration_name)
+    finished_display_name = FINISHED_TOOL_DISPLAY_NAMES.get(tool_name_raw)
+    if integration_name and (named := _NAMED_LABELS.get(tool_name_raw)):
+        tool_display_name = named.running.format(name=integration_name)
+        finished_display_name = named.finished and named.finished.format(name=integration_name)
 
     bash = _describe_bash_call(tool_name_raw, call_args)
     return ToolDataEntry(
@@ -247,7 +264,7 @@ async def format_tool_call_entry(
                 tool_name=tool_name_raw,
                 tool_category=tool_category or "",
                 message=bash.running_title if bash else tool_display_name,
-                finished_message=bash.ran_title if bash else None,
+                finished_message=bash.ran_title if bash else finished_display_name,
                 program=bash.program if bash else None,
                 icon_program=bash.icon_program if bash else None,
                 http=bash.http if bash else None,
@@ -282,8 +299,18 @@ _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
     TICKET_REVOKE_NAME: ("approvals", "Withdrawing an approval", False),
 }
 
-# The activate card's label once the integration's name is known.
-_ACTIVATE_INTEGRATION_NAMED_LABEL = "Connecting to {name}"
+
+class _NamedLabel(NamedTuple):
+    """How a tool that acts for one integration reads once that integration's name is known."""
+
+    running: str
+    finished: str | None = None
+
+
+_NAMED_LABELS = {
+    ACTIVATE_INTEGRATION_TOOL_NAME: _NamedLabel("Connecting to {name}"),
+    RUN_CONNECTOR_TOOL: _NamedLabel("Using {name}", "Used {name}"),
+}
 
 
 def _owning_integration(tool_name: str, registry_category: str) -> OAuthIntegration | None:
