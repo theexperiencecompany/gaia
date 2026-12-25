@@ -51694,7 +51694,7 @@
             },
             "description": "Successful Response"
           },
-          "404": {
+          "400": {
             "content": {
               "text/html": {
                 "schema": {
@@ -51773,7 +51773,7 @@
             },
             "description": "Successful Response"
           },
-          "404": {
+          "400": {
             "content": {
               "text/html": {
                 "schema": {

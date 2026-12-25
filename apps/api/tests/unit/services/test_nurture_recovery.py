@@ -132,17 +132,24 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
     async def candidates(*_: object, **__: object) -> list[UserDocument]:
         return [world.user()]
 
-    async def paid(_: str) -> bool:
+    async def paid(user_id: str) -> bool:
+        assert user_id == USER_ID
         return world.access or not settings.deployment.enforces_plans
 
-    async def subscriptions(_: str) -> list[SubscriptionDocument]:
+    async def subscriptions(user_id: str) -> list[SubscriptionDocument]:
+        assert user_id == USER_ID
         return [
             SubscriptionDocument(user_id=USER_ID, dodo_subscription_id=f"sub_{i}", status=status)
             for i, status in enumerate(world.subscriptions)
         ]
 
-    async def typed(_: str) -> bool:
+    async def typed(user_id: str) -> bool:
+        assert user_id == USER_ID
         return world.typed_message
+
+    async def token_for(user_id: str) -> str:
+        assert user_id == USER_ID
+        return "opaque-token"
 
     monkeypatch.setattr(settings, "ENV", "production")
     monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "s" * 32)
@@ -173,7 +180,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
         ),
         patch(
             "app.services.nurture.context_builders.why_left_repository.token_for",
-            new=AsyncMock(return_value="opaque-token"),
+            new=token_for,
         ),
     ):
         yield world
@@ -218,6 +225,13 @@ class TestNeverPaid:
     ) -> None:
         await world.run_at(_morning(1) + timedelta(seconds=30))
         assert await world.run_at(_morning(3)) == [WHY]
+
+    async def test_days_are_counted_on_the_persons_calendar_not_utc(self, world: World) -> None:
+        # 20:00 UTC on 1 June is already 2 June in Kolkata, so 2 June is still signup day there.
+        world.timezone = "Asia/Kolkata"
+        world.created_at = datetime(2026, 6, 1, 20, 0, tzinfo=UTC)
+        assert await world.run_at(datetime(2026, 6, 2, 3, 40, tzinfo=UTC)) == []
+        assert await world.run_at(datetime(2026, 6, 3, 3, 40, tzinfo=UTC)) == [READY]
 
     async def test_without_a_timezone_nine_means_utc(self, world: World) -> None:
         world.timezone = None
@@ -347,7 +361,8 @@ class TestRunningTwice:
         world.history = []
         await world.run_at(_morning(1))
         first, second = world.sent
-        assert first.idempotency_key and first.idempotency_key == second.idempotency_key
+        assert first.idempotency_key == f"nurture-email:{USER_ID}:recovery_ready"
+        assert second.idempotency_key == first.idempotency_key
 
 
 def _read(message: EmailMessage) -> str:
@@ -503,6 +518,7 @@ class TestWhatTheEmailSays:
             "payment_failed",
             "not_now",
         ]
-        assert all("/opaque-token?" in link for link in links)
+        base = f"{settings.HOST}/api/v1/nurture/why-left/opaque-token?"
+        assert all(link.startswith(base) for link in links)
         assert not any(USER_ID in link or "priya" in link for link in links)
         assert "#00bbff" not in message.html

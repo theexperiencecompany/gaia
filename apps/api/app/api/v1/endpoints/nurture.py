@@ -27,7 +27,7 @@ router = APIRouter(prefix="/nurture/why-left", tags=["Nurture"])
 _PAGE_TEMPLATE = "why_left_page.html"
 _PAGE_RESPONSES: dict[int | str, dict[str, Any]] = {
     **NON_JSON_ROUTE_ERROR_RESPONSES,
-    404: {"description": "Unknown link", "content": {"text/html": {"schema": {"type": "string"}}}},
+    400: {"description": "Unknown link", "content": {"text/html": {"schema": {"type": "string"}}}},
 }
 
 
@@ -83,7 +83,7 @@ async def open_why_left(token: str, reason: Annotated[WhyLeftReason, Query()]) -
     """Show where the tapped answer leads; records nothing and unsubscribes nobody."""
     log.set(nurture={"operation": "why_left_open", "why_left": reason.value})
     if await why_left_repository.get_by_token(token) is None:
-        return _page(status_code=404, invalid=True)
+        return _page(status_code=400, invalid=True)
     return await _what_it_leads_to(reason)
 
 
@@ -93,7 +93,7 @@ async def send_why_left(token: str, reason: Annotated[WhyLeftReason, Query()]) -
     log.set(nurture={"operation": "why_left_record", "why_left": reason.value})
     stored = await why_left_repository.get_by_token(token)
     if stored is None:
-        return _page(status_code=404, invalid=True)
+        return _page(status_code=400, invalid=True)
     await record_why_left(token, stored.user_id, reason)
     if reason is WhyLeftReason.NOT_NOW:
         return _page(message="Done. No more emails from me.")

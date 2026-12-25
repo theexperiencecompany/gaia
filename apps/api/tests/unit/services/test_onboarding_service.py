@@ -1323,7 +1323,8 @@ class TestSaveOnboardingDraft:
             with pytest.raises(HTTPException) as refused:
                 await save_onboarding_draft(sample_user_id, OnboardingDraft(profession="founder"))
 
-        assert refused.value.status_code == 404
+        assert (refused.value.status_code, refused.value.detail) == (404, "User not found")
+        assert last_await(repo.update_onboarding_preferences).args[0] == sample_user_id
 
 
 class TestSaveOnboardingAnswers:

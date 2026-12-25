@@ -4,6 +4,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import OwnedDocument
+from app.models.field_types import NonBlankStr
 from shared.py.analytics.catalog.onboarding import WhyLeftReason
 
 
@@ -32,7 +33,7 @@ class NurtureState(BaseModel):
 class WhyLeftDocument(OwnedDocument):
     """A user's answer link for "What stopped you?", and the answer once given."""
 
-    token: str
+    token: NonBlankStr
     reason: WhyLeftReason | None = None
     created_at: datetime | None = None
 

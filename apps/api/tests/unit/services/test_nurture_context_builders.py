@@ -6,11 +6,15 @@ are the critical branches — a step that asks the user to connect an
 integration they already have is dead copy.
 """
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.constants.integrations import GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID
 from app.models.user_models import OnboardingNeed, UserDocument
-from app.services.nurture.context_builders import CONTEXT_BUILDERS, google_connection_status
+from app.services.nurture.context_builders import (
+    CONTEXT_BUILDERS,
+    google_connection_status,
+    picked_need,
+)
 from app.services.nurture.versions import NEED_VERSIONS
 
 
@@ -94,3 +98,14 @@ def test_context_builders_map_exposes_every_builder() -> None:
 
 def test_every_need_has_a_version() -> None:
     assert set(NEED_VERSIONS) == set(OnboardingNeed)
+
+
+async def test_someone_who_told_us_nothing_is_not_quoted() -> None:
+    plan = MagicMock(amount=3000, currency="USD")
+    with patch(
+        "app.services.nurture.context_builders.payment_service.get_pro_plan",
+        new=AsyncMock(return_value=plan),
+    ):
+        built = await picked_need(_user())
+
+    assert built.variables["said"] is None

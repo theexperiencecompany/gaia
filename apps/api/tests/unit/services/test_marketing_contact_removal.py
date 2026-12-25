@@ -32,10 +32,13 @@ async def test_stopping_turns_the_channel_off_and_owes_the_removal() -> None:
         outbox.add = AsyncMock()
         await stop_all_emails(USER_ID)
 
+    users.get.assert_awaited_once_with(USER_ID)
     users.set_channel_preferences.assert_awaited_once_with(USER_ID, {"email": False})
     assert outbox.add.await_args is not None
     [owed] = outbox.add.await_args.args[0]
     assert owed.payload == MarketingContactRemoval(user_id=USER_ID)
+    assert owed.key == USER_ID
+    assert outbox.add.await_args.kwargs == {"user_id": USER_ID}
 
 
 async def test_a_deleted_account_owes_nothing() -> None:
@@ -50,11 +53,24 @@ async def test_a_deleted_account_owes_nothing() -> None:
     outbox.add.assert_not_awaited()
 
 
+@pytest.mark.parametrize("found", [None, _user().model_copy(update={"email": ""})])
+async def test_an_account_with_no_address_left_has_nothing_to_remove(
+    found: UserDocument | None,
+) -> None:
+    with (
+        patch("app.services.outbox.effects.user_repository.get", new=AsyncMock(return_value=found)),
+        patch("app.services.outbox.effects.remove_marketing_contact") as remove,
+    ):
+        await EFFECTS[OutboxEffect.MARKETING_CONTACT_REMOVAL]({"user_id": USER_ID})
+
+    remove.assert_not_called()
+
+
 async def test_the_owed_effect_removes_the_users_address() -> None:
     with (
         patch(
             "app.services.outbox.effects.user_repository.get", new=AsyncMock(return_value=_user())
-        ),
+        ) as get,
         patch("app.services.email.senders.get_marketing_contacts") as contacts,
     ):
         contacts.return_value = ResendEmailProvider()
@@ -62,6 +78,7 @@ async def test_the_owed_effect_removes_the_users_address() -> None:
             await EFFECTS[OutboxEffect.MARKETING_CONTACT_REMOVAL]({"user_id": USER_ID})
 
     remove.assert_awaited_once_with(EMAIL)
+    get.assert_awaited_once_with(USER_ID)
 
 
 @pytest.fixture

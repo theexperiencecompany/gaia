@@ -174,6 +174,27 @@ class TestCheckInactiveUsers:
 
         find.assert_not_awaited()
 
+    async def test_the_next_person_is_still_nudged_after_one_who_never_paid(
+        self, ctx, audience: AsyncMock
+    ):
+        audiences = {
+            "507f1f77bcf86cd799439011": NurtureAudience.NEVER_PAID,
+            "507f1f77bcf86cd799439012": NurtureAudience.HAS_ACCESS,
+        }
+        audience.side_effect = audiences.__getitem__
+        users = [_make_db_user(user_id=user_id) for user_id in audiences]
+        with (
+            patch(_FIND, new_callable=AsyncMock, return_value=users),
+            patch(_RECORD, new_callable=AsyncMock),
+            patch(
+                "app.services.email.send_inactive_user_email", new_callable=AsyncMock
+            ) as mock_email,
+            patch(_LOG),
+        ):
+            await check_inactive_users(ctx)
+
+        assert [call.args[1] for call in mock_email.await_args_list] == ["507f1f77bcf86cd799439012"]
+
     async def test_no_inactive_users_sends_no_emails(self, ctx):
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[]),

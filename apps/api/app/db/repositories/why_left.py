@@ -13,7 +13,7 @@ from shared.py.analytics.catalog.onboarding import WhyLeftReason
 _Row = UserWhyLeftRow
 
 #: 256 bits: the token is the only thing the public answer page checks.
-_TOKEN_BYTES = 32
+_TOKEN_BYTES = 32  # pragma: no mutate — None means the same 32 to token_urlsafe
 
 
 class WhyLeftRepository(PostgresRepository[WhyLeftDocument, WhyLeftUpdate]):

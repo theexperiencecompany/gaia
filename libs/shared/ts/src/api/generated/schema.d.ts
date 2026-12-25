@@ -35559,7 +35559,7 @@ export interface operations {
                 };
             };
             /** @description Unknown link */
-            404: {
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35619,7 +35619,7 @@ export interface operations {
                 };
             };
             /** @description Unknown link */
-            404: {
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
