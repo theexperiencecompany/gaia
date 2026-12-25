@@ -87,7 +87,7 @@ convention),
 `webhook.sh` (`post_webhook`, the one Discord/Slack webhook sender: `deploy.sh
 notify` sources it and `lib/slack.py` runs it through bash),
 `slack.py` (`post`, how a Python entrypoint reaches `webhook.sh`), `ci_speed.py` (which steps
-got slower than their recent runs, the whole-run budgets, and the issue and Slack text behind
+got slower than their recent runs or passed a fixed limit, and the issue and Slack text behind
 `speed.py`),
 `csp_soak.py` (the CSP soak's header classification, HogQL query and Slack
 message behind `analytics.py csp-soak`, kept out of the catalog checks' file),
