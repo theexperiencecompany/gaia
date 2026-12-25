@@ -3,9 +3,9 @@
   "name": "Motion",
   "domain": "usemotion.com",
   "tagline": "AI-powered calendar scheduling",
-  "description": "Motion uses AI to automatically schedule tasks into your calendar. GAIA goes beyond calendar management to orchestrate your entire digital workflow.",
+  "description": "Motion uses AI to schedule tasks and run projects. GAIA focuses on working across your inbox and connected apps.",
   "metaTitle": "Motion vs GAIA: Schedule Plus Inbox AI",
-  "metaDescription": "Motion vs GAIA: Motion shows your schedule but cannot act on it; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Motion vs GAIA: Motion auto-schedules tasks and projects with AI. GAIA works from your inbox, manages tasks and runs workflows across your tools.",
   "keywords": [
     "GAIA vs Motion",
     "AI calendar scheduling",
@@ -13,7 +13,7 @@
     "productivity AI comparison",
     "Motion vs GAIA"
   ],
-  "intro": "Motion has earned its reputation as an intelligent calendar tool that auto-schedules tasks around your meetings. It solves a real problem: the mental overhead of deciding when to do what. But calendar scheduling is one piece of a much larger puzzle. GAIA takes a fundamentally different approach by managing your entire digital workflow, not just your calendar.",
+  "intro": "Motion has earned its reputation as an AI planner that auto-schedules tasks around your meetings, and it now covers projects, docs and meeting notes too. It solves a real problem: the mental overhead of deciding when to do what. GAIA takes a different approach, working from your inbox and connected apps rather than mainly from your schedule.",
   "rows": [
     {
       "feature": "Core approach",
@@ -23,42 +23,42 @@
     {
       "feature": "Email management",
       "gaia": "Reads, triages, drafts replies, and creates tasks from emails automatically",
-      "competitor": "No email integration or management"
+      "competitor": "Forwarded emails become tasks and AI sends meeting follow-ups; no inbox triage listed"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows with triggers, conditions, and cross-tool orchestration",
-      "competitor": "Basic task scheduling and rescheduling"
+      "competitor": "AI Workflows turn processes into auto-scheduled projects"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, Notion, GitHub, Linear, and more via MCP",
-      "competitor": "Google Calendar, project management tools"
+      "competitor": "Google, Outlook and iCloud calendars, Gmail, Zoom, Teams, Siri, Zapier and an API"
     },
     {
       "feature": "Memory and context",
       "gaia": "Graph-based memory that connects tasks to projects, meetings to documents, and learns your patterns",
-      "competitor": "Tracks task durations and scheduling preferences"
+      "competitor": "Context from your tasks, projects, meetings, docs and notes"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors emails, calendar, and notifications to act before you ask",
-      "competitor": "Reschedules tasks when calendar changes"
+      "competitor": "Reschedules your day and warns you early about at-risk tasks"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for complete data control",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server with the AI model you choose",
       "competitor": "Proprietary closed-source platform"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans only, no free tier."
+      "competitor": "Paid plans after a free trial; no free plan listed"
     }
   ],
   "gaiaAdvantages": [
     "Manages your entire digital workflow, not just calendar",
-    "Deep integrations vs limited tool support",
+    "Deep integrations including GitHub, Linear and Notion",
     "Proactive email management and task creation",
     "Source-available with self-hosting option",
     "Graph-based memory for deep context understanding"
@@ -68,11 +68,11 @@
     "Simpler setup for pure calendar-focused workflows",
     "Established track record in time-block scheduling"
   ],
-  "verdict": "Choose Motion if you primarily need intelligent calendar scheduling and time-blocking. Choose GAIA if you want a comprehensive AI assistant that manages your email, calendar, tasks, and workflows across your entire digital life, not just your schedule.",
+  "verdict": "Choose Motion if you want AI auto-scheduling and project planning, with phone apps. Choose GAIA if you want an assistant that works from your email, calendar, tasks and workflows across your connected tools.",
   "faqs": [
     {
       "question": "Can GAIA replace Motion for calendar management?",
-      "answer": "Yes. GAIA integrates with Google Calendar to manage events, find optimal meeting times, prepare briefing documents, and auto-schedule tasks. It also manages email, todos, and workflows that Motion does not cover."
+      "answer": "Partly. GAIA manages Google Calendar events, finds meeting times, prepares briefings and creates time blocks when you ask, plus email, todos and workflows. It does not keep reshuffling tasks into your calendar the way Motion does."
     },
     {
       "question": "Does GAIA auto-schedule tasks like Motion?",
@@ -80,7 +80,7 @@
     },
     {
       "question": "Is GAIA more expensive than Motion?",
-      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free for non-commercial use (plus your own model API costs) with complete data ownership. Motion is a paid plan with no free option."
+      "answer": "GAIA's Pro plan is ${{PRO_MONTHLY_PRICE}}/month. You can also self-host GAIA free for non-commercial use (plus your own model API costs). Motion is paid, with a free trial and no free plan listed."
     }
   ],
   "relatedPersonas": [

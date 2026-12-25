@@ -58,6 +58,7 @@ from app.helpers.agent_helpers import (
 )
 from app.models.agent_config import AgentConfigurable, AgentConfigurableView
 from app.models.agent_models import agent_user_context
+from app.models.arq_payload import ArqPayload
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
 from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
@@ -113,7 +114,7 @@ class FinishedTodoRun(BaseModel):
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
 
 
-class PausedTodoRun(BaseModel):
+class PausedTodoRun(ArqPayload):
     """A task run that ran past its time slot: what the job continuing it picks up."""
 
     todo_id: str

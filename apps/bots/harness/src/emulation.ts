@@ -21,6 +21,7 @@ import {
   renderForPlatform,
   STREAMING_DEFAULTS,
   type StreamingOptions,
+  slackMention,
 } from "@gaia/shared/bots";
 
 export interface PlatformEmulation {
@@ -39,6 +40,8 @@ export interface PlatformEmulation {
    * edit; whatsapp always sends new via `sendWhatsAppText`.
    */
   supportsEdit: boolean;
+  /** Who a reply in a shared chat opens by naming; absent where the real adapter names no one. */
+  mention?: (userId: string) => string;
 }
 
 /** Residual capability map — see {@link PlatformEmulation.supportsEdit}. */
@@ -69,6 +72,7 @@ export function resolveEmulation(platform: PlatformName): PlatformEmulation {
     streaming,
     render: (text: string) => renderForPlatform(text, platform),
     supportsEdit: SUPPORTS_EDIT[platform],
+    ...(platform === "slack" ? { mention: slackMention } : {}),
   };
 }
 

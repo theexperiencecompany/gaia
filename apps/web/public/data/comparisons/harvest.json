@@ -19,7 +19,7 @@
     "AI freelancer productivity tool",
     "client workflow management AI"
   ],
-  "intro": "Harvest built a loyal following among freelancers and creative agencies by combining time tracking and invoicing into a single, well-designed product. The ability to track time against projects, see real-time budget burn, and generate professional invoices without switching tools makes Harvest a practical choice for anyone who bills by the hour. The Forecast add-on extends this into resource planning and team scheduling, giving agency principals visibility into team capacity alongside project budgets. For businesses where accurate billing is the foundation of financial health, Harvest does its job reliably.\n\nThe limitation is that Harvest, like all time trackers, records what already happened. It does not help you decide what project to work on next, manage the client emails that create new billable tasks, prepare briefing notes before client calls, or automate the coordination work between client deliverables and project tracking. Every Harvest entry is a retrospective action — accurate data about the past, but no guidance about the future. The hours spent on email, client communication, and task coordination before you can bill are invisible in Harvest's reports, yet they often represent a significant portion of the total time a project requires.\n\nGAIA handles the workflow that precedes time tracking. It reads client emails in Gmail and creates billable task items automatically — without requiring you to manually log each new request. It schedules project work blocks on your calendar around client meetings, monitors Slack conversations for new requests or scope changes, and runs multi-step automations that move client deliverables forward. When a client emails with a change request, GAIA can detect it, create a task, flag it as urgent, and send you a summary — all before you have had a chance to check your inbox. For freelancers and agency teams, GAIA substantially reduces the coordination overhead between client communication and actual billable work.\n\nGAIA is source-available and self-hostable, which means your client data and project information stay entirely within your own infrastructure if you choose to self-host. The hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person. Self-hosting is free for non-commercial use (plus your own model API costs). For freelancers and small agencies who want to reduce the non-billable overhead that eats into their profitability, GAIA provides a complementary layer of AI productivity management that time tracking tools cannot offer.",
+  "intro": "Harvest built a loyal following among freelancers and creative agencies by combining time tracking and invoicing into a single, well-designed product. The ability to track time against projects, see real-time budget burn, and generate professional invoices without switching tools makes Harvest a practical choice for anyone who bills by the hour. The Forecast add-on extends this into resource planning and team scheduling, giving agency principals visibility into team capacity alongside project budgets. For businesses where accurate billing is the foundation of financial health, Harvest does its job reliably.\n\nHarvest now has its own AI assistant and an MCP server, but both centre on time, budgets and billing. Reading your inbox for new client requests, preparing briefing notes before client calls, and coordinating work between deliverables are not listed among its features. The hours spent on email, client communication, and task coordination before you can bill are invisible in Harvest's reports, yet they often represent a significant portion of the total time a project requires.\n\nGAIA handles the workflow that precedes time tracking. It reads client emails in Gmail and creates billable task items automatically, without requiring you to manually log each new request. It schedules project work blocks on your calendar around client meetings, monitors Slack conversations for new requests or scope changes, and runs multi-step automations that move client deliverables forward. When a client emails with a change request, GAIA can detect it, create a task, flag it as urgent, and send you a summary, all before you have had a chance to check your inbox. For freelancers and agency teams, GAIA substantially reduces the coordination overhead between client communication and actual billable work.\n\nGAIA is source-available and self-hostable, which means you can run it on your own server, with the AI model you choose. The hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person. Self-hosting is free for non-commercial use (plus your own model API costs). For freelancers and small agencies who want to reduce the non-billable overhead that eats into their profitability, GAIA provides a complementary layer of AI productivity management that a time tracker is not built to offer.",
   "rows": [
     {
       "feature": "Core approach",
@@ -39,41 +39,41 @@
     {
       "feature": "Email management",
       "gaia": "Reads inbox proactively, creates billable task items from client emails, drafts replies, and triages by priority automatically",
-      "competitor": "No email integration or inbox management; client email must be handled outside Harvest"
+      "competitor": "Sends invoices and payment reminders; reading or triaging your inbox is not listed"
     },
     {
       "feature": "Task management",
       "gaia": "AI auto-creates and prioritises tasks from client emails, Slack messages, and meeting notes without manual entry",
-      "competitor": "Basic project tasks for time entry association within Harvest; no AI task creation or cross-tool prioritisation"
+      "competitor": "Project tasks for time entries; Harvest AI can draft setup changes you review; cross-tool priorities not listed"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: schedules project work blocks, preps client meeting briefings, and creates events automatically",
-      "competitor": "Calendar view of time entries; Forecast add-on for team scheduling and capacity planning"
+      "competitor": "Log time from Google or Outlook calendar events; Forecast handles team scheduling and capacity planning"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "Ambient AI agent that monitors email, calendar, and tools to surface client action items and take autonomous action before you ask",
-      "competitor": "No AI capabilities; Harvest is focused on accurate time recording and billing rather than intelligent workflow management"
+      "gaia": "Proactive AI agent that monitors email, calendar, and tools to surface client action items and prepare next steps before you ask",
+      "competitor": "Harvest AI (beta) answers questions, logs time and drafts invoices; an MCP server links Claude and ChatGPT"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language multi-step workflows across your tools triggered by any event: email, Slack message, or calendar change",
-      "competitor": "No native workflow automation; basic Zapier and webhook integrations available for simple triggers"
+      "competitor": "Recurring time entries and invoices, payment follow-ups, plus Zapier and IFTTT for triggers"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and tools to surface client requests and create tasks before they are forgotten",
-      "competitor": "Budget alerts when projects approach spending limits; no proactive monitoring of external context"
+      "competitor": "Budget alerts and overdue payment follow-ups; watching email or calendar for requests is not listed"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Linear, Jira, and more via MCP",
-      "competitor": "Deep integrations focused on project management and accounting tools including Asana, Basecamp, Xero, and QuickBooks"
+      "competitor": "40+ integrations including Asana, Basecamp, Jira, Slack, Xero and QuickBooks, plus an MCP server"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: your client data stays in your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS platform; no self-hosting option"
     },
     {
@@ -86,7 +86,7 @@
     "Proactively creates billable task items from client emails without requiring manual logging after the fact",
     "Manages client communication and task routing across all connected tools, reducing non-billable coordination overhead",
     "Schedules project work blocks on your calendar to protect billable hours from meeting creep",
-    "Source-available and self-hostable for complete client data privacy within your own infrastructure",
+    "Source-available and self-hostable on your own server, with the AI model you choose",
     "Deep integrations across the tools clients and teams actually use: including communication, project management, and developer tools",
     "Reduces the coordination time between receiving a client request and beginning billable work"
   ],
@@ -103,15 +103,15 @@
     },
     {
       "question": "Does GAIA integrate with Harvest?",
-      "answer": "A direct Harvest connector is not currently in GAIA's integration list, but GAIA connects to the tools that feed client work — Gmail for client emails, Slack for team communication, Google Calendar for meeting scheduling, and GitHub or Notion for project deliverables. This upstream workflow management reduces the non-billable overhead that Harvest measures and helps ensure no client request falls through the cracks."
+      "answer": "GAIA has no built-in Harvest connector, though Harvest offers its own MCP server for AI assistants. GAIA connects to the tools that feed client work: Gmail for client emails, Slack for team communication, Google Calendar for meeting scheduling, and GitHub or Notion for project deliverables. This upstream workflow management reduces the non-billable overhead that Harvest measures and helps ensure no client request falls through the cracks."
     },
     {
       "question": "How does GAIA's pricing compare to Harvest?",
-      "answer": "Harvest's free plan is limited to 1 user and 2 projects, making it impractical for any real freelance or agency use. GAIA is a paid plan: its Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs) with full data ownership."
+      "answer": "Harvest's free plan is limited to 1 user and 2 projects, so busier freelancers outgrow it. GAIA is a paid plan: its Pro plan is ${{PRO_MONTHLY_PRICE}}/month per person. GAIA can also be self-hosted free for non-commercial use (plus your own model API costs) on your own server."
     },
     {
       "question": "Is GAIA source-available unlike Harvest?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure. Harvest is a proprietary SaaS platform with no self-hosting option. For freelancers and agencies handling sensitive client data, self-hosting GAIA (for-profit organizations do so under an enterprise license (contact the GAIA team)) means your client information never leaves your own environment."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub and can be self-hosted on your own infrastructure. Harvest is a proprietary SaaS platform with no self-hosting option. For freelancers and agencies handling sensitive client data, self-hosted GAIA runs on your own server, with the AI model you choose. For-profit businesses need an enterprise license (contact the GAIA team)."
     },
     {
       "question": "What does GAIA offer for freelancers that Harvest does not?",
@@ -127,7 +127,7 @@
     },
     {
       "question": "Does GAIA have workflow automation that Harvest does not?",
-      "answer": "Yes. Harvest has minimal workflow automation — basic Zapier webhooks for simple triggers. GAIA offers natural language multi-step workflow automation that spans your entire tool stack: when a client emails with a new request, GAIA can detect it, create a task in your project management tool, add it to your calendar, and send you a Slack notification — all automatically. This kind of cross-tool orchestration is far beyond what any time tracking tool attempts."
+      "answer": "Yes. Harvest automates recurring time entries, recurring invoices and payment follow-ups, with Zapier for other triggers. GAIA offers natural language multi-step workflow automation that spans your entire tool stack: when a client emails with a new request, GAIA can detect it, create a task in your project management tool, add it to your calendar, and send you a Slack notification. This kind of cross-tool orchestration goes beyond time tracking."
     },
     {
       "question": "How does GAIA handle meeting preparation for client calls?",
@@ -139,7 +139,7 @@
     },
     {
       "question": "Is GAIA a better Harvest alternative for freelancers?",
-      "answer": "Harvest's free plan is limited to 1 user and 2 projects — effectively unusable for any real freelance work. GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month per person, covering Gmail integration, Google Calendar sync, AI task management, and workflow automation; self-hosting is free for non-commercial use (plus your own model API costs). For freelancers who want a tool that manages more than time logging, GAIA is the stronger choice."
+      "answer": "Harvest's free plan is limited to 1 user and 2 projects, which busier freelancers will outgrow. GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month per person, covering Gmail integration, Google Calendar sync, AI task management, and workflow automation; self-hosting is free for non-commercial use (plus your own model API costs). It does not replace Harvest's time tracking and invoicing."
     },
     {
       "question": "Does GAIA track project budgets and expenses like Harvest?",
@@ -154,7 +154,7 @@
       "answer": "Yes. GAIA reads your Gmail inbox and identifies client emails — new requests, change orders, follow-ups, and approvals — creating tasks and notifications automatically. Before client calls, GAIA prepares briefings from your calendar and relevant email threads. After calls, it can create follow-up task lists from meeting context. This client communication management reduces the coordination overhead between client interaction and the actual work that generates billable hours."
     },
     {
-      "question": "Does GAIA work on mobile for freelancers and agency professionals?",
+      "question": "Does GAIA work on a phone for freelancers and agency professionals?",
       "answer": "Yes. GAIA works on your phone through the web app and chat bots, with inbox triage, calendar, and workflow automations from your phone. Harvest also has mobile apps for iOS and Android focused on timer management and time entry on the go. For freelancers who want both tools, GAIA handles mobile workflow management while Harvest handles mobile time tracking — the two serve different mobile use cases simultaneously."
     }
   ],
