@@ -3,16 +3,16 @@ language js(typescript, jsx)
 
 // A colour written as a value, in a style, a prop, an animation or a canvas, never follows the theme.
 or {
-  JsxString() as $value where { $value <: r"[\s\S]*#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?:[^\w-][\s\S]*)?" },
-  JsxString() as $value where { $value <: r"(?:[\s\S]*(?:\(|solid |_|,\s?))?[\"']?#[0-9a-fA-F]{3,4}(?:[^\w-][\s\S]*)?" },
+  JsxString() as $value where { $value <: r"[\s\S]*#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*(?:\(|solid |_|,\s?))?[\"']?#[0-9a-fA-F]{3,4}(?:[^A-Za-z0-9_-][\s\S]*)?" },
   JsxString() as $value where { $value <: r"[\s\S]*(?:rgba?|hsla?|oklch|oklab)\([\s]*[0-9.][\s\S]*" },
   JsxString() as $value where { $value <: r"[\"'](?:white|black)[\"']" },
-  JsStringLiteralExpression() as $value where { $value <: r"[\s\S]*#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?:[^\w-][\s\S]*)?" },
-  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*(?:\(|solid |_|,\s?))?[\"']?#[0-9a-fA-F]{3,4}(?:[^\w-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"[\s\S]*#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*(?:\(|solid |_|,\s?))?[\"']?#[0-9a-fA-F]{3,4}(?:[^A-Za-z0-9_-][\s\S]*)?" },
   JsStringLiteralExpression() as $value where { $value <: r"[\s\S]*(?:rgba?|hsla?|oklch|oklab)\([\s]*[0-9.][\s\S]*" },
   JsStringLiteralExpression() as $value where { $value <: r"[\"'](?:white|black)[\"']" },
-  JsTemplateChunkElement() as $value where { $value <: r"[\s\S]*#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?:[^\w-][\s\S]*)?" },
-  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*(?:\(|solid |_|,\s?))?[\"']?#[0-9a-fA-F]{3,4}(?:[^\w-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"[\s\S]*#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*(?:\(|solid |_|,\s?))?[\"']?#[0-9a-fA-F]{3,4}(?:[^A-Za-z0-9_-][\s\S]*)?" },
   JsTemplateChunkElement() as $value where { $value <: r"[\s\S]*(?:rgba?|hsla?|oklch|oklab)\([\s]*[0-9.][\s\S]*" }
 } where {
   register_diagnostic(

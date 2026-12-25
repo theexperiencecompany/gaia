@@ -22,6 +22,7 @@ from app.browser_host.cdp_policy import (
     rule_for,
 )
 from app.config.browser_host_settings import browser_host_settings
+from app.constants.browser import BROWSER_BLANK_URL
 from app.utils.secret_masking import value_masker
 from app.utils.url_safety import assert_public_http_url, http_origin
 
@@ -39,8 +40,6 @@ _CONTEXT_SCOPED_EVENTS = frozenset(
 _ALLOWED_NAVIGATION_SCHEMES = frozenset({"http", "https"})
 CREATE_TARGET_METHOD = "Target.createTarget"
 _NAVIGATION_METHODS = frozenset({NAVIGATE_METHOD, CREATE_TARGET_METHOD})
-# The engine's inert blank page, the one non-web URL the host itself opens.
-_BLANK_URL = "about:blank"
 _CONTEXT_PARAM = "browserContextId"
 _TARGET_INFOS = "targetInfos"
 _SET_AUTO_ATTACH_METHOD = "Target.setAutoAttach"
@@ -72,7 +71,7 @@ def _navigation_url(message: dict[str, Any]) -> str | None:
         return None
     url = params.get("url")
     # An empty URL opens the blank page too.
-    if not isinstance(url, str) or not url or url == _BLANK_URL:
+    if not isinstance(url, str) or not url or url == BROWSER_BLANK_URL:
         return None
     return url
 

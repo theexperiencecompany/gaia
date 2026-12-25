@@ -267,8 +267,9 @@ export function convertToTelegramHtml(text: string): string {
     // The placeholder mark, private-use and invisible, so one in the text names no placeholder.
     .replaceAll("\uE000", "")
     // Fenced code: ```lang\n…``` → <pre>[<code class="language-…">]…</pre>
-    .replaceAll(/```([\w+-]+)?[ \t]*\r?\n?([\s\S]*?)```/g, (_m, lang, code) => {
-      const body = escapeHtml((code as string).replace(/\n$/, ""));
+    .replaceAll(/```([\s\S]*?)```/g, (_m, block: string) => {
+      const [opening = "", lang] = /^([\w+-]+)?[ \t]*\r?\n?/.exec(block) ?? [];
+      const body = escapeHtml(block.slice(opening.length).replace(/\n$/, ""));
       return hold(
         lang
           ? `<pre><code class="language-${lang}">${body}</code></pre>`

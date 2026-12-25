@@ -137,6 +137,15 @@ class TestCheckInactiveUsers:
     def ctx(self) -> dict:
         return {}
 
+    async def test_nobody_is_looked_up_when_users_cannot_be_emailed(self, ctx) -> None:
+        with (
+            patch("app.services.email.can_email_users", new=AsyncMock(return_value=False)),
+            patch(_FIND, new_callable=AsyncMock) as find,
+        ):
+            assert await check_inactive_users(ctx) == "skipped: email not configured"
+
+        find.assert_not_awaited()
+
     async def test_no_inactive_users_sends_no_emails(self, ctx):
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[]),

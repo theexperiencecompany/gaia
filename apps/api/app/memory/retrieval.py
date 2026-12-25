@@ -109,7 +109,6 @@ async def invalidate_recall_cache(user_id: str) -> None:
 @Cacheable(
     key_generator=_recall_cache_key,
     ttl=MEMORY_SEARCH_CACHE_TTL,
-    model=MemorySearchResult,
 )
 async def recall(
     user_id: str,
