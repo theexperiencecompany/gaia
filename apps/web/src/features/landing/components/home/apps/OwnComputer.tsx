@@ -7,12 +7,10 @@ import {
 } from "@icons";
 import { type ReactNode, useRef } from "react";
 import { Form } from "@/features/landing/components/home/apps/Form";
-import {
-  type PageProps,
-  Receipts,
-  Slides,
-  Spending,
-} from "@/features/landing/components/home/apps/pages";
+import type { PageProps } from "@/features/landing/components/home/apps/page";
+import { Receipts } from "@/features/landing/components/home/apps/Receipts";
+import { Slides } from "@/features/landing/components/home/apps/Slides";
+import { Spending } from "@/features/landing/components/home/apps/Spending";
 import { Swap } from "@/features/landing/components/home/Swap";
 import { useExamples } from "@/features/landing/components/home/useExamples";
 import { cn } from "@/lib/utils";

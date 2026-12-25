@@ -12,44 +12,6 @@ import {
   lerp,
 } from "@/features/landing/components/phone/motion";
 
-interface ArrivingProps {
-  enterFrames: number;
-  from: "me" | "them";
-  /** The share of the row it may fill. */
-  maxWidth: string;
-  children: ReactNode;
-}
-
-/** A row that inflates from its tail's corner as it arrives. */
-export function Arriving({
-  enterFrames,
-  from,
-  maxWidth,
-  children,
-}: Readonly<ArrivingProps>) {
-  const share = easeOut(enterFrames, 14);
-  return (
-    <div
-      style={{
-        display: "flex",
-        width: "100%",
-        justifyContent: from === "me" ? "flex-end" : "flex-start",
-      }}
-    >
-      <div
-        style={{
-          maxWidth,
-          transform: `scale(${0.5 + 0.5 * share})`,
-          transformOrigin: from === "me" ? "bottom right" : "bottom left",
-          opacity: Math.min(1, share * 2.2),
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 const TAIL_MINE =
   "M 0 0 L 0 2 A 16 16 0 0 0 16 18 L 20 18 L 20 17.54 A 10 10 0 0 1 13 8 L 13 0 Z";
 const TAIL_THEIRS =

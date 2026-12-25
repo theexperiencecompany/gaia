@@ -1,8 +1,6 @@
 import type { CSSProperties } from "react";
-import {
-  Arriving,
-  TalkingBubble,
-} from "@/features/landing/components/phone/bubbles";
+import { Arriving } from "@/features/landing/components/phone/Arriving";
+import { TalkingBubble } from "@/features/landing/components/phone/bubbles";
 import { ContactPhoto } from "@/features/landing/components/phone/ContactPhoto";
 import { GLASS } from "@/features/landing/components/phone/glass";
 import {

@@ -1,12 +1,10 @@
 import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
+import { AsksFirst } from "@/features/landing/components/home/traits/AsksFirst";
 import { MorningBrief } from "@/features/landing/components/home/traits/MorningBrief";
 import { Plates } from "@/features/landing/components/home/traits/Plates";
-import {
-  AsksFirst,
-  Remembers,
-  SaidOnce,
-  SpeaksUp,
-} from "@/features/landing/components/home/traits/scenes";
+import { Remembers } from "@/features/landing/components/home/traits/Remembers";
+import { SaidOnce } from "@/features/landing/components/home/traits/SaidOnce";
+import { SpeaksUp } from "@/features/landing/components/home/traits/SpeaksUp";
 import { Tile } from "@/features/landing/components/home/traits/Tile";
 
 /** What makes a great assistant, whatever your work is: one trait to a tile. */

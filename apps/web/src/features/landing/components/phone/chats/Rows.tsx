@@ -1,9 +1,7 @@
 import Image from "next/image";
 import type { CSSProperties, ReactNode } from "react";
-import {
-  Arriving,
-  BreathingDots,
-} from "@/features/landing/components/phone/bubbles";
+import { Arriving } from "@/features/landing/components/phone/Arriving";
+import { BreathingDots } from "@/features/landing/components/phone/bubbles";
 import {
   CLOCK,
   CONTACT_PHOTO,

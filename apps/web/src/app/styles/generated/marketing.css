@@ -122,6 +122,7 @@
 @source "../../../components/card-kit/artifacts.tsx";
 @source "../../../components/card-kit/briefs.tsx";
 @source "../../../components/card-kit/browser.tsx";
+@source "../../../components/card-kit/Button.tsx";
 @source "../../../components/card-kit/Chart.tsx";
 @source "../../../components/card-kit/devices.tsx";
 @source "../../../components/card-kit/Devicon.tsx";
@@ -818,6 +819,7 @@
 @source "../../../features/landing/components/home/Swap.tsx";
 @source "../../../features/landing/components/home/TakeWithYou.tsx";
 @source "../../../features/landing/components/home/useExamples.ts";
+@source "../../../features/landing/components/phone/Arriving.tsx";
 @source "../../../features/landing/components/phone/bubbles.tsx";
 @source "../../../features/landing/components/phone/ContactPhoto.tsx";
 @source "../../../features/landing/components/phone/fonts.ts";
@@ -1011,7 +1013,10 @@
 @source "../../../features/landing/components/home/apps/AppsCloud.tsx";
 @source "../../../features/landing/components/home/apps/Form.tsx";
 @source "../../../features/landing/components/home/apps/OwnComputer.tsx";
-@source "../../../features/landing/components/home/apps/pages.tsx";
+@source "../../../features/landing/components/home/apps/page.ts";
+@source "../../../features/landing/components/home/apps/Receipts.tsx";
+@source "../../../features/landing/components/home/apps/Slides.tsx";
+@source "../../../features/landing/components/home/apps/Spending.tsx";
 @source "../../../features/landing/components/home/chat/AlsoOn.tsx";
 @source "../../../features/landing/components/home/chat/AppPicker.tsx";
 @source "../../../features/landing/components/home/chat/AppSwitcher.tsx";
@@ -1026,12 +1031,16 @@
 @source "../../../features/landing/components/home/gaias/Scatter.tsx";
 @source "../../../features/landing/components/home/gaias/skins.ts";
 @source "../../../features/landing/components/home/gaias/useOnlyOneAwake.ts";
+@source "../../../features/landing/components/home/traits/AsksFirst.tsx";
 @source "../../../features/landing/components/home/traits/letterImage.ts";
 @source "../../../features/landing/components/home/traits/letters.ts";
 @source "../../../features/landing/components/home/traits/MorningBrief.tsx";
 @source "../../../features/landing/components/home/traits/OpenLetter.tsx";
 @source "../../../features/landing/components/home/traits/Plates.tsx";
-@source "../../../features/landing/components/home/traits/scenes.tsx";
+@source "../../../features/landing/components/home/traits/Remembers.tsx";
+@source "../../../features/landing/components/home/traits/rhythm.ts";
+@source "../../../features/landing/components/home/traits/SaidOnce.tsx";
+@source "../../../features/landing/components/home/traits/SpeaksUp.tsx";
 @source "../../../features/landing/components/home/traits/Tile.tsx";
 @source "../../../features/landing/components/home/traits/Traits.tsx";
 @source "../../../features/landing/components/home/trust/YourData.tsx";
