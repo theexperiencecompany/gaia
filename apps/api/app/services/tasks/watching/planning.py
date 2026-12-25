@@ -6,6 +6,7 @@ cannot read itself. A watch that would not notice its own event is never offered
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+import re
 from typing import Final
 
 import httpx
@@ -51,11 +52,20 @@ _HAS_HAPPENED: Final = "reports that it has really happened, not that it may, mi
 _ONLY_THEIRS: Final = (
     "Only your own account shows that. Ask in chat, where GAIA can use the apps you connected"
 )
+#: A price a page does not have will not turn up there by waiting.
+_ABOUT_MONEY = re.compile(
+    r"[$£€₹¥]|\b(?:price|cost|cheap|expensive|usd|eur|gbp|inr)", re.IGNORECASE
+)
+_BY_SEARCHING: Final = ". It can be watched by searching the web, without an address"
 _NOWHERE: Final = "GAIA found no public page that shows it. Give it the address of one"
 _PART_OF_A_LIST: Final = (
     "That page shows only a part of its list, and not the newest first, so a new entry could be "
     "missed. Give GAIA the list sorted by newest"
 )
+
+
+class _NotThereYet(WatchReadResponse):
+    """Nothing on a page says it or lists it, as far as the model can tell; some day something may."""
 
 
 async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) -> WatchReadResponse:
@@ -67,12 +77,49 @@ async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) ->
     if answer.trouble is None:
         return answer
     elsewhere = (await read_anywhere(user_id, asked.sentence, now)).watch
-    if elsewhere is None or elsewhere.source.rung is WatchRung.AGENT:
-        return answer
-    # They named the page, so another one is theirs to choose.
-    other = elsewhere.source.url
-    where = f"at {other}" if other is not None else "by searching the web, without an address"
-    return WatchReadResponse(trouble=f"{answer.trouble}. It can be watched {where}")
+    other = elsewhere.source.url if elsewhere is not None else None
+    if other is not None:
+        # They named the page, so another one is theirs to choose.
+        return WatchReadResponse(trouble=f"{answer.trouble}. It can be watched at {other}")
+    if isinstance(answer, _NotThereYet):
+        whole = await _whole_page(user_id, asked.sentence, asked.url, now)
+        if whole is not None:
+            return whole
+    is_searchable = elsewhere is not None and elsewhere.source.query is not None
+    return WatchReadResponse(trouble=f"{answer.trouble}{_BY_SEARCHING if is_searchable else ''}")
+
+
+async def _whole_page(
+    user_id: str, sentence: str, url: str, now: datetime
+) -> WatchReadResponse | None:
+    """Watch a page they named for the day it says it: by its headline it is known, and all new on it is judged.
+
+    None when nothing on the page would tell that it is still that page.
+    """
+    for rung in (WatchRung.PAGE, WatchRung.BROWSER):
+        site = _host(url)
+        source = WatchSource(rung=rung, label=site, site=site, url=url)
+        page = await fetch(user_id, source)
+        if isinstance(page, Unseen):
+            continue
+        at = next((at for at, line in enumerate(page.lines) if line.is_headline), None)
+        if at is None:
+            continue
+        pick = WatchPick(title=page.title, spots=spots_for(page, [at], None))
+        label = page.title or page.lines[at].text
+        asked = WatchTriggerInput(
+            sentence=sentence,
+            template=WatchTemplate.STATE,
+            source=source.model_copy(update={"label": label, "pick": pick}),
+            condition=WatchCondition(target=sentence),
+            every_minutes=max(
+                WATCH_UNHURRIED_MINUTES, slowest_allowed(WatchTemplate.STATE, source)
+            ),
+        )
+        tried = await _tried(user_id, asked, page, now)
+        if tried.trouble is None:
+            return tried
+    return None
 
 
 async def read_anywhere(user_id: str, sentence: str, now: datetime) -> WatchReadResponse:
@@ -165,9 +212,11 @@ async def _on_page(
     setup = await questions.what_to_watch(user_id, sentence, page, now, is_named=named)
     if setup.question is not None:
         return WatchReadResponse(question=setup.question)
-    pick = _pick(setup, page)
+    pick, not_there = _pick(setup, page), f"GAIA couldn't find it on {source.site or 'that page'}"
+    if setup.kind == "elsewhere" and _ABOUT_MONEY.search(sentence) is None:
+        return _NotThereYet(trouble=not_there)
     if setup.kind == "elsewhere" or (pick is None and setup.kind != "uptime"):
-        return WatchReadResponse(trouble=f"GAIA couldn't find it on {source.site or 'that page'}")
+        return WatchReadResponse(trouble=not_there)
     awaited = _awaited(sentence, setup)
     if awaited is not None and setup.is_true_now:
         return _so_already(setup.label, setup.value or awaited)

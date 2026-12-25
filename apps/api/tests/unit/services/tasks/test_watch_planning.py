@@ -16,12 +16,13 @@ from app.models.task_models import WatchCondition, WatchSource
 from app.models.watch_models import WatchMemory, WatchPick
 from app.models.web_search_models import ResearchSearchResult, SearchResultItem
 from app.schemas.tasks import WatchReadRequest, WatchReadResponse, WatchTriggerInput
-from app.services.tasks.watching import fetching, planning
+from app.services.tasks.watching import fetching, planning, questions
+from app.services.tasks.watching.beginning import watch_of
 from app.services.tasks.watching.documents import FEED_PATH, read_page
 from app.services.tasks.watching.looked import Unproven
 from app.services.tasks.watching.spots import Company, spot_at
 from tests.helpers import last_await
-from tests.watched_web import Web
+from tests.watched_web import Watcher, Web, line_at, told
 
 SHOP = "https://shop.example/desk"
 OTHER = "https://other.example/desk"
@@ -572,3 +573,85 @@ async def test_a_file_of_text_is_watched_as_what_is_written_into_it(web: Web) ->
     assert read.watch is not None
     assert read.watch.source.pick == WatchPick(list_path="pre")
     assert (read.watch.source.rung, read.reading) == (WatchRung.PAGE, "3 there now")
+
+
+TERMS = "<title>Terms of use</title><h1>Terms</h1><p>We may change these.</p><p>Be kind.</p>"
+
+
+async def test_a_named_page_that_does_not_say_it_yet_is_watched_for_the_day_it_does(
+    web: Web,
+) -> None:
+    web.put(SHOP, TERMS)
+    _set_up(web, kind="elsewhere")
+    web.model.says["task_watch_plan"] = {"search": "terms"}
+    web.finds["terms"] = {"https://news.example/1": "Terms"}
+    web.put("https://news.example/1", "", 403)
+    read = await _read(said="said that disputes go to arbitration")
+    assert read.watch is not None
+    assert (read.reading, read.trouble) == ("Terms", None)
+    assert (read.watch.template, read.watch.every_minutes) == (WatchTemplate.STATE, 60)
+    whole = "tell me when it is said that disputes go to arbitration"
+    assert read.watch.condition == WatchCondition(target=whole)
+    source = read.watch.source
+    assert (source.rung, source.url, source.label) == (WatchRung.PAGE, SHOP, "Terms of use")
+
+    watcher = Watcher(watch_of(read.watch), web, datetime(2027, 1, 4, tzinfo=UTC))
+    await watcher.begin(read_page(TERMS, SHOP))
+    assert told(await watcher.sees(read_page(TERMS, SHOP))) is None
+    clause = "Disputes go to arbitration."
+    now = read_page(f"{TERMS}<p>{clause}</p>", SHOP)
+    web.model.says["task_watch_news"] = {"line": line_at(now, clause), "happened": True}
+    assert told(await watcher.sees(now)) == clause
+
+
+@pytest.mark.parametrize(
+    ("page", "said", "setup"),
+    [
+        # A price that is not there will not turn up by waiting, nor is it a place for one.
+        (TERMS, "under $100", {"kind": "elsewhere"}),
+        (TERMS, "getting cheaper", {"kind": "elsewhere"}),
+        (TERMS, "above 7", {"lines": []}),
+        # Nothing would tell that it is still this page.
+        ("<p>Hm</p>", "open", {"kind": "elsewhere"}),
+        ('{"a": 1}', "open", {"kind": "elsewhere"}),
+    ],
+)
+async def test_a_page_is_not_watched_whole_when_that_could_not_work(
+    web: Web, page: str, said: str, setup: dict[str, object]
+) -> None:
+    web.put(SHOP, page)
+    _set_up(web, **setup)
+    read = await _read(said=said)
+    assert read == WatchReadResponse(trouble="GAIA couldn't find it on shop.example")
+
+
+async def test_a_page_a_browser_has_to_draw_is_watched_whole_as_it_is_drawn(web: Web) -> None:
+    web.put(SHOP, "<title>Terms</title><div id='app'></div>")
+    web.draws[SHOP] = TERMS
+    _set_up(web, kind="elsewhere")
+    read = await _read(said="open to new members")
+    assert read.watch is not None
+    assert (read.watch.source.rung, read.watch.every_minutes) == (WatchRung.BROWSER, 120)
+    web.put(SHOP, TERMS.replace("<title>Terms of use</title>", ""))
+    read = await _read(said="open to new members")
+    assert read.watch is not None
+    assert (read.watch.source.rung, read.watch.source.label) == (WatchRung.PAGE, "Terms")
+
+
+async def test_a_better_page_is_named_before_the_one_given_is_watched_whole(web: Web) -> None:
+    web.put(SHOP, TERMS)
+    web.put(OTHER, DESK.format("$120"))
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    not_here: dict[str, object] = {"kind": "elsewhere"}
+    setups = iter([not_here, not_here, dict(PRICE)])
+    asked = questions.what_to_watch
+
+    async def _next(*args: Any, **more: Any) -> questions.SetUp:
+        web.model.says["task_watch_setup"] = next(setups)
+        return await asked(*args, **more)
+
+    with patch.object(questions, "what_to_watch", _next):
+        read = await _read(said="open")
+    assert read == WatchReadResponse(
+        trouble=f"GAIA couldn't find it on shop.example. It can be watched at {OTHER}"
+    )
