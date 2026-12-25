@@ -9,6 +9,7 @@ set-up is not), the log's WorkStarted, spawning the run, the thread the model no
 release itself, in the order the behaviour names). Not real: the agent graph.
 """
 
+from collections.abc import Callable, Coroutine
 from contextlib import ExitStack
 import json
 from types import SimpleNamespace
@@ -144,59 +145,66 @@ def _sections(behaviour: Behaviour, name: str) -> list[str]:
     return sections
 
 
+class _Replay:
+    """The model's steps, each taken on the real code."""
+
+    def __init__(self, behaviour: Behaviour, scheduler: Scheduler, gated: _Writes) -> None:
+        self.behaviour = behaviour
+        self.scheduler = scheduler
+        self.gated = gated
+        self.world = _World(scheduler)
+        self.spawned: set[str] = set()
+
+    async def take(self, step: Step) -> None:
+        if step.action == "offer":
+            await self._deliver(
+                executor_runner.deliver_to_executor, "DECISION", AgentTag.HIL_DECISION
+            )
+            await self.scheduler.step("d", "redis.set_nx")
+        elif step.action == "append":
+            # A decision whose offer lost is appended by the delivery already under way.
+            if "d" not in self.spawned:
+                await self._deliver(
+                    executor_runner.leave_for_executor, "result", AgentTag.SUBAGENT_RESULT
+                )
+            await self.scheduler.step("d", "redis.rpush")
+            self.world.entry_id = self.gated.pushed
+        elif step.action == "wake":
+            await self.scheduler.step("d", "redis.set_nx")
+        else:
+            await self._take_in_a_run(step.action, str(step.arguments[0]))
+
+    async def _deliver(
+        self, deliver: Callable[..., Coroutine[object, object, None]], task: str, tag: AgentTag
+    ) -> None:
+        self.spawned.add("d")
+        await self.scheduler.spawn("d", deliver(CONVERSATION, USER, task, tag=tag))
+
+    async def _take_in_a_run(self, action: str, name: str) -> None:
+        if name not in self.spawned:
+            self.spawned.add(name)
+            sections = _sections(self.behaviour, name)
+            await self.scheduler.spawn(name, self.world.script(name, sections))
+        if action == "crash":
+            await self.scheduler.crash(name)
+        elif action == "release":
+            # Owning the lock takes two deletes (the lock, its progress); not owning it, none.
+            while self.scheduler.at(name) == "redis.delete":
+                await self.scheduler.step(name, "redis.delete")
+        elif action != "finish_run":
+            await self.scheduler.step(name, ACTION_GATE[action])
+            if action == "drain" and self.scheduler.at(name) == "redis.lrem":
+                await self.scheduler.step(name, "redis.lrem")
+
+
 async def replay(behaviour: Behaviour) -> None:
     """Drive the real code through behaviour, checking it against the model after every step."""
     scheduler = Scheduler()
-    world = _World(scheduler)
     client = fakeredis.aioredis.FakeRedis(decode_responses=True)
     gated = _Writes(scheduler, client)
     await client.set(LOCK_KEY, build_lock_value("stream-r1", "task-r1"))
-    spawned: set[str] = set()
-    offered: list[str] = []
-
-    async def ensure(name: str) -> None:
-        if name not in spawned:
-            spawned.add(name)
-            await scheduler.spawn(name, world.script(name, _sections(behaviour, name)))
-
-    async def take(step: Step) -> None:
-        if step.action == "offer":
-            await scheduler.spawn(
-                "d",
-                executor_runner.deliver_to_executor(
-                    CONVERSATION, USER, "DECISION", tag=AgentTag.HIL_DECISION
-                ),
-            )
-            offered.append("d")
-            await scheduler.step("d", "redis.set_nx")
-        elif step.action == "append":
-            if not offered:
-                await scheduler.spawn(
-                    "d",
-                    executor_runner.leave_for_executor(
-                        CONVERSATION, USER, "result", tag=AgentTag.SUBAGENT_RESULT
-                    ),
-                )
-            await scheduler.step("d", "redis.rpush")
-            world.entry_id = gated.pushed
-        elif step.action == "wake":
-            await scheduler.step("d", "redis.set_nx")
-        elif step.action == "crash":
-            await ensure(str(step.arguments[0]))
-            await scheduler.crash(str(step.arguments[0]))
-        else:
-            name = str(step.arguments[0])
-            await ensure(name)
-            if step.action == "finish_run":
-                return
-            if step.action == "release":
-                # Owning the lock takes two deletes (the lock, its progress); not owning it, none.
-                while scheduler.at(name) == "redis.delete":
-                    await scheduler.step(name, "redis.delete")
-                return
-            await scheduler.step(name, ACTION_GATE[step.action])
-            if step.action == "drain" and scheduler.at(name) == "redis.lrem":
-                await scheduler.step(name, "redis.lrem")
+    steps = _Replay(behaviour, scheduler, gated)
+    world = steps.world
 
     async def check(state: dict[str, object]) -> None:
         await _check(state, world, scheduler, client)
@@ -211,7 +219,7 @@ async def replay(behaviour: Behaviour) -> None:
         stack.enter_context(patch.object(executor_runner, "_spawn_detached_run", MagicMock()))
         stack.enter_context(patch.object(executor_runner, "thread_messages", world.thread_messages))
         try:
-            await follow(behaviour, take, check)
+            await follow(behaviour, steps.take, check)
         finally:
             await scheduler.close()
             await client.aclose()

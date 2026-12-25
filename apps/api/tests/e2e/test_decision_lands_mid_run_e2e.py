@@ -11,6 +11,7 @@ Not exercised: a real LLM, so not whether one makes the change a no asks for.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
 from enum import StrEnum
 import re
 from typing import Any
@@ -22,18 +23,20 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.constants.conversation import SETTLED_AS
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
+    Entry,
     Reply,
     WorkFinished,
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.conversation.sweeper import sweep_conversations
-from shared.py.approvals import ActionResult
+from shared.py.approvals import ActionResult, ApprovalOutcome
 from tests.e2e._harness.background import drain_background_runs
-from tests.e2e._harness.graph_run import call, finished, streaming_model
+from tests.e2e._harness.graph_run import asked, call, finished, streaming_model
 from tests.e2e._harness.step_stack import OpenStack, entries_of, replayed
 from tests.e2e.test_tracked_todo_chat_e2e import (
     FLOWCHART,
@@ -99,11 +102,29 @@ def _comms() -> ReportingComms:
     return ReportingComms(responses=streaming_model(script).responses)
 
 
-async def _decide(
-    decision: Decision, client: AsyncClient, engine: AsyncEngine, asked: ApprovalRequested
-) -> None:
-    if decision is Decision.EXPIRY:
-        async with engine.begin() as connection:
+@dataclass
+class Chat:
+    """One user's conversation, driven the way its screen and the expiry sweep drive it."""
+
+    client: AsyncClient
+    engine: AsyncEngine
+    user_id: str
+    id: str = field(default_factory=lambda: str(uuid4()))
+
+    async def shown(self) -> list[Entry]:
+        return await replayed(self.id, self.user_id)
+
+    async def answer(self, approval_id: str, decision: str, feedback: str | None = None) -> None:
+        body = {"decision": decision} | ({"feedback": feedback} if feedback else {})
+        decided = await self.client.post(f"/api/v1/approvals/{approval_id}/decision", json=body)
+        assert decided.status_code == 200, decided.text
+
+    async def decide(self, decision: Decision) -> None:
+        [asked] = entries_of(await self.shown(), ApprovalRequested)
+        if decision is not Decision.EXPIRY:
+            await self.answer(asked.approval_id, "deny", FEEDBACK.get(decision))
+            return
+        async with self.engine.begin() as connection:
             await connection.execute(
                 text(
                     "UPDATE conversation_entries SET body = jsonb_set(body, '{expires_at}',"
@@ -113,51 +134,43 @@ async def _decide(
                 {"approval_id": asked.approval_id},
             )
         await sweep_conversations()
-        return
-    body = {"decision": "deny"}
-    if feedback := FEEDBACK.get(decision):
-        body["feedback"] = feedback
-    decided = await client.post(f"/api/v1/approvals/{asked.approval_id}/decision", json=body)
-    assert decided.status_code == 200, decided.text
+
+    async def ask_and_decide(
+        self, executor: PromptReadingModel, decision: Decision, lands: Lands
+    ) -> None:
+        """Send the ask and decide its approval while the run that asked is held in its next model call, or once it ended."""
+        held = executor.hold_calls_seeing("PENDING ap_")
+        sent = await self.client.post(
+            f"/api/v1/conversations/{self.id}/messages",
+            json={"message_id": str(uuid4()), "text": ASK},
+        )
+        assert sent.status_code == 202, sent.text
+        try:
+            async with asyncio.timeout(_WAIT_SECONDS):
+                await held.reached.wait()
+                if lands is Lands.AFTER_THE_RUN:
+                    held.released.set()
+                    await drain_background_runs()
+                await self.decide(decision)
+        finally:
+            held.released.set()
+            await drain_background_runs()
+
+    async def said_after_the_decision(self) -> list[str]:
+        shown = await self.shown()
+        decided = max(n for n, entry in enumerate(shown) if isinstance(entry, ApprovalDecided))
+        return [e.text for n, e in enumerate(shown) if isinstance(e, Reply) and n > decided]
 
 
-async def _ask_and_decide(
-    executor: PromptReadingModel,
-    decision: Decision,
-    lands: Lands,
-    conversation_id: str,
-    client: AsyncClient,
-    engine: AsyncEngine,
-    user_id: str,
-) -> None:
-    """Send the ask and decide its approval while the run that asked is held in its next model call, or once it ended."""
-    held = executor.hold_calls_seeing("PENDING ap_")
-    sent = await client.post(
-        f"/api/v1/conversations/{conversation_id}/messages",
-        json={"message_id": str(uuid4()), "text": ASK},
-    )
-    assert sent.status_code == 202, sent.text
-    try:
-        async with asyncio.timeout(_WAIT_SECONDS):
-            await held.reached.wait()
-            if lands is Lands.AFTER_THE_RUN:
-                held.released.set()
-                await drain_background_runs()
-            [asked] = entries_of(await replayed(conversation_id, user_id), ApprovalRequested)
-            await _decide(decision, client, engine, asked)
-    finally:
-        held.released.set()
-        await drain_background_runs()
+@pytest.fixture
+async def chat(owner: AuthenticatedUser, client: AsyncClient, pg_engine: AsyncEngine) -> Chat:
+    """Open a conversation whose user is asked before a flowchart is drawn."""
+    await ask_before(owner.user_id, "create_flowchart")
+    return Chat(client, pg_engine, owner.user_id)
 
 
 def _sent_back(executor: PromptReadingModel) -> list[str]:
     return [str(m.content) for m in executor.prompts[-1] if _REFUSED in str(m.content)]
-
-
-async def _said_after_the_decision(conversation_id: str, user_id: str) -> list[str]:
-    shown = await replayed(conversation_id, user_id)
-    decided = max(n for n, entry in enumerate(shown) if isinstance(entry, ApprovalDecided))
-    return [e.text for n, e in enumerate(shown) if isinstance(e, Reply) and n > decided]
 
 
 @pytest.mark.parametrize(
@@ -176,27 +189,18 @@ async def _said_after_the_decision(conversation_id: str, user_id: str) -> list[s
     ],
 )
 async def test_a_refusal_ends_the_work_in_one_honest_report_whenever_it_lands(
-    open_stack: OpenStack,
-    owner: AuthenticatedUser,
-    client: AsyncClient,
-    pg_engine: AsyncEngine,
-    decision: Decision,
-    lands: Lands,
+    open_stack: OpenStack, chat: Chat, decision: Decision, lands: Lands
 ) -> None:
-    await ask_before(owner.user_id, "create_flowchart")
-    conversation_id = str(uuid4())
     executor = _executor(lands, [CLOSING])
 
     async with open_stack(executor=executor, comms=_comms()):
-        await _ask_and_decide(
-            executor, decision, lands, conversation_id, client, pg_engine, owner.user_id
-        )
+        await chat.ask_and_decide(executor, decision, lands)
 
     assert _sent_back(executor) == []
     # The two calls that asked, the one the decision met, and the closing.
     assert len(executor.prompts) == 4
-    assert await _said_after_the_decision(conversation_id, owner.user_id) == [CLOSING]
-    reports = entries_of(await replayed(conversation_id, owner.user_id), WorkFinished)
+    assert await chat.said_after_the_decision() == [CLOSING]
+    reports = entries_of(await chat.shown(), WorkFinished)
     assert reports[-1].report == CLOSING
     # A closing is told as it is, never under the outcome the asking run declared.
     assert reports[-1].note == ""
@@ -204,14 +208,8 @@ async def test_a_refusal_ends_the_work_in_one_honest_report_whenever_it_lands(
 
 @pytest.mark.parametrize("lands", list(Lands))
 async def test_a_no_with_a_change_gets_the_change_done(
-    open_stack: OpenStack,
-    owner: AuthenticatedUser,
-    client: AsyncClient,
-    pg_engine: AsyncEngine,
-    lands: Lands,
+    open_stack: OpenStack, chat: Chat, lands: Lands
 ) -> None:
-    await ask_before(owner.user_id, "create_flowchart")
-    conversation_id = str(uuid4())
     executor = _executor(
         lands,
         [
@@ -223,22 +221,9 @@ async def test_a_no_with_a_change_gets_the_change_done(
     )
 
     async with open_stack(executor=executor, comms=_comms()):
-        await _ask_and_decide(
-            executor,
-            Decision.NO_WITH_A_CHANGE,
-            lands,
-            conversation_id,
-            client,
-            pg_engine,
-            owner.user_id,
-        )
-        first, changed = entries_of(
-            await replayed(conversation_id, owner.user_id), ApprovalRequested
-        )
-        approved = await client.post(
-            f"/api/v1/approvals/{changed.approval_id}/decision", json={"decision": "approve"}
-        )
-        assert approved.status_code == 200, approved.text
+        await chat.ask_and_decide(executor, Decision.NO_WITH_A_CHANGE, lands)
+        first, changed = entries_of(await chat.shown(), ApprovalRequested)
+        await chat.answer(changed.approval_id, "approve")
         await drain_background_runs()
 
     [told] = [
@@ -254,4 +239,26 @@ async def test_a_no_with_a_change_gets_the_change_done(
     assert refused is not None and refused.action is None
     assert drawn is not None and drawn.action is ActionResult.EXECUTED
     assert drawn.args["direction"] == "TB"
-    assert await _said_after_the_decision(conversation_id, owner.user_id) == [DREW_IT]
+    assert await chat.said_after_the_decision() == [DREW_IT]
+
+
+@pytest.mark.parametrize("lands", list(Lands))
+@pytest.mark.parametrize(
+    ("decision", "settled"),
+    [
+        (Decision.EXPIRY, ApprovalOutcome.EXPIRED),
+        (Decision.NO_WITH_A_REASON, ApprovalOutcome.DENIED),
+    ],
+)
+async def test_a_reply_to_a_run_that_ends_on_a_question_is_told_what_was_not_done(
+    open_stack: OpenStack, chat: Chat, decision: Decision, settled: ApprovalOutcome, lands: Lands
+) -> None:
+    """A question is the run's whole report, so nothing else tells the reply the call was skipped."""
+    executor = _executor(lands, [asked("Connect Notion?")])
+
+    async with open_stack(executor=executor, comms=_comms()) as stack:
+        await chat.ask_and_decide(executor, decision, lands)
+
+    told = " ".join(str(m.content) for m in stack.comms_model.prompts[-1])
+    assert "Connect Notion?" in told
+    assert SETTLED_AS[settled] in told

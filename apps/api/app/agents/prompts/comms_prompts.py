@@ -702,7 +702,8 @@ _OUTCOME_REPLY_SHAPES: dict[OutcomeState, str] = {
 }
 #: The reply shape of a run that waits on the user's answer to its question.
 _ASKED_REPLY_SHAPE = (
-    "it waits on their answer. Ask exactly the one question the result is, in your own "
+    "it waits on their answer. When a note says one of their requests was NOT done, say so "
+    "first in one short line. Then ask exactly the one question the result is, in your own "
     "words, and nothing else; their reply continues the work where it stopped."
 )
 
