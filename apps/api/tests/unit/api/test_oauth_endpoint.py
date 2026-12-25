@@ -383,6 +383,22 @@ class TestLoginWorkOSDesktop:
 
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_login_desktop_goes_straight_to_google(
+        self, mock_workos: MagicMock, mock_redis: MagicMock, client: AsyncClient
+    ):
+        mock_redis.client = AsyncMock()
+        authorize = mock_workos.return_value.user_management.get_authorization_url
+        authorize.return_value = "https://accounts.google.example"
+        response = await client.get(
+            f"{OAUTH_BASE}/login/workos/desktop?provider=google&nonce=n1", follow_redirects=False
+        )
+        assert response.headers["location"] == "https://accounts.google.example"
+        assert authorize.call_args.kwargs["provider"] == "GoogleOAuth"
+        # The answer still carries the nonce the app checks.
+        assert last_await(mock_redis.client.setex).args[2] == "n1"
+
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
     async def test_login_desktop_redirect(
         self,
         mock_workos: MagicMock,
