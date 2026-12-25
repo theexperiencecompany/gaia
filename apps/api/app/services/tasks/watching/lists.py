@@ -20,6 +20,8 @@ _NOT_WORDS = re.compile(r"[\d.\-:T+Z]+|true|false")
 _SAYS_SOMETHING = re.compile(r"[^\W\d_]{2}|[$£€₹¥]")
 #: The parts of a page that hold its menus.
 _MENUS = re.compile(r"(?:^|/)(nav|footer|header|aside)(?:/| |$)")
+#: A list whose entries are headings is what the page is about, however short their titles are.
+_HEADED = re.compile(r"(?:^|/)h[1-6](?:/| |$)")
 _ARRAY: Final = "[]"
 _TITLE_MAX_CHARS: Final = 200
 _FIELD_MAX_CHARS: Final = 300
@@ -61,7 +63,7 @@ def title_key(title: str) -> str:
 
 
 def lists_on(page: Page, *, at_least: int = _LIST_AT_LEAST) -> list[EntryList]:
-    """Return a page's lists of at least so many entries, the longest first and its menus last."""
+    """Return a page's lists of at least so many entries: those of headings, then the longest, menus last."""
     if page.is_feed:
         return [EntryList(FEED_PATH, tuple(_feed_entry(line) for line in page.lines))]
     if page.is_json:
@@ -69,7 +71,14 @@ def lists_on(page: Page, *, at_least: int = _LIST_AT_LEAST) -> list[EntryList]:
     shown = [line for line in page.lines if not line.is_data]
     alike = [*_linked(shown).items(), *_rows(shown).items()]
     found = [EntryList(path, tuple(entries)) for path, entries in alike if len(entries) >= at_least]
-    return sorted(found, key=lambda each: (_MENUS.search(each.path) is not None, -_size(each)))
+    return sorted(
+        found,
+        key=lambda each: (
+            _MENUS.search(each.path) is not None,
+            _HEADED.search(each.path) is None,
+            -_size(each),
+        ),
+    )
 
 
 def _size(each: EntryList) -> int:

@@ -40,7 +40,8 @@ _REFUSED: Final = frozenset({403, 429, 451, 999})
 _WALLS = re.compile(
     r"captcha|are you a (?:human|robot)|verify (?:that )?you are (?:a )?human|unusual traffic"
     r"|access denied|enable javascript and cookies|checking your browser|just a moment\.\.\."
-    r"|robot or human|client challenge|you have been blocked|please enable cookies",
+    r"|robot or human|client challenge|you have been blocked|please enable cookies"
+    r"|click the button below to continue shopping",
     re.IGNORECASE,
 )
 _WALL_MAX_CHARS: Final = 3000
