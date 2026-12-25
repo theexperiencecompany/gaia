@@ -18,6 +18,7 @@ from app.agents.core.nodes.follow_up_actions_node import (
     generate_follow_up_actions,
 )
 from app.constants.general import CALL_EXECUTOR_NAME
+from app.constants.llm import FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS
 from app.constants.log_tags import LogTag
 from app.models import integration_models
 from app.override.langgraph_bigtool.utils import State
@@ -286,7 +287,7 @@ class TestFollowUpActionsNode:
 
         captured_llm_inputs = []
 
-        async def capture_invoke(_schema, msgs, *, label=None, config=None):
+        async def capture_invoke(_schema, msgs, *, label=None, config=None, options=None):
             captured_llm_inputs.append(msgs)
             return follow_up
 
@@ -375,7 +376,7 @@ class TestFollowUpActionsNode:
         captured_invocations = []
         follow_up = FollowUpActions(actions=["action1"])
 
-        async def capture_invoke(_schema, msgs, *, label=None, config=None):
+        async def capture_invoke(_schema, msgs, *, label=None, config=None, options=None):
             captured_invocations.append(msgs)
             return follow_up
 
@@ -576,6 +577,21 @@ class TestGenerateFollowUpActionsNeverRaises:
         assert error["msg"] == f"{LogTag.AGENT} Follow-up action generation failed"
         assert error["user_id"] == "user-123"
         assert error["error"] == "bad json"
+
+    async def test_a_stalled_provider_is_given_up_on_within_the_suggestions_own_limit(self) -> None:
+        llm = AsyncMock(return_value=FollowUpActions(actions=["Do it"]))
+        with (
+            patch(
+                f"{NODE}.get_user_integration_capabilities",
+                new=AsyncMock(return_value=integration_models.UserIntegrationCapabilities()),
+            ),
+            patch(f"{NODE}.ainvoke_structured", new=llm),
+        ):
+            await generate_follow_up_actions(
+                "ctx", "user-123", _make_config(), conversation_id=None
+            )
+
+        assert last_await(llm).kwargs["options"].timeout == FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS
 
     async def test_capabilities_are_read_for_the_asking_user(self) -> None:
         capabilities = AsyncMock(

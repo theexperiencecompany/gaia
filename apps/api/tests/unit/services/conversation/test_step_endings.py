@@ -428,7 +428,7 @@ async def test_a_message_owed_when_the_answer_was_final_is_told_to_one_second_ru
     )
     await send(rt, user("u1"))
     await run(rt)
-    assert [type(call) for call in rt.runner.calls] == [Started, Started]
+    assert [type(call) for call in rt.runner.calls] == [Started, Cancelled, Started]
     assert await outcomes(rt) == [(ReplyOutcome.SILENT, ("u1",))]
 
 
