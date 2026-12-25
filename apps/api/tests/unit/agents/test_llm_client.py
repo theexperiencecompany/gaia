@@ -3488,7 +3488,6 @@ class TestAStalledStreamFailsFastToTheFallback:
 
         assert reply.content == "whole"
 
-    @pytest.mark.regression
     async def test_an_unstreamed_call_that_never_answers_falls_back_within_its_own_deadline(
         self,
     ) -> None:
@@ -3504,7 +3503,6 @@ class TestAStalledStreamFailsFastToTheFallback:
         assert self._REPLY_DEADLINE <= elapsed < self._CEILING / 2
         assert requests_served[0] == 1
 
-    @pytest.mark.regression
     async def test_a_fallback_that_never_answers_is_asked_again(self) -> None:
         """Regression: the first provider refused at once and the second hung, so nothing was left to try."""
         answered = httpx.Response(200, json=_completion_body("second try"))
