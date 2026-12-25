@@ -1125,13 +1125,18 @@ async def _defer_resume(pool: ArqRedis, job: _ResumeJob, attempt: int, *, reason
                 {"reason": RunSkipReason.RESUME_DROPPED, "approval": job.approval_id},
             )
         return f"resume_dropped:{job.todo_id} ({reason})"
-    await enqueue_worker_job(
-        pool,
-        "resume_tracked_todo",
-        *job,
-        attempt + 1,
-        _defer_until=datetime.now(UTC) + LOCK_DEFER_BACKOFF[attempt],
-    )
+    try:
+        await enqueue_worker_job(
+            pool,
+            "resume_tracked_todo",
+            *job,
+            attempt + 1,
+            _defer_until=datetime.now(UTC) + LOCK_DEFER_BACKOFF[attempt],
+        )
+    except Exception:
+        # No later job is left to read the answer, or to forget it.
+        await approval_ledger_repository.forget_answer(job.approval_id)
+        raise
     return f"resume_deferred:{job.todo_id} ({reason})"
 
 

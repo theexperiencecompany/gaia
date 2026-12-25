@@ -20,7 +20,6 @@ from typing import cast
 from uuid import uuid4
 
 from langgraph.constants import CONF
-from pydantic import BaseModel
 
 from app.agents.core.background.executor_queue import (
     build_lock_value,
@@ -63,6 +62,7 @@ from app.helpers.agent_helpers import (
 )
 from app.models.agent_config import AgentConfigurable, AgentConfigurableView
 from app.models.agent_models import agent_user_context
+from app.models.arq_payload import ArqPayload
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
 from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
@@ -95,7 +95,7 @@ class TodoRunCancelledError(RuntimeError):
     """The user stopped the run from its chat before it finished."""
 
 
-class PausedTodoRun(BaseModel):
+class PausedTodoRun(ArqPayload):
     """A tracked todo run that ran past its time slot: what the job continuing it picks up."""
 
     todo_id: str
