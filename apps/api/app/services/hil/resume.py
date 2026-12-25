@@ -15,9 +15,14 @@ from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.task_models import TaskAnswer
+from app.models.typed_answer import TypedAnswer
 from app.services.analytics_service import capture
 from app.services.hil.errors import UnknownResumeOwnerError
-from app.services.hil.prompts import TASK_DENIED_NOTE, TASK_EXPIRED_NOTE
+from app.services.hil.prompts import (
+    TASK_DENIED_NOTE,
+    TASK_EXPIRED_NOTE,
+    TASK_NOT_APPROVED_ASK,
+)
 from app.services.hil.ticket import approval_ticket
 from app.services.tasks.state import starts_again
 from shared.py.analytics import UserId
@@ -77,7 +82,13 @@ async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) ->
         TaskAnswer(
             note=note.format(action=row.summary, said=said),
             conversation_id=row.conversation_id,
-            answered=row.feedback,
+            answered=(
+                TypedAnswer(
+                    question=TASK_NOT_APPROVED_ASK.format(action=row.summary), words=row.feedback
+                )
+                if row.feedback
+                else None
+            ),
         ),
         datetime.now(UTC),
     )

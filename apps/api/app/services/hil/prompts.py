@@ -298,6 +298,8 @@ TASK_DENIED_NOTE = (
     "The user did not approve: {action}.{said} It was not done and must not be tried another way. "
     "Carry on with whatever does not need it, or finish."
 )
+#: GAIA's line before what the user typed with a no, so nobody reads the words as a yes to it.
+TASK_NOT_APPROVED_ASK = "May I do this: {action}? It was not approved, and they wrote:"
 #: Hands a task's run an approval nobody gave in time.
 TASK_EXPIRED_NOTE = (
     "The user never answered whether to do this, and the time to ask ran out: {action}.{said} It was "
