@@ -39,6 +39,8 @@ class AgentTag(StrEnum):
     EXECUTOR_INTERRUPTED = "executor_interrupted"
     #: A ledger approval decision, told to the run that owns the conversation.
     HIL_DECISION = "hil_decision"
+    #: What opens a run started to read work already in its inbox; the entries say what the work is.
+    CARRIED_WORK = "carried_work"
     #: The executor steering a subagent run that is already in flight.
     SUBAGENT_INTERJECTION = "subagent_interjection"
     #: A subagent the executor force-stopped, told in its returned result.
@@ -50,6 +52,9 @@ class AgentTag(StrEnum):
     #: A turn-budget check-in: the run is asked about progress, not given new work.
     RUN_CHECKIN = "run_checkin"
 
+
+#: Entries that would have started a run of their own had none been live: the user speaking or deciding.
+TURN_TAGS: frozenset[AgentTag] = frozenset({AgentTag.USER_INTERJECTION, AgentTag.HIL_DECISION})
 
 #: Entries that only inform: they wait for the next run's drain and never start one.
 NON_WAKING_TAGS: frozenset[AgentTag] = frozenset({AgentTag.EXECUTOR_INTERRUPTED})
@@ -70,6 +75,11 @@ def wrap_agent_payload(tag: AgentTag, body: str, agent: str | None = None) -> st
 #: be mistaken for the request the turn is working on.
 REQUEST_AGENT_TAGS: frozenset[AgentTag] = frozenset(
     {AgentTag.USER_INTERJECTION, AgentTag.SUBAGENT_INTERJECTION}
+)
+
+#: Tags that open a later run of the same request: what its earlier run declared does not describe this one.
+CONTINUING_AGENT_TAGS: frozenset[AgentTag] = frozenset(
+    {AgentTag.HIL_DECISION, AgentTag.CARRIED_WORK}
 )
 
 #: Every internal tag name as one regex alternation, for the patterns that find them.
