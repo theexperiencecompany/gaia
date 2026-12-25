@@ -153,7 +153,7 @@ def _browser_config(cdp_url: str | None, *, proxy_url: str | None = None) -> Bro
 def get_browser_semaphore() -> asyncio.Semaphore:
     """Return the shared browser semaphore bound to the running loop."""
     if _on_browser_run():
-        return loop_bound_semaphore("CRAWL_BROWSER_RUN", BROWSER_RUN_MAX_CONCURRENT_PAGES)
+        return loop_bound_semaphore("crawl_browser_run", BROWSER_RUN_MAX_CONCURRENT_PAGES)
     return loop_bound_semaphore("crawl4ai_browser", settings.CRAWL4AI_MAX_BROWSERS)
 
 
