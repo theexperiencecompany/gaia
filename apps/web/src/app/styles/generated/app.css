@@ -634,6 +634,7 @@
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
+@source "../../../features/auth/components/StillCard.tsx";
 @source "../../../features/auth/hooks/useAuth.ts";
 @source "../../../features/auth/hooks/useCurrentUser.ts";
 @source "../../../features/auth/hooks/useFetchUser.ts";
