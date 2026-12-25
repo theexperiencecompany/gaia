@@ -63,7 +63,6 @@ def mock_resend():
     with (
         patch(f"{PROVIDER_MOD}.settings") as m_settings,
         patch(f"{PROVIDER_MOD}.resend.Emails.send", new_callable=MagicMock) as m_send,
-        patch(f"{PROVIDER_MOD}.resend.Contacts.create", new_callable=MagicMock) as m_contact,
         patch(
             f"{PROVIDER_MOD}.resolve_resend_config",
             new=AsyncMock(
@@ -75,7 +74,7 @@ def mock_resend():
     ):
         m_settings.RESEND_API_KEY = "re_fake"
         m_settings.RESEND_AUDIENCE_ID = ""
-        yield m_settings, m_send, m_contact
+        yield m_settings, m_send
 
 
 class TestResendCredential:
@@ -124,7 +123,7 @@ class TestResendCredential:
 
 class TestResendProviderSend:
     async def test_sends_full_params(self, mock_resend):
-        m_settings, m_send, m_contact = mock_resend
+        m_settings, m_send = mock_resend
         provider = ResendEmailProvider()
 
         await provider.send(
@@ -145,7 +144,7 @@ class TestResendProviderSend:
         assert params["reply_to"] == "support@heygaia.io"
 
     async def test_omits_reply_to_when_unset(self, mock_resend):
-        m_settings, m_send, m_contact = mock_resend
+        m_settings, m_send = mock_resend
         provider = ResendEmailProvider()
 
         plain = EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
@@ -157,7 +156,7 @@ class TestResendProviderSend:
     @pytest.mark.regression
     async def test_forwards_the_idempotency_key(self, mock_resend):
         """A retried send with the same key is dropped by Resend instead of mailed twice."""
-        m_settings, m_send, m_contact = mock_resend
+        m_settings, m_send = mock_resend
         provider = ResendEmailProvider()
 
         await provider.send(
@@ -169,7 +168,7 @@ class TestResendProviderSend:
         assert m_send.call_args[0][1] == {"idempotency_key": "k-1"}
 
     async def test_two_emails_that_name_no_key_never_share_one(self, mock_resend):
-        m_settings, m_send, m_contact = mock_resend
+        m_settings, m_send = mock_resend
         provider = ResendEmailProvider()
 
         for _ in range(2):
@@ -182,7 +181,7 @@ class TestResendProviderSend:
 
     async def test_records_the_resend_message_id(self, mock_resend):
         """The wide event carries Resend's id, so a delivery can be traced in Resend."""
-        m_settings, m_send, m_contact = mock_resend
+        m_settings, m_send = mock_resend
         m_send.return_value = {"id": "re_msg_123"}
         provider = ResendEmailProvider()
 
@@ -194,7 +193,7 @@ class TestResendProviderSend:
         assert event["resend_message_id"] == "re_msg_123"
 
     async def test_failure_propagates(self, mock_resend):
-        m_settings, m_send, m_contact = mock_resend
+        m_settings, m_send = mock_resend
         m_send.side_effect = RuntimeError("resend down")
         provider = ResendEmailProvider()
 
@@ -202,28 +201,6 @@ class TestResendProviderSend:
             await provider.send(
                 EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
             )
-
-    async def test_audience_opt_in_splits_name(self, mock_resend):
-        m_settings, m_send, m_contact = mock_resend
-        m_settings.RESEND_AUDIENCE_ID = "aud-1"
-        provider = ResendEmailProvider()
-
-        await provider.add_contact("alice@example.com", "Alice Marie Smith")
-
-        params = m_contact.call_args[0][0]
-        assert params["email"] == "alice@example.com"
-        assert params["first_name"] == "Alice"
-        assert params["last_name"] == "Marie Smith"
-        assert params["unsubscribed"] is False
-        assert params["audience_id"] == "aud-1"
-
-    async def test_add_contact_noop_without_audience(self, mock_resend):
-        m_settings, m_send, m_contact = mock_resend
-        provider = ResendEmailProvider()
-
-        await provider.add_contact("alice@example.com")
-
-        m_contact.assert_not_called()
 
 
 @pytest.fixture

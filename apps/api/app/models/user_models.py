@@ -490,11 +490,9 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     nurture: NurtureState | None = None
     # Activation checklist collapse (first_steps_service).
     first_steps: FirstStepsState | None = None
-    # Signup's two outbound ESP deliveries, stamped when each lands (see
-    # signup_email_tasks.py). Names must match constants.email.SignupDelivery,
-    # which the repository/sweep key on; dev-minted users are pre-stamped to skip the sweep.
+    # Stamped when the welcome email is owed (signup_email_tasks.py); the sweep selects on its
+    # absence, so dev-minted users are pre-stamped.
     welcome_email_sent_at: datetime | None = None
-    marketing_contact_added_at: datetime | None = None
     feature_flags: FeatureFlagChoices | None = None
     # Self-host (local auth) accounts only; hosted users never carry a role.
     role: InstanceRole | None = None
@@ -587,7 +585,6 @@ class AuthenticatedUser(BaseModel):
     nurture: NurtureState | None = None
     first_steps: FirstStepsState | None = None
     welcome_email_sent_at: datetime | None = None
-    marketing_contact_added_at: datetime | None = None
     feature_flags: FeatureFlagChoices | None = None
     role: InstanceRole | None = None
     quiet_hours: QuietHours | None = None

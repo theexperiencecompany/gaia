@@ -41,7 +41,7 @@ from sqlalchemy.engine import RowMapping
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.cache import USER_CACHE_PREFIX
-from app.constants.email import EmailTopic, SignupDelivery
+from app.constants.email import EmailTopic
 from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy, cached_query
@@ -642,16 +642,16 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     async def find_undelivered_signup_ids(
         self, created_since: datetime, *, limit: int
     ) -> list[str]:
-        """Ids of recent signups still missing at least one delivery stamp.
+        """Ids of recent signups whose welcome email was never stamped.
 
-        created_since is load-bearing: every account that predates the stamps is missing both,
+        created_since is load-bearing: every account that predates the stamp is missing it,
         so an unbounded window would hand the entire user base to the recovery sweep.
         """
         statement = (
             select(UserRow.id)
             .where(
                 UserRow.created_at >= created_since,
-                or_(*(self._column(delivery.value).is_(None) for delivery in SignupDelivery)),
+                UserRow.welcome_email_sent_at.is_(None),
             )
             .order_by(*self._order_by([("created_at", DESCENDING)]))
             .limit(limit)
@@ -1114,17 +1114,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             ),
         )
 
-    async def stamp_signup_deliveries(
-        self, user_id: str, deliveries: Iterable[SignupDelivery]
-    ) -> bool:
-        """Record signup deliveries as settled; False when no such user exists.
-
-        Written on each delivery's own success, once the ESP has accepted it. A False is a
-        delivery that landed for a user who has since been deleted.
-        """
-        now = _now()
-        stored = await self._set(user_id, {delivery.value: now for delivery in deliveries})
-        return stored is not None
+    async def stamp_welcome_email(self, user_id: str) -> bool:
+        """Record the welcome email as settled; False when no such user exists."""
+        return await self._set(user_id, {"welcome_email_sent_at": _now()}) is not None
 
     async def mark_memory_backfilled(self, user_id: str) -> None:
         """Stamp the memory-backfill marker so the daily cron won't re-select the user."""

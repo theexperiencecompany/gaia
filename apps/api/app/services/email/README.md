@@ -11,7 +11,7 @@ app/services/email/
 ├── senders.py       Domain senders — one function per email GAIA sends
 └── providers/
     ├── base.py                  EmailProvider and MarketingContactsProvider protocols
-    ├── resend_provider.py       Resend adapter (default; also keeps the marketing audience)
+    ├── resend_provider.py       Resend adapter (default; also keeps the old marketing audience)
     ├── cloudflare_provider.py   Cloudflare Email Sending adapter
     └── __init__.py              get_email_provider(), get_marketing_contacts()
 ```

@@ -93,7 +93,7 @@ async def mint_dev_user(email: str, name: str | None = None) -> UserDocument:
         picture_url=None,
         auth_method=None,
         # Same stored shape as real signup, but a minted dev user must never
-        # send a welcome email, join the marketing audience, or hit PostHog.
+        # send a welcome email or hit PostHog.
         external_side_effects=False,
     )
     log.info(f"{LogTag.DEV} minted dev user", email=email, user_id=str(user_id), is_new=is_new)
