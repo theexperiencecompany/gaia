@@ -308,7 +308,7 @@ class Settings(BrowserHostSettings):
     CLOUDFLARE_BROWSER_RUN_TOKEN: str | None = None
     CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID: str | None = None
     # https origin of apps/browser-host-worker; it shares BROWSER_HOST_KEY with the API.
-    BROWSER_CONTAINERS_URL: str | None = None
+    BROWSER_CONTAINERS_URL: str = ""
 
     # --- Browser automation ---
     # Always on in every environment; an unreachable host fails loudly at task time.

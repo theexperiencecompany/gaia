@@ -23,7 +23,7 @@ def test_local_opens_on_the_chrome_host_when_one_is_set_else_on_the_primary(
     assert new_session_host_url() == expected
 
 
-@pytest.mark.parametrize("origin", ["https://browsers.test", "https://browsers.test/"])
+@pytest.mark.parametrize("origin", ["https://browsers.test/X", "https://browsers.test/X/"])
 def test_cloudflare_gives_each_session_a_container_address_of_its_own(
     monkeypatch: pytest.MonkeyPatch, origin: str
 ) -> None:
@@ -34,4 +34,4 @@ def test_cloudflare_gives_each_session_a_container_address_of_its_own(
 
     assert first != second
     # The Worker routes exactly this shape (HOST_ROUTE in apps/browser-host-worker).
-    assert re.fullmatch(r"https://browsers\.test/hosts/[0-9a-f]{32}", first)
+    assert re.fullmatch(r"https://browsers\.test/X/hosts/[0-9a-f]{32}", first)

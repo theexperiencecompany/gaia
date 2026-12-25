@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import assert_never
 from uuid import uuid4
 
 from app.config.settings import settings
@@ -19,10 +18,6 @@ def new_session_host_url() -> str:
 
     A container's address is a fresh random id: opening a session there is what starts it.
     """
-    match settings.LIVE_BROWSER_PROVIDER:
-        case BrowserProvider.LOCAL:
-            return chrome_host_url()
-        case BrowserProvider.CLOUDFLARE:
-            return f"{(settings.BROWSER_CONTAINERS_URL or '').rstrip('/')}/hosts/{uuid4().hex}"
-        case provider:
-            assert_never(provider)
+    if settings.LIVE_BROWSER_PROVIDER is BrowserProvider.LOCAL:
+        return chrome_host_url()
+    return f"{settings.BROWSER_CONTAINERS_URL.rstrip('/')}/hosts/{uuid4().hex}"

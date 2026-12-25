@@ -32,6 +32,8 @@ from shared.py.wide_events import log
 # Tags that are almost never primary content; dropped before markdown conversion.
 _EXCLUDED_TAGS = ["nav", "header", "footer", "aside", "form", "script", "style", "noscript"]
 _BM25_THRESHOLD = 1.0
+# crawl4ai prints a banner per crawler unless told not to, even with no browser of its own.
+_REMOTE_BROWSER_CONFIG = BrowserConfig(verbose=False)
 
 
 class _PlaywrightRouteRequest(Protocol):
@@ -151,7 +153,7 @@ def _browser_config(cdp_url: str | None, *, proxy_url: str | None = None) -> Bro
 def get_browser_semaphore() -> asyncio.Semaphore:
     """Return the shared browser semaphore bound to the running loop."""
     if _on_browser_run():
-        return loop_bound_semaphore("crawl_browser_run", BROWSER_RUN_MAX_CONCURRENT_PAGES)
+        return loop_bound_semaphore("CRAWL_BROWSER_RUN", BROWSER_RUN_MAX_CONCURRENT_PAGES)
     return loop_bound_semaphore("crawl4ai_browser", settings.CRAWL4AI_MAX_BROWSERS)
 
 
@@ -183,7 +185,7 @@ async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncGenerator[A
     if _on_browser_run():
         # Pages load on Cloudflare's network, which cannot reach ours: no egress proxy or route guard.
         remote = AsyncWebCrawler(
-            crawler_strategy=BrowserRunCrawlerStrategy(), config=BrowserConfig(verbose=False)
+            crawler_strategy=BrowserRunCrawlerStrategy(), config=_REMOTE_BROWSER_CONFIG
         )
         async with remote:
             yield remote

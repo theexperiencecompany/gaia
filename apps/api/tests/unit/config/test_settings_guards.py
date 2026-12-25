@@ -842,3 +842,16 @@ def test_browser_run_uses_its_own_account_when_named_else_the_r2_one(monkeypatch
     monkeypatch.setenv("CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", own)
 
     assert _prod_settings(R2_ACCOUNT_ID="r2").browser_run_account_id == used
+
+
+def test_a_provider_missing_every_key_names_them_all_and_the_way_back(monkeypatch):
+    monkeypatch.setenv("RENDER_BROWSER_PROVIDER", "cloudflare")
+
+    with pytest.raises(RuntimeError) as refused:
+        _prod_settings(R2_ACCOUNT_ID=None)
+
+    assert str(refused.value) == (
+        "RENDER_BROWSER_PROVIDER=cloudflare needs CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID "
+        "(or R2_ACCOUNT_ID) and CLOUDFLARE_BROWSER_RUN_TOKEN; "
+        "set them, or set RENDER_BROWSER_PROVIDER=local."
+    )
