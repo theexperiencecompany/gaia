@@ -68,11 +68,29 @@ class KeyMessage(_CdpMessage):
 
 
 class TextMessage(BaseModel):
-    """A phone keyboard's committed text; replace makes it all the field holds."""
+    """Text the viewer's device gives whole: a phone keyboard's, an autofill (replace) or a paste."""
 
     type: Literal["text"]
     text: str
     replace: bool = False
+    paste: bool = False
+
+
+class PickMessage(BaseModel):
+    """What the user picked in a control Chrome draws outside the page: a list's line, or a value."""
+
+    type: Literal["pick"]
+    id: int
+    choice: int | str
+
+
+class AnswerMessage(BaseModel):
+    """The user's answer to the question a page waits on."""
+
+    type: Literal["answer"]
+    number: int
+    accept: bool
+    text: str = ""
 
 
 class ViewportMessage(Viewport):
@@ -89,9 +107,9 @@ class DrawnMessage(BaseModel):
 
 
 #: What the page has to take, in the order it was given.
-ViewerInput = MouseMessage | KeyMessage | TextMessage | ViewportMessage
-ViewerMessage = Annotated[ViewerInput | DrawnMessage, Field(discriminator="type")]
-VIEWER_MESSAGE: TypeAdapter[ViewerInput | DrawnMessage] = TypeAdapter(ViewerMessage)
+ViewerInput = MouseMessage | KeyMessage | TextMessage | PickMessage | ViewportMessage
+ViewerMessage = Annotated[ViewerInput | DrawnMessage | AnswerMessage, Field(discriminator="type")]
+VIEWER_MESSAGE: TypeAdapter[ViewerInput | DrawnMessage | AnswerMessage] = TypeAdapter(ViewerMessage)
 
 
 #: CDP's bitmask of held buttons: the middle one, and the left that stands in for it.

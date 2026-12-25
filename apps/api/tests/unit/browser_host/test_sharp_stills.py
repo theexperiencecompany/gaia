@@ -10,7 +10,7 @@ from typing import Any, cast
 from PIL import Image
 import pytest
 
-from app.browser_host import screencast
+from app.browser_host import live_stream, screencast
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.page_fit import Viewport
 from app.constants.browser import BROWSER_FIT_MAX_SCALE
@@ -38,12 +38,17 @@ def _sharp(shade: int) -> str:
 _SHARP = _sharp(0)
 
 
+def _settles_in(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
+    for module in (live_stream, screencast):
+        monkeypatch.setattr(module, "SETTLE_SECONDS", seconds)
+
+
 @pytest.fixture(autouse=True)
 def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", _SETTLE_SECONDS)
+    _settles_in(monkeypatch, _SETTLE_SECONDS)
     monkeypatch.setattr(screencast, "_ECHO_SECONDS", _ECHO_SECONDS)
     # These viewers never say what they drew.
-    monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0)
+    monkeypatch.setattr(live_stream, "_FIRST_WORD_SECONDS", 0)
     monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", _SETTLE_SECONDS / 2)
 
 
@@ -114,7 +119,7 @@ async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles(
     run = await _phone()
     # Long enough that a slow machine's pauses between these frames are not a rest.
     settle = 0.4
-    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", settle)
+    _settles_in(monkeypatch, settle)
     await asyncio.sleep(settle)
 
     run.frame("<soft0>")
@@ -275,8 +280,8 @@ async def test_a_page_counts_as_at_rest_from_the_settle_time_on(
     clock = {"now": 100.0}
     monkeypatch.setattr(screencast.time, "monotonic", lambda: clock["now"])
     run = _Run()
-    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=100.0)
-    frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
+    stream = live_stream.Stream(target_id="t1", page_session="s1", painted_at=100.0)
+    frames: asyncio.Queue[live_stream.Frame] = asyncio.Queue(maxsize=1)
     rested = []
     for later in (_SETTLE_SECONDS / 2, _SETTLE_SECONDS):
         stream.painted_at = 0.0
@@ -478,7 +483,7 @@ async def test_an_answer_to_input_given_during_a_still_is_not_held_back(
     _slow_stills(run, monkeypatch, [_SETTLE_SECONDS / 3])
     run.frame("<soft>")
     await _settle()
-    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", 10)
+    _settles_in(monkeypatch, 10)
 
     run.viewer.say(type="text", text="a")
     typed = asyncio.Event()
@@ -582,7 +587,7 @@ async def test_only_a_still_slower_than_quick_makes_the_page_rest_longer(
     monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", 0.25)
     run = _Run()
     run.mux.responses[_STILL] = {"data": _SHARP}
-    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=0.0)
+    stream = live_stream.Stream(target_id="t1", page_session="s1", painted_at=0.0)
     _clocked(monkeypatch, 100.0, 100.0 + took)
 
     await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
@@ -596,7 +601,7 @@ async def test_what_a_still_set_off_is_known_only_while_the_page_stays_the_same(
 ) -> None:
     run = _Run()
     run.mux.responses[_STILL] = {"data": _sharp(shade)}
-    stream = screencast._Stream(target_id="t1", page_session="s1", still=_SHARP, echoes={"<echo>"})
+    stream = live_stream.Stream(target_id="t1", page_session="s1", still=_SHARP, echoes={"<echo>"})
 
     await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
 
@@ -608,10 +613,10 @@ async def test_a_frame_is_an_echo_only_until_the_wait_for_them_is_over(
     monkeypatch: pytest.MonkeyPatch, at: float, in_doubt: bool
 ) -> None:
     run = _Run()
-    stream = screencast._Stream(
+    stream = live_stream.Stream(
         target_id="t1", page_session="s1", painted_at=0.0, echoes_until=100.0
     )
-    frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
+    frames: asyncio.Queue[live_stream.Frame] = asyncio.Queue(maxsize=1)
     _clocked(monkeypatch, at)
 
     screencast._on_screencast_frame(

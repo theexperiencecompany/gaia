@@ -118,6 +118,12 @@ class Screenshot(CdpModel):
     data: str
 
 
+class IsolatedWorld(CdpModel):
+    """Page.createIsolatedWorld's reply."""
+
+    execution_context_id: int
+
+
 class EventHead(CdpModel):
     """The method and session of any engine frame; a reply has no method."""
 
@@ -133,12 +139,7 @@ class TargetInfo(CdpModel):
     browser_context_id: str | None = None
     url: str | None = None
     title: str | None = None
-
-
-class TargetInfoReply(CdpModel):
-    """Target.getTargetInfo's reply."""
-
-    target_info: TargetInfo
+    opener_id: str | None = None
 
 
 class TargetList(CdpModel):
@@ -176,6 +177,7 @@ class OpenDialog(CdpModel):
     type: str = ""
     message: str = ""
     url: str = ""
+    default_prompt: str = ""
 
 
 class DialogOpeningEvent(CdpModel):

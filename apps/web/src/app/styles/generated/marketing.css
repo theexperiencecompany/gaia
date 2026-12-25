@@ -497,7 +497,12 @@
 @source "../../../features/browser/components/AgentCursor.tsx";
 @source "../../../features/browser/components/dragFeatures.ts";
 @source "../../../features/browser/components/LiveControl.tsx";
+@source "../../../features/browser/components/PageControls.tsx";
+@source "../../../features/browser/components/PageList.tsx";
+@source "../../../features/browser/components/PageQuestionDialog.tsx";
+@source "../../../features/browser/components/PasteDialog.tsx";
 @source "../../../features/browser/components/PressRing.tsx";
+@source "../../../features/browser/hooks/pageKeys.ts";
 @source "../../../features/browser/hooks/touchGlide.ts";
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
@@ -889,9 +894,9 @@
 @source "../../[locale]/(unindexed)/payment/success/page.tsx";
 @source "../../[locale]/(unindexed)/profile/[id]/layout.tsx";
 @source "../../[locale]/(unindexed)/profile/[id]/page.tsx";
-@source "../../../features/chat/components/bubbles/bot/LiveKeyboard.tsx";
 @source "../../../features/chat/components/bubbles/bot/LivePreview.tsx";
 @source "../../../features/chat/components/bubbles/bot/LiveScreen.tsx";
+@source "../../../features/chat/components/bubbles/bot/LiveTools.tsx";
 @source "../../../features/chat/components/bubbles/bot/ShimmerText.tsx";
 @source "../../../features/landing/components/demo/agency-demo/agencyDemoConstants.tsx";
 @source "../../../features/landing/components/demo/agency-demo/AgencyProactiveCard.tsx";

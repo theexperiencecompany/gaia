@@ -23,6 +23,8 @@ from app.browser_host.cdp_mux import (
     CDPTimeoutError,
 )
 from app.browser_host.cdp_policy import (
+    DIALOG_CLOSED,
+    DIALOG_OPENING,
     NAVIGATE_METHOD,
     CdpRule,
     rule_for,
@@ -75,8 +77,6 @@ _LINE_BREAKS = "\r\n"
 _SPACE_KEYS = frozenset({" ", "Space", "Spacebar"})
 #: Dialogs whose OK commits something; an alert's OK only closes it.
 _COMMITTING_DIALOGS = frozenset({"confirm", "prompt", "beforeunload"})
-_DIALOG_OPENING = "Page.javascriptDialogOpening"
-_DIALOG_CLOSED = "Page.javascriptDialogClosed"
 _ATTACHED = "Target.attachedToTarget"
 #: Why typing into a field only the user's own secret or words may fill was refused; names the tool.
 TYPED_ONLY_SUMMARY = (
@@ -173,14 +173,14 @@ class CdpGate:
             attached = AttachedEvent.model_validate(frame).params
             if attached.session_id is not None and attached.target_info is not None:
                 self._pages[attached.session_id] = attached.target_info.target_id
-        elif head.method == _DIALOG_OPENING:
+        elif head.method == DIALOG_OPENING:
             opened = DialogOpeningEvent.model_validate(frame).params
             self._dialogs[head.session_id] = opened
             waiters, self._dialog_waiters = self._dialog_waiters, []
             for waiter in waiters:
                 if not waiter.done():
                     waiter.set_result(opened)
-        elif head.method == _DIALOG_CLOSED:
+        elif head.method == DIALOG_CLOSED:
             self._dialogs.pop(head.session_id, None)
 
     def _page(self, session: str) -> str:

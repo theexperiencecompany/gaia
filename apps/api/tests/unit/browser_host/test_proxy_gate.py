@@ -1194,7 +1194,6 @@ async def test_page_javascript_whose_params_the_gate_cannot_read_is_refused() ->
     assert engine.calls == []
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize(
     ("message", "says"),
     [

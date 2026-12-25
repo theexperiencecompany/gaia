@@ -8,6 +8,7 @@ import pytest
 
 from app.browser_host.viewer_input import (
     VIEWER_MESSAGE,
+    AnswerMessage,
     DrawnMessage,
     MouseMessage,
     PendingInput,
@@ -20,7 +21,7 @@ pytestmark = pytest.mark.unit
 
 def _input(**message: Any) -> ViewerInput:
     read = VIEWER_MESSAGE.validate_python(message)
-    assert not isinstance(read, DrawnMessage)
+    assert not isinstance(read, DrawnMessage | AnswerMessage)
     return read
 
 
@@ -125,7 +126,6 @@ def test_the_engine_is_told_only_what_the_viewer_said() -> None:
     assert wheel.cdp_params() == {"type": "mouseWheel", "x": 1, "y": 2, "deltaY": 5}
 
 
-@pytest.mark.regression
 def test_a_middle_click_opens_a_new_tab_without_the_button_that_pastes() -> None:
     click = {"type": "mouse", "x": 1, "y": 2, "clickCount": 1}
     pressed = _input(**click, event="mousePressed", button="middle", buttons=4, modifiers=8)
