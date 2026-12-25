@@ -10,12 +10,12 @@ import {
   RoundStickerIcon,
 } from "@/features/landing/components/phone/icons";
 import {
-  type ChatScreenProps,
   CLOCK,
   CONTACT,
   receiptOf,
   toRuns,
 } from "@/features/landing/components/phone/messages";
+import type { ChatScreenProps } from "@/features/landing/components/phone/messages.types";
 import {
   SAFE_BOTTOM,
   SAFE_TOP,

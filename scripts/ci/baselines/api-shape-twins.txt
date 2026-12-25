@@ -23,7 +23,6 @@ apps/web/src/components/ui/map.tsx:MapArcDatum=GmailMessageSummary
 # onto the typed client; expected to go with it.
 apps/web/src/features/integrations/components/MCPIntegrationModal.tsx:MCPFormData=CreateCustomIntegrationRequest
 apps/web/src/features/landing/components/demo/constants.ts:DummyIntegration=DeviceResponse
-apps/web/src/features/landing/components/demo/integrations-demo/integrationsDemoConstants.ts:DemoIntegration=MyIntegrationItem
 # growth approved by aryanranderiya on 2026-11-27: static landing-page demo data whose field names coincide with a tool card; not API data
 apps/web/src/features/landing/components/features/demos/MCPSupportDemo.tsx:Tool=CalendarListCard
 apps/web/src/features/landing/components/features/demos/SkillsDemo.tsx:DemoSkill=MyIntegrationItem

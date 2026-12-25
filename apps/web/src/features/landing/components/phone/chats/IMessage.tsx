@@ -6,12 +6,11 @@ import {
   useState,
 } from "react";
 import { ContactPhoto } from "@/features/landing/components/phone/ContactPhoto";
-import {
-  type ChatScreenProps,
-  CLOCK,
-  CONTACT,
-  type TimedMessage,
-} from "@/features/landing/components/phone/messages";
+import { CLOCK, CONTACT } from "@/features/landing/components/phone/messages";
+import type {
+  ChatScreenProps,
+  TimedMessage,
+} from "@/features/landing/components/phone/messages.types";
 import { clamp01, settle } from "@/features/landing/components/phone/motion";
 import {
   SAFE_BOTTOM,

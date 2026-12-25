@@ -9,10 +9,8 @@ import {
   SendFilledIcon,
 } from "@/features/landing/components/phone/icons";
 import { LineIcon } from "@/features/landing/components/phone/LineIcon";
-import {
-  type ChatScreenProps,
-  CONTACT,
-} from "@/features/landing/components/phone/messages";
+import { CONTACT } from "@/features/landing/components/phone/messages";
+import type { ChatScreenProps } from "@/features/landing/components/phone/messages.types";
 import {
   SAFE_TOP,
   SCREEN_WIDTH,

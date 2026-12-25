@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   PhoneMessage,
   TimedMessage,
-} from "@/features/landing/components/phone/messages";
+} from "@/features/landing/components/phone/messages.types";
 
 /** The chats' timings are written in 60ths of a second. */
 const FRAME_MS = 1000 / 60;

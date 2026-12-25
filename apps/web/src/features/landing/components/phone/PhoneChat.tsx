@@ -11,7 +11,7 @@ import type {
   ChatPlatform,
   ChatScreenProps,
   PhoneMessage,
-} from "@/features/landing/components/phone/messages";
+} from "@/features/landing/components/phone/messages.types";
 import { useMessageAges } from "@/features/landing/components/phone/motion";
 import { Phone } from "@/features/landing/components/phone/Phone";
 

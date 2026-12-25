@@ -5,9 +5,9 @@ import { BreathingDots } from "@/features/landing/components/phone/bubbles";
 import {
   CLOCK,
   CONTACT_PHOTO,
-  type TimedMessage,
   toRuns,
 } from "@/features/landing/components/phone/messages";
+import type { TimedMessage } from "@/features/landing/components/phone/messages.types";
 
 const PHOTOS = { me: "/images/avatars/default.webp", them: CONTACT_PHOTO };
 

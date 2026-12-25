@@ -5,7 +5,7 @@ import {
 } from "@/features/landing/components/home/chat/stories";
 import { useActing } from "@/features/landing/components/home/chat/useActing";
 import type { StoryProgress } from "@/features/landing/components/home/chat/useStories";
-import type { PhoneMessage } from "@/features/landing/components/phone/messages";
+import type { PhoneMessage } from "@/features/landing/components/phone/messages.types";
 import { PhoneChat } from "@/features/landing/components/phone/PhoneChat";
 
 interface Said {
