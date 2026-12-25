@@ -104,7 +104,7 @@ def _worth(page: Page, sentence: str, near: str) -> list[float]:
     asks_a_value = _ASKS_A_VALUE.search(sentence) is not None
     said = [_words(line.text) & wanted for line in page.lines]
     common = Counter(word for words in said for word in words)
-    first = next((at for at, x in enumerate(page.lines) if x.path.rpartition("/")[2] == "h1"), None)
+    first = next((at for at, x in enumerate(page.lines) if x.is_headline), None)
     worth: list[float] = []
     for at, (line, words) in enumerate(zip(page.lines, said, strict=True)):
         score: float = sum(3 / (1 + sqrt(common[word])) for word in words)

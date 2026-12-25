@@ -108,7 +108,7 @@ async def tell_back(
     task: TaskDocument,
     trigger: TaskTriggerDocument,
     watch: TaskWatch,
-    value: str | None,
+    value: str,
     now: datetime,
 ) -> None:
     """Tell that a source the user knows was out of sight is not any more."""
@@ -116,7 +116,7 @@ async def tell_back(
         told = words.SITE_BACK.format(label=watch.source.label)
         await _write_down(task, trigger, told, now)
     else:
-        told = words.WATCH_BACK.format(label=watch.source.label, says=value or "nothing new")
+        told = words.WATCH_BACK.format(label=watch.source.label, says=value)
     key = f"{trigger.id}:back:{now.isoformat()}"
     await _owe(task, key, watch.source.label, told, watch.source.url)
 

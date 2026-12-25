@@ -62,11 +62,11 @@ async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) ->
     """Return the watch a sentence describes with what it reads now, a question, or why it can't be watched."""
     now = datetime.now(Timezone.parse_strict(timezone).tzinfo)
     if asked.url is None:
-        return await _anywhere(user_id, asked.sentence, now)
+        return await read_anywhere(user_id, asked.sentence, now)
     answer = await read_at(user_id, asked.sentence, asked.url, now)
     if answer.trouble is None:
         return answer
-    elsewhere = (await _anywhere(user_id, asked.sentence, now)).watch
+    elsewhere = (await read_anywhere(user_id, asked.sentence, now)).watch
     if elsewhere is None or elsewhere.source.rung is WatchRung.AGENT:
         return answer
     # They named the page, so another one is theirs to choose.
@@ -75,7 +75,7 @@ async def read_sentence(user_id: str, asked: WatchReadRequest, timezone: str) ->
     return WatchReadResponse(trouble=f"{answer.trouble}. It can be watched {where}")
 
 
-async def _anywhere(user_id: str, sentence: str, now: datetime) -> WatchReadResponse:
+async def read_anywhere(user_id: str, sentence: str, now: datetime) -> WatchReadResponse:
     """Make the watch wherever it can be seen: a page the model knows or a search finds, else the search itself."""
     plan = await questions.plan_for(user_id, sentence, now)
     if plan.question is not None:

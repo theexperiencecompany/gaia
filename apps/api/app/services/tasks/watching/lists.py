@@ -217,12 +217,12 @@ def _rows(lines: Sequence[Line]) -> dict[str, list[Entry]]:
     return alike
 
 
-def counted_titles(entries: Iterable[Entry]) -> list[str]:
-    """Return each entry's title with how many before it are called the same, so a second one is told apart."""
+def by_title(entries: Iterable[Entry]) -> dict[str, Entry]:
+    """Return each entry under its title, a second one of the same title under a name of its own."""
     met: Counter[str] = Counter()
-    told_apart = []
+    named = {}
     for entry in entries:
         key = title_key(entry.title)
         met[key] += 1
-        told_apart.append(key if met[key] == 1 else f"{key}#{met[key]}")
-    return told_apart
+        named[key if met[key] == 1 else f"{key}#{met[key]}"] = entry
+    return named

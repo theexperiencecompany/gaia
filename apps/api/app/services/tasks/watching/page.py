@@ -48,6 +48,11 @@ class Line:
         """Whether it is a field and not something shown: of a JSON answer, or of what a page tells search engines."""
         return is_field(self.path)
 
+    @property
+    def is_headline(self) -> bool:
+        """Whether it is what the page is headed with."""
+        return self.path.rpartition("/")[2] == "h1"
+
 
 @dataclass(frozen=True, slots=True)
 class Page:

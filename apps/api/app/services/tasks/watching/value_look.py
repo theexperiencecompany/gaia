@@ -47,6 +47,11 @@ from app.services.tasks.watching.spots import (
 SPOTS_MAX: Final = 4
 #: How many numbers of a new line are held against the limit.
 _NUMBERS_JUDGED: Final = 4
+#: How much of a line, and how many of a page's headings, the model is reminded of.
+_QUOTED: Final = 80
+_HEADINGS_SHOWN: Final = 3
+#: The longest field that is a currency and nothing else.
+_CURRENCY_CHARS: Final = 4
 
 
 def passes(condition: WatchCondition, number: float | None) -> bool:
@@ -62,18 +67,20 @@ def currency_at(spot: WatchSpot) -> str | None:
     own = currency_of(spot.text, spot.number)
     if own is not None or not is_field(spot.path):
         return own
-    return next((sign for x in spot.before if len(x) < 5 and (sign := currency_in(x))), None)
+    return next(
+        (sign for x in spot.before if len(x) <= _CURRENCY_CHARS and (sign := currency_in(x))), None
+    )
 
 
 def has_number(text: str, value: str | None) -> bool:
     """Whether a line says the number quoted, however either writes it."""
-    quoted = numbers_in(value or "")
+    quoted = numbers_in(value)
     return bool(quoted) and any(is_same_number(n, quoted[0]) for n in numbers_in(text))
 
 
 def number_at(text: str, value: str | None) -> int:
     """Return which number of a line is the one quoted; the first when none is."""
-    quoted = numbers_in(value or "")
+    quoted = numbers_in(value)
     if not quoted:
         return 0
     numbers = numbers_in(text)
@@ -160,7 +167,7 @@ class ValueLook(Looking):
         is_over = any(is_same_text(said, final) for final in self.condition.final_states)
         target = self.condition.target
         if target is None or is_over or is_same_text(said, target):
-            self._keep([line for _, line in sure], 0)
+            self._keep([line for _, line in sure])
             return self._happened(Finding(shown_value(said), is_over=is_over), is_news=True)
         return await self._doubted("What it says there has changed.", found)
 
@@ -173,18 +180,18 @@ class ValueLook(Looking):
         told = [
             doubt,
             *(
-                f"Where it said {spot.text[:80]!r}, the likeliest line now is {f.at}: {lines[f.at].text[:80]!r}."
+                f"Where it said {spot.text[:_QUOTED]!r}, the likeliest line now is {f.at}: {lines[f.at].text[:_QUOTED]!r}."
                 for spot, f in likely
             ),
         ]
-        headings = [at for at, line in enumerate(lines) if line.path.rpartition("/")[2] == "h1"]
+        headings = [at for at, line in enumerate(lines) if line.is_headline]
         sight = await questions.look_again(
             self.user_id,
             self.watch,
             self.memory.pick,
             self.page,
             doubt="\n".join(told),
-            about=[*headings[:3], *(f.at for _, f in likely)],
+            about=[*headings[:_HEADINGS_SHOWN], *(f.at for _, f in likely)],
         )
         named = [at for at in dict.fromkeys(sight.lines) if 0 <= at < len(lines)]
         if not named and sight.happened == "no":
@@ -196,7 +203,7 @@ class ValueLook(Looking):
         )
 
     def _seen_state(self, sight: questions.Sight, named: list[int]) -> Look:
-        self._keep(named, 0)
+        self._keep(named)
         text = shown_value(self.page.lines[named[0]].text)
         if sight.happened == "no":
             # Judged with all the page says now, so whatever it says from here on is new: a price
@@ -219,7 +226,7 @@ class ValueLook(Looking):
         passing = self._passing(lines[at].text) if is_mixed else None
         number = number_at(lines[at].text, sight.value) if passing is None else passing
         currency = currency_at(spot_at(Company(self.page), at, number))
-        unit = currency_in(self.condition.unit or "")
+        unit = currency_in(self.condition.unit)
         if unit is not None and currency not in (None, unit):
             why = f"it shows the price in {currency} now, not in {unit}"
             return self._unproven(BlindReason.PAGE_CHANGED, why)
@@ -236,10 +243,10 @@ class ValueLook(Looking):
     def _seen_in_words(self, sight: questions.Sight, named: list[int]) -> Look:
         """Tell what is said without a number, like "free" or "no open issues", with a doubt: code can't compare it."""
         says = [at for at in named if not numbers_in(self.page.lines[at].text)]
-        quoted = numbers_in(sight.value or "")
+        quoted = numbers_in(sight.value)
         if sight.happened == "no" or not says or (quoted and quoted[0]):
             return self._unproven(BlindReason.PAGE_CHANGED, sight.why)
-        self._keep(says, 0)
+        self._keep(says)
         return self._happened(Finding(shown_value(self.page.lines[says[0]].text), doubt=sight.why))
 
     def _passing(self, text: str) -> int | None:
@@ -252,7 +259,7 @@ class ValueLook(Looking):
         is_told = self.memory.is_true and not is_news
         return self._proven(finding.text, None if is_told else finding, is_true=True)
 
-    def _keep(self, lines: list[int], number: int) -> None:
+    def _keep(self, lines: list[int], number: int = 0) -> None:
         """Remember the lines read as they stand now, number being the watched one of the first."""
         spots = spots_for(self.page, lines, number if self._is_number else None)
         pick = WatchPick(title=self.page.title, spots=spots)
@@ -267,7 +274,7 @@ class ValueLook(Looking):
         """Whether a new line could be the event: for a price, only one with a number past the limit."""
         if not self._is_number:
             return True
-        unit = currency_in(self.condition.unit or "")
+        unit = currency_in(self.condition.unit)
         return any(
             number > 0
             and passes(self.condition, number)

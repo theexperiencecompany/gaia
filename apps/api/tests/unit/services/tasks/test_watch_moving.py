@@ -62,7 +62,7 @@ async def _lost(web: Web, url: str, body: str, *, is_found: bool = True) -> Watc
 
 @pytest.mark.parametrize(
     ("price", "is_believed"),
-    [("$120", True), ("$115", True), ("$101", True), ("$190", False), ("€120", False)],
+    [("$120", True), ("$115", True), ("$96", True), ("$190", False), ("€120", False)],
 )
 async def test_a_price_is_followed_to_a_place_that_says_about_the_same(
     web: Web, price: str, is_believed: bool
@@ -75,7 +75,8 @@ async def test_a_price_is_followed_to_a_place_that_says_about_the_same(
     assert (found is not None) is is_believed
     if found is not None:
         looked, source = found
-        assert (source.url, looked.value, looked.finding) == (OTHER, price, None)
+        assert (source.url, looked.value) == (OTHER, price)
+        assert (looked.finding is None) is (price != "$96")
 
 
 async def test_another_product_at_the_address_is_not_it_however_near_its_price(web: Web) -> None:
@@ -126,6 +127,7 @@ async def test_a_thing_that_moved_and_passed_its_limit_at_once_is_told_with_the_
         ("iPhone 15 price", "Apple iPhone 16 (128 GB) | Croma", False),
         ("Stardew Valley Steam price", "Stardew Valley on GOG", True),
         ("Stardew Valley Steam price", "Valley of Gods", False),
+        ("Walnut desk price", "Desk by Ikea", True),
         ("Price", "Anything", False),
     ],
 )
@@ -166,11 +168,46 @@ async def test_the_users_own_page_is_never_swapped_for_another(web: Web) -> None
 
 async def test_the_users_own_page_is_set_up_anew_when_it_shows_it_somewhere_else(web: Web) -> None:
     lost = await _lost(web, SHOP, DESK.format("$120"), is_found=False)
-    web.put(SHOP, "<title>Our shop</title><h1>Oak desk</h1><p>Now</p><i>Only $118</i>")
-    web.model.says["task_watch_setup"] = {**PRICE, "value": "118"}
+    web.put(SHOP, "<title>Our shop</title><main><h1>Oak desk</h1><p>Now</p><i>Only $118</i></main>")
+    web.model.says["task_watch_setup"] = {**PRICE, "label": "Oak desk price", "value": "118"}
     found = await found_again(lost, NOW)
     assert found is not None
-    assert (found[0].value, found[1].url) == ("Only $118", SHOP)
+    looked, source = found
+    # It stays called what the user knows it as.
+    assert (looked.value, source.url, source.label) == ("Only $118", SHOP, "Desk")
+
+
+STATUS: dict[str, object] = {"kind": "state", "label": "Order 7741", "lines": [2]}
+ORDER = "<title>Order 7741</title><h1>Order 7741</h1><p>Status</p><b>{}</b>"
+
+
+@pytest.mark.parametrize(
+    ("says", "is_believed"), [("On its way", True), ("on  its way", True), ("Unpaid", False)]
+)
+async def test_a_status_is_followed_to_a_place_that_says_the_same(
+    web: Web, says: str, is_believed: bool
+) -> None:
+    web.model.says["task_watch_setup"] = {**STATUS, "every_change": True}
+    lost = await _lost(web, SHOP, ORDER.format("On its way"))
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    web.put(OTHER, ORDER.format(says))
+    assert (await found_again(lost, NOW) is not None) is is_believed
+
+
+async def test_what_never_said_anything_is_believed_nowhere(web: Web) -> None:
+    lost = await _lost(web, SHOP, DESK.format("$120"))
+    never = lost.watch.model_copy(update={"last_value": None})
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    web.put(OTHER, DESK.format("$120"))
+    assert await found_again(replace(lost, watch=never), NOW) is None
+
+
+async def test_a_number_is_not_followed_to_where_only_a_word_can_be_watched(web: Web) -> None:
+    lost = await _lost(web, SHOP, DESK.format("120 left"))
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    web.model.says["task_watch_setup"] = {"kind": "state", "lines": [2], "every_change": True}
+    web.put(OTHER, DESK.format("120 left"))
+    assert await found_again(lost, NOW) is None
 
 
 def _dark(for_: timedelta, sought: timedelta | None) -> tuple[TaskWatch, WatchMemory]:
@@ -199,9 +236,21 @@ def _dark(for_: timedelta, sought: timedelta | None) -> tuple[TaskWatch, WatchMe
         (timedelta(days=8), timedelta(days=4), True),
         # What was looked for in an earlier loss does not count for this one.
         (timedelta(hours=2), timedelta(hours=5), True),
+        # Looked for in the very moment it went dark is looked for in this one.
+        (timedelta(hours=2), timedelta(hours=2), False),
     ],
 )
 def test_it_is_looked_for_an_hour_in_and_then_less_and_less_often(
     dark_for: timedelta, sought_ago: timedelta | None, is_time: bool
 ) -> None:
     assert is_time_to_seek(*_dark(dark_for, sought_ago), NOW) is is_time
+
+
+def test_what_is_in_sight_or_has_no_address_is_not_looked_for() -> None:
+    watch, memory = _dark(timedelta(days=2), None)
+    in_sight = watch.model_copy(update={"blind_since": None})
+    searched = watch.model_copy(
+        update={"source": watch.source.model_copy(update={"url": None, "query": "x"})}
+    )
+    assert not is_time_to_seek(in_sight, memory, NOW)
+    assert not is_time_to_seek(searched, memory, NOW)

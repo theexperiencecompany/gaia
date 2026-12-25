@@ -36,8 +36,10 @@ def shape(text: str) -> str:
     return tidy(NUMBER.sub("#", text.casefold()))
 
 
-def currency_in(text: str) -> str | None:
+def currency_in(text: str | None) -> str | None:
     """Return the currency a text names, "$" and "USD" being one."""
+    if text is None:
+        return None
     found = _CURRENCY.search(text)
     if found is None:
         return None
@@ -61,8 +63,10 @@ def currency_of(text: str, which: int = 0) -> str | None:
     return named.pop() if len(named) == 1 else None
 
 
-def numbers_in(text: str) -> list[float]:
+def numbers_in(text: str | None) -> list[float]:
     """Read every number in a text the way a person does, in order."""
+    if text is None:
+        return []
     return [_read(found.group(), text) for found in NUMBER.finditer(text)]
 
 

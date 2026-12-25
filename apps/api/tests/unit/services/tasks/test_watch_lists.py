@@ -2,9 +2,11 @@
 
 from datetime import UTC, datetime
 
+import pytest
+
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.list_look import entries_seen, fresh_entries
-from app.services.tasks.watching.lists import Entry, EntryList, counted_titles, lists_on
+from app.services.tasks.watching.lists import Entry, EntryList, by_title, lists_on
 from app.services.tasks.watching.seen import Seen
 
 NOW = datetime(2027, 1, 4, tzinfo=UTC)
@@ -81,7 +83,11 @@ def test_the_entries_of_a_json_answer_are_called_by_their_title_and_known_by_the
 
 def test_a_second_thing_with_the_same_title_is_told_apart() -> None:
     entries = [Entry("Cook", "1"), Entry("COOK ", "2"), Entry("Driver", "3")]
-    assert counted_titles(entries) == ["cook", "cook#2", "driver"]
+    assert [*by_title(entries).items()] == [
+        ("cook", entries[0]),
+        ("cook#2", entries[1]),
+        ("driver", entries[2]),
+    ]
 
 
 def test_only_what_was_never_there_is_new() -> None:
@@ -107,3 +113,18 @@ def test_when_links_moved_and_a_title_is_there_twice_now_either_may_be_the_new_o
     before = _list(("Cook", "/1"), ("Driver", "/2"), ("Baker", "/3"))
     moved = [("Cook", "/n/1"), ("Driver", "/n/2"), ("Baker", "/n/3")]
     assert _fresh(before, _list(("Cook", "/n/4"), *moved)) == ["/n/4", "/n/1"]
+
+
+@pytest.mark.parametrize(("links_kept", "has_moved"), [(1, True), (2, False)])
+def test_a_site_moved_its_links_when_hardly_a_title_keeps_its_own(
+    links_kept: int, has_moved: bool
+) -> None:
+    names = ["Cook", "Driver", "Baker", "Nurse"]
+    before = _list(*((name, f"/{name}") for name in names))
+    now = [(name, f"/{name}" if at < links_kept else f"/n/{name}") for at, name in enumerate(names)]
+    assert _fresh(before, _list(*now)) == ([] if has_moved else ["/n/Baker", "/n/Nurse"])
+
+
+def test_one_title_there_before_does_not_show_that_links_moved() -> None:
+    before = _list(("Cook", "/1"), ("Driver", "/2"))
+    assert _fresh(before, _list(("Cook", "/9"), ("Clerk", "/8"))) == ["/9", "/8"]

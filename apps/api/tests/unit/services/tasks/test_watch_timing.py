@@ -30,7 +30,13 @@ def _watch(template: str = "threshold", every: int = 60, **more: object) -> Task
 
 @pytest.mark.parametrize(
     ("by", "looks_in"),
-    [(None, HOUR), (NOW + 10 * MINUTE, 10 * MINUTE), (NOW + DAY, HOUR), (NOW - DAY, HOUR)],
+    [
+        (None, HOUR),
+        (NOW + 10 * MINUTE, 10 * MINUTE),
+        (NOW + DAY, HOUR),
+        (NOW, HOUR),
+        (NOW - DAY, HOUR),
+    ],
 )
 def test_a_deadline_is_never_slept_through(by: datetime | None, looks_in: timedelta) -> None:
     assert next_look(_watch(reply_by=by), NOW) == NOW + looks_in
@@ -61,6 +67,7 @@ def test_a_lost_source_is_tried_soon_and_then_less_often_but_never_given_up(
         (2, DAY, 12 * HOUR),
         (3, DAY, DAY),
         (9, DAY, DAY),
+        (9, 7 * DAY, DAY),
         (9, 8 * DAY, 3 * HOUR),
     ],
 )
