@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import ARRAY
 
 revision: str = "0035_retiring_voices"
 down_revision: str | Sequence[str] | None = "0034_repair_profile_phrases"
@@ -45,27 +46,29 @@ REPLACEMENTS: dict[str, str] = {
     "hpp4J3VqNfWAUOO0d1Us": "OZ0L6eISlOejga3XjDFt",  # Bella -> Talia
 }
 
-_MOVES = "unnest(CAST(:old AS text[]), CAST(:new AS text[])) AS moves(old, new)"
+_USERS = sa.table(
+    "users",
+    sa.column("selected_voice_id", sa.Text),
+    sa.column("starred_voice_ids", ARRAY(sa.Text)),
+)
 
 
 def upgrade() -> None:
-    params = {"old": list(REPLACEMENTS), "new": list(REPLACEMENTS.values())}
-    op.execute(
-        sa.text(
-            f"UPDATE users SET selected_voice_id = moves.new FROM {_MOVES}"
-            " WHERE users.selected_voice_id = moves.old"
-        ).bindparams(**params)
-    )
+    selected, starred = _USERS.c.selected_voice_id, _USERS.c.starred_voice_ids
+    for old, new in REPLACEMENTS.items():
+        op.execute(_USERS.update().where(selected == old).values(selected_voice_id=new))
+        op.execute(
+            _USERS.update()
+            .where(starred.any(old))
+            .values(starred_voice_ids=sa.func.array_replace(starred, old, new))
+        )
     # Two retired voices can share a replacement, so each star is kept once, in its first place.
     op.execute(
-        sa.text(
-            "UPDATE users SET starred_voice_ids = ARRAY("
-            " SELECT coalesce(moves.new, star.id)"
-            " FROM unnest(users.starred_voice_ids) WITH ORDINALITY AS star(id, place)"
-            f" LEFT JOIN {_MOVES} ON moves.old = star.id"
-            " GROUP BY 1 ORDER BY min(star.place))"
-            " WHERE starred_voice_ids && CAST(:old AS text[])"
-        ).bindparams(**params)
+        "UPDATE users SET starred_voice_ids = ARRAY("
+        " SELECT star.id FROM unnest(users.starred_voice_ids) WITH ORDINALITY AS star(id, place)"
+        " GROUP BY star.id ORDER BY min(star.place))"
+        " WHERE cardinality(starred_voice_ids)"
+        " > (SELECT count(DISTINCT star.id) FROM unnest(users.starred_voice_ids) AS star(id))"
     )
 
 
