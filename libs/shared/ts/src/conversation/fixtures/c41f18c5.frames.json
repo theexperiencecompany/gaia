@@ -83,7 +83,6 @@
         "asked_seq": 0,
         "approvals": [],
         "handoff": null,
-        "tool_data": [],
         "timeline": {
           "steps": [],
           "cards": [],
@@ -151,7 +150,6 @@
             "message": "Working on it"
           }
         },
-        "tool_data": [],
         "timeline": {
           "steps": [
             {
@@ -201,22 +199,6 @@
             "message": "Working on it"
           }
         },
-        "tool_data": [
-          {
-            "tool_name": "tool_calls_data",
-            "data": {
-              "tool_name": "search_todos",
-              "tool_call_id": "search_todos"
-            }
-          },
-          {
-            "tool_name": "tool_calls_data",
-            "data": {
-              "tool_name": "create_todo",
-              "tool_call_id": "create_todo"
-            }
-          }
-        ],
         "timeline": {
           "steps": [
             {
@@ -270,7 +252,6 @@
         "at": "2026-11-12T09:00:10Z",
         "kind": "reply",
         "bubbles": ["Buy milk was already on your list."],
-        "tool_data": [],
         "timeline": {
           "steps": [],
           "cards": [],
@@ -300,7 +281,6 @@
         "at": "2026-11-12T09:00:10Z",
         "kind": "reply",
         "bubbles": ["Buy milk was already on your list."],
-        "tool_data": [],
         "timeline": {
           "steps": [],
           "cards": [],

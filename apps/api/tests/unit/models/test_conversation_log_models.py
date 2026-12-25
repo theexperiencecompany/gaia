@@ -259,10 +259,7 @@ def test_every_work_delta_round_trips_with_its_payload_type(payload: StreamPaylo
 
 _REPLY_DELTAS: list[ReplyDelta] = [
     BubbleTextDelta(bubble=1, text="more"),
-    CardsDelta(
-        tool_data=({"tool_name": "search", "data": {"q": "x"}},),
-        timeline=ToolTimeline(),
-    ),
+    CardsDelta(timeline=ToolTimeline()),
     FollowUpsDelta(follow_up_actions=("more",)),
 ]
 

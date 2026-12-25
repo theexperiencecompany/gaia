@@ -6104,19 +6104,10 @@
       },
       "CardsDelta": {
         "additionalProperties": false,
-        "description": "The reply's cards as they now stand, as the timeline they fold to; wire 2 sends a TimelineDelta instead.",
+        "description": "The timeline a step publishes for its reply's cards; a connection is sent what changed, as a TimelineDelta.",
         "properties": {
           "timeline": {
             "$ref": "#/components/schemas/ToolTimeline"
-          },
-          "tool_data": {
-            "default": [],
-            "deprecated": true,
-            "items": {
-              "$ref": "#/components/schemas/ToolDataEntry"
-            },
-            "title": "Tool Data",
-            "type": "array"
           },
           "type": {
             "const": "cards",
@@ -12251,15 +12242,6 @@
         ],
         "title": "EventUpdateRequest",
         "type": "object"
-      },
-      "EventsWire": {
-        "description": "How the events stream writes its frames for one connection; a client names the newest it reads.",
-        "enum": [
-          1,
-          2
-        ],
-        "title": "EventsWire",
-        "type": "integer"
       },
       "FailureReason": {
         "description": "Why a reply failed; a client words the line it shows under the reply from it.",
@@ -19118,15 +19100,6 @@
           },
           "timeline": {
             "$ref": "#/components/schemas/ToolTimeline"
-          },
-          "tool_data": {
-            "default": [],
-            "deprecated": true,
-            "items": {
-              "$ref": "#/components/schemas/ToolDataEntry"
-            },
-            "title": "Tool Data",
-            "type": "array"
           }
         },
         "required": [
@@ -25762,7 +25735,6 @@
             "discriminator": {
               "mapping": {
                 "bubble_text": "#/components/schemas/BubbleTextDelta",
-                "cards": "#/components/schemas/CardsDelta",
                 "follow_up_actions": "#/components/schemas/FollowUpsDelta",
                 "timeline": "#/components/schemas/TimelineDelta"
               },
@@ -25771,9 +25743,6 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/BubbleTextDelta"
-              },
-              {
-                "$ref": "#/components/schemas/CardsDelta"
               },
               {
                 "$ref": "#/components/schemas/TimelineDelta"
@@ -25981,15 +25950,6 @@
           },
           "timeline": {
             "$ref": "#/components/schemas/ToolTimeline"
-          },
-          "tool_data": {
-            "default": [],
-            "deprecated": true,
-            "items": {
-              "$ref": "#/components/schemas/ToolDataEntry"
-            },
-            "title": "Tool Data",
-            "type": "array"
           }
         },
         "required": [
@@ -36132,15 +36092,6 @@
           },
           "timeline": {
             "$ref": "#/components/schemas/ToolTimeline"
-          },
-          "tool_data": {
-            "default": [],
-            "deprecated": true,
-            "items": {
-              "$ref": "#/components/schemas/ToolDataEntry"
-            },
-            "title": "Tool Data",
-            "type": "array"
           }
         },
         "required": [
@@ -42890,7 +42841,7 @@
     },
     "/api/v1/conversations/{conversation_id}/events": {
       "get": {
-        "description": "Stream the conversation's screen as SSE: what a client at entry after lacks, then patches and live deltas.\n\nafter is the log head of the last item frame the client applied from this stream, 0 when it\nholds nothing. wire names the newest frame shapes the client reads.",
+        "description": "Stream the conversation's screen as SSE: what a client at entry after lacks, then patches and live deltas.\n\nafter is the log head of the last item frame the client applied from this stream, 0 when it\nholds nothing.",
         "operationId": "conversations_conversation_events_endpoint",
         "parameters": [
           {
@@ -42913,17 +42864,6 @@
               "minimum": 0,
               "title": "After",
               "type": "integer"
-            }
-          },
-          {
-            "description": "The newest frame shapes the client reads",
-            "in": "query",
-            "name": "wire",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/EventsWire",
-              "default": 1,
-              "description": "The newest frame shapes the client reads"
             }
           }
         ],
