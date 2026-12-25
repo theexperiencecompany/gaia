@@ -164,7 +164,7 @@ What ran:
 
 PLAYBOOK_FALLBACK_TEMPLATE = """The playbook for this task was replayed first and it stopped partway.
 
-{failure}
+{why}
 
 These steps ALREADY RAN in this same execution, and their effects are real:
 {completed}
@@ -173,7 +173,7 @@ Do not repeat them. Pick up from where the replay stopped and finish the task.""
 
 
 PLAYBOOK_SUSPECT_FALLBACK_TEMPLATE = """The playbook for this task was replayed first. It ran to the end, but its result was not trusted, for this reason:
-{reason}
+{why}
 
 These steps ALREADY RAN in this same execution, with these results, and their effects are real:
 {completed}
