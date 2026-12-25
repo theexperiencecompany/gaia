@@ -255,6 +255,7 @@
 @source "../../../hooks/ui/usePlatform.ts";
 @source "../../../hooks/ui/usePlatformDetection.ts";
 @source "../../../hooks/ui/useWindowOrigin.ts";
+@source "../../../lib/api/baseUrl.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
 @source "../../../lib/api/errorMessage.ts";
@@ -476,6 +477,7 @@
 @source "../../../features/artifacts/openui/renderContext.ts";
 @source "../../../features/auth/api/authApi.ts";
 @source "../../../features/auth/api/serverSetupStatusApi.ts";
+@source "../../../features/auth/api/signInHost.ts";
 @source "../../../features/auth/components/AuthShell.tsx";
 @source "../../../features/auth/components/GaiaCard.tsx";
 @source "../../../features/auth/components/LoginForm.tsx";

@@ -19,7 +19,7 @@ const { sendEmailCode, signInWithEmailCode, assign, redirect, isElectron } =
 vi.mock("@/features/auth/api/authApi", () => ({
   authApi: { sendEmailCode, signInWithEmailCode },
 }));
-vi.mock("@/lib/api/client", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
+vi.mock("@/lib/api/baseUrl", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
 vi.mock("next/navigation", () => ({
   RedirectType: { replace: "replace" },
   redirect,
