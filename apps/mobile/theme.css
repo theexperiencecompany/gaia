@@ -30,7 +30,7 @@
   --color-accent-line: rgb(0 187 255 / 0.35);
   --color-accent-track: rgb(0 187 255 / 0.42);
   --color-code: light-dark(#1d4ed8, #dbe7ff);
-  --color-glass-fallback: light-dark(rgb(255 255 255 / 0.85), rgb(39 39 42 / 0.82));
+  --color-glass-fallback: light-dark(rgb(236 233 229 / 0.85), rgb(39 39 42 / 0.82));
   --color-dim: light-dark(rgb(50 48 44 / 0.35), rgb(0 0 0 / 0.55));
   /* A picked answer, under white words: at least 4.8:1 in both themes. */
   --color-picked-red: #dc2626;
