@@ -209,37 +209,33 @@ export function useLiveInput({
       send({ ...press, event: "mouseReleased", buttons: 0 });
     };
 
-    type Listener = [string, EventListener, AddEventListenerOptions?];
-    const onCanvas: Listener[] = [
-      ["mousemove", onMove as EventListener],
-      ["mousedown", onDown as EventListener],
-      ["mouseup", onUp as EventListener],
-      ["contextmenu", onContext as EventListener],
-      ["keydown", onKeyDown as EventListener],
-      ["keyup", onKeyUp as EventListener],
-      ["beforepaste", onBeforePaste],
-      ["paste", onPaste as EventListener],
-    ];
-    // Around the canvas too: a scroll may start on a control laid over the page.
-    const onSurface: Listener[] = [
-      ["wheel", onWheel as EventListener, { passive: false }],
-      ["touchstart", onTouchStart as EventListener, { passive: true }],
-      ["touchmove", onTouchMove as EventListener, { passive: false }],
-      ["touchend", onTouchEnd as EventListener, { passive: false }],
-    ];
+    // Around the canvas for touch and wheel: a scroll may start on a control laid over the page.
     const surface = canvas.parentElement ?? canvas;
-    const bound: [HTMLElement, Listener[]][] = [
-      [canvas, onCanvas],
-      [surface, onSurface],
+    const listeners: [
+      HTMLElement,
+      string,
+      EventListener,
+      AddEventListenerOptions?,
+    ][] = [
+      [canvas, "mousemove", onMove as EventListener],
+      [canvas, "mousedown", onDown as EventListener],
+      [canvas, "mouseup", onUp as EventListener],
+      [canvas, "contextmenu", onContext as EventListener],
+      [canvas, "keydown", onKeyDown as EventListener],
+      [canvas, "keyup", onKeyUp as EventListener],
+      [canvas, "beforepaste", onBeforePaste],
+      [canvas, "paste", onPaste as EventListener],
+      [surface, "wheel", onWheel as EventListener, { passive: false }],
+      [surface, "touchstart", onTouchStart as EventListener, { passive: true }],
+      [surface, "touchmove", onTouchMove as EventListener, { passive: false }],
+      [surface, "touchend", onTouchEnd as EventListener, { passive: false }],
     ];
-    for (const [on, listeners] of bound)
-      for (const [type, fn, opts] of listeners)
-        on.addEventListener(type, fn, opts);
+    for (const [on, type, fn, opts] of listeners)
+      on.addEventListener(type, fn, opts);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       glide.stop();
-      for (const [on, listeners] of bound)
-        for (const [type, fn] of listeners) on.removeEventListener(type, fn);
+      for (const [on, type, fn] of listeners) on.removeEventListener(type, fn);
     };
   }, [enabled, canvasRef, cssSizeRef, send, onTap]);
 }

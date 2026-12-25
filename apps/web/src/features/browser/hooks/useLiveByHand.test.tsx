@@ -9,6 +9,9 @@ import type {
 } from "@/types/features/browserTaskTypes";
 import { useLiveBrowser } from "./useLiveBrowser";
 
+const device = vi.hoisted(() => ({ touch: false }));
+vi.mock("@/hooks/ui/useMediaQuery", () => ({ default: () => device.touch }));
+
 class Socket {
   static readonly OPEN = 1;
   static last: Socket;
@@ -69,6 +72,7 @@ const SURE: BrowserPageQuestion = {
 };
 
 beforeEach(() => {
+  device.touch = false;
   vi.stubGlobal("WebSocket", Socket);
   render(<Page />);
   act(() => Socket.last.onopen?.());
@@ -166,6 +170,21 @@ describe("a page that asks", () => {
       { type: "answer", number: 1, accept: true, text: "Sammy" },
     ]);
   });
+
+  it.each([
+    ["a laptop", false],
+    ["a phone, whose keyboard would hide it as it opens", true],
+  ])(
+    "puts the cursor in a prompt's field on %s only when that helps",
+    async (_, touch) => {
+      device.touch = touch;
+      hostSays({ type: "question", question: { ...SURE, kind: "prompt" } });
+
+      const field = await screen.findByLabelText("Delete it?");
+
+      expect(document.activeElement === field).toBe(!touch);
+    },
+  );
 });
 
 describe("pasting", () => {

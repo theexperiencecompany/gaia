@@ -19,7 +19,8 @@ export function PageQuestionDialog({
   answer,
 }: Readonly<PageQuestionDialogProps>) {
   const { number, kind, message, site } = question;
-  const [text, setText] = useState(question.answer);
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? question.answer;
   // A phone's keyboard, coming up with the dialog, keeps it from being seen for most of a second.
   const touch = useMediaQuery(TOUCH_SCREEN_QUERY);
   const leaving = kind === "beforeunload";
@@ -43,7 +44,7 @@ export function PageQuestionDialog({
                 <TextField
                   aria-label={message || "Your answer"}
                   value={text}
-                  onChange={setText}
+                  onChange={setTyped}
                   onKeyDown={(e) => e.key === "Enter" && accept()}
                 >
                   <Input autoFocus={!touch} className={inputVariants()} />
