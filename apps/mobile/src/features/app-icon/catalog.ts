@@ -11,8 +11,14 @@ export interface AppIcon {
   isOccasion?: true;
 }
 
-/** The icon the app is installed with. */
-export const OWN_ICON = "gaia";
+/** The icon the app is installed with: GAIA as nobody has changed it. */
+export const GAIA_ICON: AppIcon = {
+  id: "gaia",
+  label: "GAIA",
+  picture: require("@/assets/app-icons/gaia.webp"),
+  look: { skin: "gaia" },
+};
+export const OWN_ICON = GAIA_ICON.id;
 
 export const APP_ICON_GROUPS: readonly {
   label: string;
@@ -21,12 +27,7 @@ export const APP_ICON_GROUPS: readonly {
   {
     label: "Colours and patterns",
     icons: [
-      {
-        id: "gaia",
-        label: "GAIA",
-        picture: require("@/assets/app-icons/gaia.webp"),
-        look: { skin: "gaia" },
-      },
+      GAIA_ICON,
       {
         id: "my-snow",
         label: "Snow",
