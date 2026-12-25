@@ -76,7 +76,7 @@ export function MascotSpinner({
       viewBox={VIEW}
       width={width}
       height={width}
-      role="img"
+      role="status"
       aria-label={label}
       data-slot="spinner"
       className={cn(styles.spinner, styles.body)}
