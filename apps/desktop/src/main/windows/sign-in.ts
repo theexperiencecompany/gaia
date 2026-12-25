@@ -11,6 +11,7 @@
 
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { SignInPage } from "@gaia/shared/sign-in/host.types";
 import {
   app,
   BrowserWindow,
@@ -24,7 +25,7 @@ import {
   screen,
   shell,
 } from "electron";
-import { FIRST_LAUNCH_IPC, type FirstLaunchPage } from "../../first-launch-api";
+import { FIRST_LAUNCH_IPC } from "../../first-launch-api";
 import { getApiOrigin } from "../api-origin";
 import { getTrayBounds } from "../bridge/tray";
 import { takeSignIn } from "../deep-link";
@@ -43,7 +44,7 @@ const DEV_SERVER_URL = process.env["ELECTRON_RENDERER_URL"];
 const PAGE_DIR = join(import.meta.dirname, "../first-launch");
 /** The page is local: this long without a word from it means it will not come. */
 const LOAD_TIMEOUT_MS = 8000;
-const PAGES: Record<FirstLaunchPage, string> = {
+const PAGES: Record<SignInPage, string> = {
   terms: "/terms",
   privacy: "/privacy",
 };
@@ -169,7 +170,7 @@ function registerIpc(
     const url = `${getApiOrigin()}/api/v1/oauth/login/workos/desktop?provider=google`;
     openInBrowser(startSignIn(url), "google");
   });
-  on(FIRST_LAUNCH_IPC.openPage, (name: FirstLaunchPage) => {
+  on(FIRST_LAUNCH_IPC.openPage, (name: SignInPage) => {
     if (Object.hasOwn(PAGES, name))
       openInBrowser(`${getCloudOrigin()}${PAGES[name]}`, "page");
   });

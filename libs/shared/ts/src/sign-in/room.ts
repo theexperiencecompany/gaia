@@ -1,4 +1,4 @@
-import fragment from "./room.frag?raw";
+import { ROOM_FRAGMENT } from "./room.frag";
 import type { Point } from "./stage";
 import type { Wallpaper } from "./wallpaper";
 
@@ -96,7 +96,7 @@ export class Room {
     const program = gl.createProgram();
     const parts = [
       [gl.VERTEX_SHADER, VERTEX],
-      [gl.FRAGMENT_SHADER, fragment],
+      [gl.FRAGMENT_SHADER, ROOM_FRAGMENT],
     ] as const;
     for (const [type, source] of parts) {
       const shader = gl.createShader(type);

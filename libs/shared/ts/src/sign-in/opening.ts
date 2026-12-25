@@ -4,13 +4,16 @@
  * to become a window. GAIA drops onto it, and glass spreads from there.
  */
 
+import type { Gaia } from "./gaia";
 import { along, Pen, POINTS, relax, WORD } from "./line";
 import { type Box, Room } from "./room";
 import { FEEL, Springs } from "./spring";
-import { Clock, clamp, element, gaia, type Point, smooth } from "./stage";
+import { Clock, clamp, type Point, type Stage, smooth } from "./stage";
 import type { Wallpaper } from "./wallpaper";
 
 const WINDOW = { w: 640, h: 400, radius: 34 };
+/** What a phone's screen keeps on each side of the window. */
+const MARGIN_PX = 14;
 const BALL_PX = 172;
 /** The beats, in seconds; the music is written to them. */
 const BEATS = {
@@ -40,7 +43,8 @@ const eased = (value: number) => {
 
 /** The pair is what sits in the middle of the screen, so the window alone is a little low. */
 function windowBox(): Box {
-  const { w, h } = WINDOW;
+  const { h } = WINDOW;
+  const w = Math.min(WINDOW.w, innerWidth - 2 * MARGIN_PX);
   return {
     x: (innerWidth - w) / 2,
     y: Math.max(BALL_PX + 14, (innerHeight - h + BALL_PX) / 2 - 6),
@@ -66,6 +70,7 @@ export class Opening {
   private scale = 1;
   private word: Point[] = [];
   private edge: Point[] = [];
+  private readonly gaia: Gaia;
   private readonly pen: Pen;
   private readonly room: Room;
   private readonly look: Springs<
@@ -83,11 +88,13 @@ export class Opening {
   private isOver = false;
 
   constructor(
+    private readonly stage: Stage,
     private readonly from: Point,
     private readonly wallpaper: Wallpaper,
   ) {
-    this.pen = new Pen(element<HTMLCanvasElement>("pen"));
-    this.room = new Room(element<HTMLCanvasElement>("room"), wallpaper);
+    this.gaia = stage.gaia;
+    this.pen = new Pen(stage.pen);
+    this.room = new Room(stage.room, wallpaper);
     this.fit();
     this.lamp = { ...from };
     // A stand-in picture must never be seen for what it is: go straight to dark.
@@ -109,9 +116,9 @@ export class Opening {
       from: this.put({ x: 0, y: 0 }),
       to: this.put({ x: WORD.width, y: 300 }),
     });
-    element("words").style.setProperty("--top", `${this.box.y}px`);
+    this.stage.root.style.setProperty("--top", `${this.box.y}px`);
     if (this.phase === "sit")
-      gaia.at.set({ x: this.box.x + this.box.w / 2, y: this.seat() });
+      this.gaia.at.set({ x: this.box.x + this.box.w / 2, y: this.seat() });
   }
 
   private put(p: Point): Point {
@@ -134,20 +141,20 @@ export class Opening {
     this.look.to({ night: 1, haze: 1 }, { k: 15, c: 7.7 });
     this.frame();
 
-    gaia.ready(BALL_PX);
+    this.gaia.ready(BALL_PX);
     const middle = box.x + box.w / 2;
     const high = Math.max(BALL_PX * 0.55, box.y - BALL_PX * 1.35);
     if (clock.ms() < BEATS.leave * 1000) {
       await this.dotTheI();
       // Up out of the way as the line leaves from under it, watching it go round.
       await clock.until(BEATS.leave * 1000 + 60);
-      gaia.to({ x: middle, y: high, d: BALL_PX }, { k: 44, c: 12.2 });
-      gaia.lookAt(box.x, box.y + box.h, 500);
+      this.gaia.to({ x: middle, y: high, d: BALL_PX }, { k: 44, c: 12.2 });
+      this.gaia.lookAt(box.x, box.y + box.h, 500);
       await clock.wait(480);
-      gaia.lookAt(box.x + box.w, box.y + 40, 600);
+      this.gaia.lookAt(box.x + box.w, box.y + 40, 600);
     } else {
-      gaia.at.set({ x: middle, y: high, d: BALL_PX, show: 0 });
-      gaia.to({ show: 1 }, FEEL.snap);
+      this.gaia.at.set({ x: middle, y: high, d: BALL_PX, show: 0 });
+      this.gaia.to({ show: 1 }, FEEL.snap);
     }
 
     // Let go at the one moment that has it land on the beat.
@@ -155,12 +162,25 @@ export class Opening {
     await clock.until(
       BEATS.land * 1000 - Math.sqrt((2 * drop) / GRAVITY) * 1000,
     );
-    gaia.at.set({ x: middle, y: high, d: BALL_PX });
+    this.gaia.at.set({ x: middle, y: high, d: BALL_PX });
     this.speed = 0;
     this.phase = "fall";
-    gaia.look({ x: 0, y: 1 });
-    gaia.feel(["surprised", 1500]);
+    this.gaia.look({ x: 0, y: 1 });
+    this.gaia.feel(["surprised", 1500]);
     await clock.until(BEATS.land * 1000 + 130);
+  }
+
+  /** Be as it all is once GAIA has landed, for a page that already showed the window. */
+  settle(): void {
+    const { box, look } = this;
+    this.clock.skipTo(BEATS.land * 1000);
+    look.set({ show: 1, fill: 1, glow: 1, lamp: 0, ...ROOM });
+    this.string.set({ sag: SAG_PX });
+    this.phase = "sit";
+    this.gaia.ready(BALL_PX);
+    this.gaia.at.set({ x: box.x + box.w / 2, d: BALL_PX, show: 1 });
+    this.last = performance.now();
+    this.frame();
   }
 
   /** GAIA drops in as the dot of the i, and opens its eyes. */
@@ -168,39 +188,44 @@ export class Opening {
     const { clock, scale } = this;
     const dot = this.put(WORD.dot);
     const small = 58 * scale;
-    gaia.rest({ mood: "shut" });
-    gaia.at.set({ x: dot.x, y: dot.y - 120 * scale, d: small * 0.6, show: 0 });
+    this.gaia.rest({ mood: "shut" });
+    this.gaia.at.set({
+      x: dot.x,
+      y: dot.y - 120 * scale,
+      d: small * 0.6,
+      show: 0,
+    });
     await clock.until(BEATS.dot * 1000 - 170);
-    gaia.to({ show: 1 }, FEEL.snap);
-    gaia.to({ y: dot.y, d: small }, { k: 260, c: 18 });
+    this.gaia.to({ show: 1 }, FEEL.snap);
+    this.gaia.to({ y: dot.y, d: small }, { k: 260, c: 18 });
     await clock.until(BEATS.eyes * 1000);
-    gaia.rest({ mood: "neutral" });
-    gaia.at.kick("d", 180 * scale);
+    this.gaia.rest({ mood: "neutral" });
+    this.gaia.at.kick("d", 180 * scale);
     await clock.wait(330);
-    gaia.act({ mood: "beam" }, 700);
+    this.gaia.act({ mood: "beam" }, 700);
   }
 
   /** It feels it: eyes screwed up and thrown down, then wide open at the glass it just lit. */
   private land(): void {
-    gaia.jolt(Math.min(26, this.speed * 0.016));
+    this.gaia.jolt(Math.min(26, this.speed * 0.016));
     this.landings += 1;
     if (this.landings > 1) {
-      gaia.feel(["squint", 170]);
+      this.gaia.feel(["squint", 170]);
       return;
     }
-    gaia.look({ x: 0, y: 1 });
-    gaia.feel(["shut", 190], ["surprised", 520], ["beam", 900]);
-    setTimeout(() => gaia.look(null), 560);
+    this.gaia.look({ x: 0, y: 1 });
+    this.gaia.feel(["shut", 190], ["surprised", 520], ["beam", 900]);
+    setTimeout(() => this.gaia.look(null), 560);
   }
 
   private fall(seconds: number): void {
     const rest = this.seat();
     if (this.phase === "fall") {
       this.speed += GRAVITY * seconds;
-      const next = gaia.at.get("y") + this.speed * seconds;
-      gaia.squash = -Math.min(0.06, Math.abs(this.speed) * 0.00005);
+      const next = this.gaia.at.get("y") + this.speed * seconds;
+      this.gaia.squash = -Math.min(0.06, Math.abs(this.speed) * 0.00005);
       if (this.speed <= 0 || next < rest) {
-        gaia.at.set({ y: next });
+        this.gaia.at.set({ y: next });
         return;
       }
       // All of its speed goes into the line, and the line gives it back.
@@ -212,25 +237,25 @@ export class Opening {
       this.land();
     }
     if (this.phase === "sit") {
-      gaia.at.set({ y: rest });
+      this.gaia.at.set({ y: rest });
       const give = (this.string.get("sag") - SAG_PX) * 0.0042;
-      gaia.squash = Math.max(-0.05, Math.min(0.11, give));
+      this.gaia.squash = Math.max(-0.05, Math.min(0.11, give));
     }
   }
 
   private seat(): number {
-    return this.box.y + this.string.get("sag") - gaia.at.get("d") / 2 + 3;
+    return this.box.y + this.string.get("sag") - this.gaia.at.get("d") / 2 + 3;
   }
 
   private readonly frame = (): void => {
-    if (this.isOver) return;
+    if (this.isOver || this.stage.signal.aborted) return;
     const now = performance.now();
     const seconds = Math.min(0.04, (now - this.last) / 1000);
     this.last = now;
     this.look.step(seconds);
     this.string.step(seconds);
     this.fall(seconds);
-    gaia.draw(seconds);
+    this.gaia.draw(seconds);
     const t = this.clock.ms() / 1000;
     this.pen.clear();
     if (t < BEATS.write) this.drawSpark(t);
@@ -314,7 +339,7 @@ export class Opening {
 
   /** Where a point of the finished edge is now that something sits on it. */
   private given(p: Point): Point {
-    const k = (p.x - gaia.at.get("x")) / DIP_PX;
+    const k = (p.x - this.gaia.at.get("x")) / DIP_PX;
     const near = 1 - smooth((p.y - this.box.y) / 150);
     return {
       x: p.x,
@@ -335,9 +360,9 @@ export class Opening {
       radius: WINDOW.radius,
       box,
       orb: {
-        x: gaia.at.get("x"),
-        y: gaia.at.get("y"),
-        r: gaia.at.get("d") / 2,
+        x: this.gaia.at.get("x"),
+        y: this.gaia.at.get("y"),
+        r: this.gaia.at.get("d") / 2,
       },
       lamp: { ...this.lamp, power: clamp(look.get("lamp")) * power },
     });
@@ -363,15 +388,15 @@ export class Opening {
     this.reel = 0;
     await clock.wait(520);
     this.phase = "free";
-    gaia.squash = 0;
+    this.gaia.squash = 0;
     this.string.to({ sag: 0 });
     look.to({ glow: 0 }, { k: 16, c: 8 });
     if (this.wallpaper.isReal) look.to({ night: 0, haze: 0 }, { k: 16, c: 8 });
-    gaia.to({ ...home, d: 17 }, { k: 34, c: 11.2 });
+    this.gaia.to({ ...home, d: 17 }, { k: 34, c: 11.2 });
     await clock.wait(700);
     look.to({ show: 0 }, FEEL.soft);
     await clock.wait(550);
-    gaia.to({ show: 0 });
+    this.gaia.to({ show: 0 });
     await clock.wait(500);
     this.isOver = true;
   }

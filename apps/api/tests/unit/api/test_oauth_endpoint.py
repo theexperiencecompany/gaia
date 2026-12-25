@@ -1341,6 +1341,26 @@ class TestOAuthStateHelpers:
         assert mock_redis.client.setex.await_args.args[0] == "oauth_login_state:web:fixedstate"
         assert mock_redis.client.setex.await_args.args[2] == ""
 
+    @pytest.mark.parametrize(
+        ("query", "workos_provider"), [("", "authkit"), ("?provider=google", "GoogleOAuth")]
+    )
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_web_login_opens_the_page_it_was_asked_for(
+        self,
+        mock_workos: MagicMock,
+        mock_redis: MagicMock,
+        client: AsyncClient,
+        query: str,
+        workos_provider: str,
+    ):
+        mock_redis.client = AsyncMock()
+        authorize = mock_workos.return_value.user_management.get_authorization_url
+        authorize.return_value = "https://workos.example.com/auth"
+        response = await client.get(f"{OAUTH_BASE}/login/workos{query}", follow_redirects=False)
+        assert response.status_code == 307
+        assert authorize.call_args.kwargs["provider"] == workos_provider
+
     async def test_web_login_rejects_an_unsafe_return_url(self, client: AsyncClient):
         response = await client.get(
             f"{OAUTH_BASE}/login/workos?return_url=https://evil.example",

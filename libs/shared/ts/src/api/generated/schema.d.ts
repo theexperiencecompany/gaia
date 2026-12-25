@@ -3727,7 +3727,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/oauth/login/email/desktop": {
+    "/api/v1/oauth/login/email": {
         parameters: {
             query?: never;
             header?: never;
@@ -3737,17 +3737,37 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send Desktop Email Code
+         * Send Email Code
          * @description Email a six-digit sign-in code. The answer never says whether the address has an account.
          */
-        post: operations["oauth_send_desktop_email_code"];
+        post: operations["oauth_send_email_code"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/oauth/login/email/desktop/verify": {
+    "/api/v1/oauth/login/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Web Email Code
+         * @description Sign a browser in with an emailed code, creating the account of a new address.
+         */
+        post: operations["oauth_verify_web_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/login/email/verify/desktop": {
         parameters: {
             query?: never;
             header?: never;
@@ -3758,7 +3778,7 @@ export interface paths {
         put?: never;
         /**
          * Verify Desktop Email Code
-         * @description Sign in with an emailed code, creating the account of a new address.
+         * @description Sign the desktop app in with an emailed code. It stores the session itself.
          */
         post: operations["oauth_verify_desktop_email_code"];
         delete?: never;
@@ -3781,6 +3801,7 @@ export interface paths {
          *     Args:
          *         return_url: Optional URL to redirect to after authentication.
          *         screen_hint: The AuthKit screen to open on; /signup asks for sign-up.
+         *         provider: Go straight to Google's own page, or show the full login page
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -11168,12 +11189,6 @@ export interface components {
             server_key: string;
         };
         /**
-         * DesktopLoginProvider
-         * @description Where the desktop app's browser sign-in lands: the full login page, or Google's own.
-         * @enum {string}
-         */
-        DesktopLoginProvider: "authkit" | "google";
-        /**
          * DesktopReleaseAsset
          * @description One downloadable binary attached to a desktop release.
          */
@@ -14164,6 +14179,12 @@ export interface components {
             /** User Id */
             user_id: string;
         };
+        /**
+         * LoginProvider
+         * @description Where a sign-in in the browser lands: WorkOS's full login page, or Google's own.
+         * @enum {string}
+         */
+        LoginProvider: "authkit" | "google";
         /**
          * LoginRequest
          * @description Body of ``POST /api/v1/auth/login``.
@@ -22743,6 +22764,14 @@ export interface components {
             web?: components["schemas"]["SearchResultItem"][];
         };
         /**
+         * WebSignInResponse
+         * @description A finished sign-in on the web, whose session is in the response's cookie.
+         */
+        WebSignInResponse: {
+            /** Is New User */
+            is_new_user: boolean;
+        };
+        /**
          * WeeklyBriefSettings
          * @description The Sunday weekly digest: whether it runs and its channels.
          */
@@ -23834,7 +23863,6 @@ export type DependencyStatus = components['schemas']['DependencyStatus'];
 export type DeploymentKind = components['schemas']['DeploymentKind'];
 export type DeploymentStatus = components['schemas']['DeploymentStatus'];
 export type DeregisterServerResponse = components['schemas']['DeregisterServerResponse'];
-export type DesktopLoginProvider = components['schemas']['DesktopLoginProvider'];
 export type DesktopReleaseAsset = components['schemas']['DesktopReleaseAsset'];
 export type DesktopReleaseResponse = components['schemas']['DesktopReleaseResponse'];
 export type DesktopReleaseUnavailable = components['schemas']['DesktopReleaseUnavailable'];
@@ -24010,6 +24038,7 @@ export type LiveTask = components['schemas']['LiveTask'];
 export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
 export type LiveViewTokenResponse = components['schemas']['LiveViewTokenResponse'];
 export type LoadedConversation = components['schemas']['LoadedConversation'];
+export type LoginProvider = components['schemas']['LoginProvider'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type LogoutResponse = components['schemas']['LogoutResponse'];
 export type ManagedAt = components['schemas']['ManagedAt'];
@@ -24474,6 +24503,7 @@ export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
+export type WebSignInResponse = components['schemas']['WebSignInResponse'];
 export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
 export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
@@ -35875,7 +35905,7 @@ export interface operations {
             };
         };
     };
-    oauth_send_desktop_email_code: {
+    oauth_send_email_code: {
         parameters: {
             query?: never;
             header?: never;
@@ -35923,6 +35953,75 @@ export interface operations {
                 };
             };
             /** @description Too many codes sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_verify_web_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebSignInResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many tries */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -36005,6 +36104,7 @@ export interface operations {
     oauth_login_workos: {
         parameters: {
             query?: {
+                provider?: components["schemas"]["LoginProvider"];
                 return_url?: string | null;
                 screen_hint?: ("sign-up" | "sign-in") | null;
             };
@@ -36063,7 +36163,7 @@ export interface operations {
         parameters: {
             query?: {
                 nonce?: string;
-                provider?: components["schemas"]["DesktopLoginProvider"];
+                provider?: components["schemas"]["LoginProvider"];
             };
             header?: never;
             path?: never;

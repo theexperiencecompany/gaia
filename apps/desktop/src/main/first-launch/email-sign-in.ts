@@ -9,19 +9,15 @@ import type {
   ErrorEnvelope,
   paths,
 } from "@gaia/shared/api/generated";
+import type { CodeChecked, CodeSent } from "@gaia/shared/sign-in/host.types";
+import { explainRefusal, OFFLINE } from "@gaia/shared/sign-in/refusals";
 import { net } from "electron";
-import type { CodeChecked, CodeSent } from "../../first-launch-api";
 import { getApiOrigin } from "../api-origin";
 import { storeSession } from "../deep-link";
 
-const SEND_PATH = "/api/v1/oauth/login/email/desktop" satisfies keyof paths;
+const SEND_PATH = "/api/v1/oauth/login/email" satisfies keyof paths;
 const VERIFY_PATH =
-  "/api/v1/oauth/login/email/desktop/verify" satisfies keyof paths;
-
-const OFFLINE = "I can’t reach GAIA. Check your internet and try again.";
-const BROKEN = "Something went wrong on my side. Try again, or use Google.";
-const ODD_EMAIL = "That email doesn’t look right.";
-const TOO_MANY = "Too many tries. Wait a while, or use Google.";
+  "/api/v1/oauth/login/email/verify/desktop" satisfies keyof paths;
 
 function post(path: string, body: Record<string, string>): Promise<Response> {
   return net.fetch(`${getApiOrigin()}${path}`, {
@@ -31,13 +27,13 @@ function post(path: string, body: Record<string, string>): Promise<Response> {
   });
 }
 
-/** What to tell the person. The API's own words are only used where it wrote them for people. */
 async function explain(response: Response): Promise<string> {
-  if (response.status === 422) return ODD_EMAIL;
-  if (response.status !== 400 && response.status !== 429) return BROKEN;
-  const { message, code } = (await response.json()) as ErrorEnvelope;
-  if (code?.startsWith("email_code_")) return message;
-  return response.status === 429 ? TOO_MANY : BROKEN;
+  // An API that fell over may answer with anything; its words are only read off a refusal.
+  const isRefusal = response.status === 400 || response.status === 429;
+  const envelope = isRefusal
+    ? ((await response.json()) as ErrorEnvelope)
+    : undefined;
+  return explainRefusal(response.status, envelope);
 }
 
 export async function sendCode(email: string): Promise<CodeSent> {

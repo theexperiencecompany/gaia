@@ -1,11 +1,12 @@
 /** GAIA's animated file on a canvas, in its everyday look. */
 
 import { Alignment, Fit, Layout, Rive, RuntimeLoader } from "@rive-app/webgl2";
-import wasmUrl from "@rive-app/webgl2/rive.wasm?url";
-import fileUrl from "./assets/gaia.riv?url";
 
-RuntimeLoader.setWasmUrl(wasmUrl);
-RuntimeLoader.setWasmFallbackUrl(null);
+/** Where the animated file and Rive's player are served from. */
+export interface MascotFiles {
+  animation: string;
+  player: string;
+}
 
 /** What GAIA acts out and how it feels, by the animated file's own names. */
 export interface Activity {
@@ -25,12 +26,15 @@ export interface Mascot {
   ) => void;
   /** Match the drawing to the canvas's size on the page. */
   resize: () => void;
+  sleep: () => void;
 }
 
-function open(canvas: HTMLCanvasElement): Promise<Rive> {
+function open(canvas: HTMLCanvasElement, files: MascotFiles): Promise<Rive> {
+  RuntimeLoader.setWasmUrl(files.player);
+  RuntimeLoader.setWasmFallbackUrl(null);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
-      src: fileUrl,
+      src: files.animation,
       canvas,
       artboard: "GAIA",
       stateMachine: "Mascot",
@@ -44,8 +48,11 @@ function open(canvas: HTMLCanvasElement): Promise<Rive> {
   });
 }
 
-export async function wakeMascot(canvas: HTMLCanvasElement): Promise<Mascot> {
-  const rive = await open(canvas);
+export async function wakeMascot(
+  canvas: HTMLCanvasElement,
+  files: MascotFiles,
+): Promise<Mascot> {
+  const rive = await open(canvas, files);
   const settings = rive.viewModelInstance;
   if (!settings) throw new Error("GAIA's animation has no settings");
   rive.resizeDrawingSurfaceToCanvas();
@@ -75,5 +82,6 @@ export async function wakeMascot(canvas: HTMLCanvasElement): Promise<Mascot> {
       canvas.dispatchEvent(new MouseEvent(type, at));
     },
     resize: () => rive.resizeDrawingSurfaceToCanvas(),
+    sleep: () => rive.cleanup(),
   };
 }

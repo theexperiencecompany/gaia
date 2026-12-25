@@ -9833,15 +9833,6 @@
         "title": "DeregisterServerResponse",
         "type": "object"
       },
-      "DesktopLoginProvider": {
-        "description": "Where the desktop app's browser sign-in lands: the full login page, or Google's own.",
-        "enum": [
-          "authkit",
-          "google"
-        ],
-        "title": "DesktopLoginProvider",
-        "type": "string"
-      },
       "DesktopReleaseAsset": {
         "description": "One downloadable binary attached to a desktop release.",
         "properties": {
@@ -16347,6 +16338,15 @@
         ],
         "title": "LoadedConversation",
         "type": "object"
+      },
+      "LoginProvider": {
+        "description": "Where a sign-in in the browser lands: WorkOS's full login page, or Google's own.",
+        "enum": [
+          "authkit",
+          "google"
+        ],
+        "title": "LoginProvider",
+        "type": "string"
       },
       "LoginRequest": {
         "additionalProperties": false,
@@ -35881,6 +35881,20 @@
         "title": "WebSearchResult",
         "type": "object"
       },
+      "WebSignInResponse": {
+        "description": "A finished sign-in on the web, whose session is in the response's cookie.",
+        "properties": {
+          "is_new_user": {
+            "title": "Is New User",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_new_user"
+        ],
+        "title": "WebSignInResponse",
+        "type": "object"
+      },
       "WeeklyBriefSettings": {
         "description": "The Sunday weekly digest: whether it runs and its channels.",
         "properties": {
@@ -52047,10 +52061,10 @@
         ]
       }
     },
-    "/api/v1/oauth/login/email/desktop": {
+    "/api/v1/oauth/login/email": {
       "post": {
         "description": "Email a six-digit sign-in code. The answer never says whether the address has an account.",
-        "operationId": "oauth_send_desktop_email_code",
+        "operationId": "oauth_send_email_code",
         "requestBody": {
           "content": {
             "application/json": {
@@ -52106,15 +52120,97 @@
             "description": "Server Error"
           }
         },
-        "summary": "Send Desktop Email Code",
+        "summary": "Send Email Code",
         "tags": [
           "OAuth"
         ]
       }
     },
-    "/api/v1/oauth/login/email/desktop/verify": {
+    "/api/v1/oauth/login/email/verify": {
       "post": {
-        "description": "Sign in with an emailed code, creating the account of a new address.",
+        "description": "Sign a browser in with an emailed code, creating the account of a new address.",
+        "operationId": "oauth_verify_web_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSignInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Wrong, expired or used code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many tries"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Verify Web Email Code",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/login/email/verify/desktop": {
+      "post": {
+        "description": "Sign the desktop app in with an emailed code. It stores the session itself.",
         "operationId": "oauth_verify_desktop_email_code",
         "requestBody": {
           "content": {
@@ -52196,7 +52292,7 @@
     },
     "/api/v1/oauth/login/workos": {
       "get": {
-        "description": "Start the WorkOS SSO authentication flow.\n\nArgs:\n    return_url: Optional URL to redirect to after authentication.\n    screen_hint: The AuthKit screen to open on; /signup asks for sign-up.\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
+        "description": "Start the WorkOS SSO authentication flow.\n\nArgs:\n    return_url: Optional URL to redirect to after authentication.\n    screen_hint: The AuthKit screen to open on; /signup asks for sign-up.\n    provider: Go straight to Google's own page, or show the full login page\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
         "operationId": "oauth_login_workos",
         "parameters": [
           {
@@ -52233,6 +52329,15 @@
                 }
               ],
               "title": "Screen Hint"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LoginProvider",
+              "default": "authkit"
             }
           }
         ],
@@ -52308,7 +52413,7 @@
             "name": "provider",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/DesktopLoginProvider",
+              "$ref": "#/components/schemas/LoginProvider",
               "default": "authkit"
             }
           }

@@ -21,7 +21,7 @@ from app.constants.auth import (
     OAUTH_FLOW_WEB,
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
-    DesktopLoginProvider,
+    LoginProvider,
     MobileLoginProvider,
 )
 from app.constants.cache import LOGIN_STATE_TTL, MOBILE_REDIRECT_TTL
@@ -67,9 +67,9 @@ _WORKOS_MOBILE_PROVIDERS: dict[MobileLoginProvider, UserManagementProviderType] 
     MobileLoginProvider.GOOGLE: "GoogleOAuth",
 }
 
-_WORKOS_DESKTOP_PROVIDERS: dict[DesktopLoginProvider, UserManagementProviderType] = {
-    DesktopLoginProvider.AUTHKIT: "authkit",
-    DesktopLoginProvider.GOOGLE: "GoogleOAuth",
+_WORKOS_PROVIDERS: dict[LoginProvider, UserManagementProviderType] = {
+    LoginProvider.AUTHKIT: "authkit",
+    LoginProvider.GOOGLE: "GoogleOAuth",
 }
 
 
@@ -140,7 +140,9 @@ async def get_client_metadata() -> OAuthClientMetadataResponse:
 )
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos(
-    return_url: str | None = None, screen_hint: ScreenHintType | None = None
+    return_url: str | None = None,
+    screen_hint: ScreenHintType | None = None,
+    provider: LoginProvider = LoginProvider.AUTHKIT,
 ) -> RedirectResponse:
     """
     Start the WorkOS SSO authentication flow.
@@ -148,13 +150,15 @@ async def login_workos(
     Args:
         return_url: Optional URL to redirect to after authentication.
         screen_hint: The AuthKit screen to open on; /signup asks for sign-up.
+        provider: Go straight to Google's own page, or show the full login page
 
     Returns:
         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
     """
+    workos_provider = _WORKOS_PROVIDERS[provider]
     log.set(
         oauth_flow_type=OAUTH_FLOW_WEB,
-        oauth=OAuthContext(operation="authorize", provider="authkit"),
+        oauth=OAuthContext(operation="authorize", provider=workos_provider),
     )
     state = secrets.token_urlsafe(32)
 
@@ -164,7 +168,7 @@ async def login_workos(
     await _store_login_state(OAUTH_FLOW_WEB, state, return_url or "")
 
     authorization_url = get_workos_client().user_management.get_authorization_url(
-        provider="authkit",
+        provider=workos_provider,
         redirect_uri=settings.WORKOS_REDIRECT_URI,
         state=state,
         screen_hint=screen_hint,
@@ -356,7 +360,7 @@ async def workos_mobile_callback(
 async def login_workos_desktop(
     # FastAPI reads the default from the route's own signature and always passes nonce.
     nonce: Annotated[str, Query(max_length=DESKTOP_NONCE_MAX_LENGTH)] = "",  # pragma: no mutate
-    provider: DesktopLoginProvider = DesktopLoginProvider.AUTHKIT,
+    provider: LoginProvider = LoginProvider.AUTHKIT,
 ) -> RedirectResponse:
     """
     Start the WorkOS SSO authentication flow for desktop app.
@@ -369,7 +373,7 @@ async def login_workos_desktop(
     Returns:
         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
     """
-    workos_provider = _WORKOS_DESKTOP_PROVIDERS[provider]
+    workos_provider = _WORKOS_PROVIDERS[provider]
     log.set(
         oauth_flow_type=OAUTH_FLOW_DESKTOP,
         oauth=OAuthContext(operation="authorize", provider=workos_provider),

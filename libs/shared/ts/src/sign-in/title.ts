@@ -1,7 +1,8 @@
 /** What GAIA says in the window's title, one line melting into the next. */
 
+import type { Gaia } from "./gaia";
 import type { Activity } from "./mascot";
-import { EASE, gaia } from "./stage";
+import { EASE } from "./stage";
 
 const ASK = "Hand me";
 const LAST = "anything";
@@ -80,7 +81,7 @@ interface Introduction {
 }
 
 /** GAIA says who it is, then what they can hand it. */
-export function introduce(title: HTMLElement): Introduction {
+export function introduce(title: HTMLElement, gaia: Gaia): Introduction {
   const [first, second] = [slot(), slot()];
   title.setAttribute("aria-label", `Hi, I’m GAIA. ${ASK} ${LAST}.`);
   title.replaceChildren(first, second);
