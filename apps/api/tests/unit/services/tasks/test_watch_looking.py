@@ -109,6 +109,10 @@ async def test_another_puzzling_page_is_asked_about_at_once(desk: Watcher) -> No
     for name in ("Desk lamp", "Desk chair", "Desk lamp"):
         assert isinstance(await desk.sees(_page("$30", title=name)), Unproven)
     assert desk.web.model.count("task_watch_look") == 2
+    # Under the same name too, unless only its numbers are others.
+    for says in ("Ask for 1 price", "Ask for 2 prices", "Ask for 3 prices"):
+        assert isinstance(await desk.sees(_page("", more=f"<i>{says}</i>")), Unproven)
+    assert desk.web.model.count("task_watch_look") == 4
 
 
 async def test_what_the_model_finds_is_read_by_code_from_then_on(desk: Watcher) -> None:

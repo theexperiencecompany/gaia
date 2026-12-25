@@ -129,7 +129,8 @@ def _whole(lines: Sequence[Line]) -> list[Line]:
     fields: list[Line] = []
     for line in lines:
         if line.is_rest:
-            fields[-1] = replace(fields[-1], text=f"{fields[-1].text} {line.text}")
+            begun = fields.pop()
+            fields.append(replace(begun, text=f"{begun.text} {line.text}"))
         else:
             fields.append(line)
     return fields
