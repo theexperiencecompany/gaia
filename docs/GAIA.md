@@ -343,26 +343,6 @@ For those users, I offer a hosted version. It provides the same transparency and
 
 Open source aligns with how the team believes technology should be built: transparent, collaborative, and user-first. It builds trust, enables contribution, and gives users control. That's the foundation I stand on.
 
-# Your Data & Privacy
-
-*Who can see your data when you connect your email, calendar or other accounts*
-
-## Who Can See Your Emails and Connected Accounts
-
-On the hosted version (GAIA Cloud), I read the accounts you connect so I can do what you ask. No one on the GAIA team reads your Google data, unless you agree to it for specific messages, it is needed for security or by law, or it has been aggregated and anonymized. That promise covers Google data only. For other accounts, such as Slack or Notion, the policy makes no such promise; to ask, write to support@heygaia.io.
-
-To write a reply or do a task, the content I work on, including text from your emails, is sent to third-party AI model providers and other service providers who process it for us. Your data is not sold.
-
-## What Your Data Is Used For
-
-Content from the accounts you connect is used only to run GAIA for you, not to improve our services. Google data is never used to train general AI models. What you type or upload to me directly may be used to improve our services and products.
-
-## Staying in Control
-
-You can disconnect an account at any time in settings, and revoke Google access from your Google Account permissions page. On a self-hosted GAIA, your data is stored on the server you or your admin runs. Content still goes to the AI provider set up there and to any other service it uses, such as Composio for connected apps or a web search provider.
-
-The full details are in the [Privacy Policy](https://heygaia.io/privacy). It covers GAIA Cloud; on a self-hosted server, ask whoever runs it.
-
 # About My Name & Identity
 
 *Why we call ourselves The Experience Company and why we named it GAIA*
