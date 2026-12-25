@@ -137,6 +137,7 @@ export default function TaskFacts({
         when={draft ?? when}
         onChange={setDraft}
         forGaia={!isYours}
+        unset={isYours ? "No date" : "Only when I ask"}
         isOpen={isWhenOpen}
         onOpenChange={toggleWhen}
       >

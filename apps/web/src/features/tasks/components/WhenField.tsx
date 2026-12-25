@@ -74,8 +74,8 @@ function WhenMark({ when }: { when: TaskWhen }) {
 }
 
 /** When a task is due or runs, on one line. The detail is one click away. */
-function WhenValue({ when }: { when: TaskWhen }) {
-  if (!when.label) return <span className="text-ink-faint">No date</span>;
+function WhenValue({ when, unset }: { when: TaskWhen; unset: string }) {
+  if (!when.label) return <span className="text-ink-faint">{unset}</span>;
   return (
     <span
       className={cn(
@@ -467,11 +467,13 @@ function WhenEditor({
   when,
   onChange,
   forGaia,
+  unset,
   onClear,
 }: {
   when: TaskWhen;
   onChange: Change;
   forGaia: boolean;
+  unset: string;
   onClear: () => void;
 }) {
   const modes = MODES.filter((mode) => forGaia || mode.key !== "event");
@@ -539,7 +541,7 @@ function WhenEditor({
         <>
           <Separator className={separatorVariants({ surface: "raised" })} />
           <TextAction onPress={onClear}>
-            {forGaia ? "Only when I ask" : "No date"}
+            {unset}
           </TextAction>
         </>
       )}
@@ -552,6 +554,7 @@ export function WhenPopover({
   when,
   onChange,
   forGaia,
+  unset,
   isOpen,
   onOpenChange,
   heading,
@@ -560,6 +563,8 @@ export function WhenPopover({
   when: TaskWhen;
   onChange: Change;
   forGaia: boolean;
+  /** What having no When means here. */
+  unset: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** Names the editor where nothing beside it does. */
@@ -590,6 +595,7 @@ export function WhenPopover({
               when={when}
               onChange={onChange}
               forGaia={forGaia}
+              unset={unset}
               onClear={() => {
                 onChange(NO_WHEN);
                 onOpenChange(false);
@@ -613,6 +619,8 @@ export default function WhenField({
   forGaia: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  // Handed over with no When, GAIA starts the moment the task is made.
+  const unset = forGaia ? "Now" : "No date";
   let ends: string | undefined;
   if (when.watch) ends = watchEndsLabel(when);
   else if (forGaia && isRepeating(when) && when.ends)
@@ -624,6 +632,7 @@ export default function WhenField({
           when={when}
           onChange={onChange}
           forGaia={forGaia}
+          unset={unset}
           isOpen={isOpen}
           onOpenChange={setIsOpen}
         >
@@ -634,7 +643,7 @@ export default function WhenField({
             aria-label="When"
             className="-ml-2 h-8 min-w-0 flex-1 justify-start text-sm"
           >
-            <WhenValue when={when} />
+            <WhenValue when={when} unset={unset} />
           </GaiaButton>
         </WhenPopover>
       </PropertyRow>
