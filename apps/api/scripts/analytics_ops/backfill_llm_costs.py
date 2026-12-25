@@ -389,7 +389,8 @@ async def make_plan(langfuse: LangfuseCalls) -> Plan:
 
 def write_snapshot(plan: Plan, path: Path) -> None:
     """Write each row about to be repriced as it stands: the record its old price is read back from."""
-    with path.open("x", encoding="utf-8") as snapshot:
+    # The operator running this names the file; "x" never overwrites one.
+    with path.open("x", encoding="utf-8") as snapshot:  # NOSONAR pythonsecurity:S8707
         for each in plan.corrections:
             old = {"id": each.id, "cost_usd": each.was_usd, "cost_source": each.was_source}
             snapshot.write(json.dumps(old) + "\n")
