@@ -61,7 +61,9 @@ def tasks() -> Iterator[MagicMock]:
 def asks() -> Iterator[MagicMock]:
     with patch.object(sending, "task_ask_repository") as asks:
         asks.get = AsyncMock(return_value=_ask(send_at=AT))
-        asks.hold_to_send = AsyncMock(side_effect=lambda ask, draft: _ask(draft=draft, send_at=AT))
+        asks.hold_to_send = AsyncMock(
+            side_effect=lambda ask, draft, wait: _ask(draft=draft, send_at=AT)
+        )
         asks.take_back = AsyncMock(return_value=True)
         asks.update, asks.delete = AsyncMock(return_value=_ask()), AsyncMock()
         yield asks

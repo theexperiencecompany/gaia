@@ -194,6 +194,7 @@ def world() -> Iterator[SimpleNamespace]:
         patch.object(agent, "end_paused_work", seams.end_work),
         patch.object(agent, "get_or_create_task_conversation", seams.chat),
         patch.object(agent, "deliver", seams.deliver),
+        patch.object(agent, "as_read", AsyncMock(return_value="They paid.")),
         patch.object(agent, "trusted_playbook", seams.trusted),
         patch.object(agent, "replay", seams.replay),
         patch.object(agent, "brief_run", AsyncMock(return_value="Chase it")),
@@ -279,6 +280,7 @@ async def test_a_playbook_that_holds_does_the_run_without_the_agent(world: Simpl
         trace=[READ, SENT],
         conversation_id="c1",
         delivery=TaskDelivery.NOW,
+        told="They paid.",
         record=FOUND.record,
     )
 
@@ -402,6 +404,7 @@ async def test_what_a_run_found_is_delivered_and_kept_with_what_it_did(
         trace=[READ],
         conversation_id="c1",
         delivery=TaskDelivery.NOW,
+        told="They paid.",
         record=FOUND.record,
     )
     world.now.assert_awaited_once_with(TASK, user_id=ME)
