@@ -16,6 +16,7 @@ class JobName(StrEnum):
 
     MAIL_THREAD = "mail_thread"
     INBOX_DESK = "inbox_desk"
+    SAME_QUESTION = "same_question"
     MEETING_PREP = "meeting_prep"
     MEETING_REMINDER = "meeting_reminder"
 
@@ -23,6 +24,7 @@ class JobName(StrEnum):
 _BY_SUBJECT: dict[ExternalRefSource, JobName] = {
     ExternalRefSource.GMAIL_THREAD: JobName.MAIL_THREAD,
     ExternalRefSource.INBOX_DESK: JobName.INBOX_DESK,
+    ExternalRefSource.MAIL_QUESTION: JobName.SAME_QUESTION,
 }
 
 

@@ -63,6 +63,7 @@ from app.models.task_models import (
     TaskRunDocument,
     TaskTriggerDocument,
     TaskWatch,
+    WatchNote,
 )
 from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.services.tasks.engine import prompt
@@ -434,7 +435,7 @@ async def test_a_task_that_waited_for_another_is_told_it_finished() -> None:
 async def test_a_watch_says_what_its_news_asks_for(payload: dict[str, object], asks: str) -> None:
     task = await _task()
     watch = await _on(task, TriggerKind.WATCH)
-    await task_trigger_repository.add_watch(watch.id, WATCH)
+    await task_trigger_repository.add_watch(watch.id, WATCH, WatchNote())
 
     *_, said = await _told_of(task, _event(watch.id, payload))
     assert said == [asks]

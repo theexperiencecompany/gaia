@@ -708,6 +708,17 @@
           "value": {
             "title": "Value",
             "type": "string"
+          },
+          "written": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Written"
           }
         },
         "required": [
@@ -1698,6 +1709,237 @@
         ],
         "title": "ArtifactStatus",
         "type": "string"
+      },
+      "AskAction": {
+        "description": "One thing GAIA does only once the user allows it.",
+        "properties": {
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDetail"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "headline",
+          "details"
+        ],
+        "title": "AskAction",
+        "type": "object"
+      },
+      "AskDraft": {
+        "description": "A mail GAIA wrote that goes out when the user says so.",
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "call_name": {
+            "title": "Call Name",
+            "type": "string"
+          },
+          "cc": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cc",
+            "type": "array"
+          },
+          "is_reworded": {
+            "default": false,
+            "title": "Is Reworded",
+            "type": "boolean"
+          },
+          "replies": {
+            "items": {
+              "$ref": "#/components/schemas/AskReply"
+            },
+            "title": "Replies",
+            "type": "array"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "to": {
+            "items": {
+              "type": "string"
+            },
+            "title": "To",
+            "type": "array"
+          },
+          "to_name": {
+            "title": "To Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to_name",
+          "call_name",
+          "to",
+          "cc",
+          "subject",
+          "body",
+          "replies",
+          "is_reworded"
+        ],
+        "title": "AskDraft",
+        "type": "object"
+      },
+      "AskFact": {
+        "description": "A few words of an ask the user can check, and where GAIA read them.",
+        "properties": {
+          "is_own": {
+            "default": false,
+            "title": "Is Own",
+            "type": "boolean"
+          },
+          "said": {
+            "title": "Said",
+            "type": "string"
+          },
+          "said_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said At"
+          },
+          "said_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said By"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "said",
+          "said_by",
+          "is_own",
+          "said_at"
+        ],
+        "title": "AskFact",
+        "type": "object"
+      },
+      "AskGroup": {
+        "description": "What the user has to do about something that waits for them, as the page sorts it.",
+        "enum": [
+          "decide",
+          "reply",
+          "fix",
+          "follow_up",
+          "look"
+        ],
+        "title": "AskGroup",
+        "type": "string"
+      },
+      "AskMail": {
+        "description": "The mail an ask is about, as it came in.",
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "from_name": {
+            "title": "From Name",
+            "type": "string"
+          },
+          "said": {
+            "title": "Said",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_name",
+          "said",
+          "body",
+          "at"
+        ],
+        "title": "AskMail",
+        "type": "object"
+      },
+      "AskReply": {
+        "description": "One person an answer to many goes to, on the thread they asked in.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "call_name": {
+            "title": "Call Name",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "said": {
+            "title": "Said",
+            "type": "string"
+          },
+          "thread_id": {
+            "title": "Thread Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "call_name",
+          "address",
+          "account_id",
+          "thread_id",
+          "said"
+        ],
+        "title": "AskReply",
+        "type": "object"
       },
       "AsksNotification": {
         "additionalProperties": false,
@@ -13604,6 +13846,85 @@
         "title": "ImportedOrigin",
         "type": "object"
       },
+      "InboxGroup": {
+        "description": "The mail of one kind, newest first.",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/MailGroup"
+          },
+          "mails": {
+            "items": {
+              "$ref": "#/components/schemas/InboxMail"
+            },
+            "title": "Mails",
+            "type": "array"
+          }
+        },
+        "required": [
+          "group",
+          "mails"
+        ],
+        "title": "InboxGroup",
+        "type": "object"
+      },
+      "InboxMail": {
+        "description": "One mail that needs no task of its own.",
+        "properties": {
+          "from_name": {
+            "title": "From Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "url": {
+            "description": "The mail in Gmail",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "from_name",
+          "subject",
+          "snippet",
+          "received_at",
+          "url"
+        ],
+        "title": "InboxMail",
+        "type": "object"
+      },
+      "InboxMailResponse": {
+        "description": "The user's recent mail in groups; a group with none is left out.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/InboxGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "title": "InboxMailResponse",
+        "type": "object"
+      },
       "InitiatePlatformConnectRequest": {
         "description": "Request model for initiating a platform connection.\n\nThe phone travels in the body, never the URL: query strings land in proxy\nand access logs and in client-side error telemetry.",
         "properties": {
@@ -14919,6 +15240,72 @@
         "title": "LinkAccess",
         "type": "string"
       },
+      "LinkAnswer": {
+        "description": "What a card opened from a message was answered with.",
+        "enum": [
+          "yes",
+          "no",
+          "later",
+          "undo",
+          "say"
+        ],
+        "title": "LinkAnswer",
+        "type": "string"
+      },
+      "LinkAnswerRequest": {
+        "additionalProperties": false,
+        "description": "An answer to one card opened from a message.",
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/LinkAnswer"
+          },
+          "approval_ids": {
+            "description": "The approvals it is for, when the card asks for several",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Approval Ids",
+            "type": "array"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With a yes, the text in their own words; with say, what they tell GAIA",
+            "title": "Words"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "LinkAnswerRequest",
+        "type": "object"
+      },
+      "LinkAsksResponse": {
+        "description": "What waits for the user, for whoever opened it from a message.",
+        "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskResponse"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "title": "LinkAsksResponse",
+        "type": "object"
+      },
       "LinkContent": {
         "description": "The bytes a link frames from the content origin; the page asks for a content token to load them.",
         "properties": {
@@ -16048,6 +16435,20 @@
         ],
         "title": "MCPProxyToolCallResponse",
         "type": "object"
+      },
+      "MailGroup": {
+        "description": "What a mail is to the user, in the order the page shows them.",
+        "enum": [
+          "customers",
+          "people",
+          "calendar",
+          "receipts",
+          "alerts",
+          "newsletters",
+          "other"
+        ],
+        "title": "MailGroup",
+        "type": "string"
       },
       "ManagedAt": {
         "description": "The settings page that owns a credential, when its provider card does not.",
@@ -19534,6 +19935,45 @@
         "title": "OnboardingAnswers",
         "type": "object"
       },
+      "OnboardingDraft": {
+        "description": "The answers given so far, saved as each question is confirmed.",
+        "properties": {
+          "needs": {
+            "description": "The jobs the user handed GAIA (onboarding Q2, up to three)",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingNeed"
+            },
+            "maxItems": 3,
+            "title": "Needs",
+            "type": "array"
+          },
+          "other_need": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the user typed under 'Something else' in Q2, verbatim",
+            "title": "Other Need"
+          },
+          "profession": {
+            "description": "User's profession",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Profession",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profession"
+        ],
+        "title": "OnboardingDraft",
+        "type": "object"
+      },
       "OnboardingNeed": {
         "description": "The pains the user handed GAIA during onboarding (Q2, up to three picks).\n\nSix are shown to everyone; the rest come in pairs, one pair per Q1 role, and\nonly that role sees its pair (``ROLE_NEEDS``). Each value is a different job\nGAIA can start on, so the picks carry signal into the first thread, the\nbot opener and the comms playbooks.",
         "enum": [
@@ -20837,16 +21277,6 @@
         ],
         "title": "PhoneLinkResponse",
         "type": "object"
-      },
-      "PickKind": {
-        "description": "How a watched value is picked out of what its source sends.",
-        "enum": [
-          "json",
-          "json_ld",
-          "css"
-        ],
-        "title": "PickKind",
-        "type": "string"
       },
       "PinMessageResponse": {
         "description": "Acknowledgement echoing a message's new pinned state.",
@@ -24367,6 +24797,73 @@
         "title": "ReplyFile",
         "type": "object"
       },
+      "ReplyHabitRequest": {
+        "additionalProperties": false,
+        "description": "The user's word on a kind of reply; false also answers the offer with a no.",
+        "properties": {
+          "is_auto": {
+            "title": "Is Auto",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_auto"
+        ],
+        "title": "ReplyHabitRequest",
+        "type": "object"
+      },
+      "ReplyHabitResponse": {
+        "description": "One kind of reply GAIA writes, and whether it sends those by itself.",
+        "properties": {
+          "auto_sent": {
+            "title": "Auto Sent",
+            "type": "integer"
+          },
+          "is_auto": {
+            "title": "Is Auto",
+            "type": "boolean"
+          },
+          "is_offered": {
+            "description": "Enough yeses to offer that GAIA sends these itself",
+            "title": "Is Offered",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReplyKind"
+          },
+          "streak": {
+            "description": "Yeses in a row to one sent as GAIA wrote it",
+            "title": "Streak",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "streak",
+          "is_auto",
+          "auto_sent",
+          "is_offered"
+        ],
+        "title": "ReplyHabitResponse",
+        "type": "object"
+      },
+      "ReplyHabitsResponse": {
+        "description": "Every kind of reply that may go by itself.",
+        "properties": {
+          "habits": {
+            "items": {
+              "$ref": "#/components/schemas/ReplyHabitResponse"
+            },
+            "title": "Habits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "habits"
+        ],
+        "title": "ReplyHabitsResponse",
+        "type": "object"
+      },
       "ReplyItem": {
         "description": "GAIA's reply: its bubbles and own cards; outcome is None while it is still being written.",
         "properties": {
@@ -24528,6 +25025,17 @@
         ],
         "title": "ReplyItem",
         "type": "object"
+      },
+      "ReplyKind": {
+        "description": "What a reply GAIA wrote does; the user can let it send some of these by itself.",
+        "enum": [
+          "thanks",
+          "answer",
+          "follow_up",
+          "other"
+        ],
+        "title": "ReplyKind",
+        "type": "string"
       },
       "ReplyOutcome": {
         "description": "How a finished reply ended.",
@@ -28467,23 +28975,17 @@
         "type": "object"
       },
       "TaskAskResponse": {
-        "description": "What GAIA is asking before it goes on.",
+        "description": "What waits for the user on a task, in the words the list, the page and a message all show.",
         "properties": {
-          "choices": {
+          "actions": {
+            "description": "What a yes allows, each to be allowed or refused by itself",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AskAction"
             },
-            "title": "Choices",
+            "title": "Actions",
             "type": "array"
           },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/TaskNeed"
-          },
-          "preview": {
+          "after": {
             "anyOf": [
               {
                 "type": "string"
@@ -28492,18 +28994,145 @@
                 "type": "null"
               }
             ],
-            "title": "Preview"
+            "description": "What GAIA does once they did",
+            "title": "After"
+          },
+          "because": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why GAIA wrote or asks it this way",
+            "title": "Because"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "commits": {
+            "default": false,
+            "description": "Whether a yes agrees to or promises something in their name",
+            "title": "Commits",
+            "type": "boolean"
+          },
+          "connects": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of the app they have to sign in to",
+            "title": "Connects"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskDraft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mail that goes out when they say yes"
+          },
+          "facts": {
+            "description": "What in it they can check, with where it was read",
+            "items": {
+              "$ref": "#/components/schemas/AskFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "group": {
+            "$ref": "#/components/schemas/AskGroup",
+            "description": "What they have to do about it"
+          },
+          "happened": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One sentence on what it is about; null when only prompt is known",
+            "title": "Happened"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TaskNeed"
+          },
+          "mail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskMail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mail it is about, as it came in"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why their last yes did not go out",
+            "title": "Problem"
           },
           "prompt": {
+            "description": "The question they are asked",
             "title": "Prompt",
             "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What GAIA made for them to read, as markdown",
+            "title": "Result"
           }
         },
         "required": [
           "kind",
+          "group",
           "id",
+          "happened",
           "prompt",
-          "preview",
+          "because",
+          "mail",
+          "facts",
+          "draft",
+          "result",
+          "commits",
+          "connects",
+          "after",
+          "problem",
+          "actions",
           "choices"
         ],
         "title": "TaskAskResponse",
@@ -28794,6 +29423,49 @@
         "title": "TaskDataCard",
         "type": "object"
       },
+      "TaskDecideRequest": {
+        "additionalProperties": false,
+        "description": "The user's yes or no to what a task stopped at.",
+        "properties": {
+          "approval_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Approval Ids",
+            "type": "array"
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "deny"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the one approval says, in their own words; null leaves it as shown",
+            "title": "Words"
+          }
+        },
+        "required": [
+          "approval_ids",
+          "decision"
+        ],
+        "title": "TaskDecideRequest",
+        "type": "object"
+      },
       "TaskDelivery": {
         "description": "How a finished run's result reaches the user; a task that broke is always told.",
         "enum": [
@@ -28822,7 +29494,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What waits for the user on it; null when nothing does"
           },
           "assignee": {
             "$ref": "#/components/schemas/TaskAssignee"
@@ -28963,6 +29636,11 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "is_inbox": {
+            "description": "It is the Inbox desk, which shows the rest of the mail",
+            "title": "Is Inbox",
+            "type": "boolean"
           },
           "is_published": {
             "description": "Whether a copy of it is on Explore",
@@ -29150,6 +29828,7 @@
           "pause_reason",
           "latest_run",
           "run_count",
+          "ask",
           "completed_at",
           "created_at",
           "body",
@@ -29157,13 +29836,13 @@
           "subtasks",
           "related",
           "notes",
-          "ask",
           "suggestion",
           "reads_only_from_apps",
           "origin",
           "source_url",
           "conversation_id",
-          "is_published"
+          "is_published",
+          "is_inbox"
         ],
         "title": "TaskDetailResponse",
         "type": "object"
@@ -29288,6 +29967,8 @@
         "enum": [
           "approval",
           "question",
+          "draft",
+          "read",
           "connect",
           "reconnect",
           "blind",
@@ -29392,6 +30073,17 @@
             },
             "title": "Apps",
             "type": "array"
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskAskResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What waits for the user on it; null when nothing does"
           },
           "assignee": {
             "$ref": "#/components/schemas/TaskAssignee"
@@ -29626,6 +30318,7 @@
           "pause_reason",
           "latest_run",
           "run_count",
+          "ask",
           "completed_at",
           "created_at"
         ],
@@ -29801,6 +30494,28 @@
           "conversation_id"
         ],
         "title": "TaskRunResponse",
+        "type": "object"
+      },
+      "TaskSendRequest": {
+        "additionalProperties": false,
+        "description": "The user's yes to a mail a task has ready.",
+        "properties": {
+          "words": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mail in their own words; null sends it as shown",
+            "title": "Words"
+          }
+        },
+        "title": "TaskSendRequest",
         "type": "object"
       },
       "TaskSnoozeRequest": {
@@ -30422,7 +31137,7 @@
         "type": "string"
       },
       "TaskWatch": {
-        "description": "What a watch trigger reads and the last thing it saw.",
+        "description": "What a watch trigger reads and the last thing it was sure it saw.",
         "properties": {
           "blind_reason": {
             "anyOf": [
@@ -30446,13 +31161,31 @@
             ],
             "title": "Blind Since"
           },
+          "blind_told_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blind Told At"
+          },
+          "blind_why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blind Why"
+          },
           "condition": {
             "$ref": "#/components/schemas/WatchCondition"
-          },
-          "confirm_twice": {
-            "default": false,
-            "title": "Confirm Twice",
-            "type": "boolean"
           },
           "every_minutes": {
             "title": "Every Minutes",
@@ -30490,29 +31223,6 @@
           },
           "template": {
             "$ref": "#/components/schemas/WatchTemplate"
-          },
-          "unconfirmed_since": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unconfirmed Since"
-          },
-          "unconfirmed_value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unconfirmed Value"
           }
         },
         "required": [
@@ -30521,13 +31231,12 @@
           "source",
           "condition",
           "every_minutes",
-          "confirm_twice",
           "last_value",
           "last_checked_at",
-          "unconfirmed_value",
-          "unconfirmed_since",
           "blind_reason",
-          "blind_since"
+          "blind_since",
+          "blind_why",
+          "blind_told_at"
         ],
         "title": "TaskWatch",
         "type": "object"
@@ -34901,16 +35610,18 @@
         "type": "object"
       },
       "WatchCondition": {
-        "description": "The change asked for; each template reads its own fields, and code compares them.",
+        "description": "The change asked for; each template reads its own fields.",
         "properties": {
-          "about": {
-            "items": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 20,
-            "title": "About",
-            "type": "array"
+          "counts": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counts"
           },
           "direction": {
             "anyOf": [
@@ -35002,42 +35713,33 @@
         "type": "object"
       },
       "WatchPick": {
-        "description": "How to find a watched value, or a list of items, in what the source sends.",
+        "additionalProperties": false,
+        "description": "What a watch reads on its source: lines that say a value, or one of its lists.",
         "properties": {
-          "at": {
-            "title": "At",
+          "list_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List Path"
+          },
+          "spots": {
+            "items": {
+              "$ref": "#/components/schemas/WatchSpot"
+            },
+            "title": "Spots",
+            "type": "array"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
             "type": "string"
-          },
-          "id_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id Key"
-          },
-          "kind": {
-            "$ref": "#/components/schemas/PickKind"
-          },
-          "title_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title Key"
           }
         },
-        "required": [
-          "kind",
-          "at"
-        ],
         "title": "WatchPick",
         "type": "object"
       },
@@ -35141,8 +35843,15 @@
         "type": "string"
       },
       "WatchSource": {
-        "description": "Where a watched value is read.",
+        "description": "Where a watched value is read: an address, a search, or a tool of a connected app.",
         "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
           "integration_id": {
             "anyOf": [
               {
@@ -35153,6 +35862,11 @@
               }
             ],
             "title": "Integration Id"
+          },
+          "is_found": {
+            "default": false,
+            "title": "Is Found",
+            "type": "boolean"
           },
           "label": {
             "title": "Label",
@@ -35168,6 +35882,17 @@
               }
             ]
           },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
           "rung": {
             "$ref": "#/components/schemas/WatchRung"
           },
@@ -35181,6 +35906,17 @@
               }
             ],
             "title": "Site"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
           },
           "url": {
             "anyOf": [
@@ -35199,6 +35935,71 @@
           "label"
         ],
         "title": "WatchSource",
+        "type": "object"
+      },
+      "WatchSpot": {
+        "additionalProperties": false,
+        "description": "A line a watch reads, as it stood when it was last sure of it.\n\nNo address into the page is kept: the line is found again as the one most like this, by what\nstands around it, so a new build of the site does not lose it.",
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "alike": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alike",
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Before",
+            "type": "array"
+          },
+          "beside": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Beside",
+            "type": "array"
+          },
+          "heading": {
+            "default": "",
+            "title": "Heading",
+            "type": "string"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          },
+          "number": {
+            "default": 0,
+            "title": "Number",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "path"
+        ],
+        "title": "WatchSpot",
         "type": "object"
       },
       "WatchTemplate": {
@@ -35723,6 +36524,17 @@
         ],
         "title": "WeeklyBriefSettings",
         "type": "object"
+      },
+      "WhyLeftReason": {
+        "description": "The one-tap answers to \"What stopped you?\".",
+        "enum": [
+          "too_expensive",
+          "unsure_what_it_does",
+          "payment_failed",
+          "not_now"
+        ],
+        "title": "WhyLeftReason",
+        "type": "string"
       },
       "WorkCancelled": {
         "description": "Everything one stop cancelled; all empty when the conversation was idle.",
@@ -36889,6 +37701,148 @@
         "summary": "Get Artifact Pdf",
         "tags": [
           "Artifacts"
+        ]
+      }
+    },
+    "/api/v1/asks/link": {
+      "get": {
+        "description": "List everything that waits for whoever the link is for.",
+        "operationId": "tasks_list_link_asks",
+        "parameters": [
+          {
+            "description": "The token after the # of the link",
+            "in": "header",
+            "name": "x-gaia-ask-link",
+            "required": true,
+            "schema": {
+              "description": "The token after the # of the link",
+              "title": "X-Gaia-Ask-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAsksResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Link Asks",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/asks/link/{task_id}": {
+      "post": {
+        "description": "Answer one of them; a yes or a no counts in a few seconds unless undone.",
+        "operationId": "tasks_answer_link_ask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token after the # of the link",
+            "in": "header",
+            "name": "x-gaia-ask-link",
+            "required": true,
+            "schema": {
+              "description": "The token after the # of the link",
+              "title": "X-Gaia-Ask-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAnswerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Answer Link Ask",
+        "tags": [
+          "Tasks"
         ]
       }
     },
@@ -43749,6 +44703,234 @@
         "summary": "Image To Text",
         "tags": [
           "Image"
+        ]
+      }
+    },
+    "/api/v1/inbox/mail": {
+      "get": {
+        "description": "List the recent mail no task follows, in groups, as it was last sorted.",
+        "operationId": "tasks_get_inbox_mail",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxMailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Inbox Mail",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/inbox/reply-habits": {
+      "get": {
+        "description": "List the kinds of reply that may go by themselves, and how the user has taken each.",
+        "operationId": "tasks_list_reply_habits",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyHabitsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "List Reply Habits",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/inbox/reply-habits/{kind}": {
+      "put": {
+        "description": "Let GAIA send a kind of reply by itself, or have it ask.",
+        "operationId": "tasks_decide_reply_habit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReplyKind"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyHabitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyHabitsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Decide Reply Habit",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/inbox/sort": {
+      "post": {
+        "description": "Sort what came since, at most once every few minutes, and list the mail again.",
+        "operationId": "tasks_sort_inbox_mail",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxMailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Sort Inbox Mail",
+        "tags": [
+          "Tasks"
         ]
       }
     },
@@ -50646,6 +51828,166 @@
         ]
       }
     },
+    "/api/v1/nurture/why-left/{token}": {
+      "get": {
+        "description": "Show where the tapped answer leads; records nothing and unsubscribes nobody.",
+        "operationId": "nurture_open_why_left",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WhyLeftReason"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unknown link"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Open Why Left",
+        "tags": [
+          "Nurture"
+        ]
+      },
+      "post": {
+        "description": "Record the first answer: sent by the opened page, or by the \"Not now\" button.",
+        "operationId": "nurture_send_why_left",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WhyLeftReason"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Unknown link"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Send Why Left",
+        "tags": [
+          "Nurture"
+        ]
+      }
+    },
     "/api/v1/oauth/client-metadata.json": {
       "get": {
         "description": "OAuth Client ID Metadata Document per draft-ietf-oauth-client-id-metadata-document-00.\n\nAuthorization servers fetch this document when encountering a URL-formatted\nclient_id. This enables OAuth flows without pre-registration or DCR.\n\nThe document URL is used as the client_id value.\nSee: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00",
@@ -51727,6 +53069,68 @@
           }
         },
         "summary": "Save Answers",
+        "tags": [
+          "Onboarding"
+        ]
+      }
+    },
+    "/api/v1/onboarding/answers/draft": {
+      "put": {
+        "description": "Keep what the wizard has been told so far, after each question.",
+        "operationId": "onboarding_save_draft_answers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Save Draft Answers",
         "tags": [
           "Onboarding"
         ]
@@ -57511,6 +58915,412 @@
           }
         },
         "summary": "Answer Task",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/decide": {
+      "delete": {
+        "description": "Undo a yes or a no while it is still held.",
+        "operationId": "tasks_take_back_task_decision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Take Back Task Decision",
+        "tags": [
+          "Tasks"
+        ]
+      },
+      "post": {
+        "description": "Say yes or no to what a task stopped at; it counts in a few seconds unless taken back.",
+        "operationId": "tasks_decide_task_approvals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskDecideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Decide Task Approvals",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/read": {
+      "post": {
+        "description": "Say that what a finished task made was read, so it no longer waits.",
+        "operationId": "tasks_mark_task_result_read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Mark Task Result Read",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/send": {
+      "delete": {
+        "description": "Undo a yes while the mail is still held.",
+        "operationId": "tasks_take_back_task_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Take Back Task Draft",
+        "tags": [
+          "Tasks"
+        ]
+      },
+      "post": {
+        "description": "Say yes to the mail a task has ready; it goes out in a few seconds unless taken back.",
+        "operationId": "tasks_send_task_draft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskSendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Send Task Draft",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/tomorrow": {
+      "post": {
+        "description": "Leave what a task asks for tomorrow morning; news on it brings it back sooner.",
+        "operationId": "tasks_put_task_ask_off",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Browser timezone fallback",
+            "in": "header",
+            "name": "x-timezone",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Browser timezone fallback",
+              "title": "X-Timezone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Put Task Ask Off",
         "tags": [
           "Tasks"
         ]

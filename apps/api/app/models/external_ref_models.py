@@ -11,6 +11,8 @@ class ExternalRefSource(StrEnum):
     GMAIL_THREAD = "gmail_thread"
     # A mailbox the Inbox desk triages, keyed by its integration id.
     INBOX_DESK = "inbox_desk"
+    # A question many people mailed the user, keyed by its words: one answer goes to all of them.
+    MAIL_QUESTION = "mail_question"
     # The one task that learns the user from their connected apps, keyed by APP_LEARNER_REF_ID.
     APP_LEARNER = "app_learner"
 

@@ -27,12 +27,15 @@ export const DEFAULT_VIEW: TaskView = {
   showOff: true,
 };
 
+const END_OF_DAY = "24:00";
+
 const PRIORITY_RANK = { high: 0, medium: 1, low: 2, none: 3 } as const;
 
-/** Soonest first: overdue, today, upcoming, then tasks with no date. */
+/** Soonest first: overdue, today, upcoming, then tasks with no date; within a day by the clock, and with no time last. */
 const byDate = (a: Task, b: Task) =>
   (a.when.order ?? Number.POSITIVE_INFINITY) -
-    (b.when.order ?? Number.POSITIVE_INFINITY) || 0;
+    (b.when.order ?? Number.POSITIVE_INFINITY) ||
+  (a.when.time ?? END_OF_DAY).localeCompare(b.when.time ?? END_OF_DAY);
 
 /** Tasks in the chosen order; "newest" is the order they already come in. */
 export function sorted(tasks: Task[], sort: SortKey): Task[] {

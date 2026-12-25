@@ -47,6 +47,8 @@ KEPT = WaitDocument(
 def seams() -> Iterator[SimpleNamespace]:
     with (
         patch.object(ask_user_tool, "ask_question", AsyncMock(return_value=KEPT)) as ask,
+        # create=True: the regression lane runs this suite against a base without it.
+        patch.object(ask_user_tool, "list_in_short", AsyncMock(), create=True) as short,
         patch.object(ask_user_tool, "wait_for_user", AsyncMock()) as wait,
         patch.object(ask_user_tool, "notify_question_pending", AsyncMock()) as notify,
         patch.object(
@@ -57,7 +59,7 @@ def seams() -> Iterator[SimpleNamespace]:
             create=True,
         ) as waiting,
     ):
-        yield SimpleNamespace(ask=ask, wait=wait, notify=notify, waiting=waiting)
+        yield SimpleNamespace(ask=ask, short=short, wait=wait, notify=notify, waiting=waiting)
 
 
 async def _ask(**args: object) -> ToolMessage:
@@ -123,9 +125,27 @@ class TestAskUser:
             "choices": ["Tasks", "Projects"],
             "connects_integration": None,
         }
+        seams.short.assert_not_awaited()
         # Its run says whether anyone waits for the question.
         seams.notify.assert_awaited_once_with(KEPT, None, task_run_id="run-1")
         seams.wait.assert_not_awaited()
+
+    async def test_what_came_up_is_read_before_the_question_and_kept_apart_for_the_list(
+        self, seams: SimpleNamespace
+    ) -> None:
+        asked = await _ask(
+            question="Which one?",
+            happened="Notion has two workspaces called Acme.",
+            about="Notion",
+            choices=["Old", "New"],
+        )
+
+        worded = "Notion has two workspaces called Acme. Which one? Old or New?"
+        assert asked.content == worded
+        assert last_await(seams.ask).args[2] == worded
+        seams.short.assert_awaited_once_with(
+            KEPT, happened="Notion has two workspaces called Acme.", question="Which one?"
+        )
 
     async def test_naming_an_integration_waits_on_its_connection_too(
         self, seams: SimpleNamespace

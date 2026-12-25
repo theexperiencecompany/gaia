@@ -6,6 +6,7 @@ and follow-on is a row of task_triggers, so a task may have none, one or several
 
 from datetime import date, datetime, time
 
+from pydantic import JsonValue
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     PrimaryKeyConstraint,
     Text,
@@ -29,6 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped
 
+from app.constants.mail_groups import ReplyKind
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import InboxDeskAsk, TaskCompleter, WaitingOn
 from app.constants.tasks import (
@@ -493,6 +496,72 @@ class TaskMailThreadRow(Base):
     )
 
 
+class TaskAskRow(Base):
+    """What GAIA prepared for the user to say yes to on a task, in the words every surface shows."""
+
+    __tablename__ = "task_asks"
+
+    task_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    happened: Mapped[str] = mapped_column(
+        Text, nullable=False, comment="One sentence on what happened, as a list shows it"
+    )
+    question: Mapped[str] = mapped_column(
+        Text, nullable=False, comment="What the user is asked about it, in a few words"
+    )
+    because: Mapped[str | None] = mapped_column(
+        Text, comment="Why GAIA wrote or asks it this way; NULL when that is plain"
+    )
+    mail: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        jsonb(), comment="The mail it is about as it came in; NULL when it is about none"
+    )
+    facts: Mapped[list[dict[str, JsonValue]]] = mapped_column(
+        jsonb(),
+        nullable=False,
+        server_default="[]",
+        comment="What in the ask the user can check, each with the words it was read in, read whole",
+    )
+    draft: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        jsonb(),
+        comment="The mail that goes out on a yes, as it is shown; NULL when the question is all "
+        "that is asked",
+    )
+    result: Mapped[str | None] = mapped_column(
+        Text,
+        comment="What GAIA made, as it told the user; NULL unless all that is asked is to read it",
+    )
+    commits: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default="false",
+        comment="Whether a yes agrees to or promises something in the user's name",
+    )
+    reply_kind: Mapped[str | None] = mapped_column(
+        Text, comment="What the reply does, so yeses to the same kind can be counted"
+    )
+    remind_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="The user put it off until then; news on the task ends that"
+    )
+    send_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="The user said yes: the draft goes out then unless taken back"
+    )
+    problem: Mapped[str | None] = mapped_column(
+        Text, comment="Why the last yes did not go out, as the user reads it"
+    )
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        owned_reference("task_id", "tasks", OnDelete.CASCADE),
+        not_blank("happened"),
+        not_blank("question"),
+        one_of("reply_kind", members(ReplyKind)),
+        CheckConstraint("send_at IS NULL OR draft IS NOT NULL", name="sends_a_draft"),
+        CheckConstraint("result IS NULL OR draft IS NULL", name="reads_or_sends"),
+        Index("ix_task_asks_user_id_task_id", "user_id", "task_id"),
+    )
+
+
 class TaskAskedOnceRow(Base):
     """A question a task asks once ever, and the day it first asked it."""
 
@@ -715,15 +784,30 @@ class TaskWatchRow(Base):
         comment="The change asked for, shaped by template, compared in code",
     )
     every_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
-    confirm_twice: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     last_value: Mapped[str | None] = mapped_column(Text)
-    last_checked_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    unconfirmed_value: Mapped[str | None] = mapped_column(
-        Text, comment="A change read once, waiting for a second read to agree before anyone is told"
+    last_checked_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="When it was last proven to be looking at the right thing"
     )
-    unconfirmed_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    prove_by: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="By when it has to be proven again, or the user hears that GAIA can't see it",
+    )
     blind_reason: Mapped[str | None] = mapped_column(Text)
     blind_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    blind_why: Mapped[str | None] = mapped_column(Text)
+    blind_told_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    memory: Mapped[dict[str, object]] = mapped_column(
+        jsonb(),
+        nullable=False,
+        server_default=text("'{}'"),
+        comment="Where on its source it reads, and what it was last asked about",
+    )
+    seen: Mapped[bytes] = mapped_column(
+        LargeBinary,
+        nullable=False,
+        server_default=text("''"),
+        comment="A short mark and a day for everything seen on the source, so nothing old is new",
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -737,28 +821,13 @@ class TaskWatchRow(Base):
             "(blind_reason IS NULL) = (blind_since IS NULL)", name="blind_reason_has_its_time"
         ),
         CheckConstraint(
-            "(unconfirmed_value IS NULL) = (unconfirmed_since IS NULL)",
-            name="unconfirmed_value_has_its_time",
+            "blind_told_at IS NULL OR blind_reason IS NOT NULL", name="only_the_blind_are_told"
         ),
-    )
-
-
-class TaskWatchItemRow(Base):
-    """Something a watch has already told the user about, so it never tells them twice."""
-
-    __tablename__ = "task_watch_items"
-
-    trigger_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("task_watches.trigger_id", ondelete="CASCADE"), nullable=False
-    )
-    item_key: Mapped[str] = mapped_column(Text, nullable=False)
-    seen_at: Mapped[datetime] = mapped_column(
-        AwareDateTime(), nullable=False, server_default=func.now()
-    )
-
-    __table_args__ = (
-        PrimaryKeyConstraint("trigger_id", "item_key"),
-        Index("ix_task_watch_items_seen_at", "seen_at"),
+        Index(
+            "ix_task_watches_prove_by",
+            "prove_by",
+            postgresql_where=text("blind_told_at IS NULL"),
+        ),
     )
 
 

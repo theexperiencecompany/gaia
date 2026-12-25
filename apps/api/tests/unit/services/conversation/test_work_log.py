@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
@@ -43,6 +44,7 @@ from app.services.conversation.work_log import (
     Continuing,
     WorkReport,
     approvals_awaited_by,
+    logged_requests,
     record_approval_requested,
     record_gaia_stop,
     record_user_stop,
@@ -650,3 +652,15 @@ async def test_work_under_a_claim_the_step_no_longer_holds_is_refused_and_logs_n
 
     assert not await record_work_started(step, CONVERSATION, USER, "task-1")
     assert await stored_ids(rt) == ["u1"]
+
+
+@pytest.mark.parametrize("is_logged", [True, False], ids=["a chat with entries", "no such chat"])
+async def test_each_approval_is_read_back_by_its_id_from_one_look(is_logged: bool) -> None:
+    first, second = asked("approval:a1", "t1", "a1"), asked("approval:a2", "t1", "a2")
+    said = user("m1")
+    entries = [SimpleNamespace(entry=entry) for entry in (first, said, second)]
+    read = AsyncMock(return_value=entries if is_logged else None)
+    with patch.object(work_log.conversation_log_repository, "read_log", read):
+        found = await logged_requests(CONVERSATION, USER, ["a1", "a2"])
+    assert found == ({"a1": first, "a2": second} if is_logged else {})
+    read.assert_awaited_once_with(CONVERSATION, user_id=USER, ids=["approval:a1", "approval:a2"])

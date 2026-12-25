@@ -31,8 +31,7 @@ export function nowOf(task: Task): Now | undefined {
   const paused = task.pauseReason && PAUSED[task.pauseReason];
   if (paused) return { text: paused, isPaused: true };
   if (task.state === "paused" || task.state === "done") return undefined;
-  if (task.need === "approval" || task.need === "question")
-    return { text: "Waiting for you" };
+  if (task.ask && task.ask.group !== "fix") return { text: "Waiting for you" };
   if (task.need) return undefined;
   if (task.when.watch) {
     const { reading } = task.when.watch;
@@ -54,6 +53,8 @@ export function nowOf(task: Task): Now | undefined {
 const NEEDS: Record<Exclude<Need, "reconnect" | "connect">, string> = {
   approval: "Needs approval",
   question: "Has a question",
+  draft: "Ready to send",
+  read: "Ready to read",
   blind: "Can't check it",
   broken_link: "Nothing starts it",
 };

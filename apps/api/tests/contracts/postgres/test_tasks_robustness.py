@@ -282,7 +282,7 @@ async def test_deleting_a_person_leaves_nothing_of_theirs_behind(two_tasks: Asyn
             "INSERT INTO task_triggers (id, task_id, user_id, kind, set_by, next_fire_at) VALUES ('w', 'a', :me, 'watch', 'user', now())",
             "INSERT INTO task_watches (trigger_id, sentence, template, source, condition, every_minutes)"
             " VALUES ('w', 's', 'new_items', '{}', '{}', 60)",
-            "INSERT INTO task_watch_items (trigger_id, item_key) VALUES ('w', 'post-1')",
+            "INSERT INTO task_asks (task_id, user_id, happened, question) VALUES ('a', :me, 'It is done.', 'Read it?')",
             "INSERT INTO task_events (id, trigger_id, task_id, user_id, event_key, payload, run_id)"
             " VALUES ('e', 'mail-a', 'a', :me, 'k', '{}', 'run-a')",
             "DELETE FROM users WHERE id = :me",

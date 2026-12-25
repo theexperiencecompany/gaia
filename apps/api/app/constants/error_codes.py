@@ -89,6 +89,7 @@ ACCOUNT_DELETION_UNAVAILABLE = "account_deletion_unavailable"
 TASK_NOT_FOUND = "task_not_found"
 
 # 422 — the edit asks for something a task cannot be: a subtask of a subtask, a reminder with no date.
+ASK_LINK_OVER = "ask_link_over"
 TASK_RULE_BROKEN = "task_rule_broken"
 
 # The reminder to snooze never fired for this user, or its notification is no longer kept.

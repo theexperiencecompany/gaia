@@ -179,29 +179,26 @@ async def test_what_an_app_sends_meanwhile_is_not_even_read(world: World, seams:
 
 
 async def test_a_watch_is_not_looked_at_until_the_account_is_back(world: World) -> None:
-    world.web.put(SHOP, "<b id='p'>$120</b>")
-    await world.watch(
+    world.web.put(SHOP, "<title>Desk</title><h1>Desk</h1><p>Oak</p><b>$120</b>")
+    desk = await world.watch(
         sentence="tell me",
         template="threshold",
-        source={
-            "rung": "page",
-            "label": "Desk",
-            "url": SHOP,
-            "pick": {"kind": "css", "at": "#p"},
-        },
+        source={"rung": "page", "label": "Desk", "url": SHOP, "reads": "$120"},
         condition={"direction": "below", "value": 100},
         every_minutes=60,
     )
     await _delete_the_account()
     world.web.asked.clear()
 
-    world.now += DAY
-    await world.tick()
-    assert world.web.asked == []
+    for _ in range(2):
+        world.now += DAY
+        await world.tick()
+    # Nor is somebody who left told that their page is out of sight.
+    assert (world.web.asked, world.told(desk)) == ([], [])
 
     await _restore_it()
     await world.tick()
-    assert world.web.asked == [SHOP]
+    assert (world.web.asked, world.told(desk)) == ([SHOP], [])
 
 
 async def test_a_reminder_due_meanwhile_is_never_sent(world: World, seams: Seams) -> None:

@@ -1,6 +1,11 @@
 """The ways a request about a task is refused."""
 
-from app.constants.error_codes import REMINDER_NOT_FIRED, TASK_NOT_FOUND, TASK_RULE_BROKEN
+from app.constants.error_codes import (
+    ASK_LINK_OVER,
+    REMINDER_NOT_FIRED,
+    TASK_NOT_FOUND,
+    TASK_RULE_BROKEN,
+)
 from app.utils.errors import AppError, create_error
 
 
@@ -40,9 +45,27 @@ def nothing_asked() -> AppError:
     )
 
 
+def changed_in_gmail() -> AppError:
+    """Say the mail the user read here is no longer the draft Gmail has."""
+    return create_error(
+        "This mail was changed or sent in Gmail. Open it there.",
+        status_code=409,
+        code=TASK_RULE_BROKEN,
+    )
+
+
 def link_not_found() -> AppError:
     """Say nothing listens on a link, whether it never did or its task is gone."""
     return create_error("Nothing listens here", status_code=404, code=TASK_NOT_FOUND)
+
+
+def ask_link_over() -> AppError:
+    """Say a link to what waits for the user no longer opens it."""
+    return create_error(
+        "This link is over. Open GAIA to see what needs you.",
+        status_code=401,
+        code=ASK_LINK_OVER,
+    )
 
 
 def request_refused() -> AppError:

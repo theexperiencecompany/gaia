@@ -21,7 +21,7 @@ from app.models.external_ref_models import ExternalRef
 from app.models.task_models import LatestRun, TaskAsk, TaskDocument, TaskTriggerDocument
 from app.services.briefing.candidates.subjects import subject_key
 from app.services.briefing.clock import UserClock
-from app.services.tasks.reading import asks_of
+from app.services.tasks.asks import asks_of
 from app.services.tasks.state import is_repeating
 
 #: The tasks one brief reads at most, far past what anyone has.
@@ -193,8 +193,8 @@ async def read_work(user_id: str, since: datetime) -> BriefReads:
     """Read what the run reports of the user's work, once: completed since since, and everything open."""
     done = await task_repository.list_done(user_id, limit=_DONE_LIMIT, since=since)
     still_open = await task_repository.list_open(user_id, limit=_OPEN_LIMIT)
-    facts = await _facts_of(user_id, [*done, *still_open])
     now = datetime.now(UTC)
+    facts = await _facts_of(user_id, [*done, *still_open], now)
     todo = sorted(
         (t for t in still_open if _is_open_now(t, now)), key=lambda t: t.activity_at, reverse=True
     )
@@ -271,12 +271,12 @@ class _Facts:
         )
 
 
-async def _facts_of(user_id: str, tasks: list[TaskDocument]) -> _Facts:
+async def _facts_of(user_id: str, tasks: list[TaskDocument], now: datetime) -> _Facts:
     ids = [task.id for task in tasks]
     return _Facts(
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         runs=await task_run_repository.latest(user_id, ids),
-        asks=await asks_of(user_id),
+        asks=await asks_of(user_id, now),
         canvases=await task_repository.notes_of(ids, TaskDocumentKind.CANVAS),
     )
 

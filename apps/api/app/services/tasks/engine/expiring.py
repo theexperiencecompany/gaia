@@ -29,6 +29,7 @@ from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.one_by_one import one_by_one
 from app.services.tasks.listeners import let_go
 from app.services.tasks.state import has_nothing_left
+from app.services.tasks.watching.telling import tell_never
 from app.utils.timezone import Timezone
 
 
@@ -58,7 +59,10 @@ async def _stop_listening(seen: TaskTriggerDocument, now: datetime) -> bool:
     await task_trigger_repository.update(trigger.id, user_id=trigger.user_id, update=ended)
     await let_go([trigger])
     never_came = trigger.fire_count == 0 and trigger.last_event_at is None
-    if never_came and trigger.kind is not TriggerKind.TASK and task.completed_at is None:
+    if never_came and trigger.watch is not None and trigger.set_by is TriggerSetter.USER:
+        if task.is_live:
+            await tell_never(task, trigger, trigger.watch, trigger.expires_at, now)
+    elif never_came and trigger.kind is not TriggerKind.TASK and task.completed_at is None:
         note = NEVER_CAME_NOTE.format(
             event=_named(trigger),
             day=await _day(task, trigger.expires_at),

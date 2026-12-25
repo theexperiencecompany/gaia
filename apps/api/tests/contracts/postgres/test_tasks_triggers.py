@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.constants.account_deletion import DeletionSurface
-from app.constants.tasks import TriggerSetter, TriggerStatus, WebhookSigning
+from app.constants.tasks import BlindReason, TriggerSetter, TriggerStatus, WebhookSigning
 from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.task_triggers import task_trigger_repository as triggers
 from app.db.repositories.tasks import task_repository
@@ -25,6 +25,7 @@ from app.models.task_models import (
     TaskWatch,
     WatchNote,
 )
+from app.models.watch_models import WatchKept, WatchMemory, WatchPick
 from app.services.tasks.clocks import follow_the_user, next_time, restart_clocks, spread_offset
 from app.services.tasks.engine.next_look import gaias_check, look_at
 from shared.py.ids import new_object_id
@@ -218,18 +219,36 @@ def _watch() -> TaskWatch:
 async def test_a_watch_remembers_what_it_saw_and_nothing_of_another() -> None:
     task = await _task()
     one, two = await _on(task, **WATCH), await _on(task, **WATCH)
+    begun = WatchMemory(pick=WatchPick(title="Desk"))
     for each in (one, two):
-        await triggers.add_watch(each, _watch())
+        await triggers.add_watch(each, _watch(), WatchNote(memory=begun, seen=b"one"))
+    later = WatchMemory(pick=WatchPick(title="Oak desk"), is_true=True, puzzled_by=["x"])
     await triggers.note_check(one, WatchNote(last_checked_at=NOW, last_value="Sold"))
-    await triggers.note_check(one, WatchNote(last_checked_at=NOW + HOUR))
-    await triggers.remember_items(one, [])
-    await triggers.remember_items(one, ["a", "b"])
-    await triggers.remember_items(one, ["b", "c"])
+    await triggers.note_check(one, WatchNote(last_checked_at=NOW + HOUR, memory=later))
+    await triggers.note_check(one, WatchNote(seen=b"\x00two"))
     stored = await _of(task)
     seen = _watch().model_copy(update={"last_checked_at": NOW + HOUR, "last_value": "Sold"})
     assert (stored[one].watch, stored[two].watch) == (seen, _watch())
-    assert await triggers.known_items(one) == {"a", "b", "c"}
-    assert await triggers.known_items(two) == set()
+    assert await triggers.kept_of(one) == WatchKept(memory=later, seen=b"\x00two")
+    assert await triggers.kept_of(two) == WatchKept(memory=begun, seen=b"one")
+
+
+async def test_only_a_live_watch_past_its_time_unproven_and_untold_is_out_of_sight() -> None:
+    task, off = await _task(), await _task(paused_at=NOW)
+    dark = {"blind_reason": BlindReason.BLOCKED, "blind_since": NOW - HOUR}
+
+    async def _watching(on: TaskDocument, noted: dict[str, object], **fields: object) -> str:
+        trigger = await _on(on, **WATCH, **fields)
+        await triggers.add_watch(trigger, _watch(), WatchNote.model_validate(noted))
+        return trigger
+
+    late = await _watching(task, {"prove_by": NOW})
+    await _watching(task, {"prove_by": NOW - DAY, **dark, "blind_told_at": NOW - MINUTE})
+    await _watching(task, {"prove_by": NOW + MINUTE, **dark})
+    await _watching(task, {})
+    await _watching(off, {"prove_by": NOW - DAY})
+    await _watching(task, {"prove_by": NOW - DAY}, status="ended")
+    assert _ids(await triggers.out_of_sight(NOW, limit=10)) == [late]
 
 
 async def test_a_link_says_whose_it_is_and_how_its_requests_are_checked() -> None:
@@ -330,10 +349,11 @@ async def test_a_task_switched_on_again_is_due_at_its_next_time_never_at_those_i
         "ended": await _on(task, **DAILY, status="ended"),
         "mail": await _on(task, **MAIL),
     }
-    await triggers.add_watch(made["watch"], _watch())
+    await triggers.add_watch(made["watch"], _watch(), WatchNote())
     for name, due in (("deadline", NOW + DAY), ("missed deadline", NOW - DAY)):
         condition = _watch().condition.model_copy(update={"reply_by": due})
-        await triggers.add_watch(made[name], _watch().model_copy(update={"condition": condition}))
+        due_watch = _watch().model_copy(update={"condition": condition})
+        await triggers.add_watch(made[name], due_watch, WatchNote())
 
     await restart_clocks(list((await _of(task)).values()), KOLKATA, NOW)
 

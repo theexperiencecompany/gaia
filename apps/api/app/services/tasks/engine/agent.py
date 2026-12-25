@@ -48,7 +48,7 @@ from app.models.workflow_models import TriggerType
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil.their_words import words_for_task
 from app.services.quiet_hours import message_class
-from app.services.tasks.engine.delivering import deliver
+from app.services.tasks.engine.delivering import as_read, deliver
 from app.services.tasks.engine.prompt import brief_run, how_to_end
 from app.services.tasks.engine.shortcuts import (
     Replayed,
@@ -63,7 +63,11 @@ from app.workers.queue import enqueue_worker_job
 from shared.py.analytics.context import current_analytics_context
 
 #: What of a user's a task can be about that is in their Gmail.
-_IN_GMAIL = (ExternalRefSource.GMAIL_THREAD, ExternalRefSource.INBOX_DESK)
+_IN_GMAIL = (
+    ExternalRefSource.GMAIL_THREAD,
+    ExternalRefSource.INBOX_DESK,
+    ExternalRefSource.MAIL_QUESTION,
+)
 _TRIGGER_TYPES = {
     RunCause.MANUAL: TriggerType.MANUAL,
     RunCause.SCHEDULE: TriggerType.SCHEDULE,
@@ -225,13 +229,15 @@ async def _done(
     is_repeating: bool,
 ) -> RunResult:
     """Deliver what a run found and close it as done."""
+    delivery = await _tell(task, finished, is_repeating=is_repeating)
     return RunResult(
         status="success",
         is_waiting=finished.asked,
         summary=clip_text(finished.result_text.strip(), TASK_RUN_SUMMARY_MAX_CHARS) or None,
         trace=trace,
         conversation_id=finished.conversation_id,
-        delivery=await _tell(task, finished, is_repeating=is_repeating),
+        delivery=delivery,
+        told=None if delivery is None else await as_read(task.user_id, finished.write_up),
         record=finished.record,
     )
 

@@ -129,6 +129,8 @@ class ApprovalDetail(BaseModel):
     value: str
     # Long text (an email body): the web card keeps it behind its details toggle.
     expandable: bool = False
+    #: The one text a call puts in front of somebody, line breaks and all; None for any other fact.
+    written: str | None = None
 
 
 class ApprovalDescription(BaseModel):
@@ -204,6 +206,8 @@ class ApprovalLedgerDocument(Document, ApprovalProposal):
     executing_started_at: datetime | None = None
     #: The bot chat a background work's approval was sent to, where a reply decides it.
     reply_to: str | None = None
+    #: The user answered it on its task; the answer counts from then unless they take it back.
+    answer_at: datetime | None = None
 
     @property
     def standing(self) -> str:

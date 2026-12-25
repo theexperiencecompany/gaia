@@ -10,7 +10,6 @@ from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
     TASK_CHECKLIST_MAX,
     TASK_TRIGGERS_MAX,
-    WATCH_LASTS,
     TaskAssignee,
     TaskDelivery,
     TaskOrigin,
@@ -24,6 +23,7 @@ from app.constants.trigger_gates import GateAuthor
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import new_task_id, task_repository
 from app.db.unit_of_work import unit_of_work
@@ -72,6 +72,7 @@ from shared.py.analytics.catalog.tasks import (
     TaskCreated,
     TaskDeleted,
     TaskFinished,
+    TaskResultRead,
     TaskUpdated,
 )
 from shared.py.ids import new_object_id
@@ -306,6 +307,15 @@ async def delete_task(user_id: str, task_id: str) -> None:
         raise task_not_found(task_id)
     count(user_id, TaskDeleted())
     state_changed(user_id)
+
+
+@unit_of_work
+async def mark_read(user_id: str, task_id: str) -> None:
+    """Put away what a finished task made, now that the user has read it; saying so twice is fine."""
+    await require_task(user_id, task_id)
+    if await task_ask_repository.was_read(user_id, task_id):
+        count(user_id, TaskResultRead())
+        state_changed(user_id)
 
 
 @unit_of_work
@@ -651,13 +661,9 @@ def _trigger_columns(
         case WebhookTriggerInput():
             return columns
         case WatchTriggerInput():
-            # A deadline is looked at when it comes; anything else at its next check.
-            first = trigger.condition.reply_by or now + timedelta(minutes=trigger.every_minutes)
-            is_once = trigger.template is not WatchTemplate.NEW_ITEMS
             return columns | {
-                "next_fire_at": first if is_live else None,
-                "max_fires": trigger.max_fires or (1 if is_once else None),
-                "expires_at": trigger.expires_at or now + WATCH_LASTS,
+                "next_fire_at": _first_look(trigger, now, agreed) if is_live else None,
+                "max_fires": trigger.max_fires or (None if _goes_on(trigger) else 1),
             }
         case EventTriggerInput():
             if not isinstance(agreed, Listening):
@@ -677,6 +683,27 @@ def _trigger_columns(
                 if trigger.only_if
                 else None,
             }
+
+
+def _first_look(trigger: WatchTriggerInput, now: datetime, agreed: Agreed | None) -> datetime:
+    """Return when a watch first looks: at a reply's deadline, at once when it is so already, else at its next check."""
+    if trigger.template is WatchTemplate.REPLY_BY and trigger.condition.reply_by is not None:
+        return trigger.condition.reply_by
+    if isinstance(agreed, Watching) and agreed.is_due_now:
+        return now
+    return now + timedelta(minutes=trigger.every_minutes)
+
+
+def _goes_on(trigger: WatchTriggerInput) -> bool:
+    """Whether a watch goes on once it has told something.
+
+    A list has more to come, a site goes down again, and a status followed change by change has a
+    next one. A search is for one event, so its first sure report is what was waited for.
+    """
+    if trigger.template is WatchTemplate.NEW_ITEMS:
+        return trigger.source.query is None
+    is_followed = trigger.template is WatchTemplate.STATE and trigger.condition.target is None
+    return is_followed or trigger.template is WatchTemplate.UPTIME
 
 
 @unit_of_work
@@ -710,10 +737,7 @@ async def _insert_trigger(
     if isinstance(trigger, WebhookTriggerInput):
         await _give_link(stored, trigger)
     if isinstance(agreed, Watching):
-        await task_trigger_repository.add_watch(
-            stored.id, agreed.watch.model_copy(update={"last_checked_at": now})
-        )
-        await task_trigger_repository.remember_items(stored.id, agreed.keys)
+        await task_trigger_repository.add_watch(stored.id, agreed.watch, agreed.noted)
     return stored
 
 

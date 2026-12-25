@@ -48,11 +48,10 @@ function toWatch(
         ? { value: watch.last_value, at: watch.last_checked_at }
         : undefined,
     everyMinutes: watch.every_minutes,
-    confirmTwice: watch.confirm_twice,
     expiresAt: trigger.expires_at ?? undefined,
     blind:
       watch.blind_reason && watch.blind_since
-        ? { reason: watch.blind_reason, since: watch.blind_since }
+        ? { reason: watch.blind_reason, why: watch.blind_why ?? undefined }
         : undefined,
     alerts: trigger.fire_count,
   };
@@ -156,10 +155,10 @@ function panelOf(
       isByGaia: false,
       isReadOnly: false,
       isPublished: false,
+      isInbox: false,
     };
   return {
     body: task.body ?? undefined,
-    ask: task.ask ?? undefined,
     source: task.source_url
       ? { app: "gmail", url: task.source_url }
       : undefined,
@@ -171,6 +170,7 @@ function panelOf(
     isByGaia: task.origin === "system",
     isReadOnly: task.reads_only_from_apps,
     isPublished: task.is_published,
+    isInbox: task.is_inbox,
   };
 }
 
@@ -202,6 +202,7 @@ export function toTask(
     when: task.state === "done" ? { ...when, overdue: false } : when,
     others,
     need: task.needs ?? undefined,
+    ask: task.ask ?? undefined,
     waitingFor: task.waiting_for ?? undefined,
     nextCheck: checks[0],
     apps: task.apps.map((app) => ({

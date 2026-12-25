@@ -33,8 +33,8 @@ export default function TasksMovedBanner({ tasks }: { tasks: Task[] }) {
           Todos and Workflows are now Tasks
         </p>
         <p className="text-sm leading-5 text-ink-muted">
-          Everything you had is here. Your to-dos are on your plate; workflows,
-          and anything GAIA was tracking, are on GAIA's.
+          Everything you had is here. Workflows, and anything GAIA was tracking,
+          are under What GAIA is doing.
         </p>
       </div>
       <GaiaButton

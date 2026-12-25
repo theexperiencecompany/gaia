@@ -6,12 +6,14 @@ failed in the database instead of at the model.
 """
 
 from datetime import UTC, date, datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ValidationError
 import pytest
 
 from app.models.document_models import Document
 from app.models.field_types import (
+    LEFT_OUT_IF_BLANK,
     ClassifierFingerprint,
     CurrencyCode,
     FiniteFloat,
@@ -105,3 +107,15 @@ def test_a_day_inside_a_month_is_refused_with_the_rule() -> None:
         ValidationError, match=value_error_match("a month is stored as its first day")
     ):
         _Fields(month=date(2026, 1, 2))
+
+
+@pytest.mark.parametrize(
+    ("sent", "read"), [("", None), ("  ", None), (None, None), ("Riverside ", "Riverside "), (3, 3)]
+)
+def test_a_part_left_blank_reads_as_left_out_and_anything_else_as_it_was(
+    sent: object, read: object
+) -> None:
+    class Said(BaseModel):
+        part: Annotated[str | int | None, LEFT_OUT_IF_BLANK] = None
+
+    assert Said.model_validate({"part": sent}).part == read

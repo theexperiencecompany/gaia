@@ -21,6 +21,7 @@ from app.constants.briefing import (
 )
 from app.constants.email import EmailTopic
 from app.constants.notifications import (
+    LINK_BUTTON_LABELS,
     BriefNotificationKind,
     DeliveryChannelType,
     NotificationChannel,
@@ -40,6 +41,7 @@ from app.models.brief_view_models import (
     BriefNotificationMetadata,
 )
 from app.models.chat_models import SystemPurpose
+from app.models.conversation_log_models import NoticeLink
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -76,6 +78,8 @@ from app.services.delivery.chat_channel import (
 from app.services.notification.channel_preferences import wants_email
 from app.services.notification_service import notification_service
 from app.services.outbound_delivery import OutboundResult
+from app.services.tasks.ask_link import ask_link
+from app.services.tasks.asks import asks_of
 from app.utils.auth_utils import build_user_context
 from shared.py.wide_events import log
 
@@ -148,6 +152,14 @@ async def _notify(
     return reached
 
 
+async def _what_waits(user_id: str) -> tuple[NoticeLink, ...]:
+    """Return the button that opens everything their tasks wait for them on; none when nothing does."""
+    if not await asks_of(user_id, datetime.now(UTC)):
+        return ()
+    link = ask_link(user_id)
+    return (NoticeLink(label=LINK_BUTTON_LABELS[link.purpose], url=link.url),)
+
+
 async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: BriefingModel) -> bool:
     """Post the edition captioned with GAIA's message into the user's DM, like a text.
 
@@ -161,7 +173,7 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
             notice_id=f"brief:{brief.id}:{channel.source.value}",
             text=brief_message(payload),
             origin=f"{brief.kind} brief",
-            links=brief_links(payload, brief.link),
+            links=(*await _what_waits(user.id), *brief_links(payload, brief.link)),
             message_class=ProactiveMessageClass.ROUTINE,
             image_url=await edition_url(
                 edition.key,

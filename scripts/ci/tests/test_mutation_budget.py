@@ -155,9 +155,9 @@ def test_every_worker_up_to_the_cap_gets_its_own_redis_db_even_on_a_pinned_url()
 
 def test_a_part_stopped_at_its_cap_leaves_no_duration_behind(tmp_path: Path) -> None:
     """Regression: capped parts (exit 1, like survivors) still summed into the module's cost."""
-    capped = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="1-3", part=1, parts=3)
-    survived = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="4-6", part=2, parts=3)
-    clean = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="7-9", part=3, parts=3)
+    capped = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 9, scope="[[1,3]]", part=1, parts=3)
+    survived = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 9, scope="[[4,6]]", part=2, parts=3)
+    clean = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 9, scope="[[7,9]]", part=3, parts=3)
     runs = [
         mutation.ModuleRun(capped, exit_code=1, seconds=2.0),
         mutation.ModuleRun(survived, exit_code=1, seconds=250.0),
@@ -169,19 +169,73 @@ def test_a_part_stopped_at_its_cap_leaves_no_duration_behind(tmp_path: Path) -> 
     ]
     durations = tmp_path / f"shard{mutation_report.DURATIONS_SUFFIX}"
 
-    mutation.write_history([capped, survived, clean], runs, verdicts, durations)
+    mutation.write_history(runs, verdicts, durations)
 
     assert json.loads(durations.read_text()) == {survived.label: 250.0, clean.label: 300.0}
 
 
+def _recorded(tmp_path: Path, *ran: tuple[mutation.ModuleWork, str]) -> dict[str, object]:
+    """Return the proofs a shard writes when each of these pieces ended with this status."""
+    durations = tmp_path / f"shard{mutation_report.DURATIONS_SUFFIX}"
+    mutation.write_history(
+        [mutation.ModuleRun(work, exit_code=0, seconds=300.0) for work, _ in ran],
+        [
+            mutation_report.ModuleVerdict(work.module, status, f"apps/api/{work.module}")
+            for work, status in ran
+        ],
+        durations,
+    )
+    proofs: dict[str, object] = json.loads(
+        (tmp_path / f"shard{mutation.PROOFS_SUFFIX}").read_text()
+    )
+    return proofs
+
+
+def test_pieces_of_one_module_in_one_shard_each_record_their_own_lines(tmp_path: Path) -> None:
+    whole = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 9)
+    first, second = (
+        dataclasses.replace(whole, scope=scope, part=part, parts=2)
+        for part, scope in ((1, "[[1,3]]"), (2, "[[4,9]]"))
+    )
+
+    proofs = _recorded(tmp_path, (first, "pass"), (second, "pass"))
+
+    key = whole.proof_key()
+    assert proofs == {
+        "app/x.py": [
+            {"key": key, "judged": [[1, 9]], "lines": [[1, 3]]},
+            {"key": key, "judged": [[1, 9]], "lines": [[4, 9]]},
+        ]
+    }
+
+
+@pytest.mark.parametrize("status", [s for s in mutation.Status if s != mutation.Status.PASS])
+def test_a_piece_that_did_not_pass_proves_no_line(tmp_path: Path, status: str) -> None:
+    piece = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 9, scope="[[1,3]]", part=1, parts=3)
+
+    assert _recorded(tmp_path, (piece, status)) == {}
+
+
+def test_the_lines_left_of_a_module_do_not_measure_the_whole_of_it(tmp_path: Path) -> None:
+    """Its seconds would otherwise plan the module at a fraction of its cost once its tests change."""
+    rest = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 2, scope="[[8,9]]", is_rest=True)
+
+    proofs = _recorded(tmp_path, (rest, "pass"))
+
+    assert json.loads((tmp_path / f"shard{mutation_report.DURATIONS_SUFFIX}").read_text()) == {}
+    assert proofs == {
+        "app/x.py": [{"key": rest.proof_key(), "judged": [[1, 9]], "lines": [[8, 9]]}]
+    }
+
+
 def _capped_part_bounds(tmp_path: Path, derived_cap: int | None) -> object:
-    part = mutation.ModuleWork("app/x.py", (), "1-9", 300, scope="1-3", part=1, parts=8)
+    part = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 300, scope="[[1,3]]", part=1, parts=8)
     run = mutation.ModuleRun(part, exit_code=1, seconds=1080.4, derived_cap=derived_cap)
     verdict = mutation_report.ModuleVerdict(
         module="app/x.py", status=mutation.Status.TIMED_OUT, path="apps/api/app/x.py"
     )
     durations = tmp_path / f"shard{mutation_report.DURATIONS_SUFFIX}"
-    mutation.write_history([part], [run], [verdict], durations)
+    mutation.write_history([run], [verdict], durations)
     return json.loads((tmp_path / f"shard{mutation.LOWER_BOUNDS_SUFFIX}").read_text())
 
 
@@ -194,8 +248,8 @@ def test_a_part_stopped_at_its_own_cap_records_the_cap_as_a_lower_bound(tmp_path
 
 def test_a_run_that_graded_nothing_keeps_an_earlier_floor(tmp_path: Path) -> None:
     """Review on #2254: a clean-test ERROR wrote its short seconds and replaced a timeout's floor."""
-    capped = mutation.ModuleWork("app/x.py", (), "1-9", 300, scope="1-3", part=1, parts=8)
-    errored = mutation.ModuleWork("app/x.py", (), "1-9", 300)
+    capped = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 300, scope="[[1,3]]", part=1, parts=8)
+    errored = mutation.ModuleWork("app/x.py", (), "[[1,9]]", 300)
     for run_id, work, status, cap in (
         ("101", capped, mutation.Status.TIMED_OUT, 1075),
         ("205", errored, mutation.Status.ERROR, None),
@@ -206,7 +260,7 @@ def test_a_run_that_graded_nothing_keeps_an_earlier_floor(tmp_path: Path) -> Non
             module="app/x.py", status=status, path="apps/api/app/x.py"
         )
         run = mutation.ModuleRun(work, exit_code=1, seconds=4.0, derived_cap=cap)
-        mutation.write_history([work], [run], [verdict], shard / mutation.DURATIONS_FILE)
+        mutation.write_history([run], [verdict], shard / mutation.DURATIONS_FILE)
 
     assert mutation.measured_durations(tmp_path) == {}
     floor = (1075 - mutation.MODULE_OVERHEAD_SECONDS) / 300

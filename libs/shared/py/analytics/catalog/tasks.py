@@ -8,6 +8,8 @@ from shared.py.analytics.catalog.properties import Identifier, ObjectIdStr
 
 __all__ = [
     "TaskAppLearnerProvisioned",
+    "TaskAskAnswered",
+    "TaskAskPutOff",
     "TaskCreated",
     "TaskDeleted",
     "TaskFinished",
@@ -148,6 +150,30 @@ class TaskReminderSnoozed(ServerEvent):
     event: ClassVar[str] = "task:reminder_snoozed"
     previous_names: ClassVar[tuple[str, ...]] = ("reminder:snoozed",)
     budget_per_user_day: ClassVar[int] = 50
+
+
+class TaskAskAnswered(ServerEvent):
+    """A user said yes to a mail GAIA had ready on a task."""
+
+    event: ClassVar[str] = "task:ask_answered"
+    budget_per_user_day: ClassVar[int] = 300
+
+    #: They changed the words before they sent it.
+    is_reworded: bool
+
+
+class TaskAskPutOff(ServerEvent):
+    """A user left something a task asks of them for tomorrow."""
+
+    event: ClassVar[str] = "task:ask_put_off"
+    budget_per_user_day: ClassVar[int] = 300
+
+
+class TaskResultRead(ServerEvent):
+    """A user said they read what GAIA made for a task."""
+
+    event: ClassVar[str] = "task:result_read"
+    budget_per_user_day: ClassVar[int] = 300
 
 
 class TaskInboxDeskProvisioned(ServerEvent):

@@ -30,7 +30,7 @@ def on_mail_thread(thread_id: str) -> SubscriptionCondition:
 
 
 def ref_watch(ref: ExternalRef) -> RefWatch | None:
-    """Say what to watch for ref: a thread both ways; the desk and the app learner run on their own, so none."""
+    """Say what to watch for ref: a thread both ways; what runs on its own has none."""
     match ref.source:
         case ExternalRefSource.GMAIL_THREAD:
             return RefWatch(
@@ -38,6 +38,10 @@ def ref_watch(ref: ExternalRef) -> RefWatch | None:
                 (GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME),
                 ref.account,
             )
-        case ExternalRefSource.INBOX_DESK | ExternalRefSource.APP_LEARNER:
+        case (
+            ExternalRefSource.INBOX_DESK
+            | ExternalRefSource.APP_LEARNER
+            | ExternalRefSource.MAIL_QUESTION
+        ):
             return None
     assert_never(ref.source)  # pragma: no mutate — unreachable while every source has a case

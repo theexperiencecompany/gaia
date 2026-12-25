@@ -71,12 +71,56 @@ class TaskNeed(StrEnum):
 
     APPROVAL = "approval"
     QUESTION = "question"
+    #: A mail GAIA wrote goes out when the user says so.
+    DRAFT = "draft"
+    #: What GAIA made for the user is there to read. The task itself is done.
+    READ = "read"
     CONNECT = "connect"
     RECONNECT = "reconnect"
     #: A watch cannot read its source.
     BLIND = "blind"
     #: The task it was to follow was deleted, so nothing will ever start it.
     BROKEN_LINK = "broken_link"
+
+
+class AskGroup(StrEnum):
+    """What the user has to do about something that waits for them, as the page sorts it."""
+
+    #: Say yes or no, or pick.
+    DECIDE = "decide"
+    #: Send what GAIA wrote in their name.
+    REPLY = "reply"
+    #: Sign in, connect, or put right what GAIA cannot reach.
+    FIX = "fix"
+    #: Write again to somebody who went quiet.
+    FOLLOW_UP = "follow_up"
+    #: Read what GAIA made for them.
+    LOOK = "look"
+
+
+class ResultKind(StrEnum):
+    """What a finished task leaves the user with."""
+
+    #: Something they asked to read or open. It waits for them under Needs you.
+    READING = "reading"
+    #: Something done for them.
+    DEED = "deed"
+    #: It was not needed any more, or there was nothing to find.
+    NOTHING = "nothing"
+
+
+#: What the user is asked of finished work, and how long it waits to be read before it is only a done task.
+READ_QUESTION: Final[str] = "Take a look?"
+READ_WITHIN: Final[timedelta] = timedelta(days=3)
+#: The one line on what is ready. The run is asked for 90, so one that says a little more is kept.
+READY_MAX_CHARS: Final[int] = 160
+
+#: How long a mail the user said yes to is held back, for them to take it back.
+SEND_HOLD: Final[timedelta] = timedelta(seconds=8)
+#: How long a link in a message opens what waits for the user, with no sign-in.
+ASK_LINK_LIFE: Final[timedelta] = timedelta(days=3)
+#: The most approvals one answer is for: every one a list read returns.
+TASK_APPROVALS_AT_ONCE: Final[int] = 200
 
 
 class TriggerKind(StrEnum):
@@ -128,7 +172,7 @@ class WatchTemplate(StrEnum):
     REPLY_BY = "reply_by"
     #: A site stops answering.
     UPTIME = "uptime"
-    #: No single source: GAIA looks for it once a day.
+    #: Nothing code can read: GAIA looks for it itself, once a day.
     OPEN = "open"
 
 
@@ -143,22 +187,12 @@ class WatchRung(StrEnum):
     AGENT = "agent"
 
 
-class PickKind(StrEnum):
-    """How a watched value is picked out of what its source sends."""
-
-    #: A dotted path into JSON.
-    JSON = "json"
-    #: A dotted path into the data a page carries for search engines.
-    JSON_LD = "json_ld"
-    #: A CSS selector on the page as it is served.
-    CSS = "css"
-
-
 class BlindReason(StrEnum):
     """Why a watch cannot read its source."""
 
     SIGNED_OUT = "signed_out"
     BLOCKED = "blocked"
+    #: It answers, but what was watched is not there any more, or can't be told.
     PAGE_CHANGED = "page_changed"
     #: It does not answer, or answers with an error of its own.
     UNREACHABLE = "unreachable"
@@ -268,42 +302,55 @@ WEBHOOK_BODY_MAX_BYTES: Final = 256 * 1024
 WEBHOOK_RATE_LIMIT: Final = "120/minute"
 #: How old a Stripe signature may be before it counts as replayed.
 STRIPE_SIGNATURE_MAX_AGE: Final = timedelta(minutes=5)
-#: The rungs code reads by itself; on the others every check is GAIA looking, once a day at most.
-CODE_RUNGS: Final = frozenset({WatchRung.API, WatchRung.FEED, WatchRung.PAGE})
+#: The rungs code reads by itself; on the last one every check is GAIA looking, once a day at most.
+CODE_RUNGS: Final = frozenset(set(WatchRung) - {WatchRung.AGENT})
 #: The fastest each rung may be read, in minutes.
 WATCH_FLOOR_MINUTES: Final = MappingProxyType(
     {
         WatchRung.API: 1,
         WatchRung.FEED: 1,
         WatchRung.PAGE: 15,
-        WatchRung.CONNECTOR: 1440,
-        WatchRung.BROWSER: 1440,
+        WatchRung.CONNECTOR: 15,
+        # A browser draws at most two pages at once, for everyone.
+        WatchRung.BROWSER: 120,
         WatchRung.AGENT: 1440,
     }
 )
 WATCH_SLOWEST_MINUTES: Final = 7 * 1440
+#: How often a page read as its server sends it is held against what a browser shows of it.
+WATCH_DRAWN_EVERY: Final = timedelta(days=1)
+#: A look costs next to nothing and what comes and goes between two is never seen, so GAIA itself picks no slower.
+WATCH_UNHURRIED_MINUTES: Final = 60
 #: A site's uptime is worth asking every minute, whatever serves it.
 UPTIME_FLOOR_MINUTES: Final = 1
-#: How long a watch lasts when nobody says.
-WATCH_LASTS: Final = timedelta(days=90)
+#: The fastest one search is made again, and how many of its results are read.
+WATCH_SEARCH_FLOOR_MINUTES: Final = 180
+WATCH_SEARCH_RESULTS: Final = 20
 #: How far past its lead the work a task starts early is looked for, so a late tick misses none.
 RUN_AHEAD_WINDOW: Final = timedelta(hours=1)
-#: How soon a change read once is read again before anyone hears of it.
-WATCH_SECOND_READ: Final = timedelta(minutes=1)
-#: A source out of sight this long needs the user; this much longer, and GAIA looks for another way.
+#: A source out of sight this long shows on the task's page.
 WATCH_BLIND_GRACE: Final = timedelta(hours=1)
-WATCH_BLIND_LIMIT: Final = timedelta(hours=72)
-#: Checks one tick makes, how many at once, and how long and how large one may be.
+#: How long past its next look a watch may go unproven before the user is told GAIA can't see it.
+WATCH_PATIENCE: Final = timedelta(hours=3)
+#: How long a watch nobody looked at in time gets to be looked at before its user is told of that.
+WATCH_CATCH_UP: Final = timedelta(minutes=10)
+#: A site that comes and goes is told of less often: each loss within a week doubles the wait, up to this.
+WATCH_PATIENCE_MOST: Final = timedelta(days=1)
+WATCH_LOSSES_COUNT_FOR: Final = timedelta(days=7)
+#: A site is down when it has not answered for this long: one missed request is not an outage.
+UPTIME_PATIENCE: Final = timedelta(minutes=2)
+#: How soon a look that could not tell is made again, doubling up to the longest wait.
+WATCH_RETRY_FIRST: Final = timedelta(minutes=5)
+WATCH_RETRY_MOST: Final = timedelta(hours=3)
+#: How long a check may take before another worker may make it instead.
+WATCH_LEASE: Final = timedelta(minutes=5)
+#: Checks taken up at a time, how many run at once, and how long one round goes on taking more.
 WATCH_BATCH: Final = 200
 WATCHES_AT_ONCE: Final = 20
-WATCH_READ_SECONDS: Final = 20
-#: The words that say which entries of a list count.
-WATCH_WORDS_MAX: Final = 20
-WATCH_READ_MAX_BYTES: Final = 4 * 1024 * 1024
-WATCH_VALUE_MAX_CHARS: Final = 200
-WATCH_ITEMS_MAX: Final = 200
-#: How long a watch remembers something after it was last on its list.
-TASK_WATCH_ITEM_RETENTION: Final = timedelta(days=180)
+WATCH_ROUND_SECONDS: Final = 50
+#: How long and how large one read may be. A larger answer is refused, never cut.
+WATCH_READ_SECONDS: Final = 25
+WATCH_READ_MAX_BYTES: Final = 8 * 1024 * 1024
 
 #: The ARQ task that resumes what a dead sign-in paused, queued by every integration connect.
 RESUME_PAUSED_WORK_TASK: Final = "resume_paused_work"

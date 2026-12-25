@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     approvals,
+    ask_link,
     auth_local,
     blob,
     bot,
@@ -30,6 +31,7 @@ from app.api.v1.endpoints import (
     file,
     first_steps,
     image,
+    inbox,
     instructions,
     lab_events,
     link_content,
@@ -128,6 +130,8 @@ router.include_router(webhook_composio.router, tags=["Composio Webhook"])
 router.include_router(webhook_tasks.router, tags=["Tasks"])
 router.include_router(briefings.router, tags=["Briefings"])
 router.include_router(tasks.router, tags=["Tasks"])
+router.include_router(ask_link.router, tags=["Tasks"])
+router.include_router(inbox.router, tags=["Tasks"])
 router.include_router(task_templates.router, tags=["Tasks"])
 router.include_router(triggers.router, tags=["Triggers"])
 router.include_router(short_links.router)

@@ -16,6 +16,7 @@ from app.constants.mail_threads import (
 )
 from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.mail_thread_models import DraftChange, MailDecision, SavedDraft, ThreadState
+from app.models.task_ask_models import AskDraft
 from app.models.task_models import TaskDocument
 from app.services.composio.custom_tools.gmail_constants import GMAIL_DRAFT_LABEL, GMAIL_SENT_LABEL
 from app.services.mail.own_mail import mailbox
@@ -25,6 +26,36 @@ from app.services.tasks.jobs.mail_thread.standing import DraftStanding, read_sta
 from app.services.tasks.jobs.shape import NeedsApprovalError, Writer
 
 #: What mail programs put before the subject of an answer or a passed-on mail.
+#: What people and companies write after their name and a comma.
+_SUFFIXES = frozenset(
+    [
+        "phd",
+        "md",
+        "dds",
+        "jd",
+        "mba",
+        "cpa",
+        "esq",
+        "pe",
+        "rn",
+        "jr",
+        "sr",
+        "ii",
+        "iii",
+        "iv",
+        "inc",
+        "llc",
+        "llp",
+        "ltd",
+        "plc",
+        "corp",
+        "co",
+        "gmbh",
+        "ag",
+        "sa",
+        "bv",
+    ]
+)
 _ANSWERED = re.compile(r"^(?:(?:re|fwd?)\s*:\s*)+", re.IGNORECASE)
 
 
@@ -34,6 +65,17 @@ class DraftResult:
 
     saved: SavedDraft | None
     needs_a_yes: str | None = None
+    #: The mail as it was just written; None when this look wrote none.
+    written: AskDraft | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Addressed:
+    """Who a mail goes to, and under what subject."""
+
+    to: tuple[str, ...]
+    cc: tuple[str, ...]
+    subject: str
 
 
 class _SavedMessage(BaseModel):
@@ -73,7 +115,7 @@ async def change_draft(
     ours = kept_draft(facts)
     writes = decision.draft is DraftChange.WRITE
     removes = ours is not None and (
-        decision.draft is DraftChange.REMOVE or _is_answered(ours, decision, facts)
+        decision.draft is DraftChange.REMOVE or is_answered(ours, decision, facts)
     )
     is_gaias_to_change = facts.standing in _FREE_TO_CHANGE
     if not is_gaias_to_change or writer.wake.task.reads_only_from_apps:
@@ -106,7 +148,7 @@ def kept_draft(facts: MailFacts) -> SavedDraft | None:
     return kept if is_waited_for or facts.standing is not DraftStanding.THEIRS else None
 
 
-def _is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> bool:
+def is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> bool:
     """Whether nobody waits for a draft any more: all is done, or the user answered in words of their own."""
     if ours.draft_thread_id is not None:
         # What the user writes on this thread is no word to whoever the new mail is for.
@@ -159,14 +201,7 @@ async def _write(
     is_new_mail = bool(write_to)
     to = new_mail_to(write_to, facts) if is_new_mail else addressed_to(facts)
     body = decision.draft_text.strip()
-    data: dict[str, object] = {
-        "body": body,
-        "is_html": False,
-        "subject": to.subject,
-        "recipient_email": to.to[0],
-        "extra_recipients": list(to.to[1:]),
-        "cc": list(to.cc),
-    }
+    data = _arguments(body, to)
     opened = replaces.draft_thread_id if replaces is not None else None
     if on_thread := opened if is_new_mail else thread_id:
         data["thread_id"] = on_thread
@@ -178,31 +213,67 @@ async def _write(
     except NeedsApprovalError:
         what = f'new mail "{to.subject}"' if is_new_mail else "reply"
         return DraftResult(replaces, f'Save this {what} to {to.to[0]} as a Gmail draft:\n"{body}"')
-    saved = _saved_reply(sent_back)
-    if is_new_mail and saved.message.thread_id is None:
-        raise ValueError("Gmail saved a new mail without saying on which thread")
     return DraftResult(
-        SavedDraft(
-            draft_id=saved.id,
-            draft_message_id=saved.message.id,
-            draft_for=facts.newest.id,
-            draft_thread_id=saved.message.thread_id if is_new_mail else None,
-        )
+        saved_draft(sent_back, answers=facts.newest.id, is_new_mail=is_new_mail),
+        written=AskDraft(
+            to_name=(name := _name_of(to.to[0], facts)),
+            call_name=called(name),
+            to=list(to.to),
+            cc=list(to.cc),
+            subject=to.subject,
+            body=body,
+        ),
     )
 
 
-def _saved_reply(sent_back: object) -> _SavedReply:
+def draft_as_read(facts: MailFacts) -> AskDraft | None:
+    """Return the unsent mail on the thread, or on the one a new mail opens, as Gmail holds it."""
+    unsent = [m for m in (*facts.messages, *facts.new_mail) if GMAIL_DRAFT_LABEL in m.labels]
+    if not unsent or not (to := _people(unsent[-1].to)):
+        return None
+    mail = unsent[-1]
+    return AskDraft(
+        to_name=(name := _name_of(to[0], facts)),
+        call_name=called(name),
+        to=to,
+        cc=_people(mail.cc),
+        subject=mail.subject,
+        body=(mail.body or mail.snippet).strip(),
+    )
+
+
+def update_draft_arguments(draft: AskDraft, saved: SavedDraft, thread_id: str) -> dict[str, object]:
+    """Return what the draft tools take to hold these words, for the same people as before."""
+    return {
+        **_arguments(draft.body, Addressed(tuple(draft.to), tuple(draft.cc), draft.subject)),
+        "thread_id": saved.draft_thread_id or thread_id,
+        "draft_id": saved.draft_id,
+    }
+
+
+def _arguments(body: str, to: Addressed) -> dict[str, object]:
+    return {
+        "body": body,
+        "is_html": False,
+        "subject": to.subject,
+        "recipient_email": to.to[0],
+        "extra_recipients": list(to.to[1:]),
+        "cc": list(to.cc),
+    }
+
+
+def saved_draft(sent_back: object, *, answers: str, is_new_mail: bool) -> SavedDraft:
+    """Return the draft as Gmail saved it, from what its draft tools sent back."""
     read = _SENT_BACK.validate_python(sent_back)
-    return read.data if isinstance(read, _Envelope) else read
-
-
-@dataclass(frozen=True, slots=True)
-class Addressed:
-    """Who a mail goes to, and under what subject."""
-
-    to: tuple[str, ...]
-    cc: tuple[str, ...]
-    subject: str
+    saved = read.data if isinstance(read, _Envelope) else read
+    if is_new_mail and saved.message.thread_id is None:
+        raise ValueError("Gmail saved a new mail without saying on which thread")
+    return SavedDraft(
+        draft_id=saved.id,
+        draft_message_id=saved.message.id,
+        draft_for=answers,
+        draft_thread_id=saved.message.thread_id if is_new_mail else None,
+    )
 
 
 def new_mail_to(address: str, facts: MailFacts) -> Addressed:
@@ -250,6 +321,35 @@ def _answers_go_to(message: GmailMessageView) -> list[str]:
     """Return where a message asks to be answered: its Reply-To, else its sender."""
     asked = next((h.value for h in message.headers if h.name.casefold() == "reply-to"), None)
     return _people(asked or "") or [mailbox(message.sender)]
+
+
+def _name_of(address: str, facts: MailFacts) -> str:
+    """Return who an address belongs to, as the newest mail with their name on it writes it."""
+    named = (
+        name
+        for message in reversed(facts.messages)
+        for header in (message.sender, message.to, message.cc)
+        for name, found in getaddresses([header])
+        if name and found.casefold() == address
+    )
+    return next(named, address)
+
+
+def called(name: str) -> str:
+    """Return what somebody is called in a sentence: their first name past any title, or all of an address."""
+    if "@" in name:
+        return name
+    parts = [part for part in map(str.strip, name.split(",")) if not _is_a_suffix(part)]
+    if len(parts) not in (1, 2):
+        return name
+    # "Whitlock, Dana" is how some address books write it.
+    given = parts[-1]
+    return next((word for word in given.split() if not word.endswith(".")), given)
+
+
+def _is_a_suffix(part: str) -> bool:
+    """Whether what follows a comma in a name is a degree or a company's form, like "PhD" or "Inc."."""
+    return part.replace(".", "").casefold() in _SUFFIXES
 
 
 def _people(header: str) -> list[str]:

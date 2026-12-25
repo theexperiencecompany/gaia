@@ -15,6 +15,7 @@ from app.constants.task_work import (
 )
 from app.constants.tasks import TASK_RUN_HISTORY, TaskDelivery, TaskDocumentKind
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
@@ -44,8 +45,10 @@ from app.services.conversation.runtime import runtime_ports
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import proactive_destination
 from app.services.links.placeholders import resolve_link_placeholders
+from app.services.notification.link_buttons import link_button
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
+from app.services.tasks.ask_link import ask_link
 from app.services.tasks.engine.channels import named_channels
 from app.utils.message_breaks import split_message_bubbles
 from shared.py.analytics import UserId
@@ -96,6 +99,12 @@ async def deliver(
     return TaskDelivery.NOW
 
 
+async def as_read(user_id: str, write_up: str) -> str:
+    """Return a run's message as one text the user can read again later, its links real."""
+    message = await resolve_link_placeholders(user_id, write_up)
+    return "\n\n".join(split_message_bubbles(message))
+
+
 @unit_of_work
 async def owe_result(task: TaskDocument, lines: Sequence[str], owed: TaskMessage) -> None:
     """Have what a fixed job found reach the user the way the task says: in today's brief, now, or not at all.
@@ -143,13 +152,16 @@ async def _notify(
     task: TaskDocument, id_: str, message: str, message_class: ProactiveMessageClass
 ) -> Notified:
     """Send a task's message to the app the user named for it, or the one they read."""
+    waits_for_them = await task_ask_repository.get(task.id, user_id=task.user_id) is not None
     return await notification_service.notify(
         NotificationRequest(
             id=id_,
             user_id=task.user_id,
             source=NotificationSourceEnum.BACKGROUND_JOB,
             content=NotificationContent(
-                title=task.title, body="\n\n".join(split_message_bubbles(message))
+                title=task.title,
+                body="\n\n".join(split_message_bubbles(message)),
+                actions=[link_button(ask_link(task.user_id))] if waits_for_them else None,
             ),
             details=TaskNotification(kind=NotificationKind.TASK, task_id=task.id),
             message=message,

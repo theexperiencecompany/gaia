@@ -39,6 +39,7 @@ from app.constants.llm_ledger import (
     REACTION_ACK_LABEL,
     TRIGGER_GATE_LABEL,
 )
+from app.constants.mail_groups import SAME_ANSWER_LABEL, SORT_LABEL
 from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.constants.meetings import MEETING_BRIEF_LABEL
 from app.constants.notifications import TELL_TASK
@@ -104,12 +105,18 @@ class AIFeature(StrEnum):
             "playbook_narration",
             PLAYBOOK_LEARN_LABEL,
             "task_reminder_follow_up",
-            "task_watch_pick",
             "task_offer",
+            "task_watch_count",
+            "task_watch_list",
+            "task_watch_look",
+            "task_watch_news",
             "task_watch_plan",
+            "task_watch_setup",
             MAIL_THREAD_LABEL,
             DESK_SORT_LABEL,
             DESK_REPORT_LABEL,
+            SORT_LABEL,
+            SAME_ANSWER_LABEL,
             MEETING_BRIEF_LABEL,
         ),
     )

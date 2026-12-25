@@ -16,9 +16,11 @@ from app.schemas.tasks import (
     TaskAnswerRequest,
     TaskConversationResponse,
     TaskCreateRequest,
+    TaskDecideRequest,
     TaskDetailResponse,
     TaskListResponse,
     TaskRunListResponse,
+    TaskSendRequest,
     TaskSnoozeRequest,
     TaskUpdateRequest,
     TriggerInput,
@@ -27,10 +29,11 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.system_workflows.provisioner import reset_to_default
-from app.services.tasks import making, reading, talking, writing
+from app.services.tasks import allowing, making, reading, talking, writing
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
+from app.services.tasks.jobs.mail_thread import sending
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
 
@@ -161,6 +164,78 @@ async def answer_task(
     """Answer the question a task is waiting on."""
     log.set(user={"id": user_id}, user_task={"operation": "answer", "id": task_id})
     await talking.answer(user_id, task_id, request.text)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/send")
+@tiered_rate_limit(_WRITES)
+async def send_task_draft(
+    task_id: str, request: TaskSendRequest, user_id: UserId
+) -> TaskDetailResponse:
+    """Say yes to the mail a task has ready; it goes out in a few seconds unless taken back."""
+    log.set(
+        user={"id": user_id},
+        user_task={"operation": "send", "id": task_id, "is_reworded": request.words is not None},
+    )
+    await sending.say_yes(user_id, task_id, request.words)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.delete("/{task_id}/ask/send")
+@tiered_rate_limit(_WRITES)
+async def take_back_task_draft(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Undo a yes while the mail is still held."""
+    log.set(user={"id": user_id}, user_task={"operation": "take_back", "id": task_id})
+    await sending.take_back(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/decide")
+@tiered_rate_limit(_WRITES)
+async def decide_task_approvals(
+    task_id: str, request: TaskDecideRequest, user_id: UserId
+) -> TaskDetailResponse:
+    """Say yes or no to what a task stopped at; it counts in a few seconds unless taken back."""
+    log.set(
+        user={"id": user_id},
+        user_task={
+            "operation": "decide",
+            "id": task_id,
+            "decision": request.decision,
+            "count": len(request.approval_ids),
+            "is_reworded": request.words is not None,
+        },
+    )
+    await allowing.answer_soon(user_id, task_id, request)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.delete("/{task_id}/ask/decide")
+@tiered_rate_limit(_WRITES)
+async def take_back_task_decision(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Undo a yes or a no while it is still held."""
+    log.set(user={"id": user_id}, user_task={"operation": "take_back_decision", "id": task_id})
+    await allowing.take_back(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/tomorrow")
+@tiered_rate_limit(_WRITES)
+async def put_task_ask_off(
+    task_id: str, user_id: UserId, timezone: UserTimezone
+) -> TaskDetailResponse:
+    """Leave what a task asks for tomorrow morning; news on it brings it back sooner."""
+    log.set(user={"id": user_id}, user_task={"operation": "put_off", "id": task_id})
+    await sending.put_off(user_id, task_id, timezone, datetime.now(UTC))
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/read")
+@tiered_rate_limit(_WRITES)
+async def mark_task_result_read(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Say that what a finished task made was read, so it no longer waits."""
+    log.set(user={"id": user_id}, user_task={"operation": "mark_read", "id": task_id})
+    await writing.mark_read(user_id, task_id)
     return await reading.get_task(user_id, task_id)
 
 

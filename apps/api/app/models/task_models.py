@@ -1,18 +1,16 @@
 """Tasks as stored, and the parts of one the service reads together."""
 
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, tzinfo
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import InboxDeskAsk, TaskCompleter, WaitingOn
 from app.constants.tasks import (
     TASK_TITLE_MAX_CHARS,
-    WATCH_WORDS_MAX,
     BlindReason,
-    PickKind,
     Priority,
     RunCause,
     TaskAssignee,
@@ -32,6 +30,7 @@ from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
 from app.models.scheduler_models import DeactivationReason
+from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail
 from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import TriggerGate
@@ -43,6 +42,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
 )
 from app.models.typed_answer import TypedAnswer
+from app.models.watch_models import WatchMemory, WatchPick
 from app.models.workflow_execution_models import (
     SKIP_END_REASONS,
     RecordedCall,
@@ -248,19 +248,8 @@ class TaskUpdate(BaseModel):
     title_they_wrote: str | None = None
 
 
-class WatchPick(BaseModel):
-    """How to find a watched value, or a list of items, in what the source sends."""
-
-    kind: PickKind
-    #: A dotted path ("offers.price", "data.items[0].name") or a CSS selector.
-    at: str
-    #: For a list: the field of each item that names it for good, and the one a person reads.
-    id_key: str | None = None
-    title_key: str | None = None
-
-
 class WatchSource(BaseModel):
-    """Where a watched value is read."""
+    """Where a watched value is read: an address, a search, or a tool of a connected app."""
 
     rung: WatchRung
     #: What it is, as it reads: "Billy bookcase".
@@ -269,40 +258,52 @@ class WatchSource(BaseModel):
     integration_id: str | None = None
     site: str | None = None
     url: str | None = None
+    #: GAIA found this address itself, so it may read another one when this is lost.
+    is_found: bool = False
+    #: What is searched for, when any site might be the first to say it.
+    query: str | None = None
+    #: The app's tool that only reads, and what it is asked.
+    tool: str | None = None
+    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+    #: What to read there, as it stood when the watch was made; afterwards its memory holds it.
     pick: WatchPick | None = None
 
 
 class WatchCondition(BaseModel):
-    """The change asked for; each template reads its own fields, and code compares them."""
+    """The change asked for; each template reads its own fields."""
 
     direction: Literal["below", "above"] | None = None
     value: float | None = None
     unit: str | None = None
+    #: What a status has to be, or mean, to be told; None is every change of it.
     target: str | None = None
     states: list[str] = Field(default_factory=list)
     #: Reaching one of these ends the watch.
     final_states: list[str] = Field(default_factory=list)
-    #: Only entries whose title has one of these words count; empty is every new one.
-    about: list[NonBlankStr] = Field(default_factory=list, max_length=WATCH_WORDS_MAX)
+    #: Which new entries of a list count, in the user's own terms; None is every new one.
+    counts: str | None = None
     reply_from: str | None = None
+    #: When it is what has not happened by then that is told.
     reply_by: AwareDatetime | None = None
 
 
 class TaskWatch(ResponseModel):
-    """What a watch trigger reads and the last thing it saw."""
+    """What a watch trigger reads and the last thing it was sure it saw."""
 
     sentence: str
     template: WatchTemplate
     source: WatchSource
     condition: WatchCondition
     every_minutes: int
-    confirm_twice: bool = False
     last_value: str | None = None
+    #: When it was last proven to be looking at the right thing.
     last_checked_at: datetime | None = None
-    unconfirmed_value: str | None = None
-    unconfirmed_since: datetime | None = None
     blind_reason: BlindReason | None = None
     blind_since: datetime | None = None
+    #: Why, in plain words.
+    blind_why: str | None = None
+    #: When the user was told that GAIA can't see it; None while it can, or before they are.
+    blind_told_at: datetime | None = None
 
 
 class WatchNote(BaseModel):
@@ -310,12 +311,18 @@ class WatchNote(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    source: WatchSource | None = None
+    every_minutes: int | None = None
     last_value: str | None = None
     last_checked_at: AwareDatetime | None = None
-    unconfirmed_value: str | None = None
-    unconfirmed_since: AwareDatetime | None = None
     blind_reason: BlindReason | None = None
     blind_since: AwareDatetime | None = None
+    blind_why: str | None = None
+    blind_told_at: AwareDatetime | None = None
+    #: By when it has to be proven again, or the user hears that GAIA can't see it.
+    prove_by: AwareDatetime | None = None
+    memory: WatchMemory | None = None
+    seen: bytes | None = None
 
 
 class TaskWebhook(ResponseModel):
@@ -584,6 +591,8 @@ class RunResult(BaseModel):
     conversation_id: str | None = None
     #: How the user heard about it; None when there was nothing to tell.
     delivery: TaskDelivery | None = None
+    #: What it told them, as they read it; None when there was nothing to tell.
+    told: str | None = None
     #: What carried it; None leaves what the run already says.
     run_mode: RunMode | None = None
     #: It stopped to wait for the user, so nothing that follows the task starts yet.
@@ -633,9 +642,24 @@ class TaskAsk(BaseModel):
     kind: TaskNeed
     id: str
     prompt: str
-    preview: str | None = None
+    #: What GAIA does once they allow it; each is allowed or refused by itself.
+    actions: list[AskAction] = Field(default_factory=list)
     choices: list[str] = Field(default_factory=list)
     asked_at: datetime
+    #: One sentence on what it is about; None when only the question is known.
+    happened: str | None = None
+    because: str | None = None
+    mail: AskMail | None = None
+    facts: list[AskFact] = Field(default_factory=list)
+    draft: AskDraft | None = None
+    #: What GAIA made, when it is there to be read.
+    result: str | None = None
+    #: A yes binds the user to something.
+    commits: bool = False
+    #: The app whose sign-in answers it.
+    connects: str | None = None
+    #: Why the last yes did not go out.
+    problem: str | None = None
 
 
 class TaskProgress(ResponseModel):
@@ -672,9 +696,13 @@ class TaskSearchText(BaseModel):
 class TaskParts(BaseModel):
     """What a list needs about each of its tasks, keyed by task id."""
 
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
     triggers: dict[str, list[TaskTriggerDocument]]
     apps: dict[str, list[TaskApp]]
     asks: dict[str, TaskAsk]
+    #: Where the user is, for the days an ask names.
+    zone: tzinfo
     progress: dict[str, TaskProgress]
     runs: dict[str, LatestRun]
     parents: dict[str, str]

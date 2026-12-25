@@ -91,6 +91,9 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     # A heygaia.link opens by its slug for anyone, signed in or not; the owner's
     # state and stop-sharing beside it spend nothing. Minting (POST /api/v1/l) stays paid.
     "/api/v1/l/",
+    # What waits for the user, opened from a message by the token in it; the route itself
+    # asks for the plan of whoever the link is for, not of whoever's browser it is.
+    "/api/v1/asks/link",
     # Connected apps: the consent prompt and the decline let a free user see why they
     # cannot connect and send the app back a clean access_denied; approving
     # (/api/v1/connected-apps/approve) stays paid.

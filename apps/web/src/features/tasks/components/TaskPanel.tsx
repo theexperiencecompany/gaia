@@ -17,7 +17,8 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import AppTrouble from "@/features/tasks/components/AppTrouble";
-import TaskAsk, { type AskAnswer } from "@/features/tasks/components/TaskAsk";
+import { AskCard } from "@/features/tasks/components/asks/AskCard";
+import { InboxDesk } from "@/features/tasks/components/inbox/InboxDesk";
 import TaskFacts from "@/features/tasks/components/TaskFacts";
 import { TaskHead } from "@/features/tasks/components/TaskHead";
 import TaskMore from "@/features/tasks/components/TaskMore";
@@ -28,6 +29,7 @@ import WatchTrouble from "@/features/tasks/components/WatchTrouble";
 import { useTaskChat } from "@/features/tasks/hooks/useTaskChat";
 import { useTaskEdits } from "@/features/tasks/hooks/useTaskEdits";
 import { useTaskActions } from "@/features/tasks/hooks/useTasks";
+import { isAsking } from "@/features/tasks/model/askModel";
 import { offLabel } from "@/features/tasks/model/statusModel";
 import { isRepeating } from "@/features/tasks/model/taskModel";
 import type { Task } from "@/features/tasks/model/taskModel.types";
@@ -130,12 +132,6 @@ function taskMenu(
   return actions;
 }
 
-/** What each answer to an ask sends. */
-const send = (task: Task, answer: AskAnswer) =>
-  answer.kind === "reply"
-    ? tasksApi.answer(task.id, answer.text)
-    : tasksApi.decide(task.ask?.id ?? "", answer.kind);
-
 /**
  * Every task in the sidebar, the same way: its name, what it is, when, and the
  * rest. Yours leads with a checkbox; GAIA's leads with its icon and keeps a record.
@@ -221,17 +217,8 @@ export default function TaskPanel({
           </div>
         )}
 
-        {!isDone && (
-          <TaskAsk
-            task={task}
-            isAnswering={isBusy}
-            onAnswer={(answer) =>
-              void act(async () => {
-                await send(task, answer);
-                await refresh();
-              })
-            }
-          />
+        {isAsking(task) && task.ask.group !== "fix" && (
+          <AskCard task={task} onOpenPage={() => onOpen(task)} />
         )}
 
         <AppTrouble task={task} onAsk={ask} />
@@ -255,6 +242,8 @@ export default function TaskPanel({
 
           <TaskMore task={task} update={update} onOpen={onOpen} />
         </div>
+
+        {task.isInbox && <InboxDesk />}
 
         <div className="space-y-3 border-t border-line pt-3 empty:hidden">
           {!task.isReminder && (

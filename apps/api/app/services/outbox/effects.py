@@ -20,6 +20,7 @@ from app.models.outbox_models import (
     AccountDeletionEmail,
     AccountDeletionWork,
     AppleEndedEmail,
+    ApprovalAnswer,
     InboxDeskProvision,
     MarketingContactRemoval,
     OutboundEmail,
@@ -31,6 +32,7 @@ from app.models.outbox_models import (
     SubscriptionWelcomeEmail,
     SupportEmails,
     TaskAsksWithdrawal,
+    TaskDraftSend,
     TaskHeldResults,
     TaskListenerSync,
     TaskMessage,
@@ -51,11 +53,13 @@ from app.services.email.support_delivery import send_support_emails
 from app.services.hil.ledger_decide import withdraw_asks_of_finished_task
 from app.services.payments.seller_overlap import settle_seller_overlap, tell_apple_ended
 from app.services.payments.subscription_events import sync_paid_person_properties
+from app.services.tasks.allowing import give_held_answer
 from app.services.tasks.desk import queue_inbox_desk_provision
 from app.services.tasks.engine.circumstances import plan_lapsed, plan_restored
 from app.services.tasks.engine.delivering import send_message
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.telling import remind
+from app.services.tasks.jobs.mail_thread.sending import send_held
 from app.services.tasks.listeners import sync_listener
 from app.services.tasks.offering import offer_help
 from app.utils.user_display import display_first_name
@@ -182,6 +186,8 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(TaskHeldResults, _tell_what_was_held),
         _effect(TaskMessage, send_message),
         _effect(TaskAsksWithdrawal, withdraw_asks_of_finished_task),
+        _effect(TaskDraftSend, send_held),
+        _effect(ApprovalAnswer, give_held_answer),
         _effect(AccountDeletionWork, run_deletion_work),
         _effect(AccountDeletionEmail, _send_deletion_email),
         _effect(MarketingContactRemoval, _remove_marketing_contact),

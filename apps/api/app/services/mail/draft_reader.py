@@ -47,7 +47,8 @@ async def read_gmail_draft(user_id: str, draft_id: str, *, account: str | None) 
             if thread_id
             else GmailThreadData()
         )
-    return draft_email(draft.message, _participants(thread))
+    read = draft_email(draft.message, _participants(thread))
+    return read.model_copy(update={"thread_id": thread_id})
 
 
 def _segment(resource_id: str) -> str:

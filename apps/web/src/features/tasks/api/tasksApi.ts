@@ -1,7 +1,7 @@
 import type {
-  ApprovalDecisionRequest,
   ChecklistItemUpdateRequest,
   TaskCreateRequest,
+  TaskDecideRequest,
   TaskUpdateRequest,
 } from "@shared/api/generated";
 
@@ -64,10 +64,41 @@ export const tasksApi = {
       body: { text },
     }),
 
-  decide: (approvalId: string, decision: ApprovalDecisionRequest["decision"]) =>
-    api.post("/api/v1/approvals/{approval_id}/decision", {
-      path: { approval_id: approvalId },
-      body: { decision },
+  /** Says yes to the mail a task has ready; words are the user's own, when they changed it. */
+  sendDraft: (taskId: string, words?: string) =>
+    api.post(`${TASK}/ask/send`, {
+      path: { task_id: taskId },
+      body: { words },
+    }),
+
+  /** Takes that yes back while the mail is still held. */
+  takeBack: (taskId: string) =>
+    api.delete(`${TASK}/ask/send`, {
+      path: { task_id: taskId },
+    }),
+
+  /** Says that what a finished task made was read. */
+  markRead: (taskId: string) =>
+    api.post(`${TASK}/ask/read`, {
+      path: { task_id: taskId },
+    }),
+
+  askTomorrow: (taskId: string) =>
+    api.post(`${TASK}/ask/tomorrow`, {
+      path: { task_id: taskId },
+    }),
+
+  /** Says yes or no to what a task stopped at; words are the user's own, for the one thing it says. */
+  decide: (taskId: string, body: TaskDecideRequest) =>
+    api.post(`${TASK}/ask/decide`, {
+      path: { task_id: taskId },
+      body,
+    }),
+
+  /** Takes that answer back while it is still held. */
+  takeBackDecision: (taskId: string) =>
+    api.delete(`${TASK}/ask/decide`, {
+      path: { task_id: taskId },
     }),
 
   openChat: (taskId: string) =>

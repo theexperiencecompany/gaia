@@ -136,11 +136,9 @@ function TellMe({
   }
 }
 
-/** The fine print, in one quiet line: a second read, a final state, the expiry. */
+/** The fine print, in one quiet line: a final state, the expiry. */
 function finePrint(watch: WatchView, ends?: TaskEnds): string {
   const lines: string[] = [];
-  if (watch.confirmTwice)
-    lines.push("Checks twice, a minute apart, to be sure.");
   const final = watch.condition.final_states;
   if (final?.length)
     lines.push(

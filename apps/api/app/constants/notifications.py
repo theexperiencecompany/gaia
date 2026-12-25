@@ -182,6 +182,8 @@ class LinkPurpose(StrEnum):
     #: One task's page, or all of them.
     OPEN_TASK = "open_task"
     OPEN_TASKS = "open_tasks"
+    #: What waits for the user, one card at a time, with no sign-in.
+    GO_THROUGH = "go_through"
     #: The memories GAIA keeps.
     OPEN_MEMORIES = "open_memories"
     #: The user's public holo card.
@@ -198,6 +200,7 @@ LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.LIVE_BROWSER: "Open the browser",
     LinkPurpose.OPEN_TASK: "View task",
     LinkPurpose.OPEN_TASKS: "View tasks",
+    LinkPurpose.GO_THROUGH: "Go through them",
     LinkPurpose.OPEN_MEMORIES: "View memories",
     LinkPurpose.OPEN_HOLO_CARD: "See your holo card",
     LinkPurpose.RECONNECT: "Reconnect {name}",
@@ -226,6 +229,8 @@ TELL_RETRY_DELAY = timedelta(seconds=15)
 # and Gmail-personalization notifications can't drift onto different pages.
 MEMORY_SETTINGS_URL = "/settings/memory"
 TASKS_PATH: Final = "/tasks"
+#: Everything that waits for the user, one card at a time, for whoever holds the link after its #.
+NEEDS_YOU_PATH: Final = "/needs-you"
 #: The subscription section of settings, where a free user upgrades.
 SUBSCRIPTION_SETTINGS_PATH: Final = "/settings?section=subscription"
 

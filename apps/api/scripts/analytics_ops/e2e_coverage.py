@@ -165,7 +165,6 @@ UNCOVERED: dict[str, Gap] = {
     "blog:article_viewed": Gap.WEB_CLIENT,
     "platform_email:visited": Gap.WEB_CLIENT,
     "chat:composer_plus_menu_clicked": Gap.WEB_CLIENT,
-    "chat:grid_integration_connect_clicked": Gap.WEB_CLIENT,
     "chat:slash_command_category_changed": Gap.WEB_CLIENT,
     "chat:slash_command_selected": Gap.WEB_CLIENT,
     "chat:tools_button_clicked": Gap.WEB_CLIENT,

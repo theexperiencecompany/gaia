@@ -346,6 +346,7 @@
     --textarea-bg-hover: var(--color-inset);
     --textarea-bg-focus: var(--color-inset);
   }
+
   .input.gaia-input-sunken,
   .input-group.gaia-input-sunken,
   .date-input-group.gaia-input-sunken,
@@ -353,6 +354,9 @@
   .gaia-input-sunken .combo-box__input-group {
     height: var(--gaia-control-editor-height);
     min-height: var(--gaia-control-editor-height);
+  }
+  .input-group.gaia-input-sunken.gaia-input-pill {
+    border-radius: 9999px;
   }
   .input-group.gaia-input-sunken .input-group__input,
   .gaia-input-sunken .combo-box__input-group > .input {

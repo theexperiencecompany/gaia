@@ -184,6 +184,8 @@ export const inputVariants = tv({
       translucent: "gaia-input-translucent",
       subtle: "gaia-input-subtle",
     },
+    /** pill: a line to GAIA under a phone's cards, round and tall enough for a thumb. */
+    shape: { default: "", pill: "gaia-input-pill" },
     placeholder: {
       default: "",
       body: "placeholder:text-ink-body",
@@ -192,7 +194,12 @@ export const inputVariants = tv({
       ghost: "placeholder:text-ink-ghost",
     },
   },
-  defaultVariants: { size: "md", variant: "default", placeholder: "default" },
+  defaultVariants: {
+    size: "md",
+    variant: "default",
+    shape: "default",
+    placeholder: "default",
+  },
 });
 
 /** A Table root's surface: card is v2's default wrapper (16px padded inset card), plain v2's removeWrapper; gaia.css. */

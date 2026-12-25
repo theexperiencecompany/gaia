@@ -1,17 +1,20 @@
 "use client";
 
 import { ViewOffIcon } from "@icons";
-import { addHours, format, parseISO } from "date-fns";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { TroubleCard } from "@/features/tasks/components/TroubleCard";
 import { useAppName } from "@/features/tasks/hooks/useAppName";
 import type { Task } from "@/features/tasks/model/taskModel.types";
-import { BLIND, BLIND_PAUSE_HOURS } from "@/features/tasks/model/watchModel";
+import { BLIND } from "@/features/tasks/model/watchModel";
+
+/** "the page asks for a sign-in" as a sentence of its own. */
+const asSentence = (words: string) =>
+  `${words.charAt(0).toUpperCase()}${words.slice(1).replace(/\.$/, "")}.`;
 
 /**
- * A watch that can't see what it watches: why, when GAIA gives up, and the one fix,
+ * A watch that can't see what it watches: why, that GAIA goes on trying, and the one fix,
  * in the same place a question or an approval would be. Never silence.
  */
 export default function WatchTrouble({
@@ -38,10 +41,6 @@ export default function WatchTrouble({
   const app = source.integration_id;
   const where = (app ? appName(app) : source.site) ?? "the site";
   const { label, fix } = BLIND[blind.reason];
-  const pausesOn = format(
-    addHours(parseISO(blind.since), BLIND_PAUSE_HOURS),
-    "EEEE",
-  );
   const act = () => {
     if (fix === "Change") onChangeWatch();
     else if (fix === "Reconnect" && app) void connectIntegration(app);
@@ -55,7 +54,7 @@ export default function WatchTrouble({
       line={
         task.state === "paused"
           ? "GAIA stopped checking."
-          : `GAIA stops checking on ${pausesOn}.`
+          : `${blind.why ? `${asSentence(blind.why)} ` : ""}GAIA is still trying.`
       }
       fix={
         <GaiaButton

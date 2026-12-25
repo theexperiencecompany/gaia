@@ -20,6 +20,7 @@ NOW = datetime(2027, 1, 4, 12, 0, tzinfo=UTC)
 SECOND, DAY = timedelta(seconds=1), timedelta(days=1)
 USER = "6812f0b3c9a14e2b7d5a9b01"
 ASK = TaskAsk(task_id="t", kind=TaskNeed.APPROVAL, id="a", prompt="Send it?", asked_at=NOW)
+TO_READ = ASK.model_copy(update={"kind": TaskNeed.READ, "result": "It is $19."})
 
 
 def _task(**fields: object) -> TaskDocument:
@@ -195,6 +196,8 @@ NOT_THERE = DeactivationReason.INTEGRATION_NEVER_CONNECTED
     ("fields", "triggers", "apps", "ask", "need"),
     [
         ({"completed_at": NOW}, [], [EXPIRED], ASK, None),
+        ({"completed_at": NOW}, [], [EXPIRED], None, None),
+        ({"completed_at": NOW}, [], [EXPIRED], TO_READ, TaskNeed.READ),
         ({"paused_at": NOW}, [], [EXPIRED], ASK, None),
         ({}, [_blind(NOW - DAY)], [EXPIRED], ASK, TaskNeed.APPROVAL),
         ({}, [_blind(NOW - WATCH_BLIND_GRACE)], [EXPIRED], None, TaskNeed.BLIND),
@@ -213,6 +216,8 @@ NOT_THERE = DeactivationReason.INTEGRATION_NEVER_CONNECTED
     ],
     ids=[
         "done",
+        "done, and nothing was asked",
+        "done, with something to read",
         "they switched it off",
         "a question first",
         "blind for an hour",

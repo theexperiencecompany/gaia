@@ -15,15 +15,22 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
+from tests.helpers import present
 
-from app.constants.tasks import RunCause
+from app.constants.tasks import RunCause, TaskNeed
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.models.agent_models import AgentConfigurableView
-from app.models.conversation_log_models import ApprovalDecided
-from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
+from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
+from app.models.hil_models import (
+    ApprovalDescription,
+    ApprovalDetail,
+    ApprovalLedgerDocument,
+    ApprovalProposal,
+)
 from app.models.outbox_models import TaskAsksWithdrawal
+from app.models.task_ask_models import AskAction
 from app.models.task_models import RunResult, TaskAnswer, TaskRunUpdate
 from app.models.typed_answer import TypedAnswer
 from app.services.conversation.work_log import DecisionTaken
@@ -32,7 +39,7 @@ from app.services.hil import ledger_decide
 from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.resume import resume_task_after_approval
 from app.services.question_service import ask_question, open_question_of, resume_with_answer
-from app.services.tasks import reading
+from app.services.tasks import asks, reading
 from app.services.tasks.engine.starting import run_now
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
@@ -94,17 +101,21 @@ async def _asks(
     task: str,
     summary: str = "Send Sam the quote",
     answered: TypedAnswer | None = None,
+    tool_name: str = "GMAIL_SEND_EMAIL",
 ) -> str:
     """Start the task and have its run stop to ask before it acts."""
     if task not in await world.running():
         await world.tick()
-    approval = await _card(task, summary, answered)
+    approval = await _card(task, summary, answered, tool_name)
     await world.play(task, WAITING)
     return approval
 
 
 async def _card(
-    task: str, summary: str = "Send Sam the quote", answered: TypedAnswer | None = None
+    task: str,
+    summary: str = "Send Sam the quote",
+    answered: TypedAnswer | None = None,
+    tool_name: str = "GMAIL_SEND_EMAIL",
 ) -> str:
     chat = await get_or_create_task_conversation(ME, task, "Task")
     return await approval_ledger_repository.register(
@@ -112,7 +123,7 @@ async def _card(
             conversation_id=chat,
             user_id=ME,
             fingerprint=summary,
-            tool_name="GMAIL_SEND_EMAIL",
+            tool_name=tool_name,
             args={"to": "sam@acme.com"},
             summary=summary,
             owner_run_type="task",
@@ -266,13 +277,75 @@ async def test_ticking_a_task_off_takes_its_card_back(world: World) -> None:
     """You sent the quote yourself and ticked it off: the card stayed, and a yes to it did nothing."""
     task = await _one_off(world)
     approval = await _asks(world, task)
-    assert (await reading.asks_of(ME))[task].id == approval
+    assert (await asks.asks_of(ME, datetime.now(UTC)))[task].id == approval
     await world.change(task, is_done=True)
     await _carry_out_what_is_owed(world)
     assert (await _row(approval)).outcome is ApprovalOutcome.WITHDRAWN
     assert not await _answer(approval, ApprovalOutcome.APPROVED)
     world.now += HOUR
     assert await world.tick() == 0
+
+
+def _logged(approval: str, detail: ApprovalDetail) -> ApprovalRequested:
+    return ApprovalRequested(
+        id=f"approval:{approval}",
+        task_id="t1",
+        approval_id=approval,
+        description=ApprovalDescription(action="Do it", headline="Do it", details=[detail]),
+    )
+
+
+async def test_a_call_that_waits_for_a_yes_is_asked_in_its_cards_own_words(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = await _one_off(world)
+    approval = await _asks(world, task, "Email sam@acme.com about “Quote”")
+    detail = ApprovalDetail(label="Message", value="Here is the quote.", expandable=True)
+    requests = AsyncMock(return_value={approval: _logged(approval, detail)})
+    monkeypatch.setattr(asks, "logged_requests", requests)
+
+    ask = (await asks.asks_of(ME, datetime.now(UTC)))[task]
+
+    headline = "Email sam@acme.com about “Quote”"
+    assert (ask.kind, ask.happened, ask.prompt) == (TaskNeed.APPROVAL, None, f"{headline}?")
+    assert ask.actions == [AskAction(id=approval, headline=headline, details=[detail])]
+    row = await _row(approval)
+    requests.assert_awaited_once_with(row.conversation_id, ME, [approval])
+
+
+@pytest.mark.parametrize(
+    ("tools", "happened"),
+    [
+        (("GMAIL_SEND_DRAFT", "GMAIL_REPLY_TO_THREAD"), "2 emails are ready to send."),
+        (("GMAIL_SEND_DRAFT", "SLACK_SEND_MESSAGE"), "GAIA wants to do 2 things."),
+    ],
+)
+async def test_several_calls_a_task_stopped_at_are_one_ask_and_each_is_answered_by_itself(
+    world: World, tools: tuple[str, str], happened: str
+) -> None:
+    task = await _one_off(world)
+    first = await _asks(world, task, "Email Dana", tool_name=tools[0])
+    second = await _card(task, "Tell Raj", tool_name=tools[1])
+
+    (row,) = await reading.rows_of(ME, [await reading.require_task(ME, task)])
+    ask = present(row.ask)
+    assert (ask.happened, ask.prompt, ask.because) == (
+        happened,
+        "Check them?",
+        f"For “{row.title}”.",
+    )
+    assert [(each.id, each.headline) for each in ask.actions] == [
+        (first, "Email Dana"),
+        (second, "Tell Raj"),
+    ]
+
+    assert await _answer(first, ApprovalOutcome.APPROVED)
+    left = (await asks.asks_of(ME, datetime.now(UTC)))[task]
+    assert (left.happened, left.prompt, [each.id for each in left.actions]) == (
+        None,
+        "Tell Raj?",
+        [second],
+    )
 
 
 async def test_only_the_finished_tasks_cards_are_taken_back(world: World) -> None:

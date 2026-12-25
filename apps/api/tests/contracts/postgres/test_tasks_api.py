@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 from httpx import AsyncClient
 import pytest
@@ -18,14 +19,21 @@ from app.api.v1.dependencies.oauth_dependencies import get_user_timezone_from_pr
 from app.api.v1.endpoints import task_templates, tasks
 from app.config.settings import settings
 from app.constants.public_pages import PublicPageDomain
+from app.constants.task_work import TaskCompleter
 from app.db.repositories.briefing_state import briefing_state_repository
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_templates import task_template_repository
+from app.db.repositories.tasks import task_repository
 from app.models.agent_config import AgentConfigurableView
+from app.models.task_ask_models import AskDraft, KeptAsk
+from app.models.task_models import TaskUpdate
 from app.schemas.tasks import TaskCreateRequest
 from app.services.briefing.schedule import set_briefing_schedule
 from app.services.question_service import ask_question
 from app.services.system_workflows.provisioner import provision_briefing_tasks
 from app.services.tasks import templates, writing
+from app.services.tasks.jobs.mail_thread import sending
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.tasks import TaskPublished, TaskUnpublished, TemplateCopied
@@ -469,3 +477,106 @@ async def test_explore_shows_gaias_own_first_and_narrows_to_what_is_asked(
     assert await listed(integration_id="gmail") == (["Older"], 1)
     template = await page.ask("GET", "/task-templates/own")
     assert (template["slug"], template["author"], template["is_featured"]) == ("own", None, True)
+
+
+MAIL = AskDraft(to_name="Dana Whitlock", call_name="Dana", to=["d@x.co"], subject="Hi", body="Yes")
+
+
+async def _asking(page: Page, **ask: object) -> str:
+    """Make a task of GAIA's with something ready for the user, and return where it is."""
+    made = await page.make(assignee="gaia")
+    said = {"happened": "Dana wrote.", "question": "Say yes?", **ask}
+    await task_ask_repository.keep(
+        KeptAsk.model_validate({"user_id": ME, "task_id": made["id"], **said})
+    )
+    return f"/tasks/{made['id']}"
+
+
+async def test_a_mail_is_said_yes_to_taken_back_and_left_for_tomorrow(page: Page) -> None:
+    path = await _asking(page, draft=MAIL)
+    assert (await page.ask("GET", path))["ask"]["prompt"] == "Say yes?"
+    ours = AsyncMock(return_value=DraftStanding.OURS)
+    with patch.object(sending, "_standing_of", ours):
+        held = await page.ask("POST", f"{path}/ask/send", json={"words": "Yes, on Friday."})
+    assert held["ask"] is None
+    back = await page.ask("DELETE", f"{path}/ask/send")
+    assert back["ask"]["draft"]["body"] == "Yes, on Friday."
+    assert (await page.ask("POST", f"{path}/ask/tomorrow"))["ask"] is None
+    kept = await task_ask_repository.get(path.rsplit("/", 1)[1], user_id=ME)
+    assert kept is not None and kept.remind_at is not None
+    assert kept.remind_at.astimezone(ZoneInfo("Asia/Kolkata")).hour == 8
+
+
+async def test_what_a_finished_task_made_is_put_away_once_read(page: Page) -> None:
+    path = await _asking(page, question="Take a look?", result="It is $19.")
+    task_id = path.rsplit("/", 1)[1]
+    await task_repository.update(
+        task_id,
+        user_id=ME,
+        update=TaskUpdate(completed_at=datetime.now(UTC), completed_by=TaskCompleter.GAIA),
+    )
+    assert (await page.ask("GET", path))["ask"]["result"] == "It is $19."
+    assert (await page.ask("POST", f"{path}/ask/read"))["ask"] is None
+    assert await task_ask_repository.get(task_id, user_id=ME) is None
+
+
+async def test_nothing_waits_on_a_task_that_asked_nothing(page: Page) -> None:
+    path = f"/tasks/{(await page.make(assignee='gaia'))['id']}"
+    await page.ask("POST", f"{path}/ask/send", 409, json={})
+    await page.ask("DELETE", f"{path}/ask/send", 409)
+    await page.ask("POST", f"{path}/ask/tomorrow", 409)
+
+
+async def test_nobody_answers_what_somebody_elses_task_asks(page: Page) -> None:
+    theirs = await writing.create_task(
+        OTHER, TaskCreateRequest.model_validate({"title": "x", "assignee": "gaia"}), "UTC"
+    )
+    said = {"user_id": OTHER, "task_id": theirs.id, "happened": "Dana wrote.", "question": "Yes?"}
+    path = f"/tasks/{theirs.id}/ask"
+    for ready in (
+        {"draft": MAIL, "send_at": datetime.now(UTC) + timedelta(hours=1)},
+        {"result": "$19"},
+    ):
+        await task_ask_repository.delete(theirs.id, user_id=OTHER)
+        await task_ask_repository.keep(KeptAsk.model_validate({**said, **ready}))
+        before = await task_ask_repository.get(theirs.id, user_id=OTHER)
+        with patch.object(sending, "_standing_of", AsyncMock(return_value=DraftStanding.OURS)):
+            await page.ask("POST", f"{path}/send", 404, json={})
+        await page.ask("DELETE", f"{path}/send", 409)
+        await page.ask("POST", f"{path}/tomorrow", 409)
+        await page.ask("POST", f"{path}/read", 404)
+        assert await task_ask_repository.get(theirs.id, user_id=OTHER) == before
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "acts", "sent", "logged"),
+    [
+        (
+            "POST",
+            "send",
+            (sending, "say_yes"),
+            {"words": "Hi"},
+            {"operation": "send", "is_reworded": True},
+        ),
+        ("POST", "send", (sending, "say_yes"), {}, {"operation": "send", "is_reworded": False}),
+        ("DELETE", "send", (sending, "take_back"), None, {"operation": "take_back"}),
+        ("POST", "tomorrow", (sending, "put_off"), None, {"operation": "put_off"}),
+        ("POST", "read", (writing, "mark_read"), None, {"operation": "mark_read"}),
+    ],
+)
+async def test_an_answer_is_given_for_whoever_is_signed_in_and_logged_by_name(
+    page: Page, method: str, path: str, acts: tuple[Any, str], sent: Json | None, logged: Json
+) -> None:
+    task_id = (await page.make(assignee="gaia"))["id"]
+    with (
+        patch.object(*acts, AsyncMock()) as act,
+        patch.object(tasks.reading, "get_task", wraps=tasks.reading.get_task) as get,
+        patch.object(tasks, "log") as log,
+    ):
+        await page.ask(method, f"/tasks/{task_id}/ask/{path}", json=sent)
+    assert act.await_args is not None
+    assert act.await_args.args[:2] == (ME, task_id)
+    get.assert_called_once_with(ME, task_id)
+    log.set.assert_called_once_with(user={"id": ME}, user_task={"id": task_id, **logged})
+    if path == "tomorrow":
+        assert act.await_args.args[3].tzinfo is UTC

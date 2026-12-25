@@ -33,8 +33,8 @@ import {
 import type { Data, Method, PathsWith } from "./typed.types";
 
 /**
- * openapi-fetch's own init, with `params.path` / `params.query` lifted to the
- * top level. Every required-ness decision — which paths take a body, which
+ * openapi-fetch's own init, with `params.path` / `params.query` / `params.header`
+ * lifted to the top level. Every required-ness decision — which paths take a body, which
  * query keys are mandatory — stays openapi-fetch's.
  */
 type Lift<I> = I extends undefined
@@ -156,6 +156,7 @@ async function call<R>(
   const {
     path: pathParams,
     query,
+    header,
     body,
     successMessage,
     errorMessage,
@@ -177,7 +178,7 @@ async function call<R>(
       {
         ...fetchOptions,
         headers: { ...headers, ...requestOriginHeaders(background) },
-        params: { path: pathParams, query },
+        params: { path: pathParams, query, header },
         body,
       } as never,
     )) as CallResult;

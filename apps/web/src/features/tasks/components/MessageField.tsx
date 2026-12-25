@@ -6,13 +6,17 @@ import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { cn } from "@/lib/utils";
 
 /** One line to GAIA from inside a task: an answer to its question, or a question of yours. */
 export function MessageField({
   label,
+  size = "md",
   onSend,
 }: {
   label: string;
+  /** lg is for a thumb. */
+  size?: "md" | "lg";
   onSend: (text: string) => void;
 }) {
   const [text, setText] = useState("");
@@ -25,7 +29,11 @@ export function MessageField({
     <InputGroup
       className={inputVariants({
         variant: "sunken",
-        className: "h-10 min-h-10 w-full",
+        shape: size === "lg" ? "pill" : "default",
+        className: cn(
+          "w-full",
+          size === "lg" ? "h-12 min-h-12" : "h-10 min-h-10",
+        ),
       })}
     >
       <InputGroup.Input
@@ -36,7 +44,11 @@ export function MessageField({
         placeholder={label}
         className={inputVariants({
           placeholder: "faint",
-          className: toneVariants({ tone: "strong", className: "text-sm" }),
+          className: toneVariants({
+            tone: "strong",
+            // Safari zooms the page into a field set smaller than this.
+            className: size === "lg" ? "text-base" : "text-sm",
+          }),
         })}
       />
       <InputGroup.Suffix>

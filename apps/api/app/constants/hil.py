@@ -80,6 +80,14 @@ HIL_JUDGE_MAX_TURN_CHARS = 800
 HIL_JUDGE_MAX_ARGS_CHARS = 1500
 # A draft send names only an id, so the judge reads the draft itself: the email it sends.
 GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
+#: An answer held for the user to take back that has not counted by then got lost, and is asked for again.
+HELD_ANSWER_LOST_AFTER = timedelta(minutes=10)
+#: What GAIA is told when the user's own words cannot be put into the call as it is stored.
+OWN_WORDS_CHANGE = "Use exactly these words, and change nothing else: {words}"
+#: Every call that puts a mail in somebody's inbox.
+GMAIL_SENDING_TOOLS = frozenset(
+    {GMAIL_SEND_DRAFT_TOOL, "GMAIL_SEND_EMAIL", "GMAIL_REPLY_TO_THREAD"}
+)
 HIL_JUDGE_MAX_PRIOR_CALLS = 8
 HIL_JUDGE_MAX_PRIOR_OUTPUT_CHARS = 300
 

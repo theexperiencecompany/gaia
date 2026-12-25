@@ -13,7 +13,6 @@ from app.agents.templates.mail_templates import (
     GmailMessageParser,
     _copy_headers,
     _decode_part_payload,
-    _get_text_from_html,
     build_message_view,
     draft_email,
     message_view_needs_body,
@@ -102,38 +101,6 @@ def _b64_encode(text: str) -> str:
 
 def _parser(message: dict) -> GmailMessageParser:
     return GmailMessageParser(RelayedGmailMessage.model_validate(message))
-
-
-# ---------------------------------------------------------------------------
-# _get_text_from_html
-# ---------------------------------------------------------------------------
-
-
-class TestGetTextFromHtml:
-    def test_basic_html(self):
-        html = "<p>Hello <b>World</b></p>"
-        result = _get_text_from_html(html)
-        assert "Hello" in result
-        assert "World" in result
-
-    def test_empty_string(self):
-        assert _get_text_from_html("") == ""
-
-    def test_none_returns_empty(self):
-        assert _get_text_from_html(None) == ""
-
-    def test_html_entities_unescaped(self):
-        html = "<p>5 &gt; 3 &amp; 2 &lt; 4</p>"
-        result = _get_text_from_html(html)
-        assert ">" in result
-        assert "&" in result
-        assert "<" in result
-
-    def test_nested_tags(self):
-        html = "<div><ul><li>Item 1</li><li>Item 2</li></ul></div>"
-        result = _get_text_from_html(html)
-        assert "Item 1" in result
-        assert "Item 2" in result
 
 
 # ---------------------------------------------------------------------------
@@ -412,18 +379,20 @@ class TestGmailMessageParserLabels:
 
 
 class TestGmailMessageParserTextContentFallback:
-    def test_text_content_fallback_to_html(self):
-        """If no text/plain part, extract from HTML."""
-        raw = _make_raw_email(body_text="", body_html="<p>Only HTML</p>")
-        msg = _make_gmail_message(raw=raw)
-
-        parser = _parser(msg)
+    def test_a_mail_that_is_only_html_reads_as_its_words(self) -> None:
+        """Regression: its styles were read as words, and its table cells as one word."""
+        html = (
+            "<style>p { color: red; }</style>"
+            "<table><tr><td>Total</td><td>5 &gt; 3</td></tr></table>"
+        )
+        payload = {
+            "mimeType": "text/html",
+            "headers": [{"name": "Content-Type", "value": "text/html; charset=UTF-8"}],
+            "body": {"data": _b64_encode(html)},
+        }
+        parser = _parser(_make_gmail_message(payload=payload))
         parser.parse()
-        # text_content should extract from html_content or return whitespace
-        text = parser.text_content
-        # The multipart raw email may have a blank text/plain part; the result
-        # is either the extracted HTML text or whitespace-only from the empty part.
-        assert "Only HTML" in text or text.strip() == ""
+        assert parser.text_content == "Total 5 > 3"
 
 
 # ---------------------------------------------------------------------------

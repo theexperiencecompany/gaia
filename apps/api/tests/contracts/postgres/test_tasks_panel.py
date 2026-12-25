@@ -11,12 +11,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.constants.tasks import TASKS_CHANGED_EVENT, TaskNeed, TaskState
+from app.constants.tasks import TASKS_CHANGED_EVENT, AskGroup, TaskNeed, TaskState
 from app.models.agent_config import AgentConfigurableView
 from app.models.task_models import RunResult, TaskAnswer
 from app.models.typed_answer import TypedAnswer
+from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskCreateRequest, TaskDetailResponse
-from app.services.question_service import ask_question
+from app.services.question_service import ask_question, list_in_short
 from app.services.tasks import reading, talking, templates, writing
 from app.services.tasks.engine.finishing import finish
 from app.services.tasks.engine.starting import run_now, start_due
@@ -50,7 +51,12 @@ async def _make(**fields: object) -> TaskDetailResponse:
     return await reading.get_task(ME, task.id)
 
 
-async def _ask(task_id: str, stream_id: str | None = None) -> None:
+async def _ask(
+    task_id: str,
+    stream_id: str | None = None,
+    question: str = "Window or aisle?",
+    connects: str | None = None,
+) -> WaitDocument:
     asked = await ask_question(
         AgentConfigurableView(
             execution_mode="background",
@@ -61,11 +67,52 @@ async def _ask(task_id: str, stream_id: str | None = None) -> None:
             user_id=ME,
         ),
         ME,
-        "Window or aisle?",
+        question,
         about="the seat",
         choices=("Window", "Aisle"),
+        connects_integration=connects,
     )
     assert asked is not None
+    return asked
+
+
+async def test_a_runs_question_is_listed_as_what_came_up_and_what_is_asked(
+    db: AsyncEngine,
+) -> None:
+    task = await _make()
+    asked = await _ask(task.id, None, "Only two seats are left. Which one? Window or Aisle?")
+    await list_in_short(asked, happened="Only two seats are left.", question="Which one?")
+    ask = (await reading.get_task(ME, task.id)).ask
+    assert ask is not None
+    assert (ask.happened, ask.prompt, ask.choices) == (
+        "Only two seats are left.",
+        "Which one?",
+        ["Window", "Aisle"],
+    )
+
+    # Another question, asked in one line, never borrows what the last one was about.
+    await _ask(task.id)
+    ask = (await reading.get_task(ME, task.id)).ask
+    assert ask is not None
+    assert (ask.happened, ask.prompt) == (None, "Window or aisle?")
+
+
+async def test_a_question_a_sign_in_answers_is_asked_as_that_sign_in(db: AsyncEngine) -> None:
+    """Regression: a run's long plea to reconnect WHOOP was listed as something to decide."""
+    task = await _make()
+    plea = "WHOOP is still disconnected, so please reconnect it at ..."
+    await _ask(task.id, None, plea, connects="gmail")
+    shown = await reading.get_task(ME, task.id)
+    assert shown.ask is not None
+    assert (shown.needs, shown.ask.group, shown.ask.connects) == (
+        TaskNeed.CONNECT,
+        AskGroup.FIX,
+        "gmail",
+    )
+    assert (shown.ask.happened, shown.ask.prompt) == (
+        "This needs Gmail, which isn't connected.",
+        "Connect Gmail?",
+    )
 
 
 async def test_an_answer_from_the_panel_closes_the_question_and_starts_the_next_run(

@@ -282,6 +282,15 @@ class TestHtmlToText:
     def test_plain_text_passthrough(self) -> None:
         assert html_to_text("just plain text") == "just plain text"
 
+    def test_the_cells_of_a_row_are_words_of_their_own(self) -> None:
+        """Regression: a login alert read "Device typeiOSTime12/13/2026", and so was quoted to the user."""
+        html = (
+            "<table><tr><th>Device type</th><td>iOS</td></tr>"
+            "<tr><td>Time</td><td>12/13/2026</td></tr></table>"
+        )
+        assert html_to_text(html) == "Device type iOS\n\nTime 12/13/2026"
+        assert html_to_text("<p>un<b>believ</b>able</p>") == "unbelievable"
+
 
 class TestQuotedRepliesAreKept:
     """Explicit guardrail: the normalizer must NOT strip quoted replies.

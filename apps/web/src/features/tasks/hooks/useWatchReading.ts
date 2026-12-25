@@ -51,7 +51,6 @@ export function useWatchReading(first: "writing" | "set" = "writing") {
             ? { value: said.reading, at: new Date().toISOString() }
             : undefined,
           everyMinutes: watch.every_minutes,
-          confirmTwice: false,
           expiresAt: watch.expires_at ?? undefined,
           alerts: 0,
         },

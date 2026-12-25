@@ -33,6 +33,14 @@ ObjectIdStr = Annotated[str, StringConstraints(pattern=OBJECT_ID_PATTERN.pattern
 UnassignedObjectIdStr = Annotated[
     str, StringConstraints(pattern=f"^(?:{OBJECT_ID_PATTERN.pattern[1:-1]})?$")
 ]
+
+
+def _left_out_if_blank(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+#: For an optional text a model fills in: it sends "" for each one it has no use for.
+LEFT_OUT_IF_BLANK = BeforeValidator(_left_out_if_blank)
 HexColor = Annotated[str, StringConstraints(pattern=HEX_COLOR_SHAPE)]
 CurrencyCode = Annotated[str, StringConstraints(pattern=CURRENCY_SHAPE)]
 

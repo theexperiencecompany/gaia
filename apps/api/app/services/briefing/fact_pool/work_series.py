@@ -31,6 +31,7 @@ def _mail(doc: BriefTask) -> bool:
     return doc.ref is not None and doc.ref.source in (
         ExternalRefSource.GMAIL_THREAD,
         ExternalRefSource.INBOX_DESK,
+        ExternalRefSource.MAIL_QUESTION,
     )
 
 

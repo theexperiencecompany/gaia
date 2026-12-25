@@ -13,23 +13,27 @@ from app.constants.task_work import (
     WaitingOn,
 )
 from app.constants.tasks import (
+    READ_QUESTION,
     TASK_EVENT_TRIES,
     TASK_RETRY_AFTER,
     TASK_RUN_LEASE,
     TASK_RUN_PICKUP,
     TASK_START_BATCH,
+    ResultKind,
     RunCause,
     TriggerKind,
     TriggerSetter,
     TriggerStatus,
 )
 from app.constants.waits import QUESTION_TTL, WaiterKind
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.memory.user_time import resolve_user_timezone
+from app.models.task_ask_models import KeptAsk
 from app.models.task_models import (
     RunResult,
     TaskDocument,
@@ -154,10 +158,29 @@ async def _settle_task(
         return
     if result.ends_task or (record is not None and record.done is not None):
         await close(task, TaskCompleter.SYSTEM if result.ends_task else TaskCompleter.GAIA, now)
+        await _leave_to_read(task, result)
     elif record is not None and record.check_again is not None:
         await _look_again_as_said(task, triggers, record, record.check_again, now)
     elif result.status == "success":
         await _plan_what_is_next(task, triggers, now, is_waiting=result.is_waiting)
+
+
+async def _leave_to_read(task: TaskDocument, result: RunResult) -> None:
+    """Have what a finished task made wait under Needs you; a subtask's result is its parent's to use."""
+    record = result.record
+    if record is None or record.leaves is not ResultKind.READING or record.ready is None:
+        return
+    if result.told is None or task.parent_id is not None:
+        return
+    await task_ask_repository.keep(
+        KeptAsk(
+            task_id=task.id,
+            user_id=task.user_id,
+            happened=record.ready,
+            question=READ_QUESTION,
+            result=result.told,
+        )
+    )
 
 
 @unit_of_work
