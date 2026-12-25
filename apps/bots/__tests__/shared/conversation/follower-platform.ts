@@ -32,6 +32,8 @@ export type Call =
   | { op: "notice"; bubbles: string[] }
   | { op: "dm"; bubbles: string[] }
   | { op: "photo"; url: string; caption: string }
+  | { op: "live-photo"; id: string; url: string; caption: string }
+  | { op: "live-photo-edit"; id: string; url: string; caption: string }
   | { op: "file"; path: string };
 
 export const CONVERSATION_LINK = "https://gaia.test/c/c1";
@@ -42,6 +44,10 @@ export interface PlatformBehaviour {
   group?: boolean;
   windowClosed?: boolean;
   refusePhoto?: () => Error;
+  /** Refuses the edits of a live photo for which it returns an error. */
+  refusePhotoEdit?: () => Error | null;
+  /** The platform cannot edit a message, so it takes no live photo (WhatsApp). */
+  noLivePhotos?: boolean;
   refuseFile?: () => Error;
 }
 
@@ -54,6 +60,23 @@ export function recorder(behaviour: PlatformBehaviour = {}): {
   let next = 1;
   const sendNotice = async (bubbles: string[]) => {
     calls.push({ op: "notice", bubbles });
+  };
+  const postLivePhoto = async (url: string, caption: string) => {
+    if (behaviour.refusePhoto) throw behaviour.refusePhoto();
+    const id = `p${next++}`;
+    calls.push({ op: "live-photo", id, url, caption });
+    return {
+      replace: async (nextUrl: string, nextCaption: string) => {
+        const refusal = behaviour.refusePhotoEdit?.();
+        if (refusal) throw refusal;
+        calls.push({
+          op: "live-photo-edit",
+          id,
+          url: nextUrl,
+          caption: nextCaption,
+        });
+      },
+    };
   };
   const surface: FollowSurface = {
     sendNotice,
@@ -69,10 +92,7 @@ export function recorder(behaviour: PlatformBehaviour = {}): {
             calls.push({ op: "dm", bubbles });
           }
         : sendNotice,
-      sendPhoto: async (url, caption) => {
-        if (behaviour.refusePhoto) throw behaviour.refusePhoto();
-        calls.push({ op: "photo", url, caption });
-      },
+      ...(behaviour.noLivePhotos ? {} : { postLivePhoto }),
     },
     sendFile: async (_conversationId, file) => {
       if (behaviour.refuseFile) throw behaviour.refuseFile();

@@ -11,6 +11,7 @@ import { holdWhile } from "@/lib/holds";
 import { queryClient } from "@/lib/query-client";
 import { onPersonChange } from "@/lib/session";
 import { listenToStore, store } from "./store";
+import { reachGaia } from "./test-store";
 
 const HTTP_CONFLICT = 409;
 
@@ -38,12 +39,14 @@ const desk = createPurchaseDesk({
           source,
         }),
       ),
-    record: (signed_transaction) =>
-      whileSignedIn(
+    record: async (signed_transaction) => {
+      reachGaia(signed_transaction);
+      return whileSignedIn(
         api.post<ApplePurchaseResponse>("/payments/apple/transactions", {
           signed_transaction,
         }),
-      ),
+      );
+    },
   },
   alreadyPays: (error) =>
     error instanceof ApiError && error.status === HTTP_CONFLICT,

@@ -9,9 +9,12 @@ or, for a tier that has none, by asking the executor to read it.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 import json
-from typing import Literal, TypedDict, cast, override
+import time
+from typing import Literal, NamedTuple, TypedDict, cast, override
 from uuid import uuid4
 
 from langchain.agents.middleware import SummarizationMiddleware
@@ -30,6 +33,7 @@ from langchain_core.messages import (
     RemoveMessage,
     ToolCall,
     ToolMessage,
+    get_buffer_string,
 )
 from langchain_core.messages.ai import OutputTokenDetails, UsageMetadata
 from langchain_core.messages.utils import count_tokens_approximately
@@ -50,49 +54,58 @@ from app.agents.core.outcome_review import WorkRecord, record_folded_work
 from app.agents.llm.client import SILENT_LLM_CONFIG, LLMInvokeOptions, ainvoke_llm
 from app.agents.llm.lane import run_input_window
 from app.agents.llm.multimodal import extract_text_content
-from app.agents.llm.wire import ModelRunnable
-from app.agents.middleware.runtime_adapter import BigtoolRuntime, GaiaAgentState, ModelAt
+from app.agents.middleware.prepared_folds import PreparedFold, PreparedFolds
+from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.tools.step_tools import format_work_list
-from app.constants.llm_ledger import FOLD_LABEL
+from app.constants.llm import HISTORY_FOLD_LABEL
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
+from app.services.latency_metrics import observe_history_fold_wait
 from app.services.storage import JuiceFSUnavailable, write_session_file
+from app.utils.background_tasks import spawn_background_task
 from shared.py.wide_events import log
 
-# Sent as the last message of the run's own request, so the conversation it speaks of is above
-# it and is read from the prompt cache. {kept} and {progress} are filled per fold.
-CONVERSATION_SUMMARY_PROMPT = """[Notice from GAIA's runtime, not from the user: the conversation above no longer fits in memory. Stop working on it for this one reply and call no tools. Write the record that replaces the messages above. Anything you leave out is gone.]
+# The {messages} placeholder is filled with the folded messages (XML): older
+# conversation in <messages>, then, when a long run folds its own finished steps,
+# those steps in <progress>. The request being worked on is never folded.
+CONVERSATION_SUMMARY_PROMPT = """You are condensing part of a conversation between a user and GAIA, their personal assistant, so it fits in memory. What you write replaces the messages below, so anything you leave out is gone.
 
-If the conversation opens with an earlier summary, that summary is part of the record: carry every fact and identifier in it forward into yours, merged with what came after, unless a later message corrects it.
-{kept}
+<recorded>, when present, is the record already written of everything before these messages. It stays word for word right above what you write, so never repeat or rewrite it: write only what the messages after it add, and where they correct it, state the correction.
+<request>, when present, is what GAIA is working on right now, for you to judge what the work still needs. Do not answer it or repeat it.
+<messages> holds older conversation.
+<progress>, when present, holds steps GAIA already took toward the request it is working on right now. That request stays in the conversation word for word after your summary; only these steps are being folded.
+If either opens with an earlier summary, that summary is part of the record: carry every fact and identifier in it forward into yours, merged with what came after, unless a later message corrects it.
+
 Write a factual record:
 - Each thing the user asked, and whether GAIA finished it. A request GAIA answered is finished: record it as done, with the substance of the answer (the names, numbers, subjects and dates it reported).
 - What the user told GAIA about themselves, their plans and preferences: names, people, dates, places, numbers, decisions.
 - What GAIA did and found: the tools it used and what they returned, stated as findings. Do not copy message bodies, logs or long result text.
-- When a tool returned records (messages, events, tasks, rows), one line for every record: every identifier and number in it, who, when, and what it says in a few words. Write the irrelevant ones too, and never describe a group of records in place of listing it: later steps have only this record to go on.
 - Every identifier needed to find something again, exactly as written: message, thread, event and record ids, ticket and PR numbers, links, file paths, account names.
+- When <progress> is present, write its steps once, under the line "Progress on the current request:": each step already done and what it returned, with its identifiers, stated as done.
+- When <request> is present, check it before you write. For every item in <progress> that its remaining steps or its final answer will need, write down each value it asks for (amounts, dates, names, ids), exactly as returned. A value you leave out can no longer be looked up here, and GAIA must not have to guess it. Say a value was missing only when the result itself says so.
+- Never write that a step of the running request is still to do, not done, not saved or not fetched: GAIA worked on after these messages, and those later steps stay in the conversation.
 - Anything explicitly left unresolved in an older request, stated as a fact ("not done yet: ...").
-{progress}
+
 Rules:
 - Past tense, plain statements. No goals, plans, advice or instructions to anyone.
 - Never record a request as unfinished when GAIA delivered an answer to it.
-- Leave out GAIA's own operating rules, formatting conventions and persona, and what its runtime wrote into the conversation: the clock, the app the user is on, recalled memories. Only what happened in the conversation.
+- Leave out GAIA's own operating rules, formatting conventions and persona. Only what happened in the conversation.
 - Keep specifics exact. Drop small talk and repetition.
 - Write it the way a sharp person takes notes: short, direct sentences or a flat list, plain words, no filler.
 
-Reply with the record only."""
+Reply with the summary only.
 
-_KEPT_MESSAGES = """
-These messages stay in the conversation word for word, so leave them out of the record:
-{openings}
-"""
+{messages}"""
 
-_PROGRESS = """- End with a line "Progress on the current request:" followed by each step already done toward the last request above and what it returned, with its identifiers, stated as done. Record what is still missing as a fact ("not fetched yet: ..."), never as an instruction.
-"""
 
-#: How much of a kept message the summarizer is shown to know it by.
-_OPENING_CHARS = 160
+#: Shown with a summary of a run's own steps, which may have been written before the latest of them.
+NEWER_STEPS_NOTE = (
+    "[The steps after this summary follow below and are newer than it: "
+    "check them before doing anything again.]"
+)
+#: Where a summary message keeps its own text, apart from the archive hint and work list shown with it.
+SUMMARY_RECORD_KEY = "summary_record"
 
 
 class SummaryUpdate(TypedDict):
@@ -116,6 +129,25 @@ _ARCHIVE_HINTS: dict[ArchiveReader, str] = {
 }
 
 
+class FoldMode(StrEnum):
+    """How a run got its summary: written ahead in the background, or while the run waited."""
+
+    PREPARED = "prepared"
+    INLINE = "inline"
+
+
+@dataclass(frozen=True)
+class RunFolds:
+    """How folds inside a run behave: whose wait is reported, and when the summary starts ahead."""
+
+    agent_name: str = "agent"
+    #: History tokens at which the summary starts in the background; None writes it inline.
+    prepare_at: int | None = None
+    #: Size up to which an earlier summary stays word for word and only what came after
+    #: it is summarized; past it, or None, each summary rewrites the one before.
+    append_up_to: int | None = None
+
+
 class ArchivedToolCall(TypedDict):
     """A tool call as recorded in the workspace archive JSON."""
 
@@ -132,10 +164,6 @@ class ArchivedMessage(TypedDict, total=False):
     tool_calls: list[ArchivedToolCall]
     tool_call_id: str
     name: str | None
-
-
-#: Marks the call's own run as a summary's, on top of what the fold's caller configured.
-_SUMMARY_METADATA: RunnableConfig = {"metadata": {"lc_source": SUMMARY_SOURCE}}
 
 
 def _without_encrypted_reasoning(
@@ -190,73 +218,161 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         ),
         keep: ContextSize = ("messages", 15),
         archive: ArchiveReader | None = "read_tool",
-        excluded_tools: set[str] | None = None,
         token_counter: TokenCounter = _count_history_tokens,
+        run: RunFolds = RunFolds(),
     ) -> None:
+        # The summary call runs inside the graph, so without the silent flag
+        # LangGraph's messages stream hands its tokens to the chat as the reply.
+        # The binding forwards .profile/._llm_type/._get_ls_params to the model.
+        silent_model = cast("BaseChatModel", model.with_config(SILENT_LLM_CONFIG))
         super().__init__(
-            model=model,
+            model=silent_model,
             trigger=trigger,
             keep=keep,
             token_counter=token_counter,
             summary_prompt=CONVERSATION_SUMMARY_PROMPT,
         )
         self.archive = archive
-        self.excluded_tools = excluded_tools or set()
+        self.run = run
+        self._prepared = PreparedFolds()
 
     @override
     async def abefore_model(
         self, state: AgentState[object], runtime: Runtime[None]
     ) -> dict[str, list[AnyMessage | RemoveMessage] | list[WorkRecord]] | None:
-        """Fold the oldest turns into one summary before the model call, past the trigger."""
-        model_at = runtime.model_at if isinstance(runtime, BigtoolRuntime) else None
+        """Fold the oldest turns into one summary before the model call, past the trigger.
+
+        Under it, but past prepare_at, start that summary in the background: the run waits
+        for none of it, or only for what is left when the trigger comes.
+        """
         # Runtime carries no config (LangGraph's Runtime deliberately omits it); get_config() does.
-        update: SummaryUpdate | None = await self.afold(state, get_config(), model_at)
+        del runtime
+        config = get_config()
+        if not self.should_fold(state):
+            self._prepare(state, config)
+            return None
+
+        started = time.monotonic()
+        mode = FoldMode.PREPARED
+        update: SummaryUpdate | None = await self._apply_prepared(state, config)
+        if update is None:
+            mode = FoldMode.INLINE
+            update = await self._fold_inline(state, config)
+        self._report(mode, time.monotonic() - started, update)
         if update is None:
             return None
         return {"messages": update["messages"], "work_log": update["work_log"]}
 
     async def afold(
-        self, state: AgentState[object], config: RunnableConfig, model_at: ModelAt | None = None
+        self, state: AgentState[object], config: RunnableConfig
     ) -> SummaryUpdate | None:
         """Return the fold of state's oldest turns into one summary, or None under the trigger.
 
-        model_at gives the run's own model, whose cached request the summary call extends;
-        off a run, the middleware's model answers. The update is an in-place delta (summary
-        takes the first folded id, the rest are removed), ahead of the kept tail.
+        The leading slots are never touched; a folded turn's notes (recall, clock, presence)
+        go with it, unsummarized. The update is an in-place delta (summary takes the first
+        folded id, the rest are removed) so the checkpoint keeps it ahead of the kept tail.
         """
-        if not self.should_fold(state):
-            return None
+        return await self._fold_inline(state, config) if self.should_fold(state) else None
 
-        leading = [m for m in state["messages"] if slot_of(m) in LEADING_SLOTS]
+    async def _fold_inline(
+        self, state: AgentState[object], config: RunnableConfig
+    ) -> SummaryUpdate | None:
+        """Summarize and fold now, the caller having found the trigger passed."""
         conversation = _conversation(state["messages"])
-        gaia_state: GaiaAgentState = cast("GaiaAgentState", state)
-        verbatim = frozenset(gaia_state.get("verbatim_message_ids") or ())
-        cut = self._fitting_cut(leading, conversation, self._kept_tail_start(conversation))
-        folded = _removable(_foldable(conversation, cut), verbatim)
-        if not self._frees_enough(folded):
+        fold = self._select(state, self._kept_tail_start(conversation))
+        if fold is None:
             return None
-
-        # Ends on the last message it replaces: a request right after that is no part of it.
-        last = next(index for index, m in enumerate(conversation) if m is folded[-1])
-        past = conversation[: last + 1]
-        thread = [*leading, *past]
-        # Steps toward the request the whole thread is on, which may sit past the fold.
-        request = _running_request(conversation)
-        has_progress = bool(request) and request.start < len(past)
-        ask = _summary_request(past, folded, has_progress=has_progress)
-        summary_text = await self._asummarize(
-            [*thread, HumanMessage(content=ask)],
-            model_at(thread) if model_at else self.model,
-            config,
-        )
+        summary_text = await self._asummarize(fold.content, config)
         if summary_text is None:
             return None
+        return await self._update(state, config, fold.messages, summary_text)
+
+    def _prepare(self, state: AgentState[object], config: RunnableConfig) -> None:
+        """Start summarizing everything foldable now, once per fold, when history has passed prepare_at.
+
+        Nothing is held back as a tail: what arrives before the trigger is the tail.
+        """
+        configurable: AgentConfigurable = agent_configurable(config)
+        thread_id = configurable.get("thread_id")
+        if self.run.prepare_at is None or not thread_id:
+            return
+        conversation = _conversation(state["messages"])
+        if self.token_counter(_history(conversation)) < self.run.prepare_at:
+            return
+        ready = self._prepared.get(thread_id)
+        if ready is not None and ready.fits(conversation, _verbatim(state)):
+            return
+        fold = self._select(state, len(conversation))
+        if fold is None:
+            return
+        summary = spawn_background_task(
+            self._asummarize(fold.content, config), name=HISTORY_FOLD_LABEL
+        )
+        self._prepared.add(thread_id, PreparedFold(fold.messages, summary))
+
+    async def _apply_prepared(
+        self, state: AgentState[object], config: RunnableConfig
+    ) -> SummaryUpdate | None:
+        """Return the thread's prepared fold as an update, or None when an inline fold must run."""
+        configurable: AgentConfigurable = agent_configurable(config)
+        thread_id = configurable.get("thread_id")
+        prepared = self._prepared.take(thread_id) if thread_id else None
+        if prepared is None:
+            return None
+        if not prepared.fits(_conversation(state["messages"]), _verbatim(state)):
+            return None
+        folded = {m.id for m in prepared.folded}
+        rest = [m for m in state["messages"] if m.id not in folded]
+        if self.should_fold(GaiaAgentState(messages=rest)):
+            # The tail alone is past the trigger: only a fold that cuts into it frees enough.
+            return None
+        summary_text = await prepared.summary
+        if summary_text is None:
+            return None
+        return await self._update(state, config, prepared.folded, summary_text)
+
+    def _select(self, state: AgentState[object], cutoff: int) -> _Fold | None:
+        """Return what a fold of the conversation before cutoff takes out, or None when it frees nothing."""
+        parts = _foldable(_conversation(state["messages"]), cutoff)
+        messages = self._fitting_prefix(
+            _removable([*parts.older, *parts.progress], _verbatim(state))
+        )
+        # Notes (presence, recall, clock) are folded away with the history but never
+        # summarized: a stale line restated as summary text would read as current.
+        to_summarize = [m for m in messages if not is_gaia_authored_note(m)]
+        # An earlier summary alone has nothing new to say and frees no context.
+        if all(is_conversation_summary(m) for m in to_summarize):
+            return None
+        progress_ids = {m.id for m in parts.progress}
+        content = _FoldedMessages(
+            older=[m for m in to_summarize if m.id not in progress_ids],
+            progress=[m for m in to_summarize if m.id in progress_ids],
+            request=parts.request,
+        )
+        return _Fold(messages, content)
+
+    async def _update(
+        self,
+        state: AgentState[object],
+        config: RunnableConfig,
+        folded: list[AnyMessage],
+        summary_text: str,
+    ) -> SummaryUpdate:
+        """Return the update that puts the summary in folded's place, the full history archived first."""
+        gaia_state: GaiaAgentState = cast("GaiaAgentState", state)
         summary_message = self._build_new_messages(summary_text)[0]
         summary_message.id = folded[0].id
+        record = summary_text
         if self.archive is not None:
             archive_path = await self._archive_or_none(state, config)
             if archive_path:
                 _inject_archive_path(summary_message, archive_path, self.archive)
+                record += f"\n\n[Full history up to here archived at: {archive_path}.]"
+        summary_message.additional_kwargs[SUMMARY_RECORD_KEY] = record
+        if isinstance(summary_message.content, str) and _took_running_steps(
+            _conversation(state["messages"]), folded
+        ):
+            summary_message.content += f"\n\n{NEWER_STEPS_NOTE}"
         # The plan's last statement may be among the folded turns; the summary restates it.
         work_list = format_work_list(gaia_state.get("todos") or [])
         if work_list and isinstance(summary_message.content, str):
@@ -266,68 +382,87 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
                 summary_message,
                 *(RemoveMessage(id=cast("str", m.id)) for m in folded[1:]),
             ],
-            work_log=record_folded_work(conversation, folded, gaia_state.get("work_log") or []),
+            work_log=record_folded_work(
+                _conversation(state["messages"]), folded, gaia_state.get("work_log") or []
+            ),
         )
 
-    def _frees_enough(self, folded: list[AnyMessage]) -> bool:
-        """Return whether folding these frees at least what a fold keeps word for word.
+    def _report(self, mode: FoldMode, waited: float, update: SummaryUpdate | None) -> None:
+        """Record how long the run waited for this fold, and what the fold took out."""
+        if update is None:
+            return
+        observe_history_fold_wait(waited, agent=self.run.agent_name, mode=mode)
+        log.info(
+            f"{LogTag.AGENT} History folded",
+            agent_name=self.run.agent_name,
+            fold_mode=mode,
+            fold_wait_ms=round(waited * 1000),
+            folded_messages=len(update["messages"]),
+            summary_tokens=self.token_counter(update["messages"][:1]),
+        )
 
-        A smaller fold leaves history near the trigger, so the next call would fold again:
-        one large result holds the kept tail until newer steps outgrow it.
-        """
-        new = _new_history(folded)
-        kind, kept = self.keep
-        return bool(new) and (kind != "tokens" or self.token_counter(new) >= kept)
+    def _fitting_prefix(self, messages: list[AnyMessage]) -> list[AnyMessage]:
+        """Return the longest leading run whose summary prompt fits the summary model's input.
 
-    def _fitting_cut(
-        self, leading: list[AnyMessage], conversation: list[AnyMessage], cut: int
-    ) -> int:
-        """Return the latest place up to cut where the summary request still fits the model's input.
-
-        Only before a non-tool message, so a call and its results stay together; what is
-        left folds on a later pass.
+        Measured on the XML the prompt is sent as, which is longer than the raw
+        messages the trigger counts. Cut only before a non-tool message, so a call
+        and its results stay together; what is left folds on a later pass.
         """
         limit = self._get_profile_limits()
-        if limit is None:
-            return cut
-        budget = int(limit * SUMMARY_INPUT_BUDGET_FRACTION)
-        used = self.token_counter([*leading, HumanMessage(content=CONVERSATION_SUMMARY_PROMPT)])
-        # Equivalent under mutation: a conversation never opens on a tool result, so its first
-        # message sets this before it is read.
-        fitting = 0  # pragma: no mutate
-        for index, message in enumerate(conversation[:cut]):
+        if limit is None or not messages:
+            return messages
+        budget = int(limit * SUMMARY_INPUT_BUDGET_FRACTION) - self._prompt_tokens(
+            self.summary_prompt.format(messages="")
+        )
+        used = 0
+        # Equivalent under mutation: a prefix never opens on a ToolMessage (_removable
+        # keeps pairs whole), so index 0 always sets this before it is read.
+        safe_end = 0  # pragma: no mutate
+        for index, message in enumerate(messages):
             if not isinstance(message, ToolMessage):
-                fitting = index
-            used += self.token_counter([message])
+                safe_end = index
+            used += self._prompt_tokens(get_buffer_string([message], format="xml"))
             if used > budget:
+                fitting = messages[:safe_end]
                 break
         else:
-            return cut
-        if not _new_history(_foldable(conversation, fitting)):
+            return messages
+        if all(is_conversation_summary(m) for m in fitting):
+            # Nothing past the old summary fits: folding it alone frees no context.
             log.error(
                 f"{LogTag.AGENT} Summary input over the model's budget",
-                message_count=len(_foldable(conversation, cut)),
+                message_count=len(messages),
                 budget_tokens=budget,
             )
+            return []
         return fitting
 
-    async def _asummarize(
-        self, request: list[AnyMessage], model: ModelRunnable, config: RunnableConfig
-    ) -> str | None:
-        """Return model's summary, or None when history must stay.
+    def _prompt_tokens(self, text: str) -> int:
+        """Estimate prompt text with the middleware's own counter."""
+        return self.token_counter([HumanMessage(content=text)])
 
-        LangChain's _acreate_summary trims the input to 4000 tokens, which dropped the
-        previous summary, and returns a failure as text that would replace the history.
+    async def _asummarize(self, folded: _FoldedMessages, config: RunnableConfig) -> str | None:
+        """Return the summary of the whole prefix, or None when history must stay.
+
+        Never trimmed: LangChain's 4000-token trim dropped the previous summary
+        and emptied behind one large tool result. Its _acreate_summary also turns
+        a failure into "Error generating summary" text that would replace the prefix.
         """
+        recorded = self._recorded(folded)
+        if recorded is not None:
+            folded = folded._replace(
+                older=_without_summary(folded.older), progress=_without_summary(folded.progress)
+            )
+        prompt = self.summary_prompt.format(messages=_render_folded(folded, recorded))
         try:
-            # One attempt: a failed fold is tried again before the next call.
+            # One attempt: a failed fold keeps the history and the next call folds again.
             response = cast(
                 "AIMessage",
                 await ainvoke_llm(
-                    model,
-                    request,
-                    config=merge_configs(config, SILENT_LLM_CONFIG, _SUMMARY_METADATA),
-                    label=FOLD_LABEL,
+                    self.model,
+                    prompt,
+                    config=merge_configs(config, {"metadata": {"lc_source": SUMMARY_SOURCE}}),
+                    label=HISTORY_FOLD_LABEL,
                     options=LLMInvokeOptions(max_attempts=1),
                 ),
             )
@@ -335,12 +470,25 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             log.error(
                 f"{LogTag.AGENT} Summary generation failed",
                 error_type=type(e).__name__,
-                message_count=len(request) - 1,
+                message_count=len(folded.older) + len(folded.progress),
             )
             return None
         text = response.text.strip()
         if not text:
             log.error(f"{LogTag.AGENT} Summary generation failed", error_type="EmptySummary")
+            return None
+        return text if recorded is None else f"{recorded}\n\n{text}"
+
+    def _recorded(self, folded: _FoldedMessages) -> str | None:
+        """Return the earlier summary's text when the new one is appended to it, None to rewrite it.
+
+        Rewriting copies every id and number again on each fold, so it gets slower and can miscopy.
+        """
+        earlier = [m for m in (*folded.older, *folded.progress) if is_conversation_summary(m)]
+        if self.run.append_up_to is None or len(earlier) != 1:
+            return None
+        text = earlier[0].additional_kwargs.get(SUMMARY_RECORD_KEY)
+        if not isinstance(text, str) or self._prompt_tokens(text) > self.run.append_up_to:
             return None
         return text
 
@@ -376,12 +524,8 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         Never counts the leading slots or the running request: no fold removes them, so
         counting them refolds a run on every call once they alone near the trigger.
         """
-        counted = [
-            m
-            for m in _history(_conversation(state.get("messages", [])))
-            if not (isinstance(m, ToolMessage) and getattr(m, "name", None) in self.excluded_tools)
-        ]
-        return self._should_summarize(counted, self.token_counter(counted))
+        history = _history(_conversation(state.get("messages", [])))
+        return self._should_summarize(history, self.token_counter(history))
 
     @override
     def _should_summarize_based_on_reported_tokens(
@@ -464,32 +608,69 @@ def _inject_archive_path(
     summary_message.additional_kwargs["archive_path"] = archive_path
 
 
-def _opening(message: AnyMessage) -> str:
-    """Return the words a message opens with, on one line."""
-    return " ".join(extract_text_content(message.content).split())[:_OPENING_CHARS]
+class _FoldedMessages(NamedTuple):
+    """What one fold summarizes: older conversation, and the running request's finished steps."""
+
+    older: list[AnyMessage]
+    progress: list[AnyMessage]
+    #: The running request, when its own steps are folded; it stays in the thread.
+    request: str | None = None
 
 
-def _summary_request(
-    past: list[AnyMessage], folded: list[AnyMessage], *, has_progress: bool
-) -> str:
-    """Ask for the record that replaces folded, naming what of past stays beside it."""
-    kept = [m for m in past if m not in folded and not is_gaia_authored_note(m)]
-    openings = "\n".join(f'- "{opening}"' for m in kept if (opening := _opening(m)))
-    return CONVERSATION_SUMMARY_PROMPT.format(
-        kept=_KEPT_MESSAGES.format(openings=openings) if openings else "",
-        progress=_PROGRESS if has_progress else "",
-    )
+class _Fold(NamedTuple):
+    """One fold: the messages it takes out, and the part of them the summary is written from."""
+
+    messages: list[AnyMessage]
+    content: _FoldedMessages
 
 
-def _foldable(conversation: list[AnyMessage], cut: int) -> list[AnyMessage]:
-    """Return what sits before cut less the running request and the notes opening it, which never fold."""
+def _verbatim(state: AgentState[object]) -> frozenset[str]:
+    """Return the ids of the messages no fold may take out."""
+    gaia_state: GaiaAgentState = cast("GaiaAgentState", state)
+    return frozenset(gaia_state.get("verbatim_message_ids") or ())
+
+
+def _without_summary(messages: list[AnyMessage]) -> list[AnyMessage]:
+    return [m for m in messages if not is_conversation_summary(m)]
+
+
+def _render_folded(folded: _FoldedMessages, recorded: str | None = None) -> str:
+    """Render the summarizer's input: older conversation, then the running request's steps apart.
+
+    The steps are labelled so the summary records them as done toward the request
+    still in context, rather than as an old request left unfinished.
+    """
+    rendered = f"<messages>\n{get_buffer_string(folded.older, format='xml')}\n</messages>"
+    if recorded is not None:
+        rendered = f"<recorded>\n{recorded}\n</recorded>\n\n{rendered}"
+    if folded.request:
+        rendered = f"<request>\n{folded.request}\n</request>\n\n{rendered}"
+    if folded.progress:
+        steps = get_buffer_string(folded.progress, format="xml")
+        rendered += f"\n\n<progress>\n{steps}\n</progress>"
+    return rendered
+
+
+def _foldable(conversation: list[AnyMessage], cutoff: int) -> _FoldedMessages:
+    """Return what to fold: history before the running turn, else that turn's finished steps.
+
+    Never the running turn's request nor the notes opening it (its recall block).
+    With only an old summary or notes before it (a long executor run), its finished
+    tool steps fold instead; cutoff is already a safe tool-pair boundary.
+    """
     request = _running_request(conversation)
-    return [m for index, m in enumerate(conversation[:cut]) if index not in request]
-
-
-def _new_history(messages: list[AnyMessage]) -> list[AnyMessage]:
-    """Return messages less an old summary and GAIA's notes, which free nothing by being folded again."""
-    return [m for m in messages if not (is_conversation_summary(m) or is_gaia_authored_note(m))]
+    if not request:
+        return _FoldedMessages(older=conversation[:cutoff], progress=[])
+    opening, start = request.start, request.stop - 1
+    before = conversation[: min(opening, cutoff)]
+    if any(not (is_conversation_summary(m) or is_gaia_authored_note(m)) for m in before):
+        return _FoldedMessages(older=before, progress=[])
+    steps = conversation[start + 1 : cutoff]
+    # Nothing new to fold: re-summarizing the old summary alone frees no context.
+    if not steps:
+        return _FoldedMessages(older=[], progress=[])
+    asked = extract_text_content(conversation[start].content)
+    return _FoldedMessages(older=before, progress=steps, request=asked)
 
 
 def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -498,20 +679,21 @@ def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:
 
 
 def _running_request(conversation: list[AnyMessage]) -> range:
-    """Return the indices of the running turn's request and the notes around it; empty when none.
-
-    Its recall block opens it and its clock closes it: together they are what the run's
-    first request ended with, so a fold after them is read back from the prompt cache.
-    """
+    """Return the indices of the running turn's request and the notes opening it; empty when none."""
     start = running_turn_start(conversation)
     if start is None:
         return range(0)
-    opening, end = start, start + 1
+    opening = start
     while opening > 0 and is_gaia_authored_note(conversation[opening - 1]):
         opening -= 1
-    while end < len(conversation) and is_gaia_authored_note(conversation[end]):
-        end += 1
-    return range(opening, end)
+    return range(opening, start + 1)
+
+
+def _took_running_steps(conversation: list[AnyMessage], folded: list[AnyMessage]) -> bool:
+    """Return whether folded holds steps of the running turn, not only what came before its request."""
+    request = _running_request(conversation)
+    gone = {m.id for m in folded}
+    return bool(request) and any(m.id in gone for m in conversation[request.stop :])
 
 
 def _history(conversation: list[AnyMessage]) -> list[AnyMessage]:

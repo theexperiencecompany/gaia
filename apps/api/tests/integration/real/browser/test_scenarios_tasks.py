@@ -336,7 +336,7 @@ async def test_a_stop_while_the_browser_works_closes_it_with_one_message_and_one
             "Still filling the form.",
         ],
     )
-    await _until(lambda: len(play.dm.photos) >= 2, "showed the browser at work")
+    await _until(lambda: play.dm.pictures_shown >= 2, "showed the browser at work")
     before_stop = len(play.dm.deliveries)
     await stack.stop_command(play.user)
     await stack.settled(reply.conversation_id)
@@ -429,7 +429,7 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
             "The sign-up form has your email in it.",
         ],
     )
-    await _until(lambda: len(play.dm.photos) >= 2, "showed the browser at work")
+    await _until(lambda: play.dm.pictures_shown >= 2, "showed the browser at work")
     await play.answer(
         f"Actually, use my other email: {_OTHER_EMAIL}",
         [

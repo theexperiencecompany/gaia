@@ -19,10 +19,12 @@ import httpx
 from playwright.sync_api import StorageState
 
 from app.browser_host.wire import (
+    BrowserHolder,
     CreatedSession,
     CreateSessionRequest,
     FieldValue,
     FieldValues,
+    HolderRequest,
     HostConflict,
     LeaseRequest,
     PageLoad,
@@ -75,6 +77,7 @@ async def _request(
     | FieldValues
     | TypeSecretRequest
     | RefusalVerdict
+    | HolderRequest
     | None = None,
 ) -> httpx.Response:
     """Make one keyed request to the host, carrying the deadline the host must answer inside."""
@@ -194,6 +197,16 @@ async def type_secret(host: HostAddress, text: str, site: str) -> str:
         body=TypeSecretRequest(text=text, site=site),
     )
     return TypedSecret.model_validate(response.json()).host
+
+
+async def give_browser(host: HostAddress, holder: BrowserHolder) -> None:
+    """Tell the host who drives now: the page fits the user's screen only while they do."""
+    await _request(
+        HTTPMethod.POST,
+        f"/sessions/{host.session_id}/holder",
+        host.host_url,
+        body=HolderRequest(holder=holder),
+    )
 
 
 async def read_fields(host: HostAddress) -> list[FieldValue]:

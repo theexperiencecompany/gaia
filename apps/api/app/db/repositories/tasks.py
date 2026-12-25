@@ -32,6 +32,7 @@ from app.constants.tasks import (
     TriggerStatus,
 )
 from app.db.day_buckets import day_of, in_window, per_day
+from app.db.repositories.account_deletions import owner_stays
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
 from app.db.tables.identity import UserRow
 from app.db.tables.integrations import IntegrationRow, UserIntegrationRow
@@ -622,7 +623,10 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
     async def followers_of_mail(self) -> dict[str, str | None]:
         """Return every user with a followed mail thread, and the time zone they live in."""
         rows = await self._rows(
-            select(TaskRow.user_id, UserRow.timezone).join(UserRow).where(_FOLLOWS_MAIL).distinct()
+            select(TaskRow.user_id, UserRow.timezone)
+            .join(UserRow)
+            .where(_FOLLOWS_MAIL, owner_stays(TaskRow.user_id))
+            .distinct()
         )
         return {str(row[_TASK.user_id]): row[_USER.timezone] for row in rows}
 

@@ -81,7 +81,6 @@ class CacheBreak(StrEnum):
 
 
 #: The labels GAIA's own raw calls book under; a chat model's label comes from its caller.
-FOLD_LABEL: Final = "history_fold"
 DIGEST_LABEL: Final = "tool_digest"
 EMBEDDING_LABEL: Final = "embedding"
 ARTIFACT_LABEL: Final = "create_artifact"

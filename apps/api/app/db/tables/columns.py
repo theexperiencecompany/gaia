@@ -6,7 +6,7 @@ altered when it grows.
 """
 
 from collections.abc import Iterable
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum, StrEnum
 import types
@@ -20,6 +20,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Interval,
     Numeric,
     Text,
     Time,
@@ -32,6 +33,7 @@ from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, MappedColumn, mapped_column as untyped_mapped_column
 from sqlalchemy.schema import FetchedValue, SchemaItem
 from sqlalchemy.sql.elements import ColumnElement, TextClause
+from sqlalchemy.sql.operators import OperatorType
 from sqlalchemy.types import TypeEngine
 
 from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
@@ -82,6 +84,13 @@ class AwareDateTime(TypeDecorator[datetime]):
         if value is not None and value.utcoffset() is None:
             raise ValueError(f"naive datetime {value.isoformat()} bound to a timestamptz column")
         return value
+
+    @override
+    def coerce_compared_value(
+        self, op: OperatorType | None, value: object
+    ) -> TypeEngine[datetime] | TypeEngine[timedelta]:
+        """Bind a timedelta added to the column as an interval; anything else is a time like the column."""
+        return Interval() if isinstance(value, timedelta) else self
 
 
 class WallClock(TypeDecorator[time]):

@@ -133,6 +133,16 @@ class TestDeviceTokensRepository:
 
         assert await _active(repo, USER) == [SECOND_TOKEN]
 
+    async def test_leaving_deletes_every_phone_of_that_person_alone(self, repo):
+        await _register(repo, TOKEN, device_id="iphone-15")
+        await _register(repo, SECOND_TOKEN, device_id="ipad")
+        await _register(repo, "ExponentPushToken[another-phone]", user_id=OTHER)
+
+        assert await repo.delete_for_user(USER) == 2
+
+        assert await repo.count_for_user(USER) == 0
+        assert await _active(repo, OTHER) == ["ExponentPushToken[another-phone]"]
+
     async def test_a_late_sign_out_leaves_the_next_person_on_the_phone(self, repo):
         await _register(repo, TOKEN, user_id=OTHER, device_id="iphone-15")
 
