@@ -243,10 +243,9 @@ async def test_a_morning_follows_what_needs_the_user_and_says_the_rest_once(gmai
     # Everything was asked for as the user, on their own account.
     assert gmail.asked_as == {(ME, provider_account_id("ca_1"))}
     assert gmail.judged_for == {(ME, "ca_1")}
-    since = int((NOW - DESK_FIRST_WINDOW).timestamp())
-    assert {query.split()[0] for query in gmail.searches} <= {
-        f"after:{second}" for second in range(since, since + 600)
-    }
+    window = DESK_FIRST_WINDOW.total_seconds()
+    since = {int(query.split()[0].removeprefix("after:")) + window for query in gmail.searches}
+    assert all(NOW.timestamp() <= read_from <= datetime.now(UTC).timestamp() for read_from in since)
     assert "quick_sort: reply" in gmail.prompts[0]
     assert (await _note(desk.id, TaskDocumentKind.ACTIVITY)).endswith(
         " Card bill · by Friday · Updates; 1 receipt · Shop;"
