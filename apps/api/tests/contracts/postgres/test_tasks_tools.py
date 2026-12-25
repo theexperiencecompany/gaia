@@ -81,6 +81,40 @@ async def test_a_list_with_dates_in_it_reads_as_json() -> None:
     )
 
 
+@pytest.mark.usefixtures("world")
+async def test_filters_left_blank_narrow_nothing() -> None:
+    """Found in the bench: the model fills in every filter, so each of its 70 lists came back empty."""
+    await _says(create_task, who="user", title="Water the plants")
+    listed = await _says(
+        list_tasks,
+        who="user",
+        states=["open"],
+        due_by="",
+        part_of="",
+        email_thread="",
+        title_has=" ",
+        flags=[],
+    )
+    assert [row["title"] for row in at(listed, "tasks")] == ["Water the plants"]
+
+
+@pytest.mark.usefixtures("world")
+async def test_a_blank_takes_away_what_a_task_had_and_leaves_its_title() -> None:
+    made = await _says(
+        create_task,
+        who="user",
+        title="Renew the passport",
+        details="At the office",
+        due="2027-02-10",
+    )
+    task = at(made, "task", "id")
+    changed = await _says(update_task, task_id=task, title="", details="", due="")
+    assert at(changed, "task", "title") == "Renew the passport"
+    page = await _says(get_task, task_id=task)
+    assert "2027-02-10" not in json.dumps(page)
+    assert "At the office" not in json.dumps(page)
+
+
 async def test_a_start_added_to_a_task_is_read_back_with_it(world: World) -> None:
     task = await world.make(title="Water the plants")
     await _says(
@@ -131,11 +165,10 @@ async def test_a_thread_is_followed_with_no_time_to_look_and_with_one(
 
 
 @pytest.mark.usefixtures("world", "gmail")
-async def test_a_task_of_gaias_with_nothing_to_wake_it_is_refused_and_a_blank_thread_too() -> None:
+async def test_a_task_of_gaias_with_nothing_to_wake_it_or_an_unknown_account_is_refused() -> None:
     call = {"type": "tool_call", "id": "c1", "name": create_task.name}
     for asked, why in (
         ({"title": "Chase the rent"}, "A task of yours needs a next step or it is forgotten"),
-        ({"title": "Priya", "email_thread": "", "check_again": "3d"}, "Name the thread"),
         (
             {"title": "Priya", "email_thread": "t-1", "email_account": "work"},
             "Error: no Gmail account",
