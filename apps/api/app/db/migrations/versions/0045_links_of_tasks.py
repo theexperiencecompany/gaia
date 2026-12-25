@@ -5,8 +5,8 @@ A permission for one goes with it. Of a workflow's several chats only its newest
 back cannot name it on the others again. Search starts from the vectors the to-dos already had.
 Nothing goes back to Mongo from here, so writes are no longer logged for it.
 
-Revision ID: 0044_links_of_tasks
-Revises: 0043_playbooks_of_tasks
+Revision ID: 0045_links_of_tasks
+Revises: 0044_playbooks_of_tasks
 Create Date: 2026-12-22
 """
 
@@ -21,8 +21,8 @@ from sqlalchemy.dialects import postgresql
 from app.db.tables.rollback_log import CREATE_FUNCTIONS, LOG_CHANGE, MONGO_DOCUMENT_ID, attach_trigger
 from app.db.tables.touch import touch_trigger
 
-revision: str = "0044_links_of_tasks"
-down_revision: str | Sequence[str] | None = "0043_playbooks_of_tasks"
+revision: str = "0045_links_of_tasks"
+down_revision: str | Sequence[str] | None = "0044_playbooks_of_tasks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
