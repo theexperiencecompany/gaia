@@ -89,7 +89,7 @@ async def do_with_agent(
         except ExecutorBusyError:
             return await _chat_is_busy(run, None)
         except TodoRunCancelledError:
-            return await _broke_off(task, run, chat_id, RunEndReason.STOPPED, "You stopped it")
+            return await _broke_off(run, chat_id, RunEndReason.STOPPED, "You stopped it")
         if isinstance(replayed, Replayed):
             return await _done(task, replayed.finished, replayed.trace, is_repeating=True)
         already_ran = replayed
@@ -213,9 +213,9 @@ async def _run(
     except ExecutorBusyError:
         return await _chat_is_busy(run, brief.paused)
     except TodoRunCancelledError:
-        return await _broke_off(task, run, brief.chat_id, RunEndReason.STOPPED, "You stopped it")
+        return await _broke_off(run, brief.chat_id, RunEndReason.STOPPED, "You stopped it")
     except TodoRunFailedError as failed:
-        return await _broke_off(task, run, brief.chat_id, RunEndReason.AGENT_ERROR, str(failed))
+        return await _broke_off(run, brief.chat_id, RunEndReason.AGENT_ERROR, str(failed))
     if is_handed_on:
         return None
     if finished is None:
@@ -278,7 +278,7 @@ async def _chat_is_busy(run: TaskRunDocument, paused: PausedTodoRun | None) -> R
 
 
 async def _broke_off(
-    task: TaskDocument, run: TaskRunDocument, chat_id: str, reason: RunEndReason, error: str
+    run: TaskRunDocument, chat_id: str, reason: RunEndReason, error: str
 ) -> RunResult:
     """Close a run that did not finish, saying whether it is safe to try again."""
     trace = await read_run_record(run.id)
@@ -286,7 +286,7 @@ async def _broke_off(
         status="failed",
         end_reason=reason,
         # One the user stopped is never tried again on its own.
-        changed_something=reason is RunEndReason.STOPPED or await _changed(task.user_id, trace),
+        changed_something=reason is RunEndReason.STOPPED or await _changed(run.user_id, trace),
         error_message=error,
         trace=trace,
         conversation_id=chat_id,
