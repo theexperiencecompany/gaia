@@ -12183,6 +12183,11 @@ export interface components {
          */
         EmailTopicPreferences: {
             /**
+             * News
+             * @default true
+             */
+            news: boolean;
+            /**
              * Tips
              * @default true
              */
@@ -12198,6 +12203,8 @@ export interface components {
          * @description Request body for turning sorts of email on or off; one left out is untouched.
          */
         EmailTopicPreferencesUpdate: {
+            /** News */
+            news?: boolean | null;
             /** Tips */
             tips?: boolean | null;
             /** Updates */

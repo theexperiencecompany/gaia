@@ -11817,6 +11817,11 @@
       "EmailTopicPreferences": {
         "description": "The sorts of email a user can turn off by themselves, apart from briefs.\n\nOne field per EmailTopic but BRIEFS, which the brief schedule's own email channel decides.",
         "properties": {
+          "news": {
+            "default": true,
+            "title": "News",
+            "type": "boolean"
+          },
           "tips": {
             "default": true,
             "title": "Tips",
@@ -11830,7 +11835,8 @@
         },
         "required": [
           "updates",
-          "tips"
+          "tips",
+          "news"
         ],
         "title": "EmailTopicPreferences",
         "type": "object"
@@ -11838,6 +11844,17 @@
       "EmailTopicPreferencesUpdate": {
         "description": "Request body for turning sorts of email on or off; one left out is untouched.",
         "properties": {
+          "news": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "News"
+          },
           "tips": {
             "anyOf": [
               {

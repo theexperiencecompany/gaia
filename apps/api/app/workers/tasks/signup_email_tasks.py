@@ -23,6 +23,7 @@ from app.constants.email import (
     SIGNUP_EMAIL_SWEEP_LOOKBACK_DAYS,
     SIGNUP_EMAIL_SWEEP_MAX_USERS_PER_RUN,
     WELCOME_EMAIL_RESEND_WINDOW,
+    EmailTopic,
     SignupDelivery,
 )
 from app.constants.log_tags import LogTag
@@ -30,6 +31,7 @@ from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.services.email import add_marketing_contact, send_welcome_email
 from app.services.email.signup_delivery import enqueue_signup_emails
+from app.services.notification.channel_preferences import wants_email
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import UserContext, log
@@ -102,7 +104,13 @@ async def deliver_signup_emails(_ctx: ArqJobContext, user_id: str) -> str:
         else:
             deliveries.append(_send_welcome(user_id, user.email, user.name))
     if user.marketing_contact_added_at is None:
-        deliveries.append(_add_contact(user_id, user.email, user.name))
+        if wants_email(user, EmailTopic.NEWS):
+            deliveries.append(_add_contact(user_id, user.email, user.name))
+        else:
+            # They said no before a retry got here: settled, or the sweep would keep offering it.
+            await user_repository.stamp_signup_deliveries(
+                user_id, [SignupDelivery.MARKETING_CONTACT]
+            )
     if not deliveries:
         log.set(skipped=True)
         return f"skip {user_id}: both signup deliveries already landed"
