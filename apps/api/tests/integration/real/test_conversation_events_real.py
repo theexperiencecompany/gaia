@@ -1,4 +1,4 @@
-"""GET /conversations/{id}/events over real HTTP, Postgres and Redis: what wire 2 and after send, in bytes."""
+"""GET /conversations/{id}/events over real HTTP, Postgres and Redis: what the stream and after send, in bytes."""
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
@@ -254,10 +254,10 @@ class Conversation:
         )
 
     async def screen(self) -> dict[str, _Json]:
-        """Return the screen the server projects now, as wire 2 writes an item."""
+        """Return the screen the server projects now, as the stream writes an item."""
         entries = await self.ports.log.read_after(self.id, USER, 0)
         return {
-            item.id: _item(item.model_dump(mode="json", exclude={"tool_data"}))
+            item.id: _item(item.model_dump(mode="json"))
             for item in project_screen(self.id, entries, FILE_LINKS)
         }
 
@@ -279,29 +279,27 @@ def _outputs_held(client: Client, task_id: str) -> int:
     return sum(1 for step in _items(timeline["steps"]) if "output" in _item(_item(step)["data"]))
 
 
-async def test_wire_2_opens_on_each_card_once_within_the_bytes_of_its_outputs(
+async def test_a_stream_opens_on_each_card_once_within_the_bytes_of_its_outputs(
     api: str, conversation: Conversation
 ) -> None:
     calls = 40
     await conversation.start_work("t1", await conversation.say("m1"))
     await conversation.run_tools("t1", iter(range(calls)))
     await conversation.finish_work("t1")
-    before = await _read(api, conversation.id)
-    lean = await _read(api, conversation.id, wire=2)
+    lean = await _read(api, conversation.id)
     outputs = calls * OUTPUT_BYTES
-    assert before.received > 2 * outputs
     assert outputs < lean.received < 1.1 * outputs
     assert all("tool_data" not in item for item in lean.items.values())
     assert _outputs_held(lean, "t1") == calls
     assert lean.items == await conversation.screen()
 
 
-async def test_a_live_run_on_wire_2_sends_each_output_once_and_patches_to_the_projection(
+async def test_a_live_run_sends_each_output_once_and_patches_to_the_projection(
     api: str, conversation: Conversation
 ) -> None:
     calls = 30
     await conversation.start_work("t1", await conversation.say("m1"))
-    async with _following(api, conversation.id, wire=2) as follow:
+    async with _following(api, conversation.id) as follow:
         opened = (await follow.until(_opened)).received
         await conversation.run_tools("t1", iter(range(calls)))
         live = await follow.until(lambda held: _outputs_held(held, "t1") == calls)
@@ -328,7 +326,7 @@ async def test_a_run_whose_outputs_pass_the_entry_budget_saves_its_finish_with_e
 
     await conversation.finish_work("t1")
 
-    lean = await _read(api, conversation.id, wire=2)
+    lean = await _read(api, conversation.id)
     assert lean.items["work:t1"]["status"] == "done"
     kept = MAX_ENTRY_TEXT_CHARS // MAX_OUTPUT_CHARS
     assert _outputs(lean, "t1") == [(MAX_OUTPUT_CHARS, MEGABYTE)] * kept + [(0, MEGABYTE)] * (
@@ -338,11 +336,11 @@ async def test_a_run_whose_outputs_pass_the_entry_budget_saves_its_finish_with_e
     assert lean.items == await conversation.screen()
 
 
-async def test_a_live_output_past_the_limit_reaches_wire_2_cut_and_its_finish_resends_none_of_it(
+async def test_a_live_output_past_the_limit_reaches_the_client_cut_and_its_finish_resends_none_of_it(
     api: str, conversation: Conversation
 ) -> None:
     await conversation.start_work("t1", await conversation.say("m1"))
-    async with _following(api, conversation.id, wire=2) as follow:
+    async with _following(api, conversation.id) as follow:
         opened = (await follow.until(_opened)).received
         await conversation.run_tools("t1", iter(range(2)), output_chars=3 * MAX_OUTPUT_CHARS)
         live = await follow.until(lambda held: _outputs_held(held, "t1") == 2)
@@ -358,13 +356,10 @@ async def test_a_live_output_past_the_limit_reaches_wire_2_cut_and_its_finish_re
 
 
 async def _live_screen(conversation: Conversation) -> dict[str, _Json]:
-    """Return the screen with its running work's cards, as wire 2 writes an item."""
+    """Return the screen with its running work's cards, as the stream writes an item."""
     entries = await conversation.ports.log.read_after(conversation.id, USER, 0)
     tracker = await ScreenTracker.load(conversation.id, entries)
-    return {
-        item.id: _item(item.model_dump(mode="json", exclude={"tool_data"}))
-        for item in tracker.items
-    }
+    return {item.id: _item(item.model_dump(mode="json")) for item in tracker.items}
 
 
 async def test_a_reconnect_after_the_head_it_reached_is_sent_only_what_is_new(
@@ -373,9 +368,9 @@ async def test_a_reconnect_after_the_head_it_reached_is_sent_only_what_is_new(
     await conversation.start_work("t1", await conversation.say("m1"))
     await conversation.run_tools("t1", iter(range(20)))
     await conversation.finish_work("t1")
-    first = await _read(api, conversation.id, wire=2)
+    first = await _read(api, conversation.id)
     await conversation.say("m2")
-    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+    resumed = await _read(api, conversation.id, after=first.head)
     assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["m2"]
     assert resumed.received < 0.01 * first.received
     first.items.update(resumed.items)
@@ -390,8 +385,8 @@ async def test_a_reconnect_mid_run_is_sent_the_live_work_again_and_the_message_i
     await conversation.finish_work("t1")
     await conversation.start_work("t2", await conversation.say("m2"))
     await conversation.run_tools("t2", iter(range(5, 8)))
-    first = await _read(api, conversation.id, wire=2)
-    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+    first = await _read(api, conversation.id)
+    resumed = await _read(api, conversation.id, after=first.head)
     assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["m2", "work:t2"]
 
 
@@ -401,8 +396,8 @@ async def test_a_reconnect_is_sent_the_newest_user_message_even_when_nothing_cha
     await conversation.say("m1")
     await conversation.start_work("t1", await conversation.say("m2"))
     await conversation.finish_work("t1")
-    first = await _read(api, conversation.id, wire=2)
-    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+    first = await _read(api, conversation.id)
+    resumed = await _read(api, conversation.id, after=first.head)
     assert resumed.frames[0]["items"] == [first.items["m2"]]
 
 
@@ -423,9 +418,9 @@ async def test_a_reconnect_after_an_entry_it_held_was_amended_is_sent_that_item_
 ) -> None:
     await conversation.say("m1")
     await conversation.say("m2")
-    first = await _read(api, conversation.id, wire=2)
+    first = await _read(api, conversation.id)
     await _react(conversation, "m1")
-    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+    resumed = await _read(api, conversation.id, after=first.head)
     assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["m1", "m2"]
     assert _item(_item(resumed.items["m1"]["message"])["reaction"])["emoji"] == "👍"
     first.items.update(resumed.items)
@@ -466,11 +461,11 @@ async def test_a_reconnect_after_a_reaction_on_a_long_chat_reads_and_is_sent_onl
         await conversation.start_work(task, await conversation.say(f"m{turn}"))
         await conversation.run_tools(task, iter(range(3)), output_chars=5_000)
         await conversation.finish_work(task)
-    first = await _read(api, conversation.id, wire=2)
+    first = await _read(api, conversation.id)
     await _react(conversation, "m30")
 
     entry_reads.rows = 0
-    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+    resumed = await _read(api, conversation.id, after=first.head)
 
     newest = f"m{turns - 1}"
     assert [item["id"] for item in _items(resumed.frames[0]["items"])] == ["m30", newest]
@@ -485,24 +480,10 @@ async def test_a_reconnect_is_sent_the_whole_screen_once_the_stream_no_longer_ho
     api: str, conversation: Conversation, real_redis: Redis
 ) -> None:
     await conversation.say("m1")
-    first = await _read(api, conversation.id, wire=2)
+    first = await _read(api, conversation.id)
     await real_redis.delete(f"{EVENTS_KEY_PREFIX}{conversation.id}")
-    resumed = await _read(api, conversation.id, wire=2, after=first.head)
+    resumed = await _read(api, conversation.id, after=first.head)
     assert list(resumed.items) == ["m1"]
-
-
-async def test_a_client_that_names_no_wire_is_sent_whole_items_with_their_cards(
-    api: str, conversation: Conversation
-) -> None:
-    await conversation.start_work("t1", await conversation.say("m1"))
-    async with _following(api, conversation.id) as follow:
-        await follow.until(_opened)
-        await conversation.run_tools("t1", iter(range(2)))
-        live = await follow.until(lambda held: _outputs_held(held, "t1") == 2)
-    assert "screen_patch" not in live.kinds()
-    assert [
-        "output" in _item(card["data"]) for card in _items(live.items["work:t1"]["tool_data"])
-    ] == [True, True]
 
 
 async def test_a_connection_cut_between_two_frames_of_one_entry_resumes_with_the_second(
@@ -517,14 +498,14 @@ async def test_a_connection_cut_between_two_frames_of_one_entry_resumes_with_the
         expires_at=datetime.now(UTC) + timedelta(milliseconds=300),
     )
     await record_approval_requested(conversation.id, USER, expiring)
-    async with _following(api, conversation.id, wire=2) as follow:
+    async with _following(api, conversation.id) as follow:
         await follow.until(_opened)
         await asyncio.sleep(0.4)
         # The message shows, and the approval that ran out before it stops being asked: two frames.
         await conversation.say("m2")
         cut = await follow.until(lambda held: held.kinds()[-1] == "screen_patch")
     assert "m2" not in cut.items
-    resumed = await _read(api, conversation.id, wire=2, after=cut.head)
+    resumed = await _read(api, conversation.id, after=cut.head)
     cut.items.update(resumed.items)
     assert cut.items == await conversation.screen()
 
@@ -600,13 +581,13 @@ async def test_a_client_that_leaves_mid_stream_leaves_an_event_with_the_bytes_it
     await conversation.run_tools("t1", iter(range(calls)))
     await conversation.finish_work("t1")
 
-    left = await logged.left_after_opening(conversation.id, wire=2)
+    left = await logged.left_after_opening(conversation.id)
 
     # Only keepalives can follow the state frame the client left on.
     unread = left.event["response_size_bytes"] - len(left.received)
     assert len(left.received) > calls * OUTPUT_BYTES
     assert (unread >= 0, unread % len(_KEEPALIVE)) == (True, 0)
-    assert (left.event["status_code"], left.stream["wire"]) == (200, 2)
+    assert left.event["status_code"] == 200
     assert left.stream["resume"] == EventsResume.FRESH
     assert left.stream["opening_frame_bytes"] == len(left.frames[0]) + len(b"\n\n")
     assert left.stream["frames"] == len(left.frames)
@@ -620,13 +601,13 @@ async def test_each_reconnect_s_event_says_whether_its_head_was_honoured(
     await conversation.say("m2")
 
     plain = await logged.left_after_opening(conversation.id)
-    resumed = await logged.left_after_opening(conversation.id, wire=2, after=head)
+    resumed = await logged.left_after_opening(conversation.id, after=head)
     await real_redis.delete(f"{EVENTS_KEY_PREFIX}{conversation.id}")
-    refused = await logged.left_after_opening(conversation.id, wire=2, after=head)
+    refused = await logged.left_after_opening(conversation.id, after=head)
 
-    assert [(left.stream["wire"], left.stream["resume"]) for left in (plain, resumed, refused)] == [
-        (1, EventsResume.FRESH),
-        (2, EventsResume.RESUMED),
-        (2, EventsResume.FULL_NOT_HELD),
+    assert [left.stream["resume"] for left in (plain, resumed, refused)] == [
+        EventsResume.FRESH,
+        EventsResume.RESUMED,
+        EventsResume.FULL_NOT_HELD,
     ]
     assert resumed.stream["opening_frame_bytes"] < refused.stream["opening_frame_bytes"]

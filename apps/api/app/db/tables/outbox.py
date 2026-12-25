@@ -30,6 +30,7 @@ from app.db.tables.columns import (
     one_of,
     updated_at_column,
 )
+from app.db.typed_sql import typed_sql
 
 
 class OutboxRow(Base):
@@ -71,7 +72,7 @@ class OutboxRow(Base):
     run_after: Mapped[datetime] = mapped_column(
         AwareDateTime(),
         nullable=False,
-        server_default=func.now(),
+        server_default=typed_sql(func.now()),
         comment="When the row may next be claimed: its first run, a retry's backoff, or a claim's lease",
     )
     last_error: Mapped[str | None] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))
