@@ -1385,16 +1385,24 @@ class TestStoppingWorkOutsideThisChat:
         assert response.endswith("Cancelled: q2.")
         assert await self._live("c-digest") == []
 
-    async def test_a_new_instruction_given_with_it_is_never_dropped_silently(
+    async def test_stopping_several_with_a_new_instruction_reports_all_of_it(
         self, fake_redis: AsyncRedisCommands, elsewhere: list[RunningWork]
     ) -> None:
         elsewhere.append(await self._run_in("c-digest", 'workflow "Morning digest"'))
+        elsewhere.append(await self._run_in("c-watch", 'to-do "Watch the deploy"'))
 
         response = await run_cancel_executor(
-            config=config_for(), task_ids=["cause-c-digest"], message="check gmail instead"
+            config=config_for(),
+            task_ids=["cause-c-digest", "cause-c-watch"],
+            message="check gmail instead",
         )
 
-        assert response.endswith("The new instruction was not started: hand it to call_executor.")
+        assert response == (
+            'Stopped outside this chat: workflow "Morning digest", to-do "Watch the deploy". '
+            "Only what was running stopped; whatever starts it again (a schedule, a trigger, a next "
+            "check) is unchanged. The new instruction was not started: hand it to call_executor."
+        )
+        assert await self._live("c-digest") == await self._live("c-watch") == []
 
     @pytest.mark.parametrize("task_ids", [[], ["finished-since"]], ids=["all", "unknown-id"])
     async def test_with_nothing_to_stop_here_it_says_what_runs_elsewhere(

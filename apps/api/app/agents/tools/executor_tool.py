@@ -534,8 +534,8 @@ def _stopped_elsewhere_report(stopped: Sequence[RunningWork], redirect: str | No
     """Say what stopped outside this chat, and what the stop left alone."""
     names = ", ".join(work.name for work in stopped)
     report = (
-        f"Stopped outside this chat: {names}. Only this run stopped; anything that starts it "
-        "again (a schedule, a trigger, a next check) is unchanged."
+        f"Stopped outside this chat: {names}. Only what was running stopped; whatever starts "
+        "it again (a schedule, a trigger, a next check) is unchanged."
     )
     if redirect:
         report += " The new instruction was not started: hand it to call_executor."

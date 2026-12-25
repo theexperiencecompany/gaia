@@ -60,6 +60,7 @@ def _ctx(
     user_id: str | None = USER,
     source: str | None = None,
     execution_mode: ExecutionMode = "interactive",
+    user_timezone: str | None = None,
 ) -> SectionContext:
     return SectionContext(
         tier=AgentTier.COMMS,
@@ -67,6 +68,7 @@ def _ctx(
         user_id=user_id,
         source=source,
         execution_mode=execution_mode,
+        user_timezone=user_timezone,
     )
 
 
@@ -272,6 +274,14 @@ async def test_work_outside_the_chat_is_listed_with_what_tells_it_apart(
         " | waiting for their approval"
     )
     read.assert_awaited_once_with(USER, CONV)
+
+
+async def test_a_start_is_told_in_the_users_own_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    _elsewhere(monkeypatch, _running("f1", 'workflow "Morning digest"'))
+
+    block = await build_running_elsewhere_block(_ctx(user_timezone="Asia/Kolkata"))
+
+    assert block.endswith("started Mon 5 Jan 1:30 pm")
 
 
 async def test_nothing_running_elsewhere_costs_the_turn_nothing(
