@@ -20,9 +20,6 @@ const SEEN = 1.15;
 /** A white petal or stripe on the edge is fine; a chin that is gone is longer than this. */
 const LONGEST_GAP = 20;
 
-/** A pale sliver at the very bottom, like Sunshine's was: the founder has not chosen yet. */
-const UNDECIDED = new Set(["mint", "teal", "emerald"]);
-
 const hex = (channels: Uint8Array) =>
   `#${[...channels].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 
@@ -54,7 +51,7 @@ async function longestGap(
   return longest;
 }
 
-it.each(Object.entries(MASCOT_SKINS).filter(([skin]) => !UNDECIDED.has(skin)))(
+it.each(Object.entries(MASCOT_SKINS))(
   "%s is round on a white page",
   async (skin, { size }) => {
     expect(await longestGap(skin, size)).toBeLessThanOrEqual(LONGEST_GAP);
