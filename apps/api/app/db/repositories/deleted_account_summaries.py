@@ -68,7 +68,9 @@ _FEATURE_ROWS: dict[SummaryFeature, _Rows] = {
         TaskRow.created_at,
         and_(TaskRow.assignee == TaskAssignee.USER.value, ~TaskRow.is_reminder),
     ),
-    SummaryFeature.REMINDERS: _Rows(TaskRow.user_id, TaskRow.created_at, TaskRow.is_reminder),
+    SummaryFeature.REMINDERS: _Rows(
+        TaskRow.user_id, TaskRow.created_at, TaskRow.is_reminder.is_(True)
+    ),
     SummaryFeature.WORKFLOWS: _Rows(
         TaskRow.user_id, TaskRow.created_at, TaskRow.assignee == TaskAssignee.GAIA.value
     ),
