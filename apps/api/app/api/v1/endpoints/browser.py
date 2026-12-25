@@ -112,6 +112,7 @@ async def finish_handoff_sign_in(
     if resolved is None:
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=BROWSER_HANDOFF_GONE_DETAIL)
     log.set(browser={"handoff_status": resolved.value})
+    log.audit("signed GAIA's browser in from the phone", actor=user_id, handoff_id=handoff_id)
     return HandoffDecisionResponse(handoff_id=handoff_id, status=resolved)
 
 

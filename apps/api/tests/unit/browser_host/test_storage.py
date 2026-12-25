@@ -20,6 +20,7 @@ from app.browser_host.storage import (
     _storage_state_cookie_to_cdp,
     add_login,
     build_local_storage_restore_js,
+    seed_storage_state,
 )
 from app.browser_host.storage_state_types import LocalStorageEntry
 from tests.unit.browser_host.conftest import FakeMux
@@ -150,6 +151,23 @@ async def test_a_login_added_to_a_session_in_use_is_in_place_before_its_page_ope
     )
 
     assert mux.methods == ["Storage.setCookies", "Page.navigate"]
+    assert mux.calls[0] == (
+        "Storage.setCookies",
+        {
+            "browserContextId": "ctx",
+            "cookies": [
+                {
+                    "name": "sid",
+                    "value": "1",
+                    "domain": ".x.com",
+                    "path": "/",
+                    "secure": False,
+                    "httpOnly": False,
+                }
+            ],
+        },
+        None,
+    )
     assert mux.calls[1] == ("Page.navigate", {"url": "https://x.com/"}, "page")
 
 
@@ -167,6 +185,20 @@ async def test_a_logins_local_storage_replaces_what_the_page_held_and_is_loaded_
 
     assert mux.methods == ["Page.navigate", "Runtime.evaluate", "Page.reload"]
     [written] = mux.params_for("Runtime.evaluate")
-    assert written is not None
-    assert "=== null" not in written["expression"]
-    assert json.dumps(entries) in written["expression"]
+    assert written == {
+        "expression": (
+            '(() => { if (location.origin !== "https://example.com") return;'
+            f" const entries = {json.dumps(entries)};"
+            " for (const e of entries) { localStorage.setItem(e.name, e.value); } })()"
+        )
+    }
+
+
+async def test_a_new_sessions_saved_cookies_go_into_its_own_context() -> None:
+    mux = FakeMux()
+    cookie: StorageStateCookie = {"name": "sid", "value": "1", "domain": ".x.com"}
+
+    await seed_storage_state(cast(Any, mux), "ctx", "page", {"cookies": [cookie]})
+
+    [sent] = mux.params_for("Storage.setCookies")
+    assert sent is not None and sent["browserContextId"] == "ctx"

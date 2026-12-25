@@ -390,6 +390,25 @@ class TestDecideBrowserHandoff:
             (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=False))
         ]
 
+    async def test_a_sign_in_made_on_the_phone_is_counted_as_one(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: list[tuple[object, ...]] = []
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CONTINUE, USER_ID, None, signed_in_on_phone=True
+        )
+
+        assert captured == [
+            (
+                UserId(USER_ID),
+                BrowserHandoffResolved(
+                    decision="continue", with_note=False, signed_in_on_phone=True
+                ),
+            )
+        ]
+
     async def test_a_decision_with_a_note_is_counted_as_carrying_one(
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -699,8 +718,22 @@ class TestFinishHandoffSignIn:
         finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
         monkeypatch.setattr(browser_ep, "finish_sign_in", finish)
 
-        resp = await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
+        async with captured_wide_event() as event:
+            resp = await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
 
+        assert event["user"] == {"id": USER_ID}
+        assert event["browser"] == {
+            "handoff_id": _HANDOFF,
+            "operation": "phone_sign_in",
+            "handoff_status": "completed",
+        }
+        assert event["audit"] == [
+            {
+                "msg": "signed GAIA's browser in from the phone",
+                "actor": USER_ID,
+                "handoff_id": _HANDOFF,
+            }
+        ]
         assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.COMPLETED)
         finish.assert_awaited_once_with(
             _HANDOFF,

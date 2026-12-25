@@ -394,6 +394,7 @@ async def seed_login(request: Request, session: LiveSession, payload: SeedLoginR
             )
 
     await _within_deadline(request, seed)
+    log.audit("login added to a session", session_id=session.session_id)
 
 
 @router.get("/sessions/{session_id}/fields")

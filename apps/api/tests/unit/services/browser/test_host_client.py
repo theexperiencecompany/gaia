@@ -242,3 +242,5 @@ async def test_a_login_is_seeded_with_the_page_it_ended_on(host: Any) -> None:
         "url": "https://shop.com/account",
         "storage_state": {"cookies": [], "origins": []},
     }
+    # A page load, not a quick read: it gets as long as opening a browser does.
+    assert fake.timeouts == [host_client._CREATE_TIMEOUT_SECONDS]

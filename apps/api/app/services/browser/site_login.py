@@ -55,7 +55,7 @@ def _login_of(sites: set[str], state: StorageState) -> StorageState:
         return host is not None and any(on_site(host.lower(), site) for site in sites)
 
     return StorageState(
-        cookies=[c for c in state["cookies"] if belongs(c["domain"].removeprefix("."))],
+        cookies=[c for c in state["cookies"] if belongs(c["domain"])],
         origins=[o for o in state["origins"] if belongs(host_of(o["origin"]))],
     )
 

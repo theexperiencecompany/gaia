@@ -7,8 +7,9 @@ import type {
 import type { LiveSurface } from "@gaia/shared/cards/browser-task";
 import type { BrowserTaskState } from "@gaia/shared/cards/useBrowserTask";
 import type { BrowserHandoffSnapshot } from "@gaia/shared/conversation/browser-cards.types";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { toast } from "sonner-native";
 import { api } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
@@ -148,29 +149,29 @@ function SignInButton({
   handoffId,
   url,
 }: Readonly<{ handoffId: string; url: string }>) {
-  const {
-    mutate,
-    isPending,
-    data: isSignedIn,
-  } = useMutation({
-    mutationFn: async () => {
+  const [state, setState] = useState<"waiting" | "open" | "signed-in">(
+    "waiting",
+  );
+  const signIn = async () => {
+    setState("open");
+    try {
       const login = await signInToSite(url);
-      if (!login) return false;
-      await browserApi.finishSignIn(handoffId, login);
-      return true;
-    },
-    onError: (error) =>
+      if (login) await browserApi.finishSignIn(handoffId, login);
+      // Closing the sheet hands nothing over, so the user can open it again.
+      setState(login ? "signed-in" : "waiting");
+    } catch (error) {
+      setState("waiting");
       toast.error("GAIA could not use this sign-in", {
-        description: error.message,
-      }),
-  });
+        description: error instanceof Error ? error.message : undefined,
+      });
+    }
+  };
   return (
     <Button
       className="flex-1 font-semibold"
-      isPending={isPending}
-      // Closing the sheet hands nothing over, so the user can open it again.
-      isDisabled={isSignedIn}
-      onPress={() => mutate()}
+      isPending={state === "open"}
+      isDisabled={state === "signed-in"}
+      onPress={() => void signIn()}
     >
       <Text>Sign in</Text>
     </Button>

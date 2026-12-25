@@ -19,6 +19,8 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
   /// Windows the site opened over itself (Continue with Google), newest last.
   private var popups: [WKWebView] = []
   private var observations: [NSKeyValueObservation] = []
+  /// The http links already asked for over https.
+  private var askedSecurely: Set<URL> = []
 
   init(url: URL, finish: @escaping (Login?) -> Void) {
     self.startURL = url
@@ -27,7 +29,7 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
   }
 
   @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("built in code only") }
+  required init?(coder _: NSCoder) { fatalError("built in code only") }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -136,24 +138,54 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
 
   // MARK: Pages
 
-  func webView(_ page: WKWebView, didFinish navigation: WKNavigation!) {
+  /// Only encrypted pages open, since a password is typed here: an http link is asked for over
+  /// https, and a link into another app stays closed.
+  func webView(
+    _ page: WKWebView, decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    guard action.targetFrame?.isMainFrame != false, let url = action.request.url else {
+      return decisionHandler(.allow)
+    }
+    switch url.scheme?.lowercased() {
+    case "https", "about", "blob":
+      decisionHandler(.allow)
+    case "http":
+      decisionHandler(.cancel)
+      var secure = URLComponents(url: url, resolvingAgainstBaseURL: false)
+      secure?.scheme = "https"
+      guard let address = secure?.url else { return }
+      // A site that sends its https page back to http would otherwise go round for ever.
+      guard askedSecurely.insert(address).inserted else {
+        return tell("This page did not open", "The site does not offer it over a secure connection.")
+      }
+      page.load(URLRequest(url: address))
+    default:
+      decisionHandler(.cancel)
+    }
+  }
+
+  func webView(_ page: WKWebView, didFinish _: WKNavigation!) {
     if page === webView { navigationItem.rightBarButtonItem?.isEnabled = true }
   }
 
   func webView(
-    _ page: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
+    _: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: Error
   ) {
     // A redirect that replaces a load reports the first one as cancelled.
     guard (error as NSError).code != NSURLErrorCancelled else { return }
-    let alert = UIAlertController(
-      title: "This page did not open", message: error.localizedDescription, preferredStyle: .alert)
+    tell("This page did not open", error.localizedDescription)
+  }
+
+  private func tell(_ title: String, _ message: String) {
+    let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: "OK", style: .default))
     present(alert, animated: true)
   }
 
   func webView(
-    _ page: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-    for action: WKNavigationAction, windowFeatures: WKWindowFeatures
+    _: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+    for _: WKNavigationAction, windowFeatures _: WKWindowFeatures
   ) -> WKWebView? {
     let popup = show(WKWebView(frame: .zero, configuration: configuration))
     popups.append(popup)
@@ -169,8 +201,8 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
   }
 
   func webView(
-    _ page: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
-    initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void
+    _: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+    initiatedByFrame _: WKFrameInfo, completionHandler: @escaping () -> Void
   ) {
     let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
