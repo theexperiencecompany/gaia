@@ -390,6 +390,7 @@ def _decision(**said: object) -> MailDecision:
             "write_to": "",
             "draft_text": "Thursday works.",
             "commits": False,
+            "reply_kind": "other",
             "announced_but_missing": "",
             "question": "",
             "happened": "She asked for a day.",
