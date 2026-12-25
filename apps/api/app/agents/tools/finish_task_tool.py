@@ -8,7 +8,7 @@ from typing import Annotated
 
 from langchain_core.tools import tool
 
-from app.constants.agents import OutcomeState
+from app.constants.agents import OUTCOMES_EXPLAINED, OutcomeState
 from app.constants.general import FINISH_TASK_NAME
 
 
@@ -26,11 +26,7 @@ async def finish_task(
     result: str,
     outcome: Annotated[
         OutcomeState | None,
-        "Where the request stands. done: the outcome is met by tool calls in this run. "
-        "schedule: a tracked todo with a schedule or recurrence set in this run, or the todo "
-        "whose brief says it wakes you again, or a browser task started in this run, will wake "
-        "GAIA to pick it up later (a reminder only pings the user and does not count). "
-        "subscribe: a trigger watch set in this run will. The executor always sets it. "
+        f"Where the request stands. {OUTCOMES_EXPLAINED} The executor always sets it. "
         "When the run needs something only the user can give, call ask_user instead.",
     ] = None,
     nothing_for_user: Annotated[

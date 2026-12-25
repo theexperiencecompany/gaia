@@ -27,12 +27,15 @@ interface Coat {
 export interface Brushes {
   pane: SkRuntimeEffect;
   room: SkPaint;
+  /** The page the room turns into when GAIA lands, as red, green and blue; null leaves it night. */
+  page: readonly number[] | null;
   coats: Coat[];
   spark: SkPaint;
 }
 
 const GLINT = { sparks: 26, apart: 0.0042, roundsPerSecond: 0.42 };
 const SPARK_PT = 54;
+const NIGHT = [0, 0, 0];
 
 function pen(): SkPaint {
   const paint = Skia.Paint();
@@ -56,7 +59,10 @@ function plain(colour: string): SkPaint {
   return paint;
 }
 
-export function makeBrushes({ left, top, scale }: Layout["word"]): Brushes {
+export function makeBrushes(
+  { left, top, scale }: Layout["word"],
+  page: string | null = null,
+): Brushes {
   const pane = Skia.RuntimeEffect.Make(PANE);
   if (!pane) throw new Error("The window's glass did not compile");
   const ink = pen();
@@ -85,6 +91,7 @@ export function makeBrushes({ left, top, scale }: Layout["word"]): Brushes {
   return {
     pane,
     room: Skia.Paint(),
+    page: page === null ? null : Array.from(Skia.Color(page)).slice(0, 3),
     coats: [
       { paint: glow(17), wide: 1.15, alpha: 0.5 },
       { paint: plain("#1583c7"), wide: 1.15, alpha: 0.5 },
@@ -132,6 +139,8 @@ function drawRoom(canvas: SkCanvas, world: World, brushes: Brushes): void {
     WORD_SIZE.height * word.scale,
     world.tilt.x.now,
     world.tilt.y.now,
+    brushes.page ? clamp(look.fill.now) : 0,
+    ...(brushes.page ?? NIGHT),
   ]);
   brushes.room.setShader(shader);
   canvas.drawPaint(brushes.room);

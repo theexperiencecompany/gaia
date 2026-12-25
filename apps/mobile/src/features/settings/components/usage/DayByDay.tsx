@@ -12,10 +12,10 @@ import { useState } from "react";
 import { View } from "react-native";
 import { G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 import { Text } from "@/components/card-kit/elements";
-import { fonts } from "@/ui/theme";
+import { fonts, useColors } from "@/ui/theme";
 import { Segments } from "../Segments";
 import { SettingsGroup } from "../SettingsGroup";
-import { areaPath, axisTop, linePath, usePlotColors } from "./chart-geometry";
+import { areaPath, axisTop, linePath } from "./chart-geometry";
 import { Plot, Reading } from "./Plot";
 import { TokenScale } from "./TokenScale";
 
@@ -41,7 +41,7 @@ interface DrawingProps {
 }
 
 function Drawing({ rows, metric, isLine, width, picked }: DrawingProps) {
-  const colors = usePlotColors();
+  const colors = useColors();
   const color = metric === "tokens" ? colors.accent : colors.success;
   const top = axisTop(Math.max(...rows.map((row) => row[metric])));
   const base = HEIGHT - PAD.bottom;
@@ -53,7 +53,7 @@ function Drawing({ rows, metric, isLine, width, picked }: DrawingProps) {
   const label = {
     fontSize: LABEL_SIZE,
     fontFamily: fonts.regular,
-    fill: colors.faint,
+    fill: colors.textMuted,
   };
   const named = [
     { index: 0, textAnchor: "start", at: PAD.left },
@@ -70,7 +70,7 @@ function Drawing({ rows, metric, isLine, width, picked }: DrawingProps) {
             x2={width}
             y1={y(value)}
             y2={y(value)}
-            stroke={colors.faint}
+            stroke={colors.textMuted}
             strokeOpacity={0.25}
           />
           <SvgText
@@ -99,7 +99,7 @@ function Drawing({ rows, metric, isLine, width, picked }: DrawingProps) {
               x2={x(picked)}
               y1={PAD.top}
               y2={base}
-              stroke={colors.ink}
+              stroke={colors.text}
             />
           )}
         </>

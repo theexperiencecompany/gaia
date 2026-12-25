@@ -1,11 +1,11 @@
 import { FlashList } from "@shopify/flash-list";
-import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { SidebarLeft01Icon } from "@/components/icons";
+import { Wordmark } from "@/components/Wordmark";
 import { PlanNotice } from "@/features/billing/PlanNotice";
 import { usePlan } from "@/features/billing/usePlan";
 import { useConversationListStore } from "@/features/chat/chat-stores";
@@ -19,7 +19,7 @@ import {
 } from "@/features/mascot/notes/notes";
 import type { UserProfile } from "@/lib/session";
 import { GlassIconButton } from "@/ui/GlassIconButton";
-import { colors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 import { ConversationRow } from "./ConversationRow";
 import { ConversationSearch } from "./ConversationSearch";
 import { sidebarRows } from "./conversation-groups";
@@ -46,6 +46,7 @@ export function ChatSidebar({
   isOpen,
   onAskGaia,
 }: ChatSidebarProps) {
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   const conversations = useConversationListStore(
     (state) => state.conversations,
@@ -69,15 +70,7 @@ export function ChatSidebar({
   return (
     <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
       <View style={styles.top}>
-        {query === null && (
-          <Image
-            source={require("@/assets/icons/gaia-wordmark.png")}
-            style={styles.wordmark}
-            contentFit="contain"
-            contentPosition="left"
-            accessibilityLabel="GAIA"
-          />
-        )}
+        {query === null && <Wordmark style={styles.wordmark} isLeft />}
         <ConversationSearch query={query} onChange={setQuery} />
         {query === null && (
           <GlassIconButton
@@ -147,7 +140,7 @@ export function ChatSidebar({
       >
         <LinearGradient
           pointerEvents="none"
-          colors={["rgba(17,17,17,0)", colors.bg]}
+          colors={[colors.bgClear, colors.bg]}
           locations={[0, 0.55]}
           style={StyleSheet.absoluteFill}
         />
@@ -183,6 +176,7 @@ function ListNote({
   onNewChat,
   onAskGaia,
 }: ListNoteProps) {
+  const colors = useColors();
   if (search?.trim())
     return (
       <GaiaNote

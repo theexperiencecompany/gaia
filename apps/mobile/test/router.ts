@@ -7,3 +7,6 @@ export const useRoute = create<{ path: string; go: (path: string) => void }>(
 
 /** What the address asks of the screen that is open, such as `?id=slack`. */
 export const useParams = create<Record<string, string | undefined>>(() => ({}));
+
+/** What the screen in front last asked of the navigator. */
+export const screenOptions: { now: object | undefined } = { now: undefined };

@@ -5,7 +5,7 @@ import {
   useRouter,
 } from "expo-router";
 import { useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text } from "react-native";
+import { FlatList, Pressable, Text } from "react-native";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { ChatStage } from "@/features/chat/components/chat/ChatStage";
 import { withWorkingLine } from "@/features/chat/components/chat/chat-rows";
@@ -26,7 +26,7 @@ import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
 import { takeLeftPlace } from "@/features/mascot/left-place";
 import { DEV_SCREENS } from "@/lib/constants";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 type StateName = ChatStateName | NewChatStateName;
 
@@ -83,6 +83,7 @@ function MadeUpChat({ state }: { state: StateName }) {
 
 /** The chat on made-up messages, one state at a time: `?state=turn`, or a list of them all. The chats button goes back to it. */
 export default function ChatPreview() {
+  const styles = useStyles();
   const router = useRouter();
   const { state } = useLocalSearchParams<{ state?: string }>();
   if (!DEV_SCREENS) return <Redirect href="/" />;
@@ -108,9 +109,9 @@ export default function ChatPreview() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   page: { flex: 1, backgroundColor: colors.bg },
   list: { padding: 16, gap: 8 },
   row: { padding: 14, borderRadius: 14, backgroundColor: colors.surface },
   name: { color: colors.text, fontFamily: fonts.medium, fontSize: 16 },
-});
+}));

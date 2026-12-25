@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 interface QuietLinksProps {
   links: readonly { label: string; onPress: () => void }[];
@@ -8,6 +8,7 @@ interface QuietLinksProps {
 
 /** Other ways on, said quietly under the offer. */
 export function QuietLinks({ links }: QuietLinksProps) {
+  const styles = useStyles();
   return (
     <View style={styles.links}>
       {links.map(({ label, onPress }) => (
@@ -27,7 +28,7 @@ export function QuietLinks({ links }: QuietLinksProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   links: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -42,4 +43,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 15,
   },
-});
+}));

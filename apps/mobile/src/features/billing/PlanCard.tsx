@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Tick02Icon } from "@/components/icons";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts, radii } from "@/ui/theme";
+import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
 import { CYCLES, type PlanOption } from "./usePlanOptions";
 
 interface PlanCardProps {
@@ -12,6 +12,8 @@ interface PlanCardProps {
 
 /** One way to pay, picked by tapping anywhere on it. */
 export function PlanCard({ option, isChosen, onChoose }: PlanCardProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const { cycle, price, monthly, saving } = option;
   const { label, period } = CYCLES[cycle];
   return (
@@ -31,7 +33,7 @@ export function PlanCard({ option, isChosen, onChoose }: PlanCardProps) {
     >
       <View style={[styles.mark, isChosen && styles.markChosen]}>
         {isChosen ? (
-          <Tick02Icon width={16} height={16} color="#000000" />
+          <Tick02Icon width={16} height={16} color={colors.onAccent} />
         ) : null}
       </View>
       <View style={styles.words}>
@@ -52,6 +54,7 @@ export function PlanCard({ option, isChosen, onChoose }: PlanCardProps) {
 
 /** Where the plans will be, while the store is asked for their prices. */
 export function PlanCardPlaceholder() {
+  const styles = useStyles();
   return (
     <View
       style={styles.card}
@@ -68,7 +71,7 @@ export function PlanCardPlaceholder() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   card: {
     flexDirection: "row",
     alignItems: "center",
@@ -82,7 +85,7 @@ const styles = StyleSheet.create({
     borderColor: colors.hairline,
     backgroundColor: colors.surface,
   },
-  chosen: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  chosen: { borderColor: colors.accent, backgroundColor: colors.accentWash },
   pressed: { opacity: 0.8 },
   mark: {
     width: 24,
@@ -97,7 +100,11 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: 4 },
   line: { flexDirection: "row", flexWrap: "wrap", columnGap: 10 },
   label: { color: colors.text, fontFamily: fonts.semibold, fontSize: 17 },
-  saving: { color: colors.accent, fontFamily: fonts.semibold, fontSize: 15 },
+  saving: {
+    color: colors.accentText,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+  },
   price: {
     color: colors.text,
     fontFamily: fonts.regular,
@@ -114,4 +121,4 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: colors.surfaceStrong,
   },
-});
+}));

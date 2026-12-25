@@ -1,9 +1,9 @@
 import { formatToolName } from "@gaia/shared/utils";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useIntegrations } from "@/components/card-kit/app";
 import { Cancel01Icon } from "@/components/icons";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 interface ToolChipProps {
   name: string;
@@ -14,6 +14,8 @@ interface ToolChipProps {
 
 /** The tool a message asks GAIA to use. */
 export function ToolChip({ name, category, onRemove }: ToolChipProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const { integrations } = useIntegrations();
   const iconUrl = integrations.find(({ id }) => id === category)?.iconUrl;
   return (
@@ -40,7 +42,7 @@ export function ToolChip({ name, category, onRemove }: ToolChipProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   chip: {
     flexDirection: "row",
     alignItems: "center",
@@ -58,4 +60,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 13,
   },
-});
+}));

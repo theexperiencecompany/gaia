@@ -45,7 +45,7 @@ export function AllowanceRing({ percent, pace }: AllowanceRingProps) {
         {shown > 0 && (
           <Circle
             {...circle}
-            stroke={usageColor(percent)}
+            stroke={usageColor(percent, colors)}
             strokeLinecap="round"
             strokeDasharray={`${(LENGTH * shown) / 100} ${LENGTH}`}
           />

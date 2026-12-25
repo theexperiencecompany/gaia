@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
 import { cn } from "@/lib/utils";
+import { useColors } from "@/ui/theme";
 import { usageColor } from "../../usage-color";
 import { Segments } from "../Segments";
 import { SettingsGroup } from "../SettingsGroup";
@@ -21,6 +22,7 @@ const PERIODS = [
 ] as const satisfies { key: Period; label: string }[];
 
 function ToolRow({ feature, usage }: ToolUsageRow) {
+  const colors = useColors();
   const [isOpen, setIsOpen] = useState(false);
   const { used, limit, percentage } = usage;
   return (
@@ -47,7 +49,7 @@ function ToolRow({ feature, usage }: ToolUsageRow) {
           className="h-full rounded-full"
           style={{
             width: `${Math.min(100, percentage)}%`,
-            backgroundColor: usageColor(percentage),
+            backgroundColor: usageColor(percentage, colors),
           }}
         />
       </View>

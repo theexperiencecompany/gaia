@@ -60,7 +60,7 @@ const useStyles = themedStyles((colors) => ({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: colors.control,
+    backgroundColor: colors.bubble,
   },
   picked: { backgroundColor: colors.contrast },
   label: { color: colors.text, fontFamily: fonts.medium, fontSize: 13 },

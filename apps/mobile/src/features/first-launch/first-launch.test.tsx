@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { settings } from "../../../test/phone";
-import { useRoute } from "../../../test/router";
+import { screenOptions, useRoute } from "../../../test/router";
 import { sendAppTo } from "../../../test/stubs/react-native";
 
 interface FakePlayer {
@@ -395,6 +395,18 @@ it("lets the old music fade when it is played again, instead of cutting it off",
   expect(phone.players.filter(({ isGone }) => !isGone)[0].volume).toBeCloseTo(
     0.7,
   );
+});
+
+it("has its own dark blue behind it until GAIA lands, and then the page the app opens on", async () => {
+  const behind = (backgroundColor: string) => ({
+    contentStyle: { backgroundColor },
+  });
+  await openApp();
+  await live(6);
+  expect(screenOptions.now).toEqual(behind("#091c30"));
+  await live(1);
+  // The page's colour in these tests.
+  expect(screenOptions.now).toEqual(behind("#fff"));
 });
 
 it("mutes without being taken to the landing", async () => {

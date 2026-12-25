@@ -25,9 +25,9 @@ export function PlanNotice() {
   return (
     <View
       testID="plan-notice"
-      className="mb-2 flex-row flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-3xl bg-zinc-800 py-3 pr-3 pl-5"
+      className="mb-2 flex-row flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-3xl bg-card py-3 pr-3 pl-5"
     >
-      <Text className="min-w-40 flex-1 text-base text-zinc-300">
+      <Text className="min-w-40 flex-1 text-base text-ink-body">
         {plan.problem ?? "You'll need GAIA Pro to chat."}
       </Text>
       {button ? (

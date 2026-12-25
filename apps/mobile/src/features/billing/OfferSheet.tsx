@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Cancel01Icon } from "@/components/icons";
 import { EdgeFade } from "@/ui/EdgeFade";
 import {
@@ -9,7 +9,7 @@ import {
   useFooterSpace,
 } from "@/ui/FloatingFooter";
 import { GlassIconButton } from "@/ui/GlassIconButton";
-import { colors } from "@/ui/theme";
+import { themedStyles } from "@/ui/theme";
 
 /** Room for the close button, which the sheet's own drag handle sits above. */
 const TOP_SPACE = 76;
@@ -35,6 +35,7 @@ export function OfferSheet({
   testID,
   children,
 }: OfferSheetProps) {
+  const styles = useStyles();
   const space = useFooterSpace();
   return (
     <View style={styles.root} testID={testID}>
@@ -66,7 +67,7 @@ export function OfferSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { flexGrow: 1, paddingTop: TOP_SPACE, paddingHorizontal: GUTTER },
   clearOfFade: { height: HIDING_FADE },
@@ -74,4 +75,4 @@ const styles = StyleSheet.create({
   evened: { paddingTop: TOP_SPACE + HIDING_FADE },
   centered: { justifyContent: "center" },
   close: { position: "absolute", top: 16, right: 16 },
-});
+}));

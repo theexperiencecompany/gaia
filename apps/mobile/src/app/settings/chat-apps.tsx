@@ -138,7 +138,9 @@ export default function ChatAppsRoute() {
                 ) : (
                   <Text
                     className={
-                      isLinked ? "text-sm text-zinc-400" : "text-sm text-accent"
+                      isLinked
+                        ? "text-sm text-ink-muted"
+                        : "text-sm text-accent"
                     }
                   >
                     {isLinked ? "Disconnect" : "Connect"}

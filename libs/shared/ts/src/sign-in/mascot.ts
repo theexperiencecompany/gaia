@@ -1,12 +1,19 @@
 /** GAIA's animated file on a canvas, in its everyday look. */
 
-import { Alignment, Fit, Layout, Rive, RuntimeLoader } from "@rive-app/webgl2";
+import type { Rive } from "@rive-app/webgl2";
 
-/** Where the animated file and Rive's player are served from. */
+/** The animated file and what plays it. */
 export interface MascotFiles {
   /** Packed with `gzip -9n`: hosts send a .riv as it is, at nearly three times the size. */
   animation: string;
-  player: string;
+  /** Rive's player: its code, and where its wasm is served from. The two must be of one build. */
+  player: {
+    code: Pick<
+      typeof import("@rive-app/webgl2"),
+      "Alignment" | "Fit" | "Layout" | "Rive" | "RuntimeLoader"
+    >;
+    wasm: string;
+  };
 }
 
 /** What GAIA acts out and how it feels, by the animated file's own names. */
@@ -43,7 +50,8 @@ async function open(
   files: MascotFiles,
 ): Promise<Rive> {
   const buffer = await unpack(files.animation);
-  RuntimeLoader.setWasmUrl(files.player);
+  const { Alignment, Fit, Layout, Rive, RuntimeLoader } = files.player.code;
+  RuntimeLoader.setWasmUrl(files.player.wasm);
   RuntimeLoader.setWasmFallbackUrl(null);
   return new Promise((resolve, reject) => {
     const rive = new Rive({

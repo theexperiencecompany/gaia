@@ -9,7 +9,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { colors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 
 const DIM = 0.25;
 /** Every dot's cycle, whatever its delay, so the three stay in step. */
@@ -37,12 +37,14 @@ function Dot({ delay, color }: { delay: number; color: string }) {
 }
 
 /** Three pulsing dots: GAIA is on it. */
-export function ThinkingDots({ color = colors.accent }: { color?: string }) {
+export function ThinkingDots({ color }: { color?: string }) {
+  const colors = useColors();
+  const fill = color ?? colors.accent;
   return (
     <View style={styles.dots}>
-      <Dot delay={0} color={color} />
-      <Dot delay={150} color={color} />
-      <Dot delay={300} color={color} />
+      <Dot delay={0} color={fill} />
+      <Dot delay={150} color={fill} />
+      <Dot delay={300} color={fill} />
     </View>
   );
 }

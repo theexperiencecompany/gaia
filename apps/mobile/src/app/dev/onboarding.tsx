@@ -1,7 +1,7 @@
 import { isKnownNeed } from "@gaia/shared/onboarding/questions";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import {
   SafeAreaFrameContext,
   SafeAreaInsetsContext,
@@ -23,7 +23,7 @@ import {
 } from "@/features/onboarding/rehearsal";
 import { WORDS } from "@/features/onboarding/words";
 import { DEV_SCREENS } from "@/lib/constants";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 /** Lets the screen finish arriving before anything asks for the keyboard. */
 const ARRIVE_MS = 600;
@@ -63,6 +63,7 @@ interface PreviewProps {
 }
 
 function Preview({ preview, onLeave }: PreviewProps) {
+  const styles = useStyles();
   const rehearsal = useRehearsal(preview);
   const ports = useFakePorts(preview, onLeave);
   const frame = useSafeAreaFrame();
@@ -125,6 +126,7 @@ const HEADLINES = [
  * `?step=` opens one, `&need=` has them pick that need first, and `&frames=1` counts its frames; without it, the list. Sign out in its menu leaves a preview.
  */
 export default function OnboardingPreviews() {
+  const styles = useStyles();
   const router = useRouter();
   const { step, need, frames } = useLocalSearchParams<{
     step?: string;
@@ -145,7 +147,7 @@ export default function OnboardingPreviews() {
       </>
     );
   return (
-    <SafeAreaView className="flex-1 bg-[#111111]">
+    <SafeAreaView className="flex-1 bg-page">
       <FlatList
         contentContainerStyle={styles.list}
         data={[...ONBOARDING_PREVIEWS, ...HEADLINES]}
@@ -165,15 +167,15 @@ export default function OnboardingPreviews() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   shorter: {
     flex: 1,
     alignItems: "center",
     justifyContent: "flex-end",
-    backgroundColor: "#3f3f46",
+    backgroundColor: colors.control,
   },
   list: { padding: 16, gap: 8 },
   row: { padding: 14, borderRadius: 14, backgroundColor: colors.surface },
   title: { color: colors.text, fontFamily: fonts.medium, fontSize: 16 },
   id: { color: colors.textMuted, fontFamily: fonts.mono, fontSize: 13 },
-});
+}));

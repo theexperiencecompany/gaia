@@ -55,6 +55,6 @@ const useStyles = themedStyles((colors) => ({
     borderRadius: 26,
     borderCurve: "continuous",
   },
-  picked: { backgroundColor: colors.control },
+  picked: { backgroundColor: colors.bubble },
   pressed: { transform: [{ scale: 0.9 }] },
 }));

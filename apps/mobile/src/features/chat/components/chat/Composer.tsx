@@ -10,9 +10,9 @@ import { type Decide, useAnswer } from "@/features/chat/gaia/asks";
 import { GaiaSlot, SLOT_SIZES } from "@/features/chat/gaia/slots";
 import { haptics } from "@/ui/haptics";
 import { MessageBox, SendButton } from "@/ui/MessageBox";
-import { messageBoxButton } from "@/ui/message-box-button";
+import { useMessageBoxButton } from "@/ui/message-box-button";
 import { SystemMenu } from "@/ui/SystemMenu";
-import { colors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 import { Unfold } from "@/ui/Unfold";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyStrip } from "./ReplyStrip";
@@ -63,6 +63,8 @@ export function Composer({
   asks,
   onDecide,
 }: ComposerProps) {
+  const messageBoxButton = useMessageBoxButton();
+  const colors = useColors();
   const ask = asks.at(0);
   const answer = useAnswer(ask, onDecide);
   const { replyTo, attachments, tool } = useWritten();

@@ -1755,7 +1755,9 @@ def _warned(log_level: MagicMock) -> dict[str, Mapping[str, object]]:
 
 
 _DENY_TAIL = (
-    " The user said no — report what you skipped and continue without it. Do not re-request it."
+    " The user said no in those words. When they ask for something else instead, do that now; "
+    "otherwise report what you skipped and continue without it. "
+    "Do not re-request the call they refused."
 )
 
 
@@ -1882,7 +1884,8 @@ class TestDecideLedgerOutcomes:
 
         await decide_ledger("ap_1", user_id=USER_ID, kind="deny", feedback="nope", via="card")
 
-        [(_, _, verdict)] = [call.args for call in seams.deliver.await_args_list]
+        delivered = last_await(seams.deliver)
+        verdict = wrap_agent_payload(delivered.kwargs["tag"], delivered.args[2])
         asked = AIMessage(
             content="", tool_calls=[{"name": "send_email", "args": {}, "id": "call_1"}]
         )
@@ -1906,9 +1909,8 @@ class TestDecideLedgerOutcomes:
         seams.deliver.assert_awaited_once_with(
             "conv-1",
             AuthenticatedUser(user_id=USER_ID),
-            wrap_agent_payload(
-                AgentTag.HIL_DECISION, f"DECISION ap_1=DENIED Send it :: nope{_DENY_TAIL}"
-            ),
+            f"DECISION ap_1=DENIED Send it :: nope{_DENY_TAIL}",
+            tag=AgentTag.HIL_DECISION,
             continues="t-asked",
         )
         [(denied, note)] = [call.args for call in seams.record_deny.await_args_list]
@@ -1924,11 +1926,13 @@ class TestDecideLedgerOutcomes:
     async def test_a_bare_deny_only_tells_a_live_run_with_no_preview(
         self, seams: LedgerSeams
     ) -> None:
-        seams.rows["ap_1"] = _doc()
+        seams.rows["ap_1"] = _doc(task_id="t-asked")
 
         await decide_ledger("ap_1", user_id=USER_ID, kind="deny", via="card")
 
         seams.deliver.assert_not_awaited()
+        # Named, so a run that ends asking before it reads this leaves the telling to the next one.
+        assert last_await(seams.inbox.return_value.append).kwargs == {"continues": "t-asked"}
         assert _inbox_lines(seams) == [
             ("conv-1", "DECISIONS: ap_1=denied Send it", AgentTag.HIL_DECISION)
         ]
@@ -1938,8 +1942,8 @@ class TestDecideLedgerOutcomes:
 
         await decide_ledger("ap_1", user_id=USER_ID, kind="deny", feedback="n" * 600, via="card")
 
-        assert last_await(seams.deliver).args[2] == wrap_agent_payload(
-            AgentTag.HIL_DECISION, f"DECISION ap_1=DENIED Send it :: {'n' * 500}{_DENY_TAIL}"
+        assert last_await(seams.deliver).args[2] == (
+            f"DECISION ap_1=DENIED Send it :: {'n' * 500}{_DENY_TAIL}"
         )
 
 
@@ -2580,13 +2584,12 @@ async def test_an_unledgered_approval_is_decided_once_and_resumes_its_work(
 
     decided.assert_awaited_once_with("c1", "u1", "ap-gone", outcome, None)
     # The verdict resumes the work that asked, not a new run of its own.
-    assert last_await(deliver).kwargs == {"continues": "t1"}
+    assert last_await(deliver).kwargs == {"tag": AgentTag.HIL_DECISION, "continues": "t1"}
     conversation_id, user, task = last_await(deliver).args
     assert (conversation_id, user) == ("c1", AuthenticatedUser(user_id="u1"))
-    assert task == wrap_agent_payload(
-        AgentTag.HIL_DECISION,
+    assert task == (
         f"DECISION ap-gone={outcome.upper()} Send it {says} — report what you skipped and "
-        "continue without it. Do not re-request it.",
+        "continue without it. Do not re-request it."
     )
 
 

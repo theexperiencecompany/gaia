@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { haptics } from "@/ui/haptics";
 import { fonts } from "@/ui/theme";
 import { arrives, fadesOut, reshapes, useMotion } from "../motion";
+import { PICKED } from "../picked";
 import { useCue } from "../rehearsal";
 
 export interface AnswerOption {
@@ -51,7 +52,7 @@ function Chip({
 }: ChipProps) {
   const motion = useMotion();
   const { icon: Icon, tint } = OPTION_STYLE[value];
-  const { box, text } = nativeClasses(isPicked ? tint.active : tint.idle);
+  const { box, text } = nativeClasses(isPicked ? PICKED[tint.hue] : tint.idle);
   const { color } = useResolveClassNames(text);
   return (
     <Animated.View

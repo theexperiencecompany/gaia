@@ -28,7 +28,7 @@ export default function ProfileCardRoute() {
     return (
       <View className="items-center gap-6 pt-2">
         <ProfileCard card={data} />
-        <Text className="text-sm text-zinc-400">
+        <Text className="text-sm text-ink-muted">
           Tap the card to turn it over
         </Text>
         <Button

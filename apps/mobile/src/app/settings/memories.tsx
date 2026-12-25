@@ -138,7 +138,7 @@ export default function MemoriesRoute() {
           >
             <Text>Newer</Text>
           </Button>
-          <Text className="text-sm text-zinc-400">
+          <Text className="text-sm text-ink-muted">
             {`${list.page} of ${list.totalPages}`}
           </Text>
           <Button

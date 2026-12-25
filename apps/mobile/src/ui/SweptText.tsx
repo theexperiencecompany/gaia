@@ -40,7 +40,7 @@ export function SweptText(props: TextProps) {
     );
     return () => cancelAnimation(passed);
   }, [isStill, passed]);
-  // The page's own colour lies over the words, but for a gap that travels along them.
+  // The page's own colour, faded, lies over the words, but for a gap that travels along them.
   const style = useAnimatedStyle(() => ({
     transform: [
       { translateX: -screen - LIGHT + passed.get() * (width + 2 * LIGHT) },
@@ -59,7 +59,7 @@ export function SweptText(props: TextProps) {
         >
           <View style={styles.dim} />
           <LinearGradient
-            colors={[colors.bg, colors.bgClear, colors.bg]}
+            colors={[colors.sweep, colors.bgClear, colors.sweep]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.light}
@@ -77,8 +77,7 @@ const useStyles = themedStyles((colors) => ({
     ...StyleSheet.absoluteFill,
     right: undefined,
     flexDirection: "row",
-    opacity: 0.5,
   },
-  dim: { flex: 1, backgroundColor: colors.bg },
+  dim: { flex: 1, backgroundColor: colors.sweep },
   light: { width: 2 * LIGHT },
 }));

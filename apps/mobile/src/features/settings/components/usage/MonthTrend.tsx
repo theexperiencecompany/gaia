@@ -9,14 +9,9 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Line, Path, Text as SvgText } from "react-native-svg";
 import { Text } from "@/components/card-kit/elements";
-import { fonts } from "@/ui/theme";
+import { fonts, useColors } from "@/ui/theme";
 import { SettingsGroup } from "../SettingsGroup";
-import {
-  areaPath,
-  linePath,
-  type Point,
-  usePlotColors,
-} from "./chart-geometry";
+import { areaPath, linePath, type Point } from "./chart-geometry";
 import { Plot, Reading } from "./Plot";
 
 const HEIGHT = 168;
@@ -45,7 +40,7 @@ interface DrawingProps {
 }
 
 function Drawing({ trend, width, picked }: DrawingProps) {
-  const colors = usePlotColors();
+  const colors = useColors();
   const { rows, yMax, limit, showLimit, monthName } = trend;
   const first = rows[0].dom;
   const last = rows[rows.length - 1].dom;
@@ -58,7 +53,7 @@ function Drawing({ trend, width, picked }: DrawingProps) {
     y: HEIGHT - 6,
     fontSize: LABEL_SIZE,
     fontFamily: fonts.regular,
-    fill: colors.faint,
+    fill: colors.textMuted,
   };
   return (
     <>
@@ -74,7 +69,7 @@ function Drawing({ trend, width, picked }: DrawingProps) {
             x2={width}
             y1={y(limit)}
             y2={y(limit)}
-            stroke={colors.faint}
+            stroke={colors.textMuted}
             strokeDasharray="4 4"
           />
           <SvgText {...label} x={width} y={y(limit) - 5} textAnchor="end">
@@ -103,7 +98,7 @@ function Drawing({ trend, width, picked }: DrawingProps) {
           x2={x(picked.dom)}
           y1={PAD.top}
           y2={base}
-          stroke={colors.faint}
+          stroke={colors.textMuted}
         />
       ) : null}
       <SvgText {...label} x={0}>{`${monthName} ${first}`}</SvgText>

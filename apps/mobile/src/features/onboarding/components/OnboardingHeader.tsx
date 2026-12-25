@@ -142,7 +142,7 @@ const useStyles = themedStyles((colors) => ({
     flex: 1,
     height: HEIGHT,
     borderRadius: HEIGHT / 2,
-    backgroundColor: colors.control,
+    backgroundColor: colors.bubble,
     overflow: "hidden",
   },
   fill: {

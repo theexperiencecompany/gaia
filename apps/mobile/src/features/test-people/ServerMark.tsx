@@ -1,13 +1,14 @@
-import { StyleSheet, Text } from "react-native";
+import { Text } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSessionStore } from "@/lib/session";
 import { TEST_ORIGIN, useIsTestPerson } from "@/lib/test-server";
-import { fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 const HEIGHT = 13;
 
 /** Says on every screen of GAIA Dev whose server it is on, in the strip under the status bar. */
 export function ServerMark() {
+  const styles = useStyles();
   const { top } = useSafeAreaInsets();
   const isSignedIn = useSessionStore(({ status }) => status === "signedIn");
   const isTest = useIsTestPerson();
@@ -28,7 +29,7 @@ export function ServerMark() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   mark: {
     position: "absolute",
     left: 0,
@@ -40,6 +41,6 @@ const styles = StyleSheet.create({
     lineHeight: HEIGHT,
     letterSpacing: 0.6,
   },
-  test: { color: "#fbbf24" },
-  live: { color: "#34d399" },
-});
+  test: { color: colors.warningText },
+  live: { color: colors.successText },
+}));

@@ -12,9 +12,9 @@ import { FloatingFooter, type FooterSpace } from "@/ui/FloatingFooter";
 import { withGlass } from "@/ui/glass-support";
 import { haptics } from "@/ui/haptics";
 import { MessageBox, SendButton } from "@/ui/MessageBox";
-import { messageBoxButton } from "@/ui/message-box-button";
+import { useMessageBoxButton } from "@/ui/message-box-button";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { useMotion } from "../motion";
 import type { OwnWordsPrompt } from "../own-words-prompt";
 import { useCue } from "../rehearsal";
@@ -46,6 +46,9 @@ export function WritingBox({
   onPutAway,
   wasPutAway,
 }: WritingBoxProps) {
+  const colors = useColors();
+  const styles = useStyles();
+  const messageBoxButton = useMessageBoxButton();
   const {
     fade: { duration },
     isStill,
@@ -159,7 +162,7 @@ export function WritingBox({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   count: {
     flex: 1,
     textAlign: "right",
@@ -168,4 +171,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontVariant: ["tabular-nums"],
   },
-});
+}));

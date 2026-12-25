@@ -2,8 +2,10 @@ import { registerDevMenuItems } from "expo-dev-client";
 import { type Href, useRouter } from "expo-router";
 import { useEffect } from "react";
 import { toast } from "sonner-native";
+import { Uniwind } from "uniwind";
 import { signInAsTestPerson } from "@/features/test-people/people";
 import { TEST_ORIGIN } from "@/lib/test-server";
+import { setThemePreference } from "@/lib/theme-preference";
 
 /** GAIA's own buttons in Expo's developer menu, which opens when the phone is shaken. */
 export function DevMenuItems() {
@@ -40,6 +42,14 @@ export function DevMenuItems() {
       ...needsTestServer,
       open("Play the opening", "/dev/first-launch"),
       open("Chat states", "/dev/chat"),
+      {
+        name: "Switch light and dark",
+        callback: () =>
+          void setThemePreference(
+            Uniwind.currentTheme === "light" ? "dark" : "light",
+          ),
+        shouldCollapse: true,
+      },
     ]).catch((error: unknown) =>
       console.warn("[dev-menu] our buttons are missing:", error),
     );

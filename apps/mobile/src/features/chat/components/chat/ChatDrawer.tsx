@@ -1,17 +1,18 @@
 import type { ReactNode } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { Drawer, useDrawerProgress } from "react-native-drawer-layout";
 import Animated, {
   interpolate,
   useAnimatedStyle,
 } from "react-native-reanimated";
-import { colors } from "@/ui/theme";
+import { themedStyles, useColors } from "@/ui/theme";
 
 const DRAWER_SHARE = 0.83;
 const OPEN_CORNER = 40;
 
 /** The chat as a sheet: its corners round as it slides off the drawer. */
 function ChatSheet({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   const progress = useDrawerProgress();
   const corners = useAnimatedStyle(() => ({
     borderRadius: interpolate(
@@ -42,6 +43,8 @@ export function ChatDrawer({
   sidebar,
   children,
 }: ChatDrawerProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   return (
     <Drawer
@@ -61,14 +64,13 @@ export function ChatDrawer({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   behind: { flex: 1, backgroundColor: colors.bg },
   sheet: {
     flex: 1,
     overflow: "hidden",
     backgroundColor: colors.bg,
     borderCurve: "continuous",
-    boxShadow: "0 0 32px rgba(0,0,0,0.6)",
   },
-  overlay: { backgroundColor: "rgba(0,0,0,0.4)" },
-});
+  overlay: { backgroundColor: colors.scrim },
+}));

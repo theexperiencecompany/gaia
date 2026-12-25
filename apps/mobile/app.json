@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icons/gaialogo.png",
     "scheme": "gaiamobile",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "runtimeVersion": {
       "policy": "fingerprint"
     },

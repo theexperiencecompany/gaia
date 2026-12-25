@@ -7,14 +7,13 @@ import {
   REACTION_RING_PX,
   REACTION_TAIL,
 } from "@gaia/shared/constants/reaction-badge";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import Animated, { ZoomIn } from "react-native-reanimated";
-import { colors } from "@/ui/theme";
-
-const FILL = "#3f3f46";
+import { themedStyles } from "@/ui/theme";
 
 /** GAIA's tapback on the user's bubble: a badge on its top left corner, its tail pointing in. */
 export function MessageReaction({ reaction }: { reaction: Reaction }) {
+  const styles = useStyles();
   return (
     <Animated.View
       accessibilityLabel={`Reaction: ${reaction.emoji}`}
@@ -43,7 +42,7 @@ export function MessageReaction({ reaction }: { reaction: Reaction }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: {
     position: "absolute",
     zIndex: 10,
@@ -58,8 +57,8 @@ const styles = StyleSheet.create({
     borderRadius: REACTION_BADGE_HEIGHT_PX,
     borderWidth: REACTION_RING_PX,
     borderColor: colors.bg,
-    backgroundColor: FILL,
+    backgroundColor: colors.control,
   },
-  dot: { position: "absolute", backgroundColor: FILL },
+  dot: { position: "absolute", backgroundColor: colors.control },
   emoji: { fontSize: REACTION_EMOJI_PX },
-});
+}));
