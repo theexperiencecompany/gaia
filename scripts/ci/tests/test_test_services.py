@@ -549,7 +549,7 @@ def test_a_rabbitmq_call_that_hangs_twice_fails_prepare_naming_the_step_and_lane
     assert proc.returncode != 0
     assert "RabbitMQ: deleting the vhosts under gaia_test on lane 3 hung twice" in proc.stderr
     assert _rabbit_calls(tmp_path, "import_definitions") == []
-    assert not (tmp_path / "gaia-test-services-3.env").exists()
+    assert not env_file(tmp_path, 3).exists()
 
 
 def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
