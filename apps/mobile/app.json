@@ -47,6 +47,7 @@
         }
       ],
       "./plugins/with-gaia-icons",
+      "./plugins/with-app-icons",
       "expo-router",
       "expo-font",
       "expo-secure-store",
