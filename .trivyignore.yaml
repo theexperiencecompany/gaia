@@ -47,7 +47,7 @@ secrets:
       Made-up keys the connector tests and the provider simulator accept, named
       exactly in the gitleaks allowlist; no provider ever issued them.
   - id: aws-access-key-id
-    paths: ["tools/provider-sim/sim_fixtures.py"]
+    paths: [".gitleaks.toml", "tools/provider-sim/sim_fixtures.py"]
     statement: >-
       Made-up keys the connector tests and the provider simulator accept, named
       exactly in the gitleaks allowlist; no provider ever issued them.

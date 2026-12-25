@@ -10,6 +10,7 @@ from enum import StrEnum
 import hashlib
 import posixpath
 import shlex
+from typing import assert_never
 from urllib.parse import urlsplit
 
 from app.constants.connectors import (
@@ -56,26 +57,28 @@ _ARCHIVE_SUFFIXES = (
 )
 
 
+def _package_hosts(package: InstallPackage) -> tuple[str, ...]:
+    match package.manager:
+        case PackageManager.NPM:
+            return (*NPM_REGISTRY_HOSTS, *NODE_DIST_HOSTS)
+        case PackageManager.PIP:
+            return PIP_REGISTRY_HOSTS
+        case PackageManager.APT:
+            return APT_REGISTRY_HOSTS
+        case PackageManager.BINARY:
+            host = _binary_url_host(package)
+            return (host, *BINARY_REDIRECT_HOSTS.get(host, ()))
+        case PackageManager.SCRIPT:
+            return ()
+    assert_never(package.manager)  # pragma: no mutate — unreachable while every member has a case
+
+
 def install_hosts(packages: Sequence[InstallPackage]) -> tuple[str, ...]:
     """Return every host the install script may reach, sorted and without repeats.
 
     A script package names none: its downloads are its own (see install_is_open).
     """
-    hosts: set[str] = set()
-    for package in packages:
-        match package.manager:
-            case PackageManager.NPM:
-                hosts.update(NPM_REGISTRY_HOSTS, NODE_DIST_HOSTS)
-            case PackageManager.PIP:
-                hosts.update(PIP_REGISTRY_HOSTS)
-            case PackageManager.APT:
-                hosts.update(APT_REGISTRY_HOSTS)
-            case PackageManager.BINARY:
-                host = _binary_url_host(package)
-                hosts.update((host, *BINARY_REDIRECT_HOSTS.get(host, ())))
-            case PackageManager.SCRIPT:  # pragma: no mutate — listed for the type check
-                pass
-    return tuple(sorted(hosts))
+    return tuple(sorted({host for package in packages for host in _package_hosts(package)}))
 
 
 def install_is_open(packages: Sequence[InstallPackage]) -> bool:

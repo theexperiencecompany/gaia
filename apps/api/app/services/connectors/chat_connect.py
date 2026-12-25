@@ -7,6 +7,7 @@ sign-in sends the sign-in link and relays the code the user pastes back to the l
 """
 
 import asyncio
+from typing import assert_never
 import uuid
 
 from app.models.connector_login import (
@@ -71,10 +72,9 @@ def _step(state: CliLoginState, login: PendingLogin) -> tuple[str, str] | None:
             return "timed_out", f"The {name} sign-in timed out. Ask me to connect again."
         case CliLoginCancelled():
             return "cancelled", f"The {name} sign-in was cancelled."
-        case (
-            CliLoginStarting() | CliLoginCompleting()
-        ):  # pragma: no mutate — listed for the type check
+        case CliLoginStarting() | CliLoginCompleting():
             return None
+    assert_never(state)  # pragma: no mutate — unreachable while every member has a case
 
 
 async def _tell_state(

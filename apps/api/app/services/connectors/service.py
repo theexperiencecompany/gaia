@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 import re
 import shlex
-from typing import Unpack
+from typing import Unpack, assert_never
 
 from app.config.settings import settings
 from app.constants.connectors import (
@@ -258,6 +258,7 @@ def _log_result(
                 runner=ran_on,
                 error=stderr[-_LOGGED_ERROR_CHARS:],
             )
+            return
         case CallFailure.INSTALL if is_shipped(spec):
             log.error(
                 f"{LogTag.INTEGRATION} Shipped connector's tools did not install",
@@ -265,16 +266,17 @@ def _log_result(
                 runner=ran_on,
                 error=stderr[-_LOGGED_ERROR_CHARS:],
             )
+            return
         case CallFailure.INSTALL:
             log.warning(
                 f"{LogTag.INTEGRATION} Drafted connector's tools did not install",
                 provider=spec.provider_domain,
                 error=stderr[-_LOGGED_ERROR_CHARS:],
             )
-        case (
-            CallFailure.AUTH | CallFailure.TIMEOUT | CallFailure.EXIT | None
-        ):  # pragma: no mutate — listed for the type check
-            pass
+            return
+        case CallFailure.AUTH | CallFailure.TIMEOUT | CallFailure.EXIT | None:
+            return
+    assert_never(failure)  # pragma: no mutate — unreachable while every member has a case
 
 
 async def run_with_credential(

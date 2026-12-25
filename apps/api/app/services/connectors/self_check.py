@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 import re
+from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -113,15 +114,16 @@ def _verdict(result: ConnectorCallResult, tried: str) -> str | None:
             log.warning(
                 f"{LogTag.INTEGRATION} Connector self-check inconclusive", outcome=result.outcome
             )
+            return None
         case CallFailure.EXIT:
             return (
                 f"failed with {tried}, but not as an auth refusal: {_detail(result)}. "
                 "Fix the verify args or the key bindings so a wrong key is refused as 401/403 "
                 "(a malformed config, a missing body or a bad path fail first, and so would a real key)."
             )
-        case CallFailure.AUTH:  # pragma: no mutate — listed for the type check
-            pass
-    return None
+        case CallFailure.AUTH:
+            return None
+    assert_never(result.failure)  # pragma: no mutate — unreachable while every member has a case
 
 
 class _GraphQLBody(BaseModel):

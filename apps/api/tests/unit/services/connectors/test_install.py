@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from app.constants.connectors import (
+    APT_REGISTRY_HOSTS,
     CONNECTOR_NODE_SHA256,
     CONNECTOR_NODE_VERSION,
     NODE_DIST_HOSTS,
@@ -91,6 +92,13 @@ def test_install_hosts_cover_each_manager_once_and_sorted() -> None:
     )
 
     assert hosts == tuple(sorted({*PIP_REGISTRY_HOSTS, "dl.example.org"}))
+
+
+def test_a_script_names_no_host_of_its_own_and_apt_reaches_only_its_registries() -> None:
+    script = InstallPackage.model_construct(manager=PackageManager.SCRIPT, name="tool")
+
+    assert install_hosts([script]) == ()
+    assert install_hosts([_pkg(PackageManager.APT, "jq")]) == tuple(sorted(APT_REGISTRY_HOSTS))
 
 
 def test_npm_reaches_nodejs_org_for_the_pinned_node_and_never_apt() -> None:

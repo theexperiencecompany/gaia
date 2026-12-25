@@ -815,8 +815,10 @@ async def test_a_users_run_is_metered_and_a_run_with_no_user_is_not() -> None:
         (f"{'.' * 50_000}Bad credentials", CallFailure.AUTH),
         # Deep inside a long log, the words are the program's data, not its answer.
         (f"{'.' * 50_000}Bad credentials{'.' * 50_000}", CallFailure.EXIT),
+        (f"{'.' * 50_000}Bad credentials{'.' * 3_000}", CallFailure.EXIT),
+        (f"{'.' * 3_000}Bad credentials{'.' * 50_000}", CallFailure.AUTH),
     ],
-    ids=["first words", "last words", "buried"],
+    ids=["first words", "last words", "buried", "past the last lines", "still in the first"],
 )
 def test_a_refusal_is_read_from_how_a_long_output_starts_or_ends(
     stderr: str, failure: CallFailure
