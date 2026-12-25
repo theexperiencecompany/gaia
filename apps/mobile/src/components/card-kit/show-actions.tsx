@@ -8,13 +8,18 @@ import { colors, fonts } from "@/ui/theme";
 interface OpenSheet {
   actions: MenuAction[];
   onClose: () => void;
+  title?: string;
 }
 
 const useSheet = create<{ sheet: OpenSheet | null }>(() => ({ sheet: null }));
 
 /** Android's own dialog holds three buttons, so menus are this sheet; iPhone's is in show-actions.ios.ts. */
-export function showActions(actions: MenuAction[], onClose: () => void) {
-  useSheet.setState({ sheet: { actions, onClose } });
+export function showActions(
+  actions: MenuAction[],
+  onClose: () => void,
+  title?: string,
+) {
+  useSheet.setState({ sheet: { actions, onClose, title } });
 }
 
 /** Draws the open menu over everything; mounted once, at the root. */
@@ -42,6 +47,7 @@ export function ActionSheetHost() {
         onPress={close}
       >
         <View style={[styles.sheet, { marginBottom: insets.bottom + 12 }]}>
+          {sheet?.title && <Text style={styles.hint}>{sheet.title}</Text>}
           {actions.length === 1 && actions[0].hint && (
             <Text style={styles.hint}>{actions[0].hint}</Text>
           )}

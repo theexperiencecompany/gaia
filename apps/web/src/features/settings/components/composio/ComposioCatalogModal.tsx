@@ -62,7 +62,7 @@ export function ComposioCatalogModal({
                 connect it from the integrations page.
               </p>
             </Modal.Header>
-            <Modal.Body className="pb-6">
+            <Modal.Body>
               {needsKey ? (
                 <ComposioKeyMissing onNavigate={onClose} />
               ) : (

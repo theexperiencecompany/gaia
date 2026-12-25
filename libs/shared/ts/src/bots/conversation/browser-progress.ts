@@ -1,8 +1,8 @@
 /**
- * A browser run on a chat platform, rendered from its work item's cards: each new
- * step as a photo under the caption the API wrote for it, a pending hand-off as the
- * ask the API wrote for this chat, a note shown on the session card, and the recap
- * link once the run ends.
+ * A browser run on a chat platform, rendered from its work item's cards: one photo
+ * that each new step replaces in place under the caption the API wrote for it, a note
+ * shown on the session card, and the recap link once the run ends. A platform that
+ * cannot edit a message shows no steps: a message per step floods the chat.
  *
  * Shown in the requester's own chat, even for a run asked for in a group: the link
  * drives their browser and a step photo can show a signed-in page. The step is
@@ -16,9 +16,14 @@ import type {
   BrowserTaskSnapshot,
 } from "../../conversation/browser-cards.types";
 import { cardData } from "../../conversation/selectors";
-import { isChatGone } from "../utils/failure-reasons";
+import { retryAfterMs } from "../utils/delivery-errors";
+import {
+  classifyBotFailure,
+  isChatGone,
+  isTransientBotFailure,
+} from "../utils/failure-reasons";
 import { createBotLogger, sanitizeErrorForLog } from "../utils/logger";
-import type { PrivateSurface } from "./follower.types";
+import type { PrivateSurface, SentPhoto } from "./follower.types";
 
 const logger = createBotLogger("shared", "browser-progress");
 
@@ -53,17 +58,44 @@ export const browserStillOpen = (
 const isBlankTab = (url: string | null | undefined): boolean =>
   !url || url.startsWith(BLANK_TAB_PREFIX) || url === NEW_TAB_URL;
 
+/** What the live photo shows: a step's screenshot and its caption. */
+interface PhotoFrame {
+  url: string;
+  caption: string;
+}
+
+/** How the follower that owns a run paces it and sends its lines. */
+export interface BrowserProgressOptions {
+  /** Sends lines to the requester the way the follower sends a notice: rendered for the platform. */
+  notify: (bubbles: string[]) => Promise<void>;
+  /** Runs a platform call after the ones the follower already queued. */
+  enqueue: (call: () => Promise<void>) => Promise<void>;
+  /** The least time between two edits of the photo. */
+  editIntervalMs: number;
+}
+
 /** One run's progress on the platform: what it already showed, so a card arrives once. */
 export class BrowserProgress {
   /** How many of the run's cards were rendered or were history when the follow opened. */
   private seen = 0;
   /** The page and frame of the last step shown; the same again shows nothing. */
   private lastFrame: string | null = null;
+  /** The message each step is swapped into; null until one is posted, and after a hand-off. */
+  private photo: SentPhoto | null = null;
+  /** The newest screenshot, kept for a step that has only a caption. */
+  private screenshot: string | null = null;
+  /** The newest step not on the platform yet. */
+  private pending: PhotoFrame | null = null;
+  private nextEditAt = 0;
+  /** Until then the platform refuses every edit: a rate limit it named. */
+  private refusedUntil = 0;
+  /** The browser the run last opened, by its session id. */
+  private session: string | null = null;
+  private editTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly requester: PrivateSurface,
-    /** Sends lines to the requester the way the follower sends a notice: rendered for the platform. */
-    private readonly notify: (bubbles: string[]) => Promise<void>,
+    private readonly options: BrowserProgressOptions,
   ) {}
 
   /** Take the run's first count cards as already delivered. */
@@ -71,27 +103,40 @@ export class BrowserProgress {
     this.seen = count;
   }
 
-  /** Render the cards past the ones already shown. */
-  async render(cards: readonly BrowserTaskSnapshot[]): Promise<void> {
+  /** Render the cards past the ones already shown; ended work waits for no later edit. */
+  async render(
+    cards: readonly BrowserTaskSnapshot[],
+    ended: boolean,
+  ): Promise<void> {
     const fresh = cards.slice(this.seen);
     this.seen = cards.length;
     for (const card of fresh) await this.renderCard(card);
+    if (ended || Date.now() >= this.nextEditAt) await this.showPending();
+    else this.scheduleEdit();
+  }
+
+  /** Drop the edit still waiting for its turn. */
+  stop(): void {
+    if (this.editTimer) clearTimeout(this.editTimer);
+    this.editTimer = null;
   }
 
   private async renderCard(card: BrowserTaskSnapshot): Promise<void> {
     switch (card.kind) {
       case "session":
-        if (card.detail) await this.notify([card.detail]);
+        if (card.session_id) this.opened(card.session_id);
+        if (card.detail) await this.options.notify([card.detail]);
         return;
       case "step":
-        await this.step(card);
+        this.step(card);
         return;
       case "handoff":
-        this.handoff(card);
+        await this.handoff(card);
         return;
       case "result":
+        await this.showPending();
         // The recap is its link alone: the chat app shows it, and nothing is worded around it.
-        if (card.replay_url) await this.notify([card.replay_url]);
+        if (card.replay_url) await this.options.notify([card.replay_url]);
         return;
       default: {
         const unhandled: never = card;
@@ -100,34 +145,73 @@ export class BrowserProgress {
     }
   }
 
-  private async step(step: BrowserStepSnapshot): Promise<void> {
-    // The pre-navigation blank tab has no photo worth sending, but its goal still says where the run is headed.
-    if (isBlankTab(step.url)) {
-      if (step.goal) await this.notify([step.goal]);
-      return;
+  /** Forget the page of a browser the run closed for a new one; the same one says again when it waits. */
+  private opened(session: string): void {
+    if (this.session !== null && this.session !== session) {
+      this.screenshot = null;
+      this.lastFrame = null;
     }
-    const frame = step.frame_digest ? `${step.url} ${step.frame_digest}` : null;
-    if (frame !== null && frame === this.lastFrame) return;
-    this.lastFrame = frame;
-    if (step.screenshot) await this.photo(step.screenshot, step.goal);
-    else if (step.goal) await this.notify([step.goal]);
+    this.session = session;
   }
 
-  /** A photo the platform would not take goes as its caption and link; only a gone chat stops the run. */
-  private async photo(url: string, caption: string): Promise<void> {
+  private step(step: BrowserStepSnapshot): void {
+    // The pre-navigation blank tab has no photo worth showing, but its goal still says where the run is headed.
+    const blank = isBlankTab(step.url);
+    const frame =
+      !blank && step.frame_digest ? `${step.url} ${step.frame_digest}` : null;
+    if (frame !== null && frame === this.lastFrame) return;
+    this.lastFrame = frame;
+    if (step.screenshot && !blank) this.screenshot = step.screenshot;
+    if (this.screenshot)
+      this.pending = { url: this.screenshot, caption: step.goal };
+  }
+
+  /**
+   * Put the newest step on the platform. A refused one is never sent as a new message:
+   * a transient refusal is tried again on the next render, any other by the next step.
+   */
+  private async showPending(): Promise<void> {
+    this.stop();
+    const { pending } = this;
+    const post = this.requester.postLivePhoto;
+    if (!pending || !post) return;
+    if (Date.now() < this.refusedUntil) {
+      this.scheduleEdit();
+      return;
+    }
+    this.pending = null;
+    let wait = this.options.editIntervalMs;
     try {
-      await this.requester.sendPhoto(url, caption);
+      if (this.photo) await this.photo.replace(pending.url, pending.caption);
+      else this.photo = await post(pending.url, pending.caption);
     } catch (error) {
       if (isChatGone(error)) throw error;
       logger.warn("browser_step_photo_failed", sanitizeErrorForLog(error));
-      await this.notify([`${caption}\n${url}`]);
+      const refused = retryAfterMs(error) ?? 0;
+      wait = Math.max(wait, refused);
+      this.refusedUntil = Date.now() + refused;
+      if (isTransientBotFailure(classifyBotFailure(error)))
+        this.pending = pending;
+      else this.lastFrame = null;
     }
+    this.nextEditAt = Date.now() + wait;
   }
 
-  private handoff(handoff: BrowserHandoffSnapshot): void {
+  private scheduleEdit(): void {
+    if (!this.pending || this.editTimer) return;
+    this.editTimer = setTimeout(() => {
+      void this.options.enqueue(() => this.showPending());
+    }, this.nextEditAt - Date.now());
+  }
+
+  private async handoff(handoff: BrowserHandoffSnapshot): Promise<void> {
     // GAIA writes the ask to the user's chat app itself (browser/handoff_notify.py).
     if (handoff.status !== "pending") return;
-    // The user may change the page in the live view: the next step is shown whatever it looks like.
+    await this.showPending();
+    // The ask lands below the photo, and the user may change the page: the next step is a new photo.
+    this.photo = null;
+    this.pending = null;
+    this.screenshot = null;
     this.lastFrame = null;
   }
 }

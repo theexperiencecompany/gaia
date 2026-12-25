@@ -72,6 +72,13 @@ CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
 # Notifications cannot be turned on for one more phone: the account is at its limit.
 TOO_MANY_PHONES = "too_many_phones"
 
+# 403 — the account is locked while it waits to be erased; clients show the restore screen.
+ACCOUNT_BEING_DELETED = "ACCOUNT_BEING_DELETED"
+# 409 — erasing has started, so the account can no longer be restored.
+ACCOUNT_ERASURE_STARTED = "account_erasure_started"
+# 404 — account deletion is switched off for this user.
+ACCOUNT_DELETION_UNAVAILABLE = "account_deletion_unavailable"
+
 # 404 — the task is not one of the user's.
 TASK_NOT_FOUND = "task_not_found"
 

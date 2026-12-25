@@ -134,6 +134,8 @@ BROWSER_ROUTE_PREFIX = "/browser"
 # carries no 32-char session id and no long ?t= token. One per handoff, revoked on settle.
 BROWSER_LIVE_CODE_KEY_PREFIX = "browser:livecode:"
 BROWSER_LIVE_CODE_HANDOFF_PREFIX = "browser:livecode:handoff:"
+# What a code was minted for, kept past the code itself so a lapsed link can say what it waited on.
+BROWSER_LIVE_CODE_LAPSED_PREFIX = "browser:livecode:lapsed:"
 # Pub/sub channel a revoked code is announced on, so a socket it opened closes at once.
 BROWSER_LIVE_CODE_REVOKED_PREFIX = "browser:livecode:revoked:"
 
@@ -176,6 +178,11 @@ BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL = "This live view is no longer waiting"
 # downscaled stream, a takeover coordinate mismatch and bigger vision payloads.
 BROWSER_VIEWPORT_WIDTH = 1280
 BROWSER_VIEWPORT_HEIGHT = 800
+#: The narrowest and widest side a viewer may size the page to while the user drives it (page_fit.py).
+BROWSER_FIT_MIN_PX = 240
+BROWSER_FIT_MAX_PX = 1600
+#: The most device pixels a CSS pixel is drawn with for a viewer: past 2 a phone shows no more, for twice the bytes.
+BROWSER_FIT_MAX_SCALE = 2.0
 
 
 # Stands in for a value typed into a password field wherever the run's text reaches a person.
@@ -191,13 +198,20 @@ BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS = 5.0
 class LiveViewCloseCode(IntEnum):
     """Live-view and CDP socket close codes GAIA sends; the web reads them from the API types."""
 
-    #: The session is gone, so a viewer must not redial it.
+    #: The session, or the link that opened it, is over: a viewer must not redial.
     SESSION_GONE = 4404
+    #: The link lapsed while its step still waits on the user: the page offers to ask GAIA for a new one.
+    LINK_LAPSED = 4410
 
 
 # How a decision taken on the handoff card reads as the user's message in the
 # conversation, so the reply it later voices knows the user changed course.
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
+# What Reopen on a lapsed live page says in the conversation as the user.
+BROWSER_REOPEN_REQUEST = (
+    "[From the browser live page] The link expired before I finished that step. Reopen the "
+    "browser on the same page and hand me the same step again with a new link."
+)
 
 # ---------------------------------------------------------------------------
 # Observability: the reason codes a run's and a host request's wide event carry.
@@ -467,6 +481,8 @@ SITE_WAITS_ON_USER = (
 )
 #: What a page that showed the browser's own error page with no code is said to have hit.
 SECURITY_WARNING_UNNAMED = "an untrusted connection"
+#: The inert page a new browser opens on, the one non-web URL the host itself opens.
+BROWSER_BLANK_URL = "about:blank"
 #: The HTTP status from which a page that loaded is the server failing (5xx): not reached.
 SERVER_ERROR_STATUS = 500
 #: What a run answers once the user's own site failed its open and its retry; it ends there.

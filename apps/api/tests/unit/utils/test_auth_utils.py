@@ -895,7 +895,9 @@ class TestResolveBotUser:
     async def test_a_linked_account_is_a_bot_authenticated_context(self) -> None:
         doc, _ = _every_field_document()
         with patch(_PATCH_USER_REPO) as repo:
-            repo.get_by_platform_id = AsyncMock(return_value=doc)
+            repo.get_by_platform_id = AsyncMock(
+                return_value=doc.model_copy(update={"deletion": None})
+            )
 
             user = await resolve_bot_user("telegram", "tg-1")
 

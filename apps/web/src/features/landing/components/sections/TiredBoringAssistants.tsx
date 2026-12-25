@@ -519,10 +519,7 @@ export default function Tired() {
                 </Tooltip.Trigger>
                 <Tooltip.Content
                   placement="top"
-                  className={toneVariants({
-                    tone: "strong",
-                    className: "px-2.5 py-1",
-                  })}
+                  className={toneVariants({ tone: "strong" })}
                 >
                   {icon.alt}
                 </Tooltip.Content>

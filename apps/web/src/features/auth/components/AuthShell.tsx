@@ -31,7 +31,7 @@ export function AuthShell({
       <div className="relative z-10 w-full max-w-md px-6">
         <div className="flex flex-col rounded-3xl bg-frost p-8 backdrop-blur-lg">
           <div className="mb-6 flex justify-center">
-            <GaiaWordmark alt="GAIA" width={120} height={36} priority />
+            <GaiaWordmark alt="GAIA" width={120} height={36} />
           </div>
 
           <h1 className="mb-1 text-center text-2xl font-semibold text-ink-strong">

@@ -83,6 +83,10 @@ def _app(*, enabled: bool = True, storage_uri: str = "memory://") -> FastAPI:
 
     app.include_router(router, prefix="/api/v1")
 
+    @app.post("/api/v1/webhook/composio")
+    async def webhook() -> _Payload:
+        return _Payload(count=1)
+
     links = APIRouter(prefix="/l")
 
     @links.get("/{slug}/pdf")
@@ -95,12 +99,13 @@ def _app(*, enabled: bool = True, storage_uri: str = "memory://") -> FastAPI:
 
 @pytest.fixture
 def small_limits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """One request a minute per user and viewer, three per token-bearing source."""
+    """One request a minute per user and viewer, three per token-bearing source, two per webhook sender."""
     monkeypatch.setattr(settings, "INTERNAL_API_TOKEN", _TOKEN)
     for bucket, per_minute in (
         (RequestBucket.SIGNED_IN_USER, 1),
         (RequestBucket.ANONYMOUS_VIEWER, 1),
         (RequestBucket.INTERNAL_SOURCE, 3),
+        (RequestBucket.WEBHOOK_SENDER, 2),
     ):
         monkeypatch.setitem(rate_limiter.BUCKET_LIMITS, bucket, RateLimitItemPerMinute(per_minute))
 
@@ -193,6 +198,17 @@ async def test_anonymous_callers_count_by_address() -> None:
         assert (await one.get(THING)).status_code == 200
         assert (await two.get(THING)).status_code == 200
         assert (await one.get(THING)).status_code == 429
+
+
+@pytest.mark.usefixtures("small_limits")
+async def test_a_webhook_sender_has_a_ceiling_of_its_own() -> None:
+    """Regression: a provider's burst was held to a signed-out visitor's 120 a minute and refused."""
+    async with _client(_app()) as sender:
+        codes = [(await sender.post("/api/v1/webhook/composio")).status_code for _ in range(3)]
+        visitor = await sender.get(THING)
+
+    assert codes == [200, 200, 429]
+    assert visitor.status_code == 200
 
 
 @pytest.mark.usefixtures("small_limits")

@@ -3,9 +3,9 @@ language js(typescript, jsx)
 
 // The interface is flat: a shadow that is invisible on dark is a smudge on light.
 or {
-  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|object|raised|floating|modal|\[)[\s\S]*" },
-  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|object|raised|floating|modal|\[)[\s\S]*" },
-  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|object|raised|floating|modal|\[)[\s\S]*" },
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|object|raised|floating|modal|\[)[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|object|raised|floating|modal|\[)[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:drop-)?shadow-(?:2xs|xs|sm|md|lg|xl|2xl|inner|object|raised|floating|modal|\[)[\s\S]*" },
   JsLiteralMemberName() as $value where { $value <: r"[\"']?boxShadow[\"']?" }
 } where {
   register_diagnostic(
