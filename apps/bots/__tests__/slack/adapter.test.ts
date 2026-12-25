@@ -69,6 +69,7 @@ vi.mock("@gaia/shared/bots", async () => {
     recordBotFailure: actual.recordBotFailure,
     // The real file mapping and capped download, so the inbound-file tests
     // pin what production sends the pipeline and how it fetches.
+    slackMention: actual.slackMention,
     mediaKindFromMime: actual.mediaKindFromMime,
     fetchBytesCapped: actual.fetchBytesCapped,
     unfetchableMediaMessage: actual.unfetchableMediaMessage,
