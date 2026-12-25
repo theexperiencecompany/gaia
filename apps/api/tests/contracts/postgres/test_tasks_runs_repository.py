@@ -81,9 +81,9 @@ READS = {
         [{"id": "b"}, {"id": "a", **FAILED}, {"started_at": NOW - DAY}],
         [
             {"id": "the one now"},
-            {"task_id": MINE_TOO},
-            LIVE,
-            {"status": "skipped", "end_reason": RunEndReason.UNPAID},
+            {"id": "c", "task_id": MINE_TOO},
+            {"id": "d", **LIVE},
+            {"id": "e", "status": "skipped", "end_reason": RunEndReason.UNPAID},
         ],
         is_limited=True,
     ),
