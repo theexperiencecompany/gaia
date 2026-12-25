@@ -1,7 +1,7 @@
 """The column factories and CHECK builders every table builds its shared columns from."""
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import Enum, StrEnum
 from typing import Literal, TypeVar, cast
@@ -11,6 +11,7 @@ from pydantic import BaseModel
 import pytest
 from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects.postgresql import asyncpg
 from sqlalchemy.orm import MappedColumn
 from sqlalchemy.sql import ClauseElement
 
@@ -197,6 +198,24 @@ def test_a_timestamp_column_is_zoned_required_and_stamped_by_the_database(
     assert isinstance(column.server_default, DefaultClause)
     assert isinstance(column.server_default.arg, ClauseElement)
     assert str(column.server_default.arg.compile(dialect=DIALECT)) == "now()"
+
+
+def test_a_duration_added_to_a_timestamp_binds_as_an_interval() -> None:
+    """Regression: the nightly memory sweep bound its TTL as a timestamp and crashed."""
+    later = Column("created_at", AwareDateTime()) + timedelta(days=14)
+    bound = later.compile(dialect=asyncpg.dialect())
+
+    assert str(bound) == "created_at + $1::INTERVAL"
+    assert isinstance(later.type, AwareDateTime)
+
+
+def test_a_naive_datetime_compared_with_a_timestamp_is_still_refused() -> None:
+    compared = Column("created_at", AwareDateTime()) < datetime(2026, 12, 24)
+    bind = compared.right.type.dialect_impl(DIALECT).bind_processor(DIALECT)
+
+    assert bind is not None
+    with pytest.raises(ValueError, match="naive datetime"):
+        bind(datetime(2026, 12, 24))
 
 
 def test_an_enum_text_column_stores_the_value_and_loads_the_member() -> None:

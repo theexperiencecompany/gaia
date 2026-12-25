@@ -39,6 +39,7 @@ _RECORDED = "app/agents/llm/recorded.py"
 SUBCLASSING_MODULES = frozenset(
     {
         _RECORDED,
+        "app/agents/llm/openai_compatible.py",
         "app/agents/llm/openai_direct.py",
         "app/agents/llm/workers_ai.py",
         "app/agents/tools/core/store.py",

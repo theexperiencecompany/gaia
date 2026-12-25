@@ -5,6 +5,7 @@ import { NoteEditIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { IconTile } from "@/components/shared/IconTile";
 import { ChevronRight } from "@/components/shared/icons";
 import { useInstructions } from "@/features/instructions";
@@ -50,9 +51,8 @@ export const IntegrationInstructionsEditor = ({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={onOpen}
+      <Press
+        onPress={onOpen}
         className={surfaceVariants({
           tone: "panel",
           size: "sm",
@@ -68,7 +68,7 @@ export const IntegrationInstructionsEditor = ({
           <p className="truncate text-xs text-ink-faint">{subtitle}</p>
         </div>
         <ChevronRight className="size-4 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5" />
-      </button>
+      </Press>
 
       <IntegrationInstructionsModal
         isOpen={isOpen}

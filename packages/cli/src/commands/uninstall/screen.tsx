@@ -33,12 +33,16 @@ function question(
   installDir: string | null,
 ): { text: string; detail: string; yesByDefault: boolean } {
   switch (id) {
-    case UNINSTALL_INPUTS.confirm:
+    case UNINSTALL_INPUTS.confirm: {
+      const folderToo = installDir
+        ? `, and so does ${homeRelative(installDir)}`
+        : "";
       return {
         text: "Remove GAIA from this computer?",
-        detail: `Its containers, networks and images go${installDir ? `, and so does ${homeRelative(installDir)}` : ""}. You choose about your data next.`,
+        detail: `Its containers, networks and images go${folderToo}. You choose about your data next.`,
         yesByDefault: true,
       };
+    }
     case UNINSTALL_INPUTS.deleteData:
       return {
         text: "Delete your data too?",

@@ -63,7 +63,8 @@ useSessionStore.subscribe(({ session, status }, previous) => {
   if (session && (wasLoading || !isKept)) chatDb.setOwner(personOf(session));
 });
 
-async function persist(session: Session): Promise<Session> {
+/** Sign this phone in, ending whoever was signed in before. */
+export async function persistSession(session: Session): Promise<Session> {
   const replaced = currentSession();
   if (replaced && !isSamePerson(replaced, session)) await oweSignOut(replaced);
   await writeStoredSession(session);
@@ -120,7 +121,11 @@ async function restore(): Promise<void> {
       }
       return;
     }
-    await persist({ ...stored, token, user: { ...stored.user, ...user } });
+    await persistSession({
+      ...stored,
+      token,
+      user: { ...stored.user, ...user },
+    });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(stored.token);
@@ -132,7 +137,7 @@ async function restore(): Promise<void> {
 export async function signInWithToken(token: string): Promise<Session> {
   const origin = CLOUD_API_ORIGIN;
   const user = await fetchMe(origin, { token });
-  return persist({
+  return persistSession({
     origin,
     token: await linkPhone(origin, token, await getDeviceInfo()),
     user,
@@ -181,7 +186,7 @@ async function claimQrLogin(origins: string[], code: string): Promise<Session> {
       ? lastError
       : new Error("Could not reach GAIA. Check your connection and try again.");
   }
-  return persist({
+  return persistSession({
     origin,
     token: claim.token,
     user: toProfile(claim.user),

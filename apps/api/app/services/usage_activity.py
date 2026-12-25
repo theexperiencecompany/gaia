@@ -231,6 +231,7 @@ async def sync_activity_tiers(send_emails: bool = True) -> ActivityTierStats:
             await send_badge_earned_email(
                 user_email=user.email,
                 user_name=user.name,
+                user_id=user.id,
                 tier=tier,
                 top_label=_TIER_META[tier].top_label,
             )

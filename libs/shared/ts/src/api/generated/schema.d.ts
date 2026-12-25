@@ -833,6 +833,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/live/{code}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Lapsed Live View
+         * @description Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.
+         */
+        post: operations["browser_reopen_lapsed_live_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/browser/logins": {
         parameters: {
             query?: never;
@@ -3648,7 +3668,7 @@ export interface paths {
          *         state: Secure state token for CSRF protection and redirect path
          *         background_tasks: FastAPI background tasks for async operations
          *         browser: The browser the provider sent back
-         *         connectedAccountId: Unique identifier for the connected account (optional for failures)
+         *         connected_account_id: Unique identifier for the connected account (optional for failures)
          *         error: Error code from OAuth provider (optional)
          *
          *     Returns:
@@ -6328,8 +6348,8 @@ export interface paths {
          * @description Handle incoming Composio webhooks — trigger messages and connection lifecycle.
          *
          *     Routes events to the appropriate handler based on event type.
-         *     Returns 200 immediately; workflow matching and queueing, and the connection
-         *     expiry transition, happen in a fire-and-forget background task.
+         *     Returns 200 once the work is queued; workflow matching and queueing, and the
+         *     connection expiry transition, happen in the queue's own worker.
          */
         post: operations["composio_webhook_webhook_composio"];
         delete?: never;
@@ -13814,7 +13834,7 @@ export interface components {
          * @description Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.
          * @enum {integer}
          */
-        LiveViewCloseCode: 4404;
+        LiveViewCloseCode: 4404 | 4410;
         /**
          * LiveViewTokenResponse
          * @description A short-lived takeover token for opening the cross-origin live view.
@@ -24709,6 +24729,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Invalid email or password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -26036,6 +26065,15 @@ export interface operations {
                     "image/png": unknown;
                 };
             };
+            /** @description Edition not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -26237,6 +26275,15 @@ export interface operations {
                 };
                 content: {
                     "image/webp": unknown;
+                };
+            };
+            /** @description Stamp not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -26442,6 +26489,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HandoffDecisionResponse"];
                 };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_reopen_lapsed_live_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
@@ -35368,6 +35462,15 @@ export interface operations {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
                 };
             };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -35519,6 +35622,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
+                };
+            };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

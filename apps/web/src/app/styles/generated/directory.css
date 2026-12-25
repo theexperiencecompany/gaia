@@ -68,6 +68,7 @@
 @source "../../../lib/serverApiBaseUrl.ts";
 @source "../../../lib/toast.tsx";
 @source "../../../lib/url-safety.ts";
+@source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/composerStore.ts";
 @source "../../../stores/loginModalStore.ts";
@@ -82,6 +83,7 @@
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";
 @source "../../fonts/inter.ts";
+@source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/svg.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
@@ -225,6 +227,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/rateLimitReset.ts";
 @source "../../../../../../libs/shared/ts/src/utils/sessionCookies.ts";
 @source "../../../../../../libs/shared/ts/src/utils/thinkingParser.ts";
+@source "../../../../../../libs/shared/ts/src/utils/trailingSlashes.ts";
 @source "../../../../../../libs/shared/ts/src/workflows/delivery.ts";
 @source "../../../../../../libs/shared/ts/src/workflows/index.ts";
 @source "../../../../../../libs/shared/ts/src/workflows/triggerDisplay.ts";

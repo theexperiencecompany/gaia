@@ -15,10 +15,9 @@ from app.constants.email import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
+from app.models.email_models import EmailMessage
 from app.models.support_models import SupportEmailNotification, SupportRequestType
-from app.services.email.models import EmailMessage
-from app.services.email.providers import get_email_provider
-from app.services.email.providers.base import MarketingContactsProvider
+from app.services.email.providers import get_marketing_contacts
 from app.services.email.service import render_email_template, send_email
 from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
 from shared.py.wide_events import log
@@ -59,15 +58,16 @@ async def send_support_team_notification(
             idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 ticket_id=notification_data.ticket_id, recipient=support_email
             ),
-        )
+        ),
+        user_id=None,
     )
     log.info(f"{LogTag.MAIL} Support notification sent to", support_email=support_email)
 
 
 async def send_support_to_user_email(
-    notification_data: SupportEmailNotification,
+    notification_data: SupportEmailNotification, *, user_id: str | None
 ) -> None:
-    """Email the user confirming their support request was received."""
+    """Confirm to the requester that their request arrived; user_id is None for a visitor."""
     subject = f"[{notification_data.ticket_id}] Your {notification_data.type.value} request has been received"
     html_content = render_email_template(
         "support_to_user.html",
@@ -87,7 +87,8 @@ async def send_support_to_user_email(
             idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 ticket_id=notification_data.ticket_id, recipient="user"
             ),
-        )
+        ),
+        user_id=user_id,
     )
     log.info(
         f"{LogTag.MAIL} Confirmation email sent to user",
@@ -116,7 +117,8 @@ async def send_pro_subscription_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=idempotency_key,
-            )
+            ),
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Pro subscription welcome email sent to", user={"id": user_id})
     except Exception as e:
@@ -130,7 +132,7 @@ async def send_pro_subscription_email(
 
 
 async def send_apple_ended_email(
-    *, user_name: str | None, user_email: str, price: str, idempotency_key: str
+    *, user_name: str | None, user_email: str, user_id: str, price: str, idempotency_key: str
 ) -> None:
     """Tell someone their Pro through Apple ended, and what it costs on the web."""
     await send_email(
@@ -147,12 +149,13 @@ async def send_apple_ended_email(
             ),
             reply_to=CONTACT_EMAIL,
             idempotency_key=idempotency_key,
-        )
+        ),
+        user_id=user_id,
     )
 
 
 async def send_paying_twice_email(
-    *, user_name: str | None, user_email: str, idempotency_key: str
+    *, user_name: str | None, user_email: str, user_id: str, idempotency_key: str
 ) -> None:
     """Tell someone they pay both Apple and the web for Pro, and how to end either."""
     await send_email(
@@ -169,7 +172,8 @@ async def send_paying_twice_email(
             ),
             reply_to=CONTACT_EMAIL,
             idempotency_key=idempotency_key,
-        )
+        ),
+        user_id=user_id,
     )
 
 
@@ -198,7 +202,8 @@ async def send_welcome_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 idempotency_key=WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(user_id=user_id),
-            )
+            ),
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Welcome email sent to", user={"id": user_id})
     except Exception as e:
@@ -214,7 +219,7 @@ async def send_welcome_email(
 async def add_marketing_contact(
     user_email: str, user_name: str | None = None, *, user_id: str
 ) -> None:
-    """Add a new user to the marketing audience, if the provider supports one.
+    """Add a new user to the marketing audience, if the deployment keeps one.
 
     Records the failure and re-raises, like every other sender here. Swallowing
     it made the caller's own except branch unreachable, so the worker job logged
@@ -222,14 +227,11 @@ async def add_marketing_contact(
     it — the user never entered the nurture sequence and nothing said so.
     """
     try:
-        provider = get_email_provider()
-        if not isinstance(provider, MarketingContactsProvider):
-            log.info(
-                f"{LogTag.MAIL} Email provider has no marketing audience; skipping contact",
-                user={"id": user_id},
-            )
+        contacts = get_marketing_contacts()
+        if contacts is None:
+            log.info(f"{LogTag.MAIL} No marketing audience; skipping contact", user={"id": user_id})
             return
-        await provider.add_contact(user_email, user_name)
+        await contacts.add_contact(user_email, user_name)
         log.info(f"{LogTag.MAIL} Contact added to marketing audience", user={"id": user_id})
     except Exception as e:
         log.error(
@@ -266,7 +268,8 @@ async def send_inactive_user_email(
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
                 headers=build_unsubscribe_headers(user_id),
-            )
+            ),
+            user_id=user_id,
         )
         log.info(f"{LogTag.MAIL} Inactive user email sent to", user={"id": user_id})
     except Exception as e:
@@ -282,6 +285,7 @@ async def send_inactive_user_email(
 async def send_badge_earned_email(
     user_email: str,
     user_name: str | None,
+    user_id: str,
     tier: str,
     top_label: str,
 ) -> None:
@@ -306,6 +310,7 @@ async def send_badge_earned_email(
             subject=f"You're in the top {top_label} of GAIA users",
             html=html_content,
             reply_to=CONTACT_EMAIL,
-        )
+        ),
+        user_id=user_id,
     )
     log.info(f"{LogTag.MAIL} Badge earned email sent", tier=tier)

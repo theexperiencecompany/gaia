@@ -24,7 +24,11 @@ from app.constants.briefing import (
     BRIEF_VOICE_LABEL,
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
-from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, IMAGE_GENERATION_LABEL
+from app.constants.llm import (
+    AUDIO_TRANSCRIPTION_LABEL,
+    HISTORY_FOLD_LABEL,
+    IMAGE_GENERATION_LABEL,
+)
 from app.constants.llm_ledger import (
     DOCUMENT_CHUNK_LABEL,
     EMAIL_VERDICT_LABEL,
@@ -145,6 +149,8 @@ class AIFeature(StrEnum):
     EMBEDDING = "embedding", (EMBEDDING_LABEL,)
     #: The one tiny completion that proves a provider key works.
     PROVIDER_SETUP = "provider_setup", (PROVIDER_PROBE_LABEL,)
+    #: Summarizing the history a long run or chat no longer fits.
+    HISTORY_FOLD = "history_fold", (HISTORY_FOLD_LABEL,)
     # A caller whose label no member claims.
     UNATTRIBUTED = "unattributed"
 
@@ -291,7 +297,8 @@ def agent_run_lifecycle(
         outcome.failure_reason = type(exc).__name__
         _capture_run_terminal(distinct_id, run, outcome, dedupe)
         raise
-    _capture_run_terminal(distinct_id, run, outcome, dedupe)
+    else:
+        _capture_run_terminal(distinct_id, run, outcome, dedupe)
 
 
 def _capture_run_terminal(

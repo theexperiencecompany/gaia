@@ -33,7 +33,7 @@ export const IntegrationPermissionsModal = ({
       <Modal.Container>
         <Modal.Dialog className={modalVariants({ size: "xl" })}>
           <Modal.CloseTrigger aria-label="Close" />
-          <Modal.Header className="flex-col items-start gap-1 pb-3">
+          <Modal.Header className="flex-col items-start gap-1">
             <Modal.Heading
               className={toneVariants({
                 tone: "ink",
@@ -49,7 +49,7 @@ export const IntegrationPermissionsModal = ({
               first.
             </span>
           </Modal.Header>
-          <Modal.Body className="gap-6 pb-6">
+          <Modal.Body className="gap-6">
             <PermissionModeDecision
               integrationName={name}
               permissions={permissions}

@@ -1,14 +1,8 @@
 import { useLocalParticipantPermissions } from "@livekit/components-react";
 import { Track } from "livekit-client";
 
-const trackSourceToProtocol = (source: Track.Source) => {
-  switch (source) {
-    case Track.Source.Microphone:
-      return 2;
-    default:
-      return 0;
-  }
-};
+const trackSourceToProtocol = (source: Track.Source) =>
+  source === Track.Source.Microphone ? 2 : 0;
 
 export interface PublishPermissions {
   microphone: boolean;

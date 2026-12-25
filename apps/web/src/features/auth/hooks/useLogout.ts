@@ -58,7 +58,10 @@ export const useLogout = () => {
 
             request.onerror = () => {
               console.error(`Error deleting database: ${name}`, request.error);
-              reject(request.error);
+              reject(
+                request.error ??
+                  new Error(`Could not delete database: ${name}`),
+              );
             };
 
             request.onblocked = () => {

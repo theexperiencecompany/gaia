@@ -147,7 +147,7 @@ export async function checkPortConflicts(
   /** The install's compose env file, as the user would type it; none without an install. */
   envFile?: string,
 ): Promise<CheckResult> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "port-conflict",
     label: "Ports",
     severity: "blocker",
@@ -193,11 +193,18 @@ export async function checkPortConflicts(
     ...base,
     state: "fail",
     detail,
-    fix:
-      mode === "selfhost"
-        ? `Free the port or re-run 'gaia up' with --web-port${envFile ? ` (or set WEB_HOST_PORT in ${envFile})` : ""}.`
-        : `Free the port${envFile ? ` or set its *_HOST_PORT override in ${envFile}` : ""}.`,
+    fix: freePortFix(mode, envFile),
   };
+}
+
+/** What frees a taken port: stop its holder, or move ours where the install has an env file to say so. */
+function freePortFix(mode: SetupMode, envFile: string | undefined): string {
+  if (mode === "selfhost") {
+    const orSet = envFile ? ` (or set WEB_HOST_PORT in ${envFile})` : "";
+    return `Free the port or re-run 'gaia up' with --web-port${orSet}.`;
+  }
+  const orSet = envFile ? ` or set its *_HOST_PORT override in ${envFile}` : "";
+  return `Free the port${orSet}.`;
 }
 
 // ---------------------------------------------------------------------------
@@ -208,6 +215,9 @@ import type {
   ProviderCatalogResponse,
   SetupStatusResponse,
 } from "@gaia/shared/api/generated";
+
+/** What names a check, whatever it finds. */
+type CheckHead = Pick<CheckResult, "id" | "label" | "severity">;
 
 /** The public `/setup/status` payload, straight from the generated contract. */
 export type SetupStatusPayload = SetupStatusResponse;
@@ -271,7 +281,7 @@ export function evaluateSetupReadiness(
 export async function checkDockerDaemon(
   access: DockerAccess,
 ): Promise<CheckResult> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "docker-daemon",
     label: "Docker",
     severity: "blocker",
@@ -285,7 +295,7 @@ export async function checkComposeContainers(options: {
   project: string;
   expected: readonly string[];
 }): Promise<CheckResult> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "compose-containers",
     label: "Containers",
     severity: "blocker",
@@ -345,7 +355,7 @@ export async function checkApiHealth(
   apiUrl: string,
   startCommand = "gaia start",
 ): Promise<CheckResult> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "api-health",
     label: "API",
     severity: "blocker",
@@ -396,7 +406,7 @@ export async function checkDependencies(options: {
   origin: string;
   project: ComposeProject;
 }): Promise<CheckResult[]> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "dependencies",
     label: "Dependencies",
     severity: "blocker",
@@ -434,7 +444,7 @@ export async function checkWebReachable(
   webPort: number,
   startCommand = "gaia start",
 ): Promise<CheckResult> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "web-reachable",
     label: "Web app",
     severity: "blocker",
@@ -477,7 +487,7 @@ export async function checkSetupReadiness(options: {
   /** The address the ready screen names, so the fix points the browser at the same place. */
   webUrl: string;
 }): Promise<CheckResult[]> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "setup-readiness",
     label: "Setup",
     severity: "warning",
@@ -604,7 +614,7 @@ export async function checkReleaseVersion(
   mode: SetupMode | null,
   latestRelease: () => Promise<string | null> = refreshLatestRelease,
 ): Promise<CheckResult> {
-  const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+  const base: CheckHead = {
     id: "gaia-version",
     label: "GAIA version",
     severity: "warning",
@@ -652,7 +662,7 @@ export async function checkBots(
     containers = null;
   }
   return bots.map((bot): CheckResult => {
-    const base: Pick<CheckResult, "id" | "label" | "severity"> = {
+    const base: CheckHead = {
       id: `bot-${bot}`,
       label: serviceName(botService(bot)),
       severity: "warning",

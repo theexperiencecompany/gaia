@@ -175,7 +175,7 @@ class CommsGraphRun:
             agent_run_lifecycle(self._claim.user_id if turn.counted else None, turn.run_started),
         ):
             await self._stream(state)
-            *tail, finished = await self._mapper.finish()
+            *tail, finished = self._mapper.finish()
             for event in tail:
                 await self._emit(event)
             self._out.put_nowait(finished)

@@ -41,6 +41,7 @@ async def settle_seller_overlap(request: SellerOverlap) -> None:
     await send_paying_twice_email(
         user_name=display_first_name(user),
         user_email=user.email,
+        user_id=request.user_id,
         idempotency_key=PAYING_TWICE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
             dodo_id=active[Seller.DODO].seller_id, apple_id=active[Seller.APPLE].seller_id
         ),
@@ -59,6 +60,7 @@ async def tell_apple_ended(request: AppleEndedEmail) -> None:
     await send_apple_ended_email(
         user_name=display_first_name(user),
         user_email=user.email,
+        user_id=request.user_id,
         price=format_money(plan.amount, plan.currency),
         idempotency_key=APPLE_ENDED_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
             subscription_id=request.subscription_id

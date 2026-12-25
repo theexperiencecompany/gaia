@@ -9,9 +9,9 @@ EXPLORER.fitDeck = (() => {
   // The text's own height: a family's padding and border under the headline are no line of it.
   const lines = (el) => {
     const style = getComputedStyle(el);
-    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+    const lineHeight = Number.parseFloat(style.lineHeight) || Number.parseFloat(style.fontSize) * 1.2;
     const frame = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]
-      .map((side) => parseFloat(style[side]) || 0)
+      .map((side) => Number.parseFloat(style[side]) || 0)
       .reduce((a, b) => a + b, 0);
     return Math.round((el.getBoundingClientRect().height - frame) / lineHeight);
   };
@@ -22,11 +22,11 @@ EXPLORER.fitDeck = (() => {
       el.dataset.deckSize = style.fontSize;
       el.dataset.deckLine = style.lineHeight;
     }
-    const size = parseFloat(el.dataset.deckSize);
+    const size = Number.parseFloat(el.dataset.deckSize);
     const line = el.dataset.deckLine;
     const set = (scale) => {
       el.style.fontSize = `${size * scale}px`;
-      if (line.endsWith("px")) el.style.lineHeight = `${parseFloat(line) * scale}px`;
+      if (line.endsWith("px")) el.style.lineHeight = `${Number.parseFloat(line) * scale}px`;
     };
     // A long unbroken title wraps, so the line budget sees it instead of a box clipping it.
     el.style.overflowWrap = "anywhere";

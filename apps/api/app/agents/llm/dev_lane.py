@@ -15,7 +15,7 @@ import httpx
 from pydantic import SecretStr
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
-from app.agents.llm.recorded import ChatOpenAI
+from app.agents.llm.openai_compatible import ChatOpenAICompatible
 from app.config.settings import settings
 from app.constants.llm import (
     DEFAULT_MAX_TOKENS,
@@ -102,7 +102,7 @@ def build_custom_chat_model(
     max_tokens: int,
     endpoint: CustomEndpoint,
     reasoning: ReasoningLevel | None = None,
-) -> ChatOpenAI:
+) -> ChatOpenAICompatible:
     """Build the endpoint's chat model for the API that DEV_LLM_API names.
 
     ChatOpenAI, not ChatOpenRouter: the OpenRouter SDK requires a system
@@ -113,7 +113,7 @@ def build_custom_chat_model(
     effort = OPENAI_REASONING_EFFORT[
         reasoning if reasoning is not None else DEV_LLM_DEFAULT_REASONING
     ]
-    llm = ChatOpenAI(
+    llm = ChatOpenAICompatible(
         model=endpoint.model,
         # OpenAI's reasoning models accept only the default temperature once
         # reasoning is on (gpt-6-luna: 400 "Unsupported parameter").

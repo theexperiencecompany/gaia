@@ -77,7 +77,7 @@ function billingCycleLabel(billingPeriod?: string): string | null {
 function barcodeBars(seed: string): Array<{ width: number; barKey: string }> {
   const chars = seed.replace(/[^a-zA-Z0-9]/g, "") || "GAIA";
   return Array.from(chars, (ch, index) => ({
-    width: ((ch.charCodeAt(0) * 7) % 3) + 1,
+    width: (((ch.codePointAt(0) ?? 0) * 7) % 3) + 1,
     barKey: `${index}-${ch}`,
   }));
 }
@@ -115,14 +115,7 @@ export function PostPaymentReceipt({
           <ReceiptPrinter.Header>
             {/* The machine is always the dark charcoal unit, so the white
                 lockup sits top-left in both themes. */}
-            <GaiaWordmark
-              alt="GAIA"
-              className="block"
-              height={30}
-              priority
-              style={{ height: 20, width: "auto" }}
-              width={100}
-            />
+            <GaiaWordmark alt="GAIA" width={69} height={20} />
           </ReceiptPrinter.Header>
 
           <ReceiptPrinter.Screen>

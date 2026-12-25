@@ -29,7 +29,6 @@ __all__ = [
     key_pattern="search:{query}:{count}",
     ttl=WEB_SEARCH_CACHE_TTL,
     namespace="search",
-    model=WebSearchResult,
 )
 async def perform_search(query: str, count: int) -> WebSearchResult:
     """Run the waterfall and return the web/images/answer result (cached)."""
@@ -47,7 +46,6 @@ async def perform_search(query: str, count: int) -> WebSearchResult:
     key_pattern="research_search:{query}:{count}",
     ttl=WEB_SEARCH_CACHE_TTL,
     namespace="search",
-    model=ResearchSearchResult,
 )
 async def search_for_research(query: str, count: int = 5) -> ResearchSearchResult:
     """Run the waterfall for deep research; returns the results only (cached)."""

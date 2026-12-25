@@ -73,6 +73,9 @@ from shared.py.analytics.catalog.short_links import (
 )
 from shared.py.wide_events import log
 
+LINK_NOT_FOUND = "Link not found"
+
+
 # The slug is the capability for unlisted links, so it must survive guessing:
 # 11 base62 chars ≈ 65 bits; rate limits close enumeration, not length.
 # Lengthening later is safe: resolution is an exact match.
@@ -272,7 +275,7 @@ async def attach_link(
 async def _owned_live(user_id: str, slug: str) -> ShortLink:
     link = await short_link_repository.get_by_slug(slug)
     if link is None or link.user_id != user_id or dead_state(link, _now()) is not None:
-        raise LinkTargetNotFoundError(message="Link not found")
+        raise LinkTargetNotFoundError(message=LINK_NOT_FOUND)
     return link
 
 
@@ -291,7 +294,7 @@ async def update_settings(user_id: str, slug: str, change: LinkSettingsUpdate) -
     update = ShortLinkUpdate.model_validate(change.model_dump(exclude_unset=True))
     updated = await short_link_repository.update_live(user_id, slug, update)
     if updated is None:
-        raise LinkTargetNotFoundError(message="Link not found")
+        raise LinkTargetNotFoundError(message=LINK_NOT_FOUND)
     if updated.access != link.access:
         capture(
             UserId(user_id),
@@ -309,7 +312,7 @@ async def _replace(user_id: str, slug: str) -> ShortLink:
     """Revoke the link at slug and mint its successor under a new slug, together."""
     revoked = await short_link_repository.revoke(user_id, slug, RevokeReason.ROTATED)
     if revoked is None:
-        raise LinkTargetNotFoundError(message="Link not found")
+        raise LinkTargetNotFoundError(message=LINK_NOT_FOUND)
     # The revoked doc, not the read before it: a refresh in between may have moved the file on.
     minted = await _insert(
         user_id,

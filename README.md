@@ -252,6 +252,14 @@ docs               docs.heygaia.io
 infra/docker       Docker Compose (development services + self-host)
 ```
 
+**On the team?** What GAIA is and how we write to users live in a private repo, [`gaia-skills`](https://github.com/theexperiencecompany/gaia-skills), as skills for people and coding agents. The link only works if you have access. Set it up once per machine:
+
+```bash
+gh repo clone theexperiencecompany/gaia-skills ~/Projects/gaia-skills && ~/Projects/gaia-skills/install.sh
+```
+
+Contributing from outside? Read the [manifesto](https://docs.heygaia.io/manifesto) and [`docs/GAIA.md`](docs/GAIA.md) instead.
+
 <details>
 <summary><b>How the agent system works</b></summary>
 

@@ -10,6 +10,7 @@
 import { Chip, InputGroup, Label, TextField } from "@heroui/react";
 import { Cancel01Icon } from "@icons";
 import { useId, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { inputVariants } from "@/components/shared/controlVariants";
 import type { TriggerTagInputProps } from "./types";
 
@@ -50,8 +51,9 @@ export function TriggerTagInput({
       if (e.nativeEvent.isComposing) return;
       e.preventDefault();
       handleAdd();
-    } else if (e.key === "Backspace" && !input && values.length > 0) {
-      handleRemove(values[values.length - 1]);
+    } else if (e.key === "Backspace" && !input) {
+      const last = values.at(-1);
+      if (last !== undefined) handleRemove(last);
     }
   };
 
@@ -83,14 +85,13 @@ export function TriggerTagInput({
           {values.map((value) => (
             <Chip key={value} variant="soft">
               <span className="font-mono text-xs">{value}</span>
-              <button
-                type="button"
+              <Press
                 aria-label={`Remove ${value}`}
-                className="ml-0.5 shrink-0 cursor-pointer text-ink-faint hover:text-ink-body"
-                onClick={() => handleRemove(value)}
+                className="ml-0.5 shrink-0 text-ink-faint hover:text-ink-body"
+                onPress={() => handleRemove(value)}
               >
                 <Cancel01Icon className="size-3" />
-              </button>
+              </Press>
             </Chip>
           ))}
         </div>

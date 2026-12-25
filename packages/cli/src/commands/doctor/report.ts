@@ -67,10 +67,10 @@ function skippedLines(skipped: CheckResult[]): string[] {
     const reason = result.detail ?? "skipped";
     byReason.set(reason, [...(byReason.get(reason) ?? []), result.label]);
   }
-  return [...byReason].map(
-    ([reason, labels]) =>
-      `${INDENT}${chalk.gray(MARK.skip)} ${chalk.gray(`Not checked: ${labels.join(", ")} (${reason})`)}`,
-  );
+  return [...byReason].map(([reason, labels]) => {
+    const line = `Not checked: ${labels.join(", ")} (${reason})`;
+    return `${INDENT}${chalk.gray(MARK.skip)} ${chalk.gray(line)}`;
+  });
 }
 
 function summaryLine(report: DoctorReport): string {

@@ -113,7 +113,7 @@ class _Runner:
         try:
             async with asyncio.timeout(_PAGE_READ_SECONDS):
                 result["page"] = await asyncio.to_thread(self._page)
-        except (RuntimeError, OSError, TimeoutError) as exc:
+        except (RuntimeError, OSError) as exc:
             # The cell already ran (and may have acted): its result must reach GAIA regardless.
             result["page"] = Page(attached=None, tabs=[], unread=repr(exc))
         result["refusal"] = self.refusal

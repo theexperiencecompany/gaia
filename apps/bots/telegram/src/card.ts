@@ -136,12 +136,16 @@ function linkMarkup(links: CardLinkAction[]): string {
 function actionMarkup(card: Card): string {
   const invokeRows = invokeActionRows(card).map((row) =>
     buttonRow(
-      row.map((action) =>
-        button(
-          `type="callback_data"${action.style ? ` style="${BUTTON_STYLE[action.style]}"` : ""} data="${escapeHtmlAttr(encodeCardActionData(action.actionId))}"`,
+      row.map((action) => {
+        const style = action.style
+          ? ` style="${BUTTON_STYLE[action.style]}"`
+          : "";
+        const data = escapeHtmlAttr(encodeCardActionData(action.actionId));
+        return button(
+          `type="callback_data"${style} data="${data}"`,
           action.label,
-        ),
-      ),
+        );
+      }),
     ),
   );
   const replyRow = buttonRow(

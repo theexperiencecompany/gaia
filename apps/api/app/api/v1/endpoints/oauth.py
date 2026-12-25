@@ -53,6 +53,9 @@ from app.utils.configured import configured
 from app.utils.mcp_oauth_utils import get_client_metadata_document_url
 from shared.py.wide_events import OAuthContext, log
 
+LOGIN_SUCCEEDED = "login succeeded"
+
+
 router = APIRouter()
 http_async_client = httpx.AsyncClient()
 
@@ -176,7 +179,7 @@ async def _get_and_delete_mobile_redirect(state: str) -> str | None:
     return uri
 
 
-@router.get("/login/workos/mobile")
+@router.get("/login/workos/mobile", responses=error_responses({400: "Invalid redirect_uri"}))
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_workos_mobile(redirect_uri: str | None = None) -> MobileLoginUrlResponse:
     """
@@ -209,7 +212,7 @@ async def login_workos_mobile(redirect_uri: str | None = None) -> MobileLoginUrl
     return MobileLoginUrlResponse(url=authorization_url)
 
 
-@router.get("/login/{provider}/mobile")
+@router.get("/login/{provider}/mobile", responses=error_responses({400: "Invalid redirect_uri"}))
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
 async def login_provider_mobile(
     provider: MobileLoginProvider, redirect_uri: str | None = None
@@ -311,7 +314,7 @@ async def workos_mobile_callback(
         )
         log.set(user_id=str(user_id), is_new_user=is_new_user)
         log.audit(
-            "login succeeded",
+            LOGIN_SUCCEEDED,
             actor=str(user_id),
             flow="mobile",
             provider="authkit",
@@ -434,7 +437,7 @@ async def workos_desktop_callback(
         )
         log.set(user_id=str(user_id), is_new_user=is_new_user)
         log.audit(
-            "login succeeded",
+            LOGIN_SUCCEEDED,
             actor=str(user_id),
             flow="desktop",
             provider="authkit",
@@ -542,7 +545,7 @@ async def workos_callback(
             )
         else:
             log.audit(
-                "login succeeded",
+                LOGIN_SUCCEEDED,
                 actor=str(user_id),
                 flow="web",
                 provider="authkit",
@@ -645,7 +648,7 @@ async def composio_callback(
     state: str,
     background_tasks: BackgroundTasks,
     browser: Annotated[ArrivingBrowser, Depends(arriving_browser)],
-    connectedAccountId: str | None = None,
+    connected_account_id: Annotated[str | None, Query(alias="connectedAccountId")] = None,
     error: str | None = None,
 ) -> RedirectResponse:
     """
@@ -656,7 +659,7 @@ async def composio_callback(
         state: Secure state token for CSRF protection and redirect path
         background_tasks: FastAPI background tasks for async operations
         browser: The browser the provider sent back
-        connectedAccountId: Unique identifier for the connected account (optional for failures)
+        connected_account_id: Unique identifier for the connected account (optional for failures)
         error: Error code from OAuth provider (optional)
 
     Returns:
@@ -676,14 +679,14 @@ async def composio_callback(
             f"{LogTag.OAUTH} Composio connection failed",
             status=status,
             error=error,
-            connected_account_id=connectedAccountId,
+            connected_account_id=connected_account_id,
         )
         if error == "access_denied":
             return _composio_failure(redirect_path, "cancelled", OAuthCallbackOutcome.CANCELLED)
         return _composio_failure(redirect_path, "failed")
 
     # The state's own account wins: the address is the browser's word for which one was signed in.
-    connected_account_id = state_data["connected_account_id"] or connectedAccountId
+    connected_account_id = state_data["connected_account_id"] or connected_account_id
     if not connected_account_id:
         log.error(
             f"{LogTag.OAUTH} Connected account ID missing for successful connection",
