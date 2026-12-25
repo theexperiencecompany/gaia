@@ -23510,7 +23510,8 @@
               "running",
               "success",
               "failed",
-              "skipped"
+              "skipped",
+              "stopped"
             ],
             "title": "Status",
             "type": "string"
@@ -26124,7 +26125,8 @@
           "timed_out",
           "interrupted",
           "agent_error",
-          "playbook_fallback_failed"
+          "playbook_fallback_failed",
+          "stopped_by_user"
         ],
         "title": "RunEndReason",
         "type": "string"
@@ -36563,7 +36565,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the run failed or was skipped; None while it runs or succeeded"
+            "description": "Why the run failed, was skipped or was stopped; None while it runs or succeeded"
           },
           "error_message": {
             "anyOf": [
@@ -36649,7 +36651,8 @@
               "running",
               "success",
               "failed",
-              "skipped"
+              "skipped",
+              "stopped"
             ],
             "title": "Status",
             "type": "string"

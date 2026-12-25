@@ -68,9 +68,11 @@ from app.models.ownership_models import ExecutorIntent
 from app.models.playbook_models import PlaybookDocument, PlaybookRunStatus, ToolStep
 from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
+from app.services import conversation_stop_service
 from app.services.browser.store import save_record
 from app.services.conversation import runtime
 from app.services.conversation.log import accept
+from app.services.conversation.running_work import RunningWork
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import (
     record_approval_requested,
@@ -295,6 +297,19 @@ async def fake_redis(
     yield cast(AsyncRedisCommands, client)
     await client.flushall()
     await disconnect_pool(client)
+
+
+@pytest.fixture(autouse=True)
+def elsewhere(monkeypatch: pytest.MonkeyPatch) -> list[RunningWork]:
+    """Stand in for the store's list of what user-1 has running outside this conversation."""
+    running: list[RunningWork] = []
+
+    async def running_elsewhere(user_id: str, conversation_id: str) -> list[RunningWork]:
+        assert (user_id, conversation_id) == ("user-1", CONVERSATION_ID)
+        return list(running)
+
+    monkeypatch.setattr(executor_tool, "running_elsewhere", running_elsewhere)
+    return running
 
 
 @pytest.fixture(autouse=True)
@@ -1304,6 +1319,119 @@ class TestCancelEverythingIsTheConversationStop:
 
         assert response == "Cancelled: 1 pending approval(s)."
         closed_ledger_approvals.assert_awaited_once_with(CONVERSATION_ID, "user-1", ("approval-1",))
+
+
+class TestStoppingWorkOutsideThisChat:
+    """GAIA-691: "stop that workflow" from another chat; the workflow runs in a conversation of its own."""
+
+    @pytest.fixture(autouse=True)
+    def stops_counted(self, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+        """Take the stop events: this suite's user id is not one analytics accepts."""
+        capture = MagicMock()
+        monkeypatch.setattr(conversation_stop_service, "UserId", str)
+        monkeypatch.setattr(conversation_stop_service, "capture", capture)
+        return capture
+
+    @staticmethod
+    async def _run_in(conversation_id: str, name: str, *, hour: int = 8) -> RunningWork:
+        """Log live work in another conversation, as a fire of name caused it."""
+        ports = runtime_ports()
+        cause = f"cause-{conversation_id}"
+        await accept(ports, conversation_id, "user-1", user(cause))
+        assert await record_work_carried(conversation_id, "user-1", f"task-{conversation_id}")
+        return RunningWork(
+            id=cause,
+            conversation_id=conversation_id,
+            name=name,
+            started_at=datetime(2026, 1, 5, hour, tzinfo=UTC),
+            awaits_approval=False,
+        )
+
+    @staticmethod
+    async def _live(conversation_id: str) -> list[str]:
+        state = await runtime_ports().log.state(conversation_id, "user-1")
+        return [work.task_id for work in state.work]
+
+    async def test_naming_it_stops_that_conversation_and_leaves_every_other_running(
+        self,
+        fake_redis: AsyncRedisCommands,
+        elsewhere: list[RunningWork],
+        stops_counted: MagicMock,
+    ) -> None:
+        digest = await self._run_in("c-digest", 'workflow "Morning digest"')
+        triage = await self._run_in("c-triage", 'workflow "Inbox triage"')
+        elsewhere += [digest, triage]
+        config = await stopping()
+
+        response = await run_cancel_executor(config=config, task_ids=[digest.id])
+
+        assert response.startswith('Stopped outside this chat: workflow "Morning digest".')
+        assert await self._live("c-digest") == []
+        assert await self._live("c-triage") == ["task-c-triage"]
+        # Naming only outside work is never the empty list that stops everything here.
+        assert await self._live(CONVERSATION_ID) == ["running-task"]
+        assert await logged(StopRequested) == []
+        stops_counted.assert_called_once()
+
+    async def test_ids_of_both_places_stop_both(
+        self, fake_redis: AsyncRedisCommands, elsewhere: list[RunningWork]
+    ) -> None:
+        elsewhere.append(await self._run_in("c-digest", 'workflow "Morning digest"'))
+        await inbox().append("q2", "kill this")
+
+        response = await run_cancel_executor(config=config_for(), task_ids=["cause-c-digest", "q2"])
+
+        assert response.startswith('Stopped outside this chat: workflow "Morning digest".')
+        assert response.endswith("Cancelled: q2.")
+        assert await self._live("c-digest") == []
+
+    async def test_stopping_several_with_a_new_instruction_reports_all_of_it(
+        self, fake_redis: AsyncRedisCommands, elsewhere: list[RunningWork]
+    ) -> None:
+        elsewhere.append(await self._run_in("c-digest", 'workflow "Morning digest"'))
+        elsewhere.append(await self._run_in("c-watch", 'to-do "Watch the deploy"'))
+
+        response = await run_cancel_executor(
+            config=config_for(),
+            task_ids=["cause-c-digest", "cause-c-watch"],
+            message="check gmail instead",
+        )
+
+        assert response == (
+            'Stopped outside this chat: workflow "Morning digest", to-do "Watch the deploy". '
+            "Only what was running stopped; whatever starts it again (a schedule, a trigger, a next "
+            "check) is unchanged. The new instruction was not started: hand it to call_executor."
+        )
+        assert await self._live("c-digest") == await self._live("c-watch") == []
+
+    @pytest.mark.parametrize("task_ids", [[], ["finished-since"]], ids=["all", "unknown-id"])
+    async def test_with_nothing_to_stop_here_it_says_what_runs_elsewhere(
+        self,
+        fake_redis: AsyncRedisCommands,
+        elsewhere: list[RunningWork],
+        task_ids: list[str],
+    ) -> None:
+        elsewhere.append(await self._run_in("c-digest", 'workflow "Morning digest"'))
+        config = await turn_config(user_timezone="+05:30")
+
+        response = await run_cancel_executor(config=config, task_ids=task_ids)
+
+        assert (
+            'id=cause-c-digest | workflow "Morning digest" | started Mon 5 Jan 1:30 pm' in response
+        )
+        assert await self._live("c-digest") == ["task-c-digest"]
+
+    async def test_an_outside_apps_turn_neither_stops_nor_learns_of_it(
+        self, fake_redis: AsyncRedisCommands, elsewhere: list[RunningWork]
+    ) -> None:
+        elsewhere.append(await self._run_in("c-digest", 'workflow "Morning digest"'))
+
+        response = await run_cancel_executor(
+            config=config_for(connected_app_grant_id="grant-1"), task_ids=["cause-c-digest"]
+        )
+
+        assert response == "None of the specified task_ids matched any running or pending tasks."
+        assert await self._live("c-digest") == ["task-c-digest"]
 
 
 class TestCancelClosesHilApprovals:

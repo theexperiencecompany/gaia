@@ -345,6 +345,11 @@ def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> RunOut
         return {}
     if status == "skipped":
         return {"completed_at": started_at, "end_reason": RunEndReason.OVERLAPPED}
+    if status == "stopped":
+        return {
+            "completed_at": started_at + timedelta(minutes=1),
+            "end_reason": RunEndReason.STOPPED_BY_USER,
+        }
     reason = RunEndReason.AGENT_ERROR if status == "failed" else None
     return {"completed_at": started_at + timedelta(minutes=1), "end_reason": reason}
 

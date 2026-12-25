@@ -217,3 +217,6 @@ STEP_DRAIN_GRACE_SECONDS = 20.0
 # The WebSocket push a user's clients get after a change to a conversation's list row
 # (title, last activity, unread, star), so the conversation list re-syncs.
 CONVERSATION_LIST_CHANGED_EVENT = "conversation.list_changed"
+
+# How much of the user's own message names the work it started, in the list of what runs elsewhere.
+RUNNING_WORK_NAME_CHARS = 80
