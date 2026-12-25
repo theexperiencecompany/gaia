@@ -675,24 +675,26 @@ async def _compute_end_state(
         "labels": _project_labels,
         "notifications": _project_notifications,
     }
+    projections: dict[str, Callable[[object], object]] = {
+        "answer_contains": lambda want: _project_answer_contains(want, text),
+        "events": lambda want: fake_calendar.project_events(user_id, cast("list[object]", want)),
+        "events_shown": lambda _: list(shown),
+        "sent": lambda _: _project_mailbox(user_id, "sent"),
+        "drafts": lambda _: _project_mailbox(user_id, "drafts"),
+        "labeled": lambda _: _project_mailbox(user_id, "labeled"),
+    }
     projected: dict[str, object] = {}
     for key, want in wanted.items():
-        if key in list_projections:
+        if key in projections:
+            projected[key] = projections[key](want)
+        elif key in list_projections:
             if not isinstance(want, list):
                 raise RuntimeError(f"capability end_state key {key!r} must be a list")
             projected[key] = await list_projections[key](user_id, want)
         elif key == "workflows":
             projected[key] = await _project_workflows(user_id)
-        elif key == "answer_contains":
-            projected[key] = _project_answer_contains(want, text)
         elif key == "recalled":
             projected[key] = await _project_recalled(case, user_id)
-        elif key == "events":
-            projected[key] = fake_calendar.project_events(user_id, want)
-        elif key == "events_shown":
-            projected[key] = list(shown)
-        elif key in ("sent", "drafts", "labeled"):
-            projected[key] = _project_mailbox(user_id, key)
         else:
             raise RuntimeError(f"capability end_state: no projection for key {key!r}")
     return projected

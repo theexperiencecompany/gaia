@@ -248,11 +248,9 @@ async def test_replacing_one_day_of_a_series_changes_that_day_only(user_id: str)
     ]
 
 
-@pytest.mark.parametrize(
-    ("named", "starts"), [({}, "13:00+00:00"), ({"timezone": TIMEZONE}, "13:00 there")]
-)
+@pytest.mark.parametrize("named", [{}, {"timezone": TIMEZONE}])
 async def test_a_hosted_write_reads_a_bare_time_in_the_zone_it_names_or_utc(
-    user_id: str, named: dict[str, str], starts: str
+    user_id: str, named: dict[str, str]
 ) -> None:
     clock = f"{datetime.now(ZONE).date() + timedelta(days=1)}T13:00:00"
     zone = ZoneInfo(named.get("timezone", "UTC"))
@@ -266,20 +264,23 @@ async def test_a_hosted_write_reads_a_bare_time_in_the_zone_it_names_or_utc(
         **named,
     )
 
-    for event in (made["data"]["response_data"], patched["data"]["response_data"]):
+    for event in (made["data"]["response_data"], patched["data"]):
         begins = datetime.fromisoformat(event["start"]["dateTime"])
-        assert begins == datetime.fromisoformat(clock).replace(tzinfo=zone), starts
+        assert begins == datetime.fromisoformat(clock).replace(tzinfo=zone)
 
 
-@pytest.mark.parametrize(("asked", "guests"), [({}, 1), ({"exclude_organizer": True}, 0)])
+@pytest.mark.parametrize(
+    ("asked", "guests"),
+    [({}, {"user@gaia.local": "needsAction"}), ({"exclude_organizer": True}, {})],
+)
 async def test_a_hosted_create_puts_the_organizer_on_the_guest_list(
-    user_id: str, asked: dict[str, bool], guests: int
+    user_id: str, asked: dict[str, bool], guests: dict[str, str]
 ) -> None:
     await _call(user_id, "CREATE_EVENT", summary="Deck", start_datetime=_at(1, "13:00"), **asked)
 
-    [deck] = project_events(user_id, [{"title": "Deck", "guests": {}, "invited": []}])
-    assert len(deck["guests"]) == guests
-    assert deck["invited"] == []
+    assert project_events(user_id, [{"title": "Deck", "guests": {}, "invited": []}]) == [
+        {"title": "Deck", "guests": guests, "invited": []}
+    ]
 
 
 async def test_an_all_day_event_moved_by_dates_stays_all_day(user_id: str) -> None:
@@ -287,7 +288,7 @@ async def test_an_all_day_event_moved_by_dates_stays_all_day(user_id: str) -> No
     moved = await _call(user_id, "PATCH_EVENT", event_id="offsite", start_time=first, end_time=last)
     half = await _call(user_id, "PATCH_EVENT", event_id="offsite", start_time=_at(10, "09:00"))
 
-    event = moved["data"]["response_data"]
+    event = moved["data"]
     assert (event["start"], event["end"]) == ({"date": first}, {"date": last})
     assert half["successful"] is False
 
