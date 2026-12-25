@@ -112,7 +112,7 @@ class CloudflareEmailProvider:
     async def is_configured(self) -> bool:
         return bool(settings.CLOUDFLARE_EMAIL_ACCOUNT_ID and settings.CLOUDFLARE_EMAIL_API_TOKEN)
 
-    async def send(self, message: EmailMessage) -> None:
+    async def send(self, message: EmailMessage) -> bool:
         """Send once per idempotency key; raises when Cloudflare refused or never answered."""
         claim = EffectClaim(
             scope=_EFFECT,
@@ -120,9 +120,9 @@ class CloudflareEmailProvider:
             call_digest=call_digest(_EFFECT, message.model_dump(), None),
         )
         try:
-            if await claim.take() is not None:
-                return
-            reply = await self._ask(message)
+            if (earlier := await claim.take()) is not None:
+                return earlier.output is not None
+            message_id = await self._ask(message)
         except _NOT_SENT:
             await claim.release()
             raise
@@ -133,7 +133,8 @@ class CloudflareEmailProvider:
                 "no answer from Cloudflare, so the email may have gone out; "
                 "look for it in the Email Sending activity log before sending it again"
             ) from lost
-        await claim.keep(StoredEffect.of(_EFFECT, reply, None))
+        await claim.keep(StoredEffect.of(_EFFECT, message_id, None))
+        return message_id is not None
 
     async def forget(self, address: str, sent_keys: Collection[str]) -> None:
         """Drop the claims of the emails sent, and take the address off the suppression list."""
@@ -169,6 +170,8 @@ class CloudflareEmailProvider:
             log.set(cloudflare_message_id=reply.result.message_id)
             if reply.result.permanent_bounces or reply.result.suppressed_recipients:
                 log.warning("email.recipient_unreachable")
+            if reply.result.suppressed_recipients == message.to:
+                return None
             return reply.result.message_id
         if any(refusal.code == _RECIPIENT_SUPPRESSED for refusal in reply.errors):
             log.warning("email.recipient_suppressed")

@@ -400,6 +400,23 @@ class ChannelPreferencesUpdate(BaseModel):
     email: bool | None = None
 
 
+class EmailTopicPreferences(ResponseModel):
+    """The sorts of email a user can turn off by themselves, apart from briefs.
+
+    One field per EmailTopic but BRIEFS, which the brief schedule's own email channel decides.
+    """
+
+    updates: bool = True
+    tips: bool = True
+
+
+class EmailTopicPreferencesUpdate(BaseModel):
+    """Request body for turning sorts of email on or off; one left out is untouched."""
+
+    updates: bool | None = None
+    tips: bool | None = None
+
+
 class NotificationListFilters(BaseModel):
     """Query filters for listing a user's notifications.
 

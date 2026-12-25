@@ -3,8 +3,8 @@
 A thread's place starts empty: the first morning read fills it, and closes the threads that went
 quiet long ago.
 
-Revision ID: 0044_mail_threads
-Revises: 0043_links_of_tasks
+Revision ID: 0045_mail_threads
+Revises: 0044_links_of_tasks
 Create Date: 2026-12-23
 """
 
@@ -15,8 +15,8 @@ import sqlalchemy as sa
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = "0044_mail_threads"
-down_revision: str | Sequence[str] | None = "0043_links_of_tasks"
+revision: str = "0045_mail_threads"
+down_revision: str | Sequence[str] | None = "0044_links_of_tasks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

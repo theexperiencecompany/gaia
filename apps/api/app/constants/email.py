@@ -4,6 +4,7 @@ Email Constants.
 Constants for email processing and display.
 """
 
+from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
 import re
@@ -160,6 +161,45 @@ DISCORD_URL = "https://discord.heygaia.io"
 WHATSAPP_URL = "https://whatsapp.heygaia.io"
 TWITTER_URL = "https://twitter.com/trygaia"
 FOUNDER_MEETING_URL = "https://cal.com/aryanranderiya"
+
+
+class EmailTopic(StrEnum):
+    """A sort of email a person can turn off on its own; the value is stored and signed into links."""
+
+    #: The daily and weekly briefs. Kept as the brief schedule's own email channel, never as a topic.
+    BRIEFS = "briefs"
+    #: Results and reminders someone asked to get by email.
+    UPDATES = "updates"
+    #: Getting started, badges, and the nudge after being away.
+    TIPS = "tips"
+
+
+class EmailKind(StrEnum):
+    """What an email GAIA sends to a person is."""
+
+    WELCOME = "welcome"
+    GETTING_STARTED = "getting_started"
+    WIN_BACK = "win_back"
+    BADGE = "badge"
+    BRIEF = "brief"
+    NOTIFICATION = "notification"
+    BILLING = "billing"
+    SUPPORT = "support"
+    ACCOUNT = "account"
+
+
+#: The topic that turns each kind off; None is always sent.
+EMAIL_TOPICS: Final[Mapping[EmailKind, EmailTopic | None]] = {
+    EmailKind.WELCOME: None,
+    EmailKind.GETTING_STARTED: EmailTopic.TIPS,
+    EmailKind.WIN_BACK: EmailTopic.TIPS,
+    EmailKind.BADGE: EmailTopic.TIPS,
+    EmailKind.BRIEF: EmailTopic.BRIEFS,
+    EmailKind.NOTIFICATION: EmailTopic.UPDATES,
+    EmailKind.BILLING: None,
+    EmailKind.SUPPORT: None,
+    EmailKind.ACCOUNT: None,
+}
 
 
 class SignupDelivery(StrEnum):

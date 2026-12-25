@@ -19,6 +19,7 @@ from app.models.user_models import AccountDeletionState, UserDocument
 from app.schemas.usage import BadgeTier
 from app.services.usage_activity import (
     _TIER_META,
+    _TIER_RANK_FRACTIONS,
     _record_tier,
     get_activity,
     sync_activity_tiers,
@@ -264,6 +265,40 @@ async def test_a_tier_promotion_may_only_replace_a_weaker_stored_tier(
 
 
 @pytest.mark.parametrize(
+    ("can_email", "left_on", "emailed", "asked"),
+    [(True, True, 2, 2), (True, False, 0, 2), (False, True, 0, 0)],
+    ids=["tips on", "tips off", "no email here"],
+)
+async def test_a_badge_counts_as_emailed_only_when_its_email_went(
+    can_email: bool, left_on: bool, emailed: int, asked: int
+) -> None:
+    module = "app.services.usage_activity"
+    promoted = UserDocument(id="507f1f77bcf86cd799439011", email="a@example.com", name="Alice")
+    with (
+        patch(
+            f"{module}._percentile_thresholds",
+            new=AsyncMock(return_value=dict.fromkeys(_TIER_RANK_FRACTIONS, 1.0)),
+        ),
+        patch.object(
+            llm_calls_repository,
+            "user_window_totals",
+            new=AsyncMock(return_value=[(USER, 5), ("user-2", 5)]),
+        ),
+        patch.object(
+            user_repository,
+            "record_activity_tier_promotion",
+            new=AsyncMock(return_value=promoted),
+        ),
+        patch(f"{module}.can_email_users", new=AsyncMock(return_value=can_email)),
+        patch(f"{module}.send_badge_earned_email", new=AsyncMock(return_value=left_on)) as send,
+    ):
+        stats = await sync_activity_tiers()
+
+    assert stats == {"scanned": 2, "promoted": 2, "emailed": emailed}
+    assert send.await_count == asked
+
+
+@pytest.mark.parametrize(
     ("send_emails", "is_leaving", "emailed"),
     [(True, False, 1), (False, False, 0), (True, True, 0)],
 )
@@ -285,7 +320,10 @@ async def test_a_new_badge_is_emailed_unless_seeding_or_the_account_is_being_del
         patch.object(
             user_repository, "record_activity_tier_promotion", AsyncMock(return_value=promoted)
         ),
-        patch("app.services.usage_activity.send_badge_earned_email", AsyncMock()) as send,
+        patch("app.services.usage_activity.can_email_users", AsyncMock(return_value=True)),
+        patch(
+            "app.services.usage_activity.send_badge_earned_email", AsyncMock(return_value=True)
+        ) as send,
     ):
         stats = await sync_activity_tiers(send_emails=send_emails)
 
