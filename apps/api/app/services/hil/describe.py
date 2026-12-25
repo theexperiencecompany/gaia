@@ -43,7 +43,13 @@ class _Fact:
         text = " ".join(self.items)
         long_single = len(self.items) == 1 and len(text) > HIL_DESCRIPTION_VALUE_CHARS
         if self.role is DetailRole.CONTENT or long_single:
-            return ApprovalDetail(label=self.label, value=_quote(_whole(text)), expandable=True)
+            is_the_text = self.role is DetailRole.CONTENT and len(self.items) == 1
+            return ApprovalDetail(
+                label=self.label,
+                value=_quote(_whole(text)),
+                expandable=True,
+                written=self.items[0] if is_the_text else None,
+            )
         return ApprovalDetail(label=self.label, value=_join(self.items))
 
 
@@ -87,6 +93,18 @@ def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
         for key in field.keys
         for item in _values(args, key)
     )
+
+
+def words_key(tool_name: str, args: Mapping[str, object]) -> str | None:
+    """Return the argument that holds the one text a call puts in front of somebody; None when it has none."""
+    keys = [
+        key
+        for field in _spec(tool_name, args, None).fields
+        if field.role is DetailRole.CONTENT
+        for key in field.keys
+        if isinstance(args.get(key), str)
+    ]
+    return keys[0] if len(keys) == 1 else None
 
 
 def describe_action(tool_name: str, integration_name: str | None) -> str:

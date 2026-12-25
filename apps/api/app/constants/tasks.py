@@ -117,6 +117,10 @@ READY_MAX_CHARS: Final[int] = 160
 
 #: How long a mail the user said yes to is held back, for them to take it back.
 SEND_HOLD: Final[timedelta] = timedelta(seconds=8)
+#: How long a link in a message opens what waits for the user, with no sign-in.
+ASK_LINK_LIFE: Final[timedelta] = timedelta(days=3)
+#: The most approvals one answer is for: every one a list read returns.
+TASK_APPROVALS_AT_ONCE: Final[int] = 200
 
 
 class TriggerKind(StrEnum):

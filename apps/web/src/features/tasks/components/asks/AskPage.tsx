@@ -19,7 +19,7 @@ import {
   denyButton,
   mainButton,
 } from "@/features/tasks/model/askButtons";
-import { dueWords } from "@/features/tasks/model/askModel";
+import { dueWords, writtenText } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** One ask on a page of its own, to go through them all without going back to the list. */
@@ -35,6 +35,7 @@ export function AskPage({
   onDetails: () => void;
 }) {
   const { ask } = task;
+  const written = writtenText(task);
   const [words, setWords] = useState<string>();
   const answer = useAskAnswer(task, place.onNext ?? place.onBack ?? onClose);
   const main = mainButton(task, answer, words, onDetails);
@@ -44,7 +45,7 @@ export function AskPage({
     onNext: place.onNext,
   });
   const startOrStopEditing = () =>
-    setWords(words === undefined ? ask.draft?.body : undefined);
+    setWords(words === undefined ? written : undefined);
 
   return (
     <AskFrame
@@ -61,7 +62,7 @@ export function AskPage({
           main={main}
           isBusy={answer.isBusy}
           deny={denyButton(task, answer)}
-          onEdit={ask.draft ? startOrStopEditing : undefined}
+          onEdit={written ? startOrStopEditing : undefined}
           isEditing={words !== undefined}
           onTomorrow={canWait(task) ? () => void answer.tomorrow() : undefined}
           onBack={place.onBack}

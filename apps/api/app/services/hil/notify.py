@@ -29,6 +29,7 @@ from app.constants.notifications import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
@@ -50,6 +51,7 @@ from app.services.delivery.chat_channel import (
 )
 from app.services.delivery.unwatched import chat_category, is_unwatched, unwatched_place
 from app.services.hil.utils import GatedApproval
+from app.services.tasks.ask_link import ask_link
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 
@@ -75,6 +77,9 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
             approval.approval_id, bot_chat_address(chat.source, approval.user_id)
         )
     description = approval.description
+    is_a_tasks = chat is not None and await conversation_repository.get_task_id(
+        approval.conversation_id, user_id=approval.user_id
+    )
     tell = Tell(
         id=notification_id(approval.user_id, "approval", approval.approval_id),
         user_id=approval.user_id,
@@ -88,6 +93,7 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
                 answered=AskedWhere.IN_GAIA if chat is None else AskedWhere.REPLY_HERE,
             ),
         ),
+        links=(ask_link(approval.user_id),) if is_a_tasks else (),
         source=NotificationSourceEnum.APPROVAL,
         channels=(ChannelConfig(channel_type=(place or Phone()).channel),),
         # Asked by what the user is doing now, so their quiet hours do not hush it.

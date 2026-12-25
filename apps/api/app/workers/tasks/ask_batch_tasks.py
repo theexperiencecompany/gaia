@@ -73,6 +73,7 @@ from app.services.hil.notify import (
     release_handoff_asks,
     take_handoff_asks,
 )
+from app.services.tasks.ask_link import ask_link
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.integration_links import integration_connect_path
 from app.workers.task_envelope import ArqJobContext
@@ -228,17 +229,21 @@ def _deliveries(asks: list[_Ask]) -> list[list[_Ask]]:
 def _tell(user_id: str, place: ProactiveTarget, asks: list[_Ask]) -> Tell:
     """Build one Tell: every ask as a fact, in order, and the pages the user must go to."""
     channels = dict.fromkeys((NotificationChannel.INAPP, place.channel))
+    links = [
+        ask.link
+        for ask in sorted(asks, key=lambda ask: not _opens_browser(ask))
+        if ask.link is not None
+    ]
+    asks_of_a_task = any(wait.waiter is WaiterKind.TASK for ask in asks for wait in ask.waits)
+    if isinstance(place, ChatChannel) and asks_of_a_task:
+        links.append(ask_link(user_id))
     return Tell(
         id=notification_id(user_id, "ask_batch", _asks_key(asks)),
         user_id=user_id,
         conversation_id=_conversation_of(asks),
         facts=tuple(ask.fact for ask in asks),
         # A phone's tap opens the first: the live browser, when there is one.
-        links=tuple(
-            ask.link
-            for ask in sorted(asks, key=lambda ask: not _opens_browser(ask))
-            if ask.link is not None
-        ),
+        links=tuple(links),
         source=NotificationSourceEnum.BACKGROUND_JOB,
         channels=tuple(ChannelConfig(channel_type=channel) for channel in channels),
         details=_details_of(asks),

@@ -14,6 +14,7 @@ import {
   isFixedInSettings,
   mainButton,
 } from "@/features/tasks/model/askButtons";
+import { writtenText } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** A question up to this long is read whole in the list. */
@@ -28,6 +29,7 @@ export function AskCard({
   onOpenPage: () => void;
 }) {
   const { ask } = task;
+  const written = writtenText(task);
   const [words, setWords] = useState<string>();
   const answer = useAskAnswer(task);
   const main = mainButton(task, answer, words, onOpenPage);
@@ -83,14 +85,12 @@ export function AskCard({
             {deny.label}
           </GaiaButton>
         )}
-        {ask.draft && (
+        {written && (
           <GaiaButton
             size="sm"
             className="text-sm"
             variant="default-solid"
-            onPress={() =>
-              setWords(words === undefined ? ask.draft?.body : undefined)
-            }
+            onPress={() => setWords(words === undefined ? written : undefined)}
           >
             {words === undefined ? "Edit" : "Keep GAIA's words"}
           </GaiaButton>

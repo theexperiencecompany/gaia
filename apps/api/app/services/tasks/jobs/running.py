@@ -20,6 +20,7 @@ from app.services.tasks.jobs.mail_thread.job import MAIL_THREAD_JOB
 from app.services.tasks.jobs.meetings.prep import MEETING_PREP_JOB
 from app.services.tasks.jobs.meetings.reminder import MEETING_REMINDER_JOB
 from app.services.tasks.jobs.names import JobName
+from app.services.tasks.jobs.same_question.job import SAME_QUESTION_JOB
 from app.services.tasks.jobs.shape import Job, JobRun, Nothing, Writer
 from shared.py.wide_events import log
 
@@ -57,6 +58,7 @@ async def _run_job(
 JOBS: dict[JobName, RunJob] = {
     JobName.MAIL_THREAD: partial(_run_job, MAIL_THREAD_JOB),
     JobName.INBOX_DESK: partial(_run_job, INBOX_DESK_JOB),
+    JobName.SAME_QUESTION: partial(_run_job, SAME_QUESTION_JOB),
     JobName.MEETING_PREP: partial(_run_job, MEETING_PREP_JOB),
     JobName.MEETING_REMINDER: partial(_run_job, MEETING_REMINDER_JOB),
 }

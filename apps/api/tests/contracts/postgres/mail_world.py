@@ -13,6 +13,7 @@ from unittest.mock import patch
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.constants.desk_buckets import DeskBucket
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
+from app.constants.mail_groups import ReplyKind
 from app.constants.mail_threads import (
     GMAIL_CREATE_DRAFT_TOOL,
     GMAIL_DELETE_DRAFT_TOOL,
@@ -44,6 +45,7 @@ _NOTHING_MORE = MailDecision(
     write_to="",
     draft_text="",
     commits=False,
+    reply_kind=ReplyKind.OTHER,
     announced_but_missing="",
     question="",
     happened="Priya wants the floor plan.",

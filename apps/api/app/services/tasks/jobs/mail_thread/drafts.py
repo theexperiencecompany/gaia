@@ -217,7 +217,7 @@ async def _write(
         saved_draft(sent_back, answers=facts.newest.id, is_new_mail=is_new_mail),
         written=AskDraft(
             to_name=(name := _name_of(to.to[0], facts)),
-            call_name=_called(name),
+            call_name=called(name),
             to=list(to.to),
             cc=list(to.cc),
             subject=to.subject,
@@ -234,7 +234,7 @@ def draft_as_read(facts: MailFacts) -> AskDraft | None:
     mail = unsent[-1]
     return AskDraft(
         to_name=(name := _name_of(to[0], facts)),
-        call_name=_called(name),
+        call_name=called(name),
         to=to,
         cc=_people(mail.cc),
         subject=mail.subject,
@@ -335,7 +335,7 @@ def _name_of(address: str, facts: MailFacts) -> str:
     return next(named, address)
 
 
-def _called(name: str) -> str:
+def called(name: str) -> str:
     """Return what somebody is called in a sentence: their first name past any title, or all of an address."""
     if "@" in name:
         return name

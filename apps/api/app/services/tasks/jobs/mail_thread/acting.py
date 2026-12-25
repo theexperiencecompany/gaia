@@ -36,6 +36,7 @@ from app.services.tasks.jobs.mail_thread.facts import (
     written_out,
 )
 from app.services.tasks.jobs.mail_thread.new_mail import follow_new_mail, listen_for_new_mail
+from app.services.tasks.jobs.mail_thread.sending import send_if_trusted
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.services.tasks.jobs.mail_thread.states import FLAGS
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
@@ -141,6 +142,8 @@ async def _settle(wake: JobRun, look: _Look) -> None:
         ),
     )
     await _keep_ask(task, look, asked)
+    if look.draft.written is not None:
+        await send_if_trusted(task)
     await listen_for_new_mail(task, look.draft.saved)
     await keep_record(
         task, TaskRecord(now_true=look.decision.now_true, log=look.decision.log), wake.now
@@ -200,6 +203,7 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
             facts=proven_facts(decision, look.facts, mail=mail.body if mail else None),
             draft=mail,
             commits=mail is not None and decision.commits,
+            reply_kind=decision.reply_kind if mail is not None else None,
             problem=_REWRITTEN if mail and is_overtaken else None,
             # Put off until tomorrow, it comes back sooner when the thread moved.
             remind_at=before.remind_at if before and not look.facts.is_news else None,

@@ -16,7 +16,7 @@ export const isFixedInSettings = ({ ask }: AskingTask) =>
 export function mainButton(
   task: AskingTask,
   answer: AskAnswer,
-  /** The mail in your own words, while you are changing it. */
+  /** What it says in your own words, while you are changing it. */
   words: string | undefined,
   /** Opens the task's settings, where some things are put right. */
   onFix: () => void,
@@ -33,7 +33,7 @@ export function mainButton(
       if (answer.ticks.ticked.length === 0) return undefined;
       return {
         label: decideLabel("Yes", task, answer),
-        onPress: () => void answer.decide("approve"),
+        onPress: () => void answer.decide("approve", words),
       };
     case "read":
       return { label: "Mark as read", onPress: () => void answer.markRead() };

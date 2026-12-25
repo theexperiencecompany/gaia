@@ -63,7 +63,11 @@ from app.workers.queue import enqueue_worker_job
 from shared.py.analytics.context import current_analytics_context
 
 #: What of a user's a task can be about that is in their Gmail.
-_IN_GMAIL = (ExternalRefSource.GMAIL_THREAD, ExternalRefSource.INBOX_DESK)
+_IN_GMAIL = (
+    ExternalRefSource.GMAIL_THREAD,
+    ExternalRefSource.INBOX_DESK,
+    ExternalRefSource.MAIL_QUESTION,
+)
 _TRIGGER_TYPES = {
     RunCause.MANUAL: TriggerType.MANUAL,
     RunCause.SCHEDULE: TriggerType.SCHEDULE,

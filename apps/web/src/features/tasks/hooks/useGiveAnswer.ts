@@ -1,15 +1,13 @@
 "use client";
 
+import type { TaskDetailResponse } from "@shared/api/generated";
 import { useState } from "react";
 
-import { tasksApi } from "@/features/tasks/api/tasksApi";
+import { HOLD_MS } from "@/features/tasks/constants";
 import { useKeepTask, useTaskActions } from "@/features/tasks/hooks/useTasks";
 import { toast } from "@/lib/toast";
 
-/** A mail you said yes to is held this long, as the server holds it, so you can take it back. */
-const HOLD_MS = 8_000;
-
-/** Gives one answer at a time, and offers to take back mail that is still held. */
+/** Gives one answer at a time, and offers to take back what is still held. */
 export function useGiveAnswer(onAnswered?: () => void) {
   const keep = useKeepTask();
   const { refresh } = useTaskActions();
@@ -29,23 +27,24 @@ export function useGiveAnswer(onAnswered?: () => void) {
     }
   };
 
-  const takeBack = async (taskIds: string[]) => {
+  const undo = async (takeBack: () => Promise<TaskDetailResponse[]>) => {
     try {
-      const back = await Promise.all(
-        taskIds.map((id) => tasksApi.takeBack(id)),
-      );
+      const back = await takeBack();
       back.forEach(keep);
     } catch {
       await refresh();
     }
   };
 
-  const offerUndo = (message: string, taskIds: string[]) =>
+  const offerUndo = (
+    message: string,
+    takeBack: () => Promise<TaskDetailResponse[]>,
+  ) =>
     toast.success(message, {
       duration: HOLD_MS,
       isExpanded: true,
       dismissible: false,
-      action: { label: "Undo", onClick: () => void takeBack(taskIds) },
+      action: { label: "Undo", onClick: () => void undo(takeBack) },
     });
 
   return { isBusy, give, keep, refresh, offerUndo };

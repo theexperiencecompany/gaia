@@ -14,9 +14,10 @@ from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import ColumnElement, inspect, or_, update as sql_update
+from sqlalchemy import ColumnElement, func, inspect, or_, select, update as sql_update
 
-from app.constants.hil import LedgerOwner
+from app.constants.hil import HELD_ANSWER_LOST_AFTER, LedgerOwner
+from app.constants.tasks import SEND_HOLD
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
 from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow, ConversationRow
@@ -264,6 +265,11 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             .where(
                 ApprovalLedgerRow.user_id == user_id,
                 ApprovalLedgerRow.outcome.is_(None),
+                or_(
+                    ApprovalLedgerRow.answer_at.is_(None),
+                    # Its answer never got through, so it is asked again.
+                    ApprovalLedgerRow.answer_at < func.now() - HELD_ANSWER_LOST_AFTER,
+                ),
                 ConversationRow.task_id.is_not(None),
             )
             .order_by(ApprovalLedgerRow.created_at)
@@ -273,6 +279,57 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         for row in rows:
             pending.setdefault(str(row[_CHAT.task_id]), []).append(self._to_model(row))
         return pending
+
+    async def hold_answer(self, approval_ids: Collection[str]) -> datetime | None:
+        """Have the user's answer to these count once the hold is over; return when, None when none still wait."""
+        held = await self._all(
+            sql_update(ApprovalLedgerRow)
+            .where(
+                ApprovalLedgerRow.approval_id.in_(approval_ids),
+                ApprovalLedgerRow.outcome.is_(None),
+            )
+            .values(answer_at=func.now() + SEND_HOLD)
+            .returning(*self._document_columns())
+        )
+        return held[0].answer_at if held else None
+
+    async def held_until(
+        self, approval_ids: Collection[str], answer_at: datetime
+    ) -> list[ApprovalLedgerDocument]:
+        """Return those of these approvals whose answer given for answer_at still stands."""
+        return await self._find(
+            ApprovalLedgerRow.approval_id.in_(approval_ids),
+            ApprovalLedgerRow.answer_at == answer_at,
+            ApprovalLedgerRow.outcome.is_(None),
+            sort=_OLDEST_FIRST,
+        )
+
+    async def take_back_answer(self, user_id: str, task_id: str) -> bool:
+        """Undo the user's answers to a task's approvals that are still held; False when none is."""
+        chats = select(ConversationRow.conversation_id).where(
+            ConversationRow.task_id == task_id, ConversationRow.user_id == user_id
+        )
+        undone = await self._rowcount(
+            sql_update(ApprovalLedgerRow)
+            .where(
+                ApprovalLedgerRow.user_id == user_id,
+                ApprovalLedgerRow.conversation_id.in_(chats),
+                ApprovalLedgerRow.outcome.is_(None),
+                ApprovalLedgerRow.answer_at > func.now(),
+            )
+            .values(answer_at=None)
+        )
+        return undone > 0
+
+    async def reword(
+        self, approval_id: str, *, args: Mapping[str, object], draft_digest: str | None
+    ) -> None:
+        """Have an undecided call say what the user wrote in its place."""
+        await self._transition(
+            approval_id,
+            {"args": dict(args), "approved_draft_digest": draft_digest, **_BUMP_VERSION},
+            ApprovalLedgerRow.outcome.is_(None),
+        )
 
     async def list_for_user(self, user_id: str) -> list[ApprovalLedgerDocument]:
         """Every approval the user was asked, oldest first, whatever they answered."""

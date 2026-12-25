@@ -31,6 +31,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped
 
+from app.constants.mail_groups import ReplyKind
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import InboxDeskAsk, TaskCompleter, WaitingOn
 from app.constants.tasks import (
@@ -535,6 +536,9 @@ class TaskAskRow(Base):
         server_default="false",
         comment="Whether a yes agrees to or promises something in the user's name",
     )
+    reply_kind: Mapped[str | None] = mapped_column(
+        Text, comment="What the reply does, so yeses to the same kind can be counted"
+    )
     remind_at: Mapped[datetime | None] = mapped_column(
         AwareDateTime(), comment="The user put it off until then; news on the task ends that"
     )
@@ -551,6 +555,7 @@ class TaskAskRow(Base):
         owned_reference("task_id", "tasks", OnDelete.CASCADE),
         not_blank("happened"),
         not_blank("question"),
+        one_of("reply_kind", members(ReplyKind)),
         CheckConstraint("send_at IS NULL OR draft IS NOT NULL", name="sends_a_draft"),
         CheckConstraint("result IS NULL OR draft IS NULL", name="reads_or_sends"),
         Index("ix_task_asks_user_id_task_id", "user_id", "task_id"),

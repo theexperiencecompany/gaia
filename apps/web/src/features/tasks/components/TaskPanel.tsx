@@ -18,6 +18,7 @@ import { shapeVariants } from "@/components/shared/shape";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import AppTrouble from "@/features/tasks/components/AppTrouble";
 import { AskCard } from "@/features/tasks/components/asks/AskCard";
+import { InboxDesk } from "@/features/tasks/components/inbox/InboxDesk";
 import TaskFacts from "@/features/tasks/components/TaskFacts";
 import { TaskHead } from "@/features/tasks/components/TaskHead";
 import TaskMore from "@/features/tasks/components/TaskMore";
@@ -241,6 +242,8 @@ export default function TaskPanel({
 
           <TaskMore task={task} update={update} onOpen={onOpen} />
         </div>
+
+        {task.isInbox && <InboxDesk />}
 
         <div className="space-y-3 border-t border-line pt-3 empty:hidden">
           {!task.isReminder && (

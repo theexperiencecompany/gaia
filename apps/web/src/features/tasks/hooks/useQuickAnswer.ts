@@ -23,7 +23,10 @@ export function useQuickAnswer(replies: AskingTask[], onAnswered?: () => void) {
     send: () =>
       give(async () => {
         const sent = await each((id) => tasksApi.sendDraft(id));
-        if (sent.length > 0) offerUndo(`Sending ${sent.length} replies`, sent);
+        if (sent.length > 0)
+          offerUndo(`Sending ${sent.length} replies`, () =>
+            Promise.all(sent.map(tasksApi.takeBack)),
+          );
       }),
     tomorrow: () => give(() => each(tasksApi.askTomorrow)),
   };

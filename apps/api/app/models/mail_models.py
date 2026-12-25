@@ -194,3 +194,4 @@ class DraftEmail(BaseModel):
     attachments: list[str] = Field(default_factory=list)
     body: str = ""
     thread_participants: list[str] = Field(default_factory=list)
+    thread_id: str | None = None

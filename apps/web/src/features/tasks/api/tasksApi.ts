@@ -1,7 +1,7 @@
 import type {
-  ApprovalDecisionRequest,
   ChecklistItemUpdateRequest,
   TaskCreateRequest,
+  TaskDecideRequest,
   TaskUpdateRequest,
 } from "@shared/api/generated";
 
@@ -88,21 +88,17 @@ export const tasksApi = {
       path: { task_id: taskId },
     }),
 
-  decide: (approvalId: string, decision: ApprovalDecisionRequest["decision"]) =>
-    api.post("/api/v1/approvals/{approval_id}/decision", {
-      path: { approval_id: approvalId },
-      body: { decision },
+  /** Says yes or no to what a task stopped at; words are the user's own, for the one thing it says. */
+  decide: (taskId: string, body: TaskDecideRequest) =>
+    api.post(`${TASK}/ask/decide`, {
+      path: { task_id: taskId },
+      body,
     }),
 
-  /** Gives one answer to several approvals; says for each whether it was taken. */
-  decideMany: (
-    approvalIds: string[],
-    decision: ApprovalDecisionRequest["decision"],
-  ) =>
-    api.post("/api/v1/approvals/batch-decision", {
-      body: {
-        decisions: approvalIds.map((id) => ({ approval_id: id, decision })),
-      },
+  /** Takes that answer back while it is still held. */
+  takeBackDecision: (taskId: string) =>
+    api.delete(`${TASK}/ask/decide`, {
+      path: { task_id: taskId },
     }),
 
   openChat: (taskId: string) =>

@@ -1,12 +1,23 @@
 """What the tasks page sends and reads."""
 
 from datetime import date, datetime, time as wall_clock
-from typing import Annotated, Any, Literal
+from enum import StrEnum
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, StringConstraints
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    model_validator,
+)
 
+from app.constants.hil import ApprovalDecision
 from app.constants.notifications import NotificationChannel
 from app.constants.tasks import (
+    TASK_APPROVALS_AT_ONCE,
     TASK_BODY_MAX_CHARS,
     TASK_CHECKLIST_MAX,
     TASK_TITLE_MAX_CHARS,
@@ -56,6 +67,10 @@ _Title = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_TITLE_MAX_CHARS)
 ]
 _Body = Annotated[str, StringConstraints(max_length=TASK_BODY_MAX_CHARS)]
+_OwnWords = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_BODY_MAX_CHARS),
+]
 _Color = Annotated[str, StringConstraints(to_lower=True, pattern=r"^#[0-9a-fA-F]{6}$")]
 
 
@@ -252,18 +267,69 @@ class TaskAnswerRequest(BaseModel):
     ]
 
 
+class TaskDecideRequest(BaseModel):
+    """The user's yes or no to what a task stopped at."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    approval_ids: list[str] = Field(min_length=1, max_length=TASK_APPROVALS_AT_ONCE)
+    decision: ApprovalDecision
+    words: _OwnWords | None = Field(
+        default=None,
+        description="What the one approval says, in their own words; null leaves it as shown",
+    )
+
+    @model_validator(mode="after")
+    def _words_are_for_one_yes(self) -> Self:
+        if self.words is not None and (self.decision == "deny" or len(self.approval_ids) > 1):
+            raise ValueError("own words go with a yes to one approval")
+        return self
+
+
+class LinkAnswer(StrEnum):
+    """What a card opened from a message was answered with."""
+
+    YES = "yes"
+    NO = "no"
+    #: Leave it for tomorrow.
+    LATER = "later"
+    #: Take back a yes or a no that is still held.
+    UNDO = "undo"
+    #: Words for GAIA: the answer to its question, or what to change in what it wrote.
+    SAY = "say"
+
+
+class LinkAnswerRequest(BaseModel):
+    """An answer to one card opened from a message."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    answer: LinkAnswer
+    approval_ids: list[str] = Field(
+        default_factory=list,
+        max_length=TASK_APPROVALS_AT_ONCE,
+        description="The approvals it is for, when the card asks for several",
+    )
+    words: _OwnWords | None = Field(
+        default=None,
+        description="With a yes, the text in their own words; with say, what they tell GAIA",
+    )
+
+    @model_validator(mode="after")
+    def _saying_takes_words(self) -> Self:
+        if self.answer is LinkAnswer.SAY and self.words is None:
+            raise ValueError("say needs words")
+        return self
+
+
 class TaskSendRequest(BaseModel):
     """The user's yes to a mail a task has ready."""
 
     model_config = ConfigDict(extra="forbid")
 
-    words: (
-        Annotated[
-            str,
-            StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_BODY_MAX_CHARS),
-        ]
-        | None
-    ) = Field(default=None, description="The mail in their own words; null sends it as shown")
+    words: _OwnWords | None = Field(
+        default=None, description="The mail in their own words; null sends it as shown"
+    )
 
 
 class ChecklistItemCreateRequest(BaseModel):
@@ -406,6 +472,12 @@ class TaskResponse(ResponseModel):
     created_at: datetime
 
 
+class LinkAsksResponse(ResponseModel):
+    """What waits for the user, for whoever opened it from a message."""
+
+    tasks: list[TaskResponse]
+
+
 class TaskListResponse(ResponseModel):
     """The page's tasks, open first, and whether any were left out."""
 
@@ -429,6 +501,7 @@ class TaskDetailResponse(TaskResponse):
         default=None, description="The chat its runs happen in; null before the first one"
     )
     is_published: bool = Field(description="Whether a copy of it is on Explore")
+    is_inbox: bool = Field(description="It is the Inbox desk, which shows the rest of the mail")
 
 
 class TaskConversationResponse(ResponseModel):

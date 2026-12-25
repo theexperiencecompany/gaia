@@ -16,6 +16,7 @@ from app.schemas.tasks import (
     TaskAnswerRequest,
     TaskConversationResponse,
     TaskCreateRequest,
+    TaskDecideRequest,
     TaskDetailResponse,
     TaskListResponse,
     TaskRunListResponse,
@@ -28,7 +29,7 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.system_workflows.provisioner import reset_to_default
-from app.services.tasks import making, reading, talking, writing
+from app.services.tasks import allowing, making, reading, talking, writing
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
@@ -186,6 +187,35 @@ async def take_back_task_draft(task_id: str, user_id: UserId) -> TaskDetailRespo
     """Undo a yes while the mail is still held."""
     log.set(user={"id": user_id}, user_task={"operation": "take_back", "id": task_id})
     await sending.take_back(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/decide")
+@tiered_rate_limit(_WRITES)
+async def decide_task_approvals(
+    task_id: str, request: TaskDecideRequest, user_id: UserId
+) -> TaskDetailResponse:
+    """Say yes or no to what a task stopped at; it counts in a few seconds unless taken back."""
+    log.set(
+        user={"id": user_id},
+        user_task={
+            "operation": "decide",
+            "id": task_id,
+            "decision": request.decision,
+            "count": len(request.approval_ids),
+            "is_reworded": request.words is not None,
+        },
+    )
+    await allowing.answer_soon(user_id, task_id, request)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.delete("/{task_id}/ask/decide")
+@tiered_rate_limit(_WRITES)
+async def take_back_task_decision(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Undo a yes or a no while it is still held."""
+    log.set(user={"id": user_id}, user_task={"operation": "take_back_decision", "id": task_id})
+    await allowing.take_back(user_id, task_id)
     return await reading.get_task(user_id, task_id)
 
 

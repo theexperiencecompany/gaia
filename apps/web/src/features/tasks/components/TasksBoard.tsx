@@ -12,6 +12,7 @@ import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { AskList } from "@/features/tasks/components/asks/AskList";
 import { AskPage } from "@/features/tasks/components/asks/AskPage";
 import { QuickRepliesPage } from "@/features/tasks/components/asks/QuickRepliesPage";
+import { ReplyOffer } from "@/features/tasks/components/inbox/ReplyOffer";
 import { NewTodoRow } from "@/features/tasks/components/NewTask";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
 import OwnerSection from "@/features/tasks/components/OwnerSection";
@@ -266,6 +267,8 @@ export default function TasksBoard({
               <AskList groups={askGroups} onOpenPage={openAsk} />
             </section>
           )}
+
+          <ReplyOffer />
 
           {search && !isPending && needsYou.length + topLevel.length === 0 && (
             <p className="px-2 text-sm leading-5 text-ink-faint">

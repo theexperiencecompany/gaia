@@ -5,6 +5,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.constants.mail_groups import ReplyKind
+
 
 class SavedDraft(BaseModel):
     """What GAIA drafted for a thread: a reply on it, or a new mail to somebody it sent the user on to."""
@@ -96,6 +98,11 @@ class MailDecision(BaseModel):
     commits: bool = Field(
         description="Whether sending your draft binds the user: it agrees, accepts, declines, "
         "promises, books, sets a time or a price; false when it only answers, thanks or asks"
+    )
+    reply_kind: ReplyKind = Field(
+        description="What your draft does: thanks (thanks or confirms you got it), answer (gives a "
+        "fact already known), follow_up (reminds somebody who has not answered), other (anything "
+        "else, and when no draft of yours waits)"
     )
     announced_but_missing: str = Field(
         description="What your own draft_text says is in it or with it and is not, like a file or a "

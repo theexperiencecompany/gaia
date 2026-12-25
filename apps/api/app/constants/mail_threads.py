@@ -42,8 +42,15 @@ ASK_AGAIN_HOUR: Final[int] = 8
 #: What a look's model call is booked under.
 MAIL_THREAD_LABEL: Final[str] = "mail_thread_look"
 
+#: What a look is told when the user read the draft and wants it another way.
+DRAFT_CHANGE_ASKED: Final[str] = (
+    "They read the draft you wrote and want it changed. They said: {words}\n"
+    "Write the draft again with that change. They see the new one at once, so tell_now is false."
+)
+
 GMAIL_CREATE_DRAFT_TOOL: Final[str] = "GMAIL_CREATE_EMAIL_DRAFT"
 GMAIL_UPDATE_DRAFT_TOOL: Final[str] = "GMAIL_UPDATE_DRAFT"
+GMAIL_REPLY_TOOL: Final[str] = "GMAIL_REPLY_TO_THREAD"
 GMAIL_DELETE_DRAFT_TOOL: Final[str] = "GMAIL_DELETE_DRAFT"
 
 #: Most of one message's words, and how many of a thread's messages, one decision reads.

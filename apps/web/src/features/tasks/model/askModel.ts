@@ -33,6 +33,14 @@ const nearestFirst = (a: Task, b: Task) =>
   (dueOf(a)?.order ?? Number.POSITIVE_INFINITY) -
     (dueOf(b)?.order ?? Number.POSITIVE_INFINITY) || 0;
 
+/** The one text a yes puts in front of somebody, as GAIA wrote it: yours to change first. */
+export const writtenText = ({ ask }: AskingTask): string | undefined => {
+  if (ask.draft) return ask.draft.body;
+  if (ask.actions.length !== 1) return undefined;
+  const texts = ask.actions[0].details.flatMap(({ written }) => written ?? []);
+  return texts.length === 1 ? texts[0] : undefined;
+};
+
 export const isQuickReplies = (item: AskItem): item is QuickReplies =>
   "replies" in item;
 

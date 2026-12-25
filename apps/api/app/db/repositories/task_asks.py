@@ -1,12 +1,11 @@
 """Repository for the task_asks table: what each task has ready for the user to say yes to, or to read."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import exists, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.task_work import TaskCompleter
-from app.constants.tasks import SEND_HOLD
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.tasks import TaskAskRow, TaskRow
 from app.models.task_ask_models import AskDraft, KeptAsk, KeptAskUpdate
@@ -66,7 +65,7 @@ class TaskAskRepository(UserScopedPostgresRepository[KeptAsk, KeptAskUpdate]):
             TaskAskRow.send_at.is_not(None),
         )
 
-    async def hold_to_send(self, ask: KeptAsk, draft: AskDraft) -> KeptAsk | None:
+    async def hold_to_send(self, ask: KeptAsk, draft: AskDraft, wait: timedelta) -> KeptAsk | None:
         """Have an ask's draft go out once the hold is over; None when it is on its way already."""
         said_yes = self._update_statement(
             KeptAskUpdate(draft=draft, problem=None),
@@ -74,7 +73,7 @@ class TaskAskRepository(UserScopedPostgresRepository[KeptAsk, KeptAskUpdate]):
             TaskAskRow.user_id == ask.user_id,
             TaskAskRow.send_at.is_(None),
         )
-        return await self._one(said_yes.values(send_at=func.now() + SEND_HOLD))
+        return await self._one(said_yes.values(send_at=func.now() + wait))
 
     async def take_back(self, user_id: str, task_id: str) -> bool:
         """Stop a draft that is still held; False once it is on its way."""

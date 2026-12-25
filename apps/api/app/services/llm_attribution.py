@@ -38,6 +38,7 @@ from app.constants.llm_ledger import (
     LlmJob,
     LlmStep,
 )
+from app.constants.mail_groups import SAME_ANSWER_LABEL, SORT_LABEL
 from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.constants.meetings import MEETING_BRIEF_LABEL
 from app.constants.task_work import DESK_REPORT_LABEL, DESK_SORT_LABEL
@@ -97,6 +98,8 @@ _JOB_OF_LABEL: Final[dict[str, LlmJob]] = {
     MAIL_THREAD_LABEL: LlmJob.EMAIL_THREAD,
     DESK_SORT_LABEL: LlmJob.INBOX_DESK,
     DESK_REPORT_LABEL: LlmJob.INBOX_DESK,
+    SORT_LABEL: LlmJob.INBOX_DESK,
+    SAME_ANSWER_LABEL: LlmJob.INBOX_DESK,
     MEETING_BRIEF_LABEL: LlmJob.MEETING_PREP,
 }
 

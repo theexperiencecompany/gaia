@@ -74,7 +74,9 @@ def draft_send_call(draft: DraftEmail, summary: str) -> JudgedCall:
             sender=draft.sender or JEV_DRAFT_SENDER_UNKNOWN
         ),
         # The sender is the account, not a recipient, so it is never grounded as one.
-        args=draft.model_dump(exclude={"sender", "thread_participants"}, exclude_defaults=True),
+        args=draft.model_dump(
+            exclude={"sender", "thread_participants", "thread_id"}, exclude_defaults=True
+        ),
         summary=summary,
         grounded_targets=tuple(draft.thread_participants),
     )

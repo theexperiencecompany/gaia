@@ -15,6 +15,7 @@ from app.constants.briefing import PENDING_BRIEF_ITEM_RETENTION_SECONDS
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.constants.desk_buckets import EMAIL_VERDICT_TTL_SECONDS
 from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
+from app.constants.mail_groups import SORTED_KEPT
 from app.constants.notifications import NOTIFICATION_RETENTION
 from app.constants.outbox import OUTBOX_DONE_RETENTION, OutboxStatus
 from app.constants.payments import (
@@ -41,6 +42,7 @@ from app.db.tables.briefings import (
 )
 from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
+from app.db.tables.mail import SortedMailRow
 from app.db.tables.notifications import NotificationRow
 from app.db.tables.outbox import OutboxRow
 from app.db.tables.tasks import HAS_TRACE, TaskEventRow, TaskRunRow
@@ -85,6 +87,7 @@ RETENTIONS: tuple[Retention, ...] = (
         only=ProcessedWebhookRow.status == CLAIMED_STATUS,
     ),
     Retention(SignalMemoryRow, "last_seen", SIGNAL_MEMORY_RETENTION),
+    Retention(SortedMailRow, "created_at", SORTED_KEPT),
     Retention(TaskEventRow, "handled_at", TASK_EVENT_RETENTION),
     Retention(
         TaskRunRow,

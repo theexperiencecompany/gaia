@@ -116,6 +116,7 @@ async def get_task(user_id: str, task_id: str) -> TaskDetailResponse:
         origin=task.origin,
         source_url=_source_url(task),
         conversation_id=await conversation_repository.find_task_conversation_id(user_id, task_id),
+        is_inbox=task.external_ref_source is ExternalRefSource.INBOX_DESK,
         is_published=await task_template_repository.published_by(user_id, task_id) is not None,
     )
 

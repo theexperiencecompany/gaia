@@ -5,6 +5,7 @@ from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.constants.mail_groups import ReplyKind
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
 from app.models.hil_models import ApprovalDetail
@@ -50,6 +51,21 @@ class AskAction(ResponseModel):
     details: list[ApprovalDetail] = Field(default_factory=list)
 
 
+class AskReply(ResponseModel):
+    """One person an answer to many goes to, on the thread they asked in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    #: What the greeting calls them.
+    call_name: str
+    address: str
+    account_id: str | None = None
+    thread_id: str
+    #: How they asked.
+    said: str
+
+
 class AskDraft(ResponseModel):
     """A mail GAIA wrote that goes out when the user says so."""
 
@@ -62,6 +78,8 @@ class AskDraft(ResponseModel):
     cc: list[str] = Field(default_factory=list)
     subject: str
     body: str
+    #: Everyone who gets it, each with their own greeting; empty for a mail to one thread.
+    replies: list[AskReply] = Field(default_factory=list)
     #: The user changed the words here, and the mail program does not have them yet.
     is_reworded: bool = False
 
@@ -82,6 +100,8 @@ class KeptAsk(OwnedDocument):
     result: str | None = None
     #: A yes agrees to or promises something in the user's name, so it is theirs to weigh by itself.
     commits: bool = False
+    #: What a reply does, so yeses to the same kind can be counted; None for what is no reply.
+    reply_kind: ReplyKind | None = None
     #: Put off by the user until then.
     remind_at: datetime | None = None
     #: The user said yes: it goes out then, unless they take it back before.

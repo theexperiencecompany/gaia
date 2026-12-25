@@ -14,6 +14,7 @@ _CALENDAR_KEY_PREFIX = "calendar:"
 _JOB_BY_SOURCE: Final[dict[ExternalRefSource, LlmJob]] = {
     ExternalRefSource.GMAIL_THREAD: LlmJob.EMAIL_THREAD,
     ExternalRefSource.INBOX_DESK: LlmJob.INBOX_DESK,
+    ExternalRefSource.MAIL_QUESTION: LlmJob.INBOX_DESK,
 }
 
 

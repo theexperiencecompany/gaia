@@ -219,6 +219,8 @@ export interface Task {
   /** Finished today: stays visible, crossed out, until tomorrow. */
   isDoneToday: boolean;
   isPublished: boolean;
+  /** The Inbox desk, which also shows the rest of your mail. */
+  isInbox: boolean;
 }
 
 /** What the list was asked for beyond the open tasks. */

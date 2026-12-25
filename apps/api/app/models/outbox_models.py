@@ -11,6 +11,7 @@ from typing import Annotated, ClassVar, override
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from app.constants.email import EmailKind
+from app.constants.hil import ApprovalDecision
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionTaskSync
@@ -20,6 +21,7 @@ from app.models.field_types import Int32, NonBlankStr
 from app.models.payment_models import Seller
 from app.models.tell_models import Tell
 from app.models.workflow_models import TriggerType
+from shared.py.analytics.context import AnalyticsContext
 
 # A row written before Apple was a seller carries the old name, and must still run after a deploy.
 SubscriptionId = Annotated[
@@ -212,6 +214,25 @@ class TaskDraftSend(OutboxPayload):
     task_id: str
     #: The yes it goes out on, by the time it was held back to.
     send_at: AwareDatetime
+    #: No yes was asked for: the user lets GAIA send this kind of reply.
+    by_itself: bool = False
+
+
+class ApprovalAnswer(OutboxPayload):
+    """Give the user's answer to calls a task stopped at, unless they took it back."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.APPROVAL_ANSWER
+
+    user_id: str
+    task_id: str
+    approval_ids: list[str]
+    decision: ApprovalDecision
+    #: The one thing it says, in the user's own words; None leaves it as GAIA wrote it.
+    words: str | None = None
+    #: The answer it is, by the time it was held back to.
+    answer_at: AwareDatetime
+    #: Who gave it and where, so it is counted as theirs.
+    given_in: AnalyticsContext
 
 
 class TaskOffer(OutboxPayload):

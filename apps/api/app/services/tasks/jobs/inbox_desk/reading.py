@@ -40,6 +40,7 @@ from app.services.mail.thread_reader import read_whole
 from app.services.tasks.jobs.inbox_desk.judging import Judged, judged
 from app.services.tasks.jobs.shape import JobRun, Nothing
 from app.services.tasks.notes import note_of
+from app.services.tasks.same_questions import sort_inbox, threads_answered_together
 from shared.py.wide_events import log
 
 NO_ACCOUNT = "No Gmail account is connected"
@@ -103,7 +104,9 @@ async def gather(wake: JobRun) -> DeskFacts | Nothing:
     if not connected:
         return Nothing(NO_ACCOUNT)
     progress = await task_repository.desk_progress(task.id)
+    await sort_inbox(user_id, now=True)
     followed = {each.external_ref_id for each in await task_repository.followed_threads(user_id)}
+    followed |= await threads_answered_together(user_id)
     accounts: list[DeskAccount] = []
     unread: list[str] = []
     for account in connected:

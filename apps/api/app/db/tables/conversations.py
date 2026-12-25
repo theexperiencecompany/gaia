@@ -337,6 +337,10 @@ class ApprovalLedgerRow(Base):
     executing_started_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     #: The bot chat a background work's approval was sent to, where a reply decides it.
     reply_to: Mapped[str | None] = mapped_column(Text)
+    answer_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="The user answered it on its task: the answer counts from then unless taken back",
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

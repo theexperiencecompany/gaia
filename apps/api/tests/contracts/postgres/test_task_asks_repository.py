@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.task_work import TaskCompleter
+from app.constants.tasks import SEND_HOLD
 from app.db.repositories.task_asks import task_ask_repository as asks
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -86,8 +87,11 @@ async def test_a_yes_holds_that_mail_alone_and_clears_why_the_last_one_failed() 
     ask = await asks.get(mine, user_id=ME)
     assert ask is not None
     reworded = MAIL.model_copy(update={"body": "On Friday.", "is_reworded": True})
-    assert await asks.hold_to_send(ask.model_copy(update={"user_id": OTHER}), reworded) is None
-    held = await asks.hold_to_send(ask, reworded)
+    assert (
+        await asks.hold_to_send(ask.model_copy(update={"user_id": OTHER}), reworded, SEND_HOLD)
+        is None
+    )
+    held = await asks.hold_to_send(ask, reworded, SEND_HOLD)
     assert held is not None
     assert (held.draft, held.problem) == (reworded, None)
     assert [await _held(ME, mine), await _held(ME, also_mine), await _held(OTHER, theirs)] == [
@@ -104,7 +108,7 @@ async def test_only_its_owner_takes_a_yes_back_and_only_that_one() -> None:
     mine, also_mine = await _task(ME, draft=MAIL), await _task(ME, draft=MAIL)
     for task_id in (mine, also_mine):
         ask = await asks.get(task_id, user_id=ME)
-        assert ask is not None and await asks.hold_to_send(ask, MAIL) is not None
+        assert ask is not None and await asks.hold_to_send(ask, MAIL, SEND_HOLD) is not None
     assert not await asks.take_back(OTHER, mine)
     assert await asks.take_back(ME, mine)
     assert [await _held(ME, mine), await _held(ME, also_mine)] == [False, True]
