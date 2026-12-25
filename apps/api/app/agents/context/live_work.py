@@ -59,8 +59,20 @@ async def build_executor_status_block(ctx: SectionContext) -> str:
         return ""
 
 
+#: Beside the list, where the choice is made: told only in the general instructions, the model
+#: answered "stop that workflow" by stopping every one listed.
+WHICH_ONE_TO_STOP = (
+    'More than one is running, so words that fit several of them ("stop that workflow") do not say '
+    "which: stop nothing and ask which one, by name and start time. Stop several only when they ask "
+    "for all of them, or name each."
+)
+
+
 def running_elsewhere_text(running: Sequence[RunningWork], clock: UserClock) -> str:
-    """List what runs outside this chat, each with the id that stops it, its name and its start; empty for nothing."""
+    """List what runs outside this chat, each with the id that stops it, its name and its start; empty for nothing.
+
+    With several, how to tell which one a request to stop means.
+    """
     if not running:
         return ""
     lines = [
@@ -68,6 +80,8 @@ def running_elsewhere_text(running: Sequence[RunningWork], clock: UserClock) -> 
         f"{' | waiting for their approval' if work.awaits_approval else ''}"
         for work in running
     ]
+    if len(running) > 1:
+        lines.append(WHICH_ONE_TO_STOP)
     return "Running for them outside this chat right now:\n" + "\n".join(lines)
 
 

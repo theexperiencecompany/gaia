@@ -271,7 +271,8 @@ async def test_work_outside_the_chat_is_listed_with_what_tells_it_apart(
         "Running for them outside this chat right now:\n"
         '- id=f1 | workflow "Morning digest" | started Mon 5 Jan 8 am\n'
         '- id=t1 | to-do "Watch the deploy" | started Mon 5 Jan 8 am'
-        " | waiting for their approval"
+        " | waiting for their approval\n"
+        f"{live_work.WHICH_ONE_TO_STOP}"
     )
     read.assert_awaited_once_with(USER, CONV)
 
@@ -281,6 +282,7 @@ async def test_a_start_is_told_in_the_users_own_time(monkeypatch: pytest.MonkeyP
 
     block = await build_running_elsewhere_block(_ctx(user_timezone="Asia/Kolkata"))
 
+    # The only one running needs no choosing, so the list ends on it.
     assert block.endswith("started Mon 5 Jan 1:30 pm")
 
 
