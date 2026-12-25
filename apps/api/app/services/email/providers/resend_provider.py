@@ -63,11 +63,12 @@ class ResendEmailProvider:
         return True
 
     async def forget(self, address: str, sent_keys: Collection[str]) -> None:  # noqa: ARG002 -- Resend keeps the keys itself, for a day
-        """Take the address off Resend's suppression list, which needs a key with full access."""
+        """Delete the address's contact and its suppression entry, which needs a key with full access."""
         await self._apply_api_key()
-        # The pinned SDK has no call for suppressions.
-        entry: Request[object] = Request(f"/suppressions/{quote_plus(address)}", {}, "delete")
-        await _delete(entry.perform)
+        # The pinned SDK has no call for suppressions, and does not quote a contact's address.
+        for kept in ("contacts", "suppressions"):
+            entry: Request[object] = Request(f"/{kept}/{quote_plus(address)}", {}, "delete")
+            await _delete(entry.perform)
 
 
 async def _delete(call: Callable[[], object]) -> None:

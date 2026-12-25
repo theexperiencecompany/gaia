@@ -225,7 +225,15 @@ async def test_what_the_last_release_owed_the_marketing_list_settles_quietly(
 ) -> None:
     await _run(AccountDeletionTask.LEAVE_MARKETING)
     await EFFECTS[OutboxEffect.MARKETING_CONTACT_REMOVAL]({"user_id": UID})
-    seams.send_account_deletion_email.assert_not_awaited()
+    for ended in (
+        seams.end_dodo_subscription,
+        seams.disconnect_integration,
+        seams.mcp.disconnect,
+        seams.unlink_chat_accounts,
+        seams.stop_conversation,
+        seams.send_account_deletion_email,
+    ):
+        ended.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

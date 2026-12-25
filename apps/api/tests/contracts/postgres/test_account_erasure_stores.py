@@ -306,8 +306,10 @@ async def test_every_store_is_emptied_through_its_own_client(
         assert blocked.calls.last.request.url.params["email"] == user.email
         assert unblocked.called
 
-    [resend_call] = resend_http.request.call_args_list
-    assert resend_call.kwargs["url"].endswith(f"/suppressions/{quote_plus(user.email)}")
+    assert [call.kwargs["url"] for call in resend_http.request.call_args_list] == [
+        f"https://api.resend.com/{kept}/{quote_plus(user.email)}"
+        for kept in ("contacts", "suppressions")
+    ]
     uploader.destroy.assert_called_once_with("user_photo", resource_type="image", invalidate=True)
     assert not (tmp_path / "users" / user.id).exists()
     assert not (tmp_path / "skills" / user.id).exists()

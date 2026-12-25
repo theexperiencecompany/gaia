@@ -118,7 +118,7 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
 
 
 def _fields_a_dump_hands_over(tree: ast.Module, index: SchemaIndex) -> set[str]:
-    """Return the fields of a parameter's model splatted into a call: Note(**draft.model_dump())."""
+    """Return the fields of a parameter's model splatted whole into a call: Note(**draft.model_dump())."""
     written: set[str] = set()
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -135,6 +135,7 @@ def _fields_a_dump_hands_over(tree: ast.Module, index: SchemaIndex) -> set[str]:
                 and isinstance(node.value, ast.Call)
                 and isinstance(node.value.func, ast.Attribute)
                 and node.value.func.attr == "model_dump"
+                and not {"include", "exclude"} & {k.arg for k in node.value.keywords}
                 and isinstance(node.value.func.value, ast.Name)
                 and (model := models.get(node.value.func.value.id)) is not None
             ):

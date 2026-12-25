@@ -680,7 +680,7 @@ class TestSendProSubscriptionEmail:
 
 
 class TestResendProviderForget:
-    """Taking an address off the suppression list, whose endpoint the pinned SDK has no call for."""
+    """Deleting what Resend keeps of an address: its contact, and its suppression entry."""
 
     @pytest.fixture
     def http(self, mock_resend: object) -> Iterator[MagicMock]:
@@ -696,21 +696,22 @@ class TestResendProviderForget:
             (404, {"statusCode": 404, "name": "not_found", "message": "Suppression not found"}),
         ],
     )
-    async def test_the_address_is_off_the_list(
+    async def test_nothing_of_the_address_is_kept(
         self, http: MagicMock, status: int, answer: dict[str, object]
     ) -> None:
         http.request.return_value = (json.dumps(answer).encode(), status, _JSON)
 
         await ResendEmailProvider().forget("mira+a/b@example.com", ["key"])
 
-        [asked] = http.request.call_args_list
-        assert (asked.kwargs["method"], asked.kwargs["url"]) == (
-            "delete",
-            "https://api.resend.com/suppressions/mira%2Ba%2Fb%40example.com",
-        )
-        # What the SDK sends with a delete of its own.
-        assert asked.kwargs["json"] == {}
-        assert asked.kwargs["headers"]["Authorization"] == "Bearer re-stored"
+        asked = [call.kwargs for call in http.request.call_args_list]
+        assert [(each["method"], each["url"]) for each in asked] == [
+            ("delete", f"https://api.resend.com/{kept}/mira%2Ba%2Fb%40example.com")
+            for kept in ("contacts", "suppressions")
+        ]
+        for each in asked:
+            # What the SDK sends with a delete of its own.
+            assert each["json"] == {}
+            assert each["headers"]["Authorization"] == "Bearer re-stored"
 
     async def test_a_key_that_may_only_send_fails_the_erasure(self, http: MagicMock) -> None:
         refused = {"statusCode": 401, "name": "restricted_api_key", "message": "only send emails"}
