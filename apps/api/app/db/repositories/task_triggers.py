@@ -297,6 +297,7 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
             TaskTriggerRow.status == TriggerStatus.ACTIVE.value,
             is_overdue,
             is_live,
+            owner_stays(TaskTriggerRow.user_id),
             sort=[("next_fire_at", ASCENDING)],
             limit=limit,
         )
