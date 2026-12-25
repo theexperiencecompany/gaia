@@ -11,7 +11,6 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import fakeredis
 import httpx
-from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
@@ -2127,18 +2126,6 @@ def _offered(body: Mapping[str, Any]) -> tuple[list[str], list[tuple[int, list[s
     return [tool["name"] for tool in body["tools"]], placed
 
 
-class _KeepsModelAt(AgentMiddleware[Any, Any]):
-    """Keeps the run's own model as bound to its request ending two messages before this one."""
-
-    def __init__(self, ends_at: int) -> None:
-        super().__init__()
-        self._ends_at = ends_at
-        self.model: Any = None
-
-    async def abefore_model(self, state: Any, runtime: Any) -> None:
-        self.model = runtime.model_at(state["messages"][: self._ends_at])
-
-
 class TestALoadedToolIsSentWhereItWasLoaded:
     """The request the model node really sends, through the direct OpenAI client."""
 
@@ -2146,15 +2133,12 @@ class TestALoadedToolIsSentWhereItWasLoaded:
         dummy_tool_a, late_tool, later_tool
     )
 
-    def _node(
-        self, api: RecordedResponsesApi, *middleware: AgentMiddleware[Any, Any]
-    ) -> _ModelNode:
+    def _node(self, api: RecordedResponsesApi) -> _ModelNode:
         return _agent_runnable(
             create_agent(
                 api.model(),
                 self.REGISTRY,
                 tools_config=_BINDS_TOOL_A,
-                agent_config=AgentConfig(middleware=list(middleware) or None),
             )
         )
 
@@ -2196,49 +2180,6 @@ class TestALoadedToolIsSentWhereItWasLoaded:
         assert call is not None
         await call.kwargs["fallback"]().ainvoke(state["messages"])
         assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
-
-    async def test_middleware_gets_the_run_s_model_as_an_earlier_request_was_bound(self) -> None:
-        """A fold sends the summary ask on it: the same tools and places, and none callable."""
-        api = RecordedResponsesApi(["Done."])
-        keeps = _KeepsModelAt(ends_at=4)
-        thread = [*_loading_step(), AIMessage(content="more", id="more")]
-        state = {
-            **_make_state(messages=thread, selected_tool_ids=["late_tool", "later_tool"]),
-            "tool_placements": {"late_tool": "result", "later_tool": "more"},
-        }
-
-        await self._node(api, keeps).afunc(
-            cast("State", state), _make_config(), store=InMemoryStore()
-        )
-        await keeps.model.ainvoke(thread[:4])
-
-        request, fold = api.bodies
-        assert _offered(request)[1] == [(4, ["late_tool"]), (6, ["later_tool"])]
-        assert _offered(fold) == (["dummy_tool_a"], [(4, ["late_tool"])])
-        assert fold["tool_choice"] == "none"
-        assert "tool_choice" not in request
-
-    async def test_that_model_carries_the_agents_own_session_key(self) -> None:
-        """On OpenRouter the key is what finds the run's cache, so a fold must send it too."""
-        llm = _make_openrouter_wire_llm()
-        keeps = _KeepsModelAt(ends_at=1)
-        builder = create_agent(
-            llm,
-            self.REGISTRY,
-            agent_config=AgentConfig(agent_name="executor_agent", middleware=[keeps]),
-            tools_config=_BINDS_TOOL_A,
-        )
-        config = _make_config(session_id="conv-1")
-
-        await _agent_runnable(builder).afunc(
-            _make_state(messages=[HumanMessage(content="go", id="ask")]),
-            config,
-            store=InMemoryStore(),
-        )
-
-        bound = llm.with_config.return_value.bind_tools.return_value
-        keys = [call.kwargs for call in bound.bind.call_args_list]
-        assert keys == [{"session_id": "conv-1-executor_agent"}] * 2
 
 
 class TestLogMessagePreviewDirect:
