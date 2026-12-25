@@ -20,6 +20,7 @@ from app.services.tasks.watching import fetching, planning
 from app.services.tasks.watching.documents import FEED_PATH, read_page
 from app.services.tasks.watching.looked import Unproven
 from app.services.tasks.watching.spots import Company, spot_at
+from tests.helpers import last_await
 from tests.watched_web import Web
 
 SHOP = "https://shop.example/desk"
@@ -146,6 +147,8 @@ async def test_a_watch_that_does_not_stand_its_trial_is_not_offered(
         patch.object(planning, "would_notice", return_value=follows),
     ):
         assert await _read() == WatchReadResponse(trouble=trouble)
+    if isinstance(first, AsyncMock):
+        assert last_await(first).args[0] == "u1"
 
 
 async def test_what_only_a_browser_shows_is_read_as_a_browser_shows_it(web: Web) -> None:
@@ -277,12 +280,35 @@ async def test_what_should_have_happened_by_a_time_keeps_that_time(web: Web) -> 
     assert read.watch is not None
     by = read.watch.condition.reply_by
     assert by is not None
-    assert (by, by.tzinfo) == (datetime(2027, 1, 5, 12, 30, tzinfo=UTC), UTC)
+    assert by == datetime(2027, 1, 5, 12, 30, tzinfo=UTC)
+    assert by.tzinfo is UTC
+
+
+async def test_an_address_that_answers_with_data_is_read_as_the_api_it_is(web: Web) -> None:
+    web.put(SHOP, '{"desk": {"price": 120}}')
+    _set_up(web, lines=[0], every_minutes=1)
+    read = await _read()
+    assert read.watch is not None
+    assert (read.watch.source.rung, read.watch.every_minutes) == (WatchRung.API, 1)
+
+
+async def test_a_search_is_tried_out_for_the_one_who_asked(web: Web) -> None:
+    web.model.says["task_watch_plan"] = {"search": "Acme", "is_everywhere": True}
+    web.finds["Acme"] = {"https://news.example/1": "Acme"}
+    first = AsyncMock(return_value=Unproven(BlindReason.PAGE_CHANGED, "", WatchMemory()))
+    with patch.object(planning, "first_look", first):
+        assert (await _read(None)).watch is None
+    assert last_await(first).args[0] == "u1"
 
 
 async def test_a_state_that_is_so_already_is_asked_about(web: Web) -> None:
-    for value, says in (("$120", "$120"), (None, "cheap")):
-        _set_up(web, kind="state", value=value, counts="cheap", is_true_now=True)
+    whole = "tell me when it is under $100"
+    for value, counts, says in (
+        ("$120", "cheap", "$120"),
+        (None, "cheap", "cheap"),
+        (None, None, whole),
+    ):
+        _set_up(web, kind="state", value=value, counts=counts, is_true_now=True)
         assert (await _read()).question == (
             f"It is so already: Desk says {says}. Say which other one you mean, or that you want to "
             "hear the next time it happens."

@@ -188,6 +188,22 @@ async def test_a_list_with_nothing_on_it_starts_from_the_line_that_says_so(web: 
     assert web.model.asked == []
 
 
+@pytest.mark.parametrize("is_sure", [True, False])
+async def test_a_list_that_is_empty_now_is_still_looked_for_where_it_was(
+    web: Web, is_sure: bool
+) -> None:
+    says_so = _picked("In stock" if is_sure else "Oak").spots
+    if not is_sure:
+        says_so[0] = says_so[0].model_copy(update={"text": "Nothing here", "alike": []})
+        web.model.says["task_watch_list"] = {"same_thing": True, "empty_line": 3}
+    asked = {**GONE, "spots": [spot.model_dump() for spot in says_so]}
+    begun = await _begun(_asked("new_items", {}, pick=asked))
+    assert (begun.noted.last_value, len(web.model.asked)) == ("0 there now", int(not is_sure))
+    assert begun.noted.memory is not None
+    assert begun.noted.memory.pick.list_path == GONE["list_path"]
+    assert [spot.text for spot in begun.noted.memory.pick.spots] == ["In stock"]
+
+
 async def test_a_look_that_starts_a_watch_and_could_not_tell_keeps_what_it_was_given(
     web: Web,
 ) -> None:

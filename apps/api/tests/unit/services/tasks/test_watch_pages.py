@@ -216,6 +216,29 @@ def test_a_directorys_listing_is_a_list_of_its_files() -> None:
     ]
 
 
+@pytest.mark.parametrize("deep", range(115, 126))
+def test_what_stands_after_a_box_at_any_depth_is_read_after_it(deep: int) -> None:
+    page = _html("<div>" * deep + "<div>One<p>Two</p></div><p>Three</p>" + "</div>" * deep)
+    assert _texts(page) == ["One", "Two", "Three"]
+
+
+def test_a_page_is_in_the_letters_it_was_sent_in_whatever_it_says_of_itself() -> None:
+    assert _texts(_html("<p>49 €</p>", "<meta charset='windows-1252'>")) == ["49 €"]
+
+
+def test_all_that_lies_in_a_link_leads_where_it_leads() -> None:
+    page = _html(
+        "<a href='/1'><div><h3>Oak desk</h3><p>Pune <a>now</a></p></div></a><p>Terms</p>"
+        "<a><div><p>Nowhere</p></div></a>"
+    )
+    assert [(line.text, line.link) for line in page.lines] == [
+        ("Oak desk", "https://shop.example/1"),
+        ("Pune now", "https://shop.example/1"),
+        ("Terms", None),
+        ("Nowhere", None),
+    ]
+
+
 def test_what_react_sends_late_is_read_though_it_comes_hidden() -> None:
     page = _html("<p>Rates</p><div hidden id='S:0'><b>92.87</b></div><div hidden id='menu'>x</div>")
     assert _texts(page) == ["Rates", "92.87"]
@@ -265,6 +288,7 @@ def test_the_words_of_nested_tags_are_one_line_and_its_first_link_counts() -> No
         ("<a href='/1'>One</a><b>and</b><a href='/2'>Two</a>", ["One", "and", "Two"]),
         ("See <a href='/1'>One</a> and <a href='/2'>Two</a>", ["See One and Two"]),
         ("<a href='/1'>One</a> or", ["One or"]),
+        ("<a href='/1'>One</a> |", ["One |"]),
         ("<b>One</b> | <b>Two</b>", ["One | Two"]),
     ],
 )
@@ -291,7 +315,8 @@ def test_a_small_box_is_one_row_and_a_row_is_never_taken_into_another() -> None:
         return [line.row for line in _html(body).lines]
 
     item = "<li><p>{}</p><p>Up</p></li>"
-    assert rows(f"<ul>{item.format('API')}{item.format('Mail')}</ul><p>End</p>") == [0, 0, 1, 1, -1]
+    three = "".join(item.format(x) for x in ("API", "Mail", "Web"))
+    assert rows(f"<ul>{three}</ul><p>End</p>") == [0, 0, 1, 1, 2, 2, -1]
     assert rows(f"<ul>{item.format('API')}</ul><p>End</p>") == [0, 0, -1]
     assert rows(f"<div><p>{'x' * 158}</p><p>Up</p></div>") == [0, 0]
     assert rows(f"<div><p>{'x' * 159}</p><p>Up</p></div>") == [-1, -1]
@@ -408,7 +433,9 @@ def test_a_page_names_its_feeds() -> None:
         f"<link rel='stylesheet' href='/style'><link {kind}><link {kind.upper()} href='/feed'>"
         f"<link {kind} href='/feed'>" + "".join(f"<link {kind} href='/{n}'>" for n in range(9))
     )
-    page = _html(f"<a {kind} href='/not'>x</a>", head)
+    assert _html(f"<a {kind} href='/not'>x</a>").feeds == ()
+    page = _html("<p>x</p>", head)
+    assert page.url == URL
     assert page.feeds == tuple(f"https://shop.example/{x}" for x in ("feed", 0, 1, 2, 3))
 
 

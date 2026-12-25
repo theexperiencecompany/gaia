@@ -165,7 +165,7 @@ def _bring_up(root: HtmlElement) -> None:
             continue
         place = parent.index(tag) + 1
         inside[-1].tail = f"{inside[-1].tail or ''} {tag.tail or ''}"
-        tag.tail = None
+        tag.tail = None  # pragma: no mutate — no words either way
         for further, child in enumerate(inside):
             parent.insert(place + further, child)
         # They lie as deep as it now, and may hold more themselves.
@@ -206,9 +206,10 @@ def _feeds(root: HtmlElement, url: str) -> Iterator[str]:
 
 def _meta(root: HtmlElement, title: str) -> Iterator[Line]:
     for tag in root.iter("meta"):
-        named = next(filter(None, (tag.get(each) for each in _META_NAMED_BY)), "").lower()
+        names = [name for each in _META_NAMED_BY if (name := _said_in(tag, each).lower())]
         said = tidy(_said_in(tag, _CONTENT))
-        if said and _META.search(named):
+        if said and names and _META.search(names[0]):
+            named = names[0]
             yield Line(
                 said[:LINE_MAX_CHARS],
                 f"meta:{named}",
@@ -344,7 +345,8 @@ class _Text:
     def __init__(self, reader: _Reader, tag: HtmlElement, link: str | None) -> None:
         self._reader, self._tag, self._link = reader, tag, link
         self._pieces: list[str] = []
-        self._owner = tag
+        #: Where the line stands; it is known with its first piece.
+        self._owner: HtmlElement
         self._own_link: str | None = None  # pragma: no mutate — no link either way
 
     def say(self, words: str | None) -> None:
@@ -364,7 +366,7 @@ class _Text:
     def end(self) -> None:
         if self._pieces:
             self._reader.add(" ".join(self._pieces), self._owner, self._own_link or self._link)
-        self._pieces, self._owner, self._own_link = [], self._tag, None
+        self._pieces, self._own_link = [], None
 
 
 def _inline_words(tag: HtmlElement) -> str:
