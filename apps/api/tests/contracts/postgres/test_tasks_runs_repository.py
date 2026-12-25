@@ -76,6 +76,17 @@ READS = {
         [{"started_at": NOW}, {"task_id": MINE_TOO}],
         is_limited=True,
     ),
+    "the ones that ran": Find(
+        lambda limit: runs.that_ran(ME, MINE, limit=limit, besides="the one now"),
+        [{"id": "b"}, {"id": "a", **FAILED}, {"started_at": NOW - DAY}],
+        [
+            {"id": "the one now"},
+            {"task_id": MINE_TOO},
+            LIVE,
+            {"status": "skipped", "end_reason": RunEndReason.UNPAID},
+        ],
+        is_limited=True,
+    ),
     "a user's since": Find(
         lambda limit: runs.of_user_since(ME, NOW - DAY, limit=limit),
         [{"task_id": MINE_TOO}, {"started_at": NOW - DAY}],
@@ -138,6 +149,7 @@ async def test_nobody_reads_another_persons_runs() -> None:
     await _ran(**WHOLE)
 
     assert await runs.page(OTHER, MINE, limit=5) == []
+    assert await runs.that_ran(OTHER, MINE, limit=5) == []
     assert await runs.recent_with_trace(MINE, OTHER, limit=5) == []
     assert await runs.done_by_agent(MINE, OTHER, WORDS, limit=5) == []
 

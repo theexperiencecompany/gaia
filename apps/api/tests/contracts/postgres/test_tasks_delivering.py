@@ -239,9 +239,12 @@ async def test_a_write_up_reads_the_tasks_rules_its_facts_and_its_last_runs(worl
     other = await _task(world)
     await _ran(other, 1, id="run-of-another", summary="Another task's")
     past = [
-        await _ran(task, number, summary=None if number == 2 else f"Told {number}")
+        await _ran(task, 60 + number, summary=None if number == 2 else f"Told {number}")
         for number in range(1, TASK_RUN_HISTORY + 3)
     ]
+    # Runs that never started told them nothing, however many came since.
+    for number in range(1, 3 * TASK_RUN_HISTORY):
+        await _ran(task, number, status="skipped", end_reason=RunEndReason.UNPAID)
     await _ran(
         task, 0, status="running", completed_at=None, lease_expires_at=NOW, summary="This one"
     )

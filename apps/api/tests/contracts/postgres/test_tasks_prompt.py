@@ -322,13 +322,16 @@ async def test_the_last_run_told_of_is_the_newest_that_really_ran(status: str) -
     assert "Unpaid" not in told
 
 
-async def test_a_task_long_unpaid_starts_over_instead_of_looking_far_back() -> None:
+async def test_a_task_long_unpaid_still_knows_what_its_last_real_run_did() -> None:
+    """Regression: ten skipped runs hid the last real one, so the task did its work again."""
     task = await _task()
-    await _ran(task, 30 * DAY, summary="Asked him")
-    for ago in range(1, 10):
+    ran = await _ran(task, 30 * DAY, summary="Asked him")
+    for ago in range(1, 26):
         await _ran(task, ago * DAY, status="skipped", end_reason="unpaid")
 
-    assert "Asked him" not in await brief_run(task, await _now_running(task), [])
+    told = await brief_run(task, await _now_running(task), [])
+
+    assert f"\n\n{render_last_run(ran)}\n\n" in told
 
 
 # ---- what woke it ----
