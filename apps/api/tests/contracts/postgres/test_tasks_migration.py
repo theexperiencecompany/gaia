@@ -1,4 +1,4 @@
-"""0038 to 0041 on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
+"""The move to tasks on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
 
 from __future__ import annotations
 
@@ -18,9 +18,9 @@ from tests.helpers import create_test_engine, worker_database_url
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
 from app.db.tables.rollback_log import LOG_CHANGE, MONGO_DOCUMENT_ID
 
-fill = import_module("app.db.migrations.versions.0039_fill_tasks")
+fill = import_module("app.db.migrations.versions.0040_fill_tasks")
 
-BEFORE = "0037_daily_product_totals"
+BEFORE = "0038_email_topics"
 LA = "6812f0b3c9a14e2b7d5a9b01"
 CALL_1 = "6812f0b3c9a14e2b7d5a9c01"
 CALL_2 = "6812f0b3c9a14e2b7d5a9c02"
@@ -606,7 +606,7 @@ async def test_a_move_that_loses_anything_changes_nothing(db: AsyncEngine) -> No
         todo = await _todo(connection, 1)
         await _workflow(connection, "wf_1")
     without_workflows = tuple(s for s in fill._FILL if s != fill._WORKFLOWS)
-    await _upgrade(db, "0038_tasks")
+    await _upgrade(db, "0039_tasks")
     with pytest.raises(DBAPIError, match="workflows not moved: 1"):
         await _run_each(db, without_workflows)
     assert await _task(db, todo) is None

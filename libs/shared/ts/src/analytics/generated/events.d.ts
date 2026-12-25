@@ -102,7 +102,6 @@ export type ServerEventName =
   | "notification:push_enabled"
   | "notification:read"
   | "notification:unsubscribed"
-  | "nurture:email_sent"
   | "onboarding:completed"
   | "onboarding:phase_completed"
   | "onboarding:reset"
@@ -114,6 +113,7 @@ export type ServerEventName =
   | "payment:failed"
   | "payment:succeeded"
   | "paywall:blocked"
+  | "platform_email:sent"
   | "profile:updated"
   | "rate_limit:hit"
   | "search:performed"
@@ -123,6 +123,7 @@ export type ServerEventName =
   | "settings:briefs_off_blocked"
   | "settings:briefs_off_resolved"
   | "settings:chat_channel_priority_updated"
+  | "settings:email_topics_toggled"
   | "settings:notifications_toggled"
   | "settings:preferences_changed"
   | "settings:quiet_hours_updated"
@@ -210,6 +211,7 @@ export type WebEventName =
   | "payment:checkout_abandoned"
   | "paywall:modal_viewed"
   | "pin:viewed"
+  | "platform_email:visited"
   | "profile:link_copied"
   | "reddit:post_viewed"
   | "search:global_opened"
@@ -1175,17 +1177,11 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "topic": "briefs" | "updates" | "tips" | "all";
   };
   "notification:viewed": {
     "notification_id": string;
     "source": "popover";
-  };
-  "nurture:email_sent": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "step": string;
-    "day_offset": number;
   };
   "onboarding:checkout_retried": {
     "reason": "declined" | "confirmation_timeout";
@@ -1295,6 +1291,17 @@ export interface EventProperties {
     "conversation_id": string;
     "message_id"?: string;
   };
+  "platform_email:sent": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "step"?: string;
+  };
+  "platform_email:visited": {
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "step"?: string;
+  };
   "profile:link_copied": {
     "holo_card_id": string;
   };
@@ -1358,14 +1365,14 @@ export interface EventProperties {
     "daily_channels": ("email" | "chat")[];
     "weekly_enabled": boolean;
     "weekly_channels": ("email" | "chat")[];
-    "via": "settings" | "agent";
+    "via": "settings" | "agent" | "unsubscribe";
   };
   "settings:briefs_off_blocked": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "workflow_count": number;
-    "via": "settings" | "agent";
+    "via": "settings" | "agent" | "unsubscribe";
   };
   "settings:briefs_off_resolved": {
     "actor": "user" | "staff" | "agent";
@@ -1373,7 +1380,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "moved_to_now": number;
     "moved_to_silent": number;
-    "via": "settings" | "agent";
+    "via": "settings" | "agent" | "unsubscribe";
   };
   "settings:chat_channel_priority_updated": {
     "actor": "user" | "staff" | "agent";
@@ -1386,6 +1393,13 @@ export interface EventProperties {
     "setting": "popup_shortcut" | "app_icon" | "wake_word";
     "app_icon_id"?: string;
     "enabled"?: boolean;
+  };
+  "settings:email_topics_toggled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "topics_enabled": (string)[];
+    "topics_disabled": (string)[];
   };
   "settings:notifications_toggled": {
     "actor": "user" | "staff" | "agent";
