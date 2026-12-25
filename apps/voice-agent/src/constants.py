@@ -21,8 +21,6 @@ class LogTag:
 
 
 SSE_DATA_PREFIX = "data:"
-# The frame shapes this worker reads, sent as the events route's wire parameter.
-EVENTS_WIRE = 2
 
 # The API's code for a 503 while GAIA is switched off for an upgrade (apps/api/app/constants/error_codes.py).
 MAINTENANCE_ERROR_CODE = "MAINTENANCE"
@@ -77,7 +75,6 @@ VOICE_SYSTEM_PROMPT = (
 __all__ = [
     "LogTag",
     "SSE_DATA_PREFIX",
-    "EVENTS_WIRE",
     "MAINTENANCE_ERROR_CODE",
     "MAINTENANCE_LINE",
     "FRONTEND_STREAM_TOPIC",
