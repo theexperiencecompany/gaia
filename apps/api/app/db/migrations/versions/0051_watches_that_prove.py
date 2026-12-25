@@ -4,8 +4,8 @@ A watch no longer saves an address into a page, waits for a second reading, or k
 entries in rows of their own. No watch was ever released, so those on a development database end
 here: what they saved to read by means nothing to the code that reads now.
 
-Revision ID: 0050_watches_that_prove
-Revises: 0049_task_asks
+Revision ID: 0051_watches_that_prove
+Revises: 0050_task_asks
 Create Date: 2026-12-25
 """
 
@@ -15,8 +15,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0050_watches_that_prove"
-down_revision: str | Sequence[str] | None = "0049_task_asks"
+revision: str = "0051_watches_that_prove"
+down_revision: str | Sequence[str] | None = "0050_task_asks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
