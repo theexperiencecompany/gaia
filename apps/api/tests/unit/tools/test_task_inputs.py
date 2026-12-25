@@ -2,14 +2,16 @@
 
 from datetime import UTC, date, datetime, time
 from typing import Annotated
+from unittest.mock import AsyncMock, patch
 
 from pydantic import TypeAdapter
 import pytest
 import time_machine
 
-from app.agents.tools.task_inputs import read_due, read_time, words_of
+from app.agents.tools import task_inputs
+from app.agents.tools.task_inputs import StartInput, read_due, read_start, read_time, words_of
 from app.constants.tasks import TaskFlag
-from app.schemas.tasks import DueInput
+from app.schemas.tasks import DueInput, WatchReadRequest, WatchReadResponse, WatchTriggerInput
 from app.utils.errors import AppError
 
 ZONE = "Asia/Kolkata"
@@ -81,3 +83,66 @@ def test_what_is_no_time_says_which_field_and_how_to_write_one() -> None:
 def test_the_model_sees_the_words_of_an_enum_and_nothing_else() -> None:
     shown = TypeAdapter(Annotated[TaskFlag, words_of(TaskFlag)]).json_schema()
     assert shown == {"type": "string", "enum": [flag.value for flag in TaskFlag]}
+
+
+LAMP = WatchTriggerInput.model_validate(
+    {
+        "sentence": "this lamp drops below 40",
+        "template": "threshold",
+        "source": {"rung": "page", "label": "Lamp"},
+        "condition": {"direction": "below", "value": 40},
+        "every_minutes": 60,
+    }
+)
+
+
+async def _watching(read: WatchReadResponse, **said: object) -> tuple[object, AsyncMock, AsyncMock]:
+    """Set up a watch from what the model filled in, with each way of reading it answering read."""
+    start = StartInput.model_validate({"kind": "watch", "watch": LAMP.sentence, **said})
+    with (
+        patch.object(task_inputs, "read_sentence", AsyncMock(return_value=read)) as page,
+        patch.object(task_inputs, "read_app_sentence", AsyncMock(return_value=read)) as app,
+        time_machine.travel(NOW, tick=False),
+    ):
+        return await read_start("u1", start, ZONE), page, app
+
+
+async def test_a_watch_on_a_page_ends_when_they_said() -> None:
+    made, page, app = await _watching(
+        WatchReadResponse(watch=LAMP), url="https://x.co/lamp", max_times=2, until="3d"
+    )
+    ends = datetime(2026, 3, 12, 18, 0, 5, tzinfo=UTC)
+    assert made == LAMP.model_copy(update={"max_fires": 2, "expires_at": ends})
+    asked = WatchReadRequest(sentence=LAMP.sentence, url="https://x.co/lamp")
+    page.assert_awaited_once_with("u1", asked, ZONE)
+    app.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("arguments", "passed"), [({"board": "b1"}, {"board": "b1"}), (None, {})])
+async def test_a_watch_inside_an_app_is_read_with_its_tool(
+    arguments: dict[str, str] | None, passed: dict[str, str]
+) -> None:
+    _, page, app = await _watching(
+        WatchReadResponse(watch=LAMP), tool="TRELLO_GET_CARD", arguments=arguments
+    )
+    app.assert_awaited_once_with("u1", LAMP.sentence, "TRELLO_GET_CARD", passed, ZONE)
+    page.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("read", "why"),
+    [
+        (
+            WatchReadResponse(question="Which size?"),
+            "Ask the user this first, then try again: Which size?",
+        ),
+        (
+            WatchReadResponse(trouble="the page needs a sign-in"),
+            "GAIA can't keep an eye on that: the page needs a sign-in",
+        ),
+    ],
+)
+async def test_a_watch_gaia_cannot_set_up_says_why(read: WatchReadResponse, why: str) -> None:
+    with pytest.raises(AppError) as refused:
+        await _watching(read)
+    assert refused.value.message == why

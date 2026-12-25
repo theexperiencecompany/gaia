@@ -101,7 +101,31 @@ def test_an_ask_that_does_not_hold_goes_back_with_the_problem_named(
 
 
 def test_a_line_as_long_as_it_may_be_holds() -> None:
-    assert _problems(_priced(happened="D" * 110, send_question="$84,960" + "y" * 63)) == []
+    longest = _priced(
+        happened="D" * 110,
+        send_question="$84,960" + "y" * 63,
+        because="b" * 140,
+        their_words="w" * 120,
+    )
+    assert _problems(longest) == []
+
+
+def test_a_question_too_says_what_happened() -> None:
+    asked = _decision(
+        draft="keep", reply_needs="their_answer", happened="", send_question="", question="Which?"
+    )
+    assert _problems(asked) == ["something waits for the user, so say in happened what happened"]
+
+
+@pytest.mark.parametrize("said", ['"We can do Friday."', "we can do friday", "‘We can do Friday’"])
+def test_words_count_as_theirs_however_a_mail_program_quotes_or_breaks_them(said: str) -> None:
+    quoted = _view("m1", "Dana <dana@northwind.io>", body="Fine:\n> We can\n> do Friday, or later")
+    (found,) = proven_facts(
+        _decision(happened="Dana can do Friday.", facts=[{"text": "Friday", "said": said}]),
+        _facts(quoted),
+        mail="",
+    )
+    assert found.said_by == "Dana"
 
 
 @pytest.mark.parametrize(("length", "holds"), [(200, True), (201, False)])
@@ -118,6 +142,7 @@ def test_a_question_is_short_enough_to_read_in_a_list(length: int, holds: bool) 
         ({"state": "done", "draft": "keep"}, DraftStanding.NONE),
         ({"state": "done", "draft": "remove"}, DraftStanding.OURS),
         ({"state": "action_needed", "draft": "keep"}, DraftStanding.NONE),
+        ({"state": "action_needed", "draft": "keep"}, DraftStanding.OURS),
         ({"draft": "keep"}, DraftStanding.THEIRS),
     ],
 )
@@ -125,7 +150,7 @@ def test_a_thread_that_waits_for_nothing_of_the_users_needs_no_words(
     said: dict[str, object], standing: DraftStanding
 ) -> None:
     silent = _decision(happened="", send_question="", **said)
-    assert _problems(silent, _facts(DANA, standing=standing)) == []
+    assert _problems(silent, _facts(DANA, standing=standing, kept=DRAFTED)) == []
 
 
 def test_a_draft_that_still_fits_needs_its_words_again() -> None:
@@ -296,6 +321,11 @@ def test_a_file_named_on_a_mail_can_prove_a_fact() -> None:
         ("Dr. Maximiliane von Berg <dana@northwind.io>", "Maximiliane"),
         ('"Whitlock, Dana" <dana@northwind.io>', "Dana"),
         ("M. <dana@northwind.io>", "M."),
+        ('"Sarah Chen, PhD" <dana@northwind.io>', "Sarah"),
+        ('"Whitlock, Dana, M.D." <dana@northwind.io>', "Dana"),
+        ('"Northwind, Inc." <dana@northwind.io>', "Northwind"),
+        ('"Keller, Brown, Ito" <dana@northwind.io>', "Keller, Brown, Ito"),
+        ('"dana@acme.dev on Slack" <dana@northwind.io>', "dana@acme.dev on Slack"),
         ("dana@northwind.io", "dana@northwind.io"),
     ],
 )

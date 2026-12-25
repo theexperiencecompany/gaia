@@ -32,6 +32,10 @@ _NOT_A_DIGIT = re.compile(r"\D")
 _NO_CENTS = re.compile(r"[.,]00(?=\D*$)")
 #: Characters mail programs and models write differently for the same thing.
 _SAME = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "\u00a0": " "})
+_BREAKS = re.compile(r"\s+")
+_SPACE = " "
+#: What a quote is wrapped in or ends on, which says nothing of whether it is one.
+_EDGES = "\"' ."
 _QUOTED_LINE = re.compile(r"^[>\s]+", re.MULTILINE)
 
 
@@ -111,7 +115,7 @@ def _mail_that_says(words: str, facts: MailFacts) -> GmailMessageView | None:
         (
             message
             for message in reversed(facts.messages)
-            if not_theirs.isdisjoint(message.labels) and _plain(words) in _plain(_words_of(message))
+            if not_theirs.isdisjoint(message.labels) and _says(message, _plain(words))
         ),
         None,
     )
@@ -119,11 +123,12 @@ def _mail_that_says(words: str, facts: MailFacts) -> GmailMessageView | None:
 
 def proven_facts(decision: MailDecision, facts: MailFacts, *, mail: str) -> list[AskFact]:
     """Return the facts the user can check in the lines they read, or in the mail that waits with them."""
-    shown = _plain("\n".join([*_lines_of(decision), mail]))
+    shown = [_plain(line) for line in (*_lines_of(decision), mail)]
     return [
         source
         for fact in decision.facts
-        if _plain(fact.text) in shown and (source := _source_of(fact, facts)) is not None
+        if any(_plain(fact.text) in line for line in shown)
+        and (source := _source_of(fact, facts)) is not None
     ]
 
 
@@ -151,7 +156,7 @@ def _unproven_amounts(decision: MailDecision, facts: MailFacts) -> list[str]:
 
 def _digits(amount: str) -> str:
     """Return an amount's digits alone, cents that are nothing left out, however it is written."""
-    return _NOT_A_DIGIT.sub("", _NO_CENTS.sub("", amount.strip()))
+    return _NOT_A_DIGIT.sub("", _NO_CENTS.split(amount)[0])
 
 
 def _source_of(fact: StatedFact, facts: MailFacts) -> AskFact | None:
@@ -160,7 +165,7 @@ def _source_of(fact: StatedFact, facts: MailFacts) -> AskFact | None:
     if not said:
         return None
     for message in reversed([*facts.messages, *facts.new_mail]):
-        if GMAIL_DRAFT_LABEL not in message.labels and said in _plain(_words_of(message)):
+        if GMAIL_DRAFT_LABEL not in message.labels and _says(message, said):
             return AskFact(
                 text=fact.text.strip(),
                 said=fact.said.strip(),
@@ -176,7 +181,8 @@ def _source_of(fact: StatedFact, facts: MailFacts) -> AskFact | None:
 
 
 def _all_read(facts: MailFacts) -> Iterator[str]:
-    yield from map(_words_of, [*facts.messages, *facts.new_mail])
+    for message in (*facts.messages, *facts.new_mail):
+        yield from _words_of(message)
     yield from _known(facts)
 
 
@@ -185,9 +191,13 @@ def _known(facts: MailFacts) -> tuple[str, ...]:
     return (*facts.answers, *facts.instructions, facts.notes, facts.about_user)
 
 
-def _words_of(message: GmailMessageView) -> str:
-    files = "\n".join(map(file_name, message.attachments))
-    return f"{message.subject}\n{message.body or message.snippet}\n{files}"
+def _words_of(message: GmailMessageView) -> tuple[str, ...]:
+    """Return a mail's subject, its text and the name of each file on it."""
+    return message.subject, message.body or message.snippet, *map(file_name, message.attachments)
+
+
+def _says(message: GmailMessageView, plain: str) -> bool:
+    return any(plain in _plain(part) for part in _words_of(message))
 
 
 def _name_of(sender: str) -> str:
@@ -204,4 +214,5 @@ def _sent_at(message: GmailMessageView) -> datetime | None:
 
 def _plain(words: str) -> str:
     """Return words as they are compared: one case, one kind of quote and dash, no line breaks."""
-    return " ".join(_QUOTED_LINE.sub("", words.translate(_SAME)).casefold().split()).strip("\"' .")
+    alike = _QUOTED_LINE.sub("", words.translate(_SAME)).casefold()
+    return _BREAKS.sub(_SPACE, alike).strip(_EDGES)

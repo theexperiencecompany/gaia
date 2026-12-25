@@ -26,6 +26,36 @@ from app.services.tasks.jobs.mail_thread.standing import DraftStanding, read_sta
 from app.services.tasks.jobs.shape import NeedsApprovalError, Writer
 
 #: What mail programs put before the subject of an answer or a passed-on mail.
+#: What people and companies write after their name and a comma.
+_SUFFIXES = frozenset(
+    [
+        "phd",
+        "md",
+        "dds",
+        "jd",
+        "mba",
+        "cpa",
+        "esq",
+        "pe",
+        "rn",
+        "jr",
+        "sr",
+        "ii",
+        "iii",
+        "iv",
+        "inc",
+        "llc",
+        "llp",
+        "ltd",
+        "plc",
+        "corp",
+        "co",
+        "gmbh",
+        "ag",
+        "sa",
+        "bv",
+    ]
+)
 _ANSWERED = re.compile(r"^(?:(?:re|fwd?)\s*:\s*)+", re.IGNORECASE)
 
 
@@ -309,9 +339,17 @@ def _called(name: str) -> str:
     """Return what somebody is called in a sentence: their first name past any title, or all of an address."""
     if "@" in name:
         return name
+    parts = [part for part in map(str.strip, name.split(",")) if not _is_a_suffix(part)]
+    if len(parts) not in (1, 2):
+        return name
     # "Whitlock, Dana" is how some address books write it.
-    given = name.partition(",")[2].strip() or name
+    given = parts[-1]
     return next((word for word in given.split() if not word.endswith(".")), given)
+
+
+def _is_a_suffix(part: str) -> bool:
+    """Whether what follows a comma in a name is a degree or a company's form, like "PhD" or "Inc."."""
+    return part.replace(".", "").casefold() in _SUFFIXES
 
 
 def _people(header: str) -> list[str]:

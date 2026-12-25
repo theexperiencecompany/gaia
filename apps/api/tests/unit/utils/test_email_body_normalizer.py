@@ -289,6 +289,7 @@ class TestHtmlToText:
             "<tr><td>Time</td><td>12/13/2026</td></tr></table>"
         )
         assert html_to_text(html) == "Device type iOS\n\nTime 12/13/2026"
+        assert html_to_text("<p>un<b>believ</b>able</p>") == "unbelievable"
 
 
 class TestQuotedRepliesAreKept:

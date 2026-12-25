@@ -338,10 +338,14 @@ async def test_mail_that_comes_while_a_question_is_open_is_read_with_it(
 ) -> None:
     first = gmail.receive(THREAD, NOW - HOUR)
     task = await _follow()
-    gmail.says = [decision(question="Which floor plan does Priya mean?")]
+    gmail.says = [
+        decision(question="Which floor plan does Priya mean?", choices=["The flat", "The loft"])
+    ]
     await _hear(db, task, first)
     await _run(task)
     assert await _question(task) == "Which floor plan does Priya mean?"
+    asked = await open_question_of(ME, WaiterKind.TASK, task)
+    assert asked is not None and asked.choices == ["The flat", "The loft"]
 
     gmail.says = [decision(log="She wrote again")]
     await _hear(db, task, gmail.receive(THREAD, NOW, body="Any update?"))

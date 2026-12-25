@@ -119,6 +119,7 @@ def test_everything_a_task_has_is_shown_on_the_users_clock() -> None:
             "kind": "approval",
             "group": "decide",
             "id": "a",
+            "happened": "A slot is free.",
             "prompt": "Book the slot?",
             "choices": [],
         },
@@ -168,7 +169,7 @@ def test_everything_a_task_has_is_shown_on_the_users_clock() -> None:
         "details": "Check the site",
         "checklist": [{"id": "l", "title": "Photos", "completed": True}],
         "builds_on": [{"id": "6812f0b3c9a14e2b7d5a9b02", "title": "Passport"}],
-        "asking_the_user": "Book the slot?",
+        "asking_the_user": "A slot is free. Book the slot?",
         "tells_the_user": "silent",
         "notes": ["canvas.md", "activity.md"],
     }
