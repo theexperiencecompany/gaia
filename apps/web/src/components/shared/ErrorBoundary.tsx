@@ -79,7 +79,8 @@ class ErrorBoundary extends React.Component<
               variant="default-soft"
               onPress={() => window.history.back()}
             >
-              <ChevronLeft width={20} /> Back
+              <ChevronLeft width={20} />
+              Back
             </GaiaButton>
           </div>
         </div>

@@ -48,12 +48,12 @@
       "!**/pnpm-lock.yaml",
       "!**/*.lock",
       "!**/.env*",
-      "!**/*.d.ts",
+      "!!**/*.d.ts",
       "!**/tsconfig.tsbuildinfo",
       "!**/*.log",
       "!**/.DS_Store",
       "!**/*.generated.ts",
-      "!**/*.generated.json",
+      "!!**/*.generated.json",
       "!libs/shared/ts/src/analytics/generated/analytics-catalog.json",
       "!apps/web/src/**/i18n/*.json"
     ]
@@ -328,6 +328,37 @@
       }
     },
     {
+      "includes": [
+        "apps/web/src/**/*.tsx",
+        "!**/*.test.tsx",
+        "!apps/web/src/__tests__/**",
+        "!apps/web/src/**/dev/**",
+        "!apps/web/src/components/ui/**",
+        "!apps/web/src/components/card-kit/press.tsx",
+        "!apps/web/src/components/card-kit/OptionToggle.tsx",
+        "!apps/web/src/features/landing/components/demo/**",
+        "!apps/web/src/features/landing/components/features/demos/**",
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/browser/components/PageList.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "button": "Use GaiaButton for a button, or Press (@/components/card-kit/press) for a clickable row or card.",
+                  "textarea": "Use HeroUI's TextArea.",
+                  "select": "Use HeroUI's Select."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/src/features/desktop-popup/desktop-popup.css"],
       "linter": {
         "rules": {
@@ -391,7 +422,6 @@
         "!apps/web/src/features/landing/components/home/traits/MorningBrief.tsx",
         "!apps/web/src/features/landing/components/iphone/**",
         "!apps/web/src/features/landing/components/phone/**",
-        "!apps/web/src/features/landing/components/sections/TiredBoringAssistants.tsx",
         "!apps/web/src/features/pricing/components/receipt-printer/**",
         "!apps/web/src/features/settings/components/usage/UsageHeatmap.tsx",
         "!apps/web/src/features/use-cases/components/PublishWorkflowCTA.tsx"
@@ -462,16 +492,15 @@
         "!apps/web/src/features/chat/components/interface/founder-letter/**",
         "!apps/web/src/features/landing/components/demo/**/*DemoConstants.ts",
         "!apps/web/src/features/landing/components/demo/DemoFinalCards.tsx",
-        "!apps/web/src/features/landing/components/demo/DemoSidebar.tsx",
         "!apps/web/src/features/landing/components/features/demos/DiscordBotDemo.tsx",
         "!apps/web/src/features/landing/components/features/demos/MobileDemo.tsx",
         "!apps/web/src/features/landing/components/features/demos/TelegramBotDemo.tsx",
         "!apps/web/src/features/landing/components/iphone/**",
         "!apps/web/src/features/landing/components/phone/**",
         "!apps/web/src/features/landing/components/sections/BotsShowcaseSection.tsx",
-        "!apps/web/src/features/landing/components/sections/TiredBoringAssistants.tsx",
         "!apps/web/src/features/landing/data/brandContent.ts",
-        "!apps/web/src/features/mascot/**",
+        "!apps/web/src/features/mascot/lib/handPictures.ts",
+        "!apps/web/src/features/mascot/lib/player.ts",
         "!apps/web/src/features/not-found/components/BoxScene.tsx",
         "!apps/web/src/features/not-found/components/MapScene.tsx",
         "!apps/web/src/features/settings/components/usage/shareActivityCard.ts",
@@ -484,9 +513,19 @@
         "!libs/shared/ts/src/cards/file-types.ts",
         "!libs/shared/ts/src/cards/thread/**",
         "!libs/shared/ts/src/chat/fixtures.ts",
-        "!libs/shared/ts/src/icons/**"
+        "!libs/shared/ts/src/icons/**",
+        "!libs/shared/ts/src/mascot/skinCatalog.ts",
+        "!libs/shared/ts/src/mascot/nameBadge.ts",
+        "!libs/shared/ts/src/mascot/options.ts",
+        "!libs/shared/ts/src/sign-in/**"
       ],
       "plugins": ["./config/biome-rules/no-color-value.grit"]
+    },
+    {
+      "includes": ["libs/shared/ts/src/sign-in/room.ts"],
+      "linter": {
+        "rules": { "correctness": { "useHookAtTopLevel": "off" } }
+      }
     },
     {
       "includes": ["apps/web/src/**", "!apps/web/src/lib/clipboard.ts"],

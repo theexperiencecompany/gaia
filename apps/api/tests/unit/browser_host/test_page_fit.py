@@ -1,0 +1,182 @@
+"""Which page is held at which viewer's size, when two pages are watched at once."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, cast
+
+import pytest
+
+from app.browser_host.cdp_mux import CdpCommandError
+from app.browser_host.page_fit import PageFit, Viewport
+from app.constants.browser import BROWSER_FIT_MAX_PX, BROWSER_FIT_MAX_SCALE, BROWSER_FIT_MIN_PX
+from tests.unit.browser_host.conftest import FakeMux
+
+pytestmark = pytest.mark.unit
+
+_FIT = "Emulation.setDeviceMetricsOverride"
+_UNFIT = "Emulation.clearDeviceMetricsOverride"
+_SCROLLBARS = "Emulation.setScrollbarsHidden"
+_PHONE = Viewport(width=390, height=700, scale=2)
+_TABLET = Viewport(width=800, height=1000)
+
+
+async def _held() -> tuple[PageFit, FakeMux]:
+    mux = FakeMux()
+    fit = PageFit(cast(Any, mux))
+    await fit.give_to_user()
+    await fit.ask("phone", _PHONE)
+    await fit.ask("tablet", _TABLET)
+    mux.calls.clear()
+    return fit, mux
+
+
+async def test_a_page_is_sized_only_while_the_user_holds_the_browser() -> None:
+    mux = FakeMux()
+    fit = PageFit(cast(Any, mux))
+
+    await fit.ask("phone", _PHONE)
+    assert (fit.applied("phone"), mux.calls) == (None, [])
+
+    await fit.give_to_user()
+    assert fit.applied("phone") == _PHONE
+    # In this order, and never as a mobile device: GAIA's desktop identity does not change.
+    assert mux.calls == [
+        (_SCROLLBARS, {"hidden": True}, "phone"),
+        (_FIT, {"width": 390, "height": 700, "deviceScaleFactor": 2, "mobile": False}, "phone"),
+    ]
+
+
+async def test_one_viewer_leaving_gives_back_its_own_page_and_no_other() -> None:
+    fit, mux = await _held()
+
+    await fit.leave("phone")
+
+    assert (fit.applied("phone"), fit.applied("tablet")) == (None, _TABLET)
+    assert mux.calls == [(_UNFIT, None, "phone"), (_SCROLLBARS, {"hidden": False}, "phone")]
+
+
+@pytest.mark.parametrize("goes", ["leave", "forget"])
+async def test_a_viewer_that_went_is_not_sized_for_at_the_next_handoff(goes: str) -> None:
+    fit, mux = await _held()
+
+    if goes == "leave":
+        await fit.leave("phone")
+    else:
+        fit.forget("phone")
+        assert (fit.applied("phone"), mux.calls) == (None, [])
+    await fit.give_to_agent()
+    await fit.give_to_user()
+
+    assert (fit.applied("phone"), fit.applied("tablet")) == (None, _TABLET)
+
+
+async def test_a_viewer_leaving_a_page_gaia_already_took_back_undoes_nothing() -> None:
+    fit, mux = await _held()
+    await fit.give_to_agent()
+    mux.calls.clear()
+
+    await fit.leave("phone")
+
+    assert mux.calls == []
+
+
+async def test_a_size_asked_for_after_gaia_took_the_browser_back_waits_for_the_next_handoff() -> (
+    None
+):
+    fit, mux = await _held()
+    await fit.give_to_agent()
+    mux.calls.clear()
+
+    await fit.ask("phone", _TABLET)
+
+    assert (fit.applied("phone"), mux.calls) == (None, [])
+    assert fit.user_holds is False
+
+
+async def test_a_desktop_viewer_that_never_asked_for_a_size_leaves_quietly() -> None:
+    fit, mux = await _held()
+
+    await fit.leave("desktop")
+    fit.forget("desktop")
+
+    assert mux.calls == []
+
+
+async def test_a_resize_under_way_as_gaia_takes_over_never_lands_after_it() -> None:
+    """The page GAIA then worked on kept the phone's size, with nothing left to undo it."""
+    fit, mux = await _held()
+    answer, resizing, may_resize = mux.send_raw, asyncio.Event(), asyncio.Event()
+
+    async def _slow(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == _SCROLLBARS and params == {"hidden": True}:
+            resizing.set()
+            await may_resize.wait()
+        return await answer(method, params, session_id)
+
+    cast(Any, mux).send_raw = _slow
+    turned = asyncio.create_task(fit.ask("phone", _TABLET))
+    await resizing.wait()
+    taken = asyncio.create_task(fit.give_to_agent())
+    await asyncio.sleep(0)
+    may_resize.set()
+    await asyncio.gather(turned, taken)
+
+    sized = [method for method, _, page in mux.calls if page == "phone" and method != _SCROLLBARS]
+    assert sized == [_FIT, _UNFIT]
+    assert fit.applied("phone") is None
+
+
+@pytest.mark.parametrize("fails", [_UNFIT, _SCROLLBARS])
+async def test_a_page_not_given_its_size_back_is_tried_again_at_the_next_takeover(
+    fails: str,
+) -> None:
+    fit, mux = await _held()
+    answer = mux.send_raw
+
+    async def _failing(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == fails:
+            raise CdpCommandError({"message": "not now"})
+        return await answer(method, params, session_id)
+
+    cast(Any, mux).send_raw = _failing
+    with pytest.raises(CdpCommandError):
+        await fit.give_to_agent()
+    cast(Any, mux).send_raw = answer
+    mux.calls.clear()
+
+    await fit.give_to_agent()
+
+    assert (_UNFIT, None, "phone") in mux.calls
+    assert (_SCROLLBARS, {"hidden": False}, "phone") in mux.calls
+
+
+async def test_a_page_that_closes_as_it_is_given_its_size_back_ends_quietly() -> None:
+    fit, mux = await _held()
+    answer = mux.send_raw
+
+    async def _closes(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        fit.forget("phone")
+        return await answer(method, params, session_id)
+
+    cast(Any, mux).send_raw = _closes
+    await fit.leave("phone")
+
+    assert fit.applied("phone") is None
+
+
+@pytest.mark.parametrize(
+    ("asked", "held"),
+    [
+        ((1, 99999, 0.5), (BROWSER_FIT_MIN_PX, BROWSER_FIT_MAX_PX, 1)),
+        ((390, 700, 1.5), (390, 700, 1.5)),
+        ((390, 700, 3), (390, 700, BROWSER_FIT_MAX_SCALE)),
+    ],
+)
+def test_a_screen_is_held_to_what_a_page_can_be_laid_out_and_drawn_at(
+    asked: tuple[int, int, float], held: tuple[int, int, float]
+) -> None:
+    width, height, scale = asked
+    viewport = Viewport(width=width, height=height, scale=scale)
+
+    assert (viewport.width, viewport.height, viewport.scale) == held

@@ -8,7 +8,7 @@ import { connect } from "@/config/appConfig";
 export function FooterBar() {
   return (
     // Three columns rather than space-between, so the company stays in the middle of the footer.
-    <div className="mx-auto mt-14 grid max-w-6xl items-center justify-items-center gap-5 text-[15px] text-ink sm:grid-cols-3">
+    <div className="mx-auto mt-14 grid max-w-6xl items-center justify-items-center gap-5 copy-note text-ink sm:grid-cols-3">
       <StatusBadge />
       <Link
         href="https://twitter.com/madebyexp"

@@ -30,7 +30,7 @@ export function ComboUseCases({ data, t }: ComboSectionProps) {
           <div
             key={useCase.title}
             className={surfaceVariants({
-              className: "rounded-[2rem] transition-colors hover:bg-card-hover",
+              className: "rounded-4xl transition-colors hover:bg-card-hover",
             })}
           >
             <div className="mb-3 flex items-start gap-3">

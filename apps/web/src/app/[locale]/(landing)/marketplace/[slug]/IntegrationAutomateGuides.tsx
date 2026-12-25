@@ -20,7 +20,7 @@ export function IntegrationAutomateGuides({
       className={surfaceVariants({
         tone: "panel",
         size: "lg",
-        className: "rounded-[2rem] space-y-6",
+        className: "rounded-4xl space-y-6",
       })}
     >
       <div>
@@ -39,7 +39,7 @@ export function IntegrationAutomateGuides({
             className={surfaceVariants({
               tone: "raised",
               className:
-                "rounded-[2rem] group transition-colors select-none hover:bg-card-hover",
+                "rounded-4xl group transition-colors select-none hover:bg-card-hover",
             })}
           >
             <h3 className="mb-1 text-base font-medium text-ink group-hover:text-accent">

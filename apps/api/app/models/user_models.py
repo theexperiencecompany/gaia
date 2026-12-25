@@ -23,6 +23,7 @@ from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, StoredEmail
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences
+from app.models.mascot_models import Mascot
 from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
@@ -263,12 +264,8 @@ class OnboardingPreferences(BaseModel):
         return None if v == "" else v
 
 
-class OnboardingAnswers(BaseModel):
-    """The wizard's answers — Q1 (profession), Q2 (needs) and Q3 (where they heard of GAIA).
-
-    The name is derived from the email server-side, so it is not submitted;
-    nothing else is generated at onboarding, so nothing else is collected.
-    """
+class OnboardingDraft(BaseModel):
+    """The answers given so far, saved as each question is confirmed."""
 
     profession: str = Field(
         ..., min_length=1, max_length=PROFESSION_MAX_LENGTH, description="User's profession"
@@ -283,20 +280,6 @@ class OnboardingAnswers(BaseModel):
         max_length=OTHER_NEED_MAX_LENGTH,
         description="What the user typed under 'Something else' in Q2, verbatim",
     )
-    language: str | None = Field(
-        default=None,
-        description='The web locale the wizard ran in, reduced to a primary subtag ("de", "pt")',
-    )
-    heard_from: HeardFrom | None = Field(
-        default=None,
-        description="Where the user says they first heard about GAIA (onboarding Q3)",
-    )
-
-    @field_validator("language", mode="before")
-    @classmethod
-    def validate_language(cls, v: object) -> object:
-        """Keep only the primary subtag of a browser locale."""
-        return clean_language(v) if isinstance(v, str) else v
 
     @field_validator("needs", mode="before")
     @classmethod
@@ -319,6 +302,29 @@ class OnboardingAnswers(BaseModel):
     def validate_other_need(cls, v: str | None) -> str | None:
         """Tidy what the user typed; nothing left reads as no answer."""
         return clean_other_need(v)
+
+
+class OnboardingAnswers(OnboardingDraft):
+    """The wizard's answers — Q1 (profession), Q2 (needs) and Q3 (where they heard of GAIA).
+
+    The name is derived from the email server-side, so it is not submitted;
+    nothing else is generated at onboarding, so nothing else is collected.
+    """
+
+    language: str | None = Field(
+        default=None,
+        description='The web locale the wizard ran in, reduced to a primary subtag ("de", "pt")',
+    )
+    heard_from: HeardFrom | None = Field(
+        default=None,
+        description="Where the user says they first heard about GAIA (onboarding Q3)",
+    )
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, v: object) -> object:
+        """Keep only the primary subtag of a browser locale."""
+        return clean_language(v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def require_an_answer_to_q2(self) -> "OnboardingAnswers":
@@ -422,11 +428,19 @@ class OnboardingSubdocument(BaseModel):
     overlay_opacity: int = 40
 
 
+class AccountDeletionState(BaseModel):
+    """An account its owner asked to delete: locked, and erased once erase_after passes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    erase_after: datetime = Field(..., description="When the account is erased for good")
+
+
 class UserDocument(StoredDocument, HoldsQuietHours):
     """A user: the users row with its onboarding and platform links (their own tables) composed in.
 
-    quiet_hours and first_steps are composed from users columns; onboarding, platform_links and
-    platform_links_connected_at from child tables (see repositories/users.py).
+    quiet_hours and first_steps are composed from users columns; onboarding, platform_links,
+    platform_links_connected_at and deletion from child tables (see repositories/users.py).
     """
 
     email: StoredEmail
@@ -443,6 +457,9 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     onboarding: OnboardingSubdocument | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
+    #: Each EmailTopic turned on or off by itself; an unset one is on. A newer build's topic stays
+    #: as it was stored, so an account loads after a rollback and its opt-out is not lost.
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     # Order in which a proactive message picks its ONE chat platform; unset
@@ -481,6 +498,8 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     feature_flags: FeatureFlagChoices | None = None
     # Self-host (local auth) accounts only; hosted users never carry a role.
     role: InstanceRole | None = None
+    #: Set while the account waits to be erased; every surface but restore and sign out is locked.
+    deletion: AccountDeletionState | None = None
 
 
 class UserHours(HoldsQuietHours):
@@ -550,6 +569,7 @@ class AuthenticatedUser(BaseModel):
     # ``GET /me`` keeps serving them.
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     chat_channel_priority: list[ChatChannel] | None = None
@@ -574,6 +594,7 @@ class AuthenticatedUser(BaseModel):
     signup_method: AuthenticationMethod | None = None
     last_login_at: datetime | None = None
     last_login_method: AuthenticationMethod | None = None
+    deletion: AccountDeletionState | None = None
 
     def with_timezone(self, timezone: str) -> "AuthenticatedUser":
         """A copy carrying the resolved home timezone (the model is frozen)."""
@@ -665,6 +686,7 @@ class AuthenticatedUserResponse(BaseModel):
     last_active_at: datetime | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     starred_voice_ids: list[str] | None = None
@@ -677,6 +699,11 @@ class AuthenticatedUserResponse(BaseModel):
     inactive_email_count: int | None = None
     first_steps: FirstStepsState | None = None
     role: InstanceRole | None = None
+    #: The user's own GAIA; absent until they have met it.
+    mascot: Mascot | None = None
+    deletion: AccountDeletionState | None = Field(
+        default=None, description="Set while the account waits to be erased; only restore is open"
+    )
 
 
 class PersonalizationBundle(BaseModel):

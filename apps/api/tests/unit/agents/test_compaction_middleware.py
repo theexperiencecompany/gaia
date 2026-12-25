@@ -51,6 +51,7 @@ from app.constants.summarization import (
     MIN_COMPACTION_SIZE,
 )
 from app.services.storage import JuiceFSUnavailable
+from tests._harness.waits import never
 from tests.helpers import last_await, present, state_graph
 
 
@@ -522,15 +523,10 @@ class _BrokenModel(BaseChatModel):
         raise RuntimeError("endpoint down")
 
 
-class _SlowModel:
-    """Stands in for an endpoint that answers after the compaction timeout."""
+class _SilentModel:
+    """Stands in for an endpoint that never answers."""
 
-    def __init__(self, delay: float) -> None:
-        self.delay = delay
-
-    async def ainvoke(self, _messages: object, config: object = None) -> object:
-        await asyncio.sleep(self.delay)
-        return AIMessage(content="too late")
+    ainvoke = staticmethod(never)
 
 
 _DIGEST_CAPTURE: dict = {"messages": None}
@@ -719,7 +715,7 @@ class TestLLMSummary:
         monkeypatch.setattr(
             "app.agents.middleware.compaction.COMPACTION_SUMMARY_TIMEOUT_SECONDS", 0.05
         )
-        mw = self._mw(_SlowModel(delay=1.0))
+        mw = self._mw(_SilentModel())
         big = "x" * 200_000
 
         async def handler(_req):

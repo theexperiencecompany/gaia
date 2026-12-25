@@ -160,7 +160,7 @@ export default function InboxZeroAiClient() {
               delay={i * 0.08}
               className={surfaceVariants({
                 tone: "panel",
-                className: "rounded-[2rem] flex items-start gap-3",
+                className: "rounded-4xl flex items-start gap-3",
               })}
             >
               <span className="mt-0.5 shrink-0 text-danger">✕</span>
@@ -185,7 +185,7 @@ export default function InboxZeroAiClient() {
               className={surfaceVariants({
                 tone: "panel",
                 size: "lg",
-                className: "rounded-[2rem] flex gap-5",
+                className: "rounded-4xl flex gap-5",
               })}
             >
               <span className="shrink-0 font-mono text-3xl font-bold text-ink-ghost">
@@ -266,7 +266,7 @@ export default function InboxZeroAiClient() {
                 delay={index * 0.1}
                 className={surfaceVariants({
                   tone: "panel",
-                  className: "rounded-[2rem] flex items-start gap-4",
+                  className: "rounded-4xl flex items-start gap-4",
                 })}
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tag-violet-soft text-sm font-semibold text-tag-violet">
@@ -304,7 +304,7 @@ export default function InboxZeroAiClient() {
           className={surfaceVariants({
             tone: "panel",
             size: "lg",
-            className: "rounded-[2rem] w-full max-w-3xl text-left",
+            className: "rounded-4xl w-full max-w-3xl text-left",
           })}
         >
           <div className="mb-4 flex flex-wrap gap-2">

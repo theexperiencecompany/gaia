@@ -1,12 +1,12 @@
+import { lookKey } from "@shared/mascot/composeLook";
+import type { MascotLook } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import type { MascotLook } from "@/features/mascot/config/mascot";
 import {
   createMascotPlayer,
   type MascotPlayer,
 } from "@/features/mascot/lib/player";
 import { followPointer } from "@/features/mascot/lib/pointer";
-import { lookKey } from "@/features/mascot/utils/composeLook";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 
 /** How far from its middle, in balls, the pointer has GAIA looking as far as it can. */
 const FULL_LOOK_BALLS = 1.6;

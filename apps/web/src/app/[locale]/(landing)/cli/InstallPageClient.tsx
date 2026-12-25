@@ -6,6 +6,7 @@ import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { PageGaia } from "@/components/shared/PageGaia";
@@ -44,20 +45,19 @@ function CodeBlock({ code }: Readonly<{ code: string }>) {
         tone: "panel",
         pad: "none",
         className:
-          "rounded-[2rem] relative flex items-center gap-2 p-1 px-4 hover:bg-tint transition-colors",
+          "rounded-4xl relative flex items-center gap-2 p-1 px-4 hover:bg-tint transition-colors",
       })}
     >
       <Tooltip closeDelay={0}>
         <Tooltip.Trigger className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={handleCopy}
+          <Press
+            onPress={handleCopy}
             className="w-full cursor-pointer text-left"
           >
             <code className="text-sm break-words text-accent max-sm:text-xs">
               {code}
             </code>
-          </button>
+          </Press>
         </Tooltip.Trigger>
         <Tooltip.Content>
           {copied ? "Copied!" : "Click to copy"}
@@ -221,7 +221,7 @@ export function InstallPageClient() {
       </section>
 
       <div className="mx-auto mt-14 w-full max-w-5xl px-4 sm:px-6">
-        <div className="relative aspect-video w-full overflow-hidden rounded-[2.75rem] bg-panel">
+        <div className="relative aspect-video w-full overflow-hidden rounded-5xl bg-panel">
           <Image
             src="/images/readme/self-host-installer.jpg"
             alt="The GAIA installer: Node.js, the GAIA CLI and Docker installed, then GAIA downloading with a progress bar and a row per service"

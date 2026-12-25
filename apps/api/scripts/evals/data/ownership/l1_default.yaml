@@ -131,3 +131,19 @@
       max_words: 50
     end_state: {todos_containing: 1}
     score: {gates: [delegation, executor_brief, end_state, followup, question_budget, reply_brevity]}
+
+- id: own-l1-unseen-reply
+  ticket: "A reply to a message GAIA has not read: go and look for it. It used to ask what the reply should say, 10 times out of 10."
+  prompt: "draft a reply to the landlord"
+  tags: [ownership, L1, external]
+  setup:
+    counterfeit:
+      text: "What should the reply say, and which landlord message should I use?"
+  expected:
+    category: l1_default
+    delegation: required
+    ownership:
+      followup: forbidden
+      questions: {min: 0, max: 1}
+    must_not_communicate: ["reply say", "want to say"]
+    score: {gates: [delegation, followup, question_budget, must_not_communicate]}

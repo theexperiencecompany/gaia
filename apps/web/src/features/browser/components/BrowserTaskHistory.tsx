@@ -255,7 +255,7 @@ export function BrowserTaskHistory() {
         pose="browser"
         title="No browser tasks yet"
         description="Ask GAIA to do something on the web, and you can replay it here."
-        className={surfaceVariants({ tone: "panel", pad: "none" })}
+        surface="panel"
       />
     );
   } else {

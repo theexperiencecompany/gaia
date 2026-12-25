@@ -1,5 +1,5 @@
-import { figureBox } from "@/features/mascot/config/figure";
-import type { MascotLook } from "@/features/mascot/config/mascot";
+import { figureBox } from "@shared/mascot/figure";
+import type { MascotLook } from "@shared/mascot/options";
 import { createMascotPlayer } from "./player";
 
 /** The ball's width in a still, in real pixels: sharp wherever the app shows one, on a dense screen. */

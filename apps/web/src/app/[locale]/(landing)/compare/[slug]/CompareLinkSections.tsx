@@ -60,7 +60,7 @@ export function CompareRelatedSections({
                 href={`/compare/${comp.slug}`}
                 className={surfaceVariants({
                   className:
-                    "rounded-[2rem] group transition-colors hover:bg-card-hover",
+                    "rounded-4xl group transition-colors hover:bg-card-hover",
                 })}
               >
                 <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-ink-strong group-hover:text-accent">
@@ -100,7 +100,7 @@ export function CompareRelatedSections({
                 href={`/for/${persona.slug}`}
                 className={surfaceVariants({
                   className:
-                    "rounded-[2rem] group transition-colors hover:bg-card-hover",
+                    "rounded-4xl group transition-colors hover:bg-card-hover",
                 })}
               >
                 <h3 className="mb-2 text-base font-medium text-ink-strong group-hover:text-accent">

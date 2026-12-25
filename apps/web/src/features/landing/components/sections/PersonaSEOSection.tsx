@@ -50,7 +50,7 @@ export default function PersonaSEOSection({
             key={stat.label}
             className={surfaceVariants({
               tone: "panel",
-              className: "rounded-[2rem] text-center",
+              className: "rounded-4xl text-center",
             })}
           >
             <p className="mb-1 text-2xl font-semibold text-accent">
@@ -72,7 +72,7 @@ export default function PersonaSEOSection({
               key={point}
               className={surfaceVariants({
                 tone: "panel",
-                className: "rounded-[2rem] flex items-start gap-3",
+                className: "rounded-4xl flex items-start gap-3",
               })}
             >
               <span className="mt-0.5 shrink-0 text-danger">✕</span>
@@ -92,7 +92,7 @@ export default function PersonaSEOSection({
               className={surfaceVariants({
                 tone: "panel",
                 size: "lg",
-                className: "rounded-[2rem]",
+                className: "rounded-4xl",
               })}
             >
               <h3 className="mb-3 text-lg font-medium text-success">
@@ -126,7 +126,7 @@ export default function PersonaSEOSection({
               className={surfaceVariants({
                 tone: "panel",
                 className:
-                  "rounded-[2rem] group transition-colors hover:bg-card-hover",
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
               })}
             >
               <h3 className="mb-2 text-base font-medium text-ink-strong transition-colors group-hover:text-accent">

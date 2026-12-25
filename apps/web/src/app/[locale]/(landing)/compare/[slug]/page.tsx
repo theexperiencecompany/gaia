@@ -1,18 +1,16 @@
 import { surfaceVariants } from "@shared/cards/surface";
-import { buttonVariants } from "@/components/shared/buttonVariants";
 import "../../../../styles/content.css";
 import { Tick02Icon } from "@icons";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { BrandIcon } from "@/components/seo/BrandIcon";
+import { ConnectToolSection } from "@/components/seo/ConnectToolSection";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { GaiaVsTable } from "@/components/seo/GaiaVsTable";
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
-import { SiteLink } from "@/components/seo/SiteLink";
 import { VersusLogos } from "@/components/seo/VersusLogos";
 import { getTranslatedAlternative } from "@/features/alternatives/data/getTranslatedAlternative";
 import {
@@ -258,7 +256,7 @@ export default async function ComparisonPage({ params }: PageProps) {
         <section
           className={surfaceVariants({
             size: "lg",
-            className: "rounded-[2rem] mb-16",
+            className: "rounded-4xl mb-16",
           })}
         >
           <h2 className="title-part mb-4">{t("comparisons.the_verdict")}</h2>
@@ -270,32 +268,11 @@ export default async function ComparisonPage({ params }: PageProps) {
 
         {/* Connect CTA: only rendered when the marketplace page exists */}
         {marketplacePath && (
-          <section
-            className={surfaceVariants({
-              size: "lg",
-              className: "rounded-[2rem] mb-16",
-            })}
-          >
-            <h2 className="title-part mb-3 flex items-center gap-2.5">
-              <BrandIcon
-                name={data.name}
-                slug={data.slug}
-                size={22}
-                decorative
-              />
-              <span>Connect {data.name} to GAIA</span>
-            </h2>
-            <p className="mb-6 leading-relaxed text-ink-muted">
-              Use {data.name} with your AI assistant: connect it in under two
-              minutes, then automate {data.name} workflows in plain English.
-            </p>
-            <SiteLink
-              href={marketplacePath}
-              className={buttonVariants({ variant: "primary" })}
-            >
-              Connect {data.name}
-            </SiteLink>
-          </section>
+          <ConnectToolSection
+            name={data.name}
+            slug={data.slug}
+            marketplacePath={marketplacePath}
+          />
         )}
 
         {/* FAQ */}

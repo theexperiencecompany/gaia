@@ -167,7 +167,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
                     <Header
                       className={toneVariants({
                         tone: "faint",
-                        className: "py-1 text-xs",
+                        className: "text-xs",
                       })}
                     >
                       Ask GAIA
@@ -203,7 +203,7 @@ const BaseCardView: React.FC<BaseCardViewProps> = ({
                     <Header
                       className={toneVariants({
                         tone: "faint",
-                        className: "py-1 text-xs",
+                        className: "text-xs",
                       })}
                     >
                       Navigation

@@ -10,7 +10,7 @@ import Image from "next/image";
 import type React from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { BOT_LINKS } from "@/features/bots/constants";
 import { cn } from "@/lib/utils";
 import { vanityTarget } from "../../../../../vanity-redirects.mjs";
@@ -81,7 +81,7 @@ const DEMO_CTA: Record<
 > = {
   imessage: {
     label: "Chat with GAIA",
-    href: signupCtaHref(),
+    href: SIGNUP_PATH,
     accent: "#0A84FF",
   },
   whatsapp: {
@@ -136,17 +136,18 @@ function DemoCtaIcon({
 function DemoCta({ platform }: Readonly<{ platform: ChatPlatform }>) {
   const { label, href, accent } = DEMO_CTA[platform];
   return (
-    <LinkButton
-      href={href}
-      variant="picked"
-      size="sm"
-      tone="strong"
-      className="chat-bubble-pop on-media mt-1 w-fit"
-      style={{ "--picked": accent }}
-    >
-      <DemoCtaIcon platform={platform} color="currentColor" />
-      {label}
-    </LinkButton>
+    <div className="chat-bubble-pop on-media mt-1 w-fit">
+      <LinkButton
+        href={href}
+        variant="picked"
+        size="sm"
+        tone="strong"
+        style={{ "--picked": accent }}
+      >
+        <DemoCtaIcon platform={platform} color="currentColor" />
+        {label}
+      </LinkButton>
+    </div>
   );
 }
 

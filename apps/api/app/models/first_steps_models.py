@@ -23,6 +23,28 @@ class FirstStepsResponse(BaseModel):
     collapsed: bool = Field(description="Whether the user collapsed the checklist to its header")
 
 
+class PhoneFirstStepKey(StrEnum):
+    """What someone who starts on their phone does first, in display order."""
+
+    SET_UP_GAIA = "set_up_gaia"
+    CONNECT_GMAIL = "connect_gmail"
+    HAND_OVER_JOB = "hand_over_job"
+    CONNECT_CALENDAR = "connect_calendar"
+    PICK_BRIEF_TIME = "pick_brief_time"
+
+
+class PhoneFirstStep(BaseModel):
+    key: PhoneFirstStepKey
+    done: bool = Field(description="Derived server-side from a real signal at read time")
+
+
+class PhoneFirstStepsResponse(BaseModel):
+    steps: list[PhoneFirstStep] = Field(
+        description="The user's four steps in order: Gmail among them if they set up without it, "
+        "their calendar if they had it"
+    )
+
+
 class FirstStepsCollapseRequest(BaseModel):
     """The chevron's new state. Both directions persist, so a checklist expanded
     on one device stays expanded on the next."""

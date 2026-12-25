@@ -1,11 +1,10 @@
 import { surfaceVariants } from "@shared/cards/surface";
-import { buttonVariants } from "@/components/shared/buttonVariants";
 import "../../../../styles/content.css";
 import { Tick02Icon } from "@icons";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { BrandIcon } from "@/components/seo/BrandIcon";
+import { ConnectToolSection } from "@/components/seo/ConnectToolSection";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { GaiaVsTable } from "@/components/seo/GaiaVsTable";
@@ -184,8 +183,7 @@ function AlternativeArticle({
             <li
               key={point}
               className={surfaceVariants({
-                className:
-                  "rounded-[2rem] flex items-start gap-3 text-ink-body",
+                className: "rounded-4xl flex items-start gap-3 text-ink-body",
               })}
             >
               <span className="mt-0.5 text-danger shrink-0">&#x2212;</span>
@@ -199,7 +197,7 @@ function AlternativeArticle({
       <section
         className={surfaceVariants({
           size: "lg",
-          className: "rounded-[2rem] mb-16",
+          className: "rounded-4xl mb-16",
         })}
       >
         <h2 className="title-part mb-2">
@@ -277,7 +275,7 @@ function AlternativeArticle({
             <li
               key={step}
               className={surfaceVariants({
-                className: "rounded-[2rem] flex items-start gap-4",
+                className: "rounded-4xl flex items-start gap-4",
               })}
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-semibold text-success">
@@ -297,27 +295,11 @@ function AlternativeArticle({
 
       {/* Connect CTA: only rendered when the marketplace page exists */}
       {marketplacePath && (
-        <section
-          className={surfaceVariants({
-            size: "lg",
-            className: "rounded-[2rem] mb-16",
-          })}
-        >
-          <h2 className="title-part mb-3 flex items-center gap-2.5">
-            <BrandIcon name={data.name} slug={data.slug} size={22} decorative />
-            <span>Connect {data.name} to GAIA</span>
-          </h2>
-          <p className="mb-6 leading-relaxed text-ink-muted">
-            Use {data.name} with your AI assistant: connect it in under two
-            minutes, then automate {data.name} workflows in plain English.
-          </p>
-          <SiteLink
-            href={marketplacePath}
-            className={buttonVariants({ variant: "primary" })}
-          >
-            Connect {data.name}
-          </SiteLink>
-        </section>
+        <ConnectToolSection
+          name={data.name}
+          slug={data.slug}
+          marketplacePath={marketplacePath}
+        />
       )}
 
       <AlternativeRelatedLinks

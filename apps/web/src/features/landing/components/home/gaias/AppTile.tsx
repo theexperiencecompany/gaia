@@ -10,8 +10,8 @@ export function AppTile({ src, size }: Readonly<AppTileProps>) {
   const logo = Math.round(size * 0.6);
   return (
     <span
-      className="flex items-center justify-center bg-sheet shadow-object"
-      style={{ width: size, height: size, borderRadius: size * 0.24 }}
+      className="flex items-center justify-center rounded-app-icon bg-sheet shadow-object"
+      style={{ width: size, height: size }}
     >
       <Image
         src={src}

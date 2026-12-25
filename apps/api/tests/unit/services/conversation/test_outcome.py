@@ -11,6 +11,7 @@ from app.services.conversation import outcome as outcome_module
 from app.services.conversation.event_stream import StreamedFrame, UnreadableFrames
 from app.services.conversation.outcome import STOPPED, EntryOutcome, await_outcome, entry_outcome
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyOutcome
+from tests._harness.waits import quiet
 from tests.unit.services.conversation.log_helpers import (
     finished,
     fired,
@@ -104,6 +105,22 @@ def test_failed_work_fails_the_entry_even_when_its_reply_answered() -> None:
     assert not outcome.stopped
 
 
+@pytest.mark.regression
+def test_work_a_stop_dropped_is_stopped_before_its_run_logs_its_end() -> None:
+    """Regression: a workflow stopped mid-run sent the user its "on it" as the result, and counted as a success."""
+    entries: list[Entry] = [
+        fired("wf"),
+        _work("w1", "t1", 1, ["wf"]),
+        _reply("o1", "r1", "on it"),
+        settled("s1", ["wf"], 1),
+        stop("s"),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert outcome.stopped
+    assert outcome.failure == STOPPED
+
+
 def test_a_failed_reply_fails_the_entry() -> None:
     entries: list[Entry] = [
         fired("wf"),
@@ -147,6 +164,21 @@ def test_an_entry_whose_work_the_user_cancelled_was_stopped() -> None:
     outcome = _outcome(entries)
     assert outcome is not None
     assert outcome.stopped
+
+
+def test_work_its_server_cut_off_was_not_stopped_by_anyone() -> None:
+    cut_off = finished("f1", "t1", WorkOutcome.CANCELLED).model_copy(update={"interrupted": True})
+    entries: list[Entry] = [
+        fired("wf"),
+        _work("w1", "t1", 1, ["wf"]),
+        _reply("o1", "r1", "on it"),
+        settled("s1", ["wf"], 1),
+        cut_off,
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert not outcome.stopped
+    assert outcome.failure == "work cancelled: report"
 
 
 def test_a_reply_to_another_input_does_not_finish_the_entry() -> None:
@@ -240,7 +272,7 @@ async def test_an_outcome_not_yet_final_is_read_again_only_once_a_frame_says_the
 
     log.pause = count_reads
     waiting = asyncio.create_task(await_outcome(log, CONVERSATION, USER, first.logged, timeout=5))
-    await asyncio.sleep(0.05)
+    await quiet()
     assert (waiting.done(), len(reads)) == (False, 1)
     claim = await log.claim(CONVERSATION, USER)
     assert claim is not None
@@ -250,7 +282,7 @@ async def test_an_outcome_not_yet_final_is_read_again_only_once_a_frame_says_the
             attempt_id="a1", reply_id="r1", index=0, payload=BubbleTextDelta(bubble=0, text="he")
         )
     )
-    await asyncio.sleep(0.05)
+    await quiet()
     assert (waiting.done(), len(reads), stream.reads) == (False, 1, 2)
     await log.append_fenced(claim, _reply("o1", "r1", "hello"))
     answered = await log.append_fenced(claim, settled("s1", ["u1"], 1))

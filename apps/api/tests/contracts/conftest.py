@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
-import os
 from pathlib import Path
 import time
 
@@ -20,22 +19,17 @@ import pytest
 from redis.asyncio import Redis
 
 from shared.py.wide_events import _spawned_tasks
-from tests.helpers import worker_redis_url
-from tests.integration.real.db_fixtures import pg_engine, postgres_url
+from tests._harness.worker_redis import worker_redis
+from tests.integration.real.db_fixtures import lock_refused, pg_engine, postgres_url, redis_url
 from tests.real_services import mark_real_services
 
 # Imported to register the fixtures for this directory; `__all__` marks the re-export.
-__all__ = ["pg_engine", "postgres_url"]
+__all__ = ["lock_refused", "pg_engine", "postgres_url", "redis_url"]
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     dir_root = Path(__file__).resolve().parent
     mark_real_services(item for item in items if item.path.is_relative_to(dir_root))
-
-
-@pytest.fixture(scope="session")
-def redis_url() -> str:
-    return os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +41,7 @@ async def redis(redis_url: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
     """
     from app.db.redis import redis_cache
 
-    client: Redis = Redis.from_url(worker_redis_url(redis_url), decode_responses=True)
+    client = worker_redis(redis_url)
     await client.ping()
     monkeypatch.setattr(redis_cache, "redis", client)
 

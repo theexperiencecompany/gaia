@@ -70,7 +70,7 @@ export default function About() {
           <Suspense fallback={<div>Loading...</div>}>
             <div className="pt-8 text-center">
               <PageGaia pose="walk" />
-              <p className="mb-3 text-[15px] font-medium text-ink-muted">
+              <p className="mb-3 copy-note font-medium text-ink-muted">
                 About GAIA
               </p>
               <h1 className="title-page mb-14">

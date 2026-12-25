@@ -51,7 +51,7 @@ export function PickCard({
       id={id}
       className={surfaceVariants({
         size: "lg",
-        className: "rounded-[2rem] scroll-mt-32",
+        className: "rounded-4xl scroll-mt-32",
       })}
     >
       {(rankLabel || sponsoredLabel) && (

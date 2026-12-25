@@ -16,7 +16,7 @@ export function HomeHeading({
 }: Readonly<HomeHeadingProps>) {
   return (
     <div className={cn(!isBeside && "mx-auto max-w-5xl px-5 text-center")}>
-      <h2 className="[text-box:trim-start_cap_alphabetic] text-balance font-serif text-4xl leading-[1.08] font-semibold tracking-[-0.02em] text-ink-strong sm:text-5xl">
+      <h2 className="[text-box:trim-start_cap_alphabetic] text-balance font-serif text-4xl leading-display font-semibold tracking-tight text-ink-strong sm:text-5xl">
         {title}
       </h2>
       {children && (

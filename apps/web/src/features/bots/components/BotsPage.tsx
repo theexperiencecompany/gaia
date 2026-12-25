@@ -100,7 +100,7 @@ export default function BotsPage() {
       </section>
 
       <section className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pb-16 pt-4 sm:px-6">
-        <ul className="divide-y divide-line rounded-[2.75rem] bg-panel px-6 py-2 sm:px-10">
+        <ul className="divide-y divide-line rounded-5xl bg-panel px-6 py-2 sm:px-10">
           {bots.map((bot) => (
             <BotRow key={bot.id} {...bot} />
           ))}

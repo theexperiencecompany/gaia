@@ -17,7 +17,7 @@ function GuideSection({
       className={surfaceVariants({
         tone: "panel",
         pad: "none",
-        className: "rounded-[2.75rem] p-6 sm:p-10",
+        className: "rounded-5xl p-6 sm:p-10",
       })}
     >
       <h2 className="title-part mb-4">{title}</h2>

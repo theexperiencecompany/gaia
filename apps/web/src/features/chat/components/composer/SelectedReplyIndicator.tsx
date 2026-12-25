@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import type React from "react";
 import { useEffect, useRef } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { ReplyToMessageData } from "@/stores/composerStore.types";
 
@@ -98,10 +99,9 @@ const SelectedReplyIndicator: React.FC<SelectedReplyIndicatorProps> = ({
   if (isDisplayOnly && replyToMessage) {
     return (
       <div className="relative mr-6">
-        <button
-          type="button"
+        <Press
           className="flex w-full cursor-pointer items-center gap-2 rounded-2xl border-line-strong border-2 px-2.5 py-1.5 text-left transition-colors hover:bg-tint max-w-70"
-          onClick={handleClick}
+          onPress={handleClick}
         >
           <div className="shrink-0 text-ink-muted">
             <LinkBackwardIcon width={19} height={19} />
@@ -115,7 +115,7 @@ const SelectedReplyIndicator: React.FC<SelectedReplyIndicatorProps> = ({
               {truncateContent(replyToMessage.content, 40)}
             </span>
           </div>
-        </button>
+        </Press>
         {!hideConnector && <ReplyConnectorLine />}
       </div>
     );

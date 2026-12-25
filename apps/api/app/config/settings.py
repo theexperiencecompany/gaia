@@ -32,8 +32,8 @@ from app.constants.bot import (
     GAIA_CLOUD_TELEGRAM_BOT_USERNAME,
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
-from app.constants.browser import BROWSER_RUN_CAP_SECONDS
-from app.constants.email import BRIEF_SENDER, brief_sender
+from app.constants.browser import BROWSER_RUN_CAP_SECONDS, BrowserProvider
+from app.constants.email import BRIEF_SENDER, EmailProviderName, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
 from app.constants.integrations import COMPOSIO_CALLBACK_PATH
@@ -207,6 +207,9 @@ class Settings(BrowserHostSettings):
     # per-user E2B sandbox, controllable from chat. Off by default; PostHog
     # targeting enables it for specific users.
     ENABLE_AGENT_LAB: bool = False
+    # People deleting their own account from Settings. Off by default; PostHog
+    # targeting enables it for specific users.
+    ENABLE_ACCOUNT_DELETION: bool = False
 
     @field_validator("HOST", "FRONTEND_URL", "WEB_INTERNAL_URL", "SHORTLINK_BASE_URL", mode="after")
     @classmethod
@@ -236,7 +239,7 @@ class Settings(BrowserHostSettings):
 
     # Outbound Email. EMAIL_PROVIDER keys the registry in
     # app/services/email/providers.
-    EMAIL_PROVIDER: str = "resend"
+    EMAIL_PROVIDER: EmailProviderName = EmailProviderName.RESEND
 
     # Optional coupon surfaced alongside the checkout link in every 402
     # "subscription required" response. Unset means no code is advertised.
@@ -249,6 +252,12 @@ class Settings(BrowserHostSettings):
     # ----------------------------------------------
     POSTHOG_PROJECT_TOKEN: str | None = None
     POSTHOG_HOST: str | None = None
+    # Erasing an account deletes its PostHog person and events, which the capture token
+    # cannot do: a personal API key scoped to person:write on this project.
+    POSTHOG_PERSONAL_API_KEY: str | None = None
+    POSTHOG_PROJECT_ID: str | None = None
+    # The private API's host; POSTHOG_HOST is the ingestion one.
+    POSTHOG_API_HOST: str = "https://us.posthog.com"
 
     # Secret token Prometheus sends as "Authorization: Bearer <token>" when
     # scraping /metrics. Generate with: openssl rand -hex 32
@@ -286,6 +295,20 @@ class Settings(BrowserHostSettings):
         except (TypeError, ValueError):
             return CRAWL4AI_DEFAULT_MAX_BROWSERS
         return max(CRAWL4AI_MIN_MAX_BROWSERS, parsed)
+
+    # --- Browser providers: "local" (our servers) or "cloudflare", one switch per job ---
+
+    # PDF exports and brief images; cloudflare opens a Browser Run session.
+    RENDER_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # Page fetch, deep research and profile crawls; cloudflare reads pages through Browser Run.
+    CRAWL_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # The agent's live browser; cloudflare gives each session its own Container.
+    LIVE_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
+    # API token with "Browser Run - Edit", and its account when that is not R2_ACCOUNT_ID's.
+    CLOUDFLARE_BROWSER_RUN_TOKEN: str | None = None
+    CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID: str | None = None
+    # https origin of apps/browser-host-worker; it shares BROWSER_HOST_KEY with the API.
+    BROWSER_CONTAINERS_URL: str = ""
 
     # --- Browser automation ---
     # Always on in every environment; an unreachable host fails loudly at task time.
@@ -472,7 +495,12 @@ class Settings(BrowserHostSettings):
     # Email & Communication
     RESEND_API_KEY: str | None = None
     RESEND_AUDIENCE_ID: str | None = None
+    # Cloudflare Email Sending, used when EMAIL_PROVIDER=cloudflare.
+    CLOUDFLARE_EMAIL_ACCOUNT_ID: str | None = None
+    CLOUDFLARE_EMAIL_API_TOKEN: str | None = None
     EMAIL_UNSUBSCRIBE_SECRET: str | None = None
+    # Addresses a development instance may really email; every other email it owes is dropped.
+    EMAIL_TEST_RECIPIENTS: frozenset[str] = frozenset()
     # Signs single-purpose file-share grants (fetched by Composio during tool
     # execution). Dedicated secret so share tokens are domain-separated from
     # unsubscribe links.
@@ -574,6 +602,9 @@ class Settings(BrowserHostSettings):
     # The certificate (base64 DER) Xcode's local test store signs with. Development only: set, a
     # purchase made in that store turns Pro on.
     APPLE_LOCAL_STORE_CERTIFICATE: str | None = None
+    # The key (base64 PKCS#8 DER) of that certificate, for a server that plays the store itself, so
+    # a phone can try buying with nobody paying (/dev/store). Development only.
+    APPLE_LOCAL_STORE_KEY: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
@@ -688,6 +719,18 @@ class Settings(BrowserHostSettings):
             self.EMAIL_FROM = brief_sender(host)
         return self
 
+    @model_validator(mode="after")
+    def _chosen_email_provider_is_reachable(self) -> Self:
+        """Refuse to boot on a provider that could send nothing: email would stop without a word."""
+        if self.EMAIL_PROVIDER is EmailProviderName.CLOUDFLARE and not (
+            self.CLOUDFLARE_EMAIL_ACCOUNT_ID and self.CLOUDFLARE_EMAIL_API_TOKEN
+        ):
+            raise ValueError(
+                "EMAIL_PROVIDER=cloudflare needs CLOUDFLARE_EMAIL_ACCOUNT_ID and "
+                "CLOUDFLARE_EMAIL_API_TOKEN"
+            )
+        return self
+
     @field_validator(
         "LINK_CONTENT_URL_TEMPLATE",
         "LINK_CONTENT_SIGNING_KEY",
@@ -741,6 +784,40 @@ class Settings(BrowserHostSettings):
                 "set the new name and remove the old one."
             )
         return self
+
+    @model_validator(mode="after")
+    def _cloudflare_browsers_can_be_reached(self) -> Self:
+        """Refuse a cloudflare browser provider whose keys are missing: every browser it opens would fail."""
+        needed: dict[str, tuple[BrowserProvider, dict[str, str | None]]] = {
+            "RENDER_BROWSER_PROVIDER": (self.RENDER_BROWSER_PROVIDER, self._browser_run_keys()),
+            "CRAWL_BROWSER_PROVIDER": (self.CRAWL_BROWSER_PROVIDER, self._browser_run_keys()),
+            "LIVE_BROWSER_PROVIDER": (
+                self.LIVE_BROWSER_PROVIDER,
+                {
+                    "BROWSER_CONTAINERS_URL": self.BROWSER_CONTAINERS_URL,
+                    "BROWSER_HOST_KEY": self.BROWSER_HOST_KEY,
+                },
+            ),
+        }
+        for setting, (provider, keys) in needed.items():
+            missing = [name for name, value in keys.items() if not value]
+            if provider is BrowserProvider.CLOUDFLARE and missing:
+                raise RuntimeError(
+                    f"{setting}=cloudflare needs {' and '.join(missing)}; "
+                    f"set them, or set {setting}=local."
+                )
+        return self
+
+    @property
+    def browser_run_account_id(self) -> str | None:
+        """The Cloudflare account Browser Run is billed to: its own setting, else the R2 one."""
+        return self.CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID or self.R2_ACCOUNT_ID
+
+    def _browser_run_keys(self) -> dict[str, str | None]:
+        return {
+            "CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID (or R2_ACCOUNT_ID)": self.browser_run_account_id,
+            "CLOUDFLARE_BROWSER_RUN_TOKEN": self.CLOUDFLARE_BROWSER_RUN_TOKEN,
+        }
 
     @model_validator(mode="after")
     def _browser_takeover_links_can_be_signed(self) -> Self:
@@ -826,6 +903,7 @@ class Settings(BrowserHostSettings):
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
             "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
+            "APPLE_LOCAL_STORE_KEY": bool(self.APPLE_LOCAL_STORE_KEY),
         }
 
     model_config = SettingsConfigDict(

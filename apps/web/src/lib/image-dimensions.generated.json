@@ -31,6 +31,10 @@
     "width": 2112,
     "height": 323
   },
+  "/brand/gaia_face.webp": {
+    "width": 516,
+    "height": 516
+  },
   "/brand/gaia_logo.png": {
     "width": 2442,
     "height": 2400
@@ -183,6 +187,10 @@
     "width": 64,
     "height": 64
   },
+  "/images/brands/claude-duet.webp": {
+    "width": 128,
+    "height": 128
+  },
   "/images/brands/claude.webp": {
     "width": 128,
     "height": 128
@@ -272,6 +280,10 @@
     "height": 128
   },
   "/images/brands/granola.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/grok-bot.webp": {
     "width": 128,
     "height": 128
   },
@@ -376,6 +388,10 @@
     "height": 64
   },
   "/images/brands/meta-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/meta-muse.webp": {
     "width": 128,
     "height": 128
   },
@@ -1279,6 +1295,14 @@
     "width": 2917,
     "height": 2596
   },
+  "/images/logos/gaia_wordmark_on_dark.webp": {
+    "width": 480,
+    "height": 140
+  },
+  "/images/logos/gaia_wordmark_on_light.webp": {
+    "width": 480,
+    "height": 140
+  },
   "/images/logos/logo.svg": {
     "width": 2441,
     "height": 2400
@@ -1295,697 +1319,9 @@
     "width": 1024,
     "height": 1024
   },
-  "/images/logos/text_w_logo_black.webp": {
-    "width": 2968,
-    "height": 866
-  },
   "/images/logos/text_w_logo_white.webp": {
     "width": 2968,
     "height": 866
-  },
-  "/images/mascot/companion/butterflies/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/butterflies/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/cape/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/cape/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/cape/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/fireflies/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/fireflies/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/fireflies/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/halo/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/halo/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/katana/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/katana/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/katana/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/koi-orbit/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/koi-orbit/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/koi-orbit/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/little-bird/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/little-bird/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/mini-gaia/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/mini-gaia/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/napping-cat/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/napping-cat/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/origami-crane/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/origami-crane/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/satellite/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/satellite/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/satellite/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/thrusters/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/thrusters/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/thrusters/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/companion/wings/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/companion/wings/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/earwear/earbuds/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/earwear/earbuds/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/earwear/fox-ears/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/earwear/fox-ears/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/earwear/ram-horns/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/earwear/ram-horns/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/earwear/retro-foam/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/earwear/retro-foam/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/earwear/studio-headphones/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/earwear/studio-headphones/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyes/pixel.webp": {
-    "width": 420,
-    "height": 420
-  },
-  "/images/mascot/eyes/smooth.webp": {
-    "width": 420,
-    "height": 420
-  },
-  "/images/mascot/eyewear/aviators/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/aviators/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/cat-eye/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/cat-eye/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/cyber-visor/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/cyber-visor/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/heart-shades/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/heart-shades/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/monocle/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/monocle/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/pixel-shades/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/pixel-shades/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/shades/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/shades/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/ski-goggles/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/ski-goggles/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/slim-shades/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/slim-shades/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/thick-frames/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/thick-frames/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/eyewear/wire-rounds/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/eyewear/wire-rounds/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/3d-glasses/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/3d-glasses/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/coffee-drip/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/coffee-drip/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/cone-of-shame/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/cone-of-shame/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/cone-of-shame/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/cooking-pot/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/cooking-pot/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/flamingo-float/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/flamingo-float/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/flamingo-float/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/fried-egg/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/fried-egg/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/googly-eyes/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/googly-eyes/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/lobster-bib/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/lobster-bib/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/name-badge/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/name-badge/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/octopus/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/octopus/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/out-of-office/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/out-of-office/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/pigeon/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/pigeon/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/price-tag/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/price-tag/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/raccoon/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/raccoon/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/raccoon/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/rain-cloud/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/rain-cloud/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/rubber-duck/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/rubber-duck/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/silly-disguise/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/silly-disguise/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/sleep-mask/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/sleep-mask/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/snorkel/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/snorkel/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/snorkel/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/spa-day/face.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/spa-day/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/spa-day/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/sticky-notes/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/sticky-notes/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/tinfoil-hat/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/tinfoil-hat/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/traffic-cone/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/traffic-cone/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/travel-pillow/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/travel-pillow/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/travel-pillow/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/ufo/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/gag/ufo/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/gag/ufo/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/antlers/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/antlers/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/bear-hood/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/bear-hood/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/beret/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/beret/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/bow/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/bow/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/bucket-hat/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/bucket-hat/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/cat-hood/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/cat-hood/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/crown/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/crown/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/dad-cap/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/dad-cap/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/fisherman-beanie/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/fisherman-beanie/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/flower-crown/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/flower-crown/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/flower/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/flower/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/grad-cap/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/grad-cap/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/hoodie/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/hoodie/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/laurel/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/laurel/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/party-hat/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/party-hat/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/santa/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/santa/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/straw-hat/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/straw-hat/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/western-hat/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/western-hat/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/headwear/wizard/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/headwear/wizard/top.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/neckwear/bandana/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/neckwear/bandana/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/neckwear/bow-tie/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/neckwear/bow-tie/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/neckwear/chunky-scarf/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/neckwear/chunky-scarf/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/neckwear/gold-chain/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/neckwear/gold-chain/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/neckwear/pearls/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/neckwear/pearls/thumb.webp": {
-    "width": 320,
-    "height": 320
   },
   "/images/mascot/not-found/box.svg": {
     "width": 340,
@@ -2011,14 +1347,6 @@
     "width": 696,
     "height": 636
   },
-  "/images/mascot/skin/agate/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/agate/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/astronaut/shell.webp": {
     "width": 880,
     "height": 880
@@ -2035,35 +1363,11 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/black-gold/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/black-gold/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/blueprint/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/blueprint/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/bubblegum/shell.webp": {
     "width": 880,
     "height": 880
   },
   "/images/mascot/skin/bubblegum/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/burgundy/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/burgundy/thumb.webp": {
     "width": 320,
     "height": 320
   },
@@ -2075,22 +1379,6 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/chrome/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/chrome/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/clear-shell/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/clear-shell/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/comic-print/shell.webp": {
     "width": 880,
     "height": 880
@@ -2099,83 +1387,11 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/contour-map/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/contour-map/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/coral/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/coral/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/deep-sea/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/deep-sea/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/disco/shell.webp": {
     "width": 880,
     "height": 880
   },
   "/images/mascot/skin/disco/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/dragon-scale/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/dragon-scale/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/dunes/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/dunes/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/earth/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/earth/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/emerald/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/emerald/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/event-horizon/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/skin/event-horizon/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/skin/event-horizon/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/event-horizon/thumb.webp": {
     "width": 320,
     "height": 320
   },
@@ -2191,51 +1407,11 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/graphite/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/graphite/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/great-wave/shell.webp": {
     "width": 880,
     "height": 880
   },
   "/images/mascot/skin/great-wave/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/guilloche/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/guilloche/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/jupiter/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/jupiter/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/kintsugi/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/kintsugi/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/knit/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/knit/thumb.webp": {
     "width": 320,
     "height": 320
   },
@@ -2255,59 +1431,11 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/lime/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/lime/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/magma/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/magma/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/mars/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/mars/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/mercury/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/mercury/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/midnight/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/midnight/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/mint/shell.webp": {
     "width": 880,
     "height": 880
   },
   "/images/mascot/skin/mint/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/moon/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/moon/thumb.webp": {
     "width": 320,
     "height": 320
   },
@@ -2319,43 +1447,11 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/nebula/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/nebula/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/neon-city/shell.webp": {
     "width": 880,
     "height": 880
   },
   "/images/mascot/skin/neon-city/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/neptune/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/neptune/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/orchid/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/orchid/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/pearl/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/pearl/thumb.webp": {
     "width": 320,
     "height": 320
   },
@@ -2375,59 +1471,11 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/rose/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/rose/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/sage/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/sage/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/samurai/shell.webp": {
     "width": 880,
     "height": 880
   },
   "/images/mascot/skin/samurai/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/saturn/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/skin/saturn/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/skin/saturn/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/saturn/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/sky/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/sky/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/snow/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/snow/thumb.webp": {
     "width": 320,
     "height": 320
   },
@@ -2439,42 +1487,6 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/stealth/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/stealth/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/sun/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/skin/sun/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/sun/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/sunshine/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/sunshine/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/teal/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/teal/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/terrazzo/shell.webp": {
     "width": 880,
     "height": 880
@@ -2483,51 +1495,11 @@
     "width": 320,
     "height": 320
   },
-  "/images/mascot/skin/thermal/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/thermal/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
   "/images/mascot/skin/titanium/shell.webp": {
     "width": 880,
     "height": 880
   },
   "/images/mascot/skin/titanium/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/ultraviolet/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/ultraviolet/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/uranus/back.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/skin/uranus/body.webp": {
-    "width": 1000,
-    "height": 1000
-  },
-  "/images/mascot/skin/uranus/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/uranus/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/venus/shell.webp": {
-    "width": 880,
-    "height": 880
-  },
-  "/images/mascot/skin/venus/thumb.webp": {
     "width": 320,
     "height": 320
   },
@@ -2588,16 +1560,16 @@
     "height": 909
   },
   "/images/wallpapers/bands_gradient_1_light.webp": {
-    "width": 1536,
-    "height": 1024
+    "width": 768,
+    "height": 512
   },
   "/images/wallpapers/bands_gradient_1.webp": {
     "width": 1536,
     "height": 1024
   },
   "/images/wallpapers/bands_gradient_black_light.webp": {
-    "width": 1536,
-    "height": 1024
+    "width": 768,
+    "height": 512
   },
   "/images/wallpapers/bands_gradient_black.png": {
     "width": 1536,

@@ -331,7 +331,7 @@ class TestExecutorLongRun:
         # steps that already finished fold -- the task itself stays in context.
         assert "earlier work" in prompt
         assert "result 3" in prompt
-        assert "the delegated task" not in prompt
+        assert "the delegated task" not in prompt[prompt.rindex("<messages>") :]
 
         sent = model.seen[0]
         assert _ids(sent) == ["summary", "task", "call4", "res4"]
@@ -517,7 +517,7 @@ class TestExecutorRunWithIntegrationTools:
         prompt = summarizer.prompts[0]
         assert "unpaid invoices" in prompt
         assert "sent mail" not in prompt
-        assert "find my unpaid invoices" not in prompt
+        assert "find my unpaid invoices" not in prompt[prompt.rindex("<messages>") :]
         # The system prompt is never summarized.
         assert STATIC_PROMPT not in prompt
 
@@ -586,7 +586,7 @@ class TestExecutorRunWithIntegrationTools:
         prompt = summarizer.prompts[0]
         assert all(query in prompt for query in ("inbox", "sent", "drafts"))
         assert "archive" not in prompt
-        assert "check all my mail folders" not in prompt
+        assert "check all my mail folders" not in prompt[prompt.rindex("<messages>") :]
 
         final = model.seen[-1]
         assert len(_summaries(final)) == 1

@@ -27,6 +27,7 @@ import { toneVariants } from "@shared/cards/tone";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -90,8 +91,7 @@ function ImportedBadge({ login }: Readonly<{ login: SavedBrowserLogin }>) {
   return (
     <Popover isOpen={open} onOpenChange={setOpen}>
       <Popover.Trigger>
-        <button
-          type="button"
+        <Press
           onMouseEnter={() => setOpen(true)}
           onMouseLeave={() => setOpen(false)}
         >
@@ -102,7 +102,7 @@ function ImportedBadge({ login }: Readonly<{ login: SavedBrowserLogin }>) {
           >
             <Chip.Label>Imported</Chip.Label>
           </Chip>
-        </button>
+        </Press>
       </Popover.Trigger>
       <Popover.Content placement="top">
         <div className="flex flex-col gap-3 p-3">
@@ -293,7 +293,7 @@ export function SavedLogins() {
         pose="browser"
         title="Nothing saved yet"
         description="Bring over the sites you're signed in to, so GAIA can use them for you."
-        className={surfaceVariants({ tone: "panel", pad: "none" })}
+        surface="panel"
       >
         <GaiaButton
           size="sm"

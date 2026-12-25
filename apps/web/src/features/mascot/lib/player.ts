@@ -7,14 +7,14 @@ import {
   RuntimeLoader,
   type ViewModelInstance,
 } from "@rive-app/webgl2";
-import { MASCOT_FILE_URL, RIVE_WASM_URL } from "@/features/mascot/config/files";
-import type { MascotLook } from "@/features/mascot/config/mascot";
 import {
   type ComposedLook,
   composeLook,
   type PictureSlot,
-} from "@/features/mascot/utils/composeLook";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
+} from "@shared/mascot/composeLook";
+import type { MascotLook } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
+import { MASCOT_FILE_URL, RIVE_WASM_URL } from "@/features/mascot/config/files";
 import { appLogo, wholePicture } from "./handPictures";
 import { pictureFor } from "./pictures";
 

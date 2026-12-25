@@ -133,7 +133,7 @@ async function RelatedRoles({
             href={`/for/${role.slug}`}
             className={surfaceVariants({
               className:
-                "rounded-[2rem] group transition-colors hover:bg-card-hover",
+                "rounded-4xl group transition-colors hover:bg-card-hover",
             })}
           >
             <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
@@ -276,7 +276,7 @@ export default async function PersonaPage({ params }: PageProps) {
               <div
                 key={point}
                 className={surfaceVariants({
-                  className: "rounded-[2rem] flex items-start gap-3",
+                  className: "rounded-4xl flex items-start gap-3",
                 })}
               >
                 <span className="mt-0.5 shrink-0 text-danger">&#x2212;</span>
@@ -297,7 +297,7 @@ export default async function PersonaPage({ params }: PageProps) {
                 key={feature.title}
                 className={surfaceVariants({
                   size: "lg",
-                  className: "rounded-[2rem]",
+                  className: "rounded-4xl",
                 })}
               >
                 <h3 className="mb-3 text-lg font-medium text-ink-strong">
@@ -351,7 +351,7 @@ export default async function PersonaPage({ params }: PageProps) {
               href="/compare"
               className={surfaceVariants({
                 className:
-                  "rounded-[2rem] group transition-colors hover:bg-card-hover",
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
               })}
             >
               <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
@@ -365,7 +365,7 @@ export default async function PersonaPage({ params }: PageProps) {
               href="/learn"
               className={surfaceVariants({
                 className:
-                  "rounded-[2rem] group transition-colors hover:bg-card-hover",
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
               })}
             >
               <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">

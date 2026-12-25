@@ -27,3 +27,15 @@ Source: https://about.fb.com/news/2026/09/introducing-meta-one-subscription-serv
 ## Not stated
 - No page we read describes triaging a Gmail or Outlook inbox, editing a calendar, workflows triggered by connected apps, or self-hosting, as of 2026-12-19.
 - Whether Meta AI memory can be viewed and edited per item: not checked, left out of the page.
+
+## Rechecked 2026-12-25
+Status: Live. The page said Meta AI could not touch email, calendar or recurring tasks, quoted its prices, and said Manus is part of Meta.
+
+- Meta AI connects to email and calendar apps and handles tasks. "Meta AI can now make plans, connect to email and calendar apps, create slides, and handle tasks on your behalf." (https://about.fb.com/news/2026/07/meta-ai-muse-spark-doesnt-just-think-it-acts/)
+- Meta AI gives a daily briefing from your calendar and flags double bookings. "Meta AI can now give you a daily briefing, pulling what’s on your calendar, finding relevant updates like realizing when you’re double booked" (https://about.fb.com/news/2026/07/meta-ai-muse-spark-doesnt-just-think-it-acts/)
+- Meta AI runs recurring tasks. "You only have to set up tasks with Meta AI once, then you can leave Meta AI to handle them" (https://about.fb.com/news/2026/07/meta-ai-muse-spark-doesnt-just-think-it-acts/)
+- Features started in select markets in the app and meta.ai. "These features will start rolling out today in select markets in the Meta AI app and meta.ai." (https://about.fb.com/news/2026/07/meta-ai-muse-spark-doesnt-just-think-it-acts/)
+- Muse is a separate Meta agent that handles email with approval. "comes back when something changes or when it needs approval, like before it sends an email or makes a purchase." (https://about.fb.com/news/2026/09/introducing-muse-personal-ai-agent/)
+- Meta AI can remember details and they can be deleted. "Meta AI will only remember certain things you tell it in 1:1 conversations (not group chats), and you can delete its memories at any time." (https://about.fb.com/news/2025/01/building-toward-a-smarter-more-personalized-assistant/)
+- Meta AI stays free for everyday use; Core and Premium are paid. "Meta AI will still be free for everyday use" (https://about.fb.com/news/2026/09/introducing-meta-one/)
+- Manus is independent again. "Manus has formally resumed independent operations." (https://manus.im/blog/manus-resumes-independent-operations)

@@ -23,14 +23,18 @@ from playwright.sync_api import StorageState
 from pydantic import SecretStr
 
 from app.browser_host.cdp_mux import (
+    CDP_CALL_TIMEOUT_SECONDS,
     CdpCommandError,
-    CdpFrame,
     CdpMux,
     CDPTimeoutError,
-    cdp_attach,
     cdp_call,
 )
-from app.browser_host.cdp_shapes import CreatedContext, CreatedTarget, TargetInfoReply, TargetList
+from app.browser_host.cdp_shapes import (
+    CreatedContext,
+    CreatedTarget,
+    TargetInfo,
+    TargetList,
+)
 from app.browser_host.egress_proxy import EgressProxy, EgressUpstream
 from app.browser_host.engine import (
     ChromiumBinary,
@@ -41,10 +45,13 @@ from app.browser_host.engine import (
 from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
+from app.browser_host.page_fit import PageFit
+from app.browser_host.page_questions import PageQuestions
 from app.browser_host.storage import dump_storage_state, seed_storage_state
-from app.browser_host.wire import HealthResponse, SessionInfo
+from app.browser_host.wire import BrowserHolder, HealthResponse, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
+    BROWSER_BLANK_URL,
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_SESSION_LEASE_SECONDS,
     BrowserEngine,
@@ -62,6 +69,9 @@ _CDP_HEALTH_TIMEOUT_SECONDS = 5.0
 _SESSION_COST_FLOOR_MB = 50
 # How long a create waits for a session to end and free room before it is a 429.
 _ADMISSION_WAIT_SECONDS = 5.0
+# How long a page the user's own click opened gets to exist after Chrome says it is opening.
+_OPENED_PAGE_ATTEMPTS = 40
+_OPENED_PAGE_POLL_SECONDS = 0.05
 # A context lives exactly as long as its session's connection: Chromium disposes
 # it when that connection drops, so no failure path can leave one behind.
 _CTX_OPTS: dict[str, Any] = {"disposeOnDetach": True}
@@ -93,8 +103,14 @@ class HostSession:
     cdp_token: str
     # The live view's own credential: it takes the user's input, so the sandbox never holds it.
     live_token: str
-    # The page the agent last brought to the front; the live view streams it.
+    # The page in front: the last the agent, or the user holding the browser, brought there. The live view streams it.
     focused_target_id: str
+    # The dialogs its pages wait on, and the host's own session on each page a user was shown.
+    questions: PageQuestions
+    # The pages that were in front before, oldest first: one that closes gives way to the one before it.
+    fronted: list[str] = field(default_factory=list)
+    # The page GAIA was on when it gave the browser to the user, back in front once it has it again.
+    agents_page: str | None = None
     # Set (and replaced) whenever the focus moves, so every watcher wakes once per move.
     focus_moved: asyncio.Event = field(default_factory=asyncio.Event)
     # Where the agent last pointed; the live view draws it. Replaced, not mutated, so a viewer compares by value.
@@ -106,10 +122,15 @@ class HostSession:
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
     # What the CDP gate stopped and the exact actions since permitted (proxy_gate.py).
     gate: GateRecord = field(default_factory=GateRecord)
+    # Who holds the browser, and the size its page is shown at while the user does.
+    fit: PageFit = field(init=False)
     # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
     typed_secrets: set[str] = field(default_factory=set)
     # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
     secret_documents: set[SecretDocument] = field(default_factory=set)
+
+    def __post_init__(self) -> None:
+        self.fit = PageFit(self.mux)
 
     def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
         """Record the agent's pointer at (x, y), counting a press, and wake every live view."""
@@ -298,14 +319,13 @@ class BrowserHost:
         )
         target_id = CreatedTarget.model_validate(
             await cdp_call(
-                mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
+                mux,
+                "Target.createTarget",
+                {"url": BROWSER_BLANK_URL, "browserContextId": context_id},
             )
         ).target_id
-        page_session = await cdp_attach(
-            mux, target_id, _ignore_host_page_events, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
-        )
-        # Chromium runs a session's init scripts only once Page is enabled on it.
-        await cdp_call(mux, "Page.enable", session_id=page_session)
+        questions = PageQuestions(mux)
+        page_session = await questions.watch(target_id)
         if storage_state:
             await seed_storage_state(mux, context_id, page_session, storage_state)
         return HostSession(
@@ -318,6 +338,7 @@ class BrowserHost:
             cdp_token=secrets.token_urlsafe(),
             live_token=secrets.token_urlsafe(),
             focused_target_id=target_id,
+            questions=questions,
             metrics=SessionMetrics(page_count=1),
         )
 
@@ -383,26 +404,58 @@ class BrowserHost:
             session.metrics.page_count += 1
 
     def note_focus(self, session_id: str, target_id: str) -> None:
-        """Record the page the agent brought to the front, waking every live view of it."""
+        """Record the page brought to the front, waking every live view of it."""
         session = self._sessions.get(session_id)
         if session is None or session.focused_target_id == target_id:
             return
+        session.fronted = [page for page in session.fronted if page != target_id]
+        session.fronted.append(session.focused_target_id)
         session.focused_target_id = target_id
         moved, session.focus_moved = session.focus_moved, asyncio.Event()
         moved.set()
 
-    async def focused_target_id(self, session: HostSession) -> str | None:
-        """Return the page to stream: the focused one, else the session's own, else the newest; None when none is open."""
-        targets = TargetList.model_validate(await cdp_call(session.mux, "Target.getTargets"))
-        pages = [
-            target.target_id
+    async def pages(
+        self, session: HostSession, *, timeout: float = CDP_CALL_TIMEOUT_SECONDS
+    ) -> list[TargetInfo]:
+        """Return the session's open pages."""
+        targets = TargetList.model_validate(
+            await cdp_call(session.mux, "Target.getTargets", timeout=timeout)
+        )
+        return [
+            target
             for target in targets.target_infos
             if target.type == "page" and target.browser_context_id == session.context_id
         ]
-        for preferred in (session.focused_target_id, session.target_id):
-            if preferred in pages:
-                return preferred
-        return pages[-1] if pages else None
+
+    async def focused_target_id(self, session: HostSession) -> str | None:
+        """Return the page to stream; None when none is open."""
+        front = _in_front(session, await self.pages(session))
+        return front.target_id if front is not None else None
+
+    async def follow_opened(self, session: HostSession, opener: str, before: set[str]) -> None:
+        """Bring to the front the page that opener just opened: one of its own that is not among those before."""
+        for _ in range(_OPENED_PAGE_ATTEMPTS):
+            for page in await self.pages(session):
+                if page.opener_id == opener and page.target_id not in before:
+                    self.note_focus(session.session_id, page.target_id)
+                    return
+            # A popup Chrome blocked never comes, and the user stays where they are.
+            await asyncio.sleep(_OPENED_PAGE_POLL_SECONDS)
+
+    async def give_browser(self, session: HostSession, holder: BrowserHolder) -> None:
+        """Give the browser to the user, or back to GAIA with its own page in front."""
+        if holder is BrowserHolder.USER:
+            if not session.fit.user_holds:
+                session.agents_page = session.focused_target_id
+            await session.fit.give_to_user()
+            return
+        if session.fit.user_holds:
+            # A page waiting on an answer can be neither resized nor driven.
+            await session.questions.dismiss()
+        await session.fit.give_to_agent()
+        if session.agents_page is not None:
+            self.note_focus(session.session_id, session.agents_page)
+            session.agents_page = None
 
     async def session_info(self, session_id: str) -> SessionInfo:
         """Build the GET /sessions/{id} view: liveness and the page url/title.
@@ -668,19 +721,19 @@ class BrowserHost:
     async def _focused_page_meta(self, session: HostSession) -> tuple[str | None, str | None]:
         """Read the session's page url and title; none while a heavy page holds its connection."""
         try:
-            info = await cdp_call(
-                session.mux,
-                "Target.getTargetInfo",
-                {"targetId": session.focused_target_id},
-                timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
-            )
+            pages = await self.pages(session, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS)
         except (CDPTimeoutError, CdpCommandError) as exc:
-            # A heavy page holds its connection, or the focused tab just closed.
+            # A heavy page holds its connection.
             log.warning(f"{LogTag.BROWSER} browser page meta unread", error_type=type(exc).__name__)
             return None, None
-        target = TargetInfoReply.model_validate(info).target_info
-        return target.url, target.title
+        front = _in_front(session, pages)
+        return (front.url, front.title) if front is not None else (None, None)
 
 
-def _ignore_host_page_events(_frame: CdpFrame) -> None:
-    """Own the host's page session: what it reports concerns only the agent, which has its own."""
+def _in_front(session: HostSession, pages: list[TargetInfo]) -> TargetInfo | None:
+    """Return the page in front, else the last that was and is still open, else the newest; None of none."""
+    by_id = {page.target_id: page for page in pages}
+    for preferred in (session.focused_target_id, *reversed(session.fronted), session.target_id):
+        if preferred in by_id:
+            return by_id[preferred]
+    return pages[-1] if pages else None

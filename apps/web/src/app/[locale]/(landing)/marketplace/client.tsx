@@ -2,16 +2,13 @@
 
 import { InputGroup, TextField } from "@heroui/react";
 import { SearchIcon } from "@icons";
+import { ALL_CATEGORIES, INTEGRATION_CATEGORIES } from "@shared/integrations";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { MarketplaceGroups } from "@/features/integrations/components/MarketplaceGroups";
 import { PublicIntegrationCard } from "@/features/integrations/components/PublicIntegrationCard";
-import {
-  ALL_CATEGORIES,
-  INTEGRATION_CATEGORIES,
-} from "@/features/integrations/constants/categories";
 import { marketplaceGroups } from "@/features/integrations/lib/marketplaceGroups";
 import type { CommunityIntegration } from "@/features/integrations/types";
 

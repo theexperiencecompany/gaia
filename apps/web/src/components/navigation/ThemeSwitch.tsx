@@ -30,11 +30,11 @@ export function ThemeSwitch() {
           key={theme}
           isIconOnly
           size="sm"
-          variant="ghost"
+          variant={theme === chosen ? "default-soft" : "ghost"}
           tone={theme === chosen ? "ink" : "faint"}
           aria-label={label}
           aria-pressed={theme === chosen}
-          className="size-7 min-w-7 aria-pressed:bg-control"
+          className="size-7 min-w-7"
           onPress={() => {
             if (theme === chosen) return;
             setThemePreference(theme);

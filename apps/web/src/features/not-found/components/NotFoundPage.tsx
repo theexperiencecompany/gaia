@@ -50,8 +50,8 @@ export function NotFoundPage({ scene: given }: Readonly<{ scene?: SceneId }>) {
     >
       <Drawing scale={scale} />
       <div
-        className="absolute inset-x-0 top-1/2 flex flex-col items-center px-6 text-center"
-        style={{ marginTop: WORDS_Y * scale }}
+        className="absolute inset-x-0 flex flex-col items-center px-6 text-center"
+        style={{ top: `calc(50% + ${WORDS_Y * scale}px)` }}
       >
         <h1 className="title-section">
           <span className="sr-only">Page not found. </span>

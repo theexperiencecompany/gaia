@@ -6,6 +6,7 @@ import type { MemoryEntry } from "@shared/api/generated";
 import { toneVariants } from "@shared/cards/tone";
 import { formatDistanceToNow } from "date-fns";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { cn } from "@/lib/utils";
@@ -119,7 +120,7 @@ export function MemoryRow({
               <Chip.Label
                 className={toneVariants({
                   tone: "muted",
-                  className: "px-1.5 text-xs",
+                  className: "text-xs",
                 })}
               >
                 {memory.category_path}
@@ -127,9 +128,8 @@ export function MemoryRow({
             </Chip>
           )}
           {memory.version > 1 && (
-            <button
-              type="button"
-              onClick={toggleHistory}
+            <Press
+              onPress={toggleHistory}
               aria-expanded={expanded}
               className="cursor-pointer rounded-full"
             >
@@ -137,14 +137,14 @@ export function MemoryRow({
                 <Chip.Label
                   className={toneVariants({
                     tone: "muted",
-                    className: "px-1.5 text-xs",
+                    className: "text-xs",
                   })}
                 >
                   v{memory.version}
                   {expanded ? " · hide history" : " · history"}
                 </Chip.Label>
               </Chip>
-            </button>
+            </Press>
           )}
         </div>
 

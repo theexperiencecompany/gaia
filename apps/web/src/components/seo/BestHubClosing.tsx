@@ -10,7 +10,7 @@ export function BestHubPick({ config }: BestHubConfigProps) {
     <section
       className={surfaceVariants({
         size: "lg",
-        className: "rounded-[2rem] mb-16",
+        className: "rounded-4xl mb-16",
       })}
     >
       <h2 className="title-part mb-4 flex items-center gap-2.5">

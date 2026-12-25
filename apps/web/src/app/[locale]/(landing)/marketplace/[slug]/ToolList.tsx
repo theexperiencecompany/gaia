@@ -89,7 +89,7 @@ export function ToolList({
                 tone: "panel",
                 size: "sm",
                 className:
-                  "rounded-[2rem] [content-visibility:auto] [contain-intrinsic-size:auto_88px]",
+                  "rounded-4xl [content-visibility:auto] [contain-intrinsic-size:auto_88px]",
               })}
             >
               <p className="font-medium text-ink">{label}</p>

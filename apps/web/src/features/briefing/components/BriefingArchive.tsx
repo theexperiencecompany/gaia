@@ -3,7 +3,6 @@
 import { Skeleton } from "@heroui/react";
 import type { BriefCard } from "@shared/api/generated";
 import { foldedBrief } from "@shared/cards/brief";
-import { surfaceVariants } from "@shared/cards/surface";
 import { BRIEFINGS_SETTINGS_PATH } from "@shared/constants/routes";
 import { formatDate } from "@shared/utils";
 import {
@@ -87,7 +86,7 @@ function ArchiveEmpty() {
       pose="coffee"
       title="No briefs yet"
       description="Every brief GAIA sends you is kept here by week, ready to open again."
-      className={surfaceVariants({ tone: "panel", pad: "none" })}
+      surface="panel"
     >
       <LinkButton
         href={BRIEFINGS_SETTINGS_PATH}

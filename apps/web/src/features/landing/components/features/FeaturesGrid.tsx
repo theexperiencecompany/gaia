@@ -155,7 +155,7 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
                         className={surfaceVariants({
                           tone: "panel",
                           className:
-                            "flex h-full flex-col rounded-[2rem] p-6 transition-colors hover:bg-card-hover",
+                            "flex h-full flex-col rounded-4xl p-6 transition-colors hover:bg-card-hover",
                         })}
                       >
                         <div className="flex items-center justify-between">
@@ -173,10 +173,10 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
                             className="text-ink-faint"
                           />
                         </div>
-                        <p className="mt-5 text-[17px] font-medium text-ink-strong">
+                        <p className="mt-5 copy-lead font-medium text-ink-strong">
                           {feature.title}
                         </p>
-                        <p className="mt-1 text-[15px] leading-relaxed text-ink-muted">
+                        <p className="mt-1 copy-note leading-relaxed text-ink-muted">
                           {feature.tagline}
                         </p>
                       </Link>

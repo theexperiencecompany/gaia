@@ -17,7 +17,7 @@ export function IntegrationUseCases({ integration }: IntegrationUseCasesProps) {
       className={surfaceVariants({
         tone: "panel",
         size: "lg",
-        className: "rounded-[2rem] space-y-6",
+        className: "rounded-4xl space-y-6",
       })}
     >
       <div>

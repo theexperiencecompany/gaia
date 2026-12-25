@@ -1,5 +1,6 @@
 "use client";
 
+import type { MascotActivity } from "@shared/mascot/state";
 import type { ReactNode } from "react";
 import { Discord } from "@/features/landing/components/phone/chats/Discord";
 import { IMessage } from "@/features/landing/components/phone/chats/IMessage";
@@ -13,7 +14,6 @@ import type {
 } from "@/features/landing/components/phone/messages";
 import { useMessageAges } from "@/features/landing/components/phone/motion";
 import { Phone } from "@/features/landing/components/phone/Phone";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 
 const SCREENS: Record<
   ChatPlatform,

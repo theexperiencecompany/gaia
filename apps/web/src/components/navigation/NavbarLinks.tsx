@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Press } from "@/components/card-kit/press";
 import { ChevronDown } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { appConfig } from "@/config/appConfig";
@@ -81,8 +82,7 @@ export function NavbarItems({
             <span className="relative z-10">{item.label}</span>
           </Link>
         ) : (
-          <button
-            type="button"
+          <Press
             key={item.menu}
             className="relative flex h-9 cursor-pointer items-center rounded-xl px-4 py-2 text-sm text-ink capitalize transition-colors hover:text-ink"
             onMouseEnter={(event) => {
@@ -105,7 +105,7 @@ export function NavbarItems({
                 )}
               />
             </div>
-          </button>
+          </Press>
         ),
       )}
     </div>

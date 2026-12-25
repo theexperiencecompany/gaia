@@ -17,7 +17,7 @@ export default function MetaInfoCard({
       className={surfaceVariants({
         tone: "panel",
         pad: "none",
-        className: "rounded-[2rem] flex items-center gap-2.5 px-4 py-2",
+        className: "rounded-4xl flex items-center gap-2.5 px-4 py-2",
       })}
     >
       {icon}

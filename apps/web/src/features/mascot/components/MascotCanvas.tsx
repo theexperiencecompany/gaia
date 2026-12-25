@@ -1,10 +1,11 @@
 "use client";
 
+import type { MascotLook } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import type { MascotLook } from "@/features/mascot/config/mascot";
+import { Press } from "@/components/card-kit/press";
 import { useMascotPlayer } from "@/features/mascot/hooks/useMascotPlayer";
 import { type BallPlace, useThrow } from "@/features/mascot/hooks/useThrow";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 import { cn } from "@/lib/utils";
 
 /** As long as the fade in below. */
@@ -24,7 +25,7 @@ interface MascotCanvasProps {
   pokeLabel?: string;
   onPoke?: () => void;
   /** The box the canvas hangs around the ball. */
-  box: React.CSSProperties;
+  box: { left: number; top: number; width: number; height: number };
   /** It has faded in over its still, which can go. */
   onShown: () => void;
   /** The ball itself, which is what moves when it is thrown. */
@@ -92,18 +93,22 @@ export function MascotCanvas({
           "pointer-events-none absolute max-w-none transition-opacity duration-200 ease-out",
           !isReady && "opacity-0",
         )}
-        style={box}
+        style={{
+          left: box.left,
+          top: box.top,
+          width: box.width,
+          height: box.height,
+        }}
       />
       {pokeLabel && (
-        <button
-          type="button"
+        <Press
           aria-label={pokeLabel}
           className={cn(
             "absolute inset-0 rounded-full outline-accent",
             canThrow ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
           )}
           // A throw captures the pointer, so letting go of one is no click here.
-          onClick={poke}
+          onPress={poke}
           onPointerDown={(event) => {
             // The right button opens the menu around it.
             if (event.button === 0) player?.touch("mousedown", event);

@@ -12,6 +12,8 @@ import path from "node:path";
 import sharp from "sharp";
 
 const DIR = path.resolve(import.meta.dirname, "../public/images/wallpapers");
+/** A blur holds no detail to lose, and a browser without AVIF or WebP gets a PNG. */
+const WIDTH = 768;
 const GLOWS = [
   { source: "bands_gradient_1.webp", smooth: 24 },
   { source: "bands_gradient_black.png", smooth: 24 },
@@ -34,6 +36,7 @@ for (const { source, smooth } of GLOWS) {
   }
   const name = `${path.parse(source).name}_light.webp`;
   await sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .resize(WIDTH)
     .webp({ quality: 100, alphaQuality: 100 })
     .toFile(path.join(DIR, name));
   console.log(name);

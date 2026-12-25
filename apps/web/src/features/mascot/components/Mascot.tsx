@@ -1,16 +1,16 @@
 "use client";
 
+import { figureBox } from "@shared/mascot/figure";
+import type { MascotLook } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
 import { useReducedMotion } from "motion/react";
 import nextDynamic from "next/dynamic";
 import Image from "next/image";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { preload } from "react-dom";
-import { figureBox } from "@/features/mascot/config/figure";
 import { MASCOT_FILE_URL, RIVE_WASM_URL } from "@/features/mascot/config/files";
-import type { MascotLook } from "@/features/mascot/config/mascot";
 import { useMascotStill } from "@/features/mascot/hooks/useMascotStill";
 import type { BallPlace } from "@/features/mascot/hooks/useThrow";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 import { cn } from "@/lib/utils";
 
 const MascotCanvas = nextDynamic(
@@ -92,7 +92,12 @@ export function Mascot({
           fetchPriority={isAlive ? "high" : "auto"}
           draggable={false}
           className="pointer-events-none absolute max-w-none"
-          style={box}
+          style={{
+            left: box.left,
+            top: box.top,
+            width: box.width,
+            height: box.height,
+          }}
         />
       )}
       {isAlive && !isCalm && (

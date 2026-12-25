@@ -6,6 +6,7 @@ import type { BriefingEdition } from "@shared/api/generated";
 import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LoadError } from "@/components/shared/LoadError";
 import { EditionDemoModal } from "@/features/settings/components/EditionDemoModal";
@@ -93,9 +94,8 @@ function EditionCard({
 
   return (
     <div className="group relative">
-      <button
-        type="button"
-        onClick={onToggle}
+      <Press
+        onPress={onToggle}
         aria-label={`${edition.name}: ${isOff ? "off, tap to turn on" : "on, tap to turn off"}`}
         aria-pressed={!isOff}
         className={`relative block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-2xl bg-card outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-97 ${isOff ? "opacity-40 grayscale" : ""}`}
@@ -107,7 +107,7 @@ function EditionCard({
           sizes="(min-width: 640px) 220px, 45vw"
           className="rounded-2xl object-cover object-top outline-1 -outline-offset-1 outline-(--image-edge)"
         />
-      </button>
+      </Press>
       <GaiaButton
         isIconOnly
         size="sm"

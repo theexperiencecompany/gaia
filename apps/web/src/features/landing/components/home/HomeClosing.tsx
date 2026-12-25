@@ -1,7 +1,7 @@
 "use client";
 
 import { LinkButton } from "@/components/shared/LinkButton";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { GaiaOrb } from "@/features/landing/components/home/gaias/GaiaOrb";
 import {
   Scatter,
@@ -38,7 +38,7 @@ export function HomeClosing() {
           }
         />
         <LinkButton
-          href={signupCtaHref()}
+          href={SIGNUP_PATH}
           size="lg"
           className="mt-8"
           onClick={() =>

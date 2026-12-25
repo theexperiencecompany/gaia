@@ -14,6 +14,7 @@ from sqlalchemy.orm import Mapped
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import Reader, own_handle, recorded_fact
 from app.db.tables.columns import AwareDateTime, mapped_column
+from app.db.typed_sql import typed_sql
 
 LOG_CHANGE = "rollback_log_change"
 
@@ -132,7 +133,7 @@ class RowChangeRow(Base):
     changed_at: Mapped[datetime] = mapped_column(
         AwareDateTime(),
         nullable=False,
-        server_default=func.now(),
+        server_default=typed_sql(func.now()),
         **recorded_fact(Reader.EXPORT_BACK),
     )
 

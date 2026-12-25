@@ -127,7 +127,7 @@ export function LivePreview({
               })}
             >
               <Modal.CloseTrigger aria-label="Close" />
-              <Modal.Body className="flex flex-col gap-4 p-4 sm:p-6">
+              <Modal.Body className="flex flex-col gap-4">
                 <div className="flex min-h-0 flex-1 items-center justify-center">
                   {fullscreen && (
                     <div className="w-full max-w-6xl">{screen}</div>

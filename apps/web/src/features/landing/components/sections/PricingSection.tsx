@@ -4,7 +4,7 @@ import { Tick02Icon } from "@icons";
 import { formatWholeOrCents } from "@shared/utils/money";
 import { useState } from "react";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
 import { ADVERTISED_PRO_MONTHLY } from "@/features/pricing/advertisedPrice";
 import { ProPrice } from "@/features/pricing/components/ProPrice";
@@ -26,9 +26,8 @@ const INCLUDED = [
   "Nothing sent without your yes",
 ] as const;
 /** Three sizes in all: the price, a title, and everything else. */
-const TITLE =
-  "text-[1.4rem] leading-[1.28] font-semibold tracking-[-0.018em] text-ink-strong";
-const TEXT = "text-[17px] text-ink-muted";
+const TITLE = "title-tile text-ink-strong";
+const TEXT = "copy-lead text-ink-muted";
 const HALF = "p-8 sm:p-11";
 
 /** What a month costs, paid either way; the yearly price is the live plan's. */
@@ -66,11 +65,11 @@ export default function PricingSection() {
     <section>
       <HomeHeading title="The cheapest hire you'll ever make" />
       <div className="mx-auto mt-14 max-w-6xl px-3 sm:px-5">
-        <div className="rounded-[2.75rem] bg-panel lg:grid lg:grid-cols-2">
+        <div className="rounded-5xl bg-panel lg:grid lg:grid-cols-2">
           <div className={`${HALF} flex flex-col items-start`}>
             <Price />
             <LinkButton
-              href={signupCtaHref()}
+              href={SIGNUP_PATH}
               size="lg"
               className="mt-10 lg:mt-auto"
               onClick={() =>

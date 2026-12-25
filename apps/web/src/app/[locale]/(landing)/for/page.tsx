@@ -100,7 +100,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
 
         {/* Featured Experiences */}
         <section className="mb-16">
-          <p className="mb-4 text-[15px] font-medium text-ink-muted">
+          <p className="mb-4 copy-note font-medium text-ink-muted">
             {t("featured_experiences")}
           </p>
 
@@ -112,7 +112,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
                 className={surfaceVariants({
                   size: "lg",
                   className:
-                    "rounded-[2rem] flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                    "rounded-4xl flex flex-col gap-3 transition-colors hover:bg-card-hover",
                 })}
               >
                 <h2 className="title-part">{persona.role}</h2>
@@ -135,7 +135,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
         {/* All other roles */}
         {otherPersonas.length > 0 && (
           <section>
-            <p className="mb-4 text-[15px] font-medium text-ink-muted">
+            <p className="mb-4 copy-note font-medium text-ink-muted">
               {t("all_roles")}
             </p>
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -146,7 +146,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
                   className={surfaceVariants({
                     size: "lg",
                     className:
-                      "rounded-[2rem] group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+                      "rounded-4xl group flex flex-col gap-2 transition-colors hover:bg-card-hover",
                   })}
                 >
                   <h2 className="text-base font-semibold text-ink-strong transition-colors group-hover:text-accent">

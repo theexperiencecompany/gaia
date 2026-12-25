@@ -86,7 +86,7 @@ function AlternativeCard({
       className={surfaceVariants({
         size: "lg",
         className:
-          "rounded-[2rem] group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+          "rounded-4xl group flex flex-col gap-3 transition-colors hover:bg-card-hover",
       })}
     >
       <BrandIcon
@@ -196,7 +196,7 @@ export default async function AlternativesHubPage({ params }: PageProps) {
         <section
           className={surfaceVariants({
             size: "lg",
-            className: "rounded-[2rem] mt-20 text-center",
+            className: "rounded-4xl mt-20 text-center",
           })}
         >
           <h2 className="title-part mb-3">{t("dont_see_your_tool")}</h2>

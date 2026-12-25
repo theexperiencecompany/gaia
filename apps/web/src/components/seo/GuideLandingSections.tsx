@@ -17,7 +17,7 @@ export function GuideHeader({ guide }: { readonly guide: GuideData }) {
         <div
           className={surfaceVariants({
             size: "lg",
-            className: "rounded-[2rem]",
+            className: "rounded-4xl",
           })}
         >
           <p className="text-xl leading-relaxed text-ink">{guide.answer}</p>

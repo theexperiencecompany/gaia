@@ -76,7 +76,7 @@ export default async function ContactPage({
         </header>
 
         <section className="mt-12 grid w-full max-w-6xl gap-4 lg:grid-cols-[1.75fr_1fr]">
-          <section className="rounded-[2.75rem] bg-panel p-6 sm:p-10">
+          <section className="rounded-5xl bg-panel p-6 sm:p-10">
             <h2 id="inquiries-heading" className="title-part mb-6">
               Send us a message
             </h2>
@@ -87,7 +87,7 @@ export default async function ContactPage({
             />
           </section>
 
-          <aside className="rounded-[2.75rem] bg-panel p-6 sm:p-10">
+          <aside className="rounded-5xl bg-panel p-6 sm:p-10">
             <ContactSidebar />
           </aside>
         </section>

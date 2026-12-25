@@ -3,6 +3,11 @@
 import { Chip, Spinner } from "@heroui/react";
 import type { ConnectedAppResponse } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
+import {
+  ACCESS_LABELS,
+  disconnectQuestion,
+  useConnectedApps,
+} from "@shared/settings";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { formatDistanceToNow } from "date-fns";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -11,8 +16,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { useConfirmation } from "@/hooks/useConfirmation";
-import { ACCESS_LABELS } from "../constants";
-import { useConnectedApps } from "../hooks/useConnectedApps";
+import { connectedAppsApi } from "../api/connectedAppsApi";
 import { AppLogo } from "./AppLogo";
 
 function appDescription(app: ConnectedAppResponse): string {
@@ -27,7 +31,7 @@ function appDescription(app: ConnectedAppResponse): string {
 
 export function ConnectedAppsList() {
   const {
-    apps,
+    apps = [],
     isLoading,
     isError,
     refetch,
@@ -35,13 +39,12 @@ export function ConnectedAppsList() {
     disconnectingId,
     makeReadOnly,
     makingReadOnlyId,
-  } = useConnectedApps();
+  } = useConnectedApps(connectedAppsApi);
   const { confirm, confirmationProps } = useConfirmation();
 
   const confirmDisconnect = async (app: ConnectedAppResponse) => {
     const confirmed = await confirm({
-      title: `Disconnect ${app.app.name}?`,
-      message: `${app.app.name} loses access to your GAIA right away. To use it again, connect it from the app.`,
+      ...disconnectQuestion(app.app.name),
       confirmText: "Disconnect",
       variant: "destructive",
     });
@@ -83,7 +86,7 @@ export function ConnectedAppsList() {
         pose="plug"
         title="No apps connected yet"
         description="Apps you let into GAIA show up here."
-        className={surfaceVariants({ pad: "none" })}
+        surface="card"
       />
     );
   }

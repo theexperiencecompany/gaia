@@ -5,6 +5,7 @@ import { ToolThread } from "@shared/cards/thread/ToolThread";
 import { getEmojiCount, isOnlyEmojis } from "@shared/utils";
 import * as m from "motion/react-m";
 import { useId } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   DEFAULT_PART_CHOREOGRAPHY,
@@ -34,10 +35,9 @@ function ReplyQuote({
       : replyToMessage.content;
 
   return (
-    <button
-      type="button"
+    <Press
       className="group/quote relative -ml-2 mb-2 flex w-full cursor-pointer items-start rounded-xl bg-control py-2 pl-4 pr-3 text-left transition-colors hover:bg-control-hover"
-      onClick={() => {
+      onPress={() => {
         const el = document.getElementById(replyToMessage.id);
         if (el) {
           el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -60,7 +60,7 @@ function ReplyQuote({
         </span>
         <span className="truncate text-xs text-ink-faint">{truncated}</span>
       </div>
-    </button>
+    </Press>
   );
 }
 

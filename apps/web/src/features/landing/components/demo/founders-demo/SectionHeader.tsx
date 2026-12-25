@@ -32,7 +32,7 @@ export default function SectionHeader({
         initial={{ opacity: 0, y: 8 }}
         animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.5, ease }}
-        className="mb-3 flex items-center gap-1.5 text-[15px] font-medium text-ink-muted"
+        className="mb-3 flex items-center gap-1.5 copy-note font-medium text-ink-muted"
       >
         {labelIcon}
         {label}

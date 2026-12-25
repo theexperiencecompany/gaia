@@ -24,7 +24,7 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 function SectionLabel({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <p className="mb-3 text-[15px] font-medium text-ink-muted">{children}</p>
+    <p className="mb-3 copy-note font-medium text-ink-muted">{children}</p>
   );
 }
 
@@ -59,7 +59,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
         {/* Hero text */}
         <section className="mx-auto max-w-4xl px-6 py-12 text-center">
           <PageGaia pose={feature.pose} />
-          <p className="mb-3 text-[15px] font-medium text-ink-muted">
+          <p className="mb-3 copy-note font-medium text-ink-muted">
             {feature.category}
           </p>
           <m.h1
@@ -94,7 +94,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
           transition={{ duration: 0.6, ease, delay: 0.4 }}
           className="mx-auto max-w-4xl px-6 pb-20"
         >
-          <div className={surfaceVariants({ className: "rounded-[2rem]" })}>
+          <div className={surfaceVariants({ className: "rounded-4xl" })}>
             <div
               className={surfaceVariants({
                 tone: "inset",
@@ -124,7 +124,7 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
               key={benefit.title}
               className={surfaceVariants({
                 size: "lg",
-                className: "rounded-[2rem]",
+                className: "rounded-4xl",
               })}
             >
               <div
@@ -136,10 +136,10 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
                   className={categoryColor.icon}
                 />
               </div>
-              <h3 className="text-[17px] font-medium text-ink-strong mb-2">
+              <h3 className="copy-lead font-medium text-ink-strong mb-2">
                 {benefit.title}
               </h3>
-              <p className="text-[15px] leading-relaxed text-ink-muted">
+              <p className="copy-note leading-relaxed text-ink-muted">
                 {benefit.description}
               </p>
             </div>
@@ -167,10 +167,10 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
                 <span className="title-section text-ink-ghost">
                   {step.number}
                 </span>
-                <h3 className="text-[17px] font-medium text-ink-strong">
+                <h3 className="copy-lead font-medium text-ink-strong">
                   {step.title}
                 </h3>
-                <p className="text-[15px] leading-relaxed text-ink-muted">
+                <p className="copy-note leading-relaxed text-ink-muted">
                   {step.description}
                 </p>
               </div>
@@ -197,13 +197,13 @@ export function FeatureDetailClient({ feature }: Readonly<Props>) {
                 key={uc.title}
                 className={surfaceVariants({
                   size: "lg",
-                  className: "rounded-[2rem]",
+                  className: "rounded-4xl",
                 })}
               >
-                <h3 className="text-[17px] font-medium text-ink-strong mb-2">
+                <h3 className="copy-lead font-medium text-ink-strong mb-2">
                   {uc.title}
                 </h3>
-                <p className="text-[15px] leading-relaxed text-ink-muted">
+                <p className="copy-note leading-relaxed text-ink-muted">
                   {uc.description}
                 </p>
               </div>

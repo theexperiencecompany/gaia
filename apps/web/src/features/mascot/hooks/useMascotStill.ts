@@ -1,9 +1,6 @@
+import { lookKey } from "@shared/mascot/composeLook";
+import { DEFAULT_MASCOT, type MascotLook } from "@shared/mascot/options";
 import { useQuery } from "@tanstack/react-query";
-import {
-  DEFAULT_MASCOT,
-  type MascotLook,
-} from "@/features/mascot/config/mascot";
-import { lookKey } from "@/features/mascot/utils/composeLook";
 
 /** The plain GAIA, drawn ahead so a page never waits for one. */
 const DEFAULT_STILL = "/images/mascot/still.webp";

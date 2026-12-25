@@ -1,11 +1,11 @@
 "use client";
 
+import { DEFAULT_MASCOT } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
 import { useMemo, useState } from "react";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import { DEFAULT_MASCOT } from "@/features/mascot/config/mascot";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 import { siteConfig } from "@/lib/seo";
 
 const LOCK = "/images/landing/lock.webp";

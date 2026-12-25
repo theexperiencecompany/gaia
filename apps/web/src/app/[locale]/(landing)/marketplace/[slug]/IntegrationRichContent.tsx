@@ -33,7 +33,7 @@ export function IntegrationRichContent({
           className={surfaceVariants({
             tone: "panel",
             size: "lg",
-            className: "rounded-[2rem] space-y-6",
+            className: "rounded-4xl space-y-6",
           })}
         >
           <div>
@@ -67,7 +67,7 @@ export function IntegrationRichContent({
           className={surfaceVariants({
             tone: "panel",
             size: "lg",
-            className: "rounded-[2rem] space-y-4",
+            className: "rounded-4xl space-y-4",
           })}
         >
           <div>
@@ -85,7 +85,7 @@ export function IntegrationRichContent({
         className={surfaceVariants({
           tone: "panel",
           size: "lg",
-          className: "rounded-[2rem] space-y-4",
+          className: "rounded-4xl space-y-4",
         })}
       >
         <h2 className="title-part">

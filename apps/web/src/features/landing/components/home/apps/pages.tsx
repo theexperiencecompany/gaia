@@ -74,7 +74,7 @@ export function Slides({ step }: Readonly<PageProps>) {
       </div>
       <div className={cn(SLIDE, "bg-panel", partOf(step > 1))}>
         <p className="text-xs text-ink-muted">Sold since September</p>
-        <p className="text-3xl font-semibold tracking-[-0.03em] text-ink-strong ">
+        <p className="text-3xl font-semibold tracking-tight text-ink-strong ">
           $214k
         </p>
       </div>

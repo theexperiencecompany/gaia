@@ -1,5 +1,5 @@
+import type { MascotLook } from "@shared/mascot/options";
 import { useSyncExternalStore } from "react";
-import type { MascotLook } from "@/features/mascot/config/mascot";
 
 export type Skin = MascotLook["skin"];
 

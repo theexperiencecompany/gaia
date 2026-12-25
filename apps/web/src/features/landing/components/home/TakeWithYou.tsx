@@ -7,6 +7,7 @@ import {
   SourceCodeIcon,
 } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
+import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import Image from "next/image";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { appConfig } from "@/config/appConfig";
@@ -14,7 +15,6 @@ import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
 import { StoreButton } from "@/features/landing/components/home/StoreButton";
 import { Phone, SAFE_TOP } from "@/features/landing/components/phone/Phone";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import { DEFAULT_MASCOT } from "@/features/mascot/config/mascot";
 
 const SUGGESTIONS = [
   { icon: InboxIcon, text: "Go through my unread emails" },
@@ -25,10 +25,8 @@ const SUGGESTIONS = [
 /** The phone app's new chat, as it opens in the morning. */
 function PhoneApp() {
   return (
-    <div
-      className="flex h-full flex-col bg-page px-3.5 pb-7"
-      style={{ paddingTop: SAFE_TOP }}
-    >
+    <div className="flex h-full flex-col bg-page px-3.5 pb-7">
+      <div style={{ height: SAFE_TOP }} />
       <div className="mt-10 flex flex-col items-center gap-5">
         <Mascot
           look={DEFAULT_MASCOT}
@@ -44,7 +42,7 @@ function PhoneApp() {
         {SUGGESTIONS.map(({ icon: Icon, text }) => (
           <li
             key={text}
-            className="flex items-center gap-3 text-[15px] text-ink-body"
+            className="flex items-center gap-3 copy-note text-ink-body"
           >
             <Icon className="size-4.5 text-ink-muted" />
             {text}
@@ -79,7 +77,7 @@ function PhoneApp() {
 export function TakeWithYou() {
   return (
     <section className="mx-auto max-w-6xl px-3 sm:px-5">
-      <div className="grid overflow-hidden rounded-[2.75rem] bg-panel md:grid-cols-2">
+      <div className="grid overflow-hidden rounded-5xl bg-panel md:grid-cols-2">
         <div className="flex flex-col justify-center p-8 sm:p-14">
           <HomeHeading isBeside title="Take it with you">
             The same GAIA, with the same memory, on your phone and your

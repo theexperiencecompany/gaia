@@ -33,7 +33,7 @@ export function AlternativeRelatedLinks({
                 href={`/alternative-to/${alt.slug}`}
                 className={surfaceVariants({
                   className:
-                    "rounded-[2rem] group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                    "rounded-4xl group flex flex-col gap-3 transition-colors hover:bg-card-hover",
                 })}
               >
                 <BrandIcon
@@ -64,7 +64,7 @@ export function AlternativeRelatedLinks({
                 href={`/compare/${comp.slug}`}
                 className={surfaceVariants({
                   className:
-                    "rounded-[2rem] group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                    "rounded-4xl group flex flex-col gap-3 transition-colors hover:bg-card-hover",
                 })}
               >
                 <BrandIcon

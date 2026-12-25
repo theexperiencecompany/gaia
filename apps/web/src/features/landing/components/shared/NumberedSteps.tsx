@@ -18,7 +18,7 @@ export default function NumberedSteps({
           key={step.name}
           className={surfaceVariants({
             tone: "panel",
-            className: "rounded-[2rem] flex items-start gap-4 sm:p-6",
+            className: "rounded-4xl flex items-start gap-4 sm:p-6",
           })}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent">

@@ -36,16 +36,21 @@ def _loaded_from_elsewhere() -> list[str]:
     return sorted(path for path in loaded if not path.startswith(SENT_WHOLE))
 
 
-def _skipped(rules: str, path: str, empty_repo: Path) -> list[str]:
-    """Return which of a path and its parent folders the rules skip, asked as eas-cli asks."""
+def _skipped(rules: str, paths: list[str], empty_repo: Path) -> list[str]:
+    """Return which of some paths and their parent folders the rules skip, asked as eas-cli asks."""
     subprocess.run(["git", "init", "-q", empty_repo], check=True)
     (empty_repo / ".gitignore").write_text(rules)
-    asked = [path, *(str(p) for p in PurePosixPath(path).parents if p.name)]
+    asked = {
+        str(part)
+        for path in paths
+        for part in (PurePosixPath(path), *PurePosixPath(path).parents)
+        if part.name
+    }
     # None of them exists here, so git sees no folder: the same as a name with no slash.
     answer = subprocess.run(
         ["git", "check-ignore", "--no-index", "--stdin"],
         cwd=empty_repo,
-        input="\n".join(asked),
+        input="\n".join(sorted(asked)),
         capture_output=True,
         text=True,
         check=False,
@@ -61,4 +66,13 @@ def test_the_app_loads_files_from_elsewhere() -> None:
 @pytest.mark.parametrize("path", _loaded_from_elsewhere())
 def test_a_file_the_app_loads_is_sent_with_every_folder_above_it(path: str, tmp_path: Path) -> None:
     assert (REPO_ROOT / path).exists()
-    assert _skipped((REPO_ROOT / ".easignore").read_text(), path, tmp_path) == []
+    assert _skipped((REPO_ROOT / ".easignore").read_text(), [path], tmp_path) == []
+
+
+def test_every_mascot_picture_is_sent(tmp_path: Path) -> None:
+    """The Chrome skin lives in a folder named like the browser profiles these rules skip."""
+    art = REPO_ROOT / "libs/shared/assets/mascot"
+    pictures = [str(p.relative_to(REPO_ROOT)) for p in art.rglob("*") if p.is_file()]
+
+    assert any("/skin/chrome/" in picture for picture in pictures)
+    assert _skipped((REPO_ROOT / ".easignore").read_text(), pictures, tmp_path) == []

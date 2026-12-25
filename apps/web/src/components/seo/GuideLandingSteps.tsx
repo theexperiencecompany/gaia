@@ -27,7 +27,7 @@ export function GuideLimitList({ limits }: { readonly limits: GuideLimits }) {
     <section
       className={surfaceVariants({
         size: "lg",
-        className: "rounded-[2rem] mb-16",
+        className: "rounded-4xl mb-16",
       })}
     >
       <h2 className="title-part mb-4">{limits.heading}</h2>

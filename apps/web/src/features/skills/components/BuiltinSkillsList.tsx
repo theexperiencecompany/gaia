@@ -3,6 +3,7 @@
 import { Chip } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
@@ -129,10 +130,9 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
             }
           >
             {group.skills.map((skill) => (
-              <button
+              <Press
                 key={skill.slug}
-                type="button"
-                onClick={() => setSelected(skill)}
+                onPress={() => setSelected(skill)}
                 className="flex w-full cursor-pointer flex-col px-4 py-3 text-left transition-colors hover:bg-tint"
               >
                 <span className="text-sm text-ink">{skill.name}</span>
@@ -141,7 +141,7 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
                     {skill.description}
                   </span>
                 )}
-              </button>
+              </Press>
             ))}
           </SkillGroup>
         ))

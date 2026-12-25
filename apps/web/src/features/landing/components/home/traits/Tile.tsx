@@ -19,11 +19,11 @@ export function Tile({
   return (
     <li
       className={cn(
-        "relative flex min-h-120 flex-col overflow-hidden rounded-[2.75rem] bg-panel",
+        "relative flex min-h-120 flex-col overflow-hidden rounded-5xl bg-panel",
         className,
       )}
     >
-      <p className="max-w-sm text-pretty px-9 pt-9 text-[1.4rem] leading-[1.28] font-semibold tracking-[-0.018em] text-ink-faint">
+      <p className="max-w-sm text-pretty px-9 pt-9 title-tile text-ink-faint">
         <span className="text-ink-strong">{title}</span> {text}
       </p>
       {children}

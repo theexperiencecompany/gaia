@@ -35,7 +35,7 @@ export function BlogCard({
         className={surfaceVariants({
           tone: "panel",
           className:
-            "rounded-[2rem] group flex h-full flex-col overflow-hidden transition-all hover:bg-tint",
+            "rounded-4xl group flex h-full flex-col overflow-hidden transition-all hover:bg-tint",
         })}
       >
         {blog.image && image && (
@@ -47,7 +47,7 @@ export function BlogCard({
               height={image.height}
               sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
               priority={priority}
-              className="absolute inset-0 h-full w-full rounded-[1.4rem] object-cover"
+              className="absolute inset-0 h-full w-full rounded-3xl object-cover"
             />
             {blog.featured && (
               <Chip

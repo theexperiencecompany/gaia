@@ -12,15 +12,16 @@ export type {
 
 /**
  * Live-view WebSocket wire protocol. The API proxies these between the viewer
- * and the browser host: the host streams `frame` and `cursor` messages out; the viewer sends
- * CDP-shaped `mouse` / `key` messages and keyboard `text` back (only when
- * interactive).
+ * and the browser host: the host streams `frame`s out and says what the page takes and asks;
+ * the viewer sends what the user does back (only when interactive).
  */
 
 export interface BrowserFrameMessage {
   /** The icon the page itself declares — what the user's own browser tab shows. */
   favicon?: string | null;
   type: "frame";
+  /** Counts the frames sent to this viewer; absent from a host that does not pace them. */
+  seq?: number;
   data: string; // base64-encoded JPEG
   url?: string | null;
   title?: string | null;
@@ -28,6 +29,78 @@ export interface BrowserFrameMessage {
    * expects. The frame bitmap may be downscaled relative to this. */
   cssWidth?: number | null;
   cssHeight?: number | null;
+}
+
+/** A place on the page that takes typing: its box in page CSS pixels, and the page's own
+ * hints for which keyboard and autofill suit it. Never what it holds. */
+export interface BrowserTypingField {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  type: string;
+  inputmode: string;
+  autocomplete: string;
+}
+
+/** Every such place on screen, sent to a viewer that sent its `viewport`. */
+export interface BrowserFieldsMessage {
+  type: "fields";
+  fields: BrowserTypingField[];
+}
+
+/** A control Chrome draws outside the page, so the stream never shows it: its box in page CSS
+ * pixels, what it holds, and a dropdown's lines. */
+export interface BrowserNativeControl {
+  id: number;
+  kind:
+    | "select"
+    | "date"
+    | "time"
+    | "month"
+    | "week"
+    | "datetime-local"
+    | "color";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label: string;
+  value: string;
+  /** The dropdown's chosen line; -1 when none is, and for every other kind. */
+  selected: number;
+  min: string;
+  max: string;
+  step: string;
+  options: {
+    label: string;
+    group: string;
+    disabled: boolean;
+    hidden: boolean;
+  }[];
+}
+
+/** Every such control on screen, for as long as the user holds the browser. */
+export interface BrowserControlsMessage {
+  type: "controls";
+  controls: BrowserNativeControl[];
+}
+
+/** What a page asks and waits on: its alert, confirm, prompt, or leaving with unsaved changes. */
+export interface BrowserPageQuestion {
+  /** Names it in the answer, so a late one never lands on the next question. */
+  number: number;
+  kind: "alert" | "confirm" | "prompt" | "beforeunload";
+  message: string;
+  /** What a prompt's field starts with. */
+  answer: string;
+  site: string | null;
+}
+
+/** The question to show the user, or null once the page waits on none. */
+export interface BrowserQuestionMessage {
+  type: "question";
+  question: BrowserPageQuestion | null;
 }
 
 /** Where the agent's pointer is, in the same page CSS pixels as the frame; `clicks`
@@ -77,9 +150,47 @@ export interface BrowserKeyMessage {
 export interface BrowserTextMessage {
   type: "text";
   text: string;
+  /** The text is all the field should hold (an autofill), not an addition to it. */
+  replace?: boolean;
+  /** The user pasted it: the page is offered it as a paste before it is typed. */
+  paste?: boolean;
+}
+
+/** What the user picked in a native control: a dropdown's line, or the value of another. */
+export interface BrowserPickMessage {
+  type: "pick";
+  id: number;
+  choice: number | string;
+}
+
+/** The user's answer to a page's question. */
+export interface BrowserAnswerMessage {
+  type: "answer";
+  number: number;
+  accept: boolean;
+  text?: string;
+}
+
+/** The area a phone or tablet shows the page in: the page takes this size while the user drives. */
+export interface BrowserViewportMessage {
+  type: "viewport";
+  width: number;
+  height: number;
+  /** The screen's device pixels per CSS pixel: a page at rest is shown this sharp. */
+  scale: number;
+}
+
+/** The last frame this viewer drew: the host sends the next ones only as fast as they are drawn. */
+export interface BrowserDrawnMessage {
+  type: "drawn";
+  seq: number;
 }
 
 export type BrowserLiveInputMessage =
+  | BrowserDrawnMessage
   | BrowserMouseMessage
   | BrowserKeyMessage
-  | BrowserTextMessage;
+  | BrowserTextMessage
+  | BrowserPickMessage
+  | BrowserAnswerMessage
+  | BrowserViewportMessage;

@@ -1,14 +1,14 @@
 "use client";
 
+import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { PhoneStage } from "@/features/landing/components/home/chat/PhoneStage";
 import {
   Scatter,
   type Scattered,
 } from "@/features/landing/components/home/gaias/Scatter";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import { DEFAULT_MASCOT } from "@/features/mascot/config/mascot";
 import { track } from "@/lib/analytics";
 
 const icon = (name: string) => `/images/icons/macos/${name}.webp`;
@@ -36,7 +36,7 @@ export function HomeHero() {
           isAlive
           pokeLabel="Say hi to GAIA"
         />
-        <h1 className="mt-6 text-balance font-serif text-5xl leading-[1.02] font-semibold tracking-[-0.025em] text-ink-strong sm:text-6xl lg:text-7xl">
+        <h1 className="mt-6 text-balance font-serif text-5xl leading-none font-semibold tracking-tight text-ink-strong sm:text-6xl lg:text-7xl">
           Get a workday back every week
         </h1>
         <p className="mt-5 max-w-xl text-pretty text-lg leading-relaxed text-ink-muted sm:text-xl">
@@ -45,7 +45,7 @@ export function HomeHero() {
         </p>
         <div className="mt-7 flex gap-2.5">
           <LinkButton
-            href={signupCtaHref()}
+            href={SIGNUP_PATH}
             size="lg"
             onClick={() =>
               track("cta:get_started_clicked", { has_small_text: false })

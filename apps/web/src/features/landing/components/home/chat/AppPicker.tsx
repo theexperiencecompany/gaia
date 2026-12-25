@@ -22,7 +22,7 @@ export function AppPicker({ progress }: Readonly<{ progress: StoryProgress }>) {
                 variant={isPicked ? "default-soft" : "ghost"}
                 tone={isPicked ? "ink" : "muted"}
                 aria-pressed={isPicked}
-                className="h-14 justify-start gap-4 rounded-2xl px-4 text-lg font-medium"
+                className="h-14 justify-start gap-4 text-lg font-medium"
                 onPress={() => progress.pick(index)}
               >
                 <Image

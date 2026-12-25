@@ -33,7 +33,7 @@ export function ComparisonCardGrid({
           className={surfaceVariants({
             size: "lg",
             className:
-              "group flex flex-col gap-3 rounded-[2rem] p-6 transition-colors hover:bg-card-hover",
+              "group flex flex-col gap-3 rounded-4xl p-6 transition-colors hover:bg-card-hover",
           })}
         >
           <BrandIcon

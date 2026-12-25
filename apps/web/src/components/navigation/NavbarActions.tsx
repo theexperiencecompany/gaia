@@ -4,10 +4,7 @@ import { Login02Icon, MessageMultiple02Icon } from "@icons";
 import NumberFlow from "@number-flow/react";
 import { Github, StarFilledIcon } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
-import {
-  signupCtaDestination,
-  signupCtaHref,
-} from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { track } from "@/lib/analytics";
 
 interface NavbarActionsProps {
@@ -53,13 +50,13 @@ export function NavbarActions({
         />
       </LinkButton>
       <LinkButton
-        href={isAuthenticated ? "/c" : signupCtaHref()}
+        href={isAuthenticated ? "/c" : SIGNUP_PATH}
         size="sm"
         className="text-sm"
         onClick={() => {
           track("navigation:cta_clicked", {
             is_logged_in: isAuthenticated,
-            destination: isAuthenticated ? "/c" : signupCtaDestination(),
+            destination: isAuthenticated ? "/c" : SIGNUP_PATH,
           });
         }}
       >

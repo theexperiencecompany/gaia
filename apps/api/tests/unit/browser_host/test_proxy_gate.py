@@ -155,6 +155,9 @@ def _key(key: str = "", text: str = "", event: str = "keyDown") -> dict[str, Any
     }
 
 
+_CTRL_V: dict[str, Any] = {"type": "keyDown", "windowsVirtualKeyCode": 86, "modifiers": 2}
+_MIDDLE_PRESS: dict[str, Any] = {"type": "mousePressed", "x": 1, "y": 1, "button": "middle"}
+
 #: The engine's answer to the gate's read of a page's fields when it has none.
 _NO_FIELDS: dict[str, Any] = {"result": {"value": []}}
 
@@ -1189,3 +1192,26 @@ async def test_page_javascript_whose_params_the_gate_cannot_read_is_refused() ->
     assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
     assert "ValidationError" in refusal.summary
     assert engine.calls == []
+
+
+@pytest.mark.parametrize(
+    ("message", "says"),
+    [
+        (_key("v") | {"params": _CTRL_V}, "type the text"),
+        (_key("x") | {"params": {"type": "keyDown", "commands": ["paste"]}}, "type the text"),
+        (_press() | {"params": _MIDDLE_PRESS}, "Ctrl+click"),
+    ],
+    ids=["ctrl-v", "paste-command", "middle-click"],
+)
+async def test_the_sandbox_cannot_paste_the_clipboard_every_user_shares(
+    message: dict[str, Any], says: str
+) -> None:
+    engine = _Engine()
+    gate, _ = _gate(engine)
+
+    refusal = await _refused(gate, message)
+
+    assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
+    assert says in refusal.summary
+    assert engine.calls == []
+    assert engine.exchanged == []

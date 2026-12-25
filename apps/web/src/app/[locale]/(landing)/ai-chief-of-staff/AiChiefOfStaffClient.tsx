@@ -149,7 +149,7 @@ export default function AiChiefOfStaffClient() {
                 className={surfaceVariants({
                   tone: "panel",
                   size: "lg",
-                  className: "rounded-[2rem]",
+                  className: "rounded-4xl",
                 })}
               >
                 <h3 className="mb-2 font-semibold text-ink-strong">
@@ -186,7 +186,7 @@ export default function AiChiefOfStaffClient() {
                 className={surfaceVariants({
                   tone: "panel",
                   size: "lg",
-                  className: "rounded-[2rem] flex items-start gap-4",
+                  className: "rounded-4xl flex items-start gap-4",
                 })}
               >
                 <span className="mt-0.5 shrink-0 text-success">&#x2714;</span>

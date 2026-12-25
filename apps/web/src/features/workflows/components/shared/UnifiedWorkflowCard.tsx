@@ -278,7 +278,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
         placement="top"
         showArrow
         className={overlayVariants({
-          className: "max-w-xs rounded-3xl",
+          className: "max-w-xs",
         })}
       >
         <div className="p-2">{workflow?.prompt || displayDescription}</div>

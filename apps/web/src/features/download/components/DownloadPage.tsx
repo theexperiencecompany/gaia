@@ -78,7 +78,7 @@ function DownloadSectionLayout({
       >
         {/* Image */}
         <div
-          className={`relative aspect-video w-full ${isCutOut ? "" : "overflow-hidden rounded-[2.75rem] bg-panel"} ${imagePosition === "right" ? "md:order-2" : ""}`}
+          className={`relative aspect-video w-full ${isCutOut ? "" : "overflow-hidden rounded-5xl bg-panel"} ${imagePosition === "right" ? "md:order-2" : ""}`}
         >
           <ProgressiveImage
             webpSrc={webpSrc}

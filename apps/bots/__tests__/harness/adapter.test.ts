@@ -25,6 +25,7 @@
 import {
   type ChatRequest,
   GaiaApiError,
+  type LivePhotos,
   type PlatformName,
 } from "@gaia/shared/bots";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,15 +98,17 @@ function turnFrames(
   }
   const chunks = script.chunks ?? [];
   const text = chunks.join("");
-  const quoted = script.quote ? ids[count - 1] : null;
-  const quote = quoted
-    ? { id: quoted, content: "", role: "user" as const }
+  const quoted = script.quote
+    ? {
+        quote: { id: ids[count - 1], content: "", role: "user" as const },
+        quote_platform_message_id: posts[count - 1].platformMessageId ?? null,
+      }
     : null;
   return [
     ...frames,
-    insertFrame({ ...replyItem("r1", count + 1, chunks[0] ?? ""), quote }),
+    insertFrame({ ...replyItem("r1", count + 1, chunks[0] ?? ""), ...quoted }),
     ...chunks.map((chunk, i) => replyDelta("a1", "r1", i, chunk)),
-    updateFrame({ ...replyItem("r1", count + 1, text, "answered"), quote }),
+    updateFrame({ ...replyItem("r1", count + 1, text, "answered"), ...quoted }),
     stateFrame(count + 2, "idle"),
   ];
 }
@@ -399,6 +402,71 @@ describe("HarnessAdapter — outbound delivery", () => {
         bytes: 9,
         contentType: "image/png",
       }),
+    ]);
+  });
+});
+
+describe("HarnessAdapter — live photo", () => {
+  it("records one photo, and each later frame as an edit of it", async () => {
+    const recorder = new TranscriptRecorder("telegram");
+    const adapter = new HarnessAdapter(resolveEmulation("telegram"), recorder);
+    const { livePhotos } = adapter as unknown as { livePhotos: LivePhotos };
+    const frame = (n: number) => ({
+      url: `https://cdn.gaia.test/${n}.jpg`,
+      caption: `Step ${n}`,
+      download: async () => ({
+        data: Buffer.alloc(n),
+        mime: "image/jpeg",
+        filename: `${n}.jpg`,
+        caption: `Step ${n}`,
+      }),
+    });
+
+    const photo = await livePhotos.post("dev-telegram-42", frame(1));
+    await photo.replace(frame(2));
+
+    const [posted, edited] = recorder.getEvents();
+    expect(posted).toMatchObject({
+      type: "outbound-attachment",
+      destinationId: "dev-telegram-42",
+      text: "Step 1",
+      bytes: 1,
+    });
+    expect(edited).toMatchObject({
+      type: "photo-edit",
+      messageId: (posted as { messageId?: string }).messageId,
+      text: "Step 2",
+      bytes: 2,
+    });
+    expect((posted as { messageId?: string }).messageId).toBeDefined();
+  });
+});
+
+describe("HarnessAdapter — live photo during an outage", () => {
+  it("refuses the photo and its edits as it refuses a message", async () => {
+    const recorder = new TranscriptRecorder("telegram");
+    const adapter = new HarnessAdapter(resolveEmulation("telegram"), recorder);
+    const { livePhotos } = adapter as unknown as { livePhotos: LivePhotos };
+    const frame = {
+      url: "https://cdn.gaia.test/1.jpg",
+      caption: "Step 1",
+      download: async () => ({
+        data: Buffer.alloc(1),
+        mime: "image/jpeg",
+        filename: "1.jpg",
+        caption: "Step 1",
+      }),
+    };
+    adapter.startOutage({ status: 502, failures: 1 });
+    await expect(livePhotos.post("dev-telegram-42", frame)).rejects.toThrow();
+    const photo = await livePhotos.post("dev-telegram-42", frame);
+    adapter.startOutage({ status: 502, failures: 1 });
+    await expect(photo.replace(frame)).rejects.toThrow();
+
+    expect(recorder.getEvents().map((event) => event.type)).toEqual([
+      "platform-failure",
+      "outbound-attachment",
+      "platform-failure",
     ]);
   });
 });

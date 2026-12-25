@@ -6,7 +6,7 @@ export function FooterLinks() {
     <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-5">
       {footerSections.map(({ title, links }) => (
         <div key={title}>
-          <p className="mb-3 font-serif text-lg font-semibold tracking-[-0.01em] text-ink-strong">
+          <p className="mb-3 font-serif text-lg font-semibold tracking-tight text-ink-strong">
             {title}
           </p>
           <ul>
@@ -18,7 +18,7 @@ export function FooterLinks() {
                   target={external ? "_blank" : undefined}
                   rel={external ? "noopener noreferrer" : undefined}
                   aria-label={ariaLabel}
-                  className="block w-max py-1 text-[15px] text-ink transition-colors hover:text-ink-strong"
+                  className="block w-max py-1 copy-note text-ink transition-colors hover:text-ink-strong"
                 >
                   {label}
                 </SiteLink>

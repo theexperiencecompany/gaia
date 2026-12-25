@@ -58,7 +58,7 @@ function PostmarksCollection({
               <EmptyState
                 size="line"
                 title="Your first Air Mail brief lights its city on this globe."
-                className="p-0 text-left text-sm text-ink"
+                align="start"
               />
             </div>
           )}

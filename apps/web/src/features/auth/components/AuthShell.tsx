@@ -9,7 +9,7 @@ interface AuthShellProps {
   children: ReactNode;
 }
 
-/** The page the sign-up and the local-mode sign-in forms stand on. */
+/** The sign-in and sign-up pages of a self-hosted server. */
 export function AuthShell({
   pose,
   title,

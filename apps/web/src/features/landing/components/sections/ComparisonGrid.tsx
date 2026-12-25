@@ -233,7 +233,7 @@ export default function ComparisonGrid() {
           <table className="w-full min-w-180 border-collapse">
             <thead>
               <tr>
-                <th className="w-64 px-4 py-5 text-left text-[15px] font-normal text-ink-muted">
+                <th className="w-64 px-4 py-5 text-left copy-note font-normal text-ink-muted">
                   Feature
                 </th>
                 {COMPETITORS.map((c) => (
@@ -272,7 +272,7 @@ export default function ComparisonGrid() {
             <tbody>
               {GRID_ROWS.map((row) => (
                 <tr key={row.feature} className="group border-t border-line">
-                  <td className="p-4 text-[15px] font-medium text-ink">
+                  <td className="p-4 copy-note font-medium text-ink">
                     {row.feature}
                   </td>
                   {row.values.map((value, j) => (
@@ -293,7 +293,7 @@ export default function ComparisonGrid() {
           </table>
         </div>
 
-        <p className="text-center text-[15px] text-ink-muted">
+        <p className="text-center copy-note text-ink-muted">
           Sourced from official websites and documentation.{" "}
           <SiteLink
             href="/compare"

@@ -1,8 +1,8 @@
+import { DEFAULT_MASCOT } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
 import { type ReactNode, useCallback, useState } from "react";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import { DEFAULT_MASCOT } from "@/features/mascot/config/mascot";
 import type { BallPlace } from "@/features/mascot/hooks/useThrow";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 import { BALL, BOARD } from "@/features/not-found/config/stage";
 import { usePokedMood } from "@/features/not-found/hooks/usePokedMood";
 

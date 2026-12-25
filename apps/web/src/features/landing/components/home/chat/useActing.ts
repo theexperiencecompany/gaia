@@ -1,6 +1,6 @@
+import type { MascotActivity } from "@shared/mascot/state";
 import { useMemo } from "react";
 import type { StoryProgress } from "@/features/landing/components/home/chat/useStories";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 
 const ASKING: MascotActivity = { state: "needsYou" };
 const DONE: MascotActivity = { state: "done" };

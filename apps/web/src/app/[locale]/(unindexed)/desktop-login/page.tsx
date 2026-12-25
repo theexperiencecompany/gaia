@@ -23,12 +23,13 @@ export default async function DesktopLoginPage({
 }: Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>) {
-  const { [DESKTOP_SERVER_FORM_PARAM]: reason } = await searchParams;
+  const { [DESKTOP_SERVER_FORM_PARAM]: reason, error } = await searchParams;
   const isSelfHosted = (await resolveInstanceAuthMode()) === "local";
   return (
     <DesktopLoginClient
       isSelfHosted={isSelfHosted}
       serverFormReason={isServerFormReason(reason) ? reason : null}
+      hasFailed={error !== undefined}
     />
   );
 }

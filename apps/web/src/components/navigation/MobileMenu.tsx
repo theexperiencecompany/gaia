@@ -5,6 +5,7 @@ import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import {
   Sheet,
   SheetContent,
@@ -22,10 +23,6 @@ import {
   resources,
 } from "@/config/appConfig";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import {
-  signupCtaDestination,
-  signupCtaHref,
-} from "@/features/auth/utils/signupCta";
 import { track } from "@/lib/analytics";
 
 const LINK_CLASS =
@@ -93,11 +90,10 @@ export default function MobileMenu() {
     if (isAuthenticated ? !link.requiresAuth : !link.guestOnly) continue;
     if (isAuthenticated) {
       authLinks.push(
-        <button
+        <Press
           key={link.href}
-          type="button"
           className="text-left text-sm font-semibold text-accent transition-colors"
-          onClick={() => {
+          onPress={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
               destination: link.href,
@@ -107,19 +103,18 @@ export default function MobileMenu() {
           }}
         >
           {link.label}
-        </button>,
+        </Press>,
       );
     } else {
-      const isSignup = link.href === "/signup";
       authLinks.push(
         <Link
           key={link.href}
-          href={isSignup ? signupCtaHref() : link.href}
+          href={link.href}
           className="text-sm font-semibold text-accent transition-colors"
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
-              destination: isSignup ? signupCtaDestination() : link.href,
+              destination: link.href,
             });
             closeSheet();
           }}

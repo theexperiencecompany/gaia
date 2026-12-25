@@ -7,6 +7,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { memo, useRef, useState } from "react";
+import { overlayVariants } from "@/components/shared/controlVariants";
 import { type Tool, toolFaviconUrl } from "@/data/tools";
 import { faviconFlip as flipClassOf } from "../faviconFlip";
 
@@ -73,9 +74,12 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
       </Tooltip.Trigger>
       <Tooltip.Content
         showArrow
-        className={toneVariants({
-          tone: "strong",
-          className: "max-w-[320px] border-0 p-0 overflow-hidden",
+        className={overlayVariants({
+          inset: "none",
+          className: toneVariants({
+            tone: "strong",
+            className: "max-w-[320px] border-0 overflow-hidden",
+          }),
         })}
       >
         <div className="flex w-full flex-col rounded-3xl">

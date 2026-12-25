@@ -1,9 +1,12 @@
 "use client";
 
 import { ArrowRight02Icon } from "@icons";
+import { DEFAULT_MASCOT } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
 import * as m from "motion/react-m";
 import Image from "next/image";
 import { useMemo, useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { SiteLink } from "@/components/seo/SiteLink";
 import {
   APP_SPOTS,
@@ -13,8 +16,6 @@ import { OwnComputer } from "@/features/landing/components/home/apps/OwnComputer
 import { AppTile } from "@/features/landing/components/home/gaias/AppTile";
 import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import { DEFAULT_MASCOT } from "@/features/mascot/config/mascot";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 import { cn } from "@/lib/utils";
 
 const RESTING: MascotActivity = { state: "idle" };
@@ -124,11 +125,10 @@ export function AppsCloud() {
                 className="animate-[home-float_6s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
                 style={{ animationDelay: `${index * -1.3}s` }}
               >
-                <button
-                  type="button"
+                <Press
                   aria-label={`Give GAIA ${name}`}
                   aria-pressed={held === app}
-                  onClick={(event) => give(app, event.currentTarget)}
+                  onPress={(event) => give(app, event.currentTarget)}
                   // The padding is room to miss by.
                   className="block cursor-pointer rounded-2xl p-2 outline-accent transition-[scale] duration-200 ease-out hover:scale-112 active:scale-95"
                 >
@@ -146,7 +146,7 @@ export function AppsCloud() {
                       />
                     )}
                   </span>
-                </button>
+                </Press>
               </div>
             </m.div>
           );

@@ -1,7 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
-import { getCategoryLabel } from "../constants/categories";
+import { getCategoryLabel } from "@shared/integrations";
 
 interface CategoryFilterProps {
   categories: string[];

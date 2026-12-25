@@ -13,6 +13,7 @@
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";
 @source "../../fonts/inter.ts";
+@source "../../../components/card-kit/press.tsx";
 @source "../../../components/shared/buttonVariants.ts";
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/LinkButton.tsx";
@@ -21,12 +22,15 @@
 @source "../../../lib/theme/bootScript.ts";
 @source "../../../lib/theme/theme.ts";
 @source "../../../../../../libs/shared/ts/src/cards/tone.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/accessoryCatalog.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/composeLook.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/figure.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/nameBadge.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/options.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/skinCatalog.ts";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
-@source "../../../features/mascot/config/figure.ts";
 @source "../../../features/mascot/config/files.ts";
-@source "../../../features/mascot/config/lookCatalog.ts";
-@source "../../../features/mascot/config/mascot.ts";
 @source "../../../features/mascot/hooks/useMascotPlayer.ts";
 @source "../../../features/mascot/hooks/useMascotStill.ts";
 @source "../../../features/mascot/hooks/useThrow.ts";
@@ -35,8 +39,6 @@
 @source "../../../features/mascot/lib/player.ts";
 @source "../../../features/mascot/lib/pointer.ts";
 @source "../../../features/mascot/lib/still.ts";
-@source "../../../features/mascot/utils/badgeName.ts";
-@source "../../../features/mascot/utils/composeLook.ts";
 @source "../../../features/not-found/components/Board.tsx";
 @source "../../../features/not-found/components/BoxScene.tsx";
 @source "../../../features/not-found/components/HeldProp.tsx";

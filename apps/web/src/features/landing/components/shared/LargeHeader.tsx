@@ -31,7 +31,7 @@ export default function LargeHeader({
         className={`flex w-full gap-1 ${centered ? "items-center justify-center" : "items-start justify-start"}`}
       >
         {chipText && (
-          <div className="mb-2 text-[15px] font-medium text-ink-muted">
+          <div className="mb-2 copy-note font-medium text-ink-muted">
             {chipText}
           </div>
         )}

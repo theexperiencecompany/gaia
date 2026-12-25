@@ -13,15 +13,17 @@ from crawl4ai.content_filter_strategy import BM25ContentFilter
 from crawl4ai.markdown_generation_strategy import DefaultMarkdownGenerator
 
 from app.config.settings import settings
-from app.constants.browser import BrowserEngine
+from app.constants.browser import BrowserEngine, BrowserProvider
 from app.constants.log_tags import LogTag
 from app.constants.search import (
+    BROWSER_RUN_MAX_CONCURRENT_PAGES,
     CRAWL4AI_CLOSE_TIMEOUT_SECONDS,
     CRAWL4AI_PROCESSING_MARGIN_SECONDS,
     CRAWL4AI_WAIT_UNTIL,
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.concurrency import loop_bound_semaphore
+from app.utils.crawl_browser_run import BrowserRunCrawlerStrategy
 from app.utils.crawl_obscura import crawl_obscura
 from app.utils.crawl_proxy import crawl_egress_proxy_url
 from app.utils.url_safety import assert_public_http_url, assert_safe_url_shape
@@ -30,6 +32,8 @@ from shared.py.wide_events import log
 # Tags that are almost never primary content; dropped before markdown conversion.
 _EXCLUDED_TAGS = ["nav", "header", "footer", "aside", "form", "script", "style", "noscript"]
 _BM25_THRESHOLD = 1.0
+# crawl4ai prints a banner per crawler unless told not to, even with no browser of its own.
+_REMOTE_BROWSER_CONFIG = BrowserConfig(verbose=False)
 
 
 class _PlaywrightRouteRequest(Protocol):
@@ -108,8 +112,13 @@ def _build_run_config(params: CrawlBatchParams) -> CrawlerRunConfig:
     return CrawlerRunConfig(**kwargs)
 
 
+def _on_browser_run() -> bool:
+    """Whether Cloudflare renders the pages, so no browser runs here."""
+    return settings.CRAWL_BROWSER_PROVIDER is BrowserProvider.CLOUDFLARE
+
+
 def _is_obscura() -> bool:
-    """Whether the configured browser engine is Obscura (vs the Chromium fallback)."""
+    """Whether the browser crawls run on here is Obscura (vs the Chromium fallback)."""
     return settings.BROWSER_ENGINE is BrowserEngine.OBSCURA
 
 
@@ -143,6 +152,8 @@ def _browser_config(cdp_url: str | None, *, proxy_url: str | None = None) -> Bro
 # to a safe minimum); see constants/search.py for why the cap exists.
 def get_browser_semaphore() -> asyncio.Semaphore:
     """Return the shared browser semaphore bound to the running loop."""
+    if _on_browser_run():
+        return loop_bound_semaphore("crawl_browser_run", BROWSER_RUN_MAX_CONCURRENT_PAGES)
     return loop_bound_semaphore("crawl4ai_browser", settings.CRAWL4AI_MAX_BROWSERS)
 
 
@@ -171,6 +182,14 @@ async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncGenerator[A
     Detaching close() as its own task keeps the caller's cancellation from
     interrupting it; browser_reaper is the backstop for anything that slips through.
     """
+    if _on_browser_run():
+        # Pages load on Cloudflare's network, which cannot reach ours: no egress proxy or route guard.
+        remote = AsyncWebCrawler(
+            crawler_strategy=BrowserRunCrawlerStrategy(), config=_REMOTE_BROWSER_CONFIG
+        )
+        async with remote:
+            yield remote
+        return
     async with contextlib.AsyncExitStack() as engine_hold:
         # The crawl Obscura is held for the crawler's life, so it is never replaced under it.
         cdp_url = await engine_hold.enter_async_context(crawl_obscura()) if _is_obscura() else None
@@ -393,7 +412,7 @@ async def _batch_fetch_per_url(
     run_config: CrawlerRunConfig,
     params: CrawlBatchParams,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Fetch each URL with its own crawler and context, concurrently (the Obscura path).
+    """Fetch each URL with its own crawler, concurrently (the Obscura and Browser Run path).
 
     Concurrency is bounded by semaphore_count and the process-wide browser cap;
     each URL by a page-derived timeout; the whole batch by total_timeout_seconds,
@@ -573,10 +592,9 @@ async def batch_fetch_with_crawl4ai(
         return {}, errors
     urls = safe_urls
 
-    # Obscura can't serve crawl4ai's arun_many (concurrent pages in one shared
-    # context break per-page evaluation) but drives concurrent contexts cleanly.
-    # Verified: arun_many fails 3/4 URLs on Obscura, per-URL crawlers succeed 4/4.
-    if _is_obscura():
+    # Browser Run takes one URL per request, and Obscura fails arun_many's shared context
+    # (3/4 URLs, against 0/4 with a crawler each): both get one crawler per URL.
+    if _on_browser_run() or _is_obscura():
         contents, fetch_errors = await _batch_fetch_per_url(
             urls, run_config=run_config, params=params
         )

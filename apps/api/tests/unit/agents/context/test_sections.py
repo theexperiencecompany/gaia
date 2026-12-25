@@ -11,13 +11,14 @@ behind them against un-mocked production code; this file covers the branching,
 the ordering, and the failure paths that never reach a service at all.
 """
 
-import asyncio
 from dataclasses import replace
 from functools import partial
 from typing import Any, TypedDict, Unpack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
@@ -123,6 +124,8 @@ class TestTheTableIsWellFormed:
             "tracked_todos",
             # Live work beside the chat, comms-only: the executor IS that work.
             "executor_status",
+            # What runs outside the chat: only comms is asked to stop it.
+            "running_elsewhere",
             "bg_banner",
             "active_todo_banner",
         ]
@@ -668,12 +671,15 @@ class TestSkills:
         assert warning["error"] == "workspace down"
         assert warning["error_type"] == "RuntimeError"
 
-    async def test_a_slow_lookup_still_yields_the_integration_ones(self) -> None:
+    async def test_a_slow_lookup_still_yields_the_integration_ones(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The inner deadline keeps a slow remote lookup from eating the section budget."""
+        clock = LoopClock(monkeypatch)
 
         async def slow(user_id: str, agent_name: str) -> str:
-            await asyncio.sleep(1.2)
-            return "slow"
+            clock.move(section("skills").budget_seconds)
+            await never()
 
         with (
             patch("app.agents.context.sections.get_available_skills_text", slow),

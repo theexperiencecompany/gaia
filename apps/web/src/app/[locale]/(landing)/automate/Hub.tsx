@@ -200,7 +200,7 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
                   className={surfaceVariants({
                     size: "lg",
                     className:
-                      "rounded-[2rem] group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                      "rounded-4xl group flex flex-col gap-3 transition-colors hover:bg-card-hover",
                   })}
                 >
                   <div className="flex items-center -space-x-2">
@@ -241,7 +241,7 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
         <div
           className={surfaceVariants({
             size: "lg",
-            className: "rounded-[2rem] mt-8 text-center",
+            className: "rounded-4xl mt-8 text-center",
           })}
         >
           <h2 className="title-part mb-3">{t("dont_see_your_combo")}</h2>

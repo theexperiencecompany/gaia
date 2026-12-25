@@ -2,9 +2,9 @@
 
 Real code under test:
 1. The Composio webhook endpoint (app/api/v1/endpoints/webhook_composio.py) with the
-   REAL HMAC-SHA256 verification (webhook_utils) and REAL dedup claim (SET
-   webhook:composio:{id} NX EX 3600), exercised over HTTP with an in-process fake
-   Redis (genuine SET-NX semantics). Handlers are faked.
+   REAL HMAC-SHA256 verification (webhook_utils) and its own dedupe, exercised over
+   HTTP with an in-process fake Redis. The burst also runs its real queue worker.
+   Handlers are faked.
 2. PaymentWebhookService.process_webhook (app/services/payments/payment_webhook_service.py)
    — Dodo webhooks dedup on webhook_id against the processed-webhook store, with
    stateful fake repositories but real handler logic.
@@ -22,12 +22,23 @@ import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from arq.connections import ArqRedis
+import arq.worker
+import fakeredis
 from httpx import AsyncClient
 import pytest
 
+from app.config.settings import settings
+from app.constants.composio_webhooks import COMPOSIO_WEBHOOK_QUEUE_MAX_JOBS
+from app.db.redis import redis_cache
 from app.models.payment_models import ProcessedWebhookUpdate, Seller, SubscriptionDocument
 from app.models.webhook_models import DodoWebhookPayload
 from app.services.payments.payment_webhook_service import payment_webhook_service
+from app.utils.redis_utils import RedisPoolManager
+from app.workers.composio_webhook_worker import build_composio_webhook_worker
+from app.workers.tasks import composio_webhook_tasks
+from tests._harness.waits import quiet
+from tests.composio_webhook_queue import webhook_queue
 
 pytestmark = pytest.mark.stress
 
@@ -55,6 +66,9 @@ class _FakeRedisClient:
             return None
         self._keys[name] = value
         return True
+
+    async def exists(self, *names: str) -> int:
+        return sum(name in self._keys for name in names)
 
     async def delete(self, *names: str) -> int:
         return sum(self._keys.pop(name, None) is not None for name in names)
@@ -100,15 +114,6 @@ def _webhook_handler() -> MagicMock:
     return handler
 
 
-async def _settle_webhook_handler(handler: MagicMock) -> None:
-    """Yield until the fire-and-forget handler task has been invoked (mirrors tests/integration/real/test_webhook_composio.py)."""
-    for _ in range(1000):
-        if handler.process_event.await_count:
-            break
-        await asyncio.sleep(0)
-    await asyncio.sleep(0)
-
-
 class TestComposioWebhookReplay:
     @pytest.fixture(autouse=True)
     def _single_account(self) -> Iterator[None]:
@@ -131,13 +136,15 @@ class TestComposioWebhookReplay:
             patch("app.db.redis.redis_cache.redis", fake_redis),
             patch("app.config.settings.settings.COMPOSIO_WEBHOOK_SECRET", WEBHOOK_SECRET),
             patch(
-                "app.api.v1.endpoints.webhook_composio.get_handler_by_event", return_value=handler
+                "app.workers.tasks.composio_webhook_tasks.get_handler_by_event",
+                return_value=handler,
             ),
+            webhook_queue() as queue,
         ):
             first = await client.post(WEBHOOK_URL, content=body, headers=headers)
-            await _settle_webhook_handler(handler)
+            await queue.run()
             second = await client.post(WEBHOOK_URL, content=body, headers=headers)
-            await _settle_webhook_handler(handler)
+            await queue.run()
 
         assert first.status_code == 200
         assert first.json()["message"] == "Webhook accepted"
@@ -146,7 +153,7 @@ class TestComposioWebhookReplay:
         handler.process_event.assert_awaited_once()
 
     async def test_concurrent_duplicate_deliveries_claim_exactly_once(self, client: AsyncClient):
-        """The SET-NX dedup lets exactly one of two racing claims for the same id through."""
+        """The queue holds one job per delivery id, so one of two racing copies gets through."""
         webhook_id = "wh-replay-race-001"
         body, headers = _signed_delivery(webhook_id)
         handler = _webhook_handler()
@@ -156,14 +163,16 @@ class TestComposioWebhookReplay:
             patch("app.db.redis.redis_cache.redis", fake_redis),
             patch("app.config.settings.settings.COMPOSIO_WEBHOOK_SECRET", WEBHOOK_SECRET),
             patch(
-                "app.api.v1.endpoints.webhook_composio.get_handler_by_event", return_value=handler
+                "app.workers.tasks.composio_webhook_tasks.get_handler_by_event",
+                return_value=handler,
             ),
+            webhook_queue() as queue,
         ):
             first, second = await asyncio.gather(
                 client.post(WEBHOOK_URL, content=body, headers=headers),
                 client.post(WEBHOOK_URL, content=body, headers=headers),
             )
-            await _settle_webhook_handler(handler)
+            await queue.run()
 
         messages = sorted([first.json()["message"], second.json()["message"]])
         assert messages == ["Duplicate webhook ignored", "Webhook accepted"]
@@ -180,16 +189,65 @@ class TestComposioWebhookReplay:
             patch("app.db.redis.redis_cache.redis", fake_redis),
             patch("app.config.settings.settings.COMPOSIO_WEBHOOK_SECRET", WEBHOOK_SECRET),
             patch(
-                "app.api.v1.endpoints.webhook_composio.get_handler_by_event", return_value=handler
+                "app.workers.tasks.composio_webhook_tasks.get_handler_by_event",
+                return_value=handler,
             ),
+            webhook_queue() as queue,
         ):
             for webhook_id in ("wh-distinct-001", "wh-distinct-002"):
                 body, headers = _signed_delivery(webhook_id)
                 response = await client.post(WEBHOOK_URL, content=body, headers=headers)
                 assert response.json()["message"] == "Webhook accepted"
-                await _settle_webhook_handler(handler)
+                await queue.run()
 
         assert handler.process_event.await_count == 2
+
+
+class TestComposioWebhookBurst:
+    BURST = 300
+
+    async def test_one_mailboxes_burst_is_all_accepted_and_worked_a_few_at_a_time(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Regression: 1,600 events ran at once, took every database connection and got refused."""
+        redis = fakeredis.FakeAsyncRedis()
+        running, busiest, handled = 0, 0, asyncio.Semaphore(0)
+
+        async def process_event(**_event: object) -> None:
+            nonlocal running, busiest
+            running += 1
+            busiest = max(busiest, running)
+            await quiet()
+            running -= 1
+            handled.release()
+
+        handler = MagicMock(process_event=process_event)
+        monkeypatch.setattr(settings, "COMPOSIO_WEBHOOK_SECRET", WEBHOOK_SECRET)
+        monkeypatch.setattr(redis_cache, "redis", fakeredis.FakeAsyncRedis(decode_responses=True))
+        monkeypatch.setattr(composio_webhook_tasks, "get_handler_by_event", lambda _type: handler)
+        monkeypatch.setattr(composio_webhook_tasks, "event_account", AsyncMock(return_value=None))
+        # fakeredis has no INFO, which arq only logs at startup.
+        monkeypatch.setattr(arq.worker, "log_redis_info", AsyncMock())
+        pool = ArqRedis(connection_pool=redis.connection_pool)
+        monkeypatch.setattr(RedisPoolManager, "get_pool", AsyncMock(return_value=pool))
+        worker = build_composio_webhook_worker()
+        worker._pool = pool
+        serving = asyncio.create_task(worker.async_run())
+        try:
+            replies = await asyncio.gather(
+                *(
+                    client.post(WEBHOOK_URL, content=body, headers=headers)
+                    for body, headers in (_signed_delivery(f"wh-{n}") for n in range(self.BURST))
+                )
+            )
+            async with asyncio.timeout(60):
+                for _ in range(self.BURST):
+                    await handled.acquire()
+        finally:
+            serving.cancel()
+
+        assert {reply.json()["message"] for reply in replies} == {"Webhook accepted"}
+        assert busiest <= COMPOSIO_WEBHOOK_QUEUE_MAX_JOBS
 
 
 class _FakeProcessedWebhookRepository:

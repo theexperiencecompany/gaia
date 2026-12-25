@@ -149,17 +149,17 @@ export function OwnComputer() {
   return (
     <div
       ref={ref}
-      className="overflow-hidden rounded-[2.75rem] bg-panel lg:grid lg:grid-cols-[1fr_27rem] lg:pr-16"
+      className="overflow-hidden rounded-5xl bg-panel lg:grid lg:grid-cols-[1fr_27rem] lg:pr-16"
     >
       <div className="flex flex-col justify-between gap-9 p-9 lg:pb-11">
-        <p className="max-w-100 text-pretty text-[1.4rem] leading-[1.28] font-semibold tracking-[-0.018em] text-ink-faint">
+        <p className="max-w-100 text-pretty title-tile text-ink-faint">
           <span className="text-ink-strong">Close your laptop.</span> GAIA has
           its own <span className="text-ink-strong">browser</span> and{" "}
           <span className="text-ink-strong">computer</span>, for any website and
           any file you need.
         </p>
         <Swap of={index}>
-          <p className="imessage-bubble imessage-from-me w-fit self-start! text-[17px]">
+          <p className="imessage-bubble imessage-from-me w-fit self-start! copy-lead">
             {job.ask}
           </p>
         </Swap>

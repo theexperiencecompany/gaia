@@ -1,5 +1,5 @@
 import type { BotPlatform } from "@shared/constants/platforms";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
+import type { MascotActivity } from "@shared/mascot/state";
 
 export type ChatPlatform = BotPlatform;
 

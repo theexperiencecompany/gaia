@@ -6,7 +6,7 @@ export function ComboMoreLink({ t }: Pick<ComboSectionProps, "t">) {
   return (
     <section className="mb-16">
       <div
-        className={surfaceVariants({ size: "lg", className: "rounded-[2rem]" })}
+        className={surfaceVariants({ size: "lg", className: "rounded-4xl" })}
       >
         <h2 className="title-part mb-3">{t("automate.explore_more_combos")}</h2>
         <p className="mb-6 leading-relaxed text-ink-muted">

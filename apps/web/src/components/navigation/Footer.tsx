@@ -41,7 +41,7 @@ export default function Footer() {
               <FooterWordmark />
             </div>
           </Valley>
-          <div className="on-media relative mx-3 mt-24 mb-3 rounded-[2.25rem] bg-[rgb(9_30_38/0.34)] px-6 pt-12 pb-8 backdrop-blur-2xl backdrop-saturate-150 sm:mx-6 sm:mt-24 sm:mb-6 sm:rounded-[2.75rem] sm:px-12 sm:pt-16">
+          <div className="on-media relative mx-3 mt-24 mb-3 rounded-4xl bg-footer-glass px-6 pt-12 pb-8 backdrop-blur-2xl backdrop-saturate-150 sm:mx-6 sm:mt-24 sm:mb-6 sm:rounded-5xl sm:px-12 sm:pt-16">
             <FooterLinks />
             <FooterBar />
           </div>

@@ -36,7 +36,7 @@ function PrivacyIntro() {
       <PageGaia pose="folder" isLeft />
       <h1 className="title-page mb-4">Privacy Policy</h1>
       <p className="mb-4">
-        <strong>Effective Date:</strong> August 7, 2026
+        <strong>Effective Date:</strong> December 25, 2026
       </p>
       <p className="mb-4">
         This Privacy Policy (this "Policy") describes how The Experience
@@ -322,8 +322,8 @@ function DataSharingAndGoogleData() {
             (hosted browsers).
           </li>
           <li>
-            <strong>Messaging:</strong> Resend (email), Discord, Slack,
-            Telegram, Kapso (WhatsApp Business), Photon (iMessage).
+            <strong>Messaging:</strong> Resend and Cloudflare (email), Discord,
+            Slack, Telegram, Kapso (WhatsApp Business), Photon (iMessage).
           </li>
           <li>
             <strong>Phone notifications:</strong> Expo, Apple (iPhone) and

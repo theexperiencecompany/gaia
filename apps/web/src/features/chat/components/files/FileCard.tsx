@@ -10,6 +10,7 @@ import { formatFileSize } from "@shared/utils";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { FileTypeIcon } from "@/features/chat/components/files/FileTypeIcon";
 import { isPrivateBlobUrl } from "@/lib/privateBlob";
@@ -123,16 +124,15 @@ export function FileCard({
       onMouseLeave={() => setIsHovered(false)}
     >
       {onPress ? (
-        <button
-          type="button"
+        <Press
           aria-label={`Open ${name}`}
           // A click opens the viewer without pulling focus off the composer input.
           onMouseDown={(event) => event.preventDefault()}
-          onClick={onPress}
+          onPress={onPress}
           className="flex min-w-0 flex-1 cursor-pointer items-center justify-start gap-2.5 rounded-2xl p-2 pr-3 outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {body}
-        </button>
+        </Press>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-2.5 p-2 pr-3">
           {body}

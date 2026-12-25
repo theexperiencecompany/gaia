@@ -20,6 +20,7 @@ import {
 import {
   getAllGlossaryTermSlugs,
   getAllGlossaryTerms,
+  isComparedProduct,
 } from "@/features/glossary/data/glossaryData";
 import { getGuide } from "@/features/guides/data/guidesData";
 import { getTranslatedCombo } from "@/features/integrations/data/getTranslatedCombo";
@@ -130,6 +131,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
   });
 
   const docsGuides = LEARN_DOCS_LINKS[term] ?? [];
+  const isProduct = isComparedProduct(data);
 
   const [relatedTerms, relatedAutomations, relatedGuide] = await Promise.all([
     Promise.all(
@@ -174,7 +176,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
           <div
             className={surfaceVariants({
               size: "lg",
-              className: "rounded-[2rem]",
+              className: "rounded-4xl",
             })}
           >
             <p className="text-xl leading-relaxed text-ink">
@@ -194,15 +196,17 @@ export default async function GlossaryTermPage({ params }: PageProps) {
           />
         </section>
 
-        {/* How GAIA Uses It */}
+        {/* How GAIA uses it, or how GAIA compares when the term is a rival product */}
         <section
           className={surfaceVariants({
             size: "lg",
-            className: "rounded-[2rem] mb-16",
+            className: "rounded-4xl mb-16",
           })}
         >
           <h2 className="title-part mb-4">
-            {t("glossary.how_gaia_uses")} {data.term}
+            {isProduct
+              ? t("glossary.gaia_vs", { name: data.term })
+              : `${t("glossary.how_gaia_uses")} ${data.term}`}
           </h2>
           <ProseParagraphs
             text={data.howGaiaUsesIt}
@@ -245,9 +249,12 @@ export default async function GlossaryTermPage({ params }: PageProps) {
           <FAQAccordion faqs={data.faqs} />
         </section>
 
-        {/* Tools That Use This Term */}
         <RelatedComparisonsGrid
-          heading={t("glossary.tools_that_use", { term: data.term })}
+          heading={
+            isProduct
+              ? t("glossary.compare_alternatives")
+              : t("glossary.tools_that_use", { term: data.term })
+          }
           slugs={data.relatedComparisons ?? []}
         />
 

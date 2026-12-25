@@ -5,6 +5,7 @@ import { Folder01Icon } from "@icons";
 import type { MemoryEntry, MemoryTreeNode } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useCallback, useEffect, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ChevronRight } from "@/components/shared/icons";
@@ -136,9 +137,8 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
 
   return (
     <div>
-      <button
-        type="button"
-        onClick={handleToggle}
+      <Press
+        onPress={handleToggle}
         className="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-tint"
         style={{ paddingLeft: `${16 + depth * 24}px` }}
       >
@@ -153,7 +153,7 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
           {node.name}
         </span>
         <span className="shrink-0 text-xs text-ink-faint">{node.count}</span>
-      </button>
+      </Press>
 
       {expanded && (
         <div>
@@ -193,7 +193,7 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
                 <EmptyState
                   size="line"
                   title="Nothing here yet"
-                  className="px-0 py-2 text-left"
+                  align="start"
                 />
               </div>
             )}

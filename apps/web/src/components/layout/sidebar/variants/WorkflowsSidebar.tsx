@@ -3,6 +3,7 @@
 import { Kbd, Spinner, Tooltip, useOverlayState } from "@heroui/react";
 import { ZapIcon } from "@icons";
 import { type ReactNode, useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import CreateWorkflowModal from "@/features/workflows/components/CreateWorkflowModal";
@@ -38,10 +39,9 @@ export default function WorkflowsSidebar() {
     workflowRows = <EmptyState size="line" title="No workflows yet" />;
   } else {
     workflowRows = workflows.map((workflow) => (
-      <button
+      <Press
         key={workflow.id}
-        type="button"
-        onClick={() => handleWorkflowClick(workflow)}
+        onPress={() => handleWorkflowClick(workflow)}
         className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-tint cursor-pointer"
       >
         <span className="truncate text-sm text-ink-body">{workflow.title}</span>
@@ -54,7 +54,7 @@ export default function WorkflowsSidebar() {
           spacing="-space-x-3.5!"
           showBackground={true}
         />
-      </button>
+      </Press>
     ));
   }
 

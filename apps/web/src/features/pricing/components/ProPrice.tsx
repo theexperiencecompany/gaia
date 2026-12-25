@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import type { Plan } from "../api/pricingApi";
 import { useAnnualSavings } from "../hooks/useAnnualSavings";
 
-const TEXT = "text-[17px] text-ink-muted";
+const TEXT = "copy-lead text-ink-muted";
 
 interface ProPriceProps {
   /** What a month comes to, in minor units. */
@@ -50,7 +50,7 @@ export function ProPrice({
             currencyDisplay: "narrowSymbol",
             maximumFractionDigits: 0,
           }}
-          className="-my-7 text-8xl font-semibold tracking-[-0.05em] text-ink-strong sm:text-9xl"
+          className="-my-7 text-8xl font-semibold tracking-tighter text-ink-strong sm:text-9xl"
         />
         <span className={TEXT}>a month</span>
       </p>
@@ -59,16 +59,16 @@ export function ProPrice({
       <div className="mt-6 h-7">
         {onYearlyChange && (
           <Switch isSelected={isYearly} onChange={onYearlyChange}>
-            <Switch.Content
-              className={`${TEXT} flex items-center gap-3 whitespace-nowrap max-sm:text-[15px]`}
-            >
+            <Switch.Content className="flex items-center gap-3 whitespace-nowrap">
               <Switch.Control>
                 <Switch.Thumb />
               </Switch.Control>
-              Pay yearly
-              {savings && savings.monthsFree > 0 && (
-                <>, get {savings.monthsFree} months on us</>
-              )}
+              <span className={`${TEXT} max-sm:copy-note`}>
+                Pay yearly
+                {savings && savings.monthsFree > 0 && (
+                  <>, get {savings.monthsFree} months on us</>
+                )}
+              </span>
             </Switch.Content>
           </Switch>
         )}

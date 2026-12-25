@@ -51,9 +51,7 @@ export function DownloadAsset({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div
-        className={`relative h-72 overflow-hidden rounded-[2.75rem] ${bgClass}`}
-      >
+      <div className={`relative h-72 overflow-hidden rounded-5xl ${bgClass}`}>
         <div className="flex h-full items-center justify-center p-8">
           <Image
             src={imagePath}

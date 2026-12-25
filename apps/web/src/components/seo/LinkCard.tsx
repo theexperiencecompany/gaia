@@ -17,7 +17,7 @@ export function LinkCard({ href, title, description, clamp }: LinkCardProps) {
     <SiteLink
       href={href}
       className={surfaceVariants({
-        className: "rounded-[2rem] group transition-colors hover:bg-card-hover",
+        className: "rounded-4xl group transition-colors hover:bg-card-hover",
       })}
     >
       <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">

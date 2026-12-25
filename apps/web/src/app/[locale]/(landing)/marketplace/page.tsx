@@ -105,8 +105,8 @@ export default async function MarketplacePage() {
             </p>
           </header>
           <MarketplaceBrowser integrations={[...native, ...community]} />
-          <aside className="mt-16 flex flex-col items-start justify-between gap-6 rounded-[2.75rem] bg-panel p-6 sm:flex-row sm:items-center sm:p-9">
-            <p className="max-w-xl text-pretty text-xl leading-snug font-semibold tracking-[-0.015em] text-ink-faint">
+          <aside className="mt-16 flex flex-col items-start justify-between gap-6 rounded-5xl bg-panel p-6 sm:flex-row sm:items-center sm:p-9">
+            <p className="max-w-xl text-pretty text-xl leading-snug font-semibold tracking-tight text-ink-faint">
               <span className="text-ink-strong">Missing your app?</span> Nearly
               anything with an MCP server can be connected, and you can publish
               it for others.

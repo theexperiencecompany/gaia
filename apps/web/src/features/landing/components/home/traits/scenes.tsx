@@ -65,10 +65,7 @@ export function SpeaksUp() {
             ))}
           </dl>
         </Appear>
-        <Appear
-          turn={2}
-          className="mt-3 flex items-end gap-2.5 pr-3 text-[17px]"
-        >
+        <Appear turn={2} className="mt-3 flex items-end gap-2.5 pr-3 copy-lead">
           <Image
             src={GAIA}
             alt=""
@@ -217,7 +214,7 @@ export function SaidOnce() {
     <div ref={ref} className="mt-auto p-5">
       <Swap of={index}>
         <Appear className="mb-4 flex justify-end pr-2">
-          <p className="imessage-bubble imessage-from-me text-[17px]">
+          <p className="imessage-bubble imessage-from-me copy-lead">
             {example.ask}
           </p>
         </Appear>
@@ -273,7 +270,7 @@ export function Remembers() {
     firstMs: APART_MS * 2,
   });
   return (
-    <div ref={ref} className="mt-auto px-7 pb-8 text-[17px]">
+    <div ref={ref} className="mt-auto px-7 pb-8 copy-lead">
       <Swap of={index} className="flex flex-col gap-3">
         <Appear className="flex flex-col gap-3">
           <p className={DATE}>{example.before}</p>

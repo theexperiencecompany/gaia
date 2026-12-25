@@ -12,8 +12,8 @@ export function MarketplaceGroups({
   return (
     <ul className="grid gap-4 md:grid-cols-2">
       {groups.map(({ title, text, apps }) => (
-        <li key={title} className="rounded-[2.75rem] bg-panel p-6 sm:p-9">
-          <h2 className="text-pretty text-xl leading-snug font-semibold tracking-[-0.015em] text-ink-faint">
+        <li key={title} className="rounded-5xl bg-panel p-6 sm:p-9">
+          <h2 className="text-pretty text-xl leading-snug font-semibold tracking-tight text-ink-faint">
             <span className="text-ink-strong">{title}</span> {text}
           </h2>
           <ul className="mt-5 divide-y divide-line">

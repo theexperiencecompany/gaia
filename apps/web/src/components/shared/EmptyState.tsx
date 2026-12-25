@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import type { GaiaPose } from "@/config/gaiaPoses";
@@ -11,6 +12,10 @@ interface EmptyStateProps {
   pose?: GaiaPose;
   /** "page" for a whole page or tab, "card" inside a card or window, "line" for words alone, in a menu or a list. */
   size?: "page" | "card" | "line";
+  /** The sheet it stands on, when the page has none of its own there. */
+  surface?: "card" | "panel";
+  /** Where a line starts: in the middle, or with the text around it. */
+  align?: "center" | "start";
   /** The way out: a button, usually. */
   children?: ReactNode;
   className?: string;
@@ -22,6 +27,8 @@ export function EmptyState({
   description,
   pose = "box",
   size = "page",
+  surface,
+  align = "center",
   children,
   className,
 }: Readonly<EmptyStateProps>) {
@@ -29,7 +36,8 @@ export function EmptyState({
     return (
       <p
         className={cn(
-          "px-2 py-4 text-center text-xs text-ink-faint",
+          "text-xs text-ink-faint",
+          align === "start" ? "py-2 text-left" : "px-2 py-4 text-center",
           className,
         )}
       >
@@ -42,6 +50,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
+        surface && surfaceVariants({ tone: surface, pad: "none" }),
         "flex flex-col items-center text-center",
         isCard ? "px-4 py-7" : "px-6 py-14",
         className,

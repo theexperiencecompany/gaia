@@ -2,7 +2,6 @@
 
 import { useOverlayState } from "@heroui/react";
 import type { IconProps } from "@icons";
-import { surfaceVariants } from "@shared/cards/surface";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, {
   type ReactElement,
@@ -92,7 +91,7 @@ function renderGrid<T extends { id: string }>({
         pose="machine"
         title={empty.title}
         description={empty.description}
-        className={surfaceVariants({ tone: "panel", pad: "none" })}
+        surface="panel"
       >
         {empty.action}
       </EmptyState>

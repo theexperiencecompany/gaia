@@ -1,8 +1,11 @@
 "use client";
 
+import { figureBox } from "@shared/mascot/figure";
+import type { MascotActivity } from "@shared/mascot/state";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useMemo, useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import {
   nextSkin,
   type Skin,
@@ -10,8 +13,6 @@ import {
   useDealtSkins,
 } from "@/features/landing/components/home/gaias/skins";
 import { useOnlyOneAwake } from "@/features/landing/components/home/gaias/useOnlyOneAwake";
-import { figureBox } from "@/features/mascot/config/figure";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 
 // Only a pointer brings one to life, so the page never pays for a crowd.
 const MascotCanvas = dynamic(
@@ -112,15 +113,14 @@ function Orb({ skin: first, size }: Readonly<{ skin: Skin; size: number }>) {
           canThrow={false}
         />
       ) : (
-        <button
-          type="button"
+        <Press
           aria-label={LABEL}
           className="absolute inset-0 cursor-pointer rounded-full outline-accent"
           // A finger's tap must land on this same button, so it only wakes afterwards.
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") wakeUp();
           }}
-          onClick={() => {
+          onPress={() => {
             change();
             wakeUp();
           }}

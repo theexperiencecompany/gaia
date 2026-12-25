@@ -1,5 +1,5 @@
 import { decodeImage } from "@rive-app/webgl2";
-import type { PictureSlot } from "@/features/mascot/utils/composeLook";
+import type { PictureSlot } from "@shared/mascot/composeLook";
 
 /** A picture as the animated file takes it; the player does not export the type. */
 type ImageWrapper = Awaited<ReturnType<typeof decodeImage>>;
@@ -17,9 +17,12 @@ const KEPT = 80;
 
 const decoded = new Map<string, Promise<ImageWrapper>>();
 
-async function loadBitmap(url: string): Promise<HTMLImageElement> {
+/** Only the shells the website shows are here; the whole set is in libs/shared/assets/mascot. */
+const PICTURES = "/images/mascot";
+
+async function loadBitmap(path: string): Promise<HTMLImageElement> {
   const image = new Image();
-  image.src = url;
+  image.src = `${PICTURES}/${path}`;
   await image.decode();
   return image;
 }

@@ -1,5 +1,5 @@
+import type { MascotActivity } from "@shared/mascot/state";
 import type { ChatPlatform } from "@/features/landing/components/phone/messages";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 
 export const APP_NAMES: Record<ChatPlatform, string> = {
   imessage: "iMessage",

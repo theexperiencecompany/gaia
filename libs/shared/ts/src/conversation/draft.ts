@@ -8,7 +8,6 @@ type ReplyDelta = Extract<
 
 export const EMPTY_REPLY_DRAFT: ReplyDraft = {
   bubbles: [],
-  tool_data: [],
   timeline: { steps: [], cards: [], progress: null },
   follow_up_actions: [],
 };
@@ -24,8 +23,6 @@ export function applyReplyDelta(
       bubbles[delta.bubble] = (bubbles[delta.bubble] ?? "") + delta.text;
       return { ...draft, bubbles };
     }
-    case "cards":
-      return { ...draft, tool_data: delta.tool_data, timeline: delta.timeline };
     case "timeline": {
       const timeline = applyChanges(draft.timeline, delta.changes);
       return timeline && { ...draft, timeline };

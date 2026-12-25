@@ -81,7 +81,7 @@ export default function Pins() {
             <SearchField.Group
               className={hairlineVariants({
                 tone: "strong",
-                className: "h-12 border-2 pr-1 text-base",
+                className: "h-12 border-2 text-base",
               })}
             >
               <SearchField.Input placeholder="Enter a message to filter pins" />

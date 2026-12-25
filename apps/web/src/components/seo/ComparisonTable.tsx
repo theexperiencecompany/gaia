@@ -27,11 +27,8 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
   return (
     <Table
       className={tableVariants({
-        surface: "plain",
-        className: fillVariants({
-          fill: "card",
-          className: "overflow-hidden rounded-[2rem]",
-        }),
+        surface: "flush",
+        className: "overflow-hidden",
       })}
     >
       <Table.Content
@@ -46,7 +43,7 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
               isRowHeader={index === 0}
               className={hairlineVariants({
                 side: "bottom",
-                className: `bg-transparent px-4 pt-5 pb-3 text-sm font-normal text-ink-muted ${col.headerClassName ?? ""}`,
+                className: col.headerClassName,
               })}
             >
               {col.label}
@@ -73,10 +70,7 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
                 })}
               >
                 {columns.map((col) => (
-                  <Table.Cell
-                    key={col.key}
-                    className={`px-4 py-4 text-sm ${col.cellClassName ?? ""}`}
-                  >
+                  <Table.Cell key={col.key} className={col.cellClassName}>
                     {row[col.key] ?? ""}
                   </Table.Cell>
                 ))}

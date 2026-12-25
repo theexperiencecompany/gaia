@@ -155,7 +155,7 @@ function TitledCardGrid({ cards }: { readonly cards: readonly TitledCard[] }) {
           className={surfaceVariants({
             tone: "panel",
             size: "lg",
-            className: "rounded-[2rem]",
+            className: "rounded-4xl",
           })}
         >
           <h3 className="mb-2 text-lg font-semibold text-ink-strong">
@@ -231,7 +231,7 @@ export default function OpenSourceAIClient() {
             className={surfaceVariants({
               tone: "panel",
               size: "lg",
-              className: "rounded-[2rem]",
+              className: "rounded-4xl",
             })}
           >
             <div className="space-y-6 text-left">

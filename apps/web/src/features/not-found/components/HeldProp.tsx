@@ -1,5 +1,6 @@
 import { useReducedMotion } from "motion/react";
 import Image from "next/image";
+import { Press } from "@/components/card-kit/press";
 import { BALL, BOARD, PROP_SCALE } from "@/features/not-found/config/stage";
 
 interface PressableProps {
@@ -28,10 +29,9 @@ export function StandingProp({
 }: Readonly<PropProps>) {
   const unit = scale * PROP_SCALE;
   return (
-    <button
-      type="button"
+    <Press
       aria-label={label}
-      onClick={onPress}
+      onPress={onPress}
       className="absolute left-1/2 z-20 -translate-1/2 cursor-pointer rounded-lg outline-accent transition-transform duration-150 ease-out active:scale-[.97] motion-reduce:transition-none"
       style={{
         width: width * unit,
@@ -48,7 +48,7 @@ export function StandingProp({
         draggable={false}
         className="size-full"
       />
-    </button>
+    </Press>
   );
 }
 
@@ -66,10 +66,9 @@ export function HeldArea({
   // Asked for less motion, GAIA is a picture, so what it holds is one too.
   const isCalm = useReducedMotion() ?? false;
   return (
-    <button
-      type="button"
+    <Press
       aria-label={label}
-      onClick={onPress}
+      onPress={onPress}
       className="absolute left-1/2 -translate-1/2 cursor-pointer rounded-lg outline-accent"
       style={{
         width: width * unit,
@@ -88,6 +87,6 @@ export function HeldArea({
           className="size-full object-contain"
         />
       )}
-    </button>
+    </Press>
   );
 }

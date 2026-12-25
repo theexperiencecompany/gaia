@@ -16,6 +16,7 @@ import {
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
+import { tabsVariants } from "@/components/shared/tabsVariants";
 import { MarkdownRenderer } from "@/features/chat";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
 import {
@@ -219,7 +220,10 @@ export const IntegrationInstructionsModal = ({
                   </Tabs.Tab>
                 </Tabs.List>
 
-                <Tabs.Panel id="write" className="px-0 pb-0">
+                <Tabs.Panel
+                  id="write"
+                  className={tabsVariants({ panel: "flush" }).tabPanel()}
+                >
                   <LazyMentionEditor
                     value={value}
                     onChange={setValue}
@@ -241,7 +245,10 @@ export const IntegrationInstructionsModal = ({
                   </div>
                 </Tabs.Panel>
 
-                <Tabs.Panel id="preview" className="px-0 pb-0">
+                <Tabs.Panel
+                  id="preview"
+                  className={tabsVariants({ panel: "flush" }).tabPanel()}
+                >
                   <div
                     className={surfaceVariants({
                       tone: "raised",

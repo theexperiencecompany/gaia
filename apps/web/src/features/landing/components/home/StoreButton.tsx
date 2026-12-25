@@ -50,7 +50,7 @@ export function StoreButton({
       <Tooltip.Content
         placement="bottom"
         offset={12}
-        className="scheme-light max-w-none rounded-3xl bg-sheet p-5 text-center"
+        className="max-w-none text-center"
       >
         <div className="mx-auto" style={{ width: QR_SIZE, height: QR_SIZE }}>
           <GaiaQr

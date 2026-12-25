@@ -39,7 +39,7 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
       <div
         className={surfaceVariants({
           className:
-            "rounded-[2rem] group relative flex h-full min-h-fit w-full flex-col gap-3 transition-colors select-none cursor-pointer hover:bg-card-hover",
+            "rounded-4xl group relative flex h-full min-h-fit w-full flex-col gap-3 transition-colors select-none cursor-pointer hover:bg-card-hover",
         })}
       >
         <div className="flex items-start gap-3">

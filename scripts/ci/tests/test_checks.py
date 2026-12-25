@@ -1092,24 +1092,6 @@ def test_a_component_not_from_heroui_is_not_checked(tmp_path: Path) -> None:
     assert process.returncode == 0, process.stdout
 
 
-def test_a_baselined_heroui_override_passes_and_a_stale_line_is_only_reported(
-    tmp_path: Path,
-) -> None:
-    repo = _repo(tmp_path)
-    _add_text(repo, HERO_FILE, _hero_component('<Chip className="bg-[#00bbff]/15">x</Chip>'))
-    stale = "apps/web/src/features/gone/Old.tsx:Button:rounded-xl"
-    _add_text(
-        repo,
-        "scripts/ci/baselines/heroui-style-overrides.txt",
-        f"# header\n{HERO_FILE}:Chip:bg-[#00bbff]/15\n{stale}\n",
-    )
-
-    process = _run(repo, "heroui-style-overrides")
-
-    assert process.returncode == 0, process.stdout
-    assert stale in process.stdout
-
-
 # ---------------------------------------------------------------------------
 # heroui-usage: v3 APIs only, controls with their parts, GAIA wrappers over bare HeroUI
 # ---------------------------------------------------------------------------

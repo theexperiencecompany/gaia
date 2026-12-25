@@ -21,6 +21,7 @@ from app.core.lifespan import lifespan
 from app.services.conversation.stream_metrics import STREAM_BYTES_TOTAL
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
+from app.workers.composio_webhook_worker import build_composio_webhook_worker
 from tests.helpers import series_labels
 
 
@@ -212,7 +213,7 @@ async def test_boot_creates_the_events_stream_series_at_zero(mocker: MockerFixtu
     STREAM_BYTES_TOTAL.clear()
 
     async with lifespan(FastAPI()):
-        assert ("2", "web") in series_labels("gaia_conversation_events_stream_bytes_total")
+        assert ("web",) in series_labels("gaia_conversation_events_stream_bytes_total")
 
 
 async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_installed(
@@ -236,6 +237,7 @@ async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_in
             build_main_worker,
             build_brief_worker,
             build_scout_worker,
+            build_composio_webhook_worker,
         )
 
 

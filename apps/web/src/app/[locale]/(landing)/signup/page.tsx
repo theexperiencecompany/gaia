@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import JsonLd from "@/components/seo/JsonLd";
 import { getSetupStatusServer } from "@/features/auth/api/serverSetupStatusApi";
 import { AuthShell } from "@/features/auth/components/AuthShell";
-import { HostedSignupActions } from "@/features/auth/components/HostedSignupActions";
 import { RegistrationClosedNotice } from "@/features/auth/components/RegistrationClosedNotice";
+import { SignInCard } from "@/features/auth/components/SignInCard";
 import { SignupForm } from "@/features/auth/components/SignupForm";
 import {
   resolveSignupMode,
@@ -46,8 +46,8 @@ interface SignupPageProps {
   searchParams: Promise<{ invite?: string }>;
 }
 
-// Self-host instances run local email/password auth; everything else signs up
-// through WorkOS from this page.
+// Self-host instances run local email/password auth. On GAIA Cloud signing up and signing in are
+// one card; this page keeps its own address for visitors who arrive from search.
 export default async function SignupPage({
   searchParams,
 }: Readonly<SignupPageProps>) {
@@ -83,13 +83,7 @@ export default async function SignupPage({
           generateBreadcrumbSchema(BREADCRUMBS),
         ]}
       />
-      <AuthShell
-        pose="party"
-        title="Create your GAIA account"
-        subtitle="Hand me anything. I'll get it done."
-      >
-        <HostedSignupActions />
-      </AuthShell>
+      <SignInCard hasFailed={false} />
     </>
   );
 }

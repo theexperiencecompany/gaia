@@ -31,15 +31,18 @@ class TestGetMe:
         # Must be the real return type. A bare dict silently passed while the field
         # was dict[str, Any]; it can never validate as OnboardingStatusResponse, so
         # this asserted a shape get_user_onboarding_status cannot produce.
-        with patch(
-            "app.api.v1.endpoints.user.get_user_onboarding_status",
-            new_callable=AsyncMock,
-            return_value=OnboardingStatusResponse(
-                completed=True,
-                completed_at=None,
-                phase="done",
-                preferences=OnboardingPreferences(),
-                first_message_conversation_id=None,
+        with (
+            patch("app.api.v1.endpoints.user.get_mascot", AsyncMock(return_value=None)),
+            patch(
+                "app.api.v1.endpoints.user.get_user_onboarding_status",
+                new_callable=AsyncMock,
+                return_value=OnboardingStatusResponse(
+                    completed=True,
+                    completed_at=None,
+                    phase="done",
+                    preferences=OnboardingPreferences(),
+                    first_message_conversation_id=None,
+                ),
             ),
         ):
             resp = await client.get("/api/v1/user/me")

@@ -1,9 +1,9 @@
+import type { MascotActivity } from "@shared/mascot/state";
 import { type RefObject, useEffect, useReducer, useState } from "react";
 import {
   STORIES,
   type Story,
 } from "@/features/landing/components/home/chat/stories";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 
 const PHASES = [
   "asked",

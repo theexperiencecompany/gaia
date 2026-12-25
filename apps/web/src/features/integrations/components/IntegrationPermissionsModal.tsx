@@ -2,9 +2,9 @@
 
 import { Modal } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
+import type { IntegrationToolEntry } from "@shared/integrations";
 import { modalVariants } from "@/components/shared/controlVariants";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
-import type { IntegrationToolEntry } from "@/features/integrations/hooks/useIntegrationTools";
 import { PermissionModeDecision } from "./PermissionModeDecision";
 import { PermissionToolList } from "./PermissionToolList";
 
@@ -33,7 +33,7 @@ export const IntegrationPermissionsModal = ({
       <Modal.Container>
         <Modal.Dialog className={modalVariants({ size: "xl" })}>
           <Modal.CloseTrigger aria-label="Close" />
-          <Modal.Header className="flex-col items-start gap-1 pb-3">
+          <Modal.Header className="flex-col items-start gap-1">
             <Modal.Heading
               className={toneVariants({
                 tone: "ink",
@@ -49,7 +49,7 @@ export const IntegrationPermissionsModal = ({
               first.
             </span>
           </Modal.Header>
-          <Modal.Body className="flex flex-col gap-6 pb-6">
+          <Modal.Body className="flex flex-col gap-6">
             <PermissionModeDecision
               integrationName={name}
               permissions={permissions}

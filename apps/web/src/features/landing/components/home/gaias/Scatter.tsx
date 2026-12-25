@@ -27,10 +27,10 @@ export function Scatter({ items, firstSkin }: Readonly<ScatterProps>) {
       {items.map(({ icon, x, y, size, tilt }, index) => (
         <div
           key={`${x},${y}`}
-          className="absolute left-1/2 animate-[home-float_7s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
+          className="absolute animate-[home-float_7s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
           style={{
             top: y - size / 2,
-            marginLeft: x - size / 2,
+            left: `calc(50% + ${x - size / 2}px)`,
             width: size,
             height: size,
             animationDelay: `${index * -1.7}s`,
@@ -48,7 +48,7 @@ export function Scatter({ items, firstSkin }: Readonly<ScatterProps>) {
                 style={{
                   width: size / ICON_SHARE,
                   height: size / ICON_SHARE,
-                  margin: (size - size / ICON_SHARE) / 2,
+                  translate: `${(size - size / ICON_SHARE) / 2}px ${(size - size / ICON_SHARE) / 2}px`,
                 }}
               />
             ) : (

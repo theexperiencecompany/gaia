@@ -1,6 +1,6 @@
+import { DEFAULT_MASCOT } from "@shared/mascot/options";
+import type { MascotActivity } from "@shared/mascot/state";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import { DEFAULT_MASCOT } from "@/features/mascot/config/mascot";
-import type { MascotActivity } from "@/features/mascot/utils/mascotState";
 
 /** The share of the round photo that GAIA itself fills. */
 const BALL_SHARE = 0.84;

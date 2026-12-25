@@ -105,7 +105,7 @@ export function Form({
         )}
       >
         <CheckmarkCircle02Icon className="size-11 text-success" />
-        <p className="mt-4 text-2xl font-semibold tracking-[-0.02em] text-ink-strong">
+        <p className="mt-4 text-2xl font-semibold tracking-tight text-ink-strong">
           {done}
         </p>
         <p className="mt-1.5 text-ink-muted">{after}</p>

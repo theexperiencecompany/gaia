@@ -48,7 +48,7 @@ export async function RelatedComparisonsGrid({
             href={href}
             className={surfaceVariants({
               className:
-                "rounded-[2rem] group transition-colors hover:bg-card-hover",
+                "rounded-4xl group transition-colors hover:bg-card-hover",
             })}
           >
             <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-ink-strong group-hover:text-accent">

@@ -177,7 +177,7 @@ function PairedDevices({
             connect your machine.
           </>
         }
-        className={surfaceVariants({ pad: "none" })}
+        surface="card"
       />
     );
   }

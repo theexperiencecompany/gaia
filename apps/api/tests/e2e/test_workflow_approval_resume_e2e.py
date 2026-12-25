@@ -27,6 +27,7 @@ from app.models.workflow_models import TriggerType, WorkflowDocument
 from app.services.hil import ledger_decide
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
+from tests._harness.waits import until
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
 from tests.e2e._harness.step_stack import OpenStack, entries_of, replayed
@@ -50,14 +51,15 @@ def _declines(call_id: str) -> Any:
 
 async def _parked_on_its_ask(user_id: str) -> ApprovalLedgerDocument:
     """Return the approval the run asked, once the run has ended waiting on it."""
-    async with asyncio.timeout(60):
-        while True:
-            pending = await approval_ledger_repository.list_pending_for_user(user_id)
-            shown = await replayed(pending[0].conversation_id, user_id) if pending else []
-            if entries_of(shown, WorkFinished):
-                (asked,) = pending
-                return asked
-            await asyncio.sleep(0.2)
+
+    async def asked() -> ApprovalLedgerDocument | None:
+        pending = await approval_ledger_repository.list_pending_for_user(user_id)
+        shown = await replayed(pending[0].conversation_id, user_id) if pending else []
+        return pending[0] if entries_of(shown, WorkFinished) else None
+
+    parked = await until(asked, "the run ending on its ask", within=60)
+    assert parked is not None
+    return parked
 
 
 def _hand_off(call_id: str) -> Any:

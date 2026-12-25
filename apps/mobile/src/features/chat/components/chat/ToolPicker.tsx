@@ -16,6 +16,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Cancel01Icon } from "@/components/icons";
 import { useTools } from "@/features/chat/hooks/useTools";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { failureNote, nothingCalled } from "@/features/mascot/notes/notes";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { PageSheet } from "@/ui/PageSheet";
 import { SearchField } from "@/ui/SearchField";
@@ -95,7 +97,7 @@ export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
   const [openApp, setOpenApp] = useState<string | null>(null);
-  const { data, isPending, isError, refetch } = useTools(isOpen);
+  const { data, isPending, isError, error, refetch } = useTools(isOpen);
   const rows = pickerRows(
     toolSections(data?.tools ?? [], search),
     openApp,
@@ -110,7 +112,7 @@ export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
   const pressApp = ({ app: { category, locked } }: ToolSection) => {
     if (locked) {
       close();
-      router.push("/settings/connected-apps");
+      router.push({ pathname: "/integrations", params: { id: category } });
       return;
     }
     setOpenApp((current) => (current === category ? null : category));
@@ -120,13 +122,19 @@ export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
     if (isPending) return <ActivityIndicator color={colors.textMuted} />;
     if (isError)
       return (
-        <Pressable accessibilityRole="button" onPress={() => void refetch()}>
-          <Text style={styles.note}>
-            Couldn't load your tools. Tap to try again.
-          </Text>
-        </Pressable>
+        <GaiaNote
+          testID="tools-failed"
+          {...failureNote(error)}
+          action={{ label: "Try again", onPress: () => void refetch() }}
+        />
       );
-    return <Text style={styles.note}>No tools found</Text>;
+    return (
+      <GaiaNote
+        testID="tools-nothing-found"
+        {...nothingCalled(search, "Try fewer letters.")}
+        action={{ label: "Show all tools", onPress: () => setSearch("") }}
+      />
+    );
   };
 
   return (
@@ -221,9 +229,4 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.surface },
   empty: { paddingTop: 48, alignItems: "center" },
-  note: {
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 15,
-  },
 });

@@ -22,10 +22,9 @@ import { PricingCardCta } from "./PricingCardCta";
 import { PricingCardsFallback } from "./PricingCardsFallback";
 import { ProPrice } from "./ProPrice";
 
-const PANEL = "rounded-[2.75rem] bg-panel";
+const PANEL = "rounded-5xl bg-panel";
 const HALF = "p-8 sm:p-11";
-const TITLE =
-  "text-[1.4rem] leading-[1.28] font-semibold tracking-[-0.018em] text-ink-faint";
+const TITLE = "title-tile text-ink-faint";
 
 function Features({
   features,
@@ -33,7 +32,7 @@ function Features({
 }: Readonly<{ features?: string[]; isWide?: boolean }>) {
   return (
     <ul
-      className={`grid gap-x-8 gap-y-3.5 text-[17px] ${isWide ? "sm:grid-cols-2" : ""}`}
+      className={`grid gap-x-8 gap-y-3.5 copy-lead ${isWide ? "sm:grid-cols-2" : ""}`}
     >
       {features?.map((feature) => (
         <li key={feature} className="flex items-start gap-3">
@@ -89,7 +88,7 @@ function ProPanel({
           onYearlyChange={onYearlyChange}
           initialPlans={initialPlans}
         >
-          <p className="mt-6 text-[17px] text-ink-muted">
+          <p className="mt-6 copy-lead text-ink-muted">
             {isYearly
               ? `Billed yearly, ${formatWholeOrCents(due, currency)}`
               : "Billed monthly"}

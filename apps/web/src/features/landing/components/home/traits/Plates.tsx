@@ -47,7 +47,7 @@ function Plate({
       <NumberFlow
         value={count}
         className={cn(
-          "block text-6xl font-semibold tracking-[-0.04em]",
+          "block text-6xl font-semibold tracking-tighter",
           isGaias ? "text-accent" : "text-ink-strong",
         )}
       />

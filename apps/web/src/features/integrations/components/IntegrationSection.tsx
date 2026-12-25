@@ -1,19 +1,17 @@
 import { Chip } from "@heroui/react";
 import { RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { READ_ISSUE_CHIPS, SIGNED_OUT_CHIP } from "@shared/integrations";
 import {
   CONNECT_ACTION_LABEL,
   formatRelativeTime,
   integrationConnectionState,
 } from "@shared/utils";
 import type React from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { InstanceSetupNotice } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import {
-  READ_ISSUE_CHIPS,
-  SIGNED_OUT_CHIP,
-} from "@/features/integrations/constants/readIssue";
 
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
@@ -43,10 +41,9 @@ const IntegrationRow: React.FC<{
 
   return (
     <div className="flex min-h-16 items-center gap-4 overflow-hidden rounded-2xl bg-transparent px-4 py-3 hover:bg-card-hover transition-colors duration-200">
-      <button
-        type="button"
+      <Press
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left"
-        onClick={handleClick}
+        onPress={handleClick}
       >
         <div className="shrink-0">
           <IntegrationIcon
@@ -77,7 +74,7 @@ const IntegrationRow: React.FC<{
             )}
           </div>
         </div>
-      </button>
+      </Press>
 
       <div className="shrink-0">
         {isConnected && (

@@ -85,7 +85,7 @@ export default function PublishWorkflowCTA() {
       : "https://docs.heygaia.io";
 
   return (
-    <section className="group mx-auto mt-28 w-[calc(100%-2rem)] max-w-7xl overflow-hidden rounded-[2.75rem] bg-panel lg:grid lg:h-110 lg:grid-cols-[0.8fr_1fr]">
+    <section className="group mx-auto mt-28 w-[calc(100%-2rem)] max-w-7xl overflow-hidden rounded-5xl bg-panel lg:grid lg:h-110 lg:grid-cols-[0.8fr_1fr]">
       <div className="flex flex-col items-start justify-center px-8 pt-12 pb-10 sm:px-14 lg:py-0 lg:pl-16">
         <h2 className="title-section">Publish your own workflow</h2>
         <p className="mt-5 max-w-sm text-lg text-ink-muted">
