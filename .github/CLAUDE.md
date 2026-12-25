@@ -79,7 +79,8 @@ to route through and no runner-kind branch in any lane.
   group and cancel-in-progress the new push waits for the old run to FINISH
   cancelling. Superseded runs are cancelled through the API instead, by
   `detect`'s first step (`scripts/ci/runner.py cancel-superseded`), so a new
-  push starts at once.
+  push starts at once. A stack push starts two runs on one commit: the second
+  waits for the first, because a cancelled run leaves a red gate on the commit.
 - **A manual run waits in one of three lines** (`ci-manual-1` to `-3`, `queue: max`, so none is
   dropped) and takes 4 backend slices, 4 mutation shards and 2 shards of each e2e suite at a time.
   `pending` means it is in line. **It names the checks it needs**
