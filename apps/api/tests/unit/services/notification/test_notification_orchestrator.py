@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, call as mock_call, patch
 
 import pytest
 
+from app.constants.email import EmailKind
 from app.constants.notifications import (
     DeliveryChannelType,
     NotificationChannel,
@@ -156,7 +157,9 @@ class TestOrchestratorInit:
         assert "modal" in orch.action_handlers
 
     async def test_the_email_channel_renders_with_the_renderers_it_was_given(self) -> None:
-        rendered = PlainEmail(title="Rendered", body="by the kind's renderer")
+        rendered = PlainEmail(
+            title="Rendered", body="by the kind's renderer", kind=EmailKind.NOTIFICATION
+        )
         renderer = AsyncMock(return_value=rendered)
         orch = NotificationOrchestrator(
             email_renderers={NotificationKind.TASK: renderer}, storage=MagicMock()

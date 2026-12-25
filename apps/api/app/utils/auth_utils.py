@@ -191,6 +191,7 @@ def build_user_context(
         onboarding=with_local_onboarding_completed(user_doc.onboarding),
         hil_preferences=user_doc.hil_preferences,
         notification_channel_prefs=user_doc.notification_channel_prefs,
+        email_topic_prefs=user_doc.email_topic_prefs,
         platform_links=user_doc.platform_links,
         platform_links_connected_at=user_doc.platform_links_connected_at,
         chat_channel_priority=user_doc.chat_channel_priority,
