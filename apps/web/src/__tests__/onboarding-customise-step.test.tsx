@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const save = vi.fn();
 const account: { mascot: Mascot | null } = { mascot: null };
 const patchCurrentUser = vi.fn();
+const isBroken = { now: false };
 
 vi.mock("@/features/mascot/api/mascotApi", () => ({
   mascotApi: { save: (mascot: Mascot) => save(mascot) },
@@ -27,8 +28,13 @@ vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
 }));
 // WebGL and wasm: neither runs in jsdom.
 vi.mock("@/features/mascot/components/MascotCanvas", () => ({
-  MascotCanvas: () => null,
+  MascotCanvas: () => {
+    if (isBroken.now) throw new Error("GAIA fell over");
+    return null;
+  },
 }));
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+vi.mock("@/hooks/ui/useMobile", () => ({ useIsMobile: () => false }));
 
 import { Customise } from "@/features/onboarding/components/stages/Customise";
 
@@ -52,6 +58,7 @@ const nameField = () => screen.getByPlaceholderText("Give it a name");
 beforeEach(() => {
   vi.clearAllMocks();
   account.mascot = null;
+  isBroken.now = false;
   save.mockImplementation(async (mascot: Mascot) => mascot);
 });
 
@@ -105,6 +112,19 @@ describe("making GAIA their own in onboarding", () => {
 
     expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "mascotChosen" });
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("still lets them past when the customiser breaks", async () => {
+    isBroken.now = true;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Customise dispatch={dispatch} />
+      </QueryClientProvider>,
+    );
+    await screen.findByText(/didn't load/);
+    press("Skip for now");
+
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "mascotChosen" });
   });
 
   it("starts from the GAIA they already have", async () => {
