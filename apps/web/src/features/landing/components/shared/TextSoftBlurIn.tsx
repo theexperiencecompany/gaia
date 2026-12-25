@@ -336,7 +336,7 @@ function SoftBlurInBlockImmediate({
   duration = 0.55,
   blur = 12,
   yOffset = 16,
-}: SoftBlurInBlockProps) {
+}: Omit<SoftBlurInBlockProps, "immediate" | "threshold">) {
   const style: AnimStyle = {
     animation: `gaia-soft-blur-in-lcp ${duration}s ${EASE} ${delay}s both`,
     "--sbi-blur": `${blur}px`,

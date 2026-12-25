@@ -119,3 +119,6 @@ WORKOS_JWKS_REFRESH_COOLDOWN_SECONDS = 5
 # A key fetch holds the shared client's lock and a worker thread; bound it so a
 # WorkOS outage fails auth fast instead of queueing every request behind it.
 WORKOS_JWKS_FETCH_TIMEOUT_SECONDS = 5
+
+# Days between a person deleting their account and its erasure; signing in and restoring undoes it until then.
+ACCOUNT_DELETION_GRACE_DAYS = 14

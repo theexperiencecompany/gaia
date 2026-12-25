@@ -72,6 +72,8 @@ from app.services.payments.subscription_events import (
 )
 from shared.py.wide_events import log
 
+INVOICE_NOT_FOUND = "Invoice not found"
+
 
 class CheckoutScanOutcome(StrEnum):
     """Why a verify found no subscription behind the user's checkout sessions.
@@ -380,8 +382,7 @@ class DodoPaymentService:
 
         Cancels at the end of the current billing period (cancel_at_next_billing_date)
         so the user keeps Pro access until the period ends — matching the Terms'
-        auto-renewal promise. Dodo returns the updated subscription; the local
-        row is synced with it.
+        auto-renewal promise.
         """
         # The ACTIVE subscription is the one renewing; the latest row may be a
         # newer on-hold attempt beside an older active one. Fall back to the
@@ -395,12 +396,20 @@ class DodoPaymentService:
         if subscription.dodo_subscription_id is None:
             raise HTTPException(409, SOLD_BY_APPLE_MESSAGE)
 
+        await self.stop_renewal(subscription)
+        return await self.get_user_subscription_status(user_id)
+
+    async def stop_renewal(self, subscription: SubscriptionDocument) -> None:
+        """Cancel one Dodo subscription at its period's end and record it: Pro lasts until then.
+
+        Raises HTTPException 502 when Dodo refuses, or when no row matched its answer.
+        """
         try:
             # The Dodo SDK's client is synchronous — run it off the event loop
             # so a slow HTTP round-trip doesn't stall other requests.
             updated = await asyncio.to_thread(
                 self.client.subscriptions.update,
-                subscription.dodo_subscription_id,
+                subscription.seller_id,
                 cancel_at_next_billing_date=True,
             )
         except Exception as e:
@@ -431,15 +440,13 @@ class DodoPaymentService:
             # the change. Fail loud so it gets attention instead of looking done.
             log.error(
                 f"{LogTag.PAYMENT} Cancellation not mirrored locally; no subscription row matched",
-                dodo_subscription_id=subscription.dodo_subscription_id,
-                user_id=user_id,
+                dodo_subscription_id=subscription.seller_id,
+                user_id=subscription.user_id,
             )
             raise HTTPException(
                 502,
                 "Cancellation processed by Dodo but could not be recorded locally",
             )
-
-        return await self.get_user_subscription_status(user_id)
 
     async def _reconcile_subscription_with_dodo(
         self, user_id: str, subscription_id: str
@@ -870,11 +877,11 @@ class DodoPaymentService:
         subscriptions = await subscription_repository.list_for_user(user_id)
         own_ids = {sub.dodo_subscription_id for sub in subscriptions if sub.dodo_subscription_id}
         if not own_ids:
-            raise HTTPException(404, "Invoice not found")
+            raise HTTPException(404, INVOICE_NOT_FOUND)
         try:
             payment = await asyncio.to_thread(self.client.payments.retrieve, payment_id)
         except NotFoundError as e:
-            raise HTTPException(404, "Invoice not found") from e
+            raise HTTPException(404, INVOICE_NOT_FOUND) from e
         except Exception as e:
             log.error(
                 f"{LogTag.PAYMENT} Error retrieving payment for invoice",
@@ -885,7 +892,7 @@ class DodoPaymentService:
             )
             raise HTTPException(502, f"Payment service error: {e!s}") from e
         if getattr(payment, "subscription_id", None) not in own_ids:
-            raise HTTPException(404, "Invoice not found")
+            raise HTTPException(404, INVOICE_NOT_FOUND)
 
         def _download() -> bytes:
             return self.client.invoices.payments.retrieve(payment_id).read()
@@ -893,7 +900,7 @@ class DodoPaymentService:
         try:
             return await asyncio.to_thread(_download)
         except NotFoundError as e:
-            raise HTTPException(404, "Invoice not found") from e
+            raise HTTPException(404, INVOICE_NOT_FOUND) from e
         except Exception as e:
             log.error(
                 f"{LogTag.PAYMENT} Error downloading invoice PDF",
@@ -927,6 +934,10 @@ class DodoPaymentService:
         payments = await self.get_payment_history(user_id, history_limit)
         # Apple's price is its own, in the buyer's currency; the catalogue holds the web's.
         price = _price_paid(subscription) if subscription.seller is Seller.APPLE else None
+        charged = price or plan
+        billing_cycle = plan.duration if plan else None
+        if price:
+            billing_cycle = price.billing_cycle
 
         return SubscriptionDetails(
             plan_type=PlanType.PRO,
@@ -934,9 +945,9 @@ class DodoPaymentService:
             status=_subscription_status(subscription.status),
             seller=subscription.seller,
             plan_name=plan.name if plan else None,
-            amount=price.amount if price else plan.amount if plan else None,
-            currency=price.currency if price else plan.currency if plan else None,
-            billing_cycle=price.billing_cycle if price else plan.duration if plan else None,
+            amount=charged.amount if charged else None,
+            currency=charged.currency if charged else None,
+            billing_cycle=billing_cycle,
             next_billing_date=subscription.next_billing_date,
             cancel_at_next_billing_date=bool(subscription.cancel_at_next_billing_date),
             payments=payments,

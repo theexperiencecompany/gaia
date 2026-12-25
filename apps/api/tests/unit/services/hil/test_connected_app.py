@@ -165,7 +165,7 @@ class World:
         )
 
     def announced_approval(self) -> GatedApproval:
-        [announced] = self.announced.await_args_list
+        [announced] = self.announced.call_args_list
         assert announced.kwargs == {"background": True}
         return announced.args[0]
 
@@ -216,7 +216,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         patch(f"{MODULE}.record_work_finished", AsyncMock()) as finished,
         patch(f"{MODULE}.redeem_approved", AsyncMock()) as redeem,
         patch(f"{GATE}.new_approval_id", side_effect=lambda: f"ap_{next(ids):010d}"),
-        patch(f"{GATE}.announce_approval", AsyncMock()) as announced,
+        patch(f"{GATE}.announce_approval", autospec=True) as announced,
         patch(f"{GATE}.record_approval_decided", AsyncMock()) as withdrawn,
         patch.object(approval_ledger_repository, "find_live", ledger.find_live),
         patch.object(approval_ledger_repository, "find_latest_ended", ledger.find_latest_ended),
@@ -449,7 +449,7 @@ class TestCallingAgain:
 
         assert again == first
         assert len(world.ledger.rows) == 1
-        world.announced.assert_awaited_once()
+        world.announced.assert_called_once()
         world.notices.assert_awaited_once()
 
     async def test_another_apps_identical_call_is_looked_up_and_asked_as_its_own(
@@ -674,7 +674,7 @@ class TestARaceForTheSameCall:
         assert verdict.link == ApprovalLink(approval_id="ap_twin000001", url=CHAT_URL)
         assert "the twin's ask" in verdict.error.detail
         world.withdrawn.assert_awaited_once()
-        world.announced.assert_not_awaited()
+        world.announced.assert_not_called()
 
     async def test_a_twin_whose_lapse_is_logged_but_not_yet_on_its_row_is_still_the_request(
         self, world: World

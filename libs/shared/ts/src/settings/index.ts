@@ -1,3 +1,13 @@
+export type { AccountDeletionApi } from "./accountDeletion";
+export {
+  ACCOUNT_BEING_DELETED,
+  ACCOUNT_DELETION_COPY,
+  accountDeletionOptions,
+  deletionFacts,
+  isAccountBeingDeleted,
+  lockedAccountMessage,
+  restoreFacts,
+} from "./accountDeletion";
 export type {
   BriefingScheduleApi,
   ScheduleChange,
@@ -32,11 +42,19 @@ export {
 export type { PlatformLinksApi, PreferencesApi, SettingsCache } from "./ports";
 export {
   channelPreferencesOptions,
+  chatChannelPriorityOptions,
   platformLinksOptions,
   quietHoursOptions,
   settingsKeys,
 } from "./queries";
 export { quietHoursMutation, useQuietHoursDraft } from "./quietHours";
+export type { ReachPlace } from "./reachPlaces";
+export {
+  chatChannelOrderMutation,
+  usableInPriorityOrder,
+  usablePlaces,
+  withPlaceFirst,
+} from "./reachPlaces";
 export type { SkillsApi } from "./skills";
 export { useInstalledSkills } from "./skills";
 export {

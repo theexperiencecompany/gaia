@@ -1,4 +1,5 @@
 import { Alert01Icon, ArrowRight02Icon, CheckmarkCircle02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const YESTERDAY_ITEMS = [
@@ -37,34 +38,34 @@ const BLOCKER_ITEMS = [
 
 export default function StandupCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("github", {
           width: 14,
           height: 14,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-zinc-300">
+        <span className="text-2xs font-medium text-ink-body">
           Daily Standup: Thursday, March 6
         </span>
       </div>
 
       <div className="space-y-3">
         <div>
-          <span className="text-[11px] font-medium uppercase tracking-wide text-emerald-400">
+          <span className="text-2xs font-medium uppercase tracking-wide text-success">
             Yesterday
           </span>
           <div className="mt-1.5 space-y-1.5">
             {YESTERDAY_ITEMS.map((item) => (
               <div key={item.id} className="flex items-baseline gap-1.5">
                 <CheckmarkCircle02Icon
-                  className="shrink-0 text-emerald-400"
+                  className="shrink-0 text-success"
                   width={12}
                   height={12}
                 />
-                <span className="text-xs text-zinc-300">{item.text}</span>
+                <span className="text-xs text-ink-body">{item.text}</span>
                 {item.meta && (
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-ink-faint">
                     {item.meta}
                   </span>
                 )}
@@ -74,7 +75,7 @@ export default function StandupCard() {
         </div>
 
         <div>
-          <span className="text-[11px] font-medium uppercase tracking-wide text-accent">
+          <span className="text-2xs font-medium uppercase tracking-wide text-accent">
             Today
           </span>
           <div className="mt-1.5 space-y-1.5">
@@ -85,9 +86,9 @@ export default function StandupCard() {
                   width={12}
                   height={12}
                 />
-                <span className="text-xs text-zinc-300">{item.text}</span>
+                <span className="text-xs text-ink-body">{item.text}</span>
                 {item.meta && (
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-ink-faint">
                     {item.meta}
                   </span>
                 )}
@@ -97,20 +98,20 @@ export default function StandupCard() {
         </div>
 
         <div>
-          <span className="text-[11px] font-medium uppercase tracking-wide text-amber-400">
+          <span className="text-2xs font-medium uppercase tracking-wide text-warning">
             Blockers
           </span>
           <div className="mt-1.5 space-y-1.5">
             {BLOCKER_ITEMS.map((item) => (
               <div key={item.id} className="flex items-baseline gap-1.5">
                 <Alert01Icon
-                  className="shrink-0 text-amber-400"
+                  className="shrink-0 text-warning"
                   width={12}
                   height={12}
                 />
-                <span className="text-xs text-zinc-300">{item.text}</span>
+                <span className="text-xs text-ink-body">{item.text}</span>
                 {item.meta && (
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-ink-faint">
                     {item.meta}
                   </span>
                 )}

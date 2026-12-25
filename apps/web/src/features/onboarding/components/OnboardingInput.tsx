@@ -39,6 +39,7 @@ import {
 } from "@shared/onboarding/questions";
 import * as m from "motion/react-m";
 import { memo } from "react";
+import { Press } from "@/components/card-kit/press";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
 import { EASE_OUT_QUART } from "../constants/motion";
@@ -192,7 +193,7 @@ function NeedsInput({
         onSelect={handleSelect}
       />
       <p
-        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-zinc-300" : "text-zinc-500"}`}
+        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-ink-body" : "text-ink-faint"}`}
       >
         {needsHint(picksLeft)}
       </p>
@@ -319,7 +320,7 @@ function OptionChips({
             variant="tertiary"
             aria-pressed={selected}
             aria-disabled={disabled}
-            render={(props) => <button type="button" {...props} />}
+            render={(props) => <Press {...props} />}
             onClick={() => {
               if (!disabled) onSelect(option.value);
             }}

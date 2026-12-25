@@ -189,6 +189,11 @@ from app.models.trigger_config import (
     WorkflowTriggerSchema,
 )
 
+EMAIL_PLACEHOLDER = "{email}"
+REPO_OWNER_DESCRIPTION = "Owner of the repository (username or org)"
+REPO_NAME_DESCRIPTION = "Repository name"
+
+
 # Define all integrations dynamically
 OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     # Individual Google integrations
@@ -217,7 +222,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                     variables=[VariableExtraction(name="email", field_path="calendar_data.id")],
                 ),
             ],
-            label_template="{email}",
+            label_template=EMAIL_PLACEHOLDER,
         ),
         associated_triggers=[
             TriggerConfig(
@@ -616,7 +621,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                     ],
                 ),
             ],
-            label_template="{email}",
+            label_template=EMAIL_PLACEHOLDER,
         ),
         content=GMAIL_CONTENT,
     ),
@@ -929,12 +934,12 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                         "owner": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Owner of the repository (username or org)",
+                            description=REPO_OWNER_DESCRIPTION,
                         ),
                         "repo": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Repository name",
+                            description=REPO_NAME_DESCRIPTION,
                         ),
                     },
                 ),
@@ -953,12 +958,12 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                         "owner": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Owner of the repository (username or org)",
+                            description=REPO_OWNER_DESCRIPTION,
                         ),
                         "repo": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Repository name",
+                            description=REPO_NAME_DESCRIPTION,
                         ),
                     },
                 ),
@@ -977,12 +982,12 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                         "owner": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Owner of the repository (username or org)",
+                            description=REPO_OWNER_DESCRIPTION,
                         ),
                         "repo": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Repository name",
+                            description=REPO_NAME_DESCRIPTION,
                         ),
                     },
                 ),
@@ -1001,12 +1006,12 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                         "owner": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Owner of the repository (username or org)",
+                            description=REPO_OWNER_DESCRIPTION,
                         ),
                         "repo": TriggerConfigFieldSchema(
                             type="string",
                             default="",
-                            description="Repository name",
+                            description=REPO_NAME_DESCRIPTION,
                         ),
                     },
                 ),
@@ -1224,7 +1229,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
                     ],
                 ),
             ],
-            label_template="{email}",
+            label_template=EMAIL_PLACEHOLDER,
         ),
         content=LINEAR_CONTENT,
     ),

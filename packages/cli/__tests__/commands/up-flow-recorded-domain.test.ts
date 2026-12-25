@@ -43,7 +43,7 @@ vi.mock("../../src/lib/install-root.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/install-root.js")>()),
   isGaiaInstall: () => true,
   isSelfhostOrUnconfigured: async () => true,
-  detectSetupMode: async () => "selfhost",
+  detectSetupMode: () => "selfhost",
 }));
 vi.mock("../../src/lib/service-starter.js", async (importOriginal) => ({
   ...(await importOriginal<

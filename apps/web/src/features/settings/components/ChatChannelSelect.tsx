@@ -1,11 +1,11 @@
 "use client";
 
 import { ListBox, Select } from "@heroui/react";
+import type { ReachPlace } from "@shared/settings/reachPlaces";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
 import { NOTIFICATION_CHANNEL_LABELS } from "@/features/notification/constants";
-import type { ReachPlace } from "@/features/settings/utils/chatChannelOrder";
 
 /** The setting's name, said by its row and to a screen reader. */
 export const CHAT_CHANNEL_SELECT_LABEL = "Message me on";

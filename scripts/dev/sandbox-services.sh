@@ -104,31 +104,7 @@ start_all() {
 # schema to head before the first query, so this works on an empty database.
 seed_plans() {
   log "seeding subscription_plans"
-  (cd "$API_DIR" && uv run --no-build python - <<'PY'
-import asyncio
-import json
-
-from app.db.postgresql import run_with_postgres
-from app.db.repositories.plans import plan_repository
-from scripts.plan_catalogue import ADVERTISED_PRO_MONTHLY_PRICE, ProductPrice, build_plan_catalogue
-
-# The catalogue scripts/payment_setup.py writes, priced as advertised instead of read from
-# Dodo (unreachable here), so every row carries what PlanDocument requires.
-advertised = json.loads(ADVERTISED_PRO_MONTHLY_PRICE.read_text())
-monthly = ProductPrice("dev_pro_monthly", advertised["amount"], advertised["currency"])
-yearly = ProductPrice("dev_pro_yearly", advertised["amount"] * 12, advertised["currency"])
-
-
-async def seed() -> int:
-    if await plan_repository.count() == 0:
-        for plan in build_plan_catalogue(monthly, yearly):
-            await plan_repository.create(plan)
-    return await plan_repository.count()
-
-
-print(f"subscription_plans={asyncio.run(run_with_postgres(seed()))}")
-PY
-  )
+  (cd "$API_DIR" && uv run --no-build python -m scripts.seed_dev_plans)
 }
 
 status_all() {

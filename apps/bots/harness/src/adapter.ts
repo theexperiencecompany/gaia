@@ -27,6 +27,7 @@ import {
   type ConversationSurface,
   createBotLogger,
   extractSubcommandArgs,
+  type LivePhotos,
   type OutboundFile,
   type PlatformName,
   REACTION_OUTCOME,
@@ -77,6 +78,8 @@ export class HarnessAdapter extends BaseBotAdapter {
   private readonly runId = randomUUID().slice(0, 8);
 
   protected override readonly consumesOutbound: boolean;
+  /** Unset where the emulated platform cannot edit, as in its real adapter. */
+  declare protected readonly livePhotos?: LivePhotos;
 
   /**
    * consumesOutbound is false for a message sent into a conversation another
@@ -94,6 +97,7 @@ export class HarnessAdapter extends BaseBotAdapter {
     this.emulation = emulation;
     this.transcript = transcript;
     this.adapterLogger = createBotLogger(emulation.platform, "harness-adapter");
+    if (emulation.supportsEdit) this.livePhotos = this.recordedPhotos();
   }
 
   // ---------------------------------------------------------------------------
@@ -162,6 +166,40 @@ export class HarnessAdapter extends BaseBotAdapter {
       contentType: mime,
     });
     return Promise.resolve();
+  }
+
+  /** Records a live photo and each frame swapped into it, downloaded so a dead URL shows. */
+  private recordedPhotos(): LivePhotos {
+    return {
+      post: async (destinationId, first) => {
+        this.refuseDuringOutage("send");
+        const { data, mime, filename } = await first.download();
+        const messageId = this.transcript.newMessageId("p");
+        this.transcript.record({
+          type: "outbound-attachment",
+          destinationId,
+          messageId,
+          filename,
+          text: first.caption,
+          bytes: data.length,
+          contentType: mime,
+        });
+        return {
+          replace: async (next) => {
+            this.refuseDuringOutage("edit");
+            const file = await next.download();
+            this.transcript.record({
+              type: "photo-edit",
+              destinationId,
+              messageId,
+              filename: file.filename,
+              text: next.caption,
+              bytes: file.data.length,
+            });
+          },
+        };
+      },
+    };
   }
 
   /**
@@ -423,8 +461,7 @@ export class HarnessAdapter extends BaseBotAdapter {
         }),
     });
     return {
-      send: (text, replyTo) =>
-        new Promise((resolve) => resolve(bubble(record(text, replyTo)))),
+      send: (text, replyTo) => Promise.resolve(bubble(record(text, replyTo))),
       reopen: (id) => ({
         ...bubble(id),
         delete: () => {

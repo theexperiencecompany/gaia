@@ -47,7 +47,7 @@ export default function DesktopPopupFeedPage() {
   }, [resizePopup, hasContent]);
 
   return (
-    <div className="h-screen overflow-hidden text-zinc-100">
+    <div className="h-screen overflow-hidden text-ink">
       <PopupFeed />
     </div>
   );

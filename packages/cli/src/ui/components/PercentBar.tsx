@@ -11,12 +11,12 @@ const BAR_WIDTH = 30;
  */
 export const PercentBar: React.FC<{ percent: number; caption?: string }> = ({
   percent,
-  caption,
+  caption = `${percent}%`,
 }) => (
   <Box>
     <Box width={BAR_WIDTH}>
       <ProgressBar value={percent} />
     </Box>
-    <Text dimColor>{`  ${caption ?? `${percent}%`}`}</Text>
+    <Text dimColor>{`  ${caption}`}</Text>
   </Box>
 );

@@ -1,13 +1,17 @@
 """Readiness aggregation: every dependency answers for itself, and none can stall the probe."""
 
 import asyncio
+import contextlib
 import gc
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, create_autospec, patch
 
 import pytest
 
 from app.constants.log_tags import LogTag
+from app.db.rabbitmq import RabbitMQPublisher
 from app.services import readiness
+from app.services.readiness import DependencyNotConnectedError
 from tests.helpers import captured_wide_event
 
 
@@ -171,3 +175,16 @@ async def test_an_abandoned_ping_that_fails_while_stopping_is_never_reported_unr
     gc.collect()
 
     assert unretrieved == []
+
+
+@pytest.mark.parametrize("connected", [True, False])
+async def test_rabbitmq_is_ready_only_while_its_connection_is_open(connected: bool) -> None:
+    publisher = create_autospec(RabbitMQPublisher, instance=True)
+    publisher.is_connected.return_value = connected
+    refused = contextlib.nullcontext() if connected else pytest.raises(DependencyNotConnectedError)
+
+    with (
+        patch.object(readiness, "get_rabbitmq_publisher", AsyncMock(return_value=publisher)),
+        refused,
+    ):
+        await readiness._ping_rabbitmq()

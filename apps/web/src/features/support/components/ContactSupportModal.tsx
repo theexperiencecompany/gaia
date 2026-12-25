@@ -12,6 +12,7 @@ import {
 import { Cancel01Icon, Upload01Icon } from "@icons";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -311,58 +312,57 @@ function SupportRequestModal({
                   aria-hidden
                   tabIndex={-1}
                 />
-                <button
-                  type="button"
-                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-[1.02] border-accent bg-blue-50 shadow-lg" : "hover:bg-zinc-700 border-zinc-700 bg-zinc-800 hover:border-accent"}`}
+                <Press
+                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-102 border-accent bg-accent-soft" : "hover:bg-card-hover border-line-strong bg-card hover:border-accent"}`}
                   onDragEnter={handleDrag}
                   onDragLeave={handleDrag}
                   onDragOver={handleDrag}
                   onDrop={handleDrop}
-                  onClick={() => fileInputRef.current?.click()}
+                  onPress={() => fileInputRef.current?.click()}
                 >
                   <div className="flex flex-col items-center space-y-2">
                     <div
-                      className={`rounded-full p-4 ${dragActive ? "bg-blue-100" : "bg-zinc-700"} transition-colors`}
+                      className={`rounded-full p-4 ${dragActive ? "bg-accent-soft" : "bg-control"} transition-colors`}
                     >
                       <Upload01Icon
-                        className={`h-8 w-8 ${dragActive ? "text-blue-600" : "text-gray-400"} transition-colors`}
+                        className={`h-8 w-8 ${dragActive ? "text-accent" : "text-ink-muted"} transition-colors`}
                       />
                     </div>
 
                     <div className="space-y-1">
                       <p
-                        className={`font-medium ${dragActive ? "text-blue-600" : "text-zinc-200"} transition-colors`}
+                        className={`font-medium ${dragActive ? "text-accent" : "text-ink"} transition-colors`}
                       >
                         {dragActive
                           ? "Drop your images here"
                           : "Upload Images (Optional)"}
                       </p>
-                      <p className="text-sm text-zinc-400">
+                      <p className="text-sm text-ink-muted">
                         {dragActive
                           ? "Release to upload"
                           : "Click here or drag & drop your images"}
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-400">
-                      <span className="rounded-full bg-zinc-700 px-3 py-1">
+                    <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-ink-muted">
+                      <span className="rounded-full bg-control px-3 py-1">
                         Max {FORM_VALIDATION.MAX_ATTACHMENTS} images
                       </span>
-                      <span className="rounded-full bg-zinc-700 px-3 py-1">
+                      <span className="rounded-full bg-control px-3 py-1">
                         Up to {FORM_VALIDATION.MAX_FILE_SIZE / (1024 * 1024)}MB
                         each
                       </span>
-                      <span className="rounded-full bg-zinc-700 px-3 py-1">
+                      <span className="rounded-full bg-control px-3 py-1">
                         JPG, PNG, WebP
                       </span>
                     </div>
                   </div>
-                </button>
+                </Press>
 
                 {/* File List */}
                 {formData.attachments.length > 0 && (
                   <div className="space-y-3">
-                    <p className="text-sm font-medium text-zinc-300">
+                    <p className="text-sm font-medium text-ink-body">
                       Attached Images ({formData.attachments.length}/
                       {FORM_VALIDATION.MAX_ATTACHMENTS})
                     </p>
@@ -370,31 +370,34 @@ function SupportRequestModal({
                       {formData.attachments.map((file, index) => (
                         <div
                           key={file.name + file.size}
-                          className="group relative overflow-hidden rounded-xl bg-zinc-800"
+                          className="group relative overflow-hidden rounded-xl bg-card"
                         >
                           <AttachmentPreview file={file} />
 
                           {/* Overlay with file info */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="on-media absolute inset-0 bg-gradient-to-t from-scrim/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
                             <div className="absolute right-2 bottom-2 left-2">
-                              <p className="truncate text-xs font-medium text-white">
+                              <p className="truncate text-xs font-medium text-ink-strong">
                                 {file.name}
                               </p>
-                              <p className="text-xs text-zinc-300">
+                              <p className="text-xs text-ink-body">
                                 {formatFileSize(file.size)}
                               </p>
                             </div>
                           </div>
 
                           {/* Remove button */}
-                          <button
-                            type="button"
-                            onClick={() => removeFile(index)}
+                          <GaiaButton
+                            isIconOnly
+                            size="sm"
+                            shape="pill"
+                            variant="scrim"
+                            onPress={() => removeFile(index)}
                             aria-label={`Remove ${file.name}`}
-                            className="absolute top-2 right-2 rounded-full bg-red-500 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-600"
+                            className="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                           >
-                            <Cancel01Icon className="h-3 w-3" />
-                          </button>
+                            <Cancel01Icon className="size-3" />
+                          </GaiaButton>
                         </div>
                       ))}
                     </div>

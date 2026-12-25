@@ -58,6 +58,7 @@ DEV_OVERRIDE_VARS = (
     "OPENROUTER_BASE_URL",
     "GAIA_SIM_MODE",
     "APPLE_LOCAL_STORE_CERTIFICATE",
+    "APPLE_LOCAL_STORE_KEY",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
     "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
@@ -93,6 +94,7 @@ def _fake_chat_openrouter(captured: dict[str, object]) -> type:
         ("OPENROUTER_BASE_URL", "http://localhost:9797"),
         ("GAIA_SIM_MODE", "1"),
         ("APPLE_LOCAL_STORE_CERTIFICATE", "MIIB"),
+        ("APPLE_LOCAL_STORE_KEY", "MIGH"),
     ],
 )
 def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):
@@ -367,6 +369,17 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
     assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
 
 
+@pytest.mark.parametrize("missing", ["CLOUDFLARE_EMAIL_ACCOUNT_ID", "CLOUDFLARE_EMAIL_API_TOKEN"])
+def test_cloudflare_email_without_its_account_refuses_to_boot(missing: str) -> None:
+    account = {"CLOUDFLARE_EMAIL_ACCOUNT_ID": "a", "CLOUDFLARE_EMAIL_API_TOKEN": "t"}
+
+    assert _prod_settings(EMAIL_PROVIDER="cloudflare", **account)
+    with pytest.raises(ValidationError) as refused:
+        _prod_settings(EMAIL_PROVIDER="cloudflare", **(account | {missing: ""}))
+
+    assert "needs CLOUDFLARE_EMAIL_ACCOUNT_ID and CLOUDFLARE_EMAIL_API_TOKEN" in str(refused.value)
+
+
 def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:
     monkeypatch.delenv("EMAIL_FROM", raising=False)
 
@@ -499,7 +512,7 @@ def test_init_gemini_llm_pins_context_window_profile(monkeypatch):
 def test_init_custom_llm_wires_every_kwarg_and_profile(monkeypatch, request):
     """Wire every construction kwarg of a stored custom endpoint via the shared dev-lane build site."""
     captured: dict[str, object] = {}
-    monkeypatch.setattr(dev_lane, "ChatOpenAI", _fake_chat_openrouter(captured))
+    monkeypatch.setattr(dev_lane, "ChatOpenAICompatible", _fake_chat_openrouter(captured))
     dev_lane.build_custom_chat_model.cache_clear()
     # Cleared after too: the cached fake otherwise serves every later test's custom lane.
     request.addfinalizer(dev_lane.build_custom_chat_model.cache_clear)
@@ -541,7 +554,7 @@ def test_init_custom_llm_wires_every_kwarg_and_profile(monkeypatch, request):
 def test_the_custom_endpoint_reads_the_dev_settings_when_nothing_is_stored(monkeypatch, request):
     """With no store entry the env fallback yields the DEV_LLM endpoint at the same build site."""
     captured: dict[str, object] = {}
-    monkeypatch.setattr(dev_lane, "ChatOpenAI", _fake_chat_openrouter(captured))
+    monkeypatch.setattr(dev_lane, "ChatOpenAICompatible", _fake_chat_openrouter(captured))
     dev_lane.build_custom_chat_model.cache_clear()
     request.addfinalizer(dev_lane.build_custom_chat_model.cache_clear)
     monkeypatch.setattr(client.settings, "ENV", "development")

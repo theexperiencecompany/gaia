@@ -199,6 +199,20 @@ def test_a_renewed_lease_is_acknowledged(client: TestClient, host: _HostStub) ->
     assert _event(loguru)["browser"] == {"session_id": "abc", "operation": "lease"}
 
 
+@pytest.mark.parametrize(
+    ("holder", "given"), [("user", "give_to_user"), ("agent", "give_to_agent")]
+)
+def test_the_browser_is_given_to_whoever_the_api_names(
+    client: TestClient, host: _HostStub, holder: str, given: str
+) -> None:
+    fit = AsyncMock()
+    host.get.return_value = MagicMock(session_id="abc", fit=fit)
+
+    assert client.post("/sessions/abc/holder", json={"holder": holder}).status_code == 204
+
+    assert [call[0] for call in fit.mock_calls] == [given]
+
+
 _NOT_FOUND = (404, "session_not_found", "session not found")
 _UNRESPONSIVE = (503, "engine_unresponsive", "browser engine unresponsive")
 

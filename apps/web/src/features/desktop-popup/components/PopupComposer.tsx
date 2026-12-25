@@ -82,7 +82,7 @@ export default function PopupComposer({
         onChange={setText}
         isDisabled={disabled}
       >
-        <InputGroup className="bg-transparent shadow-none border-none outline-none ring-0 py-0 pl-0.5 pr-2">
+        <InputGroup className={inputVariants({ variant: "bare" })}>
           <InputGroup.Prefix>
             {/* Canvas is larger than the visible sphere (glow padding) — the
                 negative margins keep the optical size in line with the send
@@ -98,8 +98,8 @@ export default function PopupComposer({
             className={inputVariants({
               placeholder: "muted",
               className: toneVariants({
-                tone: "strong",
-                className: "px-1.5 text-sm outline-none",
+                tone: "ink",
+                className: "text-sm outline-none",
               }),
             })}
           />
@@ -115,7 +115,7 @@ export default function PopupComposer({
               onPress={dismissPopup}
               aria-label="Close"
               tone="faint"
-              hoverTone="bright"
+              hoverTone="ink"
               className="h-6 min-h-6 w-6 max-w-6 min-w-6 shrink-0"
             >
               <Cancel01Icon className="size-3.5" />

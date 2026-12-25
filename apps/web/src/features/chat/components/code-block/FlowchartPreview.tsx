@@ -173,7 +173,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
   }, [handleWheel]);
 
   return (
-    <div className="relative h-[50vh] overflow-hidden bg-white p-4">
+    <div className="relative h-[50vh] overflow-hidden bg-sheet p-4">
       {/* Pan/zoom viewport — a custom application region, not a button (drag
           is not click): focusable, arrow keys pan, buttons zoom/reset. */}
       <div

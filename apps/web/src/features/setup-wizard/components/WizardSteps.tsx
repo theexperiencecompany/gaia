@@ -4,6 +4,7 @@ import { Chip } from "@heroui/react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import {
   type ProviderCatalog,
   providersApi,
@@ -14,10 +15,6 @@ import type { WizardStepMeta } from "../constants";
 import { WizardFooter } from "./WizardFooter";
 import { WizardStepContent } from "./WizardStepContent";
 import { WizardStepper } from "./WizardStepper";
-
-const WALLPAPER_STYLE = {
-  backgroundImage: "url('/images/wallpapers/bands_gradient_black.png')",
-} as const;
 
 // One-line reason shown under the footer once Continue is pressed too early.
 const CONTINUE_REASONS: Record<string, string> = {
@@ -100,12 +97,13 @@ export function WizardSteps({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-primary-bg backdrop-blur-2xl">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40"
-        style={WALLPAPER_STYLE}
-      />
+    <div className="fixed inset-0 z-nav flex flex-col bg-page backdrop-blur-2xl">
+      <GlowBackdrop glow="bandsLow" className="opacity-40">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-0 bg-bands bg-center bg-cover opacity-40"
+        />
+      </GlowBackdrop>
 
       <div className="relative z-10">
         <WizardStepper currentStep={stepIndex} totalSteps={steps.length} />
@@ -122,7 +120,7 @@ export function WizardSteps({
               transition={{ duration: 0.3, ease: "easeOut" }}
             >
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-semibold tracking-tight text-white">
+                <h1 className="text-2xl font-semibold tracking-tight text-ink-strong">
                   {step.title}
                 </h1>
                 {step.optional && (
@@ -131,7 +129,7 @@ export function WizardSteps({
                   </Chip>
                 )}
               </div>
-              <p className="mt-3 mb-8 text-sm leading-relaxed text-zinc-400">
+              <p className="mt-3 mb-8 text-sm leading-relaxed text-ink-muted">
                 {step.subtitle}
               </p>
             </m.div>

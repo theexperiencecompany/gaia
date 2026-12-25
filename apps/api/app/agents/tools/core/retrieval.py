@@ -783,7 +783,7 @@ def _process_catalog_search_result(
     return processed
 
 
-async def _process_search_results(
+def _process_search_results(
     results: list[SearchTaskResult | BaseException],
     available_tool_names: set[str],
     tool_registry: ToolRegistry,
@@ -1341,7 +1341,7 @@ async def _discover_tools(
 
     stats = _search_hit_stats(results)
 
-    all_results = await _process_search_results(
+    all_results = _process_search_results(
         results,
         available_tool_names_set,
         tool_registry,

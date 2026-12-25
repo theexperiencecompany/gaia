@@ -2,9 +2,9 @@
 
 import { Spinner } from "@heroui/react";
 import { CursorInWindowIcon } from "@icons";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, LazyMotion } from "motion/react";
 import * as m from "motion/react-m";
-import type { ReactNode } from "react";
+import { type ReactNode, type RefObject, useRef } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 /** Who holds the live browser right now, and what the user can do about it. */
@@ -18,70 +18,148 @@ export type LiveControlState =
 
 const FADE = { duration: 0.35, ease: [0.25, 0.1, 0.25, 1] } as const;
 
+/** The site has only the light motion bundle; dragging needs the full one. */
+const loadDragFeatures = () =>
+  import("./dragFeatures").then((features) => features.default);
+
 /**
- * The live screen with who is in control laid over it: a soft blue glow on
- * its edges only while GAIA drives, and a floating pill at the bottom centre
- * that says who holds the browser and offers Stop (and, on the user's turn,
- * the step's own actions).
+ * The live screen and who is in control of it: a soft blue glow on its edges only
+ * while GAIA drives, and a bar that says who holds the browser and offers Stop (or,
+ * on the user's turn, the step's own actions). On a desktop the bar floats over the
+ * page and drags out of the way; docked, it sits under the page and covers nothing.
  */
 export function LiveControl({
   control,
+  docked = false,
+  tools,
   children,
 }: Readonly<{
   control: LiveControlState;
+  /** Phone and tablet: the page fills the height left above the bar. */
+  docked?: boolean;
+  /** What else the docked bar offers, such as the phone's keyboard. */
+  tools?: ReactNode;
   children: ReactNode;
 }>) {
-  const driving = control.kind === "driving";
-  return (
-    <div className="relative">
+  const areaRef = useRef<HTMLDivElement>(null);
+  const screen = (
+    <>
       {children}
-      <AnimatePresence>
-        {driving && (
-          <m.div
-            key="glow"
-            data-testid="live-driving-glow"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 shadow-[inset_0_0_48px_8px_color-mix(in_oklab,var(--accent)_55%,transparent)] ring-2 ring-inset ring-accent/60"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={FADE}
-          />
+      <DrivingGlow visible={control.kind === "driving"} />
+    </>
+  );
+  if (docked) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="relative min-h-0 flex-1 overflow-hidden">{screen}</div>
+        {(control.kind !== "none" || tools) && (
+          <DockedBar control={control} tools={tools} />
         )}
-      </AnimatePresence>
+      </div>
+    );
+  }
+  return (
+    <div ref={areaRef} className="relative">
+      {screen}
       {control.kind !== "none" && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
-          <ControlPill control={control} />
+          <LazyMotion features={loadDragFeatures}>
+            <FloatingBar
+              key={control.kind}
+              control={control}
+              areaRef={areaRef}
+            />
+          </LazyMotion>
         </div>
       )}
     </div>
   );
 }
 
-function ControlPill({
+function DrivingGlow({ visible }: Readonly<{ visible: boolean }>) {
+  return (
+    <AnimatePresence>
+      {visible && (
+        <m.div
+          key="glow"
+          data-testid="live-driving-glow"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 inset-shadow-glow ring-2 ring-inset ring-accent"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={FADE}
+        />
+      )}
+    </AnimatePresence>
+  );
+}
+
+type HeldControl = Exclude<LiveControlState, { kind: "none" }>;
+
+function FloatingBar({
   control,
+  areaRef,
 }: Readonly<{
-  control: Exclude<LiveControlState, { kind: "none" }>;
+  control: HeldControl;
+  areaRef: RefObject<HTMLDivElement | null>;
 }>) {
-  const driving = control.kind === "driving";
   return (
     <m.div
-      key={control.kind}
       role="status"
-      className="pointer-events-auto flex max-w-full items-center gap-3 rounded-2xl bg-zinc-900/90 py-2 pr-2 pl-3.5 shadow-lg backdrop-blur-md"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
+      drag
+      dragConstraints={areaRef}
+      dragElastic={0}
+      dragMomentum={false}
+      className="pointer-events-auto flex max-w-full cursor-grab touch-none items-center gap-3 rounded-2xl bg-glass py-2 pr-2 pl-3.5 backdrop-blur-md active:cursor-grabbing"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
       transition={FADE}
     >
+      <WhoHoldsIt control={control} />
+      <div className="flex shrink-0 items-center gap-1.5">
+        <ControlActions control={control} />
+      </div>
+    </m.div>
+  );
+}
+
+function DockedBar({
+  control,
+  tools,
+}: Readonly<{
+  control: LiveControlState;
+  tools: ReactNode;
+}>) {
+  const held = control.kind === "none" ? null : control;
+  return (
+    <div role="status" className="shrink-0 rounded-t-2xl bg-panel px-4 pt-3.5">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3">
+          {held && <WhoHoldsIt control={held} />}
+          <div className="ml-auto shrink-0">{tools}</div>
+        </div>
+        {held && <ControlActions control={held} />}
+      </div>
+      {/* Clears the phone's home bar. */}
+      <div className="h-[max(1rem,env(safe-area-inset-bottom))]" />
+    </div>
+  );
+}
+
+function WhoHoldsIt({ control }: Readonly<{ control: HeldControl }>) {
+  const driving = control.kind === "driving";
+  return (
+    <>
       {driving ? (
         <Spinner size="sm" color="accent" className="shrink-0" />
       ) : (
         <CursorInWindowIcon className="size-5 shrink-0 text-warning" />
       )}
-      <div className="min-w-0">
+      <div className="min-w-0 select-none">
         <p
           title={control.title}
-          className="truncate text-sm font-semibold text-zinc-100"
+          className="truncate text-sm font-semibold text-ink"
         >
           {control.title}
         </p>
@@ -91,20 +169,20 @@ function ControlPill({
           {driving ? "GAIA is in control" : "Your turn"}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        {driving ? (
-          <GaiaButton
-            size="sm"
-            variant="danger-soft"
-            className="font-semibold"
-            onPress={control.onStop}
-          >
-            Stop
-          </GaiaButton>
-        ) : (
-          control.actions
-        )}
-      </div>
-    </m.div>
+    </>
+  );
+}
+
+function ControlActions({ control }: Readonly<{ control: HeldControl }>) {
+  if (control.kind === "waiting") return control.actions;
+  return (
+    <GaiaButton
+      size="sm"
+      variant="danger-soft"
+      className="font-semibold"
+      onPress={control.onStop}
+    >
+      Stop
+    </GaiaButton>
   );
 }

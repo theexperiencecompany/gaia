@@ -1,10 +1,13 @@
 import type {
+  StorePorts,
   StorePurchase,
   StoreRefusal,
   StoreSale,
 } from "@gaia/shared/billing";
 import type { ErrorCode, Purchase, PurchaseError } from "expo-iap";
 import { Platform } from "react-native";
+import { isTestPerson } from "@/lib/test-server";
+import { readTestProducts, testStore } from "./test-store";
 
 /** The App Store is the only store GAIA sells in; Google Play comes later. */
 export const HAS_STORE = Platform.OS === "ios";
@@ -85,9 +88,10 @@ export function listenToStore(
   library()
     .then((iap) => {
       if (!isListening) return;
-      listener = iap.purchaseUpdatedListener((purchase) =>
-        onPurchase(toStorePurchase(purchase)),
-      );
+      listener = iap.purchaseUpdatedListener((purchase) => {
+        // Apple's own purchase is no test person's: it waits for someone real.
+        if (!isTestPerson()) onPurchase(toStorePurchase(purchase));
+      });
     })
     .catch(onError);
   return () => {
@@ -97,6 +101,7 @@ export function listenToStore(
 }
 
 export async function readProducts(ids: string[]): Promise<StoreProduct[]> {
+  if (isTestPerson()) return readTestProducts(ids);
   const { fetchProducts } = await connect();
   const products = (await fetchProducts({ skus: ids, type: "subs" })) ?? [];
   return products.map(({ id, displayPrice, price, currency }) => ({
@@ -107,7 +112,7 @@ export async function readProducts(ids: string[]): Promise<StoreProduct[]> {
   }));
 }
 
-export const store = {
+const appStore: StorePorts = {
   buy: async (sku: string, appAccountToken: string): Promise<StoreSale> => {
     let requestPurchase: Awaited<ReturnType<typeof connect>>["requestPurchase"];
     try {
@@ -153,4 +158,15 @@ export const store = {
     await finishTransaction({ purchase, isConsumable: false });
     purchases.delete(id);
   },
+};
+
+const storeNow = (): StorePorts => (isTestPerson() ? testStore : appStore);
+
+/** The store of whoever is signed in: Apple's, or in GAIA Dev a test person's pretend one. */
+export const store: StorePorts = {
+  buy: (...order) => storeNow().buy(...order),
+  unfinished: () => storeNow().unfinished(),
+  owned: () => storeNow().owned(),
+  sync: () => storeNow().sync(),
+  finish: (purchase) => storeNow().finish(purchase),
 };

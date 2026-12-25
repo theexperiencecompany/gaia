@@ -13,6 +13,7 @@ import {
   siteConfig,
 } from "@/lib/seo";
 import { getServerApiBaseUrl } from "@/lib/serverApiBaseUrl";
+import { fetchUrlMetadata } from "@/lib/urlMetadata";
 
 export const metadata: Metadata = generatePageMetadata({
   title: "Tools We Love: The Open-Source Projects Behind GAIA",
@@ -47,28 +48,24 @@ async function fetchToolsMetadata(): Promise<Record<string, URLResponse>> {
       return {};
     }
 
-    const urls = tools.map((tool) => tool.url);
-    const response = await fetch(`${apiUrl}/fetch-url-metadata`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...internalApiHeaders() },
-      body: JSON.stringify({ urls }),
-      next: { revalidate: 2592000 }, // Revalidate once per month (30 days)
-    });
-
-    if (!response.ok) {
-      console.error(`
-╔════════════════════════════════════════════════════════════════╗
-║  ${logPrefix} ERROR: Failed to fetch tool metadata             ║
-║  API URL: ${apiUrl}
-║  Status: ${response.status} ${response.statusText}
-║  Tool icons and images will not be displayed                   ║
-╚════════════════════════════════════════════════════════════════╝
-      `);
-      return {};
-    }
-
-    const data = (await response.json()) as MultiURLResponse;
-    return data.results;
+    return await fetchUrlMetadata(
+      tools.map((tool) => tool.url),
+      async (urls) => {
+        const response = await fetch(`${apiUrl}/fetch-url-metadata`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...internalApiHeaders(),
+          },
+          body: JSON.stringify({ urls }),
+          next: { revalidate: 2592000 }, // Revalidate once per month (30 days)
+        });
+        if (!response.ok) {
+          throw new Error(`${response.status} ${response.statusText}`);
+        }
+        return (await response.json()) as MultiURLResponse;
+      },
+    );
   } catch (error) {
     console.error(`
 ╔════════════════════════════════════════════════════════════════╗
