@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { DEFAULT_MASCOT } from "@gaia/shared/mascot/options";
 import type { RiveImage, ViewModelInstance } from "@rive-app/react-native";
@@ -109,9 +110,10 @@ it("hides the shine dots of a skin that has none, and lets the glow through", as
 });
 
 it("plays the same animation as the sign-in card, unpacked", async () => {
-  const at = (path: string) =>
-    readFile(new URL(`../../../../${path}`, import.meta.url));
-  const packed = await at("../../libs/shared/ts/src/sign-in/gaia.riv.gz");
-  const own = await at("assets/mascot/gaia.riv");
+  const app = path.resolve(import.meta.dirname, "../../../..");
+  const packed = await readFile(
+    path.join(app, "../../libs/shared/ts/src/sign-in/gaia.riv.gz"),
+  );
+  const own = await readFile(path.join(app, "assets/mascot/gaia.riv"));
   expect(own.equals(gunzipSync(packed))).toBe(true);
 });
