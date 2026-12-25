@@ -103,7 +103,8 @@ async def _whole_page(
         source = WatchSource(rung=rung, label=label, site=_host(url), url=url)
         page = await fetch(user_id, source)
         if isinstance(page, Unseen):
-            continue
+            # A site that turns GAIA away is not tried another way.
+            return None
         at = next((at for at, line in enumerate(page.lines) if line.is_headline), None)
         if at is None:
             continue
@@ -113,9 +114,7 @@ async def _whole_page(
             template=WatchTemplate.STATE,
             source=source.model_copy(update={"pick": pick}),
             condition=WatchCondition(target=sentence),
-            every_minutes=max(
-                WATCH_UNHURRIED_MINUTES, slowest_allowed(WatchTemplate.STATE, source)
-            ),
+            every_minutes=max(WATCH_UNHURRIED_MINUTES, WATCH_FLOOR_MINUTES[rung]),
         )
         tried = await _tried(user_id, asked, page, now)
         if tried.trouble is None:
