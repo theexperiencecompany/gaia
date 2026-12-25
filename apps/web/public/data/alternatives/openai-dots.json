@@ -47,7 +47,7 @@
   ],
   "name": "OpenAI Dots",
   "painPoints": [
-    "Needs a paid ChatGPT plan",
+    "Needs ChatGPT Plus or higher; the Free and Go plans don't have it",
     "Texting is limited to some Pro users in the US, Canada and Mexico",
     "A daily limit on deeper work: once you hit it, new tasks wait until it resets",
     "Runs only on OpenAI's cloud, with OpenAI's models",
@@ -55,7 +55,7 @@
   ],
   "slug": "openai-dots",
   "tagline": "The same head start, outside ChatGPT.",
-  "whyPeopleLook": "Dots showed how useful an assistant is when it doesn't stop after the answer. People who look for an alternative usually have a practical reason. They don't pay for ChatGPT, or don't want one company holding their chats, their memory and their agent. They want to text it, and the texting beta isn't open to them. Or they need to run it on their own server.",
+  "whyPeopleLook": "Dots showed how useful an assistant is when it doesn't stop after the answer. People who look for an alternative usually have a practical reason. They aren't on ChatGPT Plus or higher, or don't want one company holding their chats, their memory and their agent. They want to text it, and the texting beta isn't open to them. Or they need to run it on their own server.",
   "comparisonRows": [
     {
       "feature": "Chat apps",
@@ -65,7 +65,7 @@
     {
       "feature": "What you need",
       "gaia": "A GAIA plan, or your own server",
-      "competitor": "A paid ChatGPT plan"
+      "competitor": "ChatGPT Plus or higher"
     },
     {
       "feature": "AI models",

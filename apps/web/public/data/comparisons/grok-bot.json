@@ -44,7 +44,7 @@
     },
     {
       "feature": "Asking first",
-      "gaia": "Asks before anything other people will see or that can't be undone, such as sending, posting, paying or deleting",
+      "gaia": "Does what you clearly asked for, and checks with you before anything else that others would see or that can't be undone",
       "competitor": "A second check reviews each action and most go ahead on their own; you add rules for the ones you want to approve"
     },
     {
@@ -65,7 +65,7 @@
   ],
   "gaiaAdvantages": [
     "One assistant that already knows you, with no team of bots to manage",
-    "Asks before it sends, posts, pays or deletes, without any rules to write",
+    "Checks with you when your request doesn't clearly cover an action, with no rules to write",
     "Works in WhatsApp, Telegram and Discord as well as iMessage and Slack",
     "Memory you can open, edit and delete in settings",
     "Public code you can read and host yourself"
@@ -76,7 +76,7 @@
     "Joins Google Meet, Zoom and Teams calls",
     "iPhone, Android, Apple Watch and CarPlay support"
   ],
-  "verdict": "Choose Grok Bot if you want to build a team of agents for a business and don't mind managing them. Choose GAIA if you want one assistant that knows you, asks before it acts in your name, and is there in the chat apps you already use.",
+  "verdict": "Choose Grok Bot if you want to build a team of agents for a business and don't mind managing them. Choose GAIA if you want one assistant that knows you, checks with you when it isn't sure, and is there in the chat apps you already use.",
   "faqs": [
     {
       "question": "What is the main difference between GAIA and Grok Bot?",

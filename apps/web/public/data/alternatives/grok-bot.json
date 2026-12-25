@@ -5,7 +5,7 @@
   "category": "ai-assistant",
   "tagline": "One assistant that knows you, with no team of bots to run.",
   "metaTitle": "Grok Bot Alternative: One Assistant, No Bot Team",
-  "metaDescription": "Looking for a Grok Bot alternative? GAIA is one assistant for work and life. Text it on WhatsApp, iMessage or Telegram, and it asks before it acts for you.",
+  "metaDescription": "Looking for a Grok Bot alternative? GAIA is one assistant for work and life. Text it on WhatsApp, iMessage or Telegram, with no bots to set up or manage.",
   "keywords": [
     "grok bot alternative",
     "grok bot alternatives",
@@ -31,7 +31,7 @@
   ],
   "gaiaAdvantages": [
     "Nothing to design: say what you need and it plans the steps",
-    "Asks before it sends, posts, pays or deletes, from the first day",
+    "Checks with you when your request doesn't clearly cover an action",
     "One memory you can open, edit and delete",
     "Works in WhatsApp, Telegram and Discord as well as iMessage and Slack",
     "Public code, and you can host it with the AI model you choose"
@@ -73,7 +73,7 @@
     },
     {
       "feature": "Before it acts in your name",
-      "gaia": "Asks by default, and you can tell it to stop asking for one kind of job",
+      "gaia": "Does what you clearly asked and checks anything else with you; one setting makes it always ask",
       "competitor": "Checks itself by default, and you add rules for when to be asked"
     },
     {

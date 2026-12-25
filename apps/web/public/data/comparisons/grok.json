@@ -62,7 +62,7 @@
     "Finishes jobs and doesn't stop at the answer",
     "Starts by itself on a schedule or when something happens",
     "Lives in iMessage, WhatsApp, Telegram, Slack and Discord",
-    "Asks before anything goes out in your name",
+    "Checks with you before anything you didn't clearly ask for",
     "Public code you can read and host yourself"
   ],
   "competitorAdvantages": [

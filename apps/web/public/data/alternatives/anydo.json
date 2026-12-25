@@ -5,11 +5,11 @@
   "category": "task-manager",
   "tagline": "Task and calendar planner with AI daily planning assistant",
   "painPoints": [
-    "Daily planning AI is a scheduled prompt, not truly proactive",
-    "Email integration is limited and not automatic",
-    "Premium features like calendar view and color tags require paid plan",
-    "AI assistant features are shallow compared to full AI agents",
-    "Sync issues reported across platforms by long-term users"
+    "Help that acts on your inbox on its own is not listed",
+    "Email becomes a task only when you forward or add it",
+    "Premium features like recurring tasks and color tags require a paid plan",
+    "Bigger AI work relies on an outside agent you connect",
+    "WhatsApp reminders need a paid plan"
   ],
   "metaTitle": "Best Any.do Alternative in {{CURRENT_YEAR}}",
   "metaDescription": "Looking for an Any.do alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
@@ -26,7 +26,7 @@
     "AI task manager",
     "tasks from email AI"
   ],
-  "whyPeopleLook": "Any.do has been ahead of competitors in adding an AI planning layer to task management, but the implementation remains surface-level. The daily planning assistant prompts you to review your day each morning, but it does not read your email, does not know about meeting changes, and cannot take actions automatically. Users who want an AI that genuinely manages their day — not just asks them to review a list — look beyond Any.do.",
+  "whyPeopleLook": "Any.do moved early to add AI to task management and now lets outside AI agents update your lists. But you or your agent still start the work: it does not list reading your inbox, noticing meeting changes, or acting on its own. Users who want an AI that genuinely manages their day, not just one that waits to be asked, look beyond Any.do.",
   "gaiaFitScore": 5,
   "gaiaReplaces": [
     "Truly proactive daily planning based on real email and calendar data",
@@ -40,26 +40,26 @@
     "Email-native task creation requires zero manual task entry",
     "Persistent memory connects context across sessions and tools",
     "Source-available and self-hostable for data privacy",
-    "Tool integrations far beyond Any.do's limited connector set"
+    "Connects straight to Gmail and your work tools, beyond task and calendar links"
   ],
   "migrationSteps": [
     "Export tasks from Any.do via account settings",
-    "Import to GAIA's task manager or connected Todoist",
+    "Ask GAIA to add the tasks from your exported file, or use a connected Todoist",
     "Connect Gmail and Google Calendar for automatic data collection",
     "Enable GAIA's proactive morning briefing to replace Any.do's daily planner"
   ],
   "faqs": [
     {
       "question": "Is GAIA's AI planning genuinely smarter than Any.do's?",
-      "answer": "Yes. GAIA's planning is based on real-time data from your Gmail and Google Calendar, not a prompted list review. It surfaces relevant information proactively based on what is actually happening in your workflow."
+      "answer": "Yes. GAIA's planning is based on real-time data from your Gmail and Google Calendar, not only on what you put on a list. It surfaces relevant information proactively based on what is actually happening in your workflow."
     },
     {
-      "question": "Does GAIA have a daily planning session like Any.do's Morning feature?",
-      "answer": "GAIA provides a proactive daily briefing that summarizes your email, upcoming calendar events, and priority tasks — similar in concept to Any.do's Morning review but driven by live data rather than a manual prompt."
+      "question": "Does GAIA have a daily planner like Any.do?",
+      "answer": "GAIA provides a proactive daily briefing that summarizes your email, upcoming calendar events, and priority tasks, similar in concept to Any.do's daily planner but built from your inbox and calendar."
     },
     {
       "question": "Can GAIA sync across all platforms like Any.do?",
-      "answer": "Yes. GAIA has web, desktop, mobile, and bot interfaces. Data syncs in real time across all your devices."
+      "answer": "Yes. GAIA works on the web (also in phone browsers), in desktop apps for macOS, Windows and Linux, and in chat apps. There is no GAIA phone app yet. Data stays in sync across them."
     },
     {
       "question": "Is GAIA cheaper than Any.do Premium?",
@@ -80,32 +80,32 @@
     {
       "feature": "AI capabilities",
       "gaia": "AI that acts across tools: triages email, schedules tasks, and follows up, rather than suggesting while you do the work",
-      "competitor": "ChatGPT integration for task suggestions and scheduling hints; no autonomous action or cross-tool execution"
+      "competitor": "AI features on Premium, plus an official MCP connector so ChatGPT, Claude or Codex can create and update tasks"
     },
     {
       "feature": "Email integration",
       "gaia": "Reads Gmail directly: triages by urgency, drafts replies in your voice, and turns threads into tasks with no add-on step",
-      "competitor": "Gmail connection to create tasks from emails via add-on; no triage, auto-drafting, or autonomous email handling"
+      "competitor": "Gmail add-on and email-to-task turn emails into tasks; inbox triage and reply drafting are not listed"
     },
     {
       "feature": "Calendar sync",
       "gaia": "Manages Google Calendar end to end: creates events, resolves conflicts, and reprioritizes tasks as meetings shift",
-      "competitor": "Two-way sync with Google, Outlook, and Apple Calendar; combined task and event view within the app"
+      "competitor": "Works with Google Calendar, Outlook and Apple Calendar, with tasks and events in one view"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automations described in plain words across email, calendar, and the rest of your tools, with no third-party connectors",
-      "competitor": "Basic automation through Zapier or similar third-party connectors; no native multi-step workflow engine"
+      "competitor": "Built-in “when this happens, do that” rules on shared boards, plus Zapier and Make connectors"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Proactive by design: briefings and alerts arrive without a daily prompt because monitoring never stops",
-      "competitor": "Reactive list manager; AI suggestions require manual prompting and tasks still need to be created by the user"
+      "competitor": "Reminders, daily planner and board rules; acting on your inbox on its own is not listed on its site"
     },
     {
       "feature": "Integrations",
-      "gaia": "MCP integrations plus native Gmail and Calendar, far beyond a sync plus add-ons",
-      "competitor": "Integrates with Google Calendar, Outlook, Gmail add-on, Slack, WhatsApp, and Zapier for extended connectivity"
+      "gaia": "MCP integrations plus native Gmail and Calendar, run by one assistant",
+      "competitor": "Google Calendar, Outlook, Gmail add-on, Slack, WhatsApp, Zapier, Make, and an official MCP connector"
     },
     {
       "feature": "Source-available",
@@ -117,5 +117,6 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Free plan and paid plans available."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

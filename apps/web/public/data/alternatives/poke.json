@@ -15,7 +15,7 @@
       "question": "How do I switch from Poke to GAIA?"
     },
     {
-      "answer": "Poke's closest competitors are other AI assistants you can text or talk to, such as Martin, agent tools such as Lindy AI, and GAIA. GAIA keeps Poke's texting habit on iMessage, WhatsApp and Telegram and adds web and desktop apps, scheduled workflows and source-available code.",
+      "answer": "Poke's closest competitors are other AI assistants you can text or talk to, such as Martin and Lindy AI, and GAIA. GAIA keeps Poke's texting habit on iMessage, WhatsApp and Telegram and adds web and desktop apps, scheduled workflows and source-available code.",
       "question": "Who are Poke AI's main competitors?"
     }
   ],
@@ -51,11 +51,11 @@
   ],
   "name": "Poke",
   "painPoints": [
-    "Everything happens in a chat thread, with no web or desktop app for longer work",
+    "Everything happens in a chat thread, with no desktop app listed for longer work",
     "A proprietary service whose roadmap changed hands with the Cognition acquisition",
-    "No way to self-host it or read how your data is handled",
-    "Little visibility into what it remembers about you",
-    "It cannot look at your screen or work on your computer"
+    "No self-hosting option is listed, and the code is not public",
+    "Its docs do not show a way to view or edit what it remembers about you",
+    "No desktop app that can see your screen is listed on its site"
   ],
   "slug": "poke",
   "tagline": "The same texting habit, with more room to work.",
@@ -64,7 +64,7 @@
     {
       "feature": "Core approach",
       "gaia": "Answers and outcomes: email, calendar, tasks and workflows handled from chat, web or desktop",
-      "competitor": "A text-based assistant from The Interaction Company, acquired by Cognition in July 2026; you reach it in Messages, WhatsApp and Telegram"
+      "competitor": "A text-based assistant from The Interaction Company, acquired by Cognition in July 2026; you reach it in Messages, Telegram, RCS and some WhatsApp markets"
     },
     {
       "feature": "Proactive automation",
@@ -94,7 +94,8 @@
     {
       "feature": "Where you use it",
       "gaia": "iMessage, WhatsApp, Telegram, Slack, Discord, web, and desktop for macOS, Windows and Linux",
-      "competitor": "No app to install; everything happens in Messages, WhatsApp or Telegram"
+      "competitor": "No app needed; you text it in Messages, Telegram or RCS, or WhatsApp in some markets, with settings on the web"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

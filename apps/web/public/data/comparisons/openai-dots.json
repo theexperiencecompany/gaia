@@ -62,7 +62,7 @@
     },
     {
       "feature": "Asking first",
-      "gaia": "Asks before anything other people will see or that can't be undone, such as sending, posting, paying or deleting",
+      "gaia": "Does what you clearly asked for, and checks with you before anything else that others would see or that can't be undone",
       "competitor": "Checks actions against your instructions and Custom Rules; some need your approval"
     },
     {
@@ -78,7 +78,7 @@
     {
       "feature": "Price",
       "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
-      "competitor": "Included with ChatGPT Plus, Pro, Business and Enterprise; not with the free plan"
+      "competitor": "Included with ChatGPT Plus, Pro, Business and Enterprise; not with ChatGPT Free or Go"
     }
   ],
   "slug": "openai-dots",

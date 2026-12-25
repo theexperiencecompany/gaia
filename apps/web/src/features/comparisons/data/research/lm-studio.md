@@ -28,3 +28,14 @@ Company: terms are between the user and Element Labs, Inc. (lmstudio.ai/terms, v
 ## Capabilities relevant to GAIA's angle
 - Email, inbox triage, calendar, todos, daily briefing, long-term memory of people and plans: not stated on lmstudio.ai as of 2026-12-19. Bionic is described around documents, slides, PDFs, software, automations and computer control.
 - Runs locally; no hosted-assistant chat channels (WhatsApp, Telegram, iMessage) are described.
+
+## Rechecked 2026-12-25
+Status: Live. The page said LM Studio had no email or calendar features; Bionic added Gmail and Calendar connectors and an iOS app in December 2026, and rival prices were quoted.
+
+- Bionic has Gmail, Drive and Calendar connectors. "Gmail, Google Drive, and Google Calendar connectors." (https://lmstudio.ai/changelog)
+- Bionic lists automations and computer control. "Bionic also excels at coding tasks, automations, and computer control." (https://lmstudio.ai)
+- Bionic for iPhone and iPad. "Bionic for iOS is now available on iPhone and iPad." (https://lmstudio.ai/blog/bionic-ios)
+- Free plan includes Bionic Agent and local models. "The Free plan includes Bionic Agent and local model support." (https://lmstudio.ai/pricing)
+- Paid plans Bionic+ and Pro. "US-hosted open source models" (https://lmstudio.ai/pricing)
+- Bionic can search past sessions. "How Bionic can search persisted session transcripts to recover details across compactions and sessions." (https://lmstudio.ai/blog)
+- App is under Element Labs terms. "This page contains the Terms of Use for the LM Studio Desktop App." (https://lmstudio.ai/app-terms)

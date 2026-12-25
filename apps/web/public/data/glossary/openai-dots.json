@@ -1,11 +1,11 @@
 {
   "category": "productivity",
   "definition": "Dots are OpenAI's proactive assistants in ChatGPT. Your dot learns what matters to you, works on its own computer in the cloud, and comes back with finished work or a question, in ChatGPT, Slack or Teams.",
-  "extendedDescription": "A dot differs from a normal chat in one way: it doesn't stop when the conversation does. You tell it what you care about and connect your apps. It then watches for things to do, works on them, and brings you the result.\n\nWhat it does: OpenAI's own examples are catching a bill that went up, asking for a price match, chasing follow-ups, and building a small website. It has its own browser and can use more than 4,000 apps. You can let it use your computer too.\n\nWho gets one: people aged 18 and over on ChatGPT Plus, Pro, Business and Enterprise. Since December 14, 2026 that includes the EEA, the UK and Switzerland. The free plan doesn't have it.\n\nWhere it stops: there's a daily limit on deeper work. Actions that could share information or affect your accounts are checked against your rules, and some need your approval. Texting your dot is a beta for some Pro users in the US, Canada and Mexico, one to one.",
+  "extendedDescription": "A dot differs from a normal chat in one way: it doesn't stop when the conversation does. You tell it what you care about and connect your apps. It then watches for things to do, works on them, and brings you the result.\n\nWhat it does: OpenAI's own examples are catching a bill that went up, asking for a price match, chasing follow-ups, and building a small website. It has its own browser and can use more than 4,000 apps. You can let it use your computer too.\n\nWho gets one: people aged 18 and over on ChatGPT Plus, Pro, Business and Enterprise. Since December 14, 2026 that includes the EEA, the UK and Switzerland. ChatGPT Free and Go don't have it.\n\nWhere it stops: there's a daily limit on deeper work. Actions that could share information or affect your accounts are checked against your rules, and some need your approval. Texting your dot is a beta for some Pro users in the US, Canada and Mexico, one to one.",
   "faqs": [
     {
       "question": "Are ChatGPT dots free?",
-      "answer": "No. They come with ChatGPT Plus, Pro, Business and Enterprise at no extra cost, and the free plan doesn't include them."
+      "answer": "No. They come with ChatGPT Plus, Pro, Business and Enterprise at no extra cost, and ChatGPT Free and Go don't include them."
     },
     {
       "question": "How do I text my dot?",
@@ -16,7 +16,7 @@
       "answer": "ChatGPT answers when you ask. A dot keeps responsibilities: it looks for things to do in the background, works on its own computer, and comes to you when something is ready or needs a decision."
     }
   ],
-  "howGaiaUsesIt": "GAIA works on the same idea outside ChatGPT. You text it on iMessage, WhatsApp, Telegram, Slack or Discord, it gets on with the job, and it asks before anything goes out. The code is public, so you can host it yourself.",
+  "howGaiaUsesIt": "GAIA works on the same idea outside ChatGPT. You text it on iMessage, WhatsApp, Telegram, Slack or Discord, it gets on with the job, and it checks with you when something isn't covered by what you asked. The code is public, so you can host it yourself.",
   "keywords": [
     "openai dots",
     "what are openai dots",

@@ -34,13 +34,13 @@
     "Email reading and drafting with full Gmail integration",
     "Reminder and task creation from conversation",
     "Daily briefings covering email, tasks, and calendar",
-    "Cross-platform assistant available on mobile, desktop, and bots"
+    "One assistant on the web, the desktop and in chat apps"
   ],
   "gaiaAdvantages": [
     "Not being deprecated: source-available and actively developed",
     "Professional productivity focus beyond voice commands",
     "Proactive monitoring of email and calendar without asking",
-    "Self-hostable for complete privacy and data control",
+    "Self-hostable, so you control where it runs",
     "Works in the web app (including on phone browsers), the desktop app, and through Discord, Slack, Telegram and WhatsApp"
   ],
   "migrationSteps": [
@@ -66,7 +66,7 @@
     },
     {
       "question": "Does GAIA respect privacy better than Google Assistant?",
-      "answer": "GAIA is source-available and self-hostable, meaning your data can stay entirely on your own servers. Unlike Google Assistant, GAIA does not require an always-on microphone."
+      "answer": "GAIA is source-available and self-hostable, so you can run it on your own server with the AI model you choose. Unlike Google Assistant, GAIA does not require an always-on microphone."
     },
     {
       "question": "What replaced Google Assistant?",
@@ -119,7 +119,7 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available and self-hostable with complete privacy and data control",
+      "gaia": "Source-available and self-hostable so you control where it runs",
       "competitor": "Proprietary Google product"
     }
   ]
