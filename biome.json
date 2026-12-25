@@ -505,6 +505,9 @@
         "!libs/shared/ts/src/cards/thread/**",
         "!libs/shared/ts/src/chat/fixtures.ts",
         "!libs/shared/ts/src/icons/**",
+        "!libs/shared/ts/src/mascot/skinCatalog.ts",
+        "!libs/shared/ts/src/mascot/nameBadge.ts",
+        "!libs/shared/ts/src/mascot/options.ts",
         "!libs/shared/ts/src/sign-in/**"
       ],
       "plugins": ["./config/biome-rules/no-color-value.grit"]
