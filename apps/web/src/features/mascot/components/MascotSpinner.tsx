@@ -1,10 +1,13 @@
 import { type CSSProperties, useId } from "react";
 import {
+  EYE,
   EYE_GLOW,
   EYES,
+  HELMET,
   LINE_COLOURS,
-  SHAPES,
+  type Shape,
   VISOR,
+  VISOR_SHADES,
 } from "@/features/mascot/config/drawing";
 import { cn } from "@/lib/utils";
 import styles from "./MascotSpinner.module.css";
@@ -45,14 +48,9 @@ const LEVEL =
 const placeOf = ({ x, y, tilt }: (typeof EYES)[number]) =>
   `translate(${x} ${y}) rotate(${tilt})`;
 
-function Shapes({ group }: Readonly<{ group: "helmet" | "visor" }>) {
-  return SHAPES.filter((shape) => shape.group === group).map((shape) => (
-    <path
-      key={shape.id}
-      d={shape.d}
-      fill={shape.fill}
-      transform={shape.transform}
-    />
+function Shapes({ of }: Readonly<{ of: readonly Shape[] }>) {
+  return of.map(([fill, d, transform]) => (
+    <path key={fill + d} d={d} fill={fill} transform={transform} />
   ));
 }
 
@@ -124,41 +122,40 @@ export function MascotSpinner({
       <g className={styles.colours}>
         <g clipPath={by("level")}>
           <g clipPath={by("ball")}>
-            <Shapes group="helmet" />
+            <Shapes of={HELMET} />
             <g clipPath={by("visor")}>
-              <Shapes group="visor" />
+              <Shapes of={VISOR_SHADES} />
               <g className={styles.gaze}>
-                {EYES.map((eye) => {
-                  const [rim, light, glint] = eye.shapes;
-                  return (
-                    <g key={eye.id} transform={placeOf(eye)}>
-                      <ellipse
-                        rx="76"
-                        ry="104"
-                        fill={by("glow")}
-                        className={styles.awake}
-                      />
-                      <g clipPath={by(`${eye.id}-above-cheek`)}>
-                        <path d={rim.d} fill={rim.fill} />
-                        <path d={light.d} fill={light.fill} />
+                {EYES.map((eye) => (
+                  <g key={eye.id} transform={placeOf(eye)}>
+                    <ellipse
+                      rx="76"
+                      ry="104"
+                      fill={by("glow")}
+                      className={styles.awake}
+                    />
+                    <g clipPath={by(`${eye.id}-above-cheek`)}>
+                      <g transform={`scale(${eye.scale})`}>
+                        <path d={EYE.rim.d} fill={EYE.rim.fill} />
+                        <path d={EYE.light.d} fill={EYE.light.fill} />
                         <path
-                          d={glint.d}
-                          fill={glint.fill}
+                          d={EYE.glint.d}
+                          fill={EYE.glint.fill}
                           className={styles.awake}
                         />
                       </g>
-                      <g clipPath={by(eye.id)}>
-                        <path
-                          d={EYE_LINES[eye.id].smile}
-                          fill="none"
-                          stroke={rim.fill}
-                          strokeWidth="9"
-                          className={styles.cheek}
-                        />
-                      </g>
                     </g>
-                  );
-                })}
+                    <g clipPath={by(eye.id)}>
+                      <path
+                        d={EYE_LINES[eye.id].smile}
+                        fill="none"
+                        stroke={EYE.rim.fill}
+                        strokeWidth="9"
+                        className={styles.cheek}
+                      />
+                    </g>
+                  </g>
+                ))}
               </g>
             </g>
           </g>
