@@ -620,6 +620,89 @@ async def test_a_stay_silent_call_answers_with_nothing(rig_for: RigFactory) -> N
     assert len(model.prompts) == 1
 
 
+async def _flights_being_found(rig: Rig, model: GatedModel) -> None:
+    """m1 asks for flights and is told "on it"; the work t1 is left running."""
+
+    async def dispatch() -> None:
+        assert await rig.start_work("t1")
+
+    _during(model, 0, dispatch)
+    await rig.send("m1", "find me flights")
+    await rig.settle()
+
+
+async def _flights_found(rig: Rig) -> None:
+    report = WorkReport("3 flights")
+    await record_work_finished(rig.conversation_id, rig.user_id, "t1", WorkOutcome.DONE, report)
+
+
+def _reacts_to(rig: Rig, model: GatedModel, call: int, message_id: str) -> None:
+    """Script model call number call as a reaction to message_id, whose handle is known only once it is logged."""
+
+    async def aim() -> None:
+        [seq] = [e.seq for e in await rig.entries() if e.entry.id == message_id]
+        model._replies[call] = _ending(REACT_TOOL_NAME, emoji="🙏", message_id=seq)
+
+    _during(model, call, aim)
+
+
+async def _heard(rig: Rig) -> list[str]:
+    return [reply.text for reply in await rig.of(Reply) if reply.text]
+
+
+@pytest.mark.service
+async def test_a_reaction_to_one_message_never_covers_the_result_that_came_with_it(
+    rig_for: RigFactory,
+) -> None:
+    model = gated("on it", "aimed below", "Found three flights.")
+    rig = await rig_for(model)
+    await _flights_being_found(rig, model)
+    _reacts_to(rig, model, 1, "m2")
+    # No step starts for m2 alone, so the one the result starts reads both.
+    rig.effects.hold_kicks = True
+    await rig.send("m2", "thanks!")
+    rig.effects.hold_kicks = False
+    await _flights_found(rig)
+    await rig.settle()
+    together = " ".join(humans(model.prompts[1]))
+    assert "thanks!" in together and "3 flights" in together
+    thanks = (await rig.of(UserMessage))[-1]
+    assert thanks.reaction == Reaction(emoji="🙏", by=ReactionBy.CHAT_MODEL)
+    assert await _heard(rig) == ["on it", "Found three flights."]
+
+
+@pytest.mark.service
+@pytest.mark.usefixtures("tool_registry")
+async def test_a_result_that_joins_a_running_turn_is_told_though_the_turn_ends_on_a_reaction(
+    rig_for: RigFactory,
+) -> None:
+    model = gated(
+        "on it", recall_call("c1"), recall_call("c2"), "aimed below", "Found three flights."
+    )
+    rig = await rig_for(model)
+    await _flights_being_found(rig, model)
+    # The work ends while the turn on m2 is in its second model call, which goes on to a tool: it joins.
+    _during(model, 2, lambda: _flights_found(rig))
+    _reacts_to(rig, model, 3, "m2")
+    await rig.send("m2", "ok cool")
+    await rig.settle()
+    assert "3 flights" not in " ".join(humans(model.prompts[2]))
+    assert "3 flights" in " ".join(humans(model.prompts[3]))
+    assert await _heard(rig) == ["on it", "Found three flights."]
+
+
+@pytest.mark.service
+@pytest.mark.usefixtures("tool_registry")
+async def test_a_lookup_card_alone_does_not_tell_a_result(rig_for: RigFactory) -> None:
+    named = _ending(ANSWERED_TOOL_NAME, message_ids=[1])
+    model = gated("on it", recall_call("c1"), named, "Found three flights.")
+    rig = await rig_for(model)
+    await _flights_being_found(rig, model)
+    await _flights_found(rig)
+    await rig.settle()
+    assert await _heard(rig) == ["on it", "Found three flights."]
+
+
 @pytest.mark.service
 async def test_a_reply_that_looks_like_a_reaction_tag_is_shown_as_the_text_it_is(
     rig_for: RigFactory,

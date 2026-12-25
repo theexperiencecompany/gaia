@@ -119,10 +119,9 @@ def _riders(attempt: Attempt) -> tuple[LoggedEntry, ...]:
 def untold(attempt: Attempt) -> tuple[LoggedEntry, ...]:
     """Return the finished results no reply told the user, nor the model chose to keep silent about.
 
-    None while the open reply has words: it tells them as it settles.
+    None while the open reply has words: it tells them as it settles. Cards alone tell nothing.
     """
-    shown = base_reply(attempt)
-    if shown.text or shown.tool_data:
+    if base_reply(attempt).text.strip():
         return ()
     results = owed_results(attempt.ledger)
     return tuple(logged for logged in attempt.unanswered if logged.seq in results)
