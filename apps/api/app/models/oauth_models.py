@@ -8,7 +8,9 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 from typing_extensions import TypedDict
 
+from app.constants.auth import EMAIL_CODE_PATTERN
 from app.constants.integrations import ConnectEntry
+from app.models.auth_models import NormalizedEmail
 from app.models.mcp_config import (
     AuthType,
     ComposioConfig,
@@ -189,6 +191,31 @@ class MobileLoginUrlResponse(BaseModel):
     """The hosted authorization URL a mobile client should open."""
 
     url: str
+
+
+class EmailCodeRequest(BaseModel):
+    """The address a sign-in code goes to."""
+
+    email: NormalizedEmail
+
+
+class EmailCodeSignInRequest(EmailCodeRequest):
+    """A sign-in code, with the address it was mailed to."""
+
+    code: Annotated[str, StringConstraints(pattern=EMAIL_CODE_PATTERN)]
+
+
+class DesktopSignInResponse(BaseModel):
+    """A finished sign-in the desktop app stores as its session cookie."""
+
+    token: str
+    is_new_user: bool
+
+
+class WebSignInResponse(BaseModel):
+    """A finished sign-in on the web, whose session is in the response's cookie."""
+
+    is_new_user: bool
 
 
 class OAuthClientMetadataResponse(BaseModel):
