@@ -540,9 +540,7 @@ function WhenEditor({
       {when.kind !== "anytime" && (
         <>
           <Separator className={separatorVariants({ surface: "raised" })} />
-          <TextAction onPress={onClear}>
-            {unset}
-          </TextAction>
+          <TextAction onPress={onClear}>{unset}</TextAction>
         </>
       )}
     </div>
