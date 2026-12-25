@@ -293,5 +293,5 @@ async def test_deleting_a_person_leaves_nothing_of_theirs_behind(two_tasks: Asyn
             table.name: await connection.scalar(select(func.count()).select_from(table))
             for table in tables
         }
-    assert len(left) == 20
+    assert len(left) == 19
     assert not any(left.values()), left
