@@ -96,7 +96,8 @@ export function composeLook(look: MascotLook): ComposedLook {
   for (const slot of STACK) {
     const id = look[slot];
     if (!id) continue;
-    for (const layer of accessoriesIn(slot)[id].layers)
+    // An app older than the accessory draws GAIA without it.
+    for (const layer of accessoriesIn(slot)[id]?.layers ?? [])
       pictures[PICTURE_SLOT[layer]].push(`${slot}/${id}/${layer}.webp`);
   }
   // Behind the ball the nearest thing is the skin's own back, then the companion, then the gag.

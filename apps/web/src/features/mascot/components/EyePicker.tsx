@@ -5,6 +5,7 @@ import {
   type EyeColour,
 } from "@shared/mascot/options";
 import Image from "next/image";
+import type { CSSProperties } from "react";
 import { Press } from "@/components/card-kit/press";
 import { NameTip } from "@/features/mascot/components/NameTip";
 import { artUrl } from "@/features/mascot/config/art";
@@ -67,7 +68,9 @@ export function EyePicker({ edit }: Readonly<{ edit: MascotDraft }>) {
                 aria-pressed={isSelected}
                 onPress={() => edit.setEyeColour(id)}
                 style={
-                  id ? { "--picked": fill } : { "--any-colour": ANY_COLOUR }
+                  (id
+                    ? { "--picked": fill }
+                    : { "--any-colour": ANY_COLOUR }) as CSSProperties
                 }
                 className={cn(
                   "size-7 rounded-full transition-[scale] duration-150 active:scale-90",

@@ -2,7 +2,7 @@
 
 import type { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
-import type { Activity } from "@shared/sign-in/mascot";
+import type { Activity } from "@shared/sign-in/mascot.types";
 import { type RefObject, useEffect, useRef } from "react";
 import { Press } from "@/components/card-kit/press";
 import { useLivingMascot } from "@/features/mascot/hooks/useLivingMascot";

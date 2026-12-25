@@ -5,6 +5,7 @@ import type { BadgeText } from "@shared/mascot/nameBadge";
 import type { MascotLook } from "@shared/mascot/options";
 import { MASCOT_SKINS } from "@shared/mascot/skinCatalog";
 import Image from "next/image";
+import type { CSSProperties } from "react";
 import { artUrl } from "@/features/mascot/config/art";
 
 type Box = ReturnType<typeof stillBoxes>["layer"];
@@ -24,14 +25,16 @@ function FacePart({
   return (
     <div
       className="absolute bg-picked [mask:var(--shape)_center/contain_no-repeat]"
-      style={{
-        left,
-        top,
-        width,
-        height,
-        "--picked": tint,
-        "--shape": `url("${url}")`,
-      }}
+      style={
+        {
+          left,
+          top,
+          width,
+          height,
+          "--picked": tint,
+          "--shape": `url("${url}")`,
+        } as CSSProperties
+      }
     />
   );
 }
@@ -44,13 +47,15 @@ function BadgeName({
   return (
     <span
       className="absolute -translate-1/2 rotate-(--turn) whitespace-nowrap font-extrabold text-(--ink) text-(length:--size) leading-none"
-      style={{
-        left: box.left + x * box.width,
-        top: box.top + y * box.width,
-        "--ink": colour,
-        "--size": `${size * box.width}px`,
-        "--turn": `${degrees}deg`,
-      }}
+      style={
+        {
+          left: box.left + x * box.width,
+          top: box.top + y * box.width,
+          "--ink": colour,
+          "--size": `${size * box.width}px`,
+          "--turn": `${degrees}deg`,
+        } as CSSProperties
+      }
     >
       {text}
     </span>

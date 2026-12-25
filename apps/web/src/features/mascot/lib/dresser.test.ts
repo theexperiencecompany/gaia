@@ -1,6 +1,6 @@
 import type { ComposedLook, PictureSlot } from "@shared/mascot/composeLook";
 import { DEFAULT_MASCOT, type MascotLook } from "@shared/mascot/options";
-import type { MascotPicture } from "@shared/sign-in/mascot";
+import type { MascotPicture } from "@shared/sign-in/mascot.types";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const pictureFor =

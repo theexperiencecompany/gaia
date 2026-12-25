@@ -1,10 +1,7 @@
 import { lookKey } from "@shared/mascot/composeLook";
 import type { MascotLook } from "@shared/mascot/options";
-import {
-  type Activity,
-  type MascotHandle,
-  wakeMascot,
-} from "@shared/sign-in/mascot";
+import { wakeMascot } from "@shared/sign-in/mascot";
+import type { Activity, MascotHandle } from "@shared/sign-in/mascot.types";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { MASCOT_FILES } from "@/features/mascot/config/files";
 import { createDresser } from "@/features/mascot/lib/dresser";

@@ -1,5 +1,5 @@
 import { Gaia } from "./gaia";
-import type { MascotFiles } from "./mascot";
+import type { MascotFiles } from "./mascot.types";
 
 /** The small sounds. The desktop app has them; a page in a browser stays quiet. */
 export interface Sounds {

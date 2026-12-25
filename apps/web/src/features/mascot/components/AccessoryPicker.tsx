@@ -44,8 +44,8 @@ export function AccessoryPicker({ edit }: Readonly<{ edit: MascotDraft }>) {
           id={slot}
           className={SLOT_TABS.tabPanel({ className: "min-h-0 flex-1" })}
         >
-          <ScrollShadow hideScrollBar className="h-full pt-2">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">
+          <ScrollShadow hideScrollBar className="h-full">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2 pt-2">
               {Object.entries(accessoriesIn(slot)).map(([id, { label }]) => (
                 <LookTile
                   key={id}

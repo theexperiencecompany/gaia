@@ -5,7 +5,7 @@ import {
   pictureKey,
 } from "@shared/mascot/composeLook";
 import type { MascotLook } from "@shared/mascot/options";
-import type { MascotHandle } from "@shared/sign-in/mascot";
+import type { MascotHandle } from "@shared/sign-in/mascot.types";
 import { pictureFor } from "./pictures";
 
 /** Dresses one GAIA. A look picked while another loads is the one that shows. */

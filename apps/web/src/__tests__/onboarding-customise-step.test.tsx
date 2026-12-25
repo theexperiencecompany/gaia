@@ -11,7 +11,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const save = vi.fn();
 const account: { mascot: Mascot | null } = { mascot: null };
@@ -54,6 +54,11 @@ const press = (name: string) =>
 const isOn = (name: string) =>
   screen.getByRole("button", { name }).getAttribute("aria-pressed") === "true";
 const nameField = () => screen.getByPlaceholderText("Give it a name");
+
+// The step fetches it only when shown; the first time takes seconds on a busy machine.
+beforeAll(async () => {
+  await import("@/features/mascot/components/MascotCustomiser");
+}, 60_000);
 
 beforeEach(() => {
   vi.clearAllMocks();

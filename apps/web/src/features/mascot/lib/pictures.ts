@@ -6,7 +6,7 @@ import {
   pictureKey,
 } from "@shared/mascot/composeLook";
 import type { BadgeText } from "@shared/mascot/nameBadge";
-import type { MascotPicture } from "@shared/sign-in/mascot";
+import type { MascotPicture } from "@shared/sign-in/mascot.types";
 import { artUrl } from "@/features/mascot/config/art";
 
 /** Enough to flick through the customiser without fetching a look twice. */
