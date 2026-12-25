@@ -110,6 +110,10 @@ VIEWER = {
     }
 }
 TEAM = {"id": "t1", "key": "ENG", "name": "Eng"}
+OPEN_ASSIGNED_TO_U1 = {
+    "assignee": {"id": {"eq": "u1"}},
+    "state": {"type": {"nin": ["completed", "canceled"]}},
+}
 
 
 def _summary(issue_id: str, **overrides: Any) -> dict[str, Any]:
@@ -1495,8 +1499,7 @@ class TestLinearGetWorkspaceContext:
             "sla_at_risk": ["1"],
         }
         assert _bodies(proxy)[2]["variables"] == {
-            "assigneeId": "u1",
-            "includeCompleted": True,
+            "filter": OPEN_ASSIGNED_TO_U1,
             "first": 50,
         }
         assert _operations(proxy) == [
@@ -1565,8 +1568,7 @@ class TestLinearGatherContext:
         assert [i["id"] for i in result["urgent_items"]["overdue"]] == ["1"]
         assert [i["id"] for i in result["urgent_items"]["high_priority"]] == ["2"]
         assert _bodies(proxy)[2]["variables"] == {
-            "assigneeId": "u1",
-            "includeCompleted": True,
+            "filter": OPEN_ASSIGNED_TO_U1,
             "first": 50,
         }
         assert _operations(proxy) == [
