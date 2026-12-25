@@ -29,7 +29,7 @@
     "./onboarding/*": "./src/onboarding/*.ts",
     "./settings": "./src/settings/index.ts",
     "./sign-in/*.css": "./src/sign-in/*.css",
-    "./sign-in/*.riv": "./src/sign-in/*.riv",
+    "./sign-in/*.riv.gz": "./src/sign-in/*.riv.gz",
     "./sign-in/*": "./src/sign-in/*.ts",
     "./icons": "./src/icons/index.ts",
     "./tool-utils": "./src/tool-utils/index.ts",

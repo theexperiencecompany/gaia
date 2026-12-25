@@ -3,6 +3,7 @@
 
 import { ApiError } from "@shared/api";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sendEmailCode, signInWithEmailCode, assign } = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ vi.mock("@/lib/api/client", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
 vi.mock("next/image", () => ({ default: () => null }));
 // jsdom draws nothing: the animation never arrives, and the card has to work without it.
 vi.mock("@rive-app/webgl2", () => ({}));
+vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("no animation")));
 
 import { SignInCard } from "./SignInCard";
 
@@ -99,12 +101,39 @@ describe("SignInCard", () => {
       `${LOGIN}?provider=google&return_url=%2Fconnect%2Fabc`,
     ],
     ["Trouble signing in?", `${LOGIN}?return_url=%2Fconnect%2Fabc`],
-  ])("%s keeps where they were going", (name, url) => {
+  ])("%s is a link that keeps where they were going", (name, url) => {
     render(<SignInCard returnUrl="/connect/abc" hasFailed={false} />);
 
-    fireEvent.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(url);
+  });
 
-    expect(assign).toHaveBeenCalledWith(url);
+  it("is all there before any script has run", () => {
+    const page = renderToString(<SignInCard hasFailed={false} />);
+
+    expect(page).toContain("Hand me anything");
+    expect(page).toContain(`href="${LOGIN}?provider=google"`);
+    expect(page).toContain('aria-label="Your email"');
+    // Sending the form without a script would only reload the page.
+    expect(page).toMatch(/aria-label="Continue" disabled/);
+  });
+
+  it("draws GAIA behind the words, not over them", () => {
+    const { container } = render(<SignInCard hasFailed={false} />);
+    const layers = [...(container.querySelector("main")?.children ?? [])];
+
+    expect(layers.map((layer) => layer.className)).toEqual([
+      "still",
+      "ink",
+      "words",
+    ]);
+  });
+
+  it("cannot be made to write a page's own markup", () => {
+    const page = renderToString(
+      <SignInCard returnUrl={'/a"><script>alert(1)</script>'} hasFailed />,
+    );
+
+    expect(page).not.toContain("<script>alert");
   });
 
   it("says so when they are back from a sign-in that failed", () => {

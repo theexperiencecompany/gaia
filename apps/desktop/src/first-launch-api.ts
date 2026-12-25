@@ -23,7 +23,12 @@ export const FIRST_LAUNCH_IPC = {
   finish: "first-launch:finish",
 } as const;
 
+export type SignInPage = "terms" | "privacy";
+
 export interface FirstLaunchApi extends SignInHost {
+  /** Opens the browser. The opening then gives way to the ordinary window. */
+  signInWithGoogle: () => void;
+  openPage: (page: SignInPage) => void;
   /** The desktop's picture as a data URL, or null when macOS will not say which it is. */
   getWallpaper: () => Promise<string | null>;
   /** Where the pointer is in the window: they have just clicked GAIA there. */

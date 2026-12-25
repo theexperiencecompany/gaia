@@ -11,7 +11,11 @@ export const SESSION_COOKIES = [
   LOCAL_SESSION_COOKIE,
 ] as const;
 
-const AUTH_PAGES = ["/login", "/signup"];
+/** Signs in or signs up: both pages show the same card, which finds out which it is. */
+export const LOGIN_PATH = "/login";
+export const SIGNUP_PATH = "/signup";
+
+const AUTH_PAGES = [LOGIN_PATH, SIGNUP_PATH];
 export const PUBLIC_PAGES = [...AUTH_PAGES, "/terms", "/privacy", "/contact"];
 
 /**

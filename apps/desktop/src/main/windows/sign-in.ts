@@ -11,7 +11,6 @@
 
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { SignInPage } from "@gaia/shared/sign-in/host.types";
 import {
   app,
   BrowserWindow,
@@ -25,7 +24,7 @@ import {
   screen,
   shell,
 } from "electron";
-import { FIRST_LAUNCH_IPC } from "../../first-launch-api";
+import { FIRST_LAUNCH_IPC, type SignInPage } from "../../first-launch-api";
 import { getApiOrigin } from "../api-origin";
 import { getTrayBounds } from "../bridge/tray";
 import { takeSignIn } from "../deep-link";

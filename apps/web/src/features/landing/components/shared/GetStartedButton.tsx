@@ -6,7 +6,7 @@ import {
   RaisedButton,
   type RaisedButtonTone,
 } from "@/components/ui/raised-button";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { track } from "@/lib/analytics";
 
 export default function GetStartedButton({
@@ -14,7 +14,7 @@ export default function GetStartedButton({
   text = "Get Started",
   tone = "accent",
   size = "default",
-  href = signupCtaHref(),
+  href = SIGNUP_PATH,
 }: Readonly<{
   small_text?: boolean;
   text?: ReactNode;
