@@ -61,8 +61,44 @@ const WORDS: [string, string[]][] = [
   ["text-color-accent", ["color-page", "color-tint"]],
   ["text-color-danger", ["color-page"]],
   ["text-color-warning", ["color-panel"]],
+  ["text-color-danger", ["color-card"]],
+  ["text-color-danger", ["color-raised"]],
+  ["text-color-warning", ["color-page"]],
+  ["text-color-warning", ["color-card"]],
+  ["text-color-warning", ["color-card", "color-warning-soft"]],
+  ["text-color-success", ["color-page"]],
+  ["text-color-success", ["color-panel", "color-success-soft"]],
+  ["text-color-accent", ["color-card"]],
+  ["text-color-accent", ["color-card", "color-accent-soft"]],
+  ["color-ink", ["color-card"]],
+  ["color-ink", ["color-raised"]],
+  ["color-ink", ["color-control"]],
+  ["color-ink-muted", ["color-card"]],
+  ["color-ink-muted", ["color-raised"]],
+  ["color-ink-muted", ["color-card", "color-tint"]],
   ["color-accent-foreground", ["color-accent"]],
   ["color-on-contrast", ["color-contrast"]],
+];
+
+/** A surface, then what it lies on: colour alone tells them apart, with no shadow and no line. */
+const SURFACES: [string, string][] = [
+  ["color-panel", "color-page"],
+  ["color-card", "color-page"],
+  ["color-input", "color-page"],
+  ["color-glass-fallback", "color-page"],
+  ["color-raised", "color-panel"],
+  ["color-control", "color-card"],
+];
+/** A step the eye just sees between two large areas. */
+const SEEN = 1.06;
+
+/** Dark has these at the shared table's own values, a little under. */
+const LIGHT_WORDS: [string, string[]][] = [
+  ["color-ink-faint", ["color-page"]],
+  ["color-ink-faint", ["color-card"]],
+  ["color-ink-faint", ["color-raised"]],
+  ["color-ink-faint", ["color-input"]],
+  ["text-color-danger", ["color-card", "color-danger-soft"]],
 ];
 
 describe.each(THEMES)("words on the phone are readable in %s", (theme) => {
@@ -72,7 +108,15 @@ describe.each(THEMES)("words on the phone are readable in %s", (theme) => {
     expect(contrastRatio(words, page)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(WORDS)("%s on %j reaches 4.5:1", (words, layers) => {
+  it.each(SURFACES)("%s stands off %s", (surface, ground) => {
+    const under = seen(ground, theme);
+    expect(contrastRatio(seen(surface, theme, under), under)).toBeGreaterThan(
+      SEEN,
+    );
+  });
+
+  const words = theme === "light" ? [...WORDS, ...LIGHT_WORDS] : WORDS;
+  it.each(words)("%s on %j reaches 4.5:1", (words, layers) => {
     const ground = layers.reduce<string | undefined>(
       (under, layer) => seen(layer, theme, under),
       undefined,
