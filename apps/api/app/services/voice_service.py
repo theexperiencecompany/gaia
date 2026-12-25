@@ -44,7 +44,6 @@ from shared.py.wide_events import log
 @Cacheable(
     ttl=ONE_DAY_TTL,
     key_pattern=ELEVENLABS_VOICES_CACHE_KEY,
-    model=list[ElevenLabsAccountVoice],
 )
 async def _fetch_elevenlabs_voices() -> list[ElevenLabsAccountVoice]:
     """Fetch the account's voices (trimmed) from the ElevenLabs voices API.
@@ -93,7 +92,6 @@ async def get_elevenlabs_voices() -> list[ElevenLabsAccountVoice]:
 @Cacheable(
     ttl=ONE_DAY_TTL,
     key_pattern=ELEVENLABS_SHARED_VOICES_CACHE_KEY,
-    model=list[ElevenLabsSharedVoice],
 )
 async def _fetch_shared_voices() -> list[ElevenLabsSharedVoice]:
     """Fetch featured shared-library voices (trimmed) from ElevenLabs.

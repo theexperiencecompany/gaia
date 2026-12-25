@@ -33,7 +33,7 @@ from app.constants.bot import (
     GAIA_CLOUD_WHATSAPP_NUMBER,
 )
 from app.constants.browser import BROWSER_RUN_CAP_SECONDS
-from app.constants.email import BRIEF_SENDER, brief_sender
+from app.constants.email import BRIEF_SENDER, EmailProviderName, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
 from app.constants.integrations import COMPOSIO_CALLBACK_PATH
@@ -236,7 +236,7 @@ class Settings(BrowserHostSettings):
 
     # Outbound Email. EMAIL_PROVIDER keys the registry in
     # app/services/email/providers.
-    EMAIL_PROVIDER: str = "resend"
+    EMAIL_PROVIDER: EmailProviderName = EmailProviderName.RESEND
 
     # Optional coupon surfaced alongside the checkout link in every 402
     # "subscription required" response. Unset means no code is advertised.
@@ -472,6 +472,9 @@ class Settings(BrowserHostSettings):
     # Email & Communication
     RESEND_API_KEY: str | None = None
     RESEND_AUDIENCE_ID: str | None = None
+    # Cloudflare Email Sending, used when EMAIL_PROVIDER=cloudflare.
+    CLOUDFLARE_EMAIL_ACCOUNT_ID: str | None = None
+    CLOUDFLARE_EMAIL_API_TOKEN: str | None = None
     EMAIL_UNSUBSCRIBE_SECRET: str | None = None
     # Signs single-purpose file-share grants (fetched by Composio during tool
     # execution). Dedicated secret so share tokens are domain-separated from
@@ -574,6 +577,9 @@ class Settings(BrowserHostSettings):
     # The certificate (base64 DER) Xcode's local test store signs with. Development only: set, a
     # purchase made in that store turns Pro on.
     APPLE_LOCAL_STORE_CERTIFICATE: str | None = None
+    # The key (base64 PKCS#8 DER) of that certificate, for a server that plays the store itself, so
+    # a phone can try buying with nobody paying (/dev/store). Development only.
+    APPLE_LOCAL_STORE_KEY: str | None = None
 
     # ----------------------------------------------
     # Monitoring & Analytics
@@ -686,6 +692,18 @@ class Settings(BrowserHostSettings):
                     f"FRONTEND_URL {self.FRONTEND_URL!r} names no host to send email from"
                 )
             self.EMAIL_FROM = brief_sender(host)
+        return self
+
+    @model_validator(mode="after")
+    def _chosen_email_provider_is_reachable(self) -> Self:
+        """Refuse to boot on a provider that could send nothing: email would stop without a word."""
+        if self.EMAIL_PROVIDER is EmailProviderName.CLOUDFLARE and not (
+            self.CLOUDFLARE_EMAIL_ACCOUNT_ID and self.CLOUDFLARE_EMAIL_API_TOKEN
+        ):
+            raise ValueError(
+                "EMAIL_PROVIDER=cloudflare needs CLOUDFLARE_EMAIL_ACCOUNT_ID and "
+                "CLOUDFLARE_EMAIL_API_TOKEN"
+            )
         return self
 
     @field_validator(
@@ -826,6 +844,7 @@ class Settings(BrowserHostSettings):
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
             "APPLE_LOCAL_STORE_CERTIFICATE": bool(self.APPLE_LOCAL_STORE_CERTIFICATE),
+            "APPLE_LOCAL_STORE_KEY": bool(self.APPLE_LOCAL_STORE_KEY),
         }
 
     model_config = SettingsConfigDict(

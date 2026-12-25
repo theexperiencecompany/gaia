@@ -53,7 +53,7 @@ async def _fire(trigger_type: str, run: AsyncMock) -> None:
         patch(f"{MODULE}.execute_workflow_as_chat", run),
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
         patch(f"{MODULE}._record_execution_failure", new_callable=AsyncMock),
-        patch(f"{MODULE}._record_timed_out_fire", new_callable=AsyncMock),
+        patch(f"{MODULE}._record_cut_off_fire", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         scheduler.get_task = AsyncMock(return_value=workflow)

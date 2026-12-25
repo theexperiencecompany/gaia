@@ -6,7 +6,7 @@ import resend
 
 from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
-from app.services.email.models import EmailMessage
+from app.models.email_models import EmailMessage
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_resend_config,
@@ -32,6 +32,10 @@ class ResendEmailProvider:
             )
         resend.api_key = api_key
 
+    async def is_configured(self) -> bool:
+        config: ProviderConfig | None = await resolve_resend_config(CredentialProviderName.RESEND)
+        return bool(config and config.api_key)
+
     async def send(self, message: EmailMessage) -> None:
         """Deliver one message via Resend."""
         await self._apply_api_key()
@@ -45,9 +49,7 @@ class ResendEmailProvider:
             params["reply_to"] = message.reply_to
         if message.headers:
             params["headers"] = message.headers
-        options: resend.Emails.SendOptions | None = (
-            {"idempotency_key": message.idempotency_key} if message.idempotency_key else None
-        )
+        options: resend.Emails.SendOptions = {"idempotency_key": message.idempotency_key}
         # The Resend SDK is synchronous — run it in a thread to keep the event loop free.
         response: resend.Emails.SendResponse = await asyncio.to_thread(
             resend.Emails.send, params, options

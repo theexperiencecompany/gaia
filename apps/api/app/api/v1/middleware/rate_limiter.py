@@ -36,11 +36,13 @@ from app.constants.http import (
     RATE_LIMIT_EXCEEDED_CODE,
     RETRY_AFTER_HEADER,
     VIEWER_IP_HEADER,
+    WEBHOOK_PATH_PREFIXES,
 )
 from app.constants.request_limits import (
     ANONYMOUS_VIEWER_PER_MINUTE,
     INTERNAL_SOURCE_PER_MINUTE,
     SIGNED_IN_USER_PER_MINUTE,
+    WEBHOOK_SENDER_PER_MINUTE,
 )
 from app.db.redis import redis_cache
 from app.models.user_models import AuthenticatedUser
@@ -57,12 +59,14 @@ class RequestBucket(StrEnum):
     SIGNED_IN_USER = "signed_in_user"
     ANONYMOUS_VIEWER = "anonymous_viewer"
     INTERNAL_SOURCE = "internal_source"
+    WEBHOOK_SENDER = "webhook_sender"
 
 
 BUCKET_LIMITS: dict[RequestBucket, RateLimitItem] = {
     RequestBucket.SIGNED_IN_USER: RateLimitItemPerMinute(SIGNED_IN_USER_PER_MINUTE),
     RequestBucket.ANONYMOUS_VIEWER: RateLimitItemPerMinute(ANONYMOUS_VIEWER_PER_MINUTE),
     RequestBucket.INTERNAL_SOURCE: RateLimitItemPerMinute(INTERNAL_SOURCE_PER_MINUTE),
+    RequestBucket.WEBHOOK_SENDER: RateLimitItemPerMinute(WEBHOOK_SENDER_PER_MINUTE),
 }
 
 # Keys every bucket's counters apart from the per-route limits slowapi decorators keep.
@@ -101,6 +105,8 @@ def request_charges(request: Request) -> list[BucketCharge]:
     if getattr(request.state, "bot_api_key_valid", False):
         return []
     peer: str = get_remote_address(request)
+    if request.url.path.startswith(WEBHOOK_PATH_PREFIXES):
+        return [BucketCharge(RequestBucket.WEBHOOK_SENDER, peer)]
     charges: list[BucketCharge] = []
     internal = carries_internal_token(request)
     if internal:

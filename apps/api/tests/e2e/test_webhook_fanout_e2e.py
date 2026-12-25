@@ -9,7 +9,7 @@ failure is invisible unless something asserts the registry covers every
 handler the codebase ships.
 
 Real: the trigger registry + every shipped handler's declared event types and
-trigger names, _process_webhook_event, _expire_connection. Doubled: only the
+trigger names, dispatch_trigger_event, expire_composio_connection. Doubled: only the
 downstream queues and stores the fanned-out work lands in.
 """
 
@@ -25,11 +25,6 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.api.v1.endpoints import webhook_composio
-from app.api.v1.endpoints.webhook_composio import (
-    _expire_connection,
-    _process_webhook_event,
-)
 from app.models.integration_models import IntegrationAccount
 from app.models.webhook_models import ComposioWebhookEvent
 from app.services.integrations.integration_expiry import AccountExpired
@@ -39,11 +34,15 @@ from app.services.triggers import (
     trigger_registry,
 )
 from app.services.triggers.base import TriggerHandler
+from app.workers.tasks.composio_webhook_tasks import (
+    dispatch_trigger_event,
+    expire_composio_connection,
+)
 from tests.integration_account_factories import EXPIRED_AT
 
 pytestmark = pytest.mark.e2e
 
-MODULE = "app.api.v1.endpoints.webhook_composio"
+MODULE = "app.workers.tasks.composio_webhook_tasks"
 USER_ID = "user-1"
 
 
@@ -117,7 +116,8 @@ class TestProcessWebhookEvent:
 
     async def test_nano_id_is_preferred_over_internal_id(self) -> None:
         handler = AsyncMock()
-        await _process_webhook_event(handler, _event())
+        with patch(f"{MODULE}.get_handler_by_event", return_value=handler):
+            await dispatch_trigger_event({}, _event())
 
         handler.process_event.assert_awaited_once()
         kwargs = handler.process_event.await_args.kwargs
@@ -128,20 +128,23 @@ class TestProcessWebhookEvent:
 
     async def test_internal_id_is_used_when_no_nano_id(self) -> None:
         handler = AsyncMock()
-        await _process_webhook_event(handler, _event(trigger_nano_id=""))
+        with patch(f"{MODULE}.get_handler_by_event", return_value=handler):
+            await dispatch_trigger_event({}, _event(trigger_nano_id=""))
 
         assert handler.process_event.await_args.kwargs["trigger_id"] == "uuid-1"
 
     async def test_handler_timeout_is_swallowed_not_raised(self) -> None:
-        """The route already acked Composio; a slow handler must not 500 the ack."""
+        """A slow handler is counted and logged, never left to fail the job."""
         handler = AsyncMock()
         handler.process_event = AsyncMock(side_effect=TimeoutError())
-        await _process_webhook_event(handler, _event())  # must not raise
+        with patch(f"{MODULE}.get_handler_by_event", return_value=handler):
+            await dispatch_trigger_event({}, _event())  # must not raise
 
     async def test_handler_crash_is_swallowed_not_raised(self) -> None:
         handler = AsyncMock()
         handler.process_event = AsyncMock(side_effect=RuntimeError("queue down"))
-        await _process_webhook_event(handler, _event())  # must not raise
+        with patch(f"{MODULE}.get_handler_by_event", return_value=handler):
+            await dispatch_trigger_event({}, _event())  # must not raise
 
 
 class TestExpireConnection:
@@ -173,7 +176,7 @@ class TestExpireConnection:
             patch(f"{MODULE}.pause_watches_for_expired_account", pause_watches),
             patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
         ):
-            await _expire_connection(USER_ID, "googlecalendar", "revoked", "ca-1")
+            await expire_composio_connection({}, USER_ID, "googlecalendar", "revoked", "ca-1")
 
         assert order == ["expire", "pause", "pause_watches"]
         pause_watches.assert_awaited_once_with(
@@ -187,7 +190,9 @@ class TestExpireConnection:
         with (
             patch(f"{MODULE}.expire_account", AsyncMock(side_effect=TimeoutError())),
         ):
-            await _expire_connection(USER_ID, "googlecalendar", None, "ca-1")  # no raise
+            await expire_composio_connection(
+                {}, USER_ID, "googlecalendar", None, "ca-1"
+            )  # no raise
 
     async def test_real_sleeping_handler_hits_the_real_timeout(self) -> None:
         """Without the timeout a hung queue blocks the expiry task forever."""
@@ -199,8 +204,6 @@ class TestExpireConnection:
             patch(f"{MODULE}.WEBHOOK_TASK_TIMEOUT", 0.01),
             patch(f"{MODULE}.expire_account", AsyncMock(side_effect=_hang)),
         ):
-            await _expire_connection(USER_ID, "googlecalendar", None, "ca-1")  # no raise
-
-    def test_module_exports_reference_real_functions(self) -> None:
-        assert webhook_composio._process_webhook_event is _process_webhook_event
-        assert webhook_composio._expire_connection is _expire_connection
+            await expire_composio_connection(
+                {}, USER_ID, "googlecalendar", None, "ca-1"
+            )  # no raise

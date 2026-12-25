@@ -108,7 +108,6 @@ def _apply_live_status_overlay(
 @Cacheable(
     key_pattern=MY_INTEGRATIONS_SNAPSHOT_KEY,
     ttl=ONE_DAY_TTL,
-    model=MyIntegrationsResponse,
 )
 async def _get_cached_my_integrations_snapshot(user_id: str) -> MyIntegrationsResponse:
     added, category_counts = await asyncio.gather(

@@ -8,6 +8,7 @@ import {
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { cn } from "@/lib/utils";
 import { ChatDemo, type ChatMessageItem } from "../iphone/ChatDemo";
 import { SplitShowcase } from "./SplitShowcase";
@@ -105,10 +106,9 @@ export default function WorkflowsSection() {
                 { id: "triggered", label: "Triggered" },
               ] as const
             ).map((s) => (
-              <button
+              <Press
                 key={s.id}
-                type="button"
-                onClick={() => setSlide(s.id)}
+                onPress={() => setSlide(s.id)}
                 aria-pressed={slide === s.id}
                 className={cn(
                   "cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors",
@@ -118,7 +118,7 @@ export default function WorkflowsSection() {
                 )}
               >
                 {s.label}
-              </button>
+              </Press>
             ))}
           </div>
         </div>
