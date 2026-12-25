@@ -15302,7 +15302,8 @@
       "LiveViewCloseCode": {
         "description": "Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.",
         "enum": [
-          4404
+          4404,
+          4410
         ],
         "title": "LiveViewCloseCode",
         "type": "integer"
@@ -24528,6 +24529,7 @@
           "overlapped",
           "unpaid",
           "owner_dormant",
+          "owner_leaving",
           "onboarding_incomplete",
           "awaiting_answer",
           "not_connected",
@@ -39006,6 +39008,62 @@
           }
         },
         "summary": "Decide Live View Handoff",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
+    "/api/v1/browser/live/{code}/reopen": {
+      "post": {
+        "description": "Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.",
+        "operationId": "browser_reopen_lapsed_live_view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Reopen Lapsed Live View",
         "tags": [
           "Browser"
         ]
@@ -60034,7 +60092,7 @@
     },
     "/api/v1/webhook/composio": {
       "post": {
-        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 immediately; task matching and queueing, and the connection\nexpiry transition, happen in a fire-and-forget background task.",
+        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 once the work is queued; task matching and queueing, and the\nconnection expiry transition, happen in the queue's own worker.",
         "operationId": "composio_webhook_webhook_composio",
         "responses": {
           "200": {
