@@ -133,6 +133,16 @@ def test_a_tool_sent_where_a_run_loaded_it_leaves_the_opening_tools_as_they_were
     assert loaded.tools_chars > before.tools_chars
 
 
+def test_a_request_sent_without_tools_is_measured_though_a_run_loaded_one_before() -> None:
+    messages: list[AnyMessage] = [PROMPT, HumanMessage("h", id="asked")]
+
+    without = PromptShape.of(
+        messages, None, model="m", cache_key="k", tool_placements={"write": "asked"}
+    )
+
+    assert without == _shape(messages)
+
+
 def test_a_shape_holds_no_text() -> None:
     shape = _shape([SystemMessage("secret plan"), HumanMessage("my address")], tools="tool text")
 
