@@ -11,7 +11,7 @@ const WIZARD_ANSWERS = {
 /** Answer the three onboarding questions, continuing after each one. */
 export async function completeOnboardingWizard(agent: Agent): Promise<void> {
   await agent.act(
-    "Answer the onboarding questions: pick {profession} as the profession, {need} as what you need help with, and {source} as how you heard about GAIA. Press Continue after each answer.",
+    "Answer the onboarding questions: pick {profession} as the profession, {need} as what you need help with, and {source} as how you heard about GAIA. Press Continue after each answer. You are done as soon as the screen says Meet your GAIA: change nothing there.",
     { params: WIZARD_ANSWERS },
   );
 }
