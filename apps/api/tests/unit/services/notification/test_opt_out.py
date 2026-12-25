@@ -21,6 +21,15 @@ def users() -> Iterator[AsyncMock]:
     with patch(f"{OPT_OUT}.user_repository") as repository:
         repository.set_channel_preferences = AsyncMock()
         repository.set_email_topics = AsyncMock()
+        repository.get = AsyncMock()
+        yield repository
+
+
+@pytest.fixture(autouse=True)
+def outbox() -> Iterator[AsyncMock]:
+    """Fake the outbox stopping everything owes the marketing list removal to."""
+    with patch(f"{OPT_OUT}.outbox_repository") as repository:
+        repository.add = AsyncMock()
         yield repository
 
 

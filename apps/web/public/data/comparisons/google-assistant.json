@@ -3,21 +3,21 @@
   "name": "Google Assistant",
   "domain": "assistant.google.com",
   "tagline": "Google's voice-first virtual assistant",
-  "description": "Google Assistant handles quick voice commands and smart home control. GAIA provides deep workflow automation, email management, and proactive productivity across your tools.",
+  "description": "Gemini is replacing Google Assistant on phones, and it lives on in Google's speakers. GAIA is an assistant for whole jobs, across work and life, from the chat apps you already use.",
   "metaTitle": "Google Assistant vs GAIA: Source-Available Proactive AI",
-  "metaDescription": "Google Assistant vs GAIA: Google Assistant answers when asked but never acts first; GAIA manages email, calendar, and tasks for you. Source-available.",
+  "metaDescription": "Google Assistant is giving way to Gemini on phones. See what it still does on speakers, and how GAIA handles email, research, bookings and routines instead.",
   "keywords": [
     "GAIA vs Google Assistant",
     "Google Assistant for productivity",
     "smart assistant comparison",
     "AI assistant for work"
   ],
-  "intro": "Google Assistant is one of the most widely used virtual assistants in the world. It handles quick queries, controls smart home devices, sets timers, and performs simple tasks through voice commands. It benefits from Google's knowledge graph and deep integration with Android and Google services. But it was designed for consumer convenience, not productivity depth. GAIA is built specifically for knowledge workers who need AI that manages email, automates workflows, and orchestrates their tools.",
+  "intro": "Google Assistant is on its way out. Since September 2026 Gemini has been replacing it on Android phones and tablets, and the switch to go back is gone. For now it's still the assistant on Google's smart speakers and displays, where it does what it always did well: timers, music, quick answers and smart home control.\n\nGAIA was never that kind of assistant. It doesn't answer a hotword or turn off the lights. It takes on jobs: research, email, bookings, documents, follow-ups and weekly routines, by text from the chat apps you already use.",
   "rows": [
     {
       "feature": "Core approach",
-      "gaia": "AI productivity OS that automates email, tasks, and workflows across your tools",
-      "competitor": "Voice-first virtual assistant for quick commands, smart home, and Google services"
+      "gaia": "A personal assistant for work and life that takes a job and brings it back done",
+      "competitor": "A voice assistant for quick commands and smart home control, now replaced by Gemini on phones"
     },
     {
       "feature": "Primary use case",
@@ -60,7 +60,7 @@
     "Full email management with intelligent triage and response drafting",
     "Cross-tool workflow automation across your productivity apps",
     "Graph-based memory that builds a deep understanding of your work",
-    "Source-available with self-hosting for complete privacy"
+    "Source-available with self-hosting on a server you control"
   ],
   "competitorAdvantages": [
     "Voice-first interaction on phones, speakers, and smart displays",
@@ -69,7 +69,7 @@
     "Real-time information from Google Search and Knowledge Graph",
     "Available on nearly every consumer device"
   ],
-  "verdict": "Choose Google Assistant for voice-controlled convenience, smart home management, and quick access to Google services. Choose GAIA for serious productivity automation: managing email, orchestrating workflows, and using AI to handle your work across tools that Google Assistant cannot reach.",
+  "verdict": "Keep Google Assistant on your speakers for timers, music and the lights, for as long as Google supports it. On your phone, Gemini has taken its place. Choose GAIA for the work neither was made for: whole jobs, across your tools, that you hand over by text.",
   "faqs": [
     {
       "question": "Can GAIA do what Google Assistant does?",

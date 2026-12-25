@@ -6,13 +6,13 @@
   "tagline": "All-in-one workspace for notes, wikis, and project management",
   "painPoints": [
     "Setup overhead is immense — building systems takes longer than actually working",
-    "No proactive assistance; Notion waits for you to do everything manually",
-    "AI features are shallow add-ons, not deeply integrated into workflows",
+    "Proactive help means setting up Custom Agents, which need a Business or Enterprise plan",
+    "Full AI features sit on the Business and Enterprise plans; Free and Plus get only a limited trial",
     "Expensive at scale, especially for teams needing advanced permissions",
-    "Mobile experience is sluggish and hard to navigate on smaller screens"
+    "Custom Agent runs use Notion credits, which adds a cost to track"
   ],
   "metaTitle": "Notion Alternatives: AI That Needs No Setup",
-  "metaDescription": "Notion alternatives: Notion has a free tier but you build every system; hosted GAIA is a paid plan that works from Gmail, Calendar and tasks with no setup.",
+  "metaDescription": "Notion alternatives: Notion has a Free plan and AI agents on paid plans; hosted GAIA is one paid plan that works from Gmail, Calendar and your tasks.",
   "keywords": [
     "notion alternative",
     "best notion alternative",
@@ -30,11 +30,11 @@
     "source-available PKM",
     "self-hosted note taking"
   ],
-  "whyPeopleLook": "Notion is powerful but demands a lot from its users. People spend hours building databases, templates, and linked views before they can do any real work. As teams grow, the friction compounds: permission structures get complicated, mobile performance degrades, and the promise of an 'all-in-one' workspace turns into an 'all-or-nothing' maintenance burden. Many users want an assistant that actively helps them — not another canvas they have to fill. GAIA takes the opposite approach: it connects to your existing tools and proactively manages your tasks, email, and calendar without requiring you to rebuild your workflow from scratch.",
+  "whyPeopleLook": "Notion is powerful but asks a lot from its users. People spend hours building databases, templates, and linked views before the workspace fits them. Its AI agents help, but Custom Agents need a Business or Enterprise plan and still work from a workspace someone has to shape. Some people want a personal assistant they can simply message, not another system to set up. GAIA connects to your existing tools and helps manage your tasks, email, and calendar without requiring you to rebuild your workflow from scratch.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Task and to-do management with natural language input",
-    "Meeting notes captured and summarized automatically",
+    "Meeting prep and follow-ups from your calendar and email",
     "Project tracking via Todoist integration and built-in task engine",
     "Knowledge retrieval through graph-based memory and semantic search",
     "Workflow automation replacing manual Notion database triggers"
@@ -42,14 +42,14 @@
   "gaiaAdvantages": [
     "Proactive: GAIA surfaces what needs your attention without you asking",
     "No setup required; connects to Gmail, Google Calendar, and the rest of your tools in minutes",
-    "Source-available and self-hostable so your data stays under your control",
-    "One individual plan at ${{PRO_MONTHLY_PRICE}}/month with no per-seat pricing",
-    "Works across desktop, mobile, web, CLI, Discord, Slack, and Telegram"
+    "Source-available and self-hostable so you can run it on your own server, with the AI model you choose",
+    "One individual plan at ${{PRO_MONTHLY_PRICE}}/month for hosted GAIA",
+    "Works on desktop, web, iMessage, WhatsApp, Telegram, Slack, and Discord"
   ],
   "migrationSteps": [
     "Export your Notion pages and databases as Markdown or CSV",
     "Connect GAIA to Gmail and Google Calendar via OAuth in under two minutes",
-    "Import task lists into GAIA's task manager or your connected Todoist account",
+    "Ask GAIA to add tasks from your exported file, or connect your Todoist account",
     "Let GAIA's memory system ingest your exported notes for semantic search"
   ],
   "faqs": [
@@ -59,7 +59,7 @@
     },
     {
       "question": "How does GAIA's pricing compare to Notion's free tier?",
-      "answer": "Notion has a free tier; hosted GAIA does not. It is a paid plan that manages your email, calendar, and tasks for you. Pro plans start at ${{PRO_MONTHLY_PRICE}}/month. If you self-host, GAIA is free for non-commercial use (plus your own model API costs) — unlike Notion, which restricts self-hosting entirely."
+      "answer": "Notion has a Free plan; hosted GAIA does not. It is a paid plan. Pro plans start at ${{PRO_MONTHLY_PRICE}}/month. It manages your email, calendar, and tasks. If you self-host, GAIA is free for non-commercial use (plus your own model API costs), while Notion does not offer a self-hosted version."
     },
     {
       "question": "Does GAIA have a database or wiki feature?",
@@ -74,32 +74,33 @@
     {
       "feature": "Core purpose",
       "gaia": "Assistant that surfaces what needs attention and acts on it, needing no workspace you build and maintain",
-      "competitor": "All-in-one connected workspace for notes, docs, wikis, and project databases that you build and maintain manually"
+      "competitor": "All-in-one connected workspace for notes, docs, wikis, and project databases, with AI agents that work inside it"
     },
     {
       "feature": "Email management",
       "gaia": "Full Gmail integration: triages inbox, drafts replies, converts emails into tasks or calendar events automatically",
-      "competitor": "No native email integration; emails can only be clipped manually via the Notion Web Clipper browser extension"
+      "competitor": "Notion Agent can search, draft, and send Gmail, and Custom Agents (Business and Enterprise) triage Gmail or Outlook; the Notion Mail app closed in September 2026"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Ambient AI that proactively summarises threads, prepares meeting briefs, writes drafts, and orchestrates cross-tool actions without prompting",
-      "competitor": "Notion AI (paid add-on) assists with writing, summarising, and translating within the Notion editor on demand"
+      "competitor": "Notion Agent does multi-step work and Custom Agents run on their own; full AI is on Business and Enterprise plans"
     },
     {
       "feature": "Automation",
       "gaia": "Natural language multi-step workflows with triggers, conditions, and actions spanning any connected tool",
-      "competitor": "Built-in database automations for simple status changes; advanced cross-tool automation requires Zapier or Make"
+      "competitor": "Database automations plus Custom Agents triggered by schedules, Notion, Slack, mail, and calendar events (Business and Enterprise)"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar integration: reads, creates, and updates events; auto-prepares briefings before meetings",
-      "competitor": "Calendar view for Notion databases with limited Google Calendar sync; no proactive meeting preparation"
+      "competitor": "Notion Calendar app with Google Calendar, plus Custom Agents that schedule and prepare meetings (Business and Enterprise)"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Notion has a Free plan; paid plans are per seat, and Custom Agents need Business or Enterprise."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

@@ -3647,6 +3647,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nurture/why-left/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Why Left
+         * @description Show where the tapped answer leads; records nothing and unsubscribes nobody.
+         */
+        get: operations["nurture_open_why_left"];
+        put?: never;
+        /**
+         * Send Why Left
+         * @description Record the first answer: sent by the opened page, or by the "Not now" button.
+         */
+        post: operations["nurture_send_why_left"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oauth/client-metadata.json": {
         parameters: {
             query?: never;
@@ -3977,6 +4001,26 @@ export interface paths {
          * @description Store the wizard's Q1 and Q2 as soon as they are confirmed.
          */
         put: operations["onboarding_save_answers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/answers/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Draft Answers
+         * @description Keep what the wizard has been told so far, after each question.
+         */
+        put: operations["onboarding_save_draft_answers"];
         post?: never;
         delete?: never;
         options?: never;
@@ -16191,6 +16235,27 @@ export interface components {
             profession: string;
         };
         /**
+         * OnboardingDraft
+         * @description The answers given so far, saved as each question is confirmed.
+         */
+        OnboardingDraft: {
+            /**
+             * Needs
+             * @description The jobs the user handed GAIA (onboarding Q2, up to three)
+             */
+            needs?: components["schemas"]["OnboardingNeed"][];
+            /**
+             * Other Need
+             * @description What the user typed under 'Something else' in Q2, verbatim
+             */
+            other_need?: string | null;
+            /**
+             * Profession
+             * @description User's profession
+             */
+            profession: string;
+        };
+        /**
          * OnboardingNeed
          * @description The pains the user handed GAIA during onboarding (Q2, up to three picks).
          *
@@ -23025,6 +23090,12 @@ export interface components {
             enabled: boolean;
         };
         /**
+         * WhyLeftReason
+         * @description The one-tap answers to "What stopped you?".
+         * @enum {string}
+         */
+        WhyLeftReason: "too_expensive" | "unsure_what_it_does" | "payment_failed" | "not_now";
+        /**
          * WorkCancelled
          * @description Everything one stop cancelled; all empty when the conversation was idle.
          */
@@ -24395,6 +24466,7 @@ export type NotionPageContentUpdatedConfig = components['schemas']['NotionPageCo
 export type NotionPageUpdatedConfig = components['schemas']['NotionPageUpdatedConfig'];
 export type OAuthClientMetadataResponse = components['schemas']['OAuthClientMetadataResponse'];
 export type OnboardingAnswers = components['schemas']['OnboardingAnswers'];
+export type OnboardingDraft = components['schemas']['OnboardingDraft'];
 export type OnboardingNeed = components['schemas']['OnboardingNeed'];
 export type OnboardingPhaseUpdateRequest = components['schemas']['OnboardingPhaseUpdateRequest'];
 export type OnboardingPhaseUpdateResponse = components['schemas']['OnboardingPhaseUpdateResponse'];
@@ -24763,6 +24835,7 @@ export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
 export type WebSignInResponse = components['schemas']['WebSignInResponse'];
 export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
+export type WhyLeftReason = components['schemas']['WhyLeftReason'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
 export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
 export type WorkflowCreatedCard = components['schemas']['WorkflowCreatedCard'];
@@ -36006,6 +36079,126 @@ export interface operations {
             };
         };
     };
+    nurture_open_why_left: {
+        parameters: {
+            query: {
+                reason: components["schemas"]["WhyLeftReason"];
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unknown link */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    nurture_send_why_left: {
+        parameters: {
+            query: {
+                reason: components["schemas"]["WhyLeftReason"];
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unknown link */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     oauth_get_client_metadata: {
         parameters: {
             query?: never;
@@ -36737,6 +36930,57 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OnboardingAnswers"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    onboarding_save_draft_answers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingDraft"];
             };
         };
         responses: {

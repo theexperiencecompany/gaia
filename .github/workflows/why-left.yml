@@ -1,0 +1,34 @@
+# Daily totals of the "was it the price?" email's answers, to Slack, only on days
+# with answers (scripts/ci/lib/why_left.py). No names or addresses: counts only.
+name: Why people left
+
+on:
+  schedule:
+    - cron: "30 3 * * *" # 9:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  why-left:
+    name: Why people left at the price
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: why-left - post yesterday's answer totals to Slack
+        id: why-left
+        shell: python3 scripts/ci/verdict.py check -- bash -e {0}
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+        run: python3 scripts/ci/analytics.py why-left
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: why-left

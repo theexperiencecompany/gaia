@@ -44,6 +44,7 @@ from app.api.v1.endpoints import (
     moment,
     notes,
     notification,
+    nurture,
     oauth,
     onboarding,
     openui_artifacts,
@@ -123,6 +124,7 @@ router.include_router(mail.router, tags=["Mail"])
 router.include_router(file.router, tags=["File"])
 router.include_router(blob.router, tags=["Blob"])
 router.include_router(notification.router, tags=["Notification"])
+router.include_router(nurture.router)
 router.include_router(websocket.router, tags=["WebSocket"])
 router.include_router(webhook_composio.router, tags=["Composio Webhook"])
 router.include_router(briefings.router, tags=["Briefings"])
