@@ -160,7 +160,7 @@ async def _pending(
     return AskPending(
         conversation_id=conversation_id,
         seq=asked.seq,
-        reply=_as_text(said_to(asked.entry.id, entries), conversation_id),
+        reply=_as_text(said_to(asked.entry.id, asked.seq, entries), conversation_id),
         approvals=[
             approval_link(approval_id, conversation_id)
             for work in state.work

@@ -9,7 +9,13 @@ from app.models.conversation_frame_models import EntryFrame
 from app.models.conversation_log_models import Entry, LoggedEntry, Reply, WorkOutcome, WorkStarted
 from app.services.conversation import outcome as outcome_module
 from app.services.conversation.event_stream import StreamedFrame, UnreadableFrames
-from app.services.conversation.outcome import STOPPED, EntryOutcome, await_outcome, entry_outcome
+from app.services.conversation.outcome import (
+    STOPPED,
+    EntryOutcome,
+    await_outcome,
+    entry_outcome,
+    said_to,
+)
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyOutcome
 from tests.unit.services.conversation.log_helpers import (
     finished,
@@ -104,6 +110,43 @@ def test_an_entry_was_told_all_its_attempts_said_and_nothing_said_to_another_mes
     outcome = _outcome(entries)
     assert outcome is not None
     assert [reply.text for reply in outcome.said] == ["on it", "the first half"]
+
+
+def test_a_reply_one_attempt_gave_another_message_is_not_said_to_this_one() -> None:
+    entries: list[Entry] = [
+        fired("wf"),
+        user("u2"),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1", text="for the second"),
+        settled("s1", ["u2"], 0),
+        Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="for the first"),
+        settled("s2", ["wf"], 2, reply_id="r2"),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert [reply.text for reply in outcome.said] == ["for the first"]
+
+
+def test_a_stopped_reply_was_said_to_the_message_it_was_for() -> None:
+    stopped = settled("s1", [], 0, outcome=ReplyOutcome.STOPPED)
+    entries: list[Entry] = [
+        fired("wf"),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1", text="Half an ans"),
+        stop("x"),
+        stopped.model_copy(update={"answered_seqs": (1,)}),
+    ]
+    outcome = _outcome(entries)
+    assert outcome is not None
+    assert [reply.text for reply in outcome.said] == ["Half an ans"]
+
+
+def test_a_reply_still_being_written_is_not_said_yet() -> None:
+    entries: list[Entry] = [
+        _reply("o1", "r1", "on it"),
+        settled("s1", ["wf"], 1),
+        Reply(id="o2", reply_id="r2", attempt_id="a-r1/1", text="D"),
+    ]
+    log = [logged(seq, entry) for seq, entry in enumerate(entries, start=2)]
+    assert [reply.text for reply in said_to("wf", 1, log)] == ["on it"]
 
 
 def test_failed_work_fails_the_entry_even_when_its_reply_answered() -> None:

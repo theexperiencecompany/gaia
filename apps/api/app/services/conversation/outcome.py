@@ -84,21 +84,30 @@ def entry_outcome(
     )
     settled, reply = last_answer(entry_id, entries)
     return EntryOutcome(
-        settled=settled, reply=reply, work=finished, said=said_to(entry_id, entries)
+        settled=settled, reply=reply, work=finished, said=said_to(entry_id, seq, entries)
     )
 
 
-def said_to(entry_id: str, entries: Sequence[LoggedEntry]) -> tuple[Reply, ...]:
-    """Return, in order, every reply of each attempt that answered the entry, also those naming no message."""
+def said_to(entry_id: str, seq: int, entries: Sequence[LoggedEntry]) -> tuple[Reply, ...]:
+    """Return, in order, the settled replies to the entry, and those its attempts gave that name no message.
+
+    A reply still being written is left out: the log holds only how it opened.
+    """
     replies = {e.entry.reply_id: e.entry for e in entries if isinstance(e.entry, Reply)}
-    attempts = {
-        replies[e.entry.reply_id].run_id
+    settles = [
+        e.entry
         for e in entries
-        if isinstance(e.entry, ReplySettled)
-        and entry_id in e.entry.answers
-        and e.entry.reply_id in replies
+        if isinstance(e.entry, ReplySettled) and e.entry.reply_id in replies
+    ]
+    # A stopped reply answers no message, and keeps the seqs of those it was for.
+    to_it = {s.reply_id for s in settles if entry_id in s.answers or seq in (s.answered_seqs or ())}
+    attempts = {replies[reply_id].run_id for reply_id in to_it}
+    beside = {
+        s.reply_id
+        for s in settles
+        if not (s.answers or s.answered_seqs) and replies[s.reply_id].run_id in attempts
     }
-    return tuple(reply for reply in replies.values() if reply.run_id in attempts)
+    return tuple(reply for reply in replies.values() if reply.reply_id in to_it | beside)
 
 
 def last_answer(
