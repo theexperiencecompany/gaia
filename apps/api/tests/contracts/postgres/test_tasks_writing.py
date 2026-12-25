@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -253,6 +254,18 @@ async def test_taking_off_what_is_not_there_is_refused(attempt: Attempt, why: st
     with pytest.raises(AppError) as refused:
         await attempt()
     assert refused.value.message == why
+
+
+async def test_a_line_two_take_off_at_once_is_gone_once_and_the_other_is_told() -> None:
+    task = await _make(checklist=["x", "y"])
+    line = await _line(task.id)
+    ends = await asyncio.gather(
+        *(writing.remove_checklist_item(ME, task.id, line) for _ in range(2)),
+        return_exceptions=True,
+    )
+    refused = [end for end in ends if isinstance(end, AppError)]
+    assert [each.message for each in refused] == ["That line isn't on this checklist"]
+    assert [left.title for left in await task_repository.checklist(task.id)] == ["y"]
 
 
 async def test_a_task_cannot_build_on_itself_or_on_one_that_is_gone() -> None:
