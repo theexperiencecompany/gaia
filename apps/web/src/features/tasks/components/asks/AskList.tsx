@@ -2,21 +2,39 @@
 
 import { useState } from "react";
 
-import { AskRow } from "@/features/tasks/components/asks/AskRow";
-import { type AskingTask, groupsOf } from "@/features/tasks/model/askModel";
+import { AppMark, AskMark } from "@/features/tasks/components/asks/AppMark";
+import { AskCard } from "@/features/tasks/components/asks/AskCard";
+import { AskLine } from "@/features/tasks/components/asks/AskLine";
+import { QuickRepliesCard } from "@/features/tasks/components/asks/QuickRepliesCard";
+import {
+  dueWords,
+  isQuickReplies,
+  QUICK_REPLIES_QUESTION,
+  quickRepliesLine,
+} from "@/features/tasks/model/askModel";
+import type {
+  AskGroupView,
+  AskItem,
+} from "@/features/tasks/model/askModel.types";
+
+const MARK_SIZE = 24;
 
 /** Everything that waits for you, under what there is to do about it. One is open at a time. */
 export function AskList({
-  tasks,
+  groups,
   onOpenPage,
 }: {
-  tasks: AskingTask[];
-  onOpenPage: (task: AskingTask) => void;
+  groups: AskGroupView[];
+  onOpenPage: (item: AskItem) => void;
 }) {
   const [openId, setOpenId] = useState<string>();
+  const lineOf = (item: AskItem) => ({
+    isOpen: item.id === openId,
+    onToggle: () => setOpenId(item.id === openId ? undefined : item.id),
+  });
   return (
     <div className="@container space-y-6">
-      {groupsOf(tasks).map((group) => (
+      {groups.map((group) => (
         <section key={group.key} aria-labelledby={`asks-${group.key}`}>
           <h3
             id={`asks-${group.key}`}
@@ -24,21 +42,37 @@ export function AskList({
           >
             {group.title}
             <span className="text-sm font-normal tabular-nums text-ink-faint">
-              {group.tasks.length}
+              {group.items.length}
             </span>
           </h3>
           <ul>
-            {group.tasks.map((task) => (
-              <AskRow
-                key={task.id}
-                task={task}
-                isOpen={task.id === openId}
-                onToggle={() =>
-                  setOpenId(task.id === openId ? undefined : task.id)
-                }
-                onOpenPage={() => onOpenPage(task)}
-              />
-            ))}
+            {group.items.map((item) =>
+              isQuickReplies(item) ? (
+                <AskLine
+                  key={item.id}
+                  {...lineOf(item)}
+                  mark={<AppMark id="gmail" size={MARK_SIZE} />}
+                  happened={quickRepliesLine(item)}
+                  question={QUICK_REPLIES_QUESTION}
+                >
+                  <QuickRepliesCard
+                    item={item}
+                    onOpenPage={() => onOpenPage(item)}
+                  />
+                </AskLine>
+              ) : (
+                <AskLine
+                  key={item.id}
+                  {...lineOf(item)}
+                  mark={<AskMark task={item} size={MARK_SIZE} />}
+                  happened={item.ask.happened}
+                  question={item.ask.prompt}
+                  due={dueWords(item)}
+                >
+                  <AskCard task={item} onOpenPage={() => onOpenPage(item)} />
+                </AskLine>
+              ),
+            )}
           </ul>
         </section>
       ))}

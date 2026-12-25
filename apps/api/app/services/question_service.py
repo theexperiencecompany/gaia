@@ -12,10 +12,12 @@ from typing import Literal
 
 from app.agents.prompts.wait_prompts import question_answered_brief
 from app.constants.waits import WaitCondition, WaiterKind
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
+from app.models.task_ask_models import KeptAsk
 from app.models.task_models import TaskAnswer, TaskDocument
 from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
@@ -60,6 +62,19 @@ async def ask_question(
             connects_integration=connects_integration,
         ),
     )
+
+
+async def list_in_short(asked: WaitDocument, *, happened: str, question: str) -> None:
+    """Have a task's list show an open question as what came up, then what is asked; a chat has no list."""
+    if asked.waiter is WaiterKind.TASK:
+        await task_ask_repository.keep(
+            KeptAsk(
+                user_id=asked.user_id,
+                task_id=asked.waiter_id,
+                happened=happened,
+                question=question,
+            )
+        )
 
 
 async def ask_for_task(

@@ -5,7 +5,7 @@ import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
 import { DraftField } from "@/features/tasks/components/asks/DraftField";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import type { AskingTask } from "@/features/tasks/model/askModel";
+import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** What you say yes to, pick from or answer: the mail, the choices, or a line of your own. */
 export function AskContent({
@@ -55,13 +55,20 @@ export function AskContent({
         />
       </div>
     );
-  if (!ask.preview) return null;
+  if (ask.details.length === 0) return null;
   return (
-    <p
-      dir="auto"
-      className="max-h-80 overflow-y-auto whitespace-pre-line text-ink [overflow-wrap:anywhere]"
-    >
-      {ask.preview}
-    </p>
+    <dl className="grid max-h-96 grid-cols-[auto_1fr] gap-x-4 gap-y-1 overflow-y-auto">
+      {ask.details.map((detail) => (
+        <div key={detail.label} className="contents">
+          <dt className="text-ink-muted">{detail.label}</dt>
+          <dd
+            dir="auto"
+            className="whitespace-pre-line text-ink [overflow-wrap:anywhere]"
+          >
+            {detail.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -82,6 +82,13 @@ def upgrade() -> None:
             "that is asked",
         ),
         sa.Column(
+            "commits",
+            sa.Boolean(),
+            server_default="false",
+            nullable=False,
+            comment="Whether a yes agrees to or promises something in the user's name",
+        ),
+        sa.Column(
             "remind_at",
             sa.DateTime(timezone=True),
             nullable=True,

@@ -31,6 +31,7 @@ from app.constants.tasks import (
 from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
+from app.models.hil_models import ApprovalDetail
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_ask_models import AskDraft, AskFact, AskMail
 from app.models.task_record_models import RunRecord
@@ -634,7 +635,8 @@ class TaskAsk(BaseModel):
     kind: TaskNeed
     id: str
     prompt: str
-    preview: str | None = None
+    #: What a call does, in labelled lines, when that is what the user allows.
+    details: list[ApprovalDetail] = Field(default_factory=list)
     choices: list[str] = Field(default_factory=list)
     asked_at: datetime
     #: One sentence on what it is about; None when only the question is known.
@@ -643,6 +645,8 @@ class TaskAsk(BaseModel):
     mail: AskMail | None = None
     facts: list[AskFact] = Field(default_factory=list)
     draft: AskDraft | None = None
+    #: A yes binds the user to something.
+    commits: bool = False
     #: Why the last yes did not go out.
     problem: str | None = None
 

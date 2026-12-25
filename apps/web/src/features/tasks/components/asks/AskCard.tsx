@@ -1,15 +1,15 @@
 "use client";
 
-import { ArrowExpand01Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
+import { FullPageButton } from "@/features/tasks/components/asks/FullPageButton";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { canWait, mainButton } from "@/features/tasks/model/askButtons";
-import type { AskingTask } from "@/features/tasks/model/askModel";
+import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** An ask opened in the list: why, what goes out, what happens then, and the ways to answer. */
 export function AskCard({
@@ -91,16 +91,7 @@ export function AskCard({
             Remind me tomorrow
           </GaiaButton>
         )}
-        <GaiaButton
-          size="sm"
-          variant="raised-ghost"
-          tone="body"
-          onPress={onOpenPage}
-          className="ml-auto text-sm"
-        >
-          <ArrowExpand01Icon className="size-3.5" />
-          Full page
-        </GaiaButton>
+        <FullPageButton onPress={onOpenPage} />
       </div>
     </div>
   );

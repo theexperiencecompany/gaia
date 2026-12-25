@@ -64,6 +64,8 @@ class KeptAsk(OwnedDocument):
     mail: AskMail | None = None
     #: None when the question itself is what is asked.
     draft: AskDraft | None = None
+    #: A yes agrees to or promises something in the user's name, so it is theirs to weigh by itself.
+    commits: bool = False
     #: Put off by the user until then.
     remind_at: datetime | None = None
     #: The user said yes: it goes out then, unless they take it back before.

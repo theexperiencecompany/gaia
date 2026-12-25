@@ -22,7 +22,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.agent_config import get_user_id, read_agent_configurable
 from app.models.wait_models import WaitDocument
 from app.services.hil.notify import notify_question_pending
-from app.services.question_service import ask_question
+from app.services.question_service import ask_question, list_in_short
 from app.services.wait_service import wait_for_user
 
 
@@ -30,6 +30,8 @@ class AskUserArgs(BaseModel):
     """The question ask_user puts to the user, as the model sent it."""
 
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    #: What came up; None when the question says it all.
+    happened: Annotated[str, StringConstraints(strip_whitespace=True)] | None = None
     about: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     choices: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]] | None = (
         None
@@ -37,12 +39,13 @@ class AskUserArgs(BaseModel):
 
     @property
     def worded(self) -> str:
-        """The question as the user reads it, its choices after it as one: "Work, Personal or Family?"."""
+        """The question as the user reads it: what came up, then its choices as one: "Work, Personal or Family?"."""
+        asked = f"{self.happened} {self.question}" if self.happened else self.question
         if not self.choices:
-            return self.question
+            return asked
         *rest, last = self.choices
         offered = f"{', '.join(rest)} or {last}" if rest else last
-        return f"{self.question} {offered}?"
+        return f"{asked} {offered}?"
 
 
 @tool(
@@ -59,8 +62,7 @@ class AskUserArgs(BaseModel):
 async def ask_user(
     question: Annotated[
         str,
-        "One concrete question in the user's words, with what you already tried when that "
-        "helps them answer. Never two questions.",
+        "One concrete question in the user's words, 120 characters at most. Never two questions.",
     ],
     about: Annotated[
         str,
@@ -68,6 +70,12 @@ async def ask_user(
         "'the dentist booking'. A reply naming it answers this question.",
     ],
     config: RunnableConfig,
+    happened: Annotated[
+        str | None,
+        "What came up, as one short sentence read right before the question: 'Notion has two "
+        "workspaces called Acme.' With what you already tried when that helps them answer. Leave "
+        "it out when the question says it all.",
+    ] = None,
     choices: Annotated[
         list[str] | None, "The options to pick from, when the answer is one of a few."
     ] = None,
@@ -80,7 +88,7 @@ async def ask_user(
     if choices is not None and not all(choice.strip() for choice in choices):
         raise ToolException("Each choice needs words; leave out the blank one.")
     try:
-        args = AskUserArgs(question=question, about=about, choices=choices)
+        args = AskUserArgs(question=question, happened=happened, about=about, choices=choices)
     except ValidationError as e:
         raise ToolException("Ask one concrete question; this one has no words.") from e
     integration = None
@@ -118,6 +126,8 @@ async def ask_user(
                 "This run has nobody to ask. Finish with finish_task and say in the result what "
                 "is missing."
             )
+        if args.happened:
+            await list_in_short(asked, happened=args.happened, question=args.question)
         connection = None
         if integration is not None:
             connection = await wait_for_user(

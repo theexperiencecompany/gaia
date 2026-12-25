@@ -27,7 +27,7 @@ from app.db.repositories.tasks import task_repository
 from app.models.execute_models import DispatchErrorKind
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.task_ask_models import KeptAskUpdate
-from app.models.task_models import TaskExtras
+from app.models.task_models import TaskExtras, TaskUpdate
 from app.schemas.tasks import TaskCreateRequest
 from app.services.mail import thread_reader
 from app.services.outbox.drain import drain_outbox
@@ -371,6 +371,30 @@ async def test_news_brings_back_what_was_left_for_tomorrow(gmail: Mailbox, page:
     ask = await page.ask()
     assert ask is not None
     assert ask["draft"]["body"] == OFFER
+
+
+async def test_a_reply_that_binds_the_user_is_theirs_to_decide(gmail: Mailbox, page: Page) -> None:
+    gmail.receive(THREAD, datetime.now(UTC), sender=DANA, body="$79,012 is fine. Deal?")
+    gmail.says = [
+        decision(
+            draft="write",
+            draft_text="Deal.",
+            commits=True,
+            happened="Dana takes $79,012.",
+            send_question="Say deal?",
+        )
+    ]
+    await page.look()
+    ask = await page.ask()
+    assert ask is not None
+    assert (ask["kind"], ask["group"], ask["commits"]) == ("draft", "decide", True)
+
+
+async def test_a_nudge_is_a_follow_up_whatever_it_says(gmail: Mailbox, page: Page) -> None:
+    waits = TaskUpdate(flags=[TaskFlag.WAITING_FOR_REPLY])
+    await task_repository.update(page.task_id, user_id=ME, update=waits)
+    ask = await page.ask()
+    assert ask is not None and ask["group"] == "follow_up"
 
 
 async def test_a_question_is_shown_with_what_it_is_about(gmail: Mailbox, page: Page) -> None:

@@ -27,6 +27,7 @@ from app.constants.tasks import (
     WatchTemplate,
     WebhookSigning,
 )
+from app.models.hil_models import ApprovalDetail
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_ask_models import AskDraft, AskFact, AskMail
 from app.models.task_models import (
@@ -350,9 +351,14 @@ class TaskAskResponse(ResponseModel):
     draft: AskDraft | None = Field(
         default=None, description="The mail that goes out when they say yes"
     )
+    commits: bool = Field(
+        default=False, description="Whether a yes agrees to or promises something in their name"
+    )
     after: str | None = Field(default=None, description="What GAIA does once they did")
     problem: str | None = Field(default=None, description="Why their last yes did not go out")
-    preview: str | None = None
+    details: list[ApprovalDetail] = Field(
+        default_factory=list, description="What a yes allows, in labelled lines"
+    )
     choices: list[str]
 
 

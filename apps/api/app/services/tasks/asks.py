@@ -8,10 +8,12 @@ from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.waits import wait_repository
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.task_ask_models import AskDraft, KeptAsk
 from app.models.task_models import TaskApp, TaskAsk, TaskDocument
 from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskAskResponse
+from app.services.conversation.work_log import logged_request
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
 
 #: What happened and what the user is asked, where only code can know it; {app} is the app it needs.
@@ -38,15 +40,21 @@ async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
         if wait.waiter is not WaiterKind.CHAT and wait.waiter_id not in put_off:
             asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id))
     for task_id, approval in (await approval_ledger_repository.pending_by_task(user_id)).items():
-        asks[task_id] = TaskAsk(
-            task_id=task_id,
-            kind=TaskNeed.APPROVAL,
-            id=approval.approval_id,
-            prompt=approval.summary,
-            preview=approval.preview or None,
-            asked_at=approval.created_at,
-        )
+        asks[task_id] = await _of_approval(task_id, approval)
     return asks
+
+
+async def _of_approval(task_id: str, approval: ApprovalLedgerDocument) -> TaskAsk:
+    """Return a call GAIA stopped at, as its card in the chat describes it."""
+    asked = await logged_request(approval.conversation_id, approval.user_id, approval.approval_id)
+    return TaskAsk(
+        task_id=task_id,
+        kind=TaskNeed.APPROVAL,
+        id=approval.approval_id,
+        prompt=f"{approval.summary}?",
+        details=asked.description.details if asked is not None else [],
+        asked_at=approval.created_at,
+    )
 
 
 def _of_draft(ask: KeptAsk) -> TaskAsk:
@@ -63,13 +71,14 @@ def _of_draft(ask: KeptAsk) -> TaskAsk:
         mail=ask.mail,
         facts=ask.facts,
         draft=ask.draft,
+        commits=ask.commits,
         problem=ask.problem,
     )
 
 
 def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
-    """Return an open question, with what happened when that was kept for this very question."""
-    about = kept if kept is not None and kept.question == wait.subject_name else None
+    """Return an open question; in its short words when those were kept for this very one."""
+    about = kept if kept is not None and kept.question in wait.subject_name else None
     asked = TaskAsk(
         task_id=wait.waiter_id,
         kind=TaskNeed.QUESTION,
@@ -82,6 +91,7 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
         return asked
     return asked.model_copy(
         update={
+            "prompt": about.question,
             "happened": about.happened,
             "because": about.because,
             "mail": about.mail,
@@ -114,16 +124,16 @@ def shown_ask(
         )
     return TaskAskResponse(
         **ask.model_dump(exclude={"task_id", "asked_at"}),
-        group=_group_of(task, need),
+        group=_group_of(task, ask),
         after=_after(ask.draft, zone, now) if ask.draft is not None else None,
     )
 
 
-def _group_of(task: TaskDocument, need: TaskNeed) -> AskGroup:
-    if need is not TaskNeed.DRAFT:
-        return AskGroup.DECIDE
-    went_quiet = TaskFlag.WAITING_FOR_REPLY in task.flags
-    return AskGroup.FOLLOW_UP if went_quiet else AskGroup.REPLY
+def _group_of(task: TaskDocument, ask: TaskAsk) -> AskGroup:
+    if ask.kind is TaskNeed.DRAFT and TaskFlag.WAITING_FOR_REPLY in task.flags:
+        return AskGroup.FOLLOW_UP
+    is_plain_reply = ask.kind is TaskNeed.DRAFT and not ask.commits
+    return AskGroup.REPLY if is_plain_reply else AskGroup.DECIDE
 
 
 def _app_in_the_way(apps: Sequence[TaskApp]) -> str:

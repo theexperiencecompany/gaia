@@ -11,6 +11,7 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { AskList } from "@/features/tasks/components/asks/AskList";
 import { AskPage } from "@/features/tasks/components/asks/AskPage";
+import { QuickRepliesPage } from "@/features/tasks/components/asks/QuickRepliesPage";
 import { NewTodoRow } from "@/features/tasks/components/NewTask";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
 import OwnerSection from "@/features/tasks/components/OwnerSection";
@@ -26,7 +27,13 @@ import {
   useTaskActions,
   useTasks,
 } from "@/features/tasks/hooks/useTasks";
-import { groupsOf, isAsking } from "@/features/tasks/model/askModel";
+import {
+  groupsOf,
+  isAsking,
+  isQuickReplies,
+  QUICK_REPLIES_ID,
+} from "@/features/tasks/model/askModel";
+import type { AskItem } from "@/features/tasks/model/askModel.types";
 import type { Assignee, Task } from "@/features/tasks/model/taskModel.types";
 import {
   appsIn,
@@ -146,9 +153,8 @@ export default function TasksBoard({
   const tick = (task: Task) => void toggleDone(task);
 
   const shown = tasks.filter((task) => matchesView(task, view));
-  const needsYou = groupsOf(shown.filter(isAsking)).flatMap(
-    (group) => group.tasks,
-  );
+  const askGroups = groupsOf(shown.filter(isAsking));
+  const needsYou = askGroups.flatMap((group) => group.items);
   const topLevel = shown.filter((task) => !task.parentId);
   const mine = topLevel.filter(
     (task) => task.assignee === "you" && !isAsking(task),
@@ -156,30 +162,35 @@ export default function TasksBoard({
   const gaias = topLevel.filter(
     (task) => task.assignee === "gaia" && !isAsking(task),
   );
-  const at = isDetails ? -1 : needsYou.findIndex((task) => task.id === openId);
-  const onStepTo = (task?: Task) => task && (() => open(task));
+  const at = isDetails ? -1 : needsYou.findIndex((item) => item.id === openId);
+  const asked = needsYou[at];
+  const onStepTo = (item?: AskItem) => item && (() => open(item));
+  const place = {
+    at: at + 1,
+    of: needsYou.length,
+    onBack: onStepTo(needsYou[at - 1]),
+    onNext: onStepTo(needsYou[at + 1]),
+  };
 
   return (
     <SelectedTask.Provider value={openId ?? undefined}>
-      {at !== -1 && (
-        <AskPage
-          key={needsYou[at].id}
-          task={needsYou[at]}
-          place={{
-            at: at + 1,
-            of: needsYou.length,
-            onBack: onStepTo(needsYou[at - 1]),
-            onNext: onStepTo(needsYou[at + 1]),
-          }}
-          onClose={close}
-          onDetails={() => setIsDetails(true)}
-        />
-      )}
+      {asked &&
+        (isQuickReplies(asked) ? (
+          <QuickRepliesPage item={asked} place={place} onClose={close} />
+        ) : (
+          <AskPage
+            key={asked.id}
+            task={asked}
+            place={place}
+            onClose={close}
+            onDetails={() => setIsDetails(true)}
+          />
+        ))}
       {/* Kept mounted under an ask's page, so going back finds the list where it was. */}
       <main
         className={cn(
           "h-full w-full overflow-y-auto text-ink",
-          at !== -1 && "hidden",
+          asked && "hidden",
         )}
       >
         <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
@@ -251,7 +262,7 @@ export default function TasksBoard({
 
           {needsYou.length > 0 && (
             <section aria-labelledby="section-needs-you">
-              <AskList tasks={needsYou} onOpenPage={open} />
+              <AskList groups={askGroups} onOpenPage={open} />
             </section>
           )}
 
@@ -328,7 +339,8 @@ export default function TasksBoard({
         />
       )}
 
-      {openId && at === -1 && (
+      {/* An ask opens on its page, which waits for the list to say it is one. */}
+      {openId && openId !== QUICK_REPLIES_ID && !asked && !isPending && (
         <OpenedTask
           key={openId}
           id={openId}

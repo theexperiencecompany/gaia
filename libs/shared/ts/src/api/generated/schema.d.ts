@@ -18804,6 +18804,17 @@ export interface components {
             because: string | null;
             /** Choices */
             choices: string[];
+            /**
+             * Commits
+             * @description Whether a yes agrees to or promises something in their name
+             * @default false
+             */
+            commits: boolean;
+            /**
+             * Details
+             * @description What a yes allows, in labelled lines
+             */
+            details: components["schemas"]["ApprovalDetail"][];
             /** @description The mail that goes out when they say yes */
             draft: components["schemas"]["AskDraft"] | null;
             /**
@@ -18823,8 +18834,6 @@ export interface components {
             kind: components["schemas"]["TaskNeed"];
             /** @description The mail it is about, as it came in */
             mail: components["schemas"]["AskMail"] | null;
-            /** Preview */
-            preview: string | null;
             /**
              * Problem
              * @description Why their last yes did not go out

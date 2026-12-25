@@ -93,6 +93,10 @@ class MailDecision(BaseModel):
         "who is not on it; empty for a reply"
     )
     draft_text: str = Field(description="The whole mail when draft is write; empty otherwise")
+    commits: bool = Field(
+        description="Whether sending your draft binds the user: it agrees, accepts, declines, "
+        "promises, books, sets a time or a price; false when it only answers, thanks or asks"
+    )
     announced_but_missing: str = Field(
         description="What your own draft_text says is in it or with it and is not, like a file or a "
         "list; empty when it holds all it announces, or draft is not write"

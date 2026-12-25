@@ -43,6 +43,7 @@ _NOTHING_MORE = MailDecision(
     draft=DraftChange.KEEP,
     write_to="",
     draft_text="",
+    commits=False,
     announced_but_missing="",
     question="",
     happened="Priya wants the floor plan.",

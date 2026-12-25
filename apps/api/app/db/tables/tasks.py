@@ -524,6 +524,12 @@ class TaskAskRow(Base):
         comment="The mail that goes out on a yes, as it is shown; NULL when the question is all "
         "that is asked",
     )
+    commits: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default="false",
+        comment="Whether a yes agrees to or promises something in the user's name",
+    )
     remind_at: Mapped[datetime | None] = mapped_column(
         AwareDateTime(), comment="The user put it off until then; news on the task ends that"
     )

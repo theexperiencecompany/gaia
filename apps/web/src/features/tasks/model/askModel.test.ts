@@ -3,11 +3,11 @@ import { addDays, format } from "date-fns";
 import { describe, expect, it } from "vitest";
 
 import {
-  type AskingTask,
   cutAtFacts,
   dueWords,
   groupsOf,
 } from "@/features/tasks/model/askModel";
+import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 import { NO_WHEN, onDate } from "@/features/tasks/model/whenModel";
 
@@ -25,10 +25,15 @@ const due = (days: number, time?: string) =>
     others: [],
   }) as unknown as Task;
 
-const asking = (id: string, group: string, days?: number) =>
+const asking = (
+  id: string,
+  group: string,
+  days?: number,
+  body = "Hi. ".repeat(80),
+) =>
   ({
     id,
-    ask: { group },
+    ask: { group, problem: null, draft: { body } },
     when: days === undefined ? NO_WHEN : due(days).when,
     others: [],
   }) as unknown as AskingTask;
@@ -70,11 +75,45 @@ describe("groupsOf", () => {
       asking("soon", "reply", 1),
     ]);
     expect(
-      groups.map(({ title, tasks }) => [title, tasks.map((task) => task.id)]),
+      groups.map(({ title, items }) => [title, items.map((item) => item.id)]),
     ).toEqual([
       ["Decide", ["choice"]],
       ["Reply", ["soon", "later", "undated"]],
     ]);
+  });
+});
+
+describe("short replies", () => {
+  const short = (id: string, group = "reply") =>
+    asking(id, group, undefined, "Yes, at 10.");
+  const replies = (tasks: AskingTask[]) =>
+    groupsOf(tasks).flatMap((group) => group.items.map((item) => item.id));
+
+  it("stand together on the last line under Reply once there are three", () => {
+    const long = asking("long", "reply");
+    expect(replies([short("a"), long, short("b"), short("c")])).toEqual([
+      "long",
+      "quick-replies",
+    ]);
+    expect(replies([short("a"), short("b"), long])).toEqual(["a", "b", "long"]);
+  });
+
+  it("never take in one that binds you, follows up, is due, explained, or did not go out before", () => {
+    const but = (id: string, ask: Partial<AskingTask["ask"]>) => {
+      const task = short(id);
+      return { ...task, ask: { ...task.ask, ...ask } };
+    };
+    expect(
+      replies([
+        short("deal", "decide"),
+        short("nudge", "follow_up"),
+        but("refused", { problem: "Gmail didn't send this." }),
+        but("explained", { because: "You paid $72,000 last year." }),
+        asking("due", "reply", 3, "Yes, at 10."),
+        short("a"),
+        short("b"),
+      ]),
+    ).toEqual(["deal", "due", "refused", "explained", "a", "b", "nudge"]);
   });
 });
 

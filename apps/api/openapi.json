@@ -28360,6 +28360,20 @@
             "title": "Choices",
             "type": "array"
           },
+          "commits": {
+            "default": false,
+            "description": "Whether a yes agrees to or promises something in their name",
+            "title": "Commits",
+            "type": "boolean"
+          },
+          "details": {
+            "description": "What a yes allows, in labelled lines",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDetail"
+            },
+            "title": "Details",
+            "type": "array"
+          },
           "draft": {
             "anyOf": [
               {
@@ -28413,17 +28427,6 @@
             ],
             "description": "The mail it is about, as it came in"
           },
-          "preview": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preview"
-          },
           "problem": {
             "anyOf": [
               {
@@ -28452,9 +28455,10 @@
           "mail",
           "facts",
           "draft",
+          "commits",
           "after",
           "problem",
-          "preview",
+          "details",
           "choices"
         ],
         "title": "TaskAskResponse",

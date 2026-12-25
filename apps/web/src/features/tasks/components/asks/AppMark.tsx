@@ -2,7 +2,7 @@ import Image from "next/image";
 
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import { TaskGlyph } from "@/features/tasks/components/TaskGlyph";
-import type { AskingTask } from "@/features/tasks/model/askModel";
+import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** The apps that have a Mac icon of their own, by their integration id. */
 const MAC_ICONS: Record<string, string> = {

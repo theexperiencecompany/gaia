@@ -1,5 +1,5 @@
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import type { AskingTask } from "@/features/tasks/model/askModel";
+import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 export interface AskButton {
   label: string;

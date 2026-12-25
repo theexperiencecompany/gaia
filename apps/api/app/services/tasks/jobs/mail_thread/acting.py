@@ -176,6 +176,7 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
             mail=mail_that_came_in(decision, look.facts),
             facts=proven_facts(decision, look.facts, mail=mail.body if mail else ""),
             draft=mail,
+            commits=mail is not None and decision.commits,
             # Put off until tomorrow, it comes back sooner when the thread moved.
             remind_at=before.remind_at if before and not look.facts.is_news else None,
         )

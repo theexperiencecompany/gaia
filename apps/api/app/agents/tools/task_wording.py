@@ -92,7 +92,9 @@ def show_task(task: TaskDetailResponse, timezone: str) -> Shown:
     if task.related:
         shown["builds_on"] = [link.model_dump(mode="json") for link in task.related]
     if task.ask is not None:
-        shown["asking_the_user"] = task.ask.prompt
+        shown["asking_the_user"] = " ".join(
+            part for part in (task.ask.happened, task.ask.prompt) if part
+        )
     if task.delivery is not None:
         shown["tells_the_user"] = task.delivery.value
     if task.notes or task.assignee is TaskAssignee.GAIA:
