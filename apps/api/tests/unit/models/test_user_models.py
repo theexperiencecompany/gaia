@@ -5,7 +5,9 @@ from datetime import UTC, datetime
 from pydantic import ValidationError
 import pytest
 
+from app.constants.email import EmailTopic
 from app.models.user_models import (
+    AuthenticatedUser,
     BioStatus,
     OnboardingNeed,
     OnboardingPhase,
@@ -205,3 +207,16 @@ class TestOnboardingPreferencesLanguage:
     @pytest.mark.parametrize("raw", ["", "  ", "123", "x", "deutsch", "*-DE"])
     def test_anything_that_is_not_a_language_tag_is_unset(self, raw: str) -> None:
         assert OnboardingPreferences(language=raw).language is None
+
+
+def test_a_choice_only_a_newer_build_knows_is_left_out_and_the_account_still_loads() -> None:
+    account = {"id": "c6c289e49e9c05b214586038", "email": "user@example.com"}
+    topics = {"tips": False, "a_later_topic": False}
+
+    stored = UserDocument.model_validate({**account, "email_topic_prefs": topics})
+    signed_in = AuthenticatedUser.model_validate(
+        {"user_id": account["id"], "email_topic_prefs": topics}
+    )
+
+    assert stored.email_topic_prefs == signed_in.email_topic_prefs == {EmailTopic.TIPS: False}
+    assert UserDocument.model_validate(account).email_topic_prefs is None

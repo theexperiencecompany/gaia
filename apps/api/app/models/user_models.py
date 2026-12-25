@@ -48,18 +48,23 @@ NEEDS_MAX_SELECTION = 3
 #: TS onboarding questions — the field's maxLength must match or typing goes dead.
 PROFESSION_MAX_LENGTH = 80
 
-_KNOWN_FEATURE_FLAGS = frozenset(FeatureFlag)
 
+def _only_known(names: type[StrEnum]) -> BeforeValidator:
+    """Leave out choices under a name this build lacks: a retired one, or a newer build's after a rollback."""
+    known = frozenset(names)
 
-def _drop_retired_flags(value: object) -> object:
-    # Choices outlive their flag; a retired key must not fail the auth read of the user.
-    if isinstance(value, Mapping):
-        return {flag: enabled for flag, enabled in value.items() if flag in _KNOWN_FEATURE_FLAGS}
-    return value
+    def keep_known(value: object) -> object:
+        if isinstance(value, Mapping):
+            return {name: chosen for name, chosen in value.items() if name in known}
+        return value
+
+    return BeforeValidator(keep_known)
 
 
 #: A user's own on/off choices for user-facing flags (see app/config/feature_flags.py).
-FeatureFlagChoices = Annotated[dict[FeatureFlag, bool], BeforeValidator(_drop_retired_flags)]
+FeatureFlagChoices = Annotated[dict[FeatureFlag, bool], _only_known(FeatureFlag)]
+#: Topics of email a user turned on or off by themselves; an unset one is on.
+EmailTopicChoices = Annotated[dict[EmailTopic, bool], _only_known(EmailTopic)]
 
 
 def clean_profession(value: str) -> str:
@@ -457,8 +462,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     onboarding: OnboardingSubdocument | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
-    #: Topics of email turned on or off by themselves; an unset one is on.
-    email_topic_prefs: dict[EmailTopic, bool] | None = None
+    email_topic_prefs: EmailTopicChoices | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     # Order in which a proactive message picks its ONE chat platform; unset
@@ -568,7 +572,7 @@ class AuthenticatedUser(BaseModel):
     # ``GET /me`` keeps serving them.
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
-    email_topic_prefs: dict[EmailTopic, bool] | None = None
+    email_topic_prefs: EmailTopicChoices | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     chat_channel_priority: list[ChatChannel] | None = None
