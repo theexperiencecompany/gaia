@@ -111,6 +111,20 @@ def test_a_step_timed_by_what_changed_is_slower_only_past_its_limit(
     assert [(slow.key, slow.usual) for slow in ci_speed.slowdowns(over, {})] == [(key, limit)]
 
 
+def test_the_job_of_a_limited_step_is_not_compared_with_its_own_average() -> None:
+    job, step = (
+        "merge queue: verify-python",
+        "merge queue: verify-python / Run this job's checks through nx",
+    )
+    other = f"{job} / Set up job"
+    runs = [
+        Run("", str(n), {job: s + 20, step: s, other: setup})
+        for n, (s, setup) in enumerate((*((85.0, 30.0),) * 10, *((300.0, 90.0),) * 3))
+    ]
+
+    assert [slow.key for slow in ci_speed.slowdowns(runs, {})] == [other]
+
+
 def test_a_time_a_person_accepted_is_the_new_usual() -> None:
     runs = _runs(*USUAL, 150, 160, 170)
 
