@@ -329,6 +329,13 @@ class WorkFinished(_Entry):
         """Return whether the run ended leaving its proposals to the user, so its approvals still wait."""
         return self.continued_by_decision and self.outcome is WorkOutcome.DONE
 
+    @property
+    def shown_to_model(self) -> bool:
+        """Return whether the result says anything: stopped work, and work that delivered its own result, do not."""
+        if self.outcome is WorkOutcome.CANCELLED:
+            return False
+        return bool(self.report or self.note) or not self.nothing_for_user
+
 
 class WaitMet(_Entry):
     """The user did what this conversation's work was waiting on; it wakes the step like a message."""

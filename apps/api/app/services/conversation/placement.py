@@ -11,7 +11,6 @@ from collections.abc import Collection, Sequence
 
 from app.models.chat_models import ReactionBy
 from app.models.conversation_log_models import LoggedEntry, UserMessage, WorkFinished
-from app.services.conversation.comms_input import entry_messages
 
 
 def owed(entries: Sequence[LoggedEntry]) -> dict[int, str]:
@@ -29,7 +28,7 @@ def results_owed(entries: Sequence[LoggedEntry]) -> frozenset[int]:
     return frozenset(
         logged.seq
         for logged in entries
-        if isinstance(logged.entry, WorkFinished) and entry_messages(logged)
+        if isinstance(logged.entry, WorkFinished) and logged.entry.shown_to_model
     )
 
 
