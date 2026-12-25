@@ -299,7 +299,8 @@ function liveTimeline(view: ConversationView): ToolTimeline | undefined {
   const works = view.items.filter(
     (item) => item.kind === SCREEN_ITEM_KIND.WORK,
   );
-  return works.findLast(({ status }) => LIVE_WORK_STATUS.has(status))?.timeline;
+  return works.filter(({ status }) => LIVE_WORK_STATUS.has(status)).at(-1)
+    ?.timeline;
 }
 
 /** What GAIA acts out for what the server says it is doing in a conversation. */
