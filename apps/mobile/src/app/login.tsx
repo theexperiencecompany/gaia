@@ -8,8 +8,10 @@ import type { LoginProvider } from "@/features/auth/auth-api";
 import { signInWithProvider } from "@/features/auth/auth-store";
 import { AppleLogo } from "@/features/auth/components/AppleLogo";
 import { SignInButton } from "@/features/auth/components/SignInButton";
+import { TestPeople } from "@/features/test-people/TestPeople";
 import { webUrl } from "@/lib/constants";
 import { useSessionStore } from "@/lib/session";
+import { TEST_ORIGIN } from "@/lib/test-server";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 
@@ -109,6 +111,7 @@ export default function LoginScreen() {
           disabled={busy !== null}
           onPress={() => router.push("/auth/scan")}
         />
+        {TEST_ORIGIN ? <TestPeople /> : null}
         <Text style={styles.legal}>
           By continuing, you agree to our{" "}
           <Text

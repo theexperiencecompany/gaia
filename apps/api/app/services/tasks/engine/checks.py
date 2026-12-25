@@ -1,11 +1,11 @@
-"""What stops a run before it spends anything: no plan, an owner who left, a missing app, no usage left."""
+"""What stops a run before it spends anything: no plan, an owner who left or is leaving, a missing app, no usage left."""
 
 from datetime import datetime
 
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
 from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.task_work import EVENT_RUN_FEATURE_KEY
-from app.constants.tasks import RunCause
+from app.constants.tasks import OWNER_LEAVING_RECHECK, RunCause
 from app.constants.user_activity import ActivityStatus
 from app.constants.waits import QUESTION_TTL, WaiterKind
 from app.db.repositories.outbox import outbox_repository
@@ -18,6 +18,7 @@ from app.models.outbox_models import Owed, TellOwed
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import RunResult, TaskDocument, TaskRunDocument
 from app.models.workflow_execution_models import RunEndReason
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.question_service import open_question_of, take_question_of
 from app.services.system_workflows.registry import behaviour_of
 from app.services.tasks.clocks import spread_offset
@@ -33,6 +34,13 @@ _FROM_OUTSIDE = frozenset({RunCause.EVENT, RunCause.WEBHOOK})
 @unit_of_work
 async def refusal(task: TaskDocument, run: TaskRunDocument, now: datetime) -> RunResult | None:
     """Say why this run must not happen, switching the task off when only the user can fix it."""
+    if await is_being_deleted(task.user_id):
+        # Not switched off: once restored, a repeat just comes round and the rest is tried again.
+        return _skip(
+            RunEndReason.OWNER_LEAVING,
+            "Skipped: this account is being deleted",
+            again_at=now + OWNER_LEAVING_RECHECK,
+        )
     if not await is_paid(task.user_id):
         await pause_for(task, DeactivationReason.SUBSCRIPTION_LAPSED, now)
         return _skip(RunEndReason.UNPAID, "Skipped: tasks need an active subscription")

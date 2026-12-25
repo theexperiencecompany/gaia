@@ -5,6 +5,7 @@ import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import {
   Sheet,
   SheetContent,
@@ -93,11 +94,10 @@ export default function MobileMenu() {
     if (isAuthenticated ? !link.requiresAuth : !link.guestOnly) continue;
     if (isAuthenticated) {
       authLinks.push(
-        <button
+        <Press
           key={link.href}
-          type="button"
           className="text-left text-sm font-semibold text-accent transition-colors"
-          onClick={() => {
+          onPress={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
               destination: link.href,
@@ -107,7 +107,7 @@ export default function MobileMenu() {
           }}
         >
           {link.label}
-        </button>,
+        </Press>,
       );
     } else {
       const isSignup = link.href === "/signup";

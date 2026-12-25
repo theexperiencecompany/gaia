@@ -137,11 +137,21 @@ def test_token_gated_readiness_documents_the_error_envelope(
 
 
 @pytest.mark.parametrize("kind", [DeploymentKind.SELFHOST, DeploymentKind.PRODUCTION])
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/api/v1/dev/executor"),
+        ("POST", "/api/v1/dev/personas/paying/sign-in"),
+        ("GET", "/api/v1/dev/store/products"),
+        ("POST", "/api/v1/dev/store/purchases"),
+        ("GET", "/api/v1/dev/store/purchases/dev@gaia.test"),
+    ],
+)
 async def test_the_dev_router_never_mounts_outside_development(
-    monkeypatch: pytest.MonkeyPatch, kind: DeploymentKind
+    monkeypatch: pytest.MonkeyPatch, kind: DeploymentKind, method: str, path: str
 ) -> None:
     monkeypatch.setattr(settings, "DEV_AUTH_BYPASS_EMAIL", "dev@gaia.test")
     async with _as_deployment(monkeypatch, kind, METRICS_TOKEN) as client:
-        resp = await client.post("/api/v1/dev/executor", json={"task": "noop"})
+        resp = await client.request(method, path, json={"task": "noop"})
 
     assert resp.status_code == 404

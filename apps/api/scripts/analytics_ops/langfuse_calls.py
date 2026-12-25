@@ -22,6 +22,7 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 from app.agents.context.slots import SUMMARY_SOURCE
 from app.config.settings import settings
+from app.constants.llm import HISTORY_FOLD_LABEL
 from app.constants.llm_ledger import UNKNOWN_AGENT_NAME, LlmStep
 
 _OBSERVATIONS = "/api/public/observations"
@@ -86,12 +87,18 @@ class _Generation(BaseModel):
         usage, about = self.usage or {}, self.metadata or _Metadata()
         if self.ended_at is None or not self.model or not self._tokens("input"):
             return None
+        step = self._step(about)
         return SeenCall(
-            step=self._step(about),
+            step=step,
             started_at=self.started_at,
             ended_at=self.ended_at,
             model=self.model,
-            agent_name=about.llm_label or UNKNOWN_AGENT_NAME,
+            # A fold's row is named for what it is; its thread says whose history it was.
+            agent_name=(
+                HISTORY_FOLD_LABEL
+                if step is LlmStep.FOLD
+                else about.llm_label or UNKNOWN_AGENT_NAME
+            ),
             user_id=about.user_id,
             thread_id=about.thread_id,
             input_tokens=self._tokens("input"),
@@ -103,7 +110,8 @@ class _Generation(BaseModel):
 
     def _step(self, about: _Metadata) -> LlmStep | None:
         if about.lc_source == SUMMARY_SOURCE:
-            return LlmStep.FOLD
+            # A fold that carries its own label was made through ainvoke_llm, which wrote its row.
+            return None if about.llm_label == HISTORY_FOLD_LABEL else LlmStep.FOLD
         if _DIGEST_PROMPT in json.dumps(self.prompt)[:_OPENING_CHARS]:
             return LlmStep.DIGEST
         return None

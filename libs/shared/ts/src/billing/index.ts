@@ -3,6 +3,7 @@ export type {
   PurchaseDeskPorts,
   PurchasePhase,
   RestoreOutcome,
+  StorePorts,
   StorePurchase,
   StoreRefusal,
   StoreSale,

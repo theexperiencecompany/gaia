@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   buildCategories,
@@ -96,10 +97,9 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
         className="absolute top-0 left-0 w-full"
         style={baseStyle}
       >
-        <button
-          type="button"
+        <Press
           className={`relative mx-2 mb-1 block w-[calc(100%_-_1rem)] cursor-pointer rounded-xl border-none text-left transition-colors duration-150 ${isSelected ? "bg-control" : "hover:bg-tint"}`}
-          onClick={() => {
+          onPress={() => {
             track("chat:slash_command_selected", {
               tool_name: match.tool.name,
               tool_category: match.tool.category,
@@ -136,7 +136,7 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
               </div>
             </div>
           </div>
-        </button>
+        </Press>
       </div>
     );
   }

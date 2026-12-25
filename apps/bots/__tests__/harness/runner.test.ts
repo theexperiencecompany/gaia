@@ -42,6 +42,35 @@ const edit = (messageId: string, text: string): TranscriptEventInput => ({
   length: text.length,
 });
 
+describe("evaluateAssertion — a live photo", () => {
+  const photo = {
+    destinationId: "u",
+    messageId: "p1",
+    filename: "1.jpg",
+    bytes: 1,
+  };
+  const events = transcript(
+    {
+      ...photo,
+      type: "outbound-attachment",
+      contentType: "image/jpeg",
+      text: "Step 1",
+    },
+    { ...photo, type: "photo-edit", text: "Step 2" },
+  );
+
+  it("is read with the caption it was last given", () => {
+    expect(evaluateAssertion(events, { delivered: ["Step 2"] })).toEqual([]);
+    expect(evaluateAssertion(events, { delivered: ["Step 1"] })).not.toEqual(
+      [],
+    );
+  });
+
+  it("counts a caption it was given as said", () => {
+    expect(evaluateAssertion(events, { excludes: ["Step 2"] })).not.toEqual([]);
+  });
+});
+
 describe("evaluateAssertion — delivered", () => {
   const events = transcript(
     inbound("in1", "first"),

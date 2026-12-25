@@ -557,7 +557,7 @@ Neutrals are the colour roles; the brand and status colours are `accent`, `succe
 
 ### 5. When the look you need does not exist
 
-Add it once: a value on the owning variant function in `src/components/shared/`, its rule on HeroUI's BEM class in `styles/gaia.css` when a utility cannot reach the part, any new value as a token in `styles/tokens.css`, and a row in the table above. Never a className at the call site, a constant holding classes, or a new wrapper. The overrides that predate the rule are listed, each with its reason, in `scripts/ci/baselines/heroui-style-overrides.txt`, which only shrinks.
+Add it once: a value on the owning variant function in `src/components/shared/`, its rule on HeroUI's BEM class in `styles/gaia.css` when a utility cannot reach the part, any new value as a token in `styles/tokens.css`, and a row in the table above. Never a className at the call site, a constant holding classes, or a new wrapper. There is no exception list.
 
 ### 6. Checks and review
 

@@ -47,6 +47,17 @@ def test_llm_call_and_graph_node_observe():
     )
 
 
+def test_history_fold_wait_is_recorded_by_agent_and_mode():
+    from prometheus_client import REGISTRY
+
+    from app.services import latency_metrics as m
+
+    labels = {"agent": "test-agent", "mode": "prepared"}
+    m.observe_history_fold_wait(2.5, **labels)
+    assert REGISTRY.get_sample_value("history_fold_wait_seconds_count", labels) == 1.0
+    assert REGISTRY.get_sample_value("history_fold_wait_seconds_sum", labels) == 2.5
+
+
 def test_tool_call_histogram_resolves_a_call_that_ran_to_the_timeout():
     """The generic guard is 120s and handoff/subagent/executor calls are exempt, so buckets must reach it."""
     from prometheus_client import REGISTRY
