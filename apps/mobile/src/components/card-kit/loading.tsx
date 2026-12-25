@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { useInheritedTextStyle } from "./text-style";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <View className={cn("animate-pulse bg-zinc-700/50", className)} />;
+  return <View className={cn("animate-pulse bg-control", className)} />;
 }
 
 interface SpinnerProps {
@@ -15,7 +15,7 @@ interface SpinnerProps {
 export function Spinner({ size = "md", color = "accent" }: SpinnerProps) {
   const inherited = useInheritedTextStyle();
   const style = useResolveClassNames(
-    color === "current" ? cn("text-zinc-100", inherited) : "text-accent",
+    color === "current" ? cn("text-ink", inherited) : "text-accent",
   );
   return (
     <ActivityIndicator

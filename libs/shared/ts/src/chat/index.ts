@@ -5,10 +5,12 @@ export type {
   SessionFileEvent,
 } from "../artifacts/types";
 export {
+  FIRST_JOB_PROMPT,
   type ProfessionArchetype,
   pickStarterPrompts,
   type StarterPrompt,
   type StarterPromptIcon,
+  shuffleStarterPrompts,
 } from "../constants/starter-prompts";
 export type { ChartData } from "../tool-utils/chart-data";
 export {

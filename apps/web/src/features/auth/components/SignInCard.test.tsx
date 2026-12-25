@@ -29,9 +29,10 @@ vi.mock("@/hooks/useElectron", () => ({
 }));
 vi.mock("next/image", () => ({ default: () => null }));
 // jsdom draws nothing: the animation never arrives, and the card has to work without it.
-vi.mock("@rive-app/webgl2", () => ({}));
+vi.mock("@gaia/mascot-player", () => ({}));
 vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("no animation")));
 
+import Loading from "@/app/[locale]/(unindexed)/login/loading";
 import { SignInCard } from "./SignInCard";
 
 const LOGIN = "https://api.test/api/v1/oauth/login/workos";
@@ -61,6 +62,13 @@ beforeEach(() => {
 });
 
 describe("SignInCard", () => {
+  it("shows GAIA's card, not a spinner, while the page is on its way", () => {
+    const { container } = render(<Loading />);
+
+    expect(container.querySelector(".gaia-sign-in .glass")).toBeTruthy();
+    expect(container.querySelector(".animate-spin")).toBeNull();
+  });
+
   it("signs in with an emailed code and goes on to where they were going", async () => {
     sendEmailCode.mockResolvedValue(undefined);
     signInWithEmailCode.mockResolvedValue({ is_new_user: false });

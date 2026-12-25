@@ -1,20 +1,23 @@
 "use client";
 
-import "@shared/sign-in/style.css";
+import * as code from "@gaia/mascot-player";
 import { ApiError } from "@shared/api";
 import type { ServerHost, SignInHost } from "@shared/sign-in/host.types";
 import { mountSignIn } from "@shared/sign-in/mount";
 import { explainRefusal, OFFLINE } from "@shared/sign-in/refusals";
 import { type Ways, wayInHtml } from "@shared/sign-in/way-in";
-import Image from "next/image";
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { preload } from "react-dom";
 import { authApi } from "@/features/auth/api/authApi";
 import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
+import { StillCard } from "./StillCard";
 
 const FILES = {
   animation: new URL("@shared/sign-in/gaia.riv.gz", import.meta.url).href,
-  player: new URL("@rive-app/webgl2/rive.wasm", import.meta.url).href,
+  player: {
+    code,
+    wasm: new URL("@gaia/mascot-player/player.wasm", import.meta.url).href,
+  },
 };
 
 function explain(error: unknown): { ok: false; message: string } {
@@ -38,29 +41,6 @@ const HOST: SignInHost = {
       ),
 };
 
-/** GAIA on its card with nothing moving yet, and whatever is written on it. */
-export function StillCard({
-  ref,
-  children,
-}: Readonly<{ ref?: Ref<HTMLDivElement>; children?: ReactNode }>) {
-  return (
-    <div ref={ref} className="gaia-sign-in has-still">
-      <div className="still" aria-hidden="true">
-        <div className="glass" />
-        <Image
-          className="face"
-          src="/brand/gaia_face.webp"
-          alt=""
-          width={172}
-          height={172}
-          priority
-        />
-      </div>
-      <div className="words">{children}</div>
-    </div>
-  );
-}
-
 interface GaiaCardProps {
   ways: Ways;
   /** Said under the title instead of the usual line. */
@@ -80,7 +60,7 @@ export function GaiaCard({
 }: Readonly<GaiaCardProps>) {
   const card = useRef<HTMLDivElement>(null);
   // The animation is most of the page's weight: it starts with the page, behind what the card needs.
-  for (const file of Object.values(FILES))
+  for (const file of [FILES.animation, FILES.player.wasm])
     preload(file, {
       as: "fetch",
       crossOrigin: "anonymous",

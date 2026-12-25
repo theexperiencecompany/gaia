@@ -80,6 +80,7 @@ from app.services.conversation.work_log import (
     record_work_started,
 )
 from app.utils import background_tasks
+from tests._harness.waits import quiet
 from tests.helpers import disconnect_pool
 from tests.unit.services.browser.conftest import record as browser_record
 from tests.unit.services.conversation.log_helpers import SEND_EMAIL, user
@@ -388,12 +389,11 @@ def redirect_budget(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     on a loaded runner.
     """
     slept: list[float] = []
-    real_sleep = asyncio.sleep
 
     async def record(delay: float) -> None:
         if delay > 0:  # a zero sleep is a cooperative yield (the log doubles do it), not budget
             slept.append(delay)
-        await real_sleep(0)  # still yield, so the loop interleaves as it would
+        await quiet()  # still give way, so the loop interleaves as it would
 
     monkeypatch.setattr(asyncio, "sleep", record)
     return slept

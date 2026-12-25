@@ -9,11 +9,16 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@/lib/session";
 import { eraseDatabases, keychain } from "../../../../test/phone";
 
 vi.unmock("@/features/chat/components/ChatScreen");
+// The native card kit, and GAIA itself: neither has a part in what is written or loaded.
+vi.mock("@gaia/shared/cards/sendDecision", () => ({
+  sendDecision: () => undefined,
+}));
+vi.mock("@/features/chat/gaia/ChatGaia", () => ({ ChatGaia: () => null }));
 vi.mock("./chat/ChatDrawer", () => ({
   ChatDrawer: ({ children }: { children: unknown }) => children,
 }));
@@ -124,6 +129,8 @@ async function savedDrafts() {
 /** Long enough for what was typed to be written to the phone. */
 const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
 
+// The first load compiles the whole chat, which is no part of what a test waits for.
+beforeAll(() => import("./ChatScreen"), 120_000);
 beforeEach(() => {
   eraseDatabases();
   keychain.clear();

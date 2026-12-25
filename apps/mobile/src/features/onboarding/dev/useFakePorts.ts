@@ -1,12 +1,19 @@
 import { ApiError } from "@gaia/shared/api/apiError";
 import type { OnboardingResponse } from "@gaia/shared/api/generated";
-import { createOnboardingProgress } from "@gaia/shared/onboarding/state/persist";
+import {
+  createOnboardingProgress,
+  type OnboardingStore,
+} from "@gaia/shared/onboarding/state/persist";
 import { useState } from "react";
 import { Alert } from "react-native";
-import type { OnboardingPorts, PlanStatus } from "../onboarding-ports";
+import type { OnboardingPorts, PlanStatus } from "../onboarding-ports.types";
+import { createPassedSteps } from "../passed-steps";
 import type { Answering, OnboardingPreview } from "./onboarding-previews";
+import { useFakeStore } from "./useFakeStore";
 
 const QUICK_MS = 700;
+/** GAIA celebrates before the next step comes. */
+const PAID_MS = 1300;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -61,20 +68,28 @@ export function useFakePorts(
   const id = `preview-${preview.id}`;
   const [world] = useState(() => {
     const kept = new Map<string, string>();
-    const progress = createOnboardingProgress(() => ({
+    const store: OnboardingStore = {
       getItem: (key) => kept.get(key) ?? null,
       setItem: (key, value) => void kept.set(key, value),
       removeItem: (key) => void kept.delete(key),
-    }));
+    };
+    const progress = createOnboardingProgress(() => store);
+    const passedSteps = createPassedSteps(store);
     if (preview.draft) progress.saveIntroSeen(id);
+    passedSteps.save(id, preview.passed ?? []);
     return {
       progress,
+      passedSteps,
       save: fakeCall(preview.saving ?? "quickly", undefined, 3),
       complete: fakeCall(preview.finishing ?? "quickly", FINISHED, 1),
     };
   });
   const [planState, setPlanState] = useState<PlanStatus["state"]>(
     preview.plan ?? "none",
+  );
+  const [hasInbox, setHasInbox] = useState(preview.hasInbox ?? false);
+  const planStore = useFakeStore(preview, () =>
+    setTimeout(() => setPlanState("active"), PAID_MS),
   );
   const check = async () => {
     await wait(QUICK_MS * 2);
@@ -90,11 +105,28 @@ export function useFakePorts(
       name: name || "ada",
     },
     firstName: name.split(" ")[0] || undefined,
+    mascot: undefined,
+    saveMascot: async () => undefined,
     serverDraft: draft,
     ...world,
     onSaved: () => undefined,
     report,
+    inbox: {
+      isConnected: hasInbox,
+      connect: async () => {
+        await wait(QUICK_MS * 2);
+        if (preview.connecting) return preview.connecting;
+        setHasInbox(true);
+        return "connected";
+      },
+    },
     plan: { state: planState, check },
+    planStore,
+    reach: {
+      canAsk: async () => preview.canReach ?? false,
+      accept: () => wait(QUICK_MS),
+      decline: async () => undefined,
+    },
     onFinished: () => say("The first chat opens here."),
     onSignOut: () => say("This signs out and shows the sign-in screen."),
     onContactSupport: () => say("Help and feedback opens here."),

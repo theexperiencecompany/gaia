@@ -27,6 +27,7 @@ import {
 import { describeTodoRunWake } from "@gaia/shared/todos";
 import { dayName, TODAY } from "@gaia/shared/utils";
 import type { MobileSend } from "@/features/chat/chat-stores";
+import type { WorkingLine } from "@/features/chat/gaia/WorkingRow";
 
 /** The tool a sent message asked for. */
 export interface SentTool {
@@ -47,7 +48,6 @@ export type ChatListRow =
       tool: SentTool | null;
       failed: boolean;
       at: string;
-      statusText?: string;
     }
   | {
       type: "user";
@@ -63,7 +63,6 @@ export type ChatListRow =
       tool: SentTool | null;
       wake: TodoRunWake | null;
       workflow: SelectedWorkflowDataOutput | null;
-      statusText?: string;
     }
   | {
       type: "ai";
@@ -82,9 +81,10 @@ export type ChatListRow =
       pinned: boolean;
       at: string;
       isWork: boolean;
-      statusText?: string;
+      /** What GAIA is doing for it now. */
+      working?: WorkingLine;
     }
-  | { type: "loading"; id: string; text: string };
+  | { type: "loading"; id: string; working: WorkingLine };
 
 type Ungrouped<Row> = Row extends { withPrev: boolean }
   ? Omit<Row, "withPrev" | "withNext">
@@ -316,15 +316,14 @@ export function composeChatRows(
   );
 }
 
-/** Place the live status line on the streaming row, or as a row of its own. */
-export function withLoadingStatus(
+/** Place what GAIA is doing on the streaming row, or as a row of its own. */
+export function withWorkingLine(
   rows: ChatListRow[],
-  statusText: string | null,
+  working: WorkingLine | null,
 ): ChatListRow[] {
-  if (!statusText) return rows;
+  if (!working) return rows;
   const last = rows.at(-1);
-  if (last?.type === "ai" && last.streaming) {
-    return [...rows.slice(0, -1), { ...last, statusText }];
-  }
-  return [...rows, { type: "loading", id: "loading-row", text: statusText }];
+  if (last?.type === "ai" && last.streaming)
+    return [...rows.slice(0, -1), { ...last, working }];
+  return [...rows, { type: "loading", id: "loading-row", working }];
 }

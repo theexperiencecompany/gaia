@@ -18,7 +18,6 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
-import time
 from typing import Any
 
 import httpx
@@ -35,6 +34,7 @@ from app.constants.browser_sandbox import (
     SANDBOX_BROWSER_QUIET_ENV,
 )
 from app.services.browser.sandbox_runner import RUNNER_SOURCES
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.fixture_site import (
     BYPASS_HIT,
     BYPASS_PAGES,
@@ -49,7 +49,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
 _KEY = "gate-test-key"
 _WAIT_SECONDS = 10.0
-_POLL_SECONDS = 0.05
 #: The runner starts browser-use's daemon and REPL worker before it says ready.
 _RUNNER_START_SECONDS = 120.0
 #: The runner checks its host each idle tick (15 s), so it is gone within two.
@@ -134,11 +133,7 @@ class _Sandbox:
 
     async def until(self, expression: str) -> None:
         """Poll a read until it holds, failing with what it waited for."""
-        deadline = time.monotonic() + _WAIT_SECONDS
-        while not await self.read(expression):
-            if time.monotonic() > deadline:
-                raise AssertionError(f"never held: {expression}")
-            await asyncio.sleep(_POLL_SECONDS)
+        await until(lambda: self.read(expression), expression, within=_WAIT_SECONDS)
 
     async def centre(self, selector: str) -> tuple[float, float]:
         box = await self.read(

@@ -11,6 +11,7 @@ from app.services.conversation import outcome as outcome_module
 from app.services.conversation.event_stream import StreamedFrame, UnreadableFrames
 from app.services.conversation.outcome import STOPPED, EntryOutcome, await_outcome, entry_outcome
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyOutcome
+from tests._harness.waits import quiet
 from tests.unit.services.conversation.log_helpers import (
     finished,
     fired,
@@ -271,7 +272,7 @@ async def test_an_outcome_not_yet_final_is_read_again_only_once_a_frame_says_the
 
     log.pause = count_reads
     waiting = asyncio.create_task(await_outcome(log, CONVERSATION, USER, first.logged, timeout=5))
-    await asyncio.sleep(0.05)
+    await quiet()
     assert (waiting.done(), len(reads)) == (False, 1)
     claim = await log.claim(CONVERSATION, USER)
     assert claim is not None
@@ -281,7 +282,7 @@ async def test_an_outcome_not_yet_final_is_read_again_only_once_a_frame_says_the
             attempt_id="a1", reply_id="r1", index=0, payload=BubbleTextDelta(bubble=0, text="he")
         )
     )
-    await asyncio.sleep(0.05)
+    await quiet()
     assert (waiting.done(), len(reads), stream.reads) == (False, 1, 2)
     await log.append_fenced(claim, _reply("o1", "r1", "hello"))
     answered = await log.append_fenced(claim, settled("s1", ["u1"], 1))

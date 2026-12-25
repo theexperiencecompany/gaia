@@ -1,7 +1,7 @@
 import type { ConversationRecord } from "@gaia/shared/conversation/live";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 interface ConversationRowProps {
   conversation: ConversationRecord;
@@ -10,8 +10,6 @@ interface ConversationRowProps {
   onLongPress: (conversation: ConversationRecord) => void;
 }
 
-const WAITING = "#fbbf24";
-
 /** A chat by its name; a dot says it is unread, or waiting for an answer. */
 export function ConversationRow({
   conversation,
@@ -19,8 +17,14 @@ export function ConversationRow({
   onPress,
   onLongPress,
 }: ConversationRowProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const { id, title, isUnread, awaitingApproval } = conversation;
-  const dot = awaitingApproval ? WAITING : isUnread ? colors.accent : null;
+  const dot = awaitingApproval
+    ? colors.warning
+    : isUnread
+      ? colors.accent
+      : null;
   return (
     <Pressable
       testID={`sidebar-chat-${id}`}
@@ -57,7 +61,7 @@ export function ConversationRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -77,4 +81,4 @@ const styles = StyleSheet.create({
   unread: { color: colors.text, fontFamily: fonts.semibold },
   open: { color: colors.text },
   dot: { width: 8, height: 8, borderRadius: 4 },
-});
+}));

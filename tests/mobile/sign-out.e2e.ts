@@ -27,7 +27,7 @@ test.beforeEach(async ({ app, device, screen }) => {
   await device.clearKeychain();
   await app.clearState();
   await app.open();
-  await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+  await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 });
 
 describe("ending a phone's sign-in", () => {
@@ -43,7 +43,7 @@ describe("ending a phone's sign-in", () => {
     await device.openLink("gaiamobile://settings/account");
     await signOut(screen);
 
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
     await expect
       .poll(async () => (await linkedPhones(request, account)).length)
       .toBe(0);
@@ -67,14 +67,14 @@ describe("ending a phone's sign-in", () => {
       await door.shut();
       await signOut(screen);
 
-      await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+      await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
       await expect(screen.getByText("Signed out on this phone")).toBeVisible();
       expect(await linkedPhones(request, account)).toHaveLength(1);
 
       await device.closeApp();
       await door.unlock();
       await app.open();
-      await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+      await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
       await expect
         .poll(async () => (await linkedPhones(request, account)).length)
         .toBe(0);
@@ -101,7 +101,7 @@ describe("ending a phone's sign-in", () => {
       await device.closeApp();
       await unlinkPhones(request, account);
       await app.open();
-      await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+      await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 
       await signIn(device, screen, await createQrCode(request, next));
       await screen.getByTestId("chat-menu-button").tap();

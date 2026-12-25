@@ -1,4 +1,5 @@
 import type { UsageHistoryEntry } from "@shared/api/generated";
+import { oldestFirst } from "@shared/settings";
 
 export type { UsageHistoryEntry } from "@shared/api/generated";
 
@@ -14,8 +15,7 @@ export const usageApi = {
     const history = await api.get("/api/v1/usage/history", {
       query: { days, feature_key: featureKey },
     });
-    // Backend returns newest-first; charts consume chronological order.
-    return [...history].sort((a, b) => a.date.localeCompare(b.date));
+    return oldestFirst(history);
   },
 
   // The activity grid and the user's standing.

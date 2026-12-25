@@ -28,10 +28,7 @@ import pytest
 
 from app.agents.context.slots import is_conversation_summary
 from app.agents.llm import client as llm_client
-from app.agents.middleware import (
-    prepared_folds as prepared_folds_module,
-    summarization as summarization_module,
-)
+from app.agents.middleware import summarization as summarization_module
 from app.agents.middleware.factory import (
     create_comms_middleware,
     create_executor_middleware,
@@ -45,11 +42,14 @@ from app.agents.middleware.summarization import (
 )
 from app.constants.llm import HISTORY_FOLD_LABEL
 from app.constants.summarization import (
+    PREPARED_FOLD_TTL_SECONDS,
     WORKER_FOLD_KEEP_TOKENS,
     WORKER_FOLD_PREPARE_TOKENS,
     WORKER_FOLD_TRIGGER_TOKENS,
     WORKER_SUMMARY_APPEND_MAX_TOKENS,
 )
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import quiet
 
 #: One token per message: the summary starts at 6 foldable messages and is applied at 10.
 PREPARE_AT, TRIGGER, KEEP = 6, 10, 4
@@ -144,6 +144,12 @@ async def _before_model(
     return [put.get(m.id, m) for m in messages if m.id not in gone]
 
 
+async def _written_ahead(mw: WorkspaceArchivingSummarizationMiddleware) -> None:
+    """Wait for the summary mw started ahead of the trigger, when it has started one."""
+    if (held := mw._prepared.get(THREAD)) is not None:
+        await asyncio.wait({held.summary})
+
+
 def _ids(messages: list[AnyMessage]) -> list[str | None]:
     return [m.id for m in messages]
 
@@ -153,7 +159,7 @@ async def test_the_summary_starts_under_the_trigger_and_is_applied_at_it() -> No
     mw = _middleware(model)
 
     assert _ids(await _before_model(mw, _run(3))) == _ids(_run(3)), "the thread was touched early"
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
     assert len(model.prompts) == 1
 
     thread = await _before_model(mw, _run(5))
@@ -170,8 +176,9 @@ async def test_the_summary_starts_under_the_trigger_and_is_applied_at_it() -> No
 
 async def test_nothing_starts_below_prepare_at() -> None:
     model = Summarizer()
-    await _before_model(_middleware(model), _run(2))
-    await asyncio.sleep(0.05)
+    mw = _middleware(model)
+    await _before_model(mw, _run(2))
+    assert mw._prepared.get(THREAD) is None
     assert model.prompts == []
 
 
@@ -180,11 +187,15 @@ async def test_a_prepared_summary_is_not_started_again_while_the_run_grows() -> 
     mw = _middleware(model)
     await _before_model(mw, _run(3))
     await _before_model(mw, _run(4))
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
     assert len(model.prompts) == 1
 
 
-async def test_a_summary_still_running_at_the_trigger_is_waited_for() -> None:
+async def test_a_summary_still_running_at_the_trigger_is_waited_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = LoopClock(monkeypatch)
+    clock.read_by(summarization_module)
     model = Summarizer()
     release = asyncio.Event()
 
@@ -195,14 +206,16 @@ async def test_a_summary_still_running_at_the_trigger_is_waited_for() -> None:
     mw = _middleware(model)
     await _before_model(mw, _run(3))
     with patch.object(summarization_module, "observe_history_fold_wait") as observed:
+        clock.move(1)
         folding = asyncio.create_task(_before_model(mw, _run(5)))
-        await asyncio.sleep(0.05)
+        await quiet()
         assert not folding.done()
 
+        clock.move(2)
         release.set()
         thread = await folding
     # The reported wait is the time the run was held, not the summary's own duration.
-    assert 0.04 < observed.call_args.args[0] < 5
+    assert observed.call_args.args[0] == pytest.approx(2)
     assert "SUMMARY 1" in str(thread[1].content)
     assert len(model.prompts) == 1
 
@@ -217,7 +230,7 @@ async def test_a_failed_background_summary_folds_inline() -> None:
     model.before_reply(fail_first)
     mw = _middleware(model)
     await _before_model(mw, _run(3))
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
 
     thread = await _before_model(mw, _run(5))
     assert "SUMMARY 2" in str(thread[1].content)
@@ -229,7 +242,7 @@ async def test_a_prepared_fold_that_no_longer_fits_is_dropped(change: str) -> No
     model = Summarizer()
     mw = _middleware(model)
     await _before_model(mw, _run(3))
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
 
     messages, state = _run(6), {}
     if change == "edited":
@@ -253,7 +266,7 @@ async def test_a_late_result_of_a_folded_call_is_never_left_without_its_call() -
     mw = _middleware(model)
     pending = [*_run(3), _step(3)[0]]
     await _before_model(mw, pending)
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
 
     thread = await _before_model(mw, _run(6))
     calls = {tc["id"] for m in thread if isinstance(m, AIMessage) for tc in m.tool_calls}
@@ -265,7 +278,7 @@ async def test_a_tail_past_the_trigger_on_its_own_is_folded_into() -> None:
     model = Summarizer()
     mw = _middleware(model)
     await _before_model(mw, _run(3))
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
 
     thread = await _before_model(mw, _run(12))
     assert _ids(thread) == ["brief", "a0", "a10", "r10", "a11", "r11"]
@@ -273,7 +286,7 @@ async def test_a_tail_past_the_trigger_on_its_own_is_folded_into() -> None:
 
 
 async def test_an_unused_summary_expires(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(prepared_folds_module, "PREPARED_FOLD_TTL_SECONDS", 0.02)
+    clock = LoopClock(monkeypatch)
     model = Summarizer()
     mw = _middleware(model)
     await _before_model(mw, _run(3))
@@ -281,20 +294,21 @@ async def test_an_unused_summary_expires(monkeypatch: pytest.MonkeyPatch) -> Non
     assert held is not None
     # A failed background task is reported by its name.
     assert held.summary.get_name() == HISTORY_FOLD_LABEL
-    await asyncio.sleep(0.06)
+    clock.move(PREPARED_FOLD_TTL_SECONDS)
+    await quiet()
     assert mw._prepared.get(THREAD) is None
 
 
 async def test_an_old_expiry_leaves_the_newer_fold(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(prepared_folds_module, "PREPARED_FOLD_TTL_SECONDS", 0.05)
+    clock = LoopClock(monkeypatch)
     mw = _middleware(Summarizer())
     await _before_model(mw, _run(3))
-    await asyncio.sleep(0.03)
-    monkeypatch.setattr(prepared_folds_module, "PREPARED_FOLD_TTL_SECONDS", 10)
+    clock.move(PREPARED_FOLD_TTL_SECONDS / 2)
     edited = _run(3)
     edited[2] = ToolMessage(content="corrected", tool_call_id="c0", id="r0")
     await _before_model(mw, edited)
-    await asyncio.sleep(0.05)
+    clock.move(PREPARED_FOLD_TTL_SECONDS / 2)
+    await quiet()
     held = mw._prepared.get(THREAD)
     assert held is not None and held.folded[1].content == "corrected"
 
@@ -303,7 +317,7 @@ async def test_two_threads_never_share_a_summary(monkeypatch: pytest.MonkeyPatch
     model = Summarizer()
     mw = _middleware(model)
     await _before_model(mw, _run(3))
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
     other = {"configurable": {"thread_id": "executor_t2", "user_id": "u2"}}
     monkeypatch.setattr(summarization_module, "get_config", lambda: other)
     thread = await _before_model(mw, _run(5))
@@ -312,9 +326,10 @@ async def test_two_threads_never_share_a_summary(monkeypatch: pytest.MonkeyPatch
 
 async def test_a_run_cancelled_while_waiting_cancels_its_summary() -> None:
     model = Summarizer()
-    cancelled = asyncio.Event()
+    asked, cancelled = asyncio.Event(), asyncio.Event()
 
     async def hang(_number: int) -> None:
+        asked.set()
         try:
             await asyncio.Event().wait()
         except asyncio.CancelledError:
@@ -324,8 +339,9 @@ async def test_a_run_cancelled_while_waiting_cancels_its_summary() -> None:
     model.before_reply(hang)
     mw = _middleware(model)
     await _before_model(mw, _run(3))
+    await asked.wait()
     folding = asyncio.create_task(_before_model(mw, _run(5)))
-    await asyncio.sleep(0.05)
+    await quiet()
     folding.cancel()
     with pytest.raises(asyncio.CancelledError):
         await folding
@@ -356,7 +372,7 @@ async def _long_run(
     thread, after_fold, last = _run(0), [], ""
     for number in range(steps):
         thread = await _before_model(mw, [*thread, *_step(number)])
-        await asyncio.sleep(0.001)
+        await _written_ahead(mw)
         summary = next((m for m in thread if is_conversation_summary(m)), None)
         if summary is not None and summary.content != last:
             last = str(summary.content)
@@ -450,7 +466,7 @@ async def test_a_thread_reloaded_from_its_checkpoint_still_uses_the_prepared_sum
     model = Summarizer()
     mw = _middleware(model)
     await _before_model(mw, _run(3))
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
 
     serde = JsonPlusSerializer()
     reloaded = cast("list[AnyMessage]", serde.loads_typed(serde.dumps_typed(_run(5))))
@@ -463,7 +479,7 @@ async def test_a_message_the_user_sends_mid_run_is_never_folded_away() -> None:
     model = Summarizer()
     mw = _middleware(model)
     await _before_model(mw, _run(3))
-    await asyncio.sleep(0.05)
+    await _written_ahead(mw)
 
     joined = HumanMessage(content="Skip the last one.", id="joined")
     thread = await _before_model(mw, [*_run(4), joined, *_run(6)[9:]])
@@ -556,7 +572,7 @@ async def test_each_fold_is_metered_and_its_wait_reported(
     mw = _middleware(model, RunFolds("executor_agent", prepare_at))
     with patch.object(summarization_module, "observe_history_fold_wait") as observed:
         await _before_model(mw, _run(3))
-        await asyncio.sleep(0.05)
+        await _written_ahead(mw)
         assert len(model.prompts) == (0 if prepare_at is None else 1)
         assert observed.call_count == 0
         await _before_model(mw, _run(5))

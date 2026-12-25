@@ -17,7 +17,7 @@ test.beforeEach(async ({ app, device, screen }) => {
   await device.clearKeychain();
   await app.clearState();
   await app.open();
-  await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+  await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 });
 
 describe("a second person signing in on the phone", () => {

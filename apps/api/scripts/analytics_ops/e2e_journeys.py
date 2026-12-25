@@ -29,6 +29,7 @@ from standardwebhooks.webhooks import Webhook
 from app.api.v1.middleware.client_type import CLIENT_TYPE_HEADER
 from app.constants.analytics import POSTHOG_SESSION_HEADER
 from app.constants.briefing import BriefChannel, DailyBriefDays
+from app.constants.mascot import MascotEyeStyle, MascotHeadwear, MascotSkin
 from app.constants.workflows import WorkflowDelivery
 from app.models.brief_settings_models import (
     BriefingScheduleUpdate,
@@ -45,6 +46,7 @@ from app.models.device_token_models import (
     PushTokenRequest,
     PushUnregisterRequest,
 )
+from app.models.mascot_models import Mascot
 from app.models.user_models import (
     OnboardingAnswers,
     OnboardingNeed,
@@ -97,6 +99,9 @@ BRIEFING_SCHEDULE_PATH = "/briefings/schedule"
 PHONE = PushTokenRequest(
     token="ExponentPushToken[analytics-e2e]", platform=PlatformType.IOS, device_id="analytics-e2e"
 )
+
+OWN_GAIA = Mascot(name="Moss", skin=MascotSkin.MINT, eye_style=MascotEyeStyle.SMOOTH)
+DRESSED_GAIA = OWN_GAIA.model_copy(update={"headwear": MascotHeadwear.BERET})
 
 
 class JourneyError(RuntimeError):
@@ -420,6 +425,20 @@ def briefing_schedule(stack: Stack) -> None:
             ),
             HTTPStatus.OK,
         )
+
+
+def own_gaia(stack: Stack) -> None:
+    """Pick a GAIA on the phone and then dress it, before any plan is paid for."""
+    with stack.client() as api:
+        for mascot in (OWN_GAIA, DRESSED_GAIA):
+            _expect(
+                api.put(
+                    "/user/mascot",
+                    json=mascot.model_dump(mode="json"),
+                    headers={CLIENT_TYPE_HEADER: EntrySurface.MOBILE.value},
+                ),
+                HTTPStatus.OK,
+            )
 
 
 def email_choices(stack: Stack) -> None:

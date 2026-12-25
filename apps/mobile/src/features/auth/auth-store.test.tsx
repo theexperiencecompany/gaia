@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eraseDatabases, keychain, phoneModules } from "../../../test/phone";
 
 const ORIGIN = "https://api.test";
@@ -53,6 +53,11 @@ const OF_ADA = { chats: ["Lisbon trip"], drafts: ["On my way"] };
 const NOTHING = { chats: [], drafts: [] };
 const settle = () => new Promise((done) => setTimeout(done, 20));
 
+// The first load compiles all of it, which is no part of what a test waits for.
+beforeAll(async () => {
+  await import("./auth-store");
+  await import("@/features/chat/draft-store");
+}, 120_000);
 beforeEach(() => {
   eraseDatabases();
   keychain.clear();

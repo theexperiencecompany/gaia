@@ -141,6 +141,7 @@ from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
 from shared.py.wide_events import log
+from tests._harness.waits import quiet
 from tests.helpers import at, captured_wide_event, last_await, present
 
 # ---------------------------------------------------------------------------
@@ -551,7 +552,7 @@ class TestMCPClientConnect:
         tools: list[BaseTool] = [_stamped_tool("search")]
 
         async def slow_connect(iid: str) -> list:
-            await asyncio.sleep(0.1)
+            await quiet()
             client._tools[iid] = tools
             return tools
 
@@ -570,7 +571,7 @@ class TestMCPClientConnect:
         client = MCPClient(user_id=USER_ID)
 
         async def failing_connect(iid: str) -> list:
-            await asyncio.sleep(0.05)
+            await quiet()
             raise ValueError("Connection failed")
 
         client._do_connect = AsyncMock(side_effect=failing_connect)

@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import Spinner from "@/components/ui/spinner";
+import { StillCard } from "@/features/auth/components/StillCard";
 import { currentUserQueryOptions } from "@/features/auth/hooks/useCurrentUser";
 import { setupStatusQueryOptions } from "@/features/settings/hooks/useSetupStatus";
 import { opensSetupWizard } from "@/features/setup-wizard/utils/setupWizardRoute";
@@ -102,10 +102,12 @@ export default function RedirectPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Show a simple loading message while redirecting
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <Spinner />
-    </div>
+    <StillCard>
+      <section>
+        <h1>You’re in</h1>
+        <p role="status">Let’s go.</p>
+      </section>
+    </StillCard>
   );
 }

@@ -7,7 +7,6 @@ import { firstParam } from "@/features/auth/link-params";
 import { otherServerOf } from "@/features/auth/qr-payload";
 import { CLOUD_API_ORIGIN } from "@/lib/constants";
 import { useSessionStore } from "@/lib/session";
-import { colors } from "@/ui/theme";
 
 const NO_CODE =
   "This sign-in link has no code. On your computer, open Settings, then Link mobile, and scan the new one.";
@@ -42,7 +41,7 @@ export default function QrLoginScreen() {
     <SignInQuestion
       key={`${apiOrigin}:${code}`}
       testID="qr-login-screen"
-      icon={<QrCode01Icon size={24} color={colors.accent} />}
+      icon={<QrCode01Icon size={24} className="text-accent" />}
       {...question(otherServerOf(apiOrigin))}
       workingMessage="Checking your QR code and signing you in…"
       failureTitle="QR sign-in failed"

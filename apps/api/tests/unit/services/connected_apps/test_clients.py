@@ -8,7 +8,6 @@ import json
 import socket
 from unittest.mock import patch
 
-import anyio
 import httpx
 from mcp.shared.auth import OAuthClientInformationFull
 import pytest
@@ -27,6 +26,7 @@ from app.services.connected_apps.clients import (
     RedirectUriRefused,
 )
 from app.utils import url_safety
+from tests._harness.waits import never
 from tests.connected_app_fakes import (
     NOON_UTC,
     InMemoryConnectedAppClients,
@@ -347,13 +347,9 @@ class TestDocumentFetch:
         assert set(client_store.rows) == {DOCUMENT, recent}
 
     async def test_a_host_that_stalls_past_the_timeout_is_unavailable(self) -> None:
-        async def stalled(_: httpx.Request) -> httpx.Response:
-            await anyio.sleep(1)
-            return httpx.Response(200, content=_document_bytes())
-
         with (
             patch.object(clients, "CIMD_FETCH_TIMEOUT_SECONDS", 0.01),
-            _host(stalled),
+            _host(never),
             pytest.raises(
                 ClientMetadataUnavailable, match="^document host did not finish in time$"
             ),

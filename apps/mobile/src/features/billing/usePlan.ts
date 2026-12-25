@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
 
 /** The signed-in person's plan in the app's words; undefined until known, which is never "not paid". */
 export function usePlan() {
-  const { data, isError, isLoading, refetch } = useQuery(
+  const { data, isError, error, isLoading, refetch } = useQuery(
     subscriptionStatusQuery,
   );
   const plan = data && planScreen(data);
@@ -22,6 +22,7 @@ export function usePlan() {
       plan?.problem || (data && data.plan_type !== "pro"),
     ),
     isError,
+    error,
     isLoading,
     refetch,
   };

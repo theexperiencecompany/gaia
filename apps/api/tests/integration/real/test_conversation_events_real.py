@@ -16,6 +16,7 @@ import httpx
 from pydantic import JsonValue, TypeAdapter
 import pytest
 from redis.asyncio import Redis
+import time_machine
 
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
 from app.api.v1.middleware.logging import LoggingMiddleware
@@ -490,24 +491,25 @@ async def test_a_connection_cut_between_two_frames_of_one_entry_resumes_with_the
     api: str, conversation: Conversation
 ) -> None:
     await conversation.start_work("t1", await conversation.say("m1"))
+    expires_at = datetime.now(UTC) + timedelta(hours=1)
     expiring = ApprovalRequested(
         id="ask:a1",
         task_id="t1",
         approval_id="a1",
         description=SEND_EMAIL,
-        expires_at=datetime.now(UTC) + timedelta(milliseconds=300),
+        expires_at=expires_at,
     )
     await record_approval_requested(conversation.id, USER, expiring)
     async with _following(api, conversation.id) as follow:
         await follow.until(_opened)
-        await asyncio.sleep(0.4)
-        # The message shows, and the approval that ran out before it stops being asked: two frames.
-        await conversation.say("m2")
-        cut = await follow.until(lambda held: held.kinds()[-1] == "screen_patch")
-    assert "m2" not in cut.items
-    resumed = await _read(api, conversation.id, after=cut.head)
-    cut.items.update(resumed.items)
-    assert cut.items == await conversation.screen()
+        with time_machine.travel(expires_at + timedelta(seconds=1)):
+            # The message shows, and the approval that ran out before it stops being asked: two frames.
+            await conversation.say("m2")
+            cut = await follow.until(lambda held: held.kinds()[-1] == "screen_patch")
+            assert "m2" not in cut.items
+            resumed = await _read(api, conversation.id, after=cut.head)
+            cut.items.update(resumed.items)
+            assert cut.items == await conversation.screen()
 
 
 _KEEPALIVE = b": keepalive\n\n"

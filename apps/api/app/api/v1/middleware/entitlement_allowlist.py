@@ -43,6 +43,7 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     "/api/v1/user/timezone",  # the wall and receipts render in the user's zone
     "/api/v1/user/holo-card",  # public card lookup by id, plus the owner's colour
     #                             pick: a profile chore like name and timezone
+    "/api/v1/user/mascot",  # the phone has people dress their GAIA before the plans
     "/api/v1/user/first-steps",  # activation checklist state, refetched on every route
     #                               change — a 402 during the cache window would show a
     #                               just-paid user the paywall

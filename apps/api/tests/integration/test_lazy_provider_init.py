@@ -17,6 +17,7 @@ from app.core.lazy_loader import (
     ProviderRegistry,
 )
 from app.utils.exceptions import ConfigurationError
+from tests._harness.waits import quiet
 
 # ---------------------------------------------------------------------------
 # Fake providers used across tests — simple classes that track init/teardown
@@ -285,8 +286,8 @@ class TestConcurrentInitialization:
 
         async def slow_loader() -> FakeAsyncClient:
             call_count["n"] += 1
-            # Simulate slow init to widen the race window
-            await asyncio.sleep(0.05)
+            # Every other caller is waiting on this one by the time it ends.
+            await quiet()
             init_event.set()
             return FakeAsyncClient("concurrent")
 

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["MascotModule"]
+  },
+  "android": {
+    "modules": ["io.heygaia.mascot.MascotModule"]
+  }
+}

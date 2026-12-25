@@ -103,6 +103,7 @@ from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOut
 from shared.py.ids import is_object_id, new_object_id
 from shared.py.wide_events import log, log_context
 from tests import redis_dbs
+from tests._harness.waits import never, quiet
 
 #: Where a test deployment serves and opens files: a screen resolves every sandbox path against it.
 TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://gaia.test")
@@ -750,17 +751,24 @@ def create_fake_llm_with_tool_calls(
 
 
 class SilentAfterStream(httpx.AsyncByteStream):
-    """A streamed reply that sends its frames, each after a pause, then holds the socket open sending nothing."""
+    """A streamed reply that sends its frames, each after before_frame, then holds the socket open sending nothing."""
 
-    def __init__(self, *frames: bytes, pause: float = 0.0) -> None:
+    def __init__(
+        self,
+        *frames: bytes,
+        before_frame: Callable[[], Awaitable[None]] = quiet,
+        silent: Callable[[], Awaitable[None]] = never,
+    ) -> None:
         self._frames = frames
-        self._pause = pause
+        self._before_frame = before_frame
+        self._silent = silent
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         for frame in self._frames:
-            await asyncio.sleep(self._pause)
+            await self._before_frame()
             yield frame
-        await asyncio.Event().wait()
+        await self._silent()
+        await never()
         yield b""
 
 
@@ -770,14 +778,17 @@ def sse_response(stream: httpx.AsyncByteStream) -> httpx.Response:
 
 
 def workers_ai_over(
-    replies: list[httpx.Response], *, streaming: bool = True, delay: float = 0.0
+    replies: list[httpx.Response],
+    *,
+    streaming: bool = True,
+    before_reply: Callable[[], Awaitable[None]] = quiet,
 ) -> tuple[ChatWorkersAI, list[int]]:
-    """Build a real ChatWorkersAI whose requests get replies in order, after delay; also return the request count."""
+    """Build a real ChatWorkersAI whose requests get replies in order, after before_reply; also return the request count."""
     requests_served = [0]
 
     async def _reply(_request: httpx.Request) -> httpx.Response:
         requests_served[0] += 1
-        await asyncio.sleep(delay)
+        await before_reply()
         return replies.pop(0)
 
     llm = ChatWorkersAI(

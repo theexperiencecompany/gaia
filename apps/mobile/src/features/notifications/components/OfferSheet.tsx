@@ -25,17 +25,17 @@ export function OfferSheet() {
   const { isOpen, movesHere } = useOfferStore();
   return (
     <PageSheet isOpen={isOpen} onClose={close} testID="offer-sheet">
-      <SafeAreaView edges={["bottom"]} className="flex-1 bg-zinc-900">
+      <SafeAreaView edges={["bottom"]} className="flex-1 bg-panel">
         <View className="flex-1 items-center justify-center gap-4 px-8">
           <Notification01Icon size={48} className="text-accent" />
           <Text className="text-center text-2xl font-semibold">
             Can I reach you on this phone?
           </Text>
-          <Text className="text-center text-base text-zinc-400">
+          <Text className="text-center text-base text-ink-muted">
             I'll only buzz when something's done, due, or needs you.
           </Text>
           {movesHere ? (
-            <Text className="text-center text-base text-zinc-400">
+            <Text className="text-center text-base text-ink-muted">
               {movesHere}
             </Text>
           ) : null}

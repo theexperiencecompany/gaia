@@ -32,14 +32,8 @@ async function pressKeys(screen: Screen, word: string): Promise<void> {
     await screen.getByText(letter, { exact: true }).tap();
 }
 
-/** The welcome has faded out, so what is under it can be tapped. */
-async function askedTheFirst(screen: Screen): Promise<void> {
-  await screen.getByTestId("option-other").waitFor();
-  await screen.getByTestId("onboarding-intro").waitFor({ state: "detached" });
-}
-
 async function answerTheFirstTwo(screen: Screen): Promise<void> {
-  await askedTheFirst(screen);
+  await screen.getByTestId("onboarding-hello").tap();
   await screen.getByTestId("option-other").tap();
   // The keyboard starts with a capital and goes on without.
   await pressKeys(screen, "Baker");
@@ -54,7 +48,7 @@ test.beforeEach(async ({ app, device, screen }) => {
   await device.clearKeychain();
   await app.clearState();
   await app.open();
-  await screen.getByTestId("login-wordmark").waitFor();
+  await screen.getByTestId("apple-sign-in-button").waitFor();
 });
 
 describe("onboarding", () => {
@@ -67,12 +61,14 @@ describe("onboarding", () => {
     await scanCode(device, screen, await createQrCode(request, newcomer));
     await answerTheFirstTwo(screen);
     await screen.getByTestId("option-friend").tap();
-    await screen.getByTestId("onboarding-finish").tap();
+    await screen.getByTestId("onboarding-keep-default").tap();
+    await screen.getByTestId("onboarding-inbox-later").tap();
+    await screen.getByTestId("onboarding-reach-no").tap();
 
     await expect(screen.getByTestId("chat-screen")).toBeVisible();
-    await expect(screen.getByTestId("chat-title")).toHaveText(
-      "Getting started",
-    );
+    await expect(
+      screen.getByText("What's first?", { exact: false }),
+    ).toBeVisible();
     const { completed, preferences } = await onboardingOf(request, newcomer);
     expect(completed).toBe(true);
     expect(preferences.profession).toBe("Baker");
@@ -93,8 +89,7 @@ describe("onboarding", () => {
     await app.open();
 
     await screen.getByTestId("option-friend").tap();
-    await expect(screen.getByTestId("onboarding-finish")).toBeVisible();
-    await expect(screen.getByText("Inbox out of control")).toBeVisible();
+    await expect(screen.getByTestId("onboarding-keep-default")).toBeVisible();
     expect((await onboardingOf(request, newcomer)).preferences.needs).toEqual([
       "inbox",
     ]);
@@ -131,13 +126,10 @@ describe("onboarding", () => {
       await answerTheFirstTwo(screen);
       await screen.getByLabel("More").tap();
       await screen.getByText("Sign out").tap();
-      await screen.getByTestId("login-wordmark").waitFor();
+      await screen.getByTestId("apple-sign-in-button").waitFor();
 
       await scanCode(device, screen, await createQrCode(request, next));
-      await screen.getByTestId("option-other").waitFor();
-      await expect(
-        screen.getByText("Hey Grace!", { exact: false }),
-      ).toBeVisible();
+      await expect(screen.getByText("Hi Grace, I'm GAIA")).toBeVisible();
       await expect(screen.getByText("Baker", { exact: false })).toHaveCount(0);
       await expect(screen.getByText("Ada", { exact: false })).toHaveCount(0);
     } finally {

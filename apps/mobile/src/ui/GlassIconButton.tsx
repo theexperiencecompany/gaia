@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import { Pressable } from "react-native";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
-import { colors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 
 interface GlassIconButtonProps {
   icon: ComponentType<{ width?: number; height?: number; color?: string }>;
@@ -22,6 +22,7 @@ export function GlassIconButton({
   size = 44,
   iconSize = 20,
 }: GlassIconButtonProps) {
+  const colors = useColors();
   return (
     <Pressable
       testID={testID}

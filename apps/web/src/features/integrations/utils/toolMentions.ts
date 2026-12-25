@@ -1,11 +1,10 @@
+import { escapeRegExp } from "@shared/integrations";
+
 /**
  * Shared helpers for `@<toolName>` mentions inside integration custom
  * instructions. The regex is the single source of truth for what counts as a
  * mention — segment building (chips) and autocomplete both derive from it.
  */
-
-export const escapeRegExp = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 /**
  * Regex matching `@<toolName>` for any of the given names. Longest names

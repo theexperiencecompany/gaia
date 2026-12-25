@@ -8,7 +8,6 @@ import {
 import { SignInQuestion } from "@/features/auth/components/SignInQuestion";
 import { firstParam } from "@/features/auth/link-params";
 import { useSessionStore } from "@/lib/session";
-import { colors } from "@/ui/theme";
 
 const NO_SESSION = "This sign-in link has no session. Please try again.";
 
@@ -28,7 +27,7 @@ export default function AuthCallbackScreen() {
     <SignInQuestion
       key={error ?? token}
       testID="auth-callback-screen"
-      icon={<UserCircleIcon size={24} color={colors.accent} />}
+      icon={<UserCircleIcon size={24} className="text-accent" />}
       title="Finish signing in?"
       message="Only continue if you just signed in with Apple or Google yourself."
       workingMessage="Finishing sign-in…"

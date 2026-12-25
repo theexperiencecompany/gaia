@@ -29,10 +29,10 @@ export function Sheet({
 }: SheetProps) {
   return (
     <PageSheet isOpen={isOpen} onClose={onClose}>
-      <SafeAreaView edges={["bottom"]} className="flex-1 bg-zinc-900">
+      <SafeAreaView edges={["bottom"]} className="flex-1 bg-panel">
         <View className="flex-row items-center justify-between gap-2 px-4 py-3">
           <View className="flex-1 items-start">{leading}</View>
-          <Box className="flex shrink items-center gap-2 text-base font-semibold text-zinc-100">
+          <Box className="flex shrink items-center gap-2 text-base font-semibold text-ink">
             {title}
           </Box>
           <View className="flex-1 items-end">

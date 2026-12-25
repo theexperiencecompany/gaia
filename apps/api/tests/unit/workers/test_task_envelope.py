@@ -30,14 +30,14 @@ from shared.py.analytics.context import (
     worker_context,
 )
 from shared.py.logging import env_context
+from tests._harness.waits import never
 from tests.helpers import WideEventRecorder, arq_over
 
 pytestmark = pytest.mark.unit
 
 
 async def _outlives_its_deadline(ctx: Mapping[str, object]) -> str:
-    await asyncio.sleep(60)
-    return "finished"
+    await never()
 
 
 async def _raises_its_own_timeout(ctx: Mapping[str, object]) -> str:
@@ -64,7 +64,7 @@ async def test_the_task_body_still_cleans_up_when_its_deadline_cuts_it_off() -> 
 
     async def _holds_a_slot(ctx: Mapping[str, object]) -> None:
         try:
-            await asyncio.sleep(60)
+            await never()
         except asyncio.CancelledError:
             cleaned_up.append(True)
             raise
@@ -132,8 +132,7 @@ async def test_a_task_registered_with_its_own_deadline_is_cut_off_at_that_deadli
     """Not at the default one: the envelope and ARQ's backstop must read the same number."""
 
     async def _outlives_a_zero_deadline(ctx: Mapping[str, object]) -> str:
-        await asyncio.sleep(1)
-        return "finished"
+        await never()
 
     registered = arq_function(_outlives_a_zero_deadline, name="instant_job", timeout_seconds=0)
     recorder = WideEventRecorder()

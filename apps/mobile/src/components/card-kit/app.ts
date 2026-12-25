@@ -43,6 +43,9 @@ export { notificationsApi, openUrl, useConfirm } from "./notifications";
 export { DraftEditor, useWorkflowEditor } from "./workflows";
 export { toast, useIntegrations };
 
+/** The message box asks for approvals, one at a time; their cards only say more about them. */
+export const isAskedAtMessageBox: boolean = true;
+
 export const calendarApi = {
   deleteEventByAgent: async (
     event: EventDeleteRequest,
@@ -123,7 +126,9 @@ export function useOpenPath() {
     const target = readIntegrationsPath(path);
     if (!target) void Linking.openURL(webUrl(path));
     else if (target.connect) void connectApp({ id: target.connect });
-    else router.push("/settings/connected-apps");
+    else if (target.id)
+      router.push({ pathname: "/integrations", params: { id: target.id } });
+    else router.push("/integrations");
   };
 }
 

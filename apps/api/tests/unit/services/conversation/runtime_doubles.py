@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+import contextlib
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -62,6 +63,7 @@ from app.services.conversation.reducer import amend_refusal, reduce, stamped
 from shared.py.analytics import Dedupe
 from shared.py.analytics.context import AnalyticsContext
 from shared.py.approvals import ApprovalDecider
+from tests._harness.waits import never
 from tests.helpers import TEST_FILE_LINKS
 from tests.unit.services.conversation.log_helpers import EMPTY, T0
 
@@ -576,7 +578,8 @@ class ScriptedRun:
         try:
             if not await self._perform():
                 # A run the step never cancels fails here, not at the per-test timeout.
-                await asyncio.sleep(SILENT_RUN_LIMIT_SECONDS)
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(never(), SILENT_RUN_LIMIT_SECONDS)
                 self._emit(UnscriptedRunError("the script ended and nothing cancelled the run"))
         except asyncio.CancelledError:
             if not self._swallow:

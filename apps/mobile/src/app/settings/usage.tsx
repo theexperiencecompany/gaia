@@ -1,132 +1,117 @@
-import {
-  allowanceWindow,
-  heroStatus,
-  type Period,
-  type ToolUsageRow,
-  toolUsageRows,
-} from "@gaia/shared/settings";
 import type { UsageSummary } from "@gaia/shared/types";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { View } from "react-native";
-import { Text } from "@/components/card-kit/elements";
-import { AllowanceRing } from "@/features/settings/components/AllowanceRing";
+import type { ReactNode } from "react";
+import { Skeleton } from "@/components/card-kit/loading";
+import { useOpenPlans } from "@/features/billing/useOpenPlans";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
+import { SettingsError } from "@/features/settings/components/SettingsStates";
+import { ActivityBadge } from "@/features/settings/components/usage/ActivityBadge";
+import { Allowances } from "@/features/settings/components/usage/Allowances";
+import { DayByDay } from "@/features/settings/components/usage/DayByDay";
+import { MonthTrend } from "@/features/settings/components/usage/MonthTrend";
+import { ToolUsage } from "@/features/settings/components/usage/ToolUsage";
+import { UsageStats } from "@/features/settings/components/usage/UsageStats";
+import { YearHeatmap } from "@/features/settings/components/usage/YearHeatmap";
 import {
-  SettingsError,
-  SettingsSkeleton,
-} from "@/features/settings/components/SettingsStates";
-import { activityQuery, usageQuery } from "@/features/settings/settings-api";
-import { usageColor } from "@/features/settings/usage-color";
+  activityQuery,
+  usageHistoryQuery,
+  usageQuery,
+} from "@/features/settings/settings-api";
 
-const TOOLS_SHOWN = 6;
-
-function Allowance({
-  summary,
-  period,
-}: {
-  summary: UsageSummary;
-  period: Period;
-}) {
-  const { percent, resetIso } = allowanceWindow(summary, period);
-  const { headline, detail } = heroStatus(period, percent, resetIso);
-  return (
-    <View className="flex-row items-center gap-5 px-4 py-3">
-      <AllowanceRing percent={percent} />
-      <View className="flex-1 gap-0.5">
-        <Text className="text-sm text-zinc-400">
-          {period === "day" ? "Today" : "This month"}
-        </Text>
-        <Text className="text-base font-semibold">{headline}</Text>
-        <Text className="text-sm text-zinc-400">{detail}</Text>
-      </View>
-    </View>
-  );
-}
-
-function ToolRow({ feature, usage }: ToolUsageRow) {
-  const { used, limit, percentage } = usage;
-  return (
-    <View className="gap-2 px-4 py-3">
-      <View className="flex-row items-center justify-between gap-3">
-        <Text className="flex-1 text-base">{feature.title}</Text>
-        <Text className="text-sm text-zinc-400">
-          {used.toLocaleString()} of {limit.toLocaleString()}
-        </Text>
-      </View>
-      <View className="h-1.5 overflow-hidden rounded-full bg-zinc-700/60">
-        <View
-          className="h-full rounded-full"
-          style={{
-            width: `${Math.min(100, percentage)}%`,
-            backgroundColor: usageColor(percentage),
-          }}
-        />
-      </View>
-    </View>
-  );
-}
-
-function Tools({ summary }: { summary: UsageSummary }) {
-  const [showsAll, setShowsAll] = useState(false);
-  const rows = toolUsageRows(summary, "month");
-  const shown = showsAll ? rows : rows.slice(0, TOOLS_SHOWN);
-  if (rows.length === 0) return null;
-  return (
-    <SettingsGroup footer="What each tool has used this month.">
-      {shown.map((row) => (
-        <ToolRow {...row} key={row.key} />
-      ))}
-      {rows.length > TOOLS_SHOWN && (
-        <SettingsRow
-          label={showsAll ? "Show less" : `Show all ${rows.length}`}
-          onPress={() => setShowsAll(!showsAll)}
-        />
-      )}
-    </SettingsGroup>
-  );
-}
-
-function Streak() {
-  const { data } = useQuery(activityQuery);
-  if (!data?.streak) return null;
+/** Sold only where the server sells it: someone without Pro sees why their limits are small. */
+function ProRow({ summary }: { summary: UsageSummary }) {
+  const sellsPro = useSellsPro();
+  const openPlans = useOpenPlans();
+  if (summary.plan_type === "pro" || !sellsPro) return null;
   return (
     <SettingsGroup>
       <SettingsRow
-        label="Streak"
-        trailing={
-          <Text className="text-zinc-400">
-            {data.streak} {data.streak === 1 ? "day" : "days"}
-          </Text>
-        }
+        label="See plans"
+        detail="You'll need GAIA Pro to chat."
+        pushes
+        onPress={() => openPlans("mobile_settings")}
       />
     </SettingsGroup>
   );
 }
 
+interface PartProps<Data> {
+  query: { data: Data | undefined; isError: boolean; refetch: () => unknown };
+  /** What it is, for when it does not load. */
+  name: string;
+  children: (data: Data) => ReactNode;
+}
+
+/** A part of the page that loads by itself, so the rest never waits for it or falls with it. */
+function Part<Data>({ query, name, children }: PartProps<Data>) {
+  if (query.data) return children(query.data);
+  if (query.isError)
+    return (
+      <SettingsGroup>
+        <SettingsRow
+          label={`Couldn't load your ${name}`}
+          detail="Tap to try again."
+          onPress={() => void query.refetch()}
+        />
+      </SettingsGroup>
+    );
+  return <Skeleton className="h-56 rounded-3xl" />;
+}
+
 export default function UsageRoute() {
-  const { data, isError, refetch } = useQuery(usageQuery);
+  const summary = useQuery(usageQuery);
+  const history = useQuery(usageHistoryQuery);
+  const activity = useQuery(activityQuery);
+
   const renderUsage = () => {
-    if (data)
-      return (
+    if (!summary.data)
+      return summary.isError ? (
+        <SettingsError
+          error={summary.error}
+          onRetry={() => {
+            for (const query of [summary, history, activity])
+              if (query.isError) void query.refetch();
+          }}
+        />
+      ) : (
         <>
-          <SettingsGroup>
-            <Allowance summary={data} period="day" />
-            {data.budget?.monthly && (
-              <Allowance summary={data} period="month" />
-            )}
-          </SettingsGroup>
-          <Streak />
-          <Tools summary={data} />
+          <Skeleton className="h-60 rounded-3xl" />
+          <Skeleton className="h-24 rounded-3xl" />
+          <Skeleton className="h-56 rounded-3xl" />
         </>
       );
-    return isError ? (
-      <SettingsError onRetry={() => void refetch()} />
-    ) : (
-      <SettingsSkeleton rows={6} />
+    const usage = summary.data;
+    return (
+      <>
+        <ProRow summary={usage} />
+        <Allowances summary={usage} />
+        <Part query={history} name="month">
+          {(entries) => (
+            <>
+              <UsageStats summary={usage} history={entries} />
+              <MonthTrend summary={usage} history={entries} />
+            </>
+          )}
+        </Part>
+        <Part query={activity} name="activity">
+          {(year) => (
+            <>
+              <DayByDay activity={year} />
+              <YearHeatmap activity={year} />
+              <ActivityBadge tier={year.tier} />
+            </>
+          )}
+        </Part>
+        <ToolUsage summary={usage} />
+      </>
     );
   };
-  return <SettingsScreen title="Usage">{renderUsage()}</SettingsScreen>;
+  return (
+    <SettingsScreen title="Usage" testID="usage-screen">
+      {renderUsage()}
+    </SettingsScreen>
+  );
 }

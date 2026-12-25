@@ -137,6 +137,37 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/**"],
+      "plugins": [
+        "../../config/biome-rules/no-shade-class.grit",
+        "../../config/biome-rules/no-built-class.grit",
+        "../../config/biome-rules/no-theme-fork.grit",
+        "../../config/biome-rules/no-shadow.grit",
+        "../../config/biome-rules/no-faded-surface.grit",
+        "../../config/biome-rules/no-faded-ink.grit",
+        "../../config/biome-rules/no-forced-dark.grit"
+      ]
+    },
+    {
+      "includes": [
+        "src/**",
+        "!src/app/login.tsx",
+        "!src/app/image.tsx",
+        "!src/app/auth/scan.tsx",
+        "!src/app/dev/first-launch.tsx",
+        "!src/features/first-launch/**",
+        "!src/features/auth/components/SignInActions.tsx",
+        "!src/components/card-kit/email-body.tsx",
+        "!src/components/card-kit/file-card.tsx",
+        "!src/components/card-kit/raised-button.tsx",
+        "!src/features/auth/components/SignInButton.tsx",
+        "!src/features/chat/components/chat/AttachmentStrip.tsx",
+        "!src/features/chat/components/code-block/**",
+        "!src/features/settings/components/ProfileCard.tsx"
+      ],
+      "plugins": ["../../config/biome-rules/no-color-value.grit"]
     }
   ],
   "plugins": ["../../config/biome-rules/no-apple-symbols.grit"]

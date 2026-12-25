@@ -2,6 +2,7 @@
 
 import { Chip } from "@heroui/react";
 import { Settings01Icon } from "@icons";
+import { TOOLS_SETUP_FAILED } from "@shared/integrations";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 
@@ -14,9 +15,6 @@ interface IntegrationToolsHeadingProps {
   setupFailed: boolean;
   onOpenPermissions: () => void;
 }
-
-const TOOLS_SETUP_FAILED =
-  "Couldn't load this integration's tools. Try reconnecting it.";
 
 /** The "Available tools" heading: the tool count and Permissions button, or a placeholder title while tools load. */
 export function IntegrationToolsHeading({

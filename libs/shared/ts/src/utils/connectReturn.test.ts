@@ -36,9 +36,9 @@ describe("readConnectHandback", () => {
 
 describe("readIntegrationsPath", () => {
   it.each([
-    ["/integrations?connect=gmail", { connect: "gmail" }],
-    ["/integrations", { connect: null }],
-    ["/integrations?id=gmail", { connect: null }],
+    ["/integrations?connect=gmail", { connect: "gmail", id: null }],
+    ["/integrations", { connect: null, id: null }],
+    ["/integrations?id=gmail", { connect: null, id: "gmail" }],
     ["/integrations/gmail?connect=gmail", null],
     ["/todos", null],
   ])("reads %s", (path, target) => {

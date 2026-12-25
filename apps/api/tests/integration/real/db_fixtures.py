@@ -14,12 +14,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+import math
 from typing import cast
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 import pytest
+from redis.asyncio.lock import Lock
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
@@ -28,6 +30,7 @@ from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.redis import redis_cache
 from app.db.repositories.integrations import integration_repository
+from tests._harness.waits import until
 from tests._harness.worker_redis import WorkerRedis, worker_redis
 from tests.helpers import (
     create_test_engine,
@@ -116,6 +119,53 @@ async def real_redis(redis_url: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIt
 
     await client.flushdb()
     await client.aclose()
+
+
+@pytest.fixture
+def lock_refused(monkeypatch: pytest.MonkeyPatch) -> asyncio.Event:
+    """Return an event set once someone asked Redis for a lock another holds, so an overlap is real."""
+    refused = asyncio.Event()
+    ask = Lock.do_acquire
+
+    async def asked(self: Lock, token: str) -> bool:
+        if await ask(self, token):
+            return True
+        refused.set()
+        return False
+
+    monkeypatch.setattr(Lock, "do_acquire", asked)
+    return refused
+
+
+class LeaseRenewals:
+    """Counts what a lock's watchdog renewed, so a test sees a lease outlive its own length."""
+
+    def __init__(self) -> None:
+        self.renewed = 0
+
+    async def outlive(self, *, leases: int, lease_seconds: float, renew_seconds: float) -> None:
+        """Return once renewals alone have carried the lease past this many of its lengths."""
+        enough = self.renewed + math.ceil(leases * lease_seconds / renew_seconds)
+        await until(
+            lambda: self.renewed >= enough,
+            f"the lease renewed {enough} times",
+            within=60,
+            seen=lambda: f"{self.renewed} renewals",
+        )
+
+
+@pytest.fixture
+def lease_renewals(monkeypatch: pytest.MonkeyPatch) -> LeaseRenewals:
+    renewals = LeaseRenewals()
+    extend = Lock.extend
+
+    async def extended(self: Lock, additional_time: float, replace_ttl: bool = False) -> bool:
+        renewed = await extend(self, additional_time, replace_ttl)
+        renewals.renewed += 1
+        return renewed
+
+    monkeypatch.setattr(Lock, "extend", extended)
+    return renewals
 
 
 @pytest.fixture

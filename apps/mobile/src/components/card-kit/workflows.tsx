@@ -78,14 +78,14 @@ export function DraftEditor({
         )
       }
     >
-      <Text className="text-xl font-semibold text-zinc-100">{draft.title}</Text>
+      <Text className="text-xl font-semibold text-ink">{draft.title}</Text>
       {draft.description ? (
-        <Text className="text-sm text-zinc-400">{draft.description}</Text>
+        <Text className="text-sm text-ink-muted">{draft.description}</Text>
       ) : null}
       <WorkflowTriggerChip trigger={draft.trigger_config} />
-      <Box className="rounded-2xl bg-zinc-800 p-4">
-        <Text className="text-xs text-zinc-500">What GAIA will do</Text>
-        <Text className="mt-1 text-sm text-zinc-200">{draft.prompt}</Text>
+      <Box className="rounded-2xl bg-raised p-4">
+        <Text className="text-xs text-ink-faint">What GAIA will do</Text>
+        <Text className="mt-1 text-sm text-ink-body">{draft.prompt}</Text>
       </Box>
     </Sheet>
   );

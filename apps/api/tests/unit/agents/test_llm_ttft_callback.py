@@ -1,6 +1,6 @@
 """Unit tests for LLMTtftCallback — true provider time-to-first-token."""
 
-import time
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -12,6 +12,7 @@ from langchain_core.outputs import LLMResult
 from prometheus_client import REGISTRY
 import pytest
 
+from app.agents.llm import ttft
 from app.agents.llm.client import ainvoke_llm
 from app.agents.llm.ttft import LLMTtftCallback
 from app.constants.llm import LLM_LABEL_METADATA_KEY
@@ -35,7 +36,9 @@ def _sum(model: str, lane: str, agent: str) -> float:
     )
 
 
-def test_first_token_observes_ttft_once() -> None:
+def test_first_token_observes_ttft_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    readings = iter([10.0, 10.5])
+    monkeypatch.setattr(ttft, "time", SimpleNamespace(perf_counter=lambda: next(readings)))
     cb = LLMTtftCallback()
     run_id = uuid4()
     before = _count("ttft-model-a", "ttft-lane-a", "ttft-test-agent")
@@ -50,10 +53,9 @@ def test_first_token_observes_ttft_once() -> None:
             LLM_LABEL_METADATA_KEY: "ttft-test-agent",
         },
     )
-    time.sleep(0.05)
     cb.on_llm_new_token("hello", run_id=run_id)
     assert _count("ttft-model-a", "ttft-lane-a", "ttft-test-agent") == before + 1
-    assert _sum("ttft-model-a", "ttft-lane-a", "ttft-test-agent") - sum_before >= 0.05
+    assert _sum("ttft-model-a", "ttft-lane-a", "ttft-test-agent") - sum_before == 0.5
     # Second token of the same run is not a new TTFT sample.
     cb.on_llm_new_token(" world", run_id=run_id)
     assert _count("ttft-model-a", "ttft-lane-a", "ttft-test-agent") == before + 1

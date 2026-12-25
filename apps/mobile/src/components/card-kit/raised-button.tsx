@@ -77,7 +77,6 @@ const styles = StyleSheet.create({
     backgroundColor: ACCENT,
     borderWidth: 1,
     borderColor: "rgba(0,187,255,0.5)",
-    boxShadow: "0 4px 5px rgba(0,187,255,0.2)",
   },
   shine: {
     borderRadius: 13,

@@ -15,7 +15,6 @@ downstream queues and stores the fanned-out work lands in.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterator
 import importlib
 import inspect
@@ -38,6 +37,7 @@ from app.workers.tasks.composio_webhook_tasks import (
     dispatch_trigger_event,
     expire_composio_connection,
 )
+from tests._harness.waits import never
 from tests.integration_account_factories import EXPIRED_AT
 
 pytestmark = pytest.mark.e2e
@@ -197,12 +197,9 @@ class TestExpireConnection:
     async def test_real_sleeping_handler_hits_the_real_timeout(self) -> None:
         """Without the timeout a hung queue blocks the expiry task forever."""
 
-        async def _hang(*args: Any, **kwargs: Any) -> None:
-            await asyncio.sleep(3600)
-
         with (
             patch(f"{MODULE}.WEBHOOK_TASK_TIMEOUT", 0.01),
-            patch(f"{MODULE}.expire_account", AsyncMock(side_effect=_hang)),
+            patch(f"{MODULE}.expire_account", AsyncMock(side_effect=never)),
         ):
             await expire_composio_connection(
                 {}, USER_ID, "googlecalendar", None, "ca-1"

@@ -19,7 +19,7 @@ import {
 const SYSTEM_SETTINGS =
   Platform.OS === "ios" ? "iPhone Settings" : "Android settings";
 
-const icon = <Notification01Icon size={24} className="text-zinc-300" />;
+const icon = <Notification01Icon size={24} className="text-ink-body" />;
 
 /** This phone's own switch, and which of the user's places GAIA messages first. */
 export function ThisPhoneGroup() {
@@ -72,7 +72,7 @@ export function ThisPhoneGroup() {
           label="Message me on"
           testID="first-place"
           trailing={
-            <Text className="text-zinc-400">
+            <Text className="text-ink-muted">
               {NOTIFICATION_CHANNEL_LABELS[places[0]]}
             </Text>
           }

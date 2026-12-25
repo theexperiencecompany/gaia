@@ -10,6 +10,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useIntegrations } from "@/components/card-kit/app";
 import { SafeAreaView } from "@/components/safe-area-view";
+import { useColors } from "@/ui/theme";
 
 const MARGIN = 16;
 /** Long enough for a card's data and images to settle. */
@@ -37,6 +38,7 @@ function MeasuredCard({
   onMeasured,
   children,
 }: MeasuredCardProps) {
+  const colors = useColors();
   const card = useRef<View>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [overflow, setOverflow] = useState(0);
@@ -52,7 +54,10 @@ function MeasuredCard({
   return (
     <View testID={`card-${name}`} style={{ gap: 8 }}>
       <Text
-        style={{ color: overflow > 1 ? "#ff6b6b" : "#71717a", fontSize: 12 }}
+        style={{
+          color: overflow > 1 ? colors.danger : colors.textMuted,
+          fontSize: 12,
+        }}
       >
         {overflow > 1 ? `${name} OVERFLOWS BY ${overflow}` : label}
       </Text>
@@ -86,9 +91,9 @@ export default function CardGallery() {
     ({ toolName }) => !tool || toolName === tool,
   );
   return (
-    <SafeAreaView className="flex-1 bg-[#111111]">
+    <SafeAreaView className="flex-1 bg-page">
       <ScrollView contentContainerStyle={{ padding: MARGIN, gap: 24 }}>
-        <Text style={{ color: "#fafafa", fontSize: 15 }}>
+        <Text className="text-ink-strong" style={{ fontSize: 15 }}>
           {`${Object.keys(measured).length} of ${fixtures.length + 2} measured, ${tooWide.length} too wide\n${tooWide.map(([name, px]) => `${name} +${px}`).join("\n")}`}
         </Text>
         <MeasuredCard

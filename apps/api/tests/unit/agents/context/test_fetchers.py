@@ -16,6 +16,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 from tests._harness.context_sources import knowledge, memory
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event
 from tests.integration_account_factories import (
     EXPIRED_AT,
@@ -995,7 +996,7 @@ class TestCoreContextSingleFlight:
         async def _core(user_id: str) -> str:
             nonlocal calls
             calls += 1
-            await asyncio.sleep(0.05)
+            await quiet()
             return f"Docs.\n\n{AGENDA_HEADING}\n- ship it\n\n{RECENT_ACTIVITY_HEADING}\n- reviewed"
 
         with patch("app.memory.engine.memory_engine.get_core_context", _core):
@@ -1015,7 +1016,7 @@ class TestCoreContextSingleFlight:
 
         async def _core(user_id: str) -> str:
             seen.append(user_id)
-            await asyncio.sleep(0.05)
+            await quiet()
             return f"docs-for-{user_id}"
 
         with patch("app.memory.engine.memory_engine.get_core_context", _core):
@@ -1049,7 +1050,7 @@ class TestCoreContextSingleFlight:
 
         async def _core(user_id: str) -> str:
             started.set()
-            await asyncio.sleep(0.05)
+            await quiet()
             return "Docs."
 
         with patch("app.memory.engine.memory_engine.get_core_context", _core):

@@ -13,15 +13,17 @@ comes back quoted, so the run that wrote it reads its own lock as FOREIGN.
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
+import math
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
 import fakeredis.aioredis
 import pytest
+import time_machine
 
 from app.agents.core.background import executor_queue as eq, session as sess
 from app.agents.core.background.executor_queue import (
@@ -59,6 +61,8 @@ from app.models.user_models import AuthenticatedUser
 from app.utils import liveness
 from shared.py.analytics import Dedupe
 from shared.py.wide_events import log
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event
 
 CONVERSATION = "conv-1"
@@ -751,41 +755,55 @@ class TestBreakHolderLock:
         assert await redis.get(BUSY_KEY) == "s2:t2"
 
 
+BeatPast = Callable[[float, str], Awaitable[None]]
+
+
 class TestLivenessRenewal:
     """A holder renews while it lives; one that cannot prove it lives stops acting."""
 
-    @staticmethod
-    async def _beat_for(seconds: float, lock_value: str) -> None:
-        """Run a holder's real beat at a fast cadence for a while, then stop it."""
-        with (
-            patch.object(eq, "EXECUTOR_ALIVE_BEAT_SECONDS", 0.1),
-            patch.object(eq, "EXECUTOR_BUSY_TTL", 3),
-        ):
-            alive = await keep_alive(CONVERSATION, lock_value)
-            await asyncio.sleep(seconds)
-            alive.cancel()
-            await asyncio.gather(alive, return_exceptions=True)
+    @pytest.fixture
+    async def beat_past(self, monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[BeatPast]:
+        """Run a holder's real beat until this much time has passed, then stop it."""
+        loop_clock = LoopClock(monkeypatch)
+        loop_clock.read_by(liveness)
+        with time_machine.travel(datetime.now(UTC), tick=False) as wall:
+
+            async def beat_past(seconds: float, lock_value: str) -> None:
+                alive = await keep_alive(CONVERSATION, lock_value)
+                await quiet()  # the beat has begun its first wait
+                for _ in range(math.ceil(seconds / eq.EXECUTOR_ALIVE_BEAT_SECONDS)):
+                    wall.shift(eq.EXECUTOR_ALIVE_BEAT_SECONDS)
+                    loop_clock.move(eq.EXECUTOR_ALIVE_BEAT_SECONDS)
+                    await quiet()
+                alive.cancel()
+                await asyncio.gather(alive, return_exceptions=True)
+
+            yield beat_past
 
     @pytest.mark.regression
-    async def test_a_run_outliving_its_locks_ttl_keeps_the_lock(self, redis) -> None:
+    async def test_a_run_outliving_its_locks_ttl_keeps_the_lock(
+        self, redis, beat_past: BeatPast
+    ) -> None:
         """The lock's TTL was set once at acquire: a run past it read as ended, and a second run could take the thread."""
-        await redis.set(BUSY_KEY, "s1:t1", ex=1)
+        await redis.set(BUSY_KEY, "s1:t1", ex=30)
 
-        await self._beat_for(1.5, "s1:t1")
+        await beat_past(60, "s1:t1")
 
         assert await redis.get(BUSY_KEY) == "s1:t1"
-        assert await redis.ttl(BUSY_KEY) > 1
+        assert await redis.ttl(BUSY_KEY) == EXECUTOR_BUSY_TTL
 
-    async def test_a_beat_never_extends_another_holders_lock(self, redis) -> None:
-        await redis.set(BUSY_KEY, "s2:t2", ex=1)
+    async def test_a_beat_never_extends_another_holders_lock(
+        self, redis, beat_past: BeatPast
+    ) -> None:
+        await redis.set(BUSY_KEY, "s2:t2", ex=30)
 
-        await self._beat_for(1.3, "s1:t1")
+        await beat_past(40, "s1:t1")
 
         assert await redis.get(BUSY_KEY) is None
 
-    async def test_a_beat_never_recreates_a_freed_lock(self, redis) -> None:
+    async def test_a_beat_never_recreates_a_freed_lock(self, redis, beat_past: BeatPast) -> None:
         """A cancel deletes the lock while the run's beat is still going."""
-        await self._beat_for(0.4, "s1:t1")
+        await beat_past(40, "s1:t1")
 
         assert await redis.get(BUSY_KEY) is None
 

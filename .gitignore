@@ -157,6 +157,7 @@ ops/**/*.pem
 ops/**/*.p12
 ops/**/*.pfx
 chrome/
+!libs/shared/assets/mascot/skin/chrome/
 
 # Claude Code / agent session transcripts (top-level, dated)
 /20[0-9][0-9]-[0-1][0-9]-[0-3][0-9]-*.txt

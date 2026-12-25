@@ -2,10 +2,9 @@ import type { ComponentProps, ReactNode } from "react";
 import { Pressable, StyleSheet, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
+import { useColors } from "@/ui/theme";
 
 /** Web's iMessage bubble (base.css): the same fills, radius, padding and tail. */
-const THEIRS = "#27272a";
-const MINE = "#00bbff";
 const TAIL = {
   theirs:
     "M 20 0 L 20 2 A 16 16 0 0 1 4 18 L 0 18 L 0 17.54 A 10 10 0 0 0 7 8 L 7 0 Z",
@@ -34,7 +33,8 @@ export function MessageBubble({
   layout,
   children,
 }: MessageBubbleProps) {
-  const fill = isMine ? MINE : THEIRS;
+  const colors = useColors();
+  const fill = isMine ? colors.accent : colors.bubble;
   const side: ViewStyle = isMine ? { right: -7 } : { left: -7 };
   return (
     <AnimatedPressable

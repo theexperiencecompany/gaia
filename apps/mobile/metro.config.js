@@ -11,7 +11,10 @@ const workspaceRoot = path.resolve(projectRoot, "../..");
 const DEV_SERVER_MAX_WORKERS = 4;
 
 writeNativeTheme(
-  [path.join(workspaceRoot, "libs/shared/ts/src/styles/colors.css")],
+  [
+    path.join(workspaceRoot, "libs/shared/ts/src/styles/colors.css"),
+    path.join(projectRoot, "theme.css"),
+  ],
   path.join(projectRoot, "generated/theme.css"),
 );
 
@@ -21,6 +24,8 @@ const config = getDefaultConfig(projectRoot);
 if (process.env.NODE_ENV === "development") {
   config.maxWorkers = Math.min(config.maxWorkers, DEV_SERVER_MAX_WORKERS);
 }
+// GAIA's animation is a file the app reads, like a picture.
+config.resolver.assetExts = [...config.resolver.assetExts, "riv"];
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
   path.resolve(workspaceRoot, "node_modules"),

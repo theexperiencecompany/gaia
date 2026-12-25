@@ -1,7 +1,6 @@
 """The process browser against real Chromium: one launch, a context per render, a new launch once it dies."""
 
 import asyncio
-from collections.abc import Callable
 import gc
 import os
 import signal
@@ -12,6 +11,7 @@ import pytest
 from app.services.render import chromium as chromium_module
 from app.services.render.chromium import chromium_page
 from app.services.render.image import render_html_to_image
+from tests._harness.waits import until
 from tests.helpers import present
 
 pytestmark = pytest.mark.asyncio(loop_scope="package")
@@ -105,7 +105,7 @@ async def test_a_dead_driver_is_retired_at_once_and_leaves_no_unread_error() -> 
         launch = chromium_module._chromium._current
         assert launch is not None
         _kill_driver(launch.playwright)
-        await _until(lambda: present(launch).driver_error is not None)
+        await until(lambda: present(launch).driver_error is not None, "the dead driver noticed")
 
         rendered = await render_html_to_image("<p>after the driver died</p>")
         # Dropped so the dead launch, and every future it held, is collected below.
@@ -117,15 +117,6 @@ async def test_a_dead_driver_is_retired_at_once_and_leaves_no_unread_error() -> 
     assert rendered.image.startswith(b"\x89PNG")
     assert await _render_browser() is not dead
     assert unread == []
-
-
-async def _until(condition: Callable[[], bool], timeout: float = 10.0) -> None:
-    """Poll condition on the loop until it holds; fail naming the deadline when it never does."""
-    deadline = asyncio.get_running_loop().time() + timeout
-    while not condition():
-        if asyncio.get_running_loop().time() > deadline:
-            pytest.fail(f"condition still false after {timeout}s")
-        await asyncio.sleep(0.05)
 
 
 async def _collected() -> None:
