@@ -103,6 +103,7 @@ _JOB_OUTSIDE_A_RUN: Final[dict[AIFeature, LlmJob]] = {
             AIFeature.FILE_EXTRACTION,
             AIFeature.FOLLOW_UPS,
             AIFeature.HIL,
+            AIFeature.HISTORY_FOLD,
             AIFeature.IMAGE_GENERATION,
             AIFeature.RESEARCH,
             AIFeature.TELL,

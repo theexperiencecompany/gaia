@@ -569,7 +569,7 @@ async def test_each_fold_is_metered_and_its_wait_reported(
 
     assert observed.call_args.kwargs == {"agent": "executor_agent", "mode": mode}
     row = await llm_ledger.row()
-    assert (row.user_id, row.thread_id) == ("u", THREAD)
+    assert (row.user_id, row.lane_thread) == ("u", THREAD)
     assert (row.agent_name, row.step) == (HISTORY_FOLD_LABEL, LlmStep.FOLD)
     assert (row.input_tokens, row.output_tokens) == (100, 10)
     assert row.charge_to_budget is False
