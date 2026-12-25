@@ -11,6 +11,7 @@ import {
   Briefcase01Icon,
   BubbleChatIcon,
   ChartRingIcon,
+  ConnectIcon,
   Contact01Icon,
   CreditCardIcon,
   CustomerSupportIcon,
@@ -221,6 +222,12 @@ export default function SettingsRoute() {
           detail="WhatsApp, Telegram and more"
           icon={BubbleChatIcon}
           opens="/settings/chat-apps"
+        />
+        <PageRow
+          label="Connected apps"
+          detail="Apps that use GAIA, like Claude"
+          icon={ConnectIcon}
+          opens="/settings/connected-apps"
         />
       </SettingsGroup>
 

@@ -149,6 +149,15 @@ export const Modal = ({
 export const BackHandler = {
   addEventListener: () => ({ remove: () => undefined }),
 };
+interface AlertButton {
+  text: string;
+  onPress?: () => void;
+}
+/** Asks nothing by itself; a test answers by spying on it. */
+export const Alert = {
+  alert: (_title: string, _message?: string, _buttons?: AlertButton[]) =>
+    undefined,
+};
 export const Share = { share: async () => ({ action: "sharedAction" }) };
 export const PixelRatio = { getFontScale: () => 1 };
 const appListeners = new Set<(state: string) => void>();
@@ -162,8 +171,6 @@ export const AppState = {
 export const sendAppTo = (state: "active" | "background") => {
   for (const tell of appListeners) tell(state);
 };
-/** Asks nothing by itself; a test answers by spying on it. */
-export const Alert = { alert: () => undefined };
 export const AccessibilityInfo = {
   announceForAccessibility: () => undefined,
   isReduceTransparencyEnabled: async () => false,

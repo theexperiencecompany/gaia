@@ -79,6 +79,7 @@ it.each([
   ["Skills", "/settings/skills"],
   ["Integrations", "/integrations"],
   ["Chat apps", "/settings/chat-apps"],
+  ["Connected apps", "/settings/connected-apps"],
   ["Usage", "/settings/usage"],
 ])("opens %s in one tap", (label, page) => {
   openSettings(server);

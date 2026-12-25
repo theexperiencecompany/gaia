@@ -13,6 +13,11 @@ export const NOTES = {
     title: "I can't see your apps yet",
     line: "Connect one and I can start helping with it.",
   },
+  noConnectedApps: {
+    activity: { state: "connecting" },
+    title: "Nothing uses me yet",
+    line: "Apps you let in show up here.",
+  },
   noMemories: {
     activity: { state: "remembering" },
     title: "I don't know much yet",
