@@ -18,7 +18,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 _SOURCES = ("app_learner", "gmail_thread", "inbox_desk")
-_REPLY_KINDS = "'thanks', 'answer', 'follow_up', 'other'"
+_REPLY_KINDS = "'answer', 'follow_up', 'other', 'thanks'"
 _NOW = sa.text("now()")
 
 
@@ -55,10 +55,11 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=_NOW, nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=_NOW, nullable=False),
         sa.CheckConstraint(
-            "mail_group IN ('customers', 'people', 'calendar', 'receipts', 'alerts', "
-            "'newsletters', 'other')",
+            "mail_group IN ('alerts', 'calendar', 'customers', 'newsletters', 'other', "
+            "'people', 'receipts')",
             name=op.f("sorted_mail_mail_group_check"),
         ),
+        sa.CheckConstraint("message_id <> ''", name=op.f("sorted_mail_message_id_nonblank_check")),
         sa.CheckConstraint("question <> ''", name=op.f("sorted_mail_question_nonblank_check")),
         sa.ForeignKeyConstraint(
             ["user_id"], ["users.id"], name=op.f("sorted_mail_user_id_fkey"), ondelete="CASCADE"
