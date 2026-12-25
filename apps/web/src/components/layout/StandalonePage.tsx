@@ -64,12 +64,7 @@ export function StandalonePage({
             )}
           </div>
           <Link href="/" aria-label="GAIA home">
-            <GaiaWordmark
-              alt="GAIA"
-              width={88}
-              height={26}
-              className="object-contain"
-            />
+            <GaiaWordmark alt="GAIA" width={88} height={26} />
           </Link>
           <div className="flex min-w-0 items-center justify-end gap-2">
             {actions}

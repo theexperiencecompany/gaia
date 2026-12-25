@@ -13,16 +13,43 @@ overwrite the attempt that took the row over.
 from collections.abc import Sequence
 from datetime import timedelta
 
-from sqlalchemy import exists, func, select, update as sql_update
+from sqlalchemy import (
+    ColumnElement,
+    Text,
+    and_,
+    cast,
+    exists,
+    func,
+    or_,
+    select,
+    update as sql_update,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased
 
 from app.constants.db import OUTBOX_ORDERING_LOCK_CLASS
-from app.constants.outbox import OutboxStatus
+from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.outbox import OutboxRow
 from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import OutboxDocument, OutboxUpdate, Owed
+
+
+def _emails_naming(user_id: str, address: str) -> ColumnElement[bool]:
+    """Match the emails to an account, and those to someone else that name its owner.
+
+    The second kind has no user_id: the support team's copy of a request, a visitor's
+    confirmation, a reported link. The (effect, key) index narrows it to about a week of emails.
+    """
+    return and_(
+        OutboxRow.effect == OutboxEffect.EMAIL,
+        or_(
+            OutboxRow.user_id == user_id,
+            OutboxRow.payload.contains({"message": {"to": [address]}}),
+            OutboxRow.payload.contains({"message": {"reply_to": address}}),
+            cast(OutboxRow.payload, Text).contains(user_id),
+        ),
+    )
 
 
 class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
@@ -82,6 +109,19 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
             .values(attempts=OutboxRow.attempts + 1, run_after=func.now() + lease)
             .returning(*self._document_columns())
         )
+
+    async def email_keys_naming(self, user_id: str, address: str) -> list[str]:
+        """Return the idempotency keys of every email to one person or about them."""
+        return [
+            str(key)
+            for key in await self._scalars(
+                select(OutboxRow.key).where(_emails_naming(user_id, address))
+            )
+        ]
+
+    async def delete_emails_naming(self, user_id: str, address: str) -> int:
+        """Delete every email to one person or about them, sent or not (account erasure)."""
+        return await self._delete_where(_emails_naming(user_id, address))
 
     async def complete(self, row_id: str, attempt: int) -> bool:
         """Mark the claimed attempt done; False when another claim has taken the row since."""

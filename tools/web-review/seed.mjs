@@ -4,9 +4,10 @@
  *
  *   node seed.mjs --api http://localhost:8100/api/v1 --out ~/v3review/out --api-tree ~/v3review/before
  *
- * Resets and re-creates two users through the real API (dev router + the same
+ * Resets and re-creates three users through the real API (dev router + the same
  * endpoints the web app calls): review@gaia.local, fully onboarded with Pro and
- * every surface populated, and onboarding@gaia.local, who has not onboarded.
+ * every surface populated, onboarding@gaia.local, who has not onboarded, and
+ * leaving@gaia.local, whose account is locked until it is erased.
  * Notifications have no create endpoint, so seed_notifications.py writes them
  * through the API's own notification storage. Every request fails loud.
  *
@@ -18,7 +19,7 @@ import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API_BASE, DEFAULT_OUT, ONBOARDING_USER, REVIEW_USER, TIMEZONE } from "./config.mjs";
+import { API_BASE, DEFAULT_OUT, LEAVING_USER, ONBOARDING_USER, REVIEW_USER, TIMEZONE } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -228,15 +229,24 @@ async function seedOnboardingUser() {
   return { userId: user.id };
 }
 
+async function seedLeavingUser() {
+  await resetUser(LEAVING_USER);
+  const user = await dev("POST", "/users", { email: LEAVING_USER, name: "Mira Rao" });
+  await dev("POST", "/seed", { email: LEAVING_USER, todos: 0, conversations: 0, pro: true });
+  await call("POST", "/user/deletion", { user: LEAVING_USER, body: { confirm: "DELETE" } });
+  return { userId: user.id };
+}
+
 const review = await seedReviewUser();
 const onboarding = await seedOnboardingUser();
+const leaving = await seedLeavingUser();
 
 await runInApi("seed_notifications.py", [review.userId, seededAt.toISOString()]);
 
 const state = {
   seededAt: seededAt.toISOString(),
   api: API,
-  users: { review: { email: REVIEW_USER, id: review.userId }, onboarding: { email: ONBOARDING_USER, id: onboarding.userId } },
+  users: { review: { email: REVIEW_USER, id: review.userId }, onboarding: { email: ONBOARDING_USER, id: onboarding.userId }, leaving: { email: LEAVING_USER, id: leaving.userId } },
   tasks: review.tasks,
   conversations: review.conversations,
   chatGroups: CHAT_GROUPS.map(({ key, title, tools }) => ({ key, title, tools })),

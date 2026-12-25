@@ -54,6 +54,7 @@ INVOCATION_MODULE = "agents/tools/invocation.py"
 
 #: Every invoking call in app/ that is not a tool, as (file, receiver source): why.
 NOT_A_TOOL: dict[tuple[str, str], str] = {
+    ("agents/middleware/compaction.py", "summary_llm"): "an LLM summarising history",
     ("agents/tools/flowchart_tool.py", "FLOWCHART_PROMPT_TEMPLATE"): "a prompt template",
     (
         "agents/llm/client.py",

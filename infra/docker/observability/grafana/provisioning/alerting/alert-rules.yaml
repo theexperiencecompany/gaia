@@ -3399,8 +3399,56 @@ groups:
             a support email. The row stays in the outbox table with status failed
             and its last_error; the "Outbox effect failed for good" log line names
             the row id, effect and error. Fix the cause, then set the row back to
-            pending with attempts 0 to run it again.
+            pending with attempts 0 to run it again. An email whose error says it
+            may have gone out: look for it in the provider's log first.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-outbox-effect-failed
+        labels:
+          severity: warning
+          service: api
+
+      # An account its owner deleted could not be erased on three hourly runs or more.
+      # gaia_account_erasure_total{outcome} counts every run on every account
+      # (services/account_deletion/job.py); stuck repeats each hour until it is fixed.
+      - uid: gaia-account-erasure-stuck
+        title: A deleted account could not be erased
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 7200, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_account_erasure_total{outcome="stuck"}[2h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}Erasing a deleted account keeps failing:
+            {{ printf "%.0f" $values.B.Value }} failed runs past the third in the
+            last 2 hours{{ else }}Unable to read the account erasure count — this
+            rule could not be evaluated, which almost always means Prometheus is
+            down or unreachable.{{ end }}
+          description: >-
+            Someone deleted their account, their 14 days are over, and GAIA still
+            holds some of their data. account_deletions.last_error names every step
+            that failed; the "Account erasure keeps failing" log line carries the
+            same. The usual cause is a missing or refused key
+            (POSTHOG_PERSONAL_API_KEY) or a store that is away. Fix that and the
+            next hourly run finishes the account: every step is safe to repeat.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-account-erasure-stuck
         labels:
           severity: warning
           service: api

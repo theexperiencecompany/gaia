@@ -99,10 +99,7 @@ export default function ViewMenu({
       <Popover.Content
         placement="bottom end"
         offset={8}
-        className={shapeVariants({
-          shape: "xl",
-          className: "w-[19rem] outline-none",
-        })}
+        className={shapeVariants({ shape: "xl", className: "w-[19rem]" })}
       >
         <div className="px-4 pt-4 pb-2">
           <SearchField

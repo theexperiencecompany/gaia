@@ -833,6 +833,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/live/{code}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Lapsed Live View
+         * @description Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.
+         */
+        post: operations["browser_reopen_lapsed_live_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/browser/logins": {
         parameters: {
             query?: never;
@@ -5800,6 +5820,34 @@ export interface paths {
         patch: operations["user_update_chat_channel_priority"];
         trace?: never;
     };
+    "/api/v1/user/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Deletion
+         * @description Whether the caller may delete their account, and when it is erased if they already did.
+         */
+        get: operations["user_get_account_deletion"];
+        put?: never;
+        /**
+         * Delete Account
+         * @description Lock the caller's account and erase it in 14 days; asking again answers the same date.
+         */
+        post: operations["user_delete_account"];
+        /**
+         * Restore Deleted Account
+         * @description Take the deletion back and unlock the account; 409 once erasing has started.
+         */
+        delete: operations["user_restore_deleted_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/first-steps": {
         parameters: {
             query?: never;
@@ -6069,8 +6117,8 @@ export interface paths {
          * @description Handle incoming Composio webhooks — trigger messages and connection lifecycle.
          *
          *     Routes events to the appropriate handler based on event type.
-         *     Returns 200 immediately; task matching and queueing, and the connection
-         *     expiry transition, happen in a fire-and-forget background task.
+         *     Returns 200 once the work is queued; task matching and queueing, and the
+         *     connection expiry transition, happen in the queue's own worker.
          */
         post: operations["composio_webhook_webhook_composio"];
         delete?: never;
@@ -6143,6 +6191,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountDeletionStarted
+         * @description The account is locked; this is when it is erased.
+         */
+        AccountDeletionStarted: {
+            /**
+             * Erase After
+             * Format: date-time
+             * @description When the account is erased for good
+             */
+            erase_after: string;
+        };
+        /**
+         * AccountDeletionState
+         * @description An account its owner asked to delete: locked, and erased once erase_after passes.
+         */
+        AccountDeletionState: {
+            /**
+             * Erase After
+             * Format: date-time
+             * @description When the account is erased for good
+             */
+            erase_after: string;
+        };
+        /**
+         * AccountDeletionStatus
+         * @description What Settings needs to offer deletion, and the locked screen to name the date.
+         */
+        AccountDeletionStatus: {
+            /**
+             * Available
+             * @description Whether this account can be deleted from Settings
+             */
+            available: boolean;
+            ends: components["schemas"]["DeletionEnds"];
+            /**
+             * Erase After
+             * @description When the account is erased for good, once its owner deleted it
+             */
+            erase_after: string | null;
+            /**
+             * Grace Days
+             * @description Days between asking and the account being erased
+             */
+            grace_days: number;
+        };
         /**
          * ActionConfig
          * @description Container holding exactly one of the supported action configurations.
@@ -6906,6 +7000,8 @@ export interface components {
             bot_authenticated?: boolean | null;
             /** Created At */
             created_at?: string | null;
+            /** @description Set while the account waits to be erased; only restore is open */
+            deletion?: components["schemas"]["AccountDeletionState"] | null;
             /** Dev Bypass */
             dev_bypass?: boolean | null;
             /** Email */
@@ -10041,6 +10137,18 @@ export interface components {
             status?: "degraded";
         };
         /**
+         * DeleteAccountRequest
+         * @description The deliberate word, so no stray or replayed call deletes an account.
+         */
+        DeleteAccountRequest: {
+            /**
+             * Confirm
+             * @description Always DELETE
+             * @constant
+             */
+            confirm: "DELETE";
+        };
+        /**
          * DeleteAllConversationsResponse
          * @description Acknowledgement for the bulk delete, which names no single conversation.
          */
@@ -10057,6 +10165,33 @@ export interface components {
             message: string;
             /** Success */
             success: boolean;
+        };
+        /**
+         * DeletionEnds
+         * @description What of this person's a deletion ends, and what of it restoring brings back.
+         */
+        DeletionEnds: {
+            /**
+             * Apple Subscription
+             * @description Whether Apple keeps charging until the person cancels it with Apple
+             * @default false
+             */
+            apple_subscription: boolean;
+            /**
+             * Apps
+             * @description Whether it disconnects any app
+             */
+            apps: boolean;
+            /**
+             * Pro Until
+             * @description When the days already paid for run out: restoring brings Pro back until then. Null when none are left
+             */
+            pro_until: string | null;
+            /**
+             * Subscription
+             * @description Whether it stops a subscription GAIA can cancel from renewing
+             */
+            subscription: boolean;
         };
         /**
          * DeliveryFailureAccepted
@@ -12796,7 +12931,7 @@ export interface components {
          * @description Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.
          * @enum {integer}
          */
-        LiveViewCloseCode: 4404;
+        LiveViewCloseCode: 4404 | 4410;
         /**
          * LiveViewTokenResponse
          * @description A short-lived takeover token for opening the cross-origin live view.
@@ -16971,7 +17106,7 @@ export interface components {
          * @description Why a run that did not succeed ended; a successful or running one has none.
          * @enum {string}
          */
-        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "stopped" | "playbook_fallback_failed";
+        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "owner_leaving" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "stopped" | "playbook_fallback_failed";
         /** SandboxExecuteRequest */
         SandboxExecuteRequest: {
             /** Data */
@@ -21797,6 +21932,9 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type AccountDeletionStarted = components['schemas']['AccountDeletionStarted'];
+export type AccountDeletionState = components['schemas']['AccountDeletionState'];
+export type AccountDeletionStatus = components['schemas']['AccountDeletionStatus'];
 export type ActionConfig = components['schemas']['ActionConfig'];
 export type ActionExecutionResponse = components['schemas']['ActionExecutionResponse'];
 export type ActionResult = components['schemas']['ActionResult'];
@@ -22036,8 +22174,10 @@ export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
 export type DecisionRefusal = components['schemas']['DecisionRefusal'];
 export type DegradedHealthResponse = components['schemas']['DegradedHealthResponse'];
+export type DeleteAccountRequest = components['schemas']['DeleteAccountRequest'];
 export type DeleteAllConversationsResponse = components['schemas']['DeleteAllConversationsResponse'];
 export type DeleteMemoryResponse = components['schemas']['DeleteMemoryResponse'];
+export type DeletionEnds = components['schemas']['DeletionEnds'];
 export type DeliveryFailureAccepted = components['schemas']['DeliveryFailureAccepted'];
 export type DeliveryFailureKind = components['schemas']['DeliveryFailureKind'];
 export type DeliveryFailureReport = components['schemas']['DeliveryFailureReport'];
@@ -24936,6 +25076,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HandoffDecisionResponse"];
                 };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_reopen_lapsed_live_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
@@ -40023,6 +40210,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatChannelOrder"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_get_account_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionStatus"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_delete_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionStarted"];
+                };
+            };
+            /** @description Account deletion is switched off for this user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The administrator's account can't be deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_restore_deleted_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Erasing has started, so it is too late to restore */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */

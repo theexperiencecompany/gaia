@@ -79,7 +79,7 @@ export async function deliverOutboundFile(
 }
 
 /**
- * Delivers a photo the API serves at `url`, such as a browser step's screenshot:
+ * Delivers a photo the API serves at `url`, such as a brief's edition:
  * by URL where the platform fetches it itself, else downloaded and uploaded. Its
  * caption is rendered for the platform the way a message's text is.
  */
@@ -107,6 +107,26 @@ export async function deliverPhoto(
   );
 }
 
+/** Downloads an outbound artifact from GAIA, or from its URL, retrying transient failures. */
+export function downloadOutboundArtifact(
+  { gaia, platform }: OutboundDeliveryDeps,
+  destinationId: string,
+  attachment: OutboundAttachment,
+): Promise<{ data: Buffer; contentType: string }> {
+  const ctx = { platform, platformUserId: destinationId };
+  return retryTransientPlatformCall(
+    () =>
+      attachment.url != null
+        ? gaia.downloadAttachmentUrl(attachment.url, ctx)
+        : gaia.downloadArtifact(
+            attachment.conversation_id,
+            attachment.path,
+            ctx,
+          ),
+    RETRY_POLICY.OWN_API,
+  );
+}
+
 /**
  * Fetches an outbound artifact's bytes, enforcing this platform's file-size
  * cap. Returns the bytes, or `null` after sending a short "too large" note via
@@ -119,18 +139,11 @@ async function fetchOutboundArtifact(
   attachment: OutboundAttachment,
   isChannel: boolean,
 ): Promise<{ data: Buffer; contentType: string } | null> {
-  const { platform, gaia } = deps;
-  const ctx = { platform, platformUserId: destinationId };
-  const artifact = await retryTransientPlatformCall(
-    () =>
-      attachment.url != null
-        ? gaia.downloadAttachmentUrl(attachment.url, ctx)
-        : gaia.downloadArtifact(
-            attachment.conversation_id,
-            attachment.path,
-            ctx,
-          ),
-    RETRY_POLICY.OWN_API,
+  const { platform } = deps;
+  const artifact = await downloadOutboundArtifact(
+    deps,
+    destinationId,
+    attachment,
   );
   const limit = OUTBOUND_FILE_LIMITS[platform];
   if (artifact.data.length > limit) {

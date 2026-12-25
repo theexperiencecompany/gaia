@@ -58,6 +58,7 @@ DEV_OVERRIDE_VARS = (
     "OPENROUTER_BASE_URL",
     "GAIA_SIM_MODE",
     "APPLE_LOCAL_STORE_CERTIFICATE",
+    "APPLE_LOCAL_STORE_KEY",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
     "COMPOSIO_MCP_SERVER_OVERRIDES",
     "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
@@ -93,6 +94,7 @@ def _fake_chat_openrouter(captured: dict[str, object]) -> type:
         ("OPENROUTER_BASE_URL", "http://localhost:9797"),
         ("GAIA_SIM_MODE", "1"),
         ("APPLE_LOCAL_STORE_CERTIFICATE", "MIIB"),
+        ("APPLE_LOCAL_STORE_KEY", "MIGH"),
     ],
 )
 def test_dev_overrides_block_production_boot(monkeypatch, env_var, value):
@@ -365,6 +367,17 @@ def test_selfhost_sends_brief_email_from_the_instances_own_domain(monkeypatch) -
     settings_obj = _selfhost_settings("local", FRONTEND_URL="https://gaia.example.org:8443/")
 
     assert settings_obj.EMAIL_FROM == "GAIA <brief@gaia.example.org>"
+
+
+@pytest.mark.parametrize("missing", ["CLOUDFLARE_EMAIL_ACCOUNT_ID", "CLOUDFLARE_EMAIL_API_TOKEN"])
+def test_cloudflare_email_without_its_account_refuses_to_boot(missing: str) -> None:
+    account = {"CLOUDFLARE_EMAIL_ACCOUNT_ID": "a", "CLOUDFLARE_EMAIL_API_TOKEN": "t"}
+
+    assert _prod_settings(EMAIL_PROVIDER="cloudflare", **account)
+    with pytest.raises(ValidationError) as refused:
+        _prod_settings(EMAIL_PROVIDER="cloudflare", **(account | {missing: ""}))
+
+    assert "needs CLOUDFLARE_EMAIL_ACCOUNT_ID and CLOUDFLARE_EMAIL_API_TOKEN" in str(refused.value)
 
 
 def test_a_selfhost_frontend_url_with_no_host_refuses_to_boot(monkeypatch) -> None:

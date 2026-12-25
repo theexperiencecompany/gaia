@@ -35,6 +35,7 @@ import uuid
 from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
 from cryptography.fernet import Fernet
+import httpx
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -547,6 +548,13 @@ class BrowserStack:
         """Open the live view a live link leads to, as its web page dials it: through the proxy."""
         code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
         return LiveViewer.open(f"ws://127.0.0.1:{self.proxy_port}{_LIVE_SOCKET_PATH}{code}")
+
+    async def reopen(self, live_url: str) -> int:
+        """Press Reopen on a lapsed live link's page, as it posts it: through the proxy; return the status."""
+        code = urlsplit(live_url).path.rstrip("/").rsplit("/", 1)[-1]
+        async with httpx.AsyncClient() as page:
+            answer = await page.post(f"{self.public_url}{_LIVE_SOCKET_PATH}{code}/reopen")
+        return answer.status_code
 
 
 def _without_credentials(url: str) -> str:

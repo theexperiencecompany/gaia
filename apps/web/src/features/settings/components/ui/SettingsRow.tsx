@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Press } from "@/components/card-kit/press";
 import { cn } from "@/lib/utils";
 
 export interface SettingsRowProps {
@@ -53,13 +54,9 @@ export function SettingsRow({
 
   if (onClick) {
     return (
-      <button
-        type="button"
-        className={cn(base, "w-full text-left")}
-        onClick={onClick}
-      >
+      <Press className={cn(base, "w-full text-left")} onPress={onClick}>
         {inner}
-      </button>
+      </Press>
     );
   }
 

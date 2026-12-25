@@ -16,34 +16,34 @@
 - id: 'lifecycle.user_delete_cascades'
   rule: 'Deleting a users row deletes every Postgres row keyed by that user id, vectors included.'
   source: 'apps/api/tests/contracts/postgres/test_users_child_tables.py:186'
-  code: 'apps/api/app/scripts/delete_user_account.py:223'
+  code: 'apps/api/app/services/account_deletion/erase.py'
   kind: data-lifecycle
   tool: tla-py real-code
   harm: 'high - an erasure request that leaves personal data behind'
-  status: 'covered-by:apps/api/tests/contracts/postgres/test_users_child_tables.py'
+  status: 'covered-by:apps/api/tests/meta/test_account_deletion_schema.py'
 
 - id: 'lifecycle.every_user_table_owned'
   rule: 'Every table holding per-user data has a foreign key to users with ON DELETE CASCADE (or SET NULL where the row outlives the user by design).'
-  source: 'apps/api/tests/contracts/postgres/test_users_child_tables.py:224'
+  source: 'apps/api/tests/meta/test_account_deletion_schema.py'
   code: 'apps/api/app/db/tables/identity.py'
   kind: data-lifecycle
   tool: tla-py real-code
   harm: 'high - a new table silently outside erasure'
-  status: 'covered-by:apps/api/tests/contracts/postgres/test_users_child_tables.py'
+  status: 'covered-by:apps/api/tests/meta/test_account_deletion_schema.py'
 
 - id: 'lifecycle.erasure_revokes_access_first'
-  rule: 'Account erasure revokes Composio grants and kills sandboxes before deleting data, and deletes the login identity last so a re-login cannot resurrect the account mid-teardown.'
-  source: 'apps/api/app/scripts/delete_user_account.py:5'
-  code: 'apps/api/app/scripts/delete_user_account.py:342'
+  rule: 'Account erasure ends billing first, or erases nothing; then it cuts outside access, empties every store, deletes the login identity, and deletes the Postgres rows last, so a step that failed is always found and done again.'
+  source: 'apps/api/app/services/account_deletion/erase.py'
+  code: 'apps/api/app/services/account_deletion/erase.py'
   kind: sequence/concurrency
   tool: tla-py model
   harm: 'high - a half-erased user still able to act through their Gmail grant'
-  status: 'covered-by:apps/api/tests/unit/scripts/test_delete_user_account.py'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_account_erasure.py'
 
 - id: 'lifecycle.erasure_exact_uid'
   rule: 'Erasure deletes only rows whose user_id equals the target exactly (no pattern match), and refuses to run when the uid no longer matches the email it was resolved from.'
-  source: 'apps/api/app/scripts/delete_user_account.py:33'
-  code: 'apps/api/app/scripts/delete_user_account.py:112'
+  source: 'apps/api/app/scripts/delete_user_account.py'
+  code: 'apps/api/app/scripts/delete_user_account.py'
   kind: permission
   tool: crosshair
   harm: 'high - deleting another user''s data'
@@ -51,48 +51,84 @@
 
 - id: 'lifecycle.erasure_postgres_atomic'
   rule: 'The Postgres part of erasure is one transaction; a failure rolls it back and keeps the user, reported as a failed step.'
-  source: 'apps/api/tests/unit/scripts/test_delete_user_account.py:264'
-  code: 'apps/api/app/scripts/delete_user_account.py:240'
+  source: 'apps/api/app/services/account_deletion/erase.py'
+  code: 'apps/api/app/services/account_deletion/erase.py'
   kind: failure-path
   tool: tla-py real-code
   harm: 'medium - a user row gone with half its children kept'
-  status: 'covered-by:apps/api/tests/unit/scripts/test_delete_user_account.py'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_account_erasure.py'
 
 - id: 'lifecycle.erasure_verifies'
-  rule: 'Erasure ends with a verification sweep and exits non-zero when any step failed or any remnant survived.'
-  source: 'apps/api/app/scripts/delete_user_account.py:37'
-  code: 'apps/api/app/scripts/delete_user_account.py:317'
+  rule: 'An erasure with a failed step keeps the account and its error, is run again every hour, and alerts from the third failure; the operator script names each failed step and exits non-zero.'
+  source: 'apps/api/app/services/account_deletion/job.py'
+  code: 'apps/api/app/services/account_deletion/job.py'
   kind: failure-path
   tool: tla-py real-code
   harm: 'medium - an operator told an erasure succeeded when it did not'
-  status: 'covered-by:apps/api/tests/unit/scripts/test_delete_user_account.py'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_account_erasure.py'
 
 - id: 'lifecycle.erasure_covers_blobs'
-  rule: 'Erasure deletes the bytes of every snapshot the user''s shared links pinned and every brief edition image before the rows that name them.'
-  source: 'apps/api/app/scripts/delete_user_account.py:207'
-  code: 'apps/api/app/scripts/delete_user_account.py:206'
+  rule: 'Erasure deletes every file kept for the user: uploads, the profile photo, generated images, support attachments, shared-link snapshots and brief editions.'
+  source: 'apps/api/app/services/account_deletion/erase.py'
+  code: 'apps/api/app/services/account_deletion/erase.py'
   kind: data-lifecycle
   tool: tla-py real-code
   harm: 'high - images of a deleted user''s inbox left publicly reachable'
-  status: 'covered-by:apps/api/tests/unit/scripts/test_delete_user_account.py'
+  status: 'covered-by:apps/api/tests/unit/services/test_blob_store.py'
 
 - id: 'lifecycle.erasure_external_trackers'
-  rule: 'Erasure removes the user''s PostHog person and Langfuse traces, or the gap is documented where erasure is promised.'
-  source: 'apps/api/app/scripts/delete_user_account.py:21'
-  code: 'apps/api/app/scripts/delete_user_account.py:21'
+  rule: 'Erasure deletes the user''s PostHog person with its events and their Langfuse traces, and fails rather than skipping when the key for it is missing.'
+  source: 'apps/api/app/services/account_deletion/trackers.py'
+  code: 'apps/api/app/services/account_deletion/trackers.py'
   kind: data-lifecycle
   tool: tla-py model
   harm: 'medium - the script names both as manual follow-ups, while the public doc promises complete deletion'
-  status: 'unchecked'
+  status: 'covered-by:apps/api/tests/unit/services/account_deletion/test_trackers.py'
+
+- id: 'lifecycle.restore_or_erase'
+  rule: 'A restore that answers ok means nothing of the account was erased; one is refused only once erasing has started; two runs never erase one account at once; and an account neither restored nor gone is still waiting for the next run.'
+  source: 'apps/api/app/db/repositories/account_deletions.py'
+  code: 'apps/api/app/services/account_deletion/lifecycle.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'high - a person told their account is back while its data is being deleted'
+  status: 'covered-by:verification/python-protocols/account_deletion'
+
+- id: 'lifecycle.locked_account_acts_nowhere'
+  rule: 'While an account waits to be erased, no signed-in route but its own, restore and sign out answers it, and no task, reminder, watch, trigger, brief or email runs or is sent for it.'
+  source: 'apps/api/app/services/account_deletion/lock.py'
+  code: 'apps/api/app/api/v1/dependencies/oauth_dependencies.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - GAIA acting on the accounts of someone who left'
+  status: 'covered-by:apps/api/tests/unit/services/account_deletion/test_lock.py'
+
+- id: 'lifecycle.locked_account_email'
+  rule: 'An account waiting to be erased gets one email, saying so, and gets it once; every other email to it, queued or retrying before the lock included, is dropped when its turn comes, and a restore neither sends it late nor lets the deletion''s own email out any more.'
+  source: 'apps/api/app/services/email/README.md'
+  code: 'apps/api/app/services/outbox/drain.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - GAIA mailing someone who asked to be deleted'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_outbound_email.py'
+
+- id: 'lifecycle.deleted_summary_names_nobody'
+  rule: 'The row kept of an erased account holds months, ranges and closed sets only, and no profession, region or heard-from answer fewer than 5 live accounts share.'
+  source: 'apps/api/app/db/tables/account_deletions.py'
+  code: 'apps/api/app/services/account_deletion/summary.py'
+  kind: data-lifecycle
+  tool: crosshair
+  harm: 'high - an "anonymous" row that points at the person who left'
+  status: 'covered-by:apps/api/tests/unit/services/account_deletion/test_summary.py'
 
 - id: 'lifecycle.documented_deletion_exists'
   rule: 'A user can delete their account and have all data removed within 30 days, as the data-protection doc promises.'
   source: 'docs/knowledge/how/gaia-protects-data.mdx:76'
-  code: 'apps/api/app/scripts/delete_user_account.py:4'
+  code: 'apps/api/app/services/account_deletion/lifecycle.py'
   kind: data-lifecycle
   tool: tla-py model
-  harm: 'high - the doc promises a feature the script says does not exist ("There is no user-facing account-deletion feature")'
-  status: 'unchecked'
+  harm: 'high - the doc promises it; the feature is off until the founder turns ACCOUNT_DELETION on'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_account_erasure.py'
 
 - id: 'lifecycle.documented_retention_settings_exist'
   rule: 'The retention-settings and full data-export features the data-protection doc describes exist in the product.'
@@ -192,3 +228,12 @@
   tool: tla-py real-code
   harm: 'medium - personal notification text kept after erasure'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_notifications_repository.py'
+
+- id: 'lifecycle.erasure_covers_email'
+  rule: 'Erasure deletes every outbox email to the person or naming them (the support team''s copy included), the claims on those emails, their marketing contact and their entry on each configured provider''s suppression list, whichever provider sends now.'
+  source: 'apps/api/app/services/account_deletion/erase.py'
+  code: 'apps/api/app/db/repositories/outbox.py'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'high - the address and mail of someone who left, kept where no cascade reaches'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_account_erasure_stores.py'

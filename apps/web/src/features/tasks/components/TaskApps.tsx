@@ -44,10 +44,7 @@ export default function TaskApps({ task }: { task: Task }) {
       <Popover.Content
         placement="bottom start"
         offset={4}
-        className={shapeVariants({
-          shape: "md",
-          className: "w-56 outline-none",
-        })}
+        className={shapeVariants({ shape: "md", className: "w-56" })}
       >
         <div className="w-full p-1 pb-2">
           <MenuHeading>Apps</MenuHeading>
