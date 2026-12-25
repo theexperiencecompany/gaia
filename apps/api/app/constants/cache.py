@@ -247,3 +247,8 @@ BOT_CARD_ACTION_TTL = 7 * ONE_DAY_TTL
 # The card those buttons sit on, as it stands after each tap, so the bot redraws
 # it; kept as long as its buttons.
 BOT_CARD_PREFIX = "bot:card:"
+
+# Sites Obscura could not read and Chrome could (app.utils.crawl_chrome_hosts). They
+# expire so an engine update gets another try at them.
+CRAWL_NEEDS_CHROME_PREFIX = "crawl:needs-chrome:"
+CRAWL_NEEDS_CHROME_TTL = 7 * ONE_DAY_TTL
