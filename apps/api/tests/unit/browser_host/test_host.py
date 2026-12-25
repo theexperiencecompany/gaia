@@ -1319,3 +1319,32 @@ async def test_gaia_gets_its_own_page_back_in_front(engine: FakeEngine) -> None:
     host.note_focus(session.session_id, popup)
     await host.give_browser(session, BrowserHolder.AGENT)
     assert session.focused_target_id == popup
+
+
+@pytest.mark.unit
+async def test_the_pages_in_front_before_are_remembered_in_the_order_they_were(
+    engine: FakeEngine,
+) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    second, third, fourth = (
+        engine.open_page(session.context_id, url=f"https://{name}.example/") for name in "234"
+    )
+    for page in (second, third, second, fourth):
+        host.note_focus(session.session_id, page)
+
+    for closing, then in ((fourth, second), (second, third)):
+        del engine.pages[closing]
+        assert await host.focused_target_id(session) == then
+
+
+@pytest.mark.unit
+async def test_a_page_list_that_never_comes_leaves_the_session_without_a_page_named(
+    engine: FakeEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    monkeypatch.setattr(host_mod, "BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS", 0.01)
+    engine.hang_on = "Target.getTargets"
+
+    assert await asyncio.wait_for(host._focused_page_meta(session), 1) == (None, None)

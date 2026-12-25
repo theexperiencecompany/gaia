@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pytest
 
-from app.browser_host.cdp_mux import CdpMux
+from app.browser_host.cdp_mux import CdpCommandError, CdpMux
 from app.browser_host.page_inspector import FOCUSED_ELEMENT_SCRIPT
 from app.browser_host.pasting import _OFFER_PASTE, taken_by_page
 from tests.browser_factories import element
@@ -48,6 +48,7 @@ async def test_the_page_is_offered_the_text_and_told_whether_it_was_pasted(paste
     offered = page.params_for("Runtime.callFunctionOn")[-1]
     assert offered is not None
     assert offered["arguments"] == [{"value": "482913"}, {"value": pasted}]
+    assert offered["returnByValue"] is True
 
 
 @pytest.mark.parametrize("answer", [True, None])
@@ -62,3 +63,19 @@ async def test_text_is_left_to_type_when_the_focused_element_cannot_be_read() ->
     page.evaluations[FOCUSED_ELEMENT_SCRIPT] = {"result": {"value": None}}
 
     assert not await taken_by_page(cast(CdpMux, page), "s1", "hello", pasted=True)
+
+
+async def test_text_is_left_to_type_when_the_focused_element_goes_away(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page = _Page(typed_by_default=False)
+    send = page.send_raw
+
+    async def _gone(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == "DOM.resolveNode":
+            raise CdpCommandError({"message": "No node with given id found"})
+        return await send(method, params, session_id)
+
+    monkeypatch.setattr(page, "send_raw", _gone)
+
+    assert await taken_by_page(cast(CdpMux, page), "s1", "hello", pasted=True) is False

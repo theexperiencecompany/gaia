@@ -177,7 +177,9 @@ async def _gaia_opens(session: dict[str, Any], url: str) -> None:
                 pass
             return dict(reply["result"])
 
-        [page] = (await ask("Target.getTargets"))["targetInfos"]
+        targets = (await ask("Target.getTargets"))["targetInfos"]
+        # Google Chrome lists more than pages: its tabs, and its own workers.
+        page = next(target for target in targets if target["type"] == "page")
         attached = await ask("Target.attachToTarget", targetId=page["targetId"], flatten=True)
         await ask("Page.navigate", attached["sessionId"], url=url)
 

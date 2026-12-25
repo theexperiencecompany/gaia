@@ -59,12 +59,12 @@ class KeyMessage(_CdpMessage):
     code: str | None = None
     text: str | None = None
     unmodified_text: str | None = None
-    windows_virtual_key_code: int | None = None
+    windows_virtual_key_code: int = 0
     native_virtual_key_code: int | None = None
     auto_repeat: bool | None = None
     is_keypad: bool | None = None
     location: int | None = None
-    modifiers: int | None = None
+    modifiers: int = 0
 
 
 class TextMessage(BaseModel):
@@ -119,8 +119,7 @@ _MIDDLE_HELD, _LEFT_HELD = 4, 1
 def without_engine_paste(message: ViewerInput) -> ViewerInput | None:
     """Return the input as the page may take it, never pasting the engine's clipboard; None when it only pastes."""
     if isinstance(message, KeyMessage):
-        only_pastes = pastes(message.windows_virtual_key_code or 0, message.modifiers or 0)
-        return None if only_pastes else message
+        return None if pastes(message.windows_virtual_key_code, message.modifiers) else message
     if isinstance(message, MouseMessage) and message.button == MIDDLE_BUTTON:
         as_left: dict[str, object] = {
             "button": "left",

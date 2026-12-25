@@ -7,7 +7,8 @@ from typing import Any, cast
 
 import pytest
 
-from app.browser_host.cdp_mux import CdpCommandError, CdpMux
+from app.browser_host import page_questions
+from app.browser_host.cdp_mux import CdpCommandError, CdpMux, CDPTimeoutError
 from app.browser_host.page_questions import PageQuestions
 from tests.helpers import present
 from tests.unit.browser_host.conftest import FakeMux
@@ -54,6 +55,7 @@ async def test_a_question_waits_until_the_answer_meant_for_it() -> None:
 
     assert mux.calls[-1] == (_ANSWER, {"accept": True, "promptText": "Ada"}, session)
     assert (first.dialog.message, second.dialog.message) == ("First?", "Second?")
+    assert (first.number, second.number) == (1, 2)
 
 
 async def test_an_answer_the_page_no_longer_waits_for_closes_the_question() -> None:
@@ -70,8 +72,11 @@ async def test_a_page_that_closes_takes_its_question_with_it_and_is_watched_afre
     mux, questions, session = await _watched()
     mux.emit(_opens(session))
     answered = asyncio.ensure_future(questions.until_answered("t1"))
+    await asyncio.sleep(0)
 
-    mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": session}})
+    gone = {"method": "Target.detachedFromTarget", "params": {"sessionId": session}}
+    # Heard twice, and after its dialog closed, it is still only gone.
+    mux.emit(gone, gone, _closes(session))
 
     await asyncio.wait_for(answered, 1)
     assert await questions.watch("t1") != session
@@ -109,3 +114,27 @@ async def test_dismissing_answers_every_open_question_no(monkeypatch: pytest.Mon
         ({"accept": False, "promptText": ""}, session),
         ({"accept": False, "promptText": ""}, other),
     ]
+
+
+async def test_dismissing_waits_until_the_page_has_let_its_question_go() -> None:
+    mux, questions, session = await _watched()
+    mux.emit(_opens(session))
+    dismissing = asyncio.ensure_future(questions.dismiss())
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert _ANSWER in mux.methods
+    assert not dismissing.done()
+
+    mux.emit(_closes(session))
+
+    await asyncio.wait_for(dismissing, 1)
+
+
+async def test_a_page_that_never_answers_its_watch_fails_inside_the_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(page_questions, "BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS", 0.01)
+    mux = FakeMux(hang_on="Target.attachToTarget")
+
+    with pytest.raises(CDPTimeoutError):
+        await asyncio.wait_for(PageQuestions(cast(CdpMux, mux)).watch("t1"), 1)
