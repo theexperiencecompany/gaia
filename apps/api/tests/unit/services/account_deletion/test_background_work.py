@@ -21,6 +21,7 @@ from app.workers.tasks import (
     device_tasks,
     memory_pattern_tasks,
     proactive_delivery_tasks,
+    task_run_tasks,
     tell_tasks,
 )
 from tests.helpers import WideEventRecorder
@@ -51,6 +52,7 @@ WITHOUT_A_USER_ID = {
     "check_watches": ENGINE,
     "close_what_ended": ENGINE,
     "look_after_mail_threads": ENGINE,
+    "learn_playbook": SKIPS,
     "tell_user_job": SKIPS,
     "deliver_deferred_chat_message": SKIPS,
     "warm_device_servers": SKIPS,
@@ -182,6 +184,17 @@ async def test_the_persons_own_computer_is_not_reached() -> None:
     ):
         assert await device_tasks.warm_device_servers({}, "d1") == "account being deleted"
     client.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("leaving")
+async def test_no_playbook_is_written_from_their_runs() -> None:
+    run = AsyncMock(return_value=MagicMock(user_id=UID))
+    with (
+        patch.object(task_run_tasks.task_run_repository, "get_any", run),
+        patch.object(task_run_tasks, "learn_from", AsyncMock()) as learn,
+    ):
+        assert await task_run_tasks.learn_playbook({}, "r1") == "account being deleted"
+    learn.assert_not_awaited()
 
 
 async def test_nothing_is_learned_from_their_memories() -> None:
