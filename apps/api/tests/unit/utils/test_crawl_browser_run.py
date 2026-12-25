@@ -26,10 +26,8 @@ def _on_browser_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "CLOUDFLARE_BROWSER_RUN_TOKEN", "tok")
 
 
-def _params(*, thorough: bool = False) -> CrawlBatchParams:
-    return CrawlBatchParams(
-        page_timeout_ms=30_000, total_timeout_seconds=30, semaphore_count=5, thorough=thorough
-    )
+def _params() -> CrawlBatchParams:
+    return CrawlBatchParams(page_timeout_ms=30_000, total_timeout_seconds=30, semaphore_count=5)
 
 
 def _page(body: str, *, url: str, status: int = 200) -> httpx.Response:
@@ -65,21 +63,10 @@ async def test_a_page_rendered_by_cloudflare_comes_back_as_the_markdown_crawl4ai
     request = route.calls.last.request
     assert request.headers["Authorization"] == "Bearer tok"
     body = json.loads(request.content)
-    assert (body["url"], body["gotoOptions"]) == (
+    assert (body["url"], body["gotoOptions"], body["waitForTimeout"]) == (
         url,
         {"waitUntil": "domcontentloaded", "timeout": 30_000},
-    )
-
-
-@respx.mock
-async def test_a_thorough_read_waits_for_what_the_page_loads_late() -> None:
-    url = "https://otters.example/"
-    route = respx.post(_CONTENT_URL).mock(return_value=_page(f"<p>{_PARAGRAPH}</p>", url=url))
-
-    await batch_fetch_with_crawl4ai([url], _params(thorough=True))
-
-    assert json.loads(route.calls.last.request.content)["gotoOptions"]["waitUntil"] == (
-        "networkidle2"
+        2_000,
     )
 
 

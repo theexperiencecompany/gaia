@@ -19,6 +19,9 @@ from app.utils.browser_run import browser_run_content_url, browser_run_headers
 
 #: The longest page load Browser Run accepts.
 _MAX_PAGE_TIMEOUT_MS = 60_000
+#: What a page draws after it loads. Waiting for a quiet network instead took up to 30 s and
+#: still read Substack and Reddit empty; 2 s read them (12 sites, measured 2026-12-25).
+_SETTLE_MS = 2_000
 #: How long past the page's own timeout the answer may take: opening a browser and sending the HTML.
 _ANSWER_MARGIN_SECONDS = 15.0
 #: Fetched by a page but never part of its text.
@@ -78,12 +81,9 @@ class BrowserRunCrawlerStrategy(AsyncCrawlerStrategy):
             json={
                 "url": url,
                 "rejectResourceTypes": _UNREAD_RESOURCES,
-                "gotoOptions": {
-                    # A thorough read (scan_full_page) also waits for what the page loads late.
-                    "waitUntil": "networkidle2" if config.scan_full_page else "domcontentloaded",
-                    "timeout": timeout_ms,
-                },
-                # A page that never goes quiet is still read as far as it got.
+                "gotoOptions": {"waitUntil": "domcontentloaded", "timeout": timeout_ms},
+                "waitForTimeout": _SETTLE_MS,
+                # A page that loads too slowly is still read as far as it got.
                 "bestAttempt": True,
             },
             timeout=timeout_ms / 1000 + _ANSWER_MARGIN_SECONDS,
