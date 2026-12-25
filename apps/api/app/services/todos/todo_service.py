@@ -1030,15 +1030,10 @@ async def edit_subtask(
 
 async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoResponse:
     """Remove one subtask from a todo."""
-    todo = await todo_repository.get(todo_id, user_id=user_id)
-    if todo is not None and all(subtask.id != subtask_id for subtask in todo.subtasks):
+    todo = await todo_repository.remove_subtask(todo_id, user_id=user_id, subtask_id=subtask_id)
+    if todo is None and await todo_repository.get(todo_id, user_id=user_id) is not None:
         raise SubtaskNotFoundError(subtask_id)
-    return await _after_subtask_write(
-        await todo_repository.remove_subtask(todo_id, user_id=user_id, subtask_id=subtask_id),
-        todo_id,
-        user_id,
-        reworded=True,
-    )
+    return await _after_subtask_write(todo, todo_id, user_id, reworded=True)
 
 
 async def _refresh_search(todo: TodoDocument) -> None:

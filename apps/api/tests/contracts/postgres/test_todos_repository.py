@@ -3743,15 +3743,15 @@ class TestActivityAndScopeOfChildWrites:
                 todo.id,
                 lambda: repo.add_subtask(todo.id, user_id=USER_U1, subtask=SubTask(title="two")),
             ),
-            "remove_subtask": (
-                todo.id,
-                lambda: repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="s1"),
-            ),
             "set_subtask_fields": (
                 todo.id,
                 lambda: repo.set_subtask_fields(
                     todo.id, user_id=USER_U1, subtask_id="s1", title="renamed"
                 ),
+            ),
+            "remove_subtask": (
+                todo.id,
+                lambda: repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="s1"),
             ),
             "record_inbox_desk_progress": (
                 desk.id,
@@ -3824,15 +3824,16 @@ class TestActivityAndScopeOfChildWrites:
         edited = await repo.set_subtask_fields(
             mine.id, user_id=USER_U1, subtask_id="a1", title="renamed", completed=True
         )
-        removed = await repo.remove_subtask(theirs.id, user_id=USER_U1, subtask_id="a2")
+        assert await repo.remove_subtask(theirs.id, user_id=USER_U1, subtask_id="a2") is None
+        kept = await repo.get(theirs.id, user_id=USER_U1)
 
         assert edited is not None
         assert [(s.id, s.title, s.completed) for s in edited.subtasks] == [
             ("a1", "renamed", True),
             ("a2", "a2", False),
         ]
-        assert removed is not None
-        assert [(s.id, s.title) for s in removed.subtasks] == [("b1", "b1")]
+        assert kept is not None
+        assert [(s.id, s.title) for s in kept.subtasks] == [("b1", "b1")]
 
     async def test_a_subtask_change_is_activity_only_when_it_changed_one(
         self, repo, make_doc, pg_engine
@@ -3850,7 +3851,8 @@ class TestActivityAndScopeOfChildWrites:
             todo.id, user_id=USER_U1, subtask_id="nope", title="renamed"
         )
         assert missed is not None and missed.activity_at == idle_since
-        missed = await repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="nope")
+        assert await repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="nope") is None
+        missed = await repo.get(todo.id, user_id=USER_U1)
         assert missed is not None and missed.activity_at == idle_since
 
         edited = await repo.set_subtask_fields(
@@ -3858,8 +3860,11 @@ class TestActivityAndScopeOfChildWrites:
         )
         assert edited is not None and edited.activity_at > idle_since
         await _set_columns(pg_engine, todo.id, activity_at=idle_since)
-        removed = await repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="c2")
-        assert removed is not None and removed.activity_at > idle_since
+        both = await asyncio.gather(
+            *(repo.remove_subtask(todo.id, user_id=USER_U1, subtask_id="c2") for _ in range(2))
+        )
+        [removed] = [each for each in both if each is not None]
+        assert removed.activity_at > idle_since
 
     async def test_a_watch_is_counted_released_and_stamped_only_through_its_own_todo(
         self, repo, make_doc, pg_engine

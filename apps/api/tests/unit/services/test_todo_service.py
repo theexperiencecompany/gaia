@@ -1263,10 +1263,15 @@ class TestSubtaskWrites:
     async def test_removing_one_the_todo_does_not_have_says_so_and_changes_nothing(
         self, mock_todo_repo, mock_sync, written
     ):
-        with pytest.raises(SubtaskNotFoundError):
+        mock_todo_repo.remove_subtask.return_value = None
+        with (
+            patch("app.services.todos.todo_service.capture") as captured,
+            pytest.raises(SubtaskNotFoundError),
+        ):
             await remove_subtask(FAKE_TODO_ID, "gone", FAKE_USER_ID)
 
-        mock_todo_repo.remove_subtask.assert_not_awaited()
+        captured.assert_not_called()
+        mock_sync.assert_not_called()
 
     async def test_a_change_reaches_the_todo_files_and_analytics(
         self, mock_sync, mock_vector_utils, written
