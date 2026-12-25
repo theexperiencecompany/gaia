@@ -40,6 +40,7 @@ from langchain_core.outputs import ChatGenerationChunk
 from langgraph.config import get_config
 from pydantic import PrivateAttr
 import pytest
+from redis import Redis as SyncRedis
 from redis.asyncio import Redis
 from redis.asyncio.client import Pipeline
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -100,6 +101,7 @@ from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT
 from app.constants.conversation import (
     EVENTS_STREAM_MAXLEN,
     RUNNER_ALIVE_BEATS_PER_TTL,
+    RUNNER_ALIVE_KEY_PREFIX,
     RUNNER_ALIVE_TTL_SECONDS,
     STEP_TICK_SECONDS,
 )
@@ -230,7 +232,7 @@ from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.screen import project_screen
 from app.services.conversation.send import send_message, submit_message
 from app.services.conversation.step import advance
-from app.services.conversation.sweeper import sweep_conversations
+from app.services.conversation.sweeper import SweepReport, sweep_conversations
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.work_deltas import WorkDeltas, work_payloads
 from app.services.conversation.work_log import (
@@ -313,6 +315,7 @@ from shared.py.conversation_wire import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
+from tests._harness.worker_redis import WorkerRedis
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.factories import stable_object_id
 from tests.helpers import item_text, last_await, present, shown_items
@@ -334,6 +337,23 @@ _SETTLE_SECONDS = 30.0
 _CONFIRM_SECONDS = 0.05
 # Later than the approval register grace and a decision hand-off lease: what a sweep that late finds stuck is stuck.
 _PAST_EVERY_SWEEP_GRACE = timedelta(minutes=3)
+
+
+class _SweptLog(ConversationLogStore):
+    """The production log; a claim that lapsed is swept at once, as production's sweep does within seconds.
+
+    Only a lapse sweeps: a step that dies any other way leaves its inputs unanswered, for the test to see.
+    """
+
+    def __init__(self, sweeps: list[asyncio.Task[SweepReport]]) -> None:
+        super().__init__(conversation_log_repository, _now)
+        self._sweeps = sweeps
+
+    async def beat(self, claim: StepClaim) -> bool:
+        alive = await super().beat(claim)
+        if not alive:
+            self._sweeps.append(asyncio.create_task(sweep_conversations()))
+        return alive
 
 
 class _Effects(RuntimeEffects):
@@ -371,6 +391,7 @@ class Rig:
     user_id: str
     ports: RuntimePorts
     effects: _Effects
+    sweeps: list[asyncio.Task[SweepReport]]
     turns: list[tuple[StepClaim, Batch]] = field(default_factory=list)
 
     async def send(
@@ -394,10 +415,13 @@ class Rig:
         return accepted.seq
 
     async def settle(self) -> None:
-        """Wait until no step runs here; a step's appends may kick another, so wait again."""
+        """Wait until no step or sweep runs here; either may kick another step, so wait again."""
         async with asyncio.timeout(_SETTLE_SECONDS):
-            while steps := running_steps():
-                await asyncio.wait(steps)
+            while self.sweeps or running_steps():
+                if self.sweeps:
+                    await self.sweeps.pop()
+                else:
+                    await asyncio.wait(running_steps())
 
     async def entries(self) -> list[LoggedEntry]:
         return list(await self.ports.log.read_after(self.conversation_id, self.user_id, 0))
@@ -467,10 +491,6 @@ def _turn_builder(
     return build
 
 
-async def _quick_tick() -> None:
-    await asyncio.sleep(0.01)
-
-
 async def _no_tick() -> None:
     """Never tick, so a budgeted turn's hint reads follow its events, not the wall clock."""
     await asyncio.Event().wait()
@@ -486,21 +506,24 @@ async def rig_for(
     make_conversation: Callable[..., Awaitable[str]],
     user_id: str,
     real_redis: Redis,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[RigFactory]:
-    """Build a step-run conversation whose comms graph answers with model."""
+    """Build a step-run conversation whose comms graph answers with model, its step ticking fast."""
+    monkeypatch.setattr(composition, "STEP_TICK_SECONDS", 0.01)
     async with AsyncExitStack() as stack:
+        sweeps: list[asyncio.Task[SweepReport]] = []
 
         async def build(
             model: GatedModel,
             history: Sequence[dict[str, str]] = (),
             build_turn: CommsTurnBuilder | None = None,
-            tick: Callable[[], Awaitable[None]] = _quick_tick,
+            tick: Callable[[], Awaitable[None]] = composition._tick,
             approvals: AnswerPlainReply | None = None,
         ) -> Rig:
             conversation_id = f"convrt-{uuid4().hex[:10]}"
             await make_conversation(user_id, conversation_id, messages=list(history))
             turns: list[tuple[StepClaim, Batch]] = []
-            log = ConversationLogStore(conversation_log_repository, _now)
+            log = _SweptLog(sweeps)
             frames = RedisStreamFrames()
             holder: list[RuntimePorts] = []
             effects = _Effects(log, frames, lambda: holder[0])
@@ -527,9 +550,10 @@ async def rig_for(
             stack.enter_context(patched_graph(graph))
             # The harness swaps in a fake Redis; this suite runs on the real one.
             stack.enter_context(patch.object(redis_cache, "redis", real_redis))
-            return Rig(conversation_id, user_id, ports, effects, turns)
+            return Rig(conversation_id, user_id, ports, effects, sweeps, turns)
 
         yield build
+        await asyncio.gather(*sweeps)
         steps = running_steps()
         for task in steps:
             task.cancel()
@@ -910,7 +934,7 @@ async def test_the_events_stream_sends_only_json_data_lines_and_comment_keepaliv
 
 @pytest.mark.service
 async def test_an_open_events_stream_ends_at_once_when_the_process_is_stopping(
-    rig_for: RigFactory,
+    rig_for: RigFactory, real_redis: WorkerRedis
 ) -> None:
     rig = await rig_for(gated("hello there"))
     stopping = asyncio.Event()
@@ -924,7 +948,7 @@ async def test_an_open_events_stream_ends_at_once_when_the_process_is_stopping(
     await anext(lines)
     # The screen and state frames are sent; the next read blocks in XREAD for EVENTS_BLOCK_MS.
     waiting = asyncio.ensure_future(anext(lines))
-    await asyncio.sleep(0.2)
+    await real_redis.wait_for_blocked_reader()
     stopping.set()
     async with asyncio.timeout(1):
         with pytest.raises(StopAsyncIteration):
@@ -2666,6 +2690,15 @@ def _hand_off_work(
     return work
 
 
+def _freeze_past_the_claim(redis_url: str) -> None:
+    """Hold this process, its event loop included, until the running step's claim has lapsed unrenewed."""
+    with SyncRedis.from_url(redis_url) as client:
+        [claim] = client.keys(f"{RUNNER_ALIVE_KEY_PREFIX}*")
+        client.pexpire(claim, 50)
+        while client.exists(claim):
+            pass
+
+
 @asynccontextmanager
 async def _fire_rig(
     rig_for: RigFactory, model: GatedModel, turns: _Turns
@@ -2739,6 +2772,57 @@ async def test_a_run_whose_work_fails_reports_failure_and_delivers_nothing(
     assert raised.value.trace == [_CALL]
     assert raised.value.conversation_id == rig.conversation_id
     notified.assert_not_awaited()
+
+
+@pytest.mark.service
+async def test_a_fire_whose_step_froze_past_its_claim_is_still_answered(
+    rig_for: RigFactory, redis_url: str
+) -> None:
+    model = gated("never shown", "on it", "Three unread: rent, dentist, flights", hold=[0])
+    turns = _Turns()
+    async with _fire_rig(rig_for, model, turns) as (rig, notified):
+        model._during[1] = _hand_off_work(rig, turns, "exec_z", WorkOutcome.DONE)
+        firing = asyncio.create_task(
+            execute_workflow_as_chat(
+                _workflow(rig.user_id),
+                AuthenticatedUser(user_id=rig.user_id),
+                {"trigger_type": TriggerType.SCHEDULE.value},
+                execution_id="exec_z",
+            )
+        )
+        async with asyncio.timeout(_SETTLE_SECONDS):
+            await model.entered(0).wait()
+        _freeze_past_the_claim(redis_url)
+        async with asyncio.timeout(_SETTLE_SECONDS):
+            await firing
+        await rig.settle()
+    assert [reply.text for reply in await rig.of(Reply)] == [
+        "on it",
+        "Three unread: rent, dentist, flights",
+    ]
+    notified.assert_awaited_once()
+
+
+@pytest.mark.service
+async def test_the_rig_never_answers_for_a_step_that_died_any_other_way(
+    rig_for: RigFactory, real_redis: Redis
+) -> None:
+    """A real lost reply must fail its test at once; only a lapsed claim is swept."""
+    model = gated("never shown", "swept", hold=[0])
+    rig = await rig_for(model)
+    await rig.send("m1", "what's on today?")
+    async with asyncio.timeout(_SETTLE_SECONDS):
+        await model.entered(0).wait()
+    died = running_steps()
+    for step in died:
+        step.cancel()
+    await asyncio.wait(died)
+    # Nothing would refuse a sweep now, so one the rig ran would answer.
+    for claim in await real_redis.keys(f"{RUNNER_ALIVE_KEY_PREFIX}*"):
+        await real_redis.delete(claim)
+    await rig.settle()
+    assert await rig.of(Reply) == []
+    assert len(model.prompts) == 1
 
 
 @pytest.mark.service
@@ -3074,15 +3158,13 @@ class _TrickleModel(GatedModel):
             yield ChatGenerationChunk(message=AIMessageChunk(content="", tool_call_chunks=[part]))
 
 
-async def _production_tick() -> None:
-    await asyncio.sleep(STEP_TICK_SECONDS)
-
-
 @pytest.mark.service
 async def test_a_reply_streaming_longer_than_the_claims_ttl_is_answered_once(
     rig_for: RigFactory,
     real_redis: Redis,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(composition, "STEP_TICK_SECONDS", STEP_TICK_SECONDS)
     clock = _ClaimClock(real_redis)
     # One character per beat: the reply streams for three TTLs, and the sweep comes after two.
     text = "x" * (3 * RUNNER_ALIVE_BEATS_PER_TTL)
@@ -3090,7 +3172,7 @@ async def test_a_reply_streaming_longer_than_the_claims_ttl_is_answered_once(
     model = _TrickleModel.streaming(
         AIMessage(content=text, tool_calls=[named]), clock, midway=2 * RUNNER_ALIVE_BEATS_PER_TTL
     )
-    rig = await rig_for(model, tick=_production_tick)
+    rig = await rig_for(model)
     clock.user_id = rig.user_id
     with patch.object(step_module, "keep_proving", clock.keep_proving):
         await rig.send("m1", "tell me a long story")

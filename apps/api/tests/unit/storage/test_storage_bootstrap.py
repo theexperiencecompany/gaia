@@ -20,7 +20,6 @@ import errno
 from pathlib import Path
 import subprocess
 import threading
-import time as real_time
 from typing import Any, cast
 
 import pytest
@@ -1007,14 +1006,12 @@ async def test_an_unresponsive_mount_probe_still_starts_the_bootstrap(
     # probe must time out AND still fall through to a remount, not return early.
     monkeypatch.setattr(bootstrap, "_MOUNT_PROBE_TIMEOUT_SECONDS", 0.05)
 
-    def wedged(_path: Path) -> bool:
-        # Block longer than the probe timeout (0.05s, set above) so wait_for fires
-        # while this thread is still wedged, simulating a stat that never returns.
-        real_time.sleep(0.5)
-        return True
-
-    monkeypatch.setattr(bootstrap, "_is_mounted", wedged)
-    assert await _init_juicefs_mount()() == str(cfg)
+    unwedged = threading.Event()
+    monkeypatch.setattr(bootstrap, "_is_mounted", lambda _path: unwedged.wait())
+    try:
+        assert await _init_juicefs_mount()() == str(cfg)
+    finally:
+        unwedged.set()
     assert bootstrap._bootstrap_thread is not None
 
 

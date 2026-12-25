@@ -20,6 +20,8 @@ from tests._harness.context_sources import unhurried_context
 from tests.factories import make_config, make_user
 from tests.integration.real.db_fixtures import (
     checkpointer_manager,
+    lease_renewals,
+    lock_refused,
     memory_saver,
     pg_checkpointer,
     pg_engine,
@@ -31,6 +33,8 @@ from tests.integration.real.db_fixtures import (
 # Imported to register the fixtures for this directory; `__all__` marks the re-export.
 __all__ = [
     "checkpointer_manager",
+    "lease_renewals",
+    "lock_refused",
     "memory_saver",
     "pg_checkpointer",
     "pg_engine",

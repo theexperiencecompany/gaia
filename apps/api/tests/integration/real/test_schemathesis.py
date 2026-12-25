@@ -27,7 +27,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 
 import httpx
 from hypothesis import given, settings, strategies as st
@@ -38,6 +37,7 @@ from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.plans import plan_repository
 from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
+from tests._harness.waits import until_blocking
 from tests._harness.worker_redis import worker_redis
 from tests.helpers import pick_free_port
 
@@ -213,42 +213,48 @@ def _uvicorn_process(
 
 def _wait_until_serving(proc: subprocess.Popen[bytes], url: str, log_path: Path) -> None:
     """Poll /openapi.json until the server answers, or explain why it never did."""
-    deadline = time.monotonic() + BOOT_TIMEOUT
-    while time.monotonic() < deadline:
+
+    def serving() -> bool:
         if proc.poll() is not None:
             raise RuntimeError(
                 f"API server exited early (code {proc.returncode}):\n{_tail(log_path)}"
             )
         try:
-            if httpx.get(f"{url}/openapi.json", timeout=PROBE_TIMEOUT).status_code == 200:
-                return
+            return httpx.get(f"{url}/openapi.json", timeout=PROBE_TIMEOUT).status_code == 200
         except httpx.HTTPError:
-            pass
-        time.sleep(0.5)
-    raise RuntimeError(
-        f"API server did not become ready in {BOOT_TIMEOUT:.0f}s "
-        f"(raise SCHEMA_FUZZ_BOOT_TIMEOUT if the host is simply slow):"
-        f"\n{_tail(log_path)}"
+            return False
+
+    until_blocking(
+        serving,
+        "the API serving (raise SCHEMA_FUZZ_BOOT_TIMEOUT if the host is simply slow)",
+        within=BOOT_TIMEOUT,
+        every=0.5,
+        seen=lambda: _tail(log_path),
     )
 
 
 def _mint_dev_user(url: str, log_path: Path) -> str:
     """Create the user the dev-auth bypass authenticates every request as.
 
-    The bypass authenticates every request as DEV_USER; that user must exist
-    (the dev router is idempotent). Retries with backoff — the server
-    being up is already proven by the readiness poll.
+    That user must exist; the dev router is idempotent, so a failed attempt is made again.
     """
-    mint_error: Exception | None = None
-    for attempt in range(3):
+    failure: httpx.HTTPError | None = None
+
+    def minted() -> str | None:
+        nonlocal failure
         try:
             mint = httpx.post(f"{url}/api/v1/dev/users", json={"email": DEV_USER}, timeout=30)
             mint.raise_for_status()
-            return str(mint.json()["id"])
-        except (httpx.HTTPError, httpx.TimeoutException) as exc:
-            mint_error = exc
-            time.sleep(2 * (attempt + 1))
-    raise RuntimeError(f"could not mint dev user after 3 attempts: {mint_error}\n{_tail(log_path)}")
+        except httpx.HTTPError as exc:
+            failure = exc
+            return None
+        return str(mint.json()["id"])
+
+    user_id = until_blocking(
+        minted, "the dev user", within=60, every=2, seen=lambda: f"{failure!r}\n{_tail(log_path)}"
+    )
+    assert user_id is not None
+    return user_id
 
 
 @contextmanager
