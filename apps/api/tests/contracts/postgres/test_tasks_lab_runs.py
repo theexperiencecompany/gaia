@@ -280,9 +280,12 @@ async def test_the_answer_to_a_launch_names_its_run_and_the_task_that_listens(
     [hears] = await lab_runs.run_triggers(ME)
     run_id = present(ran.await_args).kwargs["envs"]["GAIA_LAB_RUN_ID"]
     assert said.startswith("Started in background. pid=4242")
-    assert f"\nsandbox_run_id: {run_id} (GAIA_LAB_* and OPENCODE_CONFIG_DIR injected" in said
-    assert sandbox_setup.lab_env_path(run_id) in said
-    assert f"Task {task} now listens to this run" in said
+    assert said.endswith(
+        f"\nsandbox_run_id: {run_id} (GAIA_LAB_* and OPENCODE_CONFIG_DIR injected; a later resume "
+        f"sources {sandbox_setup.lab_env_path(run_id)}). Task {task} now listens to this run: every "
+        "event the agent reports (finished, needs input, error) starts the task with that event.\n"
+        "Record the pid and log path on the task's canvas so later runs can find the log."
+    )
     assert hears.task_id == task
 
 
