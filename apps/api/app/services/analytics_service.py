@@ -131,7 +131,7 @@ class AIFeature(StrEnum):
     IMAGE_GENERATION = "image_generation", (IMAGE_GENERATION_LABEL,)
     VOICE_TRANSCRIPTION = "voice_transcription", (AUDIO_TRANSCRIPTION_LABEL,)
     TITLE_GENERATION = "title_generation", ("chatbot",)
-    #: Keeping a run's history in bounds: folding old turns, and digesting large tool results.
+    #: Digesting a tool result too large to keep in a run's history.
     CONTEXT_UPKEEP = "context_upkeep", (DIGEST_LABEL,)
     #: A message GAIA writes to a user from facts (services/conversation/tell.py).
     TELL = "tell", (TELL_TASK,)
