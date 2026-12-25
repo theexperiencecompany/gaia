@@ -323,7 +323,7 @@ def _place_loaded_tools(deps: _AgentDeps, state: State) -> dict[str, str]:
     if not ids:
         return {}
     earlier = state.get("tool_placements") or {}
-    standing = {name: place for name, place in earlier.items() if place in set(ids)}
+    standing = {name: place for name, place in earlier.items() if place in ids}
     fixed = {tool.name for tool in _fixed_tools(deps)}
     return {
         tool.name: standing.get(tool.name, ids[-1])

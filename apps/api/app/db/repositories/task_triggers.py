@@ -223,7 +223,6 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
         """Return when one of GAIA's own tasks next starts for a user; None when it is off or not there."""
         (due,) = await self._scalars(
             select(func.min(TaskTriggerRow.next_fire_at)).where(
-                TaskTriggerRow.user_id == user_id,
                 exists().where(
                     TaskRow.id == TaskTriggerRow.task_id,
                     TaskRow.user_id == user_id,
@@ -244,7 +243,6 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
             TaskTriggerRow.next_fire_at > after,
             TaskTriggerRow.next_fire_at <= until,
             is_theirs,
-            sort=[("next_fire_at", ASCENDING)],
         )
 
     async def due_watches(self, now: datetime, *, limit: int) -> list[TaskTriggerDocument]:
@@ -334,7 +332,7 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
                 TaskWebhookRow.signing,
                 TaskWebhookRow.secret_encrypted,
             )
-            .join(TaskTriggerRow, TaskTriggerRow.id == TaskWebhookRow.trigger_id)
+            .join(TaskTriggerRow)
             .where(TaskWebhookRow.path_token == path_token)
         )
         return WebhookLink.model_validate(dict(rows[0])) if rows else None
@@ -418,7 +416,6 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
             .where(
                 TaskTriggerRow.task_id == task_id,
                 TaskTriggerRow.kind.in_(sorted(kind.value for kind in EVENT_KINDS)),
-                TaskTriggerRow.next_fire_at.is_not(None),
             )
             .values(next_fire_at=None)
         )
@@ -438,15 +435,13 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
             .where(
                 TaskTriggerRow.task_id == after_task_id,
                 TaskTriggerRow.user_id == user_id,
-                TaskTriggerRow.kind == TriggerKind.TASK.value,
             )
-            .cte("chain", recursive=True)
+            .cte(recursive=True)
         )
         chain = chain.union(
             select(TaskTriggerRow.after_task_id).where(
                 TaskTriggerRow.task_id == chain.c.before,
                 TaskTriggerRow.user_id == user_id,
-                TaskTriggerRow.kind == TriggerKind.TASK.value,
             )
         )
         found = await self._scalars(

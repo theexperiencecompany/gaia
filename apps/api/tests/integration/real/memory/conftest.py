@@ -27,7 +27,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.config.deployment import DeploymentProfile
 from app.config.settings import settings
 from app.constants.memory import CONSOLIDATION_PENDING_KEY
-from app.db.redis import redis_cache
 import app.embeddings.engine as embeddings_module
 from app.embeddings.local import embed_local_sync, rerank_local_sync
 from app.memory import consolidation, management
@@ -68,16 +67,6 @@ def local_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
         return profile
 
     monkeypatch.setattr(type(settings), "deployment", property(_deployment))
-
-
-@pytest.fixture
-async def real_redis(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Redis, None]:
-    """Fresh Redis client patched into the redis_cache singleton (loop-safe)."""
-    client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
-    await client.ping()
-    monkeypatch.setattr(redis_cache, "redis", client)
-    yield client
-    await client.aclose()
 
 
 @pytest.fixture(autouse=True)

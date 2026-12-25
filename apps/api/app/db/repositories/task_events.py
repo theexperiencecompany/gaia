@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import case, exists, func, null, select, update
 
-from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, UserScopedPostgresRepository
 from app.db.tables.tasks import TaskEventRow, TaskRow, TaskRunRow
 from app.models.task_models import TaskAnswer, TaskEventDocument, TaskEventUpdate
 from shared.py.ids import new_object_id
@@ -33,10 +33,7 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
 
     async def receive(self, event: TaskEventDocument) -> bool:
         """Keep an event; False when its trigger already had it."""
-        statement = self._insert_statement(event).on_conflict_do_nothing(
-            index_elements=[TaskEventRow.trigger_id, TaskEventRow.event_key]
-        )
-        return await self._rowcount(statement) > 0
+        return await self._rowcount(self._insert_statement(event).on_conflict_do_nothing()) > 0
 
     async def answer(
         self, user_id: str, task_id: str, key: str, answer: TaskAnswer, now: datetime
@@ -72,7 +69,7 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
             *_WAITING_ANSWER,
             is_open,
             ~is_running,
-            sort=[("ready_at", 1), ("id", 1)],
+            sort=[("ready_at", ASCENDING), ("id", ASCENDING)],
             limit=limit,
         )
 
@@ -129,7 +126,9 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
 
     async def of_run(self, run_id: str) -> list[TaskEventDocument]:
         """Return the events a run is dealing with, in the order they came."""
-        return await self._find(TaskEventRow.run_id == run_id, sort=[("received_at", 1), ("id", 1)])
+        return await self._find(
+            TaskEventRow.run_id == run_id, sort=[("received_at", ASCENDING), ("id", ASCENDING)]
+        )
 
     async def can_wait(self, run_id: str) -> bool:
         """Whether nobody waits for what a run finds or asks, so it comes with the user's next brief."""

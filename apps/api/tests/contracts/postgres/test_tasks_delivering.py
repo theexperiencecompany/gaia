@@ -44,6 +44,7 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.task_models import TaskDocument, TaskRunDocument
+from app.models.workflow_execution_models import RunEndReason
 from app.models.workflow_models import TriggerType
 from app.services.briefing.held import held_items
 from app.services.delivery.chat_channel import ChatChannel
@@ -238,9 +239,12 @@ async def test_a_write_up_reads_the_tasks_rules_its_facts_and_its_last_runs(worl
     other = await _task(world)
     await _ran(other, 1, id="run-of-another", summary="Another task's")
     past = [
-        await _ran(task, number, summary=None if number == 2 else f"Told {number}")
+        await _ran(task, 60 + number, summary=None if number == 2 else f"Told {number}")
         for number in range(1, TASK_RUN_HISTORY + 3)
     ]
+    # Runs that never started told them nothing, however many came since.
+    for number in range(1, 3 * TASK_RUN_HISTORY):
+        await _ran(task, number, status="skipped", end_reason=RunEndReason.UNPAID)
     await _ran(
         task, 0, status="running", completed_at=None, lease_expires_at=NOW, summary="This one"
     )
@@ -260,6 +264,8 @@ async def test_a_write_up_reads_the_tasks_rules_its_facts_and_its_last_runs(worl
 
 async def test_a_task_with_no_notes_yet_is_written_up_by_the_defaults(world: World) -> None:
     task = await _task(world)
+    # One that never ran told them nothing.
+    await _ran(task, 1, status="skipped", end_reason=RunEndReason.UNPAID, summary="Unpaid")
     run = todo_run().model_copy(update={"run_id": "run-0", "title": task.title})
 
     assert await write_up_note(run, task) == task_delivery_note(

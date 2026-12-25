@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from unittest.mock import patch
 
 import pytest
 from sqlalchemy import text
@@ -19,7 +18,6 @@ from app.db.repositories.tasks import task_repository
 from app.models.notification.notification_models import notification_id
 from app.models.task_models import RunResult, TaskDocument, TaskRunDocument
 from app.models.workflow_execution_models import RunEndReason
-from app.services.tasks.engine import failing
 from app.services.tasks.engine.failing import owe_the_bad_news
 from shared.py.ids import new_object_id
 
@@ -104,6 +102,7 @@ async def test_a_failure_is_told_with_what_failed_and_where_to_look(world: World
         (["success"], True),
         (["failed"], False),
         (["failed", "skipped"], False),
+        pytest.param(["failed", *["skipped"] * 25], False, id="failed then skipped 25 times"),
         (["failed", "success"], True),
         (["success", "failed"], False),
     ],
@@ -133,16 +132,6 @@ async def test_the_tries_of_one_run_are_one_failure(world: World) -> None:
     [tell] = await _told(world)
     fact = at(tell, "facts", 0)
     assert (fact["after"], fact["attempts"]) == ("stopped", 3)
-
-
-async def test_only_so_many_runs_are_read_to_tell(world: World) -> None:
-    task = await _task()
-    await _ran(world, task, "failed")
-
-    with patch.object(failing, "_LOOK_BACK", 1):
-        await owe_the_bad_news(task, await _ran(world, task, "failed"), FAILED, runs_again=True)
-
-    assert len(await _told(world)) == 1
 
 
 @pytest.mark.parametrize(

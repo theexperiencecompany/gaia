@@ -5975,6 +5975,44 @@
       }
     },
     {
+      "event": "nurture:reason_given",
+      "class": "NurtureReasonGiven",
+      "owner": "server",
+      "domain": "nurture",
+      "description": "A user who left at the price said why; recorded once per person.",
+      "previous_names": [],
+      "budget_per_user_day": 1,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "$defs": {
+          "WhyLeftReason": {
+            "description": "The one-tap answers to \"What stopped you?\".",
+            "enum": [
+              "too_expensive",
+              "unsure_what_it_does",
+              "payment_failed",
+              "not_now"
+            ],
+            "title": "WhyLeftReason",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A user who left at the price said why; recorded once per person.",
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/WhyLeftReason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "NurtureReasonGiven",
+        "type": "object"
+      }
+    },
+    {
       "event": "onboarding:checkout_retried",
       "class": "OnboardingCheckoutRetried",
       "owner": "web",

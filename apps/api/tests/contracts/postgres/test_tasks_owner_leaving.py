@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import text
@@ -47,12 +47,13 @@ class Seams:
     paid: AsyncMock
     gate: AsyncMock
     notify: AsyncMock
+    counted: MagicMock
 
 
 @pytest.fixture(autouse=True)
 def seams() -> Iterator[Seams]:
     """Give the user a plan and usage, and stand in for what would spend or send."""
-    seams = Seams(AsyncMock(return_value=True), AsyncMock(), AsyncMock())
+    seams = Seams(AsyncMock(return_value=True), AsyncMock(), AsyncMock(), MagicMock())
     here = AsyncMock(return_value=ActivityStatus.ACTIVE)
     with (
         patch.object(checks, "is_paid", seams.paid),
@@ -61,6 +62,7 @@ def seams() -> Iterator[Seams]:
         patch.object(hearing, "decide_gate", seams.gate),
         patch.object(telling, "is_paid", seams.paid),
         patch.object(telling.notification_service, "notify", seams.notify),
+        patch.object(telling, "observe_outcome", seams.counted),
     ):
         yield seams
 
@@ -214,6 +216,8 @@ async def test_a_reminder_due_meanwhile_is_never_sent(world: World, seams: Seams
 
     seams.paid.assert_not_awaited()
     seams.notify.assert_not_awaited()
+    # Neither sent nor failed: a leaving owner must not read as a reminder that worked.
+    seams.counted.assert_not_called()
     assert present(await task_repository.get(task, user_id=ME)).is_live
 
 

@@ -6,11 +6,13 @@ from arq import Retry
 
 from app.constants.email import EmailTopic
 from app.constants.log_tags import LogTag
+from app.constants.nurture import NurtureAudience
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.user_models import UserDocument
 from app.services.notification.channel_preferences import wants_email
+from app.services.nurture.audience import nurture_audience
 from app.services.user_activity.reactivation import reactivate_user
 from app.utils.timezone import as_utc
 from app.workers.task_envelope import RETRY_BACKOFF_BASE, ArqJobContext
@@ -76,6 +78,9 @@ async def check_inactive_users(ctx: ArqJobContext) -> str:  # noqa: ARG001 -- co
         if not _should_send_inactive_email(user, now):
             continue
         try:
+            # Someone who never paid gets the two recovery emails and nothing else.
+            if await nurture_audience(user.id) == NurtureAudience.NEVER_PAID:
+                continue
             await _owe_inactive_email(user)
             email_count += 1
             log.set(sent_to_email=user.email)

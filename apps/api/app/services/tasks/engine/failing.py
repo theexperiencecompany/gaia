@@ -16,8 +16,6 @@ from app.models.tell_models import RunAfter, RunNotDone, Tell, TellLink
 from app.models.workflow_execution_models import RunEndReason
 from app.services.system_workflows.registry import behaviour_of
 
-_LOOK_BACK = 20
-
 
 async def owe_the_bad_news(
     task: TaskDocument, run: TaskRunDocument, result: RunResult, *, runs_again: bool
@@ -62,6 +60,5 @@ async def _tries(run: TaskRunDocument) -> int:
 
 async def _already_told(task: TaskDocument, tries: int) -> bool:
     """Whether the run before these tries failed too: an hourly task that is broken says so once."""
-    recent = await task_run_repository.page(task.user_id, task.id, limit=_LOOK_BACK)
-    ran = [past for past in recent if past.status in ("success", "failed")]
+    ran = await task_run_repository.that_ran(task.user_id, task.id, limit=tries + 1)
     return len(ran) > tries and ran[tries].status == "failed"

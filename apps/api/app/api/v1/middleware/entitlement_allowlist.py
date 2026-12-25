@@ -16,6 +16,7 @@ and are matched whole.
 
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
+from app.constants.nurture import WHY_LEFT_PATH
 
 # Compared for equality: as prefixes, the health aliases would free every path and the template
 # catalogue the paid copying beneath it. The OAuth endpoints run before any session exists, and
@@ -71,6 +72,7 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     "/api/v1/webhook",  # Composio provider webhook, signature-authenticated
     "/api/v1/platform-auth",  # Discord/Slack OAuth callbacks, no session
     "/api/v1/notifications/unsubscribe",  # HMAC-signed one-click unsubscribe
+    f"{WHY_LEFT_PATH}/",  # "What stopped you?" answers: by definition from someone who did not pay
     "/api/v1/notifications/unregister-device",  # logout must always drop the push
     #                                              token, or a lapsed user keeps
     #                                              getting pushed after signing out

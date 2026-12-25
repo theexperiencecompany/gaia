@@ -25,6 +25,7 @@ from app.api.v1.endpoints import (
     desktop,
     device,
     device_ws,
+    email_code_login,
     features,
     feedback,
     file,
@@ -44,6 +45,7 @@ from app.api.v1.endpoints import (
     models,
     notes,
     notification,
+    nurture,
     oauth,
     onboarding,
     openui_artifacts,
@@ -98,6 +100,7 @@ router.include_router(connected_apps.router, tags=["Connected Apps"])
 router.include_router(notes.router, tags=["Notes/Memories"])
 router.include_router(memory.router, tags=["Memory"], prefix="/memory")
 router.include_router(oauth.router, prefix="/oauth", tags=["OAuth"])
+router.include_router(email_code_login.router, prefix="/oauth", tags=["OAuth"])
 router.include_router(mobile_auth.router, tags=["Mobile Auth"])
 # Hosted production mounts none of these: it exposes no password registration,
 # no instance membership, and no runtime credential store.
@@ -121,6 +124,7 @@ router.include_router(mail.router, tags=["Mail"])
 router.include_router(file.router, tags=["File"])
 router.include_router(blob.router, tags=["Blob"])
 router.include_router(notification.router, tags=["Notification"])
+router.include_router(nurture.router)
 router.include_router(websocket.router, tags=["WebSocket"])
 router.include_router(webhook_composio.router, tags=["Composio Webhook"])
 router.include_router(webhook_tasks.router, tags=["Tasks"])

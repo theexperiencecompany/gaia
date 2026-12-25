@@ -29,6 +29,7 @@ from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.integrations import integration_repository
@@ -76,6 +77,7 @@ async def pg_engine(
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    monkeypatch.setattr(settings, "POSTGRES_URL", url)
     # What every pod registers at startup: the row each code-catalogue id's records reference.
     await integration_repository.register_platform(OAUTH_INTEGRATIONS)
     recorder = StatementRecorder()

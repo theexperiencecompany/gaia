@@ -10,17 +10,20 @@ from datetime import UTC, datetime, timedelta
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMLESS, ME, World
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
-from tests.helpers import present
+from tests.helpers import acquire_yielding, fake_sandbox, present
 import time_machine
 
+from app.agents.tools.coding import bash_tool
 from app.agents.tools.coding.bash_tool import _LabRun, _setup_lab_run
 from app.config.settings import settings
 from app.constants.execute import LAB_EVENT_MAX_RAW_BYTES, SANDBOX_LAB_MAX_RUN_SECONDS
@@ -33,7 +36,7 @@ from app.decorators.entitlements import SubscriptionRequiredException
 from app.services.agent_lab import agents_home, lab_runs, sandbox_setup
 from app.services.agent_lab.lab_events import record_lab_event
 from app.services.agent_lab.sandbox_events import SandboxEventKind, report_sandbox_event
-from app.services.sandbox import execute_token
+from app.services.sandbox import execute_token, script_run
 from app.services.tasks.writing import remove_trigger
 from app.utils.errors import AppError
 
@@ -230,9 +233,13 @@ async def test_a_launch_needs_the_plan_and_the_flag(
     """Regression: launch checked only the flag, so every report of the run got a 402 nobody saw."""
     task = await world.make()
     lab["flag"].return_value = False
-    assert "disabled for this user" in await _refused(task)
+    assert await _refused(task) == (
+        "Error: agent lab is disabled for this user (task_id needs the AGENT_LAB flag)"
+    )
     lab["paid"].return_value = False
-    assert "need a paid plan" in await _refused(task)
+    assert await _refused(task) == (
+        "Error: sandbox agent runs need a paid plan (task_id), ran nothing"
+    )
     assert await lab_runs.run_triggers(ME) == []
 
 
@@ -242,6 +249,52 @@ async def test_a_sandbox_that_cannot_be_prepared_leaves_nothing_listening(world:
     with patch.object(fake.commands, "run", AsyncMock(side_effect=RuntimeError("no disk"))):
         answer = await _setup_lab_run(user_id=ME, task_id=task, sbx=fake.as_sandbox())
     assert answer == "Error: lab seed failed (no disk), ran nothing"
+    assert await lab_runs.run_triggers(ME) == []
+
+
+async def _bash(task_id: str, started: str) -> tuple[str, AsyncMock]:
+    """Launch an agent in the background through the tool itself; started is what the shell prints."""
+    ran = AsyncMock(
+        side_effect=[
+            SimpleNamespace(exit_code=0, stdout=printed, stderr="") for printed in ("", started)
+        ]
+    )
+    with (
+        patch.object(bash_tool, "acquire_sandbox", acquire_yielding(fake_sandbox(ran))),
+        patch.object(script_run, "sandbox_execute_enabled", return_value=False),
+    ):
+        said = await bash_tool.bash.ainvoke(
+            {"command": "claude -p 'fix it'", "background": True, "task_id": task_id},
+            RunnableConfig(configurable={"user_id": ME}),
+        )
+    return str(said), ran
+
+
+async def test_the_answer_to_a_launch_names_its_run_and_the_task_that_listens(
+    world: World,
+) -> None:
+    task = await world.make()
+
+    said, ran = await _bash(task, "4242")
+
+    [hears] = await lab_runs.run_triggers(ME)
+    run_id = present(ran.await_args).kwargs["envs"]["GAIA_LAB_RUN_ID"]
+    assert said.startswith("Started in background. pid=4242")
+    assert said.endswith(
+        f"\nsandbox_run_id: {run_id} (GAIA_LAB_* and OPENCODE_CONFIG_DIR injected; a later resume "
+        f"sources {sandbox_setup.lab_env_path(run_id)}). Task {task} now listens to this run: every "
+        "event the agent reports (finished, needs input, error) starts the task with that event.\n"
+        "Record the pid and log path on the task's canvas so later runs can find the log."
+    )
+    assert hears.task_id == task
+
+
+async def test_a_task_does_not_listen_to_an_agent_that_never_started(world: World) -> None:
+    task = await world.make()
+
+    said, _ = await _bash(task, "")
+
+    assert said == "Error: failed to start background command (stderr: )"
     assert await lab_runs.run_triggers(ME) == []
 
 

@@ -975,6 +975,35 @@ def test_the_actions_are_held_to_the_files_passed_as_live(
     assert analytics.main(["check", *args]) == code
 
 
+@pytest.mark.parametrize(("stitched_in", "code"), [("branch", 0), ("master", 1)])
+def test_a_rename_is_held_to_the_branchs_own_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stitched_in: str, code: int
+) -> None:
+    """The PR that forgets a rename fails, and the one that adds the missing action passes.
+
+    Held to master's files, #2769 merged with a rename no action covered, and every PR
+    after it failed, the fix included.
+    """
+    doc = json.loads(json.dumps(CATALOG_DOC))
+    for event in doc["events"]:
+        if event["event"] != "chat:message_submitted":
+            event["previous_names"] = []
+    paths = {name: tmp_path / f"{name}.json" for name in ("branch", "master", "catalog")}
+    paths["catalog"].write_text(json.dumps(doc))
+    for name in ("branch", "master"):
+        actions = EXPECTED if name == stitched_in else []
+        paths[name].write_text(json.dumps({"tag": "canonical", "actions": actions}))
+    monkeypatch.setattr(analytics, "CATALOG_JSON", paths["catalog"])
+    monkeypatch.setattr(analytics, "ACTIONS_JSON", paths["branch"])
+    project = _CheckedProject(*_live_loop(analytics.Catalog.from_doc(CATALOG_DOC)))
+    monkeypatch.setattr(analytics, "client_from_env", lambda scopes: project)
+    for clean in ("_insight_failures", "settings_diff", "action_diff", "loop_alert_diff"):
+        monkeypatch.setattr(analytics, clean, lambda *a: [])
+
+    held_to_master = ["--live-catalog", paths["catalog"], "--live-actions", paths["master"]]
+    assert analytics.main(["check", *map(str, held_to_master)]) == code
+
+
 class _FlakyTransport:
     """Stands in for PostHog._send: each call pops the next scripted outcome."""
 
