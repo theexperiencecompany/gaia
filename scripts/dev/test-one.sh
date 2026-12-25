@@ -27,6 +27,9 @@ for arg in "$@"; do
   args+=("$arg")
 done
 
+# Started from a git hook, a test's own git calls would act on the repository that ran it.
+# shellcheck disable=SC2046 # one name per word
+unset $(git rev-parse --local-env-vars)
 cd "$repo_root/apps/api"
 # -c pins the config: pytest picks its rootdir from the paths' common ancestor, so one
 # path outside apps/api dropped pytest.ini (asyncio_mode=auto) and failed every async test.
