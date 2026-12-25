@@ -481,7 +481,9 @@ class TestTheAiAnswer:
 
         assert answered.outcome is AnswerOutcome.TAKEN
         assert answered.summary == "Which calendar?"
-        seams.resume.assert_awaited_once_with(question, "the work one", "reply")
+        seams.resume.assert_awaited_once_with(
+            question, "the work one", "reply", typed="the work one"
+        )
 
     async def test_a_question_the_chats_own_work_asked_is_listed_once_and_left_for_its_dispatch(
         self, seams: Seams
@@ -522,7 +524,7 @@ class TestTheAiAnswer:
             )
 
         assert answered.outcome is AnswerOutcome.TAKEN
-        seams.resume.assert_awaited_once_with(asked, "the work one", "reply")
+        seams.resume.assert_awaited_once_with(asked, "the work one", "reply", typed="the work one")
 
     async def test_a_question_that_offered_choices_resumes_with_the_one_picked(
         self, seams: Seams
@@ -535,7 +537,8 @@ class TestTheAiAnswer:
                 USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
             )
 
-        seams.resume.assert_awaited_once_with(question, "Work", "reply")
+        # "Work" is GAIA's word for it: only what they typed may let the run act unasked.
+        seams.resume.assert_awaited_once_with(question, "Work", "reply", typed="the work one")
 
     async def test_reasons_that_do_not_hold_answer_nothing(self, seams: Seams) -> None:
         seams.sent.return_value = [_question()]
