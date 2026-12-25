@@ -649,7 +649,10 @@ async def test_two_phones_on_one_page_are_both_shown_it_at_the_size_of_the_one_i
     await _rest()
 
     assert first.mux.responses[_STILL]["data"] in _shown(first)
-    assert first.mux.responses[_STILL]["data"] in _shown(second)
+    [shared] = [m for m in second.viewer.sent if m["type"] == "frame"]
+    assert shared["data"] == first.mux.responses[_STILL]["data"]
+    assert (shared["cssWidth"], shared["cssHeight"]) == (390, 750)
+    assert list(first.session.live_pages) == ["t1"]
     # One picture of one page: the second screen takes the first's.
     taken = first.mux.methods.count(_STILL)
     assert taken == 1, f"{taken} stills for one change"
@@ -674,4 +677,54 @@ async def test_what_answers_an_input_is_streamed_at_once_even_on_a_page_long_at_
 
     await _rest()
     assert _shown(run) == ["<scrolled>", _SHARP]
+    await _leave(run)
+
+
+async def test_a_still_as_old_as_the_last_change_is_taken_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    run.mux.responses[_STILL] = {"data": _sharp(1)}
+    size = Viewport(width=390, height=700, scale=2)
+    page = LivePage(sharp=(_SHARP, size, 100.0))
+    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=100.0, page=page)
+    _clocked(monkeypatch, 101.0)
+
+    frame = await screencast._still(cast(CdpMux, run.mux), stream, size)
+
+    assert frame is not None and frame.data == _sharp(1)
+
+
+@pytest.mark.parametrize(("at", "after_rest"), [(99.5, False), (100.0, True)])
+async def test_a_frame_answers_an_input_only_until_the_time_for_answers_is_over(
+    monkeypatch: pytest.MonkeyPatch, at: float, after_rest: bool
+) -> None:
+    run = _Run()
+    page = LivePage(answering_until=100.0)
+    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=0.0, page=page)
+    frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
+    _clocked(monkeypatch, at)
+
+    screencast._on_screencast_frame(
+        run.session, stream, frames, set(), {"data": "", "sessionId": 1}
+    )
+
+    assert frames.get_nowait().after_rest is after_rest
+
+
+async def test_a_tap_elsewhere_gives_the_page_that_screens_size_only_once_it_is_released() -> None:
+    """Resized between the press and its release, the page would take the release somewhere else."""
+    run = await _phone()
+    held = run.session.fit.applied("t1")
+    assert held is not None
+    await run.session.fit.used_by("a laptop", "t1")
+    tap = {"type": "mouse", "x": 5, "y": 6, "button": "left"}
+
+    run.viewer.say(**tap, event="mousePressed")
+    await _settle()
+    assert run.session.fit.applied("t1") is None
+
+    run.viewer.say(**tap, event="mouseReleased")
+    await _settle()
+    assert run.session.fit.applied("t1") == held
     await _leave(run)

@@ -126,3 +126,5 @@ async def test_only_a_plain_keyword_from_the_page_reaches_the_viewers_style(
     mux.evaluations[_at(5, 6)] = reply
 
     assert await pointer_shape.read_pointer_shape(cast(Any, mux), "s1", 5.0, 6.0) == shape
+    asked = {"expression": _at(5, 6), "returnByValue": True}
+    assert mux.calls == [("Runtime.evaluate", asked, "s1")]

@@ -168,7 +168,7 @@ class _Viewer:
     #: How fast its link takes pictures.
     pace: LivePace = field(default_factory=LivePace)
     #: Where its mouse is on the page, and set each time it moves or scrolls there.
-    mouse: tuple[float, float] | None = None
+    mouse: tuple[float, float] = (0, 0)
     pointed: asyncio.Event = field(default_factory=asyncio.Event)
     #: The shape its mouse was last sent.
     shape: str = DEFAULT_SHAPE
@@ -311,8 +311,6 @@ async def _send_shape(client_ws: WebSocket, mux: CdpMux, stream: _Stream, viewer
     while True:
         await viewer.pointed.wait()
         viewer.pointed.clear()
-        if viewer.mouse is None:
-            continue
         try:
             shape = await read_pointer_shape(mux, stream.page_session, *viewer.mouse)
         except (CDPTimeoutError, CdpCommandError) as exc:

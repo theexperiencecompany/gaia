@@ -65,7 +65,7 @@ class PageFit:
         self._user_holds = False  # pragma: no mutate — None reads the same
         #: The page each viewer watches and its screen's size, by its page session; who used a page last comes last.
         self._asked: dict[str, tuple[str, Viewport]] = {}
-        #: The viewer that used each page last, a desktop's included.
+        #: The viewer that used each page last, a desktop's included; none since a screen last gave its size.
         self._user: dict[str, str] = {}
         #: The size each page is held at right now.
         self._held: dict[str, _Held] = {}
@@ -94,13 +94,11 @@ class PageFit:
         async with self._changing:
             self._asked.pop(page_session, None)
             self._asked[page_session] = (target_id, viewport)
-            self._user[target_id] = page_session
+            self._user.pop(target_id, None)
             await self._refit(target_id)
 
     async def used_by(self, page_session: str, target_id: str) -> None:
         """Give the page the size of the viewer now using it: its own, if that is a desktop."""
-        if self._user.get(target_id) == page_session:
-            return
         async with self._changing:
             if (asked := self._asked.pop(page_session, None)) is not None:
                 self._asked[page_session] = asked

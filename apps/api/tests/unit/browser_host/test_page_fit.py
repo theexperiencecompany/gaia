@@ -223,6 +223,32 @@ async def test_the_page_takes_the_size_of_whoever_still_watches_once_its_user_le
     assert fit.applied("page") is None
 
 
+async def test_a_phone_turned_after_the_laptop_was_used_has_the_page_again() -> None:
+    fit, _ = await _shared()
+    await fit.used_by("laptop", "page")
+
+    await fit.ask("phone", "page", _PHONE)
+
+    assert fit.applied("page") == _PHONE
+
+
+@pytest.mark.parametrize("goes", ["leave", "forget"])
+async def test_once_its_user_is_gone_the_page_has_the_size_of_the_screen_used_before(
+    goes: str,
+) -> None:
+    fit, _ = await _shared()
+    await fit.used_by("phone", "page")
+    await fit.used_by("laptop", "page")
+
+    if goes == "leave":
+        await fit.leave("laptop", "page")
+    else:
+        fit.forget("laptop", "page")
+        await fit.give_to_user()
+
+    assert fit.applied("page") == _PHONE
+
+
 async def test_the_next_handoff_gives_the_page_the_size_of_the_screen_used_last() -> None:
     fit, mux = await _shared()
     await fit.used_by("phone", "page")
