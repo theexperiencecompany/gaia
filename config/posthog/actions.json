@@ -358,6 +358,25 @@
           "event": "instructions:updated"
         }
       ]
+    },
+    {
+      "name": "Getting-started email sent (continuous)",
+      "description": "One getting-started email handed to the provider, across the 2026-12-25 rename. nurture:email_sent until that day's deploy, then platform_email:sent with kind getting_started. The server is the only emitter of both and stopped the old name when it started the new one, so neither needs a time bound.",
+      "tags": ["canonical"],
+      "steps": [
+        {
+          "event": "nurture:email_sent"
+        },
+        {
+          "event": "platform_email:sent",
+          "properties": [
+            {
+              "key": "properties.kind = 'getting_started'",
+              "type": "hogql"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
