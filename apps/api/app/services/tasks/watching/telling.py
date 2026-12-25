@@ -43,12 +43,11 @@ from app.models.task_models import (
 from app.models.workflow_execution_models import RunMode
 from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.one_by_one import one_by_one
-from app.services.tasks.keeping_up import count, state_changed
+from app.services.tasks.keeping_up import state_changed
 from app.services.tasks.state import has_nothing_left
 from app.services.tasks.watching.looked import Finding
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
-from shared.py.analytics.catalog.tasks import TaskRan
 from shared.py.ids import new_object_id
 from shared.py.wide_events import log
 
@@ -243,7 +242,6 @@ async def _write_down(
 ) -> TaskRunDocument:
     """Keep what a watch had to say among the task's runs, as one that is over."""
     state_changed(task.user_id)
-    count(task.user_id, TaskRan(trigger_type=RunCause.WATCH.value, is_system=False))
     return await task_run_repository.create(
         TaskRunDocument(
             id=new_object_id(),
@@ -314,5 +312,7 @@ async def _count(
         return
     left = (await task_trigger_repository.for_tasks(task.user_id, [task.id])).get(task.id, [])
     is_busy = await task_run_repository.live(task.id) is not None
-    if has_nothing_left(left) and not is_busy:
+    # An answer of theirs that no run has read yet is something left.
+    is_waiting = await task_event_repository.is_anything_waiting(task.id)
+    if has_nothing_left(left) and not is_busy and not is_waiting:
         await close(task, TaskCompleter.GAIA, now)
