@@ -22,7 +22,7 @@ export default function Sidebar() {
   if (pathname.startsWith("/workflows")) return <WorkflowsSidebar />;
   if (pathname.startsWith("/settings"))
     return (
-      <Suspense fallback={<SuspenseLoader />}>
+      <Suspense fallback={<SuspenseLoader size="inline" />}>
         <SettingsSidebar />
       </Suspense>
     );

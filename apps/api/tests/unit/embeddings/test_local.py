@@ -1,11 +1,15 @@
 """app.embeddings.local: the fastembed model loads once, from the baked image dir when present."""
 
+from collections.abc import Callable
+import ctypes
 from pathlib import Path
+import platform
 import subprocess
 import sys
 from typing import Any
 from unittest.mock import MagicMock
 
+import psutil
 import pytest
 
 from app.constants import memory as memory_constants
@@ -93,6 +97,56 @@ class TestTheLocalModel:
         local_models.embed_local_sync(["a", "b"])
 
         model.embed.assert_called_once_with(["a", "b"], batch_size=LOCAL_EMBEDDING_BATCH_TEXTS)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("fastembed_class", "loaded", "load"),
+    [
+        ("TextEmbedding", "_local_model", local_models._get_local_model),
+        ("TextCrossEncoder", "_reranker", local_models._get_reranker),
+    ],
+    ids=["embedding model", "reranker"],
+)
+def test_what_a_load_freed_goes_back_to_the_system_once_it_is_loaded(
+    monkeypatch: pytest.MonkeyPatch,
+    fastembed_class: str,
+    loaded: str,
+    load: Callable[[], object],
+) -> None:
+    done: list[str] = []
+    monkeypatch.setattr(local_models, loaded, None)
+    monkeypatch.setattr(local_models, fastembed_class, lambda **_: done.append("loaded"))
+    monkeypatch.setattr(local_models, "_return_freed_memory", lambda: done.append("returned"))
+
+    load()
+
+    assert done == ["loaded", "returned"]
+
+
+def _resident_bytes() -> int:
+    return psutil.Process().memory_info().rss
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(platform.libc_ver()[0] != "glibc", reason="only glibc keeps freed memory")
+def test_memory_freed_under_a_block_still_in_use_goes_back_to_the_system() -> None:
+    libc = ctypes.CDLL(None)
+    libc.malloc.restype, libc.malloc.argtypes = ctypes.c_void_p, [ctypes.c_size_t]
+    libc.free.argtypes = [ctypes.c_void_p]
+    size, count = 100_000, 1_000
+    blocks = [libc.malloc(size) for _ in range(count)]
+    for block in blocks:
+        ctypes.memset(block, 1, size)
+    for block in blocks[:-1]:
+        libc.free(block)
+    held = _resident_bytes()
+
+    local_models._return_freed_memory()
+
+    returned = held - _resident_bytes()
+    libc.free(blocks[-1])
+    assert returned > size * count / 2
 
 
 @pytest.mark.unit

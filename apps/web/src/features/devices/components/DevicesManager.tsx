@@ -1,6 +1,6 @@
 "use client";
 
-import { Chip, Link, Spinner } from "@heroui/react";
+import { Chip, Link } from "@heroui/react";
 import {
   BookOpen01Icon,
   ComputerIcon,
@@ -11,6 +11,7 @@ import {
 import { BRIDGE_UP_COMMAND } from "@shared/cards/pairing-code";
 import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import {
   BRIDGE_ADD_COMMAND,
   BRIDGE_CLI_NAME,
@@ -134,7 +135,7 @@ function PairedDevices({
   if (isLoading) {
     return (
       <div className="flex justify-center py-10">
-        <Spinner />
+        <MascotSpinner />
       </div>
     );
   }

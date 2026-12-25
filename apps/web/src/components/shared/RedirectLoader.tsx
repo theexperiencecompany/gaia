@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import HeroImage from "@/features/landing/components/hero/HeroImage";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 interface RedirectLoaderProps {
   url: string;
@@ -27,14 +27,8 @@ export function RedirectLoader({
         <HeroImage />
       </div>
 
-      <div className="mb-6 animate-spin">
-        <Image
-          src="/images/logos/logo.webp"
-          alt="GAIA"
-          width={80}
-          height={80}
-          priority
-        />
+      <div className="mb-6">
+        <MascotSpinner />
       </div>
       <div className="text-lg font-normal text-ink-strong">
         Redirecting you...
