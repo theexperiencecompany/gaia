@@ -78,25 +78,19 @@ apps/desktop/
 
 ## Icons
 
-- `resources/icon.png` - Linux icon
-- `resources/icon.ico` - Windows icon
-- `resources/icon.icns` - macOS icon (needs to be generated)
+- `resources/icons/gaia.icon` - macOS app icon, an Icon Composer file. electron-builder compiles it, which needs Xcode 26
+- `resources/icons/*.png`, `icon.ico` - Windows, Linux and the default dock icon, exported from it
+- `resources/icons/trayTemplate*.png` - macOS menu bar icon
+- `resources/app-icons/` - the other icons people can pick in settings
+- `resources/dmg/` - the installer window's background
 
-To generate macOS .icns from PNG:
+After changing `gaia.icon`, export the PNGs again:
 
 ```bash
-# Using iconutil (macOS only)
-mkdir icon.iconset
-sips -z 16 16     icon.png --out icon.iconset/icon_16x16.png
-sips -z 32 32     icon.png --out icon.iconset/icon_16x16@2x.png
-sips -z 32 32     icon.png --out icon.iconset/icon_32x32.png
-sips -z 64 64     icon.png --out icon.iconset/icon_32x32@2x.png
-sips -z 128 128   icon.png --out icon.iconset/icon_128x128.png
-sips -z 256 256   icon.png --out icon.iconset/icon_128x128@2x.png
-sips -z 256 256   icon.png --out icon.iconset/icon_256x256.png
-sips -z 512 512   icon.png --out icon.iconset/icon_256x256@2x.png
-sips -z 512 512   icon.png --out icon.iconset/icon_512x512.png
-sips -z 1024 1024 icon.png --out icon.iconset/icon_512x512@2x.png
-iconutil -c icns icon.iconset
-rm -rf icon.iconset
+"$(dirname "$(xcode-select -p)")/Applications/Icon Composer.app/Contents/Executables/ictool" \
+  resources/icons/gaia.icon --export-image --platform macOS --rendition Default \
+  --width 256 --height 256 --scale 1 --output-file resources/icons/256x256.png
 ```
+
+`512x512.png` is the dock icon, so its art keeps the 10% margin macOS icons have.
+
