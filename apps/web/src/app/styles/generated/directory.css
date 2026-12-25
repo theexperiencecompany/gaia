@@ -64,6 +64,7 @@
 @source "../../../lib/serverApiBaseUrl.ts";
 @source "../../../lib/toast.tsx";
 @source "../../../lib/url-safety.ts";
+@source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/uiStore.ts";
@@ -75,6 +76,7 @@
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";
 @source "../../fonts/inter.ts";
+@source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/svg.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
@@ -161,6 +163,7 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/settings/accountDeletion.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
 @source "../../../../../../libs/shared/ts/src/utils/approvalSettle.ts";

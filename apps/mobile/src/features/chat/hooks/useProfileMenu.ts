@@ -3,6 +3,7 @@ import { type Href, useRouter } from "expo-router";
 import { Linking } from "react-native";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import { usePlan } from "@/features/billing/usePlan";
+import { TEST_ORIGIN } from "@/lib/test-server";
 import type { SystemMenuProps } from "@/ui/SystemMenu.types";
 
 const WHATSAPP_COMMUNITY_URL = "https://whatsapp.heygaia.io";
@@ -80,6 +81,15 @@ export function useProfileMenu(): ProfileMenuContent {
       {
         id: "account",
         items: [
+          ...(TEST_ORIGIN
+            ? [
+                {
+                  label: "Test people",
+                  icon: "UserMultipleIcon" as const,
+                  onPress: goTo("/dev/people"),
+                },
+              ]
+            : []),
           {
             label: "Settings",
             icon: "Settings01Icon",

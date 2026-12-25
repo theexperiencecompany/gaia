@@ -20,7 +20,6 @@ import { runEvlogMapBots } from "./evlog-map-bots.mjs";
 import {
   HEROUI_SANCTIONED_FILES,
   HEROUI_SCANNED_ROOTS,
-  HEROUI_STYLE_BASELINE,
   HEROUI_WRAPPER_DIR,
   heroStyleOverridesIn,
   heroUsageIn,
@@ -753,7 +752,6 @@ function cmdApiClientImports(argv) {
 // ---------------------------------------------------------------------------
 
 function cmdHeroStyleOverrides(argv) {
-  const baseline = readBaseline(HEROUI_STYLE_BASELINE);
   const scanned = typesFiles(argv).filter(
     (file) =>
       file.endsWith(".tsx") &&
@@ -770,21 +768,15 @@ function cmdHeroStyleOverrides(argv) {
     if (names.size > 0) wrappers.set(file.replace(/\.tsx$/, ""), names);
   }
 
-  const fresh = [];
-  const seen = new Set();
-  for (const file of scanned) {
-    const src = readFileSync(file, "utf8");
-    for (const { line, entry } of heroStyleOverridesIn(file, src, wrappers)) {
-      seen.add(entry);
-      if (!baseline.has(entry)) fresh.push({ file, line, entry });
-    }
-  }
+  const found = scanned.flatMap((file) =>
+    heroStyleOverridesIn(file, readFileSync(file, "utf8"), wrappers).map((f) => ({ file, ...f })),
+  );
 
-  if (fresh.length > 0) {
+  if (found.length > 0) {
     console.log(
-      `\n❌ heroui-style-overrides: ${fresh.length} className/style override(s) on a HeroUI component:\n`,
+      `\n❌ heroui-style-overrides: ${found.length} className/style override(s) on a HeroUI component:\n`,
     );
-    for (const f of fresh) {
+    for (const f of found) {
       console.log(`  ${f.file}:${f.line}  ${f.entry.slice(f.file.length + 1)}`);
       console.log(
         `::error file=${f.file},line=${f.line}::heroui-style-overrides: ${f.entry}`,
@@ -801,11 +793,8 @@ function cmdHeroStyleOverrides(argv) {
         " value there and its rule to the gaia layer in apps/web/src/app/styles/gaia.css.",
     );
   }
-  reportBaseline(HEROUI_STYLE_BASELINE, baseline, seen);
-  if (fresh.length > 0) process.exit(1);
-  console.log(
-    `✅ No new HeroUI style overrides (${seen.size} baselined override(s) left).`,
-  );
+  if (found.length > 0) process.exit(1);
+  console.log(`✅ No HeroUI style overrides (${scanned.length} file(s)).`);
 }
 
 function cmdHeroUsage(argv) {

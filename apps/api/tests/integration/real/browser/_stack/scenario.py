@@ -150,6 +150,13 @@ class Play:
         marker = self._script(turns)
         return await self._say(f"{text} [[tool:browser_python {{}}]] {marker}")
 
+    def script_button(self, words: str, turns: Turns) -> None:
+        """Driven, have the run a button's fixed words start follow turns on the same browser."""
+        if self.driven:
+            self.stack.models.script_button(
+                words, f"[[tool:browser_python {{}}]] {self._script(turns)}"
+            )
+
     async def heard(self, said: str, conversation_id: str) -> None:
         """Wait for the conversation to go quiet, driven having said its scripted reply matching said.
 
@@ -170,6 +177,15 @@ class Play:
         """Wait for the hand-off's live-view link in the chat and return it."""
         delivery = await wait_for(self.dm, _APP_LINK.pattern, timeout=RUN_SECONDS)
         found = _APP_LINK.search(delivery.said)
+        if found is None:
+            raise AssertionError(f"no link in {delivery.said!r}")
+        return found.group(0)
+
+    async def newest_live_link(self, *, after: str) -> str:
+        """Wait for a live link the chat had not shown before after, and return it."""
+        link = re.compile(f"(?!{re.escape(after)}){_APP_LINK.pattern}")
+        delivery = await wait_for(self.dm, link.pattern, timeout=RUN_SECONDS)
+        found = link.search(delivery.said)
         if found is None:
             raise AssertionError(f"no link in {delivery.said!r}")
         return found.group(0)

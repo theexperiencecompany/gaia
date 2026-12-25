@@ -344,8 +344,8 @@ def call_context(
     charged = owner.charged or (subject is not None and subject.agent_step)
     made_in: CallRun = call_run(run, background=not charged, user_id=owner.user_id)
     step = step_of(subject, called_tools=called_tools)
-    # A fold or a digest is the agent's own housekeeping, so its row names the agent it ran for.
-    names_itself = subject is not None and step not in (LlmStep.FOLD, LlmStep.DIGEST)
+    # A digest is the agent's own housekeeping, so its row names the agent it ran for.
+    names_itself = subject is not None and step is not LlmStep.DIGEST
     return LLMCallContext(
         agent_name=subject.label if subject is not None and names_itself else agent_of(run),
         background=not charged,

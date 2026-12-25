@@ -13,6 +13,7 @@ const REPO = path.resolve(import.meta.dirname, "../../../..");
 const PLANTED = "apps/web/src/features/planted";
 
 const BROKEN: Record<string, string> = {
+  "a hand-built button": '<button type="button" />',
   "a palette shade": '<div className="bg-zinc-800" />',
   "plain white text": '<div className="text-white" />',
   "a faded white fill": '<div className="hover:bg-white/[0.02]" />',
@@ -159,10 +160,10 @@ beforeAll(() => {
   ]);
   reported = [
     lint(path.join(bin, "oxlint"), [PLANTED, "--format=unix"]),
-    // Biome's own rules (accessibility, unused code) are not what this test is about.
+    // Of Biome's own rules only the banned elements are about design; accessibility and unused code are not.
     biome
       .split("\n")
-      .filter((line) => line.includes(" plugin "))
+      .filter((line) => / plugin |noRestrictedElements/.test(line))
       .join("\n"),
     lint("node", ["scripts/ci/checks.mjs", "heroui-style-overrides"]),
   ].join("\n");

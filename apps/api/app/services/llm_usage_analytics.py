@@ -54,8 +54,8 @@ def capture_llm_call(row: LLMCallDocument) -> None:
         )
         return
 
-    # A fold or a digest is auxiliary but carries its agent's name, not a label.
-    labelled = row.background and row.step not in (LlmStep.FOLD, LlmStep.DIGEST)
+    # A digest is auxiliary but carries its agent's name, not a label.
+    labelled = row.background and row.step is not LlmStep.DIGEST
     feature = llm_feature(row.agent_name, row.task_run_id, labelled=labelled)
     if feature is AIFeature.UNATTRIBUTED:
         log.error("llm_call_unmapped_label", label=row.agent_name, model=row.model_requested)

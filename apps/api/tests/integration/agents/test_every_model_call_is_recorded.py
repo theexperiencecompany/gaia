@@ -266,9 +266,7 @@ _THREAD_RUN: RunnableConfig = {
             "executor_agent",
             id="agent-step",
         ),
-        pytest.param(
-            _fold, "agent", LlmJob.EMAIL_THREAD, LlmStep.FOLD, "executor_agent", id="fold"
-        ),
+        pytest.param(_fold, "agent", LlmJob.EMAIL_THREAD, LlmStep.FOLD, "history_fold", id="fold"),
         pytest.param(
             _digest, "tools", LlmJob.EMAIL_THREAD, LlmStep.DIGEST, "executor_agent", id="digest"
         ),

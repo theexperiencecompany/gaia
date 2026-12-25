@@ -581,11 +581,16 @@ function deliveredTexts(
       if (index !== undefined) texts[index] = null;
     } else if (event.type === "card") {
       texts.push(event.text);
+    } else if (proactive && event.type === "photo-edit") {
+      const index = indexById.get(event.messageId);
+      if (index !== undefined) texts[index] = event.text;
     } else if (
       proactive &&
       (event.type === "outbound-delivery" ||
         event.type === "outbound-attachment")
     ) {
+      if (event.type === "outbound-attachment" && event.messageId)
+        indexById.set(event.messageId, texts.length);
       texts.push(event.text);
     }
   }
@@ -763,7 +768,8 @@ export function evaluateAssertion(
       e.type === "edit" ||
       e.type === "card" ||
       e.type === "outbound-delivery" ||
-      e.type === "outbound-attachment",
+      e.type === "outbound-attachment" ||
+      e.type === "photo-edit",
   );
 
   if (

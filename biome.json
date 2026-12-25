@@ -48,12 +48,12 @@
       "!**/pnpm-lock.yaml",
       "!**/*.lock",
       "!**/.env*",
-      "!**/*.d.ts",
+      "!!**/*.d.ts",
       "!**/tsconfig.tsbuildinfo",
       "!**/*.log",
       "!**/.DS_Store",
       "!**/*.generated.ts",
-      "!**/*.generated.json",
+      "!!**/*.generated.json",
       "!libs/shared/ts/src/analytics/generated/analytics-catalog.json",
       "!apps/web/src/**/i18n/*.json"
     ]
@@ -320,6 +320,36 @@
                     ],
                     "message": "These are filled triangles. Use the lined ChevronDown, ChevronUp, ChevronLeft or ChevronRight: \"@/components/shared/icons\" on the web, \"@gaia/shared/cards/brand-icons\" on the phone, \"./brand-icons\" in a shared card."
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/web/src/**/*.tsx",
+        "!**/*.test.tsx",
+        "!apps/web/src/__tests__/**",
+        "!apps/web/src/**/dev/**",
+        "!apps/web/src/components/ui/**",
+        "!apps/web/src/components/card-kit/press.tsx",
+        "!apps/web/src/components/card-kit/OptionToggle.tsx",
+        "!apps/web/src/features/landing/components/demo/**",
+        "!apps/web/src/features/landing/components/features/demos/**",
+        "!apps/web/src/features/landing/components/iphone/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "button": "Use GaiaButton for a button, or Press (@/components/card-kit/press) for a clickable row or card.",
+                  "textarea": "Use HeroUI's TextArea.",
+                  "select": "Use HeroUI's Select."
                 }
               }
             }

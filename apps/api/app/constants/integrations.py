@@ -59,6 +59,8 @@ EVENT_ACCOUNT_ID_KEY: Final = "gaia_account_id"
 EVENT_ACCOUNT_KEY: Final = "gaia_account"
 # One page of a user's Composio accounts; covers every provider's accounts at the cap.
 COMPOSIO_ACCOUNT_LIST_LIMIT: Final = 100
+# Deletes one user can need: past it Composio is listing what it already deleted.
+COMPOSIO_ACCOUNT_DELETE_MAX: Final = 1000
 # Composio's maximum page size for listing a project's auth configs.
 COMPOSIO_AUTH_CONFIG_PAGE_SIZE: Final = 1000
 # Composio's maximum page size for listing its toolkit catalog (~1.6k toolkits).

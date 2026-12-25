@@ -3,7 +3,7 @@
 import { Alert01Icon, Cancel01Icon } from "@icons";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 
 const PING_URL = `${process.env.NEXT_PUBLIC_API_BASE_URL}ping`;
@@ -66,14 +66,15 @@ export default function StatusBanner() {
           )}
         </span>
       </div>
-      <button
-        type="button"
+      <GaiaButton
+        isIconOnly
+        size="sm"
+        variant="ghost"
         aria-label="Dismiss status banner"
-        onClick={() => setDismissed(true)}
-        className="shrink-0 rounded p-0.5 hover:bg-warning-soft"
+        onPress={() => setDismissed(true)}
       >
         <Cancel01Icon className="size-4" />
-      </button>
+      </GaiaButton>
     </div>
   );
 }

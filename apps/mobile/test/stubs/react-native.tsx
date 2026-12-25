@@ -101,6 +101,13 @@ export const TextInput = (props: HostProps) => (
 );
 export const Keyboard = keyboard;
 export const Platform = { OS: "ios", Version: "26.0" };
+export const Modal = ({
+  visible,
+  children,
+}: {
+  visible: boolean;
+  children: ReactNode;
+}) => (visible ? children : null);
 export const BackHandler = {
   addEventListener: () => ({ remove: () => undefined }),
 };

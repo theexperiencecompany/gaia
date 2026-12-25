@@ -1,13 +1,15 @@
 """The outbox effects: each runs its stored payload through the real handler."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.constants.outbox import OutboxEffect
-from app.models.outbox_models import ProviderAccountRevoke
+from app.models.email_models import EmailMessage
+from app.models.outbox_models import AccountDeletionEmail, OutboundEmail, ProviderAccountRevoke
 from app.services.outbox.effects import EFFECTS, _effect
 from tests.helpers import last_await
 
@@ -103,3 +105,40 @@ async def test_an_effect_is_paired_with_a_run_fed_the_stored_payload_validated_i
 
     assert effect is OutboxEffect.PROVIDER_ACCOUNT_REVOKE
     run.assert_awaited_once_with(ProviderAccountRevoke(connected_account_id="ca_1"))
+
+
+@pytest.mark.unit
+async def test_an_owed_email_reaches_the_provider_as_it_was_written() -> None:
+    message = EmailMessage(
+        sender="GAIA <brief@heygaia.io>",
+        to=["a@example.com"],
+        subject="Hello",
+        html="<p>hi</p>",
+        headers={"List-Unsubscribe": "<https://x>"},
+    )
+    stored = OutboundEmail(message=message).model_dump(mode="json")
+
+    with patch(f"{EFFECTS_MODULE}.get_email_provider") as provider:
+        provider.return_value.send = AsyncMock()
+        await EFFECTS[OutboxEffect.EMAIL](stored)
+
+    provider.return_value.send.assert_awaited_once_with(message)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("stands", "sent"), [(True, 1), (False, 0)])
+async def test_a_restored_account_is_not_told_it_will_be_erased(stands: bool, sent: int) -> None:
+    asked = datetime(2026, 12, 25, 9, tzinfo=UTC)
+    message = EmailMessage(sender="s@heygaia.io", to=["a@example.com"], subject="Bye", html="h")
+    owed = AccountDeletionEmail(user_id=USER_ID, requested_at=asked, message=message)
+
+    with (
+        patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
+        patch(f"{EFFECTS_MODULE}.account_deletion_repository") as deletions,
+    ):
+        provider.return_value.send = AsyncMock()
+        deletions.is_request = AsyncMock(return_value=stands)
+        await EFFECTS[OutboxEffect.ACCOUNT_DELETION_EMAIL](owed.model_dump(mode="json"))
+
+    deletions.is_request.assert_awaited_once_with(USER_ID, asked)
+    assert [call.args for call in provider.return_value.send.await_args_list] == [(message,)] * sent
