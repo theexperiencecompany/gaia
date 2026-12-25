@@ -18,6 +18,7 @@ from app.db.tables import (
     notifications,
     oauth,
     outbox,
+    product_totals,
     productivity,
     release,
     rollback_log,
@@ -46,6 +47,7 @@ TABLE_MODULES = (
     outbox,
     account_deletions,
     deleted_accounts,
+    product_totals,
     rollback_log,
     vectors,
 )

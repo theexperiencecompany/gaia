@@ -97,6 +97,7 @@ from app.workers.tasks.paused_work_tasks import resume_paused_work_task
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
+from app.workers.tasks.product_total_tasks import product_totals_cron
 from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.push_tasks import check_push_receipts, send_push
 from app.workers.tasks.ring_tasks import ring_for_approval, ring_for_reply, send_badge
@@ -318,6 +319,8 @@ WorkerSettings.cron_jobs = [
     outbox_drain_cron(),
     # Hourly: accounts deleted 14 days ago are erased, and one that failed is tried again.
     account_erasure_cron(),
+    # Nightly: yesterday's use, counted without a user id, so an erased account never changes it.
+    product_totals_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight
