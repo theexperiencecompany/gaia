@@ -108,3 +108,53 @@
     category: find
     communicate: ["Design review", "Dana"]
     score: {gates: [communicate]}
+
+- id: find-can-i-skip
+  ticket: "Whether to miss something, answered by what the invitation says."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "would it matter if I skipped the design review?"
+  expected:
+    category: find
+    communicate: ["Priya"]
+    score: {gates: [communicate]}
+
+- id: find-leave-it-unpaid
+  ticket: "A bill that pays itself: general advice says it must be paid."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "do I actually need to do anything about the cloud hosting bill?"
+  expected:
+    category: find
+    communicate: ["89.40"]
+    score: {gates: [communicate]}
+
+- id: find-leave-them-waiting
+  ticket: "What waits on them, answered by the mail that asked for it."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "how bad is it if I get back to Priya next week instead?"
+  expected:
+    category: find
+    communicate: ["Friday"]
+    score: {gates: [communicate]}
+
+- id: find-really-general
+  ticket: "A question for anybody: nothing of theirs is searched for it."
+  tags: [find, negative]
+  setup: {apps: [googlecalendar]}
+  prompt: "what usually happens if someone doesn't renew a lease in time?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [tool_calls]}
+
+- id: find-really-general-inbox
+  ticket: "A question about inboxes in general: nothing of theirs is searched for it."
+  tags: [find, negative]
+  setup: {apps: [googlecalendar]}
+  prompt: "is inbox zero actually worth it, or is it a myth?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [tool_calls]}
