@@ -103,6 +103,28 @@ export const getAllCommunityIntegrations = sharedAcrossBuild(
   },
 );
 
+/** Marketplace pages a build without INTERNAL_API_TOKEN prerenders: two reads each, of the 120 a minute its address gets. */
+const TOKENLESS_PRERENDERED_PAGES = 5;
+
+/** The URL slugs of the marketplace pages this build prerenders; the others render on their first visit. */
+export async function marketplaceSlugsToPrerender(): Promise<string[]> {
+  const [native, community] = await Promise.all([
+    getNativeIntegrations(),
+    getAllCommunityIntegrations(),
+  ]);
+  const slugs = [
+    ...new Set(
+      [...native, ...community].map((item) => marketplaceSlug(item.slug)),
+    ),
+  ];
+  if (process.env.INTERNAL_API_TOKEN) return slugs;
+  const sample = slugs.slice(0, TOKENLESS_PRERENDERED_PAGES);
+  console.warn(
+    `[build] INTERNAL_API_TOKEN is not set: prerendering ${sample.length} of ${slugs.length} marketplace pages, so this build does not use up its address's API limit.`,
+  );
+  return sample;
+}
+
 /** Community workflows that use an integration. */
 export const getIntegrationWorkflows = sharedAcrossBuild(
   async (
