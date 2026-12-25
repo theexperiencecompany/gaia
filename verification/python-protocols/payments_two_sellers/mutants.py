@@ -17,7 +17,7 @@ MUTANTS = (
     ),
     Mutant(
         change="a lapse switches nothing off",
-        text='    workflow = "off"\n    phase[change] = "settle"\n',
+        text='    tasks = "off"\n    phase[change] = "settle"\n',
         becomes='    phase[change] = "settle"\n',
         breaks="nobody_who_stopped_paying_keeps_it",
     ),
