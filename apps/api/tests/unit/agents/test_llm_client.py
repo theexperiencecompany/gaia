@@ -3943,7 +3943,7 @@ class TestAStalledStreamFailsFastToTheFallback:
         return reply, clock.now() - started
 
     @pytest.mark.regression
-    async def test_a_stream_with_no_first_chunk_falls_back_at_the_deadline(
+    async def test_a_stream_with_no_first_chunk_falls_back_within_the_deadline(
         self, clock: LoopClock, silence: Callable[[], Awaitable[None]]
     ) -> None:
         llm, requests_served = workers_ai_over([sse_response(SilentAfterStream(silent=silence))])
@@ -3964,7 +3964,7 @@ class TestAStalledStreamFailsFastToTheFallback:
         assert downgrade["extra"]["error_family"] == "timeout"
 
     @pytest.mark.regression
-    async def test_a_stream_that_goes_silent_mid_reply_falls_back_at_the_deadline(
+    async def test_a_stream_that_goes_silent_mid_reply_falls_back_within_the_deadline(
         self, clock: LoopClock, silence: Callable[[], Awaitable[None]]
     ) -> None:
         llm, _ = workers_ai_over(
