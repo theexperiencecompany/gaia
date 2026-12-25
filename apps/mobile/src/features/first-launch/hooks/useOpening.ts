@@ -69,6 +69,8 @@ interface OpeningOptions {
   /** The second it starts at; null is the finished window straight away. */
   from: number | null;
   slowness: number;
+  /** Whether the room turns white when GAIA lands. */
+  isDay: boolean;
   /** Whether the screen is the one in front. */
   isInFront: boolean;
   onCue: (cue: Cue) => void;
@@ -99,6 +101,7 @@ export function useOpening({
   isMoving,
   from,
   slowness,
+  isDay,
   isInFront,
   onCue,
   onBroken,
@@ -108,8 +111,8 @@ export function useOpening({
   // The word stays where it is while the window finds its height, and so do the brushes.
   const { left, top: wordTop, scale } = layout.word;
   const brushes = useMemo<Brushes>(
-    () => makeBrushes({ left, top: wordTop, scale }),
-    [left, wordTop, scale],
+    () => makeBrushes({ left, top: wordTop, scale }, isDay),
+    [left, wordTop, scale, isDay],
   );
   const world = useSharedValue<World>(first);
   const picture = useSharedValue<SkPicture>(nothing);

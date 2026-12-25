@@ -362,26 +362,39 @@ it("fades the music out over four seconds once they are in", async () => {
   expect(phone.players[0].isGone).toBe(true);
 });
 
-it("ends the music by itself once the last title has settled, and never plays it again", async () => {
+it("ends the music by itself while GAIA is still introducing itself, and never plays it again", async () => {
   await openApp();
-  await live(18.2);
-  expect(title()).toBe("Hand me anything");
+  await live(12);
   expect(phone.players[0].volume).toBeCloseTo(0.7);
   expect(screen.queryByTestId("first-launch-mute")).not.toBeNull();
 
-  await live(4);
-  expect(phone.players[0].volume).toBeLessThan(0.45);
-  expect(phone.players[0].volume).toBeGreaterThan(0.2);
-  await live(2.5);
+  await live(5);
   expect(phone.players[0].isGone).toBe(true);
   expect(screen.queryByTestId("first-launch-mute")).toBeNull();
 
-  await live(40);
+  await live(20);
   expect(phone.players).toHaveLength(1);
   // The small sounds stay.
   fireEvent.pointerDown(screen.getByTestId("first-launch-gaia"));
   await wait(0);
   expect(phone.bells.flatMap(({ calls }) => calls)).toContain("play");
+});
+
+it("lets the old music fade when it is played again, instead of cutting it off", async () => {
+  await openApp();
+  await live(8);
+  const old = phone.players[0];
+  cleanup();
+  settings.clear();
+  render(<LoginScreen />);
+  await wait(150);
+  expect(old.isGone).toBe(false);
+  expect(old.volume).toBeLessThan(0.7);
+  await wait(400);
+  expect(old.isGone).toBe(true);
+  expect(phone.players.filter(({ isGone }) => !isGone)[0].volume).toBeCloseTo(
+    0.7,
+  );
 });
 
 it("mutes without being taken to the landing", async () => {

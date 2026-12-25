@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: WINDOW_GUTTER },
   under: {
     marginTop: 12,
-    color: "#eaf5ff",
+    color: "#ffffff",
     fontFamily: fonts.regular,
     fontSize: 17,
     lineHeight: 24,
