@@ -305,15 +305,13 @@ class TestTodoAnalytics:
             updated_at=datetime(2025, 1, 1, tzinfo=UTC),
             subtasks=[other],
         )
-        # A delete that removed nothing hands back the subtask it was asked to remove.
-        kept = doc.model_copy(update={"subtasks": [other.model_copy(update={"id": "gone"})]})
         url = f"/api/v1/todos/{todo_id}/subtasks/gone"
         with (
             patch(f"{TODOS_ENDPOINT}.todo_repository.get", AsyncMock(return_value=doc)),
             patch(
                 f"{TODOS_ENDPOINT}.todo_repository.set_subtask_fields", AsyncMock(return_value=doc)
             ),
-            patch(f"{TODOS_ENDPOINT}.todo_repository.remove_subtask", AsyncMock(return_value=kept)),
+            patch(f"{TODOS_ENDPOINT}.todo_repository.remove_subtask", AsyncMock(return_value=None)),
         ):
             if action == "update":
                 resp = await client.put(url, json={"title": "New"})
