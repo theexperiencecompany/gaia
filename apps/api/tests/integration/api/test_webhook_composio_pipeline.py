@@ -1,6 +1,5 @@
 """End-to-end webhook delivery pipeline: signed HTTP delivery to workflow queueing / expiry."""
 
-import asyncio
 import base64
 from collections.abc import Iterator
 import hashlib
@@ -16,15 +15,15 @@ from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
 from app.constants.tasks import HEAR_APP_EVENT
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
-from shared.py.wide_events import spawn_logged_task
+from tests.composio_webhook_queue import WebhookQueue, webhook_queue
 from tests.helpers import last_await
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
+TASKS = "app.workers.tasks.composio_webhook_tasks"
 
 TEST_SECRET = "hermetic-webhook-secret"
 USER_ID = "507f1f77bcf86cd799439011"
-WORKFLOW_ID = "wf_pipeline_001"
 
 # A real Composio auth config from oauth_config.py — the expiry path must
 # resolve the integration through the REAL config, not a mocked lookup.
@@ -124,30 +123,19 @@ def _webhook_secret(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def _redis():
-    """Dedupe seam: every key is unclaimed unless a test says otherwise."""
+    """Dedupe seam: every delivery is new unless a test says otherwise."""
     redis = MagicMock()
+    redis.client.exists = AsyncMock(return_value=0)
     redis.client.set = AsyncMock(return_value=True)
     with patch(f"{MODULE}.redis_cache", redis):
         yield redis
 
 
 @pytest.fixture
-def _spawned():
-    """Keep spawn_logged_task REAL but hand back its tasks so each test can await them."""
-    spawned: list[asyncio.Task] = []
-
-    def _recording_spawn(operation: str, coro: Any, **ctx: Any) -> asyncio.Task:
-        task = spawn_logged_task(operation, coro, **ctx)
-        spawned.append(task)
-        return task
-
-    with patch(f"{MODULE}.spawn_logged_task", side_effect=_recording_spawn):
-        yield spawned
-
-
-async def _drain(spawned: list[asyncio.Task]) -> None:
-    if spawned:
-        await asyncio.wait_for(asyncio.gather(*spawned, return_exceptions=True), timeout=5)
+def _queue() -> Iterator[WebhookQueue]:
+    """Hold the queued work until the test runs it through its real task."""
+    with webhook_queue() as queue:
+        yield queue
 
 
 class TestTriggerDeliveryToQueuedExecution:
@@ -167,7 +155,7 @@ class TestTriggerDeliveryToQueuedExecution:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
         """The user's own reply is the event a thread's task waits on; it must reach the tasks."""
         enqueue = AsyncMock()
@@ -181,7 +169,7 @@ class TestTriggerDeliveryToQueuedExecution:
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-sent-1"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.json()["message"] == "Webhook accepted"
         enqueue.assert_awaited_once()
@@ -203,7 +191,7 @@ class TestConnectionExpiryDelivery:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
         fake_redis: object,
     ) -> None:
         """The real expiry runs against the repository seam: the dead primary halts tasks."""
@@ -236,15 +224,15 @@ class TestConnectionExpiryDelivery:
                 repository,
             ),
             patch("app.services.integrations.integration_expiry.schedule_user_integrations_sync"),
-            patch(f"{MODULE}.app_lost", pause),
-            patch(f"{MODULE}.announce_account_expiry", announce),
+            patch(f"{TASKS}.app_lost", pause),
+            patch(f"{TASKS}.announce_account_expiry", announce),
         ):
             response = await unauthenticated_client.post(
                 ENDPOINT,
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-exp"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event accepted"
@@ -270,7 +258,7 @@ class TestConnectionExpiryDelivery:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
         pause = AsyncMock()
         expire = AsyncMock()
@@ -278,15 +266,15 @@ class TestConnectionExpiryDelivery:
         body["data"]["toolkit"]["slug"] = "SOME_TOOLKIT_WE_DO_NOT_HAVE"
         body["data"]["auth_config"]["id"] = "ac_unknown_config"
         with (
-            patch(f"{MODULE}.app_lost", pause),
-            patch(f"{MODULE}.expire_account", expire),
+            patch(f"{TASKS}.app_lost", pause),
+            patch(f"{TASKS}.expire_account", expire),
         ):
             response = await unauthenticated_client.post(
                 ENDPOINT,
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-unk"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.json()["message"] == "Unknown integration ignored"
         pause.assert_not_awaited()

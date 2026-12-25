@@ -319,6 +319,7 @@ class TestCodeModeDefaultFollowsSettings:
 FLAG_KILL_SWITCHES = {
     FeatureFlag.CODE_MODE: "ENABLE_CODE_MODE",
     FeatureFlag.AGENT_LAB: "ENABLE_AGENT_LAB",
+    FeatureFlag.ACCOUNT_DELETION: "ENABLE_ACCOUNT_DELETION",
     FeatureFlag.TRIGGER_GATES: "ENABLE_TRIGGER_GATES",
 }
 

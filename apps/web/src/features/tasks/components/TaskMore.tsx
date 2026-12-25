@@ -92,10 +92,7 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
       <Popover.Content
         placement="bottom start"
         offset={4}
-        className={shapeVariants({
-          shape: "xl",
-          className: "w-[19rem] outline-none",
-        })}
+        className={shapeVariants({ shape: "xl", className: "w-[19rem]" })}
       >
         <div className="p-1 pb-3 leading-5">
           <MenuHeading>

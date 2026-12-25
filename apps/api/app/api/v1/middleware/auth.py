@@ -34,7 +34,8 @@ from app.constants.connected_apps import (
     CONNECTED_APP_AUTH_PROVIDER,
     is_mcp_path,
 )
-from app.constants.error_codes import NOT_AUTHENTICATED
+from app.constants.error_codes import ACCOUNT_BEING_DELETED, NOT_AUTHENTICATED
+from app.constants.http import WEBHOOK_PATH_PREFIXES
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
@@ -96,9 +97,6 @@ def _bearer_challenge(
         headers={"WWW-Authenticate": challenge},
     )
 
-
-#: Routes a third party calls on its own schedule, not a user's request.
-WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 
 SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
 
@@ -507,6 +505,12 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         caller = await resolve_access(token.strip())
         if caller is None:
             return _bearer_challenge(addresses, token_presented=True)
+        if caller.user.deletion is not None:
+            # Not a 401: that would make the app drop tokens a restored account still honours.
+            return error_response(
+                403,
+                ErrorEnvelope(message="This account is being deleted", code=ACCOUNT_BEING_DELETED),
+            )
         request.state.user = build_user_context(
             caller.user, auth_provider=CONNECTED_APP_AUTH_PROVIDER
         )

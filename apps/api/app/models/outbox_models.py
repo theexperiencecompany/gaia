@@ -4,7 +4,8 @@ Each payload model names its effect, so the row's effect is derived from the pay
 written with and a row can never carry one effect's arguments under another's name.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from enum import StrEnum
 from typing import Annotated, ClassVar, override
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
@@ -13,6 +14,7 @@ from app.constants.notifications import ProactiveMessageClass
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionTaskSync
 from app.models.document_models import StoredDocument
+from app.models.email_models import EmailMessage
 from app.models.field_types import Int32, NonBlankStr
 from app.models.payment_models import Seller
 from app.models.tell_models import Tell
@@ -123,8 +125,16 @@ class AppleEndedEmail(OutboxPayload):
     subscription_id: str
 
 
+class OutboundEmail(OutboxPayload):
+    """Send one rendered email."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.EMAIL
+
+    message: EmailMessage
+
+
 class SupportEmails(OutboxPayload):
-    """Queue a stored support request's emails: one per support address, then the user's confirmation."""
+    """Email a stored support request: to each support address, then the user's confirmation."""
 
     effect: ClassVar[OutboxEffect] = OutboxEffect.SUPPORT_EMAILS
 
@@ -235,3 +245,34 @@ class TaskListenerSync(OutboxPayload):
     released: list[str] = []
     #: The task is open again, so the app must be asked to send its events once more.
     is_wanted: bool = False
+
+
+class AccountDeletionTask(StrEnum):
+    """One thing that ends when an account is locked for deletion; each is retried on its own."""
+
+    END_SUBSCRIPTION = "end_subscription"
+    DISCONNECT_APPS = "disconnect_apps"
+    UNLINK_CHATS = "unlink_chats"
+    STOP_WORK = "stop_work"
+    LEAVE_MARKETING = "leave_marketing"
+    TELL_OWNER = "tell_owner"
+
+
+class AccountDeletionWork(OutboxPayload):
+    """Do one task of the deletion asked for at requested_at; nothing once that request was taken back."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.ACCOUNT_DELETION
+
+    user_id: str
+    requested_at: datetime
+    task: AccountDeletionTask
+
+
+class AccountDeletionEmail(OutboxPayload):
+    """Send the email about the deletion asked for at requested_at; nothing once that request was taken back."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.ACCOUNT_DELETION_EMAIL
+
+    user_id: str
+    requested_at: datetime
+    message: EmailMessage

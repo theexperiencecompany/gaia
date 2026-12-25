@@ -10,6 +10,7 @@ from app.constants.tasks import HEAR_APP_EVENT_RETRY, HEAR_APP_EVENT_TRIES, RunC
 from app.db.repositories.task_runs import task_run_repository
 from app.models.app_event_models import AppEvent
 from app.models.task_models import TaskRunDocument
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.tasks.engine.agent import go_on_with_agent
 from app.services.tasks.engine.hearing import hear
 from app.services.tasks.engine.jobs import enqueue_learning
@@ -68,6 +69,8 @@ async def learn_playbook(_ctx: ArqJobContext, run_id: str) -> str:
     run = await task_run_repository.get_any(run_id)
     if run is None:
         return "run deleted"
+    if await is_being_deleted(run.user_id):
+        return "account being deleted"
     with analytics_context(worker_context(Trigger.SYSTEM)):
         written = await learn_from(run)
     return "nothing to write" if written is None else f"revision {written.revision}"

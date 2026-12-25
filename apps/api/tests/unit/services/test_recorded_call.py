@@ -260,17 +260,17 @@ async def test_what_the_call_site_knows_wins_over_the_run(llm_ledger: LedgerReco
     assert (row.agent_name, row.step) == ("create_artifact", LlmStep.ARTIFACT)
 
 
-async def test_a_fold_is_booked_to_the_agent_it_ran_for(llm_ledger: LedgerRecorder) -> None:
+async def test_a_digest_is_booked_to_the_agent_it_ran_for(llm_ledger: LedgerRecorder) -> None:
     config: RunnableConfig = {
         **STEP_RUN,
-        "metadata": {"llm_label": "executor_agent", "lc_source": "summarization"},
+        "metadata": {"llm_label": "executor_agent", "langgraph_node": "tools"},
     }
 
     await _answered(config, ModelAnswer(usage=USAGE))
 
     row = await llm_ledger.row()
     assert (row.step, row.agent_name, row.charge_to_budget) == (
-        LlmStep.FOLD,
+        LlmStep.DIGEST,
         "executor_agent",
         False,
     )

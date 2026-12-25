@@ -11,7 +11,7 @@
 // instead: there is no tsrs to judge there.
 //
 // Optional:
-//   GAIA_TS_CHECKERS=N   tsrs only: --checkers N
+//   GAIA_TS_CHECKERS=N   tsrs only: --checkers N (default 2)
 //   GAIA_TS_VERBOSE=1    print the resolved compiler to stderr
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -54,9 +54,12 @@ const tsrs = process.env.GAIA_TS_CHECKER === "tsc" ? null : resolveTsrs();
 const useTsrs = tsrs !== null && tsrsSupportsThisPlatform(tsrs.manifest);
 const compiler = useTsrs ? tsrs : compilerEntry(process.cwd(), "typescript", "tsc");
 
+// Each checker holds its own types: apps/web takes 0.7 GB on 2, and 0.86 GB on tsrs's own 4 to save 1 s.
+const DEFAULT_CHECKERS = "2";
+
 const args = process.argv.slice(2);
-if (useTsrs && process.env.GAIA_TS_CHECKERS) {
-  args.push("--checkers", process.env.GAIA_TS_CHECKERS);
+if (useTsrs) {
+  args.push("--checkers", process.env.GAIA_TS_CHECKERS || DEFAULT_CHECKERS);
 }
 
 if (process.env.GAIA_TS_VERBOSE) {

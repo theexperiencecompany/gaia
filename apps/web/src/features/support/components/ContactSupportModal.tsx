@@ -12,6 +12,7 @@ import {
 import { Cancel01Icon, Upload01Icon } from "@icons";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -311,14 +312,13 @@ function SupportRequestModal({
                   aria-hidden
                   tabIndex={-1}
                 />
-                <button
-                  type="button"
+                <Press
                   className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-102 border-accent bg-accent-soft" : "hover:bg-card-hover border-line-strong bg-card hover:border-accent"}`}
                   onDragEnter={handleDrag}
                   onDragLeave={handleDrag}
                   onDragOver={handleDrag}
                   onDrop={handleDrop}
-                  onClick={() => fileInputRef.current?.click()}
+                  onPress={() => fileInputRef.current?.click()}
                 >
                   <div className="flex flex-col items-center space-y-2">
                     <div
@@ -357,7 +357,7 @@ function SupportRequestModal({
                       </span>
                     </div>
                   </div>
-                </button>
+                </Press>
 
                 {/* File List */}
                 {formData.attachments.length > 0 && (
@@ -387,14 +387,17 @@ function SupportRequestModal({
                           </div>
 
                           {/* Remove button */}
-                          <button
-                            type="button"
-                            onClick={() => removeFile(index)}
+                          <GaiaButton
+                            isIconOnly
+                            size="sm"
+                            shape="pill"
+                            variant="scrim"
+                            onPress={() => removeFile(index)}
                             aria-label={`Remove ${file.name}`}
-                            className="absolute top-2 right-2 rounded-full bg-danger-solid p-1 text-on-dark opacity-0 transition-opacity group-hover:opacity-100"
+                            className="absolute top-1 right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
                           >
-                            <Cancel01Icon className="h-3 w-3" />
-                          </button>
+                            <Cancel01Icon className="size-3" />
+                          </GaiaButton>
                         </div>
                       ))}
                     </div>

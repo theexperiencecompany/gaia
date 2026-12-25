@@ -4,6 +4,7 @@ import { ProgressBar } from "@heroui/react";
 import { ArrowExpand01Icon, ArrowShrink02Icon } from "@icons";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
+import { Press } from "@/components/card-kit/press";
 import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { FirstStepRow } from "@/features/first-steps/components/FirstStepRow";
@@ -159,11 +160,10 @@ export function FirstStepsWidget() {
           any pointer-events juggling. Only mounted while collapsed, where
           nothing underneath it is interactive. */}
       {collapsed && (
-        <button
-          type="button"
+        <Press
           aria-label="Expand first steps"
           aria-expanded={false}
-          onClick={toggleCollapsed}
+          onPress={toggleCollapsed}
           className="absolute inset-0 cursor-pointer rounded-full transition-colors duration-200 hover:bg-tint focus-visible:bg-tint focus-visible:outline-none"
         />
       )}

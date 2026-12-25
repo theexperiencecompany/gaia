@@ -13,6 +13,7 @@ import {
 import type { FeatureUsage, UsageActivity, UsageSummary } from "@shared/types";
 import { formatCompactNumber, formatDateUTC } from "@shared/utils";
 import { useMemo, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
@@ -215,11 +216,11 @@ function Hero({
           })}
         >
           <Tabs.List className={USAGE_TAB_CLASSES.list}>
-            <Tabs.Tab id="month" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="month" className={USAGE_TAB_CLASSES.tab}>
               Month
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
-            <Tabs.Tab id="day" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="day" className={USAGE_TAB_CLASSES.tab}>
               Today
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
@@ -706,11 +707,11 @@ function Tools({
           onSelectionChange={(k) => onPeriod(k as Period)}
         >
           <Tabs.List className={USAGE_TAB_CLASSES.list}>
-            <Tabs.Tab id="day" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="day" className={USAGE_TAB_CLASSES.tab}>
               Today
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
-            <Tabs.Tab id="month" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="month" className={USAGE_TAB_CLASSES.tab}>
               Month
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
@@ -742,7 +743,7 @@ function Tools({
                 size="sm"
                 className="cursor-pointer"
                 onClick={() => setShowAll(false)}
-                render={(props) => <button type="button" {...props} />}
+                render={(props) => <Press {...props} />}
               >
                 Show less
               </Chip>
@@ -757,7 +758,7 @@ function Tools({
                   size="sm"
                   className="cursor-pointer"
                   onClick={() => setShowAll(true)}
-                  render={(props) => <button type="button" {...props} />}
+                  render={(props) => <Press {...props} />}
                 >
                   Show more
                 </Chip>

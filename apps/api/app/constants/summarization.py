@@ -4,8 +4,16 @@
 WORKER_FOLD_TRIGGER_TOKENS = 48_000
 # History a worker keeps word for word after a fold.
 WORKER_FOLD_KEEP_TOKENS = 16_000
-# Share of the model's input window the summary request's messages may fill; the rest covers
-# the tool schemas and the estimate's error.
+# History at which a worker starts summarizing in the background. What arrives between
+# here and the trigger is the kept tail, so the fold takes what an inline one would.
+WORKER_FOLD_PREPARE_TOKENS = WORKER_FOLD_TRIGGER_TOKENS - WORKER_FOLD_KEEP_TOKENS
+# Up to this size a worker's summary is only added to: the model writes what is new and
+# the rest stays word for word. Past it the next fold rewrites it whole, shorter.
+WORKER_SUMMARY_APPEND_MAX_TOKENS = 8_000
+# A prepared summary its run never reached the trigger to use is dropped after this.
+PREPARED_FOLD_TTL_SECONDS = 900
+# Share of the summary model's input window the summary prompt may fill, measured
+# on the XML it is actually sent as; the rest covers the estimate's error.
 SUMMARY_INPUT_BUDGET_FRACTION = 0.80
 # Comms' foldable history; the prompt slots (~34K in a real chat) and the open request
 # never count. Once a turn settles past this its oldest turns fold into the rolling

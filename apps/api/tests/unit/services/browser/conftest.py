@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from playwright.sync_api import StorageState
 import pytest
@@ -18,13 +18,21 @@ from app.browser_host.wire import (
 )
 from app.constants.browser import BrowserEngine, IrreversibleKind
 from app.constants.chat import ConversationSource
-from app.services.browser import cards, live as live_mod, python_cell, session as session_mod
+from app.services.browser import (
+    cards,
+    live as live_mod,
+    python_cell,
+    session as session_mod,
+)
 from app.services.browser.exceptions import BrowserHostConflict, BrowserSessionGone
 from app.services.browser.host_client import HostAddress
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import BrowserRecord
+
+if TYPE_CHECKING:
+    from app.browser_host.wire import BrowserHolder
 
 
 class FakeHostClient:
@@ -65,6 +73,8 @@ class FakeHostClient:
         #: Each lease asked of the host: the session, its host and how many seconds it holds.
         self.renewals: list[tuple[str, str, float]] = []
         self.probes: list[tuple[str, str, float]] = []
+        #: Who each session was given to, in turn.
+        self.holders: list[tuple[str, BrowserHolder]] = []
 
     def _alive(self, host: HostAddress) -> None:
         session_id, host_url = host.session_id, host.host_url
@@ -123,6 +133,10 @@ class FakeHostClient:
         if self.loads:
             return self.loads.pop(0)
         return PageLoad(url=self.url or "", error_code="", status=200)
+
+    async def give_browser(self, host: HostAddress, holder: BrowserHolder) -> None:
+        self._alive(host)
+        self.holders.append((host.session_id, holder))
 
     async def read_fields(self, host: HostAddress) -> list[FieldValue]:
         self._alive(host)

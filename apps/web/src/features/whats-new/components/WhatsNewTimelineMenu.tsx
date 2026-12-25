@@ -1,6 +1,7 @@
 "use client";
 
 import { PackageOpenIcon } from "@icons";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { track } from "@/lib/analytics";
 import { useWhatsNewStore } from "@/stores/whatsNewStore";
@@ -54,10 +55,9 @@ export function WhatsNewTimelineMenu({
 
           return (
             <li key={release.id} className="relative">
-              <button
-                type="button"
+              <Press
                 className="group flex w-full cursor-pointer gap-x-2.5 rounded-xl px-1.5 transition-colors hover:bg-tint"
-                onClick={() => handleItemClick(idx)}
+                onPress={() => handleItemClick(idx)}
               >
                 {/* Dot column */}
                 <div className="relative top-2 mr-3 flex flex-col items-center">
@@ -86,7 +86,7 @@ export function WhatsNewTimelineMenu({
                     {formatReleaseDate(release.date)}
                   </span>
                 </div>
-              </button>
+              </Press>
             </li>
           );
         })}
