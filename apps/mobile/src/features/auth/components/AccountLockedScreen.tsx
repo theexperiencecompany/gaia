@@ -41,7 +41,7 @@ export function AccountLockedScreen({ eraseAfter }: AccountLockedScreenProps) {
   return (
     <View
       testID="account-locked"
-      className="flex-1 bg-[#111111] px-6"
+      className="flex-1 bg-page px-6"
       style={{ paddingTop: insets.top, paddingBottom: insets.bottom + 16 }}
     >
       <View className="flex-1 items-center justify-center gap-4">
@@ -53,12 +53,12 @@ export function AccountLockedScreen({ eraseAfter }: AccountLockedScreenProps) {
         <Text className="text-center text-2xl font-semibold">
           {ACCOUNT_DELETION_COPY.lockedTitle}
         </Text>
-        <Text className="text-center text-base text-zinc-300">
+        <Text className="text-center text-base text-ink-body">
           {lockedAccountMessage(eraseAfter)}
         </Text>
         {status
           ? restoreFacts(status).map((fact) => (
-              <Text key={fact} className="text-center text-sm text-zinc-400">
+              <Text key={fact} className="text-center text-sm text-ink-muted">
                 {fact}
               </Text>
             ))
@@ -77,7 +77,7 @@ export function AccountLockedScreen({ eraseAfter }: AccountLockedScreenProps) {
           isPending={isPending}
           onPress={() => restore()}
         >
-          <Text className="text-black">{ACCOUNT_DELETION_COPY.restore}</Text>
+          <Text>{ACCOUNT_DELETION_COPY.restore}</Text>
         </Button>
         <Button variant="ghost" isDisabled={isPending} onPress={confirmSignOut}>
           <Text>{ACCOUNT_DELETION_COPY.signOut}</Text>

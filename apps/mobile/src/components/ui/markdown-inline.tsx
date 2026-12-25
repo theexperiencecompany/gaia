@@ -1,7 +1,7 @@
 import type { PhrasingContent } from "mdast";
 import { Linking, Text } from "react-native";
 import { webUrl } from "@/lib/constants";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 const OPENABLE = /^(https?|mailto|tel):/i;
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i;
@@ -12,7 +12,10 @@ function openLink(url: string) {
   if (OPENABLE.test(target)) void Linking.openURL(target);
 }
 
-const LINK = { color: colors.accent, fontFamily: fonts.medium } as const;
+const useInlineStyles = themedStyles((colors) => ({
+  link: { color: colors.accentText, fontFamily: fonts.medium },
+  code: { color: colors.code, fontFamily: fonts.mono },
+}));
 
 interface InlineProps {
   nodes: readonly PhrasingContent[];
@@ -37,6 +40,7 @@ function InlineNode({
   node: PhrasingContent;
   fontSize: number;
 }) {
+  const styles = useInlineStyles();
   switch (node.type) {
     case "text":
       return node.value;
@@ -64,16 +68,12 @@ function InlineNode({
       );
     case "inlineCode":
     case "inlineMath":
-      return (
-        <Text style={{ fontFamily: fonts.mono, color: "#dbe7ff" }}>
-          {node.value}
-        </Text>
-      );
+      return <Text style={styles.code}>{node.value}</Text>;
     case "link":
       return (
         <Text
           accessibilityRole="link"
-          style={LINK}
+          style={styles.link}
           onPress={() => openLink(node.url)}
         >
           <Inline nodes={node.children} fontSize={fontSize} />
@@ -83,7 +83,7 @@ function InlineNode({
       return (
         <Text
           accessibilityRole="link"
-          style={LINK}
+          style={styles.link}
           onPress={() => openLink(node.url)}
         >
           {node.alt || "image"}
