@@ -3,16 +3,16 @@
   "name": "Akiflow",
   "domain": "akiflow.com",
   "category": "task-manager",
-  "tagline": "Unified task inbox and time-blocking planner with 30+ app integrations",
+  "tagline": "Task inbox, time-blocking planner and Aki AI assistant",
   "painPoints": [
     "No free plan — only a 7-day trial before a paid plan kicks in",
-    "Time-blocking requires manual drag-and-drop scheduling each day",
-    "Consolidates tasks from other apps but does not create tasks automatically from email",
-    "AI features are limited to writing assistance rather than proactive management",
-    "Desktop-heavy; mobile experience is less capable"
+    "The AI Meeting Assistant is an optional add-on to the Pro plan",
+    "Emails become tasks only when you click or forward them",
+    "Trigger-based AI automations are still listed as coming soon",
+    "Mobile apps are companions that need desktop or web set-up first"
   ],
   "metaTitle": "Akiflow Alternative That Acts: Tasks From Your Email",
-  "metaDescription": "Akiflow needs daily drag-and-drop time blocking. GAIA creates tasks from your email and suggests when to do them, so planning takes no effort. See how.",
+  "metaDescription": "Akiflow plans tasks and calendar with its Aki assistant. GAIA also sorts Gmail, drafts replies and turns emails into todos for you. See how.",
   "keywords": [
     "akiflow alternative",
     "best akiflow alternative",
@@ -24,7 +24,7 @@
     "self-hosted akiflow alternative",
     "akiflow alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "Akiflow appeals to power users who want to aggregate all their tasks from Asana, Jira, Todoist, and Gmail into one inbox and then time-block their day. The command bar and keyboard shortcuts make it fast, and the calendar integration is tight. But even with 30+ integrations, Akiflow still requires you to review the inbox and manually schedule tasks into time blocks every day. It does not read email to create tasks automatically, has no AI reasoning that adjusts to changing priorities, and offers no free tier to try before committing.",
+  "whyPeopleLook": "Akiflow appeals to people who want tasks from Asana, Jira, Todoist and Gmail in one inbox and then time-block their day, with shortcuts and a built-in AI assistant called Aki. It is still centred on tasks and calendar: inbox triage and drafted replies are not listed, and there is no free plan on Akiflow, only a trial. People who want email handled too look elsewhere.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Unified task inbox aggregating tasks from multiple tools",
@@ -37,14 +37,14 @@
     "Tasks created automatically from email: no manual inbox review required",
     "Proactive scheduling suggestions based on calendar availability",
     "Self-hosting free for non-commercial use; Akiflow is paid-only after its trial",
-    "Source-available and self-hostable for complete data control",
+    "Source-available and self-hostable on your own server with the AI model you choose",
     "MCP integrations alongside native email and calendar management"
   ],
   "migrationSteps": [
     "Export tasks from Akiflow or connected tools",
     "Connect GAIA to Gmail so it auto-creates tasks from email",
     "Link Google Calendar for scheduling intelligence",
-    "Set up GAIA's daily briefing to replace Akiflow's manual time-blocking review"
+    "Set up GAIA's daily briefing to cover your morning review"
   ],
   "faqs": [
     {
@@ -57,53 +57,53 @@
     },
     {
       "question": "Is GAIA cheaper than Akiflow?",
-      "answer": "Akiflow is a paid plan with no free tier. Hosted GAIA is also a paid plan, at ${{PRO_MONTHLY_PRICE}}/month, and it creates tasks from your email instead of waiting for you to schedule them. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Akiflow is a paid plan with no free plan, only a trial. Hosted GAIA is also a paid plan, at ${{PRO_MONTHLY_PRICE}}/month, and it sorts your email and creates todos from it. Self-hosted GAIA is free for personal, noncommercial use (plus your own model API costs)."
     },
     {
       "question": "Does GAIA aggregate tasks from tools like Asana and Jira like Akiflow?",
-      "answer": "GAIA can connect to multiple task sources via MCP integrations, including reading tasks from connected tools and creating a unified view. Its primary advantage over Akiflow is the AI layer that creates and prioritizes tasks automatically."
+      "answer": "GAIA can connect to task sources such as Asana and Jira, read tasks from them and give you one view. Akiflow's inbox is built for this and is stronger at it. GAIA's edge is reading and sorting your email and running workflows across tools."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
-      "gaia": "Assistant that plans the day from email and calendar instead of showing tasks to drag into time blocks",
-      "competitor": "Unified task inbox and calendar time-blocker: aggregates tasks from 30+ tools into one prioritized view and lets you time-block them with drag-and-drop"
+      "gaia": "Assistant that plans the day from your email, calendar and tools, not only from a task list",
+      "competitor": "Calendar and task planner with Aki, a built-in AI assistant: gathers tasks from dozens of integrations and time-blocks them"
     },
     {
       "feature": "Task creation",
       "gaia": "Creates tasks itself from Gmail and meeting outcomes, so there is nothing to aggregate by hand",
-      "competitor": "Aggregates existing tasks from connected tools (Asana, Jira, Todoist, Linear, etc.); creates new tasks via natural language or keyboard shortcuts; does not create tasks from email content autonomously"
+      "competitor": "Turns emails into tasks in one click or by forwarding to Aki, imports from tools like Asana, Jira and Linear, and Aki adds tasks by chat or voice"
     },
     {
       "feature": "Email management",
       "gaia": "Full inbox management: triages Gmail, drafts replies, and converts emails into scheduled tasks",
-      "competitor": "Gmail integration as a task source: email items can be added to Akiflow's inbox; no triage, reply drafting, or autonomous email management"
+      "competitor": "Gmail and Outlook emails become tasks that keep the email text; inbox triage and reply drafting are not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar integration",
-      "gaia": "Schedules tasks against real calendar availability and reshuffles when meetings move, with no drag-and-drop session",
-      "competitor": "Core strength: drag tasks into calendar time slots; syncs Google Calendar and Outlook; shows meetings alongside tasks for unified daily planning"
+      "gaia": "Schedules todos and meetings against your real Google Calendar availability",
+      "competitor": "Core strength: drag tasks into time slots or let it time-block for you; syncs Google, Outlook and iCloud calendars"
     },
     {
       "feature": "Unified task view",
       "gaia": "One AI-assembled briefing across Gmail, Calendar, Slack, Notion, and the rest of your tools, replacing the morning review ritual",
-      "competitor": "Core strength: aggregates tasks from 30+ tools (Asana, Jira, Linear, Notion, GitHub, Todoist, Slack) into one prioritized inbox with full keyboard control"
+      "competitor": "Core strength: gathers tasks from dozens of tools (Asana, Jira, Linear, Notion, GitHub, Todoist, Slack) into one inbox with keyboard control"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "AI that executes across tools, not just parses dates: it drafts, schedules, and follows up on your behalf",
-      "competitor": "Natural language task creation (date parsing, recurrence); limited AI; the intelligence is in the aggregation UX and keyboard workflow, not AI automation"
+      "gaia": "AI that works across tools: drafts email, schedules, researches and runs workflows, checking with you before sending what you did not ask for",
+      "competitor": "Aki plans your week, schedules events, remembers preferences and takes voice; an MCP connector lets Claude or ChatGPT manage tasks too"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural-language automations spanning email, calendar, and tasks, with no per-workflow setup in connected tools",
-      "competitor": "No native automation engine; relies on connected tools for task creation; Zapier integration for additional workflows"
+      "competitor": "Aki runs routines from a plain prompt, plus Zapier and IFTTT; trigger-based Aki automations are listed as coming soon"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Surfaces conflicts, deadlines, and follow-ups continuously, so planning never waits for a manual session",
-      "competitor": "Reactive: aggregates and displays tasks that exist elsewhere; requires manual planning session to organize and time-block"
+      "competitor": "Aki offers proactive support and scheduled routines such as a morning overview, alongside auto-scheduling and daily planning rituals"
     },
     {
       "feature": "Source-available & self-hosting",
@@ -115,5 +115,6 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Single paid plan with monthly or annual billing; no free tier beyond a trial; teams set up through sales."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

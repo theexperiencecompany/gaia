@@ -41,7 +41,10 @@ def stop_email() -> Iterator[AsyncMock]:
 
 @pytest.fixture
 def captured() -> Iterator[MagicMock]:
-    with patch(f"{ENDPOINT}.capture") as capture:
+    with (
+        patch("app.services.notification.opt_out.capture") as capture,
+        patch(f"{ENDPOINT}.capture", new=capture),
+    ):
         yield capture
 
 

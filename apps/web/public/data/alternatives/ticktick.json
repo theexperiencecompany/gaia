@@ -5,14 +5,14 @@
   "category": "task-manager",
   "tagline": "Task manager with built-in Pomodoro timer and habit tracking",
   "painPoints": [
-    "No proactive AI — all task creation is manual",
-    "AI writing features are basic and not deeply integrated",
-    "Cannot read email or create tasks from inbox automatically",
+    "AI helps when you ask; creating tasks on its own is not listed",
+    "AI features share a monthly quota",
+    "Email becomes a task only when you forward or add it yourself",
     "Habit tracking and Pomodoro are useful but don't reduce decision fatigue",
     "Premium features require subscription; free tier is quite limited"
   ],
   "metaTitle": "TickTick Alternative: Source-Available AI for Your Tasks",
-  "metaDescription": "TickTick task entry is all manual. GAIA is source-available, creates tasks from your email, and sets deadlines around your calendar. Compare pricing.",
+  "metaDescription": "TickTick turns what you type, say or forward into tasks. GAIA is source-available, reads your inbox and sets deadlines around your calendar. Compare both.",
   "keywords": [
     "ticktick alternative",
     "best ticktick alternative",
@@ -27,7 +27,7 @@
     "AI-powered project management",
     "tasks from email AI"
   ],
-  "whyPeopleLook": "TickTick is well-regarded for combining task management, habit tracking, and a Pomodoro timer in one app. But it remains fundamentally reactive — you add tasks, you track habits, you set timers. There is no intelligence that creates tasks from your email, no awareness of calendar conflicts, and no proactive nudges based on what is happening in your digital life. Users looking for a TickTick alternative often want their task manager to be more like an AI assistant: one that manages tasks for them rather than requiring them to manage tasks in it.",
+  "whyPeopleLook": "TickTick is well-regarded for combining task management, habit tracking, and a Pomodoro timer in one app. It now has an AI Assistant, but you still start the work: you add or forward tasks, you track habits, you set timers. Reading your inbox and nudging you on its own are not listed on its site as of December 2026. Users looking for a TickTick alternative often want their task manager to be more like an AI assistant: one that manages tasks for them rather than requiring them to manage tasks in it.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Automatic task creation from Gmail without opening the task app",
@@ -44,7 +44,7 @@
   ],
   "migrationSteps": [
     "Export tasks from TickTick via the export menu",
-    "Import to GAIA's task manager or connected Todoist",
+    "Ask GAIA to add the tasks from your exported file, or use a connected Todoist",
     "Connect Gmail so GAIA auto-creates tasks from email",
     "Set up GAIA's daily briefing to replace manual TickTick list reviews"
   ],
@@ -59,7 +59,7 @@
     },
     {
       "question": "Can GAIA create tasks faster than TickTick?",
-      "answer": "GAIA can create tasks automatically from email without any manual input, which is faster than any manual task entry in TickTick. For tasks created from scratch, GAIA's natural language input is equally fast."
+      "answer": "GAIA can create tasks from email without you forwarding anything, which saves a step TickTick needs. For tasks created from scratch, GAIA's natural language input is comparable, and TickTick also has voice capture."
     },
     {
       "question": "Is GAIA cheaper than TickTick Premium?",
@@ -75,32 +75,32 @@
     {
       "feature": "Task management",
       "gaia": "Deadlines and priorities set from calendar and email context automatically, with no list reviews to stay current",
-      "competitor": "Robust manual task management with subtasks, tags, priorities, due dates, and up to 299 lists on Premium"
+      "competitor": "Robust task management with subtasks, tags, priorities, due dates, and up to 299 lists on Premium"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "Autonomous agent that triages, schedules, and follows up, beyond smart date recognition on entry",
-      "competitor": "Natural language processing for smart date and time recognition on task entry; no native autonomous AI agent"
+      "gaia": "Assistant that triages your inbox and runs follow-ups as workflows, on a schedule or on events",
+      "competitor": "AI Assistant on Premium creates tasks, breaks down projects and plans your day on request; AI voice capture and MCP too"
     },
     {
       "feature": "Email integration",
       "gaia": "Gmail read and managed directly: triage, drafts, and email-to-task with no inbox gap",
-      "competitor": "No email integration or inbox management"
+      "competitor": "Turns forwarded email into tasks; inbox triage and reply drafting are not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar sync",
       "gaia": "Deadlines set realistically from live task load and meetings, with conflicts resolved proactively",
-      "competitor": "Calendar view for tasks and two-way sync with Google Calendar and iCalendar subscriptions on Premium"
+      "competitor": "Two-way Google Calendar sync and calendar subscriptions; multiple calendar views are on Premium"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Recurring tasks created from triggers across tools automatically, ending manual task management",
-      "competitor": "No workflow automation; task management is manual"
+      "competitor": "Recurring tasks and reminders; wider automation goes through its MCP server, CLI or OpenClaw"
     },
     {
       "feature": "Cross-tool integrations",
-      "gaia": "Email, calendar, and the rest of your tools in one productivity scope, beyond calendars and select apps",
-      "competitor": "Limited third-party integrations; connects to calendars and select productivity apps"
+      "gaia": "Email, calendar, and the rest of your tools in one productivity scope",
+      "competitor": "Google Calendar, two-way Notion sync, email-to-task, and an official MCP server and CLI"
     },
     {
       "feature": "Habit and focus tools",
@@ -117,5 +117,6 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Free plan and paid plans available."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

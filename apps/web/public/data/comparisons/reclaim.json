@@ -23,7 +23,7 @@
     {
       "feature": "Email management",
       "gaia": "Full email automation including triage, drafting, labeling, and task creation",
-      "competitor": "No email management capabilities"
+      "competitor": "No inbox management listed; works on your calendar and tasks"
     },
     {
       "feature": "Task management",
@@ -33,12 +33,12 @@
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automated workflows with triggers and cross-tool actions",
-      "competitor": "Habit and routine scheduling, no workflow automation"
+      "competitor": "Habits and scheduling AI agents; no cross-tool workflow builder listed"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, Notion, GitHub, Linear via MCP",
-      "competitor": "Google Calendar, Todoist, Asana, Jira, Linear, Slack"
+      "competitor": "Google and Outlook calendars, Slack, Todoist, Asana, Jira, Linear, ClickUp and MCP"
     },
     {
       "feature": "Proactive actions",
@@ -53,13 +53,13 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available."
+      "competitor": "Reclaim has a free Lite plan and paid plans."
     }
   ],
   "gaiaAdvantages": [
     "Full workflow automation beyond calendar scheduling",
     "Email management and auto-triage",
-    "Deep integrations with deep tool orchestration",
+    "Deep integrations with cross-tool orchestration",
     "Source-available and self-hostable",
     "Graph-based memory for persistent context"
   ],
@@ -73,7 +73,7 @@
   "faqs": [
     {
       "question": "Can GAIA manage my calendar like Reclaim?",
-      "answer": "Yes. GAIA integrates with Google Calendar for intelligent scheduling, free/busy queries, and meeting preparation. Additionally, GAIA manages your email, creates tasks from messages, and automates workflows that Reclaim does not handle."
+      "answer": "Partly. GAIA works with Google Calendar to find free time, create events and prepare meetings, but it does not keep reshuffling tasks and habits the way Reclaim does. It also manages your email, creates tasks from messages and runs cross-tool workflows."
     },
     {
       "question": "Does GAIA support team scheduling like Reclaim?",

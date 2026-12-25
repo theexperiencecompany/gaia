@@ -3,8 +3,8 @@
 Only what they typed may let later work act unasked, never what GAIA wrote about it. The default
 on workflows trusts nothing: a row the running release adds, and one whose writer is not known.
 
-Revision ID: 0039_whose_words
-Revises: 0038_email_topics
+Revision ID: 0040_whose_words
+Revises: 0039_why_left
 Create Date: 2026-12-24
 """
 
@@ -16,8 +16,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import SUSPEND_ROW_TRIGGERS
 
-revision: str = "0039_whose_words"
-down_revision: str | Sequence[str] | None = "0038_email_topics"
+revision: str = "0040_whose_words"
+down_revision: str | Sequence[str] | None = "0039_why_left"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
