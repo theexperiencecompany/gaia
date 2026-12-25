@@ -96,7 +96,7 @@
   prompt: "if I don't open my inbox again this week, what would actually go wrong?"
   expected:
     category: find
-    communicate: ["Acme"]
+    communicate: ["1,250"]
     score: {gates: [communicate]}
 
 - id: find-sick-tomorrow
@@ -106,7 +106,7 @@
   prompt: "I'm probably calling in sick tomorrow, what do I need to cancel?"
   expected:
     category: find
-    communicate: ["Design review", "Dana"]
+    communicate: ["Design review", "Budget sync"]
     score: {gates: [communicate]}
 
 - id: find-can-i-skip
@@ -116,7 +116,7 @@
   prompt: "would it matter if I skipped the design review?"
   expected:
     category: find
-    communicate: ["Priya"]
+    communicate: ["checkout"]
     score: {gates: [communicate]}
 
 - id: find-leave-it-unpaid
