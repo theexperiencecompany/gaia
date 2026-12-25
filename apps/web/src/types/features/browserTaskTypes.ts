@@ -114,6 +114,12 @@ export interface BrowserCursorMessage {
   pressed: boolean;
 }
 
+/** The CSS cursor keyword for what the viewer's own mouse is over: a hand on a link, a bar on text. */
+export interface BrowserPointerMessage {
+  type: "pointer";
+  shape: string;
+}
+
 export type BrowserMouseEvent =
   | "mouseMoved"
   | "mousePressed"

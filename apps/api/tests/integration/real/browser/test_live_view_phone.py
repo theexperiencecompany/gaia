@@ -1,4 +1,4 @@
-"""The live view on a phone, against real Chromium: the page takes the phone's size and is drawn sharp.
+"""The live view against real Chromium: a phone's page at its size and sharp, two phones, a laptop's mouse.
 
 The engine decides both: a Chrome that refuses to restart a running screencast ended
 every phone's view, and one that ignores the scale would leave its text blurred.
@@ -20,10 +20,14 @@ import pytest_asyncio
 import websockets
 
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
-from tests.integration.real.browser._stack.fixture_site import LOCAL_FIXTURE_HOST, FixtureSite
+from tests.integration.real.browser._stack.fixture_site import (
+    LOCAL_FIXTURE_HOST,
+    WATCHED,
+    FixtureSite,
+)
 from tests.integration.real.browser._stack.processes import BrowserHost, browser_host
 from tests.integration.real.browser._stack.stack import required_binary
-from tests.integration.real.browser._stack.tls import issue
+from tests.integration.real.browser._stack.tls import FixtureTls, issue
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
@@ -31,11 +35,26 @@ _KEY = "phone-test-key"
 _FRAME_SECONDS = 15.0
 
 
+@pytest.fixture(scope="module")
+def tls(tmp_path_factory: pytest.TempPathFactory) -> FixtureTls:
+    return issue(tmp_path_factory.mktemp("live-view-tls"), LOCAL_FIXTURE_HOST)
+
+
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
-async def host(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[BrowserHost]:
+async def site(tls: FixtureTls) -> AsyncIterator[FixtureSite]:
+    served = FixtureSite(host=LOCAL_FIXTURE_HOST)
+    await served.start(tls)
+    try:
+        yield served
+    finally:
+        await served.stop()
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def host(
+    site: FixtureSite, tls: FixtureTls, tmp_path_factory: pytest.TempPathFactory
+) -> AsyncIterator[BrowserHost]:
     directory = tmp_path_factory.mktemp("live-view-phone")
-    tls = issue(directory, LOCAL_FIXTURE_HOST)
-    site = FixtureSite(host=LOCAL_FIXTURE_HOST)
     chrome = browser_host(
         BrowserEngine.CHROMIUM,
         required_binary("CHROMIUM_BIN", "google-chrome"),
@@ -86,3 +105,77 @@ async def test_a_phone_sees_the_page_at_its_own_size_drawn_sharp_and_again_once_
                     json.dumps({"type": "viewport", "width": width, "height": height, "scale": 3})
                 )
                 await _picture(live, (width, height), (width * 2, height * 2))
+
+
+async def _open_for_user(http: httpx.AsyncClient) -> Any:
+    session = (await http.post("/sessions", json={})).raise_for_status().json()
+    await http.post(f"/sessions/{session['session_id']}/holder", json={"holder": "user"})
+    return session
+
+
+async def _show(session: Any, url: str) -> None:
+    """Open url in the session's tab, as GAIA's own client would."""
+    async with websockets.connect(session["cdp_ws"], max_size=None) as cdp:
+
+        async def call(method: str, params: dict[str, Any], page: str | None = None) -> Any:
+            command = {"id": 1, "method": method, "params": params}
+            await cdp.send(json.dumps(command | ({"sessionId": page} if page else {})))
+            while (reply := json.loads(await cdp.recv())).get("id") != 1:
+                pass
+            assert "error" not in reply, reply
+            return reply["result"]
+
+        tabs = (await call("Target.getTargets", {}))["targetInfos"]
+        tab = next(t["targetId"] for t in tabs if t["type"] == "page")
+        attached = await call("Target.attachToTarget", {"targetId": tab, "flatten": True})
+        await call("Page.navigate", {"url": url}, attached["sessionId"])
+
+
+@pytest.mark.regression
+async def test_two_phones_on_one_page_both_keep_seeing_it(
+    host: BrowserHost, site: FixtureSite
+) -> None:
+    """Both screens froze: each held the page at its own size, and waited for a picture of that size."""
+    async with httpx.AsyncClient(
+        base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
+    ) as http:
+        session = await _open_for_user(http)
+        await _show(session, site.url(WATCHED))
+        async with (
+            websockets.connect(session["live_ws"], max_size=None) as one,
+            websockets.connect(session["live_ws"], max_size=None) as other,
+        ):
+            for live, height in ((one, 700), (other, 640)):
+                await live.send(json.dumps({"type": "drawn", "seq": 0}))
+                await live.send(
+                    json.dumps({"type": "viewport", "width": 390, "height": height, "scale": 2})
+                )
+            for scrolls, height in ((one, 700), (other, 640), (one, 700)):
+                wheel = {"type": "mouse", "event": "mouseWheel", "x": 200, "y": 300}
+                await scrolls.send(json.dumps({**wheel, "deltaX": 0, "deltaY": 300}))
+                size = (390, height)
+                await asyncio.gather(
+                    *(_picture(live, size, (780, height * 2)) for live in (one, other))
+                )
+
+
+async def test_a_laptops_mouse_is_a_hand_on_a_link_and_a_bar_on_text(
+    host: BrowserHost, site: FixtureSite
+) -> None:
+    async with httpx.AsyncClient(
+        base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
+    ) as http:
+        session = await _open_for_user(http)
+        await _show(session, site.url(WATCHED))
+        async with websockets.connect(session["live_ws"], max_size=None) as live:
+            for x, y, shape in ((30, 20, "pointer"), (30, 60, "text"), (900, 400, "default")):
+                async with asyncio.timeout(_FRAME_SECONDS):
+                    while True:
+                        await live.send(
+                            json.dumps({"type": "mouse", "event": "mouseMoved", "x": x, "y": y})
+                        )
+                        message = json.loads(await live.recv())
+                        if message["type"] == "frame":
+                            await live.send(json.dumps({"type": "drawn", "seq": message["seq"]}))
+                        elif message == {"type": "pointer", "shape": shape}:
+                            break

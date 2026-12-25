@@ -3,9 +3,9 @@
 WS /live/{session_id} is the backend of the live view the user watches and, during a
 handoff, drives. It follows the page in front and streams
 "frame" messages, and what viewer_notices.py tells besides; what the viewer does comes back
-as CDP input (viewer_input.py). It says which frame it last drew, so only a few are ever on
-their way and a slow link shows the present. A phone or tablet also gives its size, which the
-page takes while the user holds the browser (page_fit.py). The view ends when no page is left.
+as CDP input (viewer_input.py). It says which frame it last drew, which
+sets how fast it is sent more (live_pace.py). A phone or tablet also gives its size, which the
+page takes while the user uses it from there (page_fit.py). The view ends when no page is left.
 
 The session's CdpMux is shared: this viewer borrows it, owns the page session
 it attaches so its frames reach nobody else, and never closes it. Acks are
@@ -36,6 +36,7 @@ from app.browser_host.cdp_mux import (
     cdp_call,
     cdp_detach,
 )
+from app.browser_host.live_page import LivePage
 from app.browser_host.live_stream import SETTLE_SECONDS, Frame, Stream, Viewer
 from app.browser_host.native_controls import pick
 from app.browser_host.page_fit import Viewport
@@ -54,7 +55,7 @@ from app.browser_host.viewer_input import (
     ViewportMessage,
     without_engine_paste,
 )
-from app.browser_host.viewer_notices import send_places, send_pointer, send_questions
+from app.browser_host.viewer_notices import send_places, send_pointer, send_questions, send_shape
 from app.constants.browser import (
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_VIEWPORT_HEIGHT,
@@ -88,6 +89,8 @@ _REST_PER_STILL = 5
 _RETRY_STILL_SECONDS = 5
 # Taking a still makes the engine stream the page again, changed or not, within this long of it.
 _ECHO_SECONDS = 0.1
+# What the page paints this soon after an input answers it: shown at once, and sharpened only at rest.
+_ANSWER_SECONDS = 1
 
 _SCREENCAST_FRAME_EVENT = "Page.screencastFrame"
 _FRAME_NAVIGATED_EVENT = "Page.frameNavigated"
@@ -183,7 +186,8 @@ async def _open_stream(
     page_session = await cdp_attach(
         mux, target_id, sink, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
     )
-    stream = Stream(target_id=target_id, page_session=page_session)
+    page = session.live_pages.setdefault(target_id, LivePage())
+    stream = Stream(target_id=target_id, page_session=page_session, page=page)
     holder.append(stream)
     await cdp_call(mux, "Page.enable", session_id=page_session)
     await _refresh_meta(mux, stream)
@@ -209,6 +213,7 @@ async def _serve_stream(
         mux.wait_closed(),
         _follow_focus(stream, focus_moved),
         send_pointer(client_ws, session, viewer),
+        send_shape(client_ws, session, stream, viewer),
         send_questions(client_ws, session, stream.target_id, viewer),
         send_places(client_ws, session, stream, viewer),
         sockets=(client_ws,),
@@ -240,12 +245,12 @@ async def _let_go(session: HostSession, stream: Stream) -> None:
     """Stop the page's screencast and leave it at its own size, unless it or the connection is already gone."""
     mux = session.mux
     if mux.closed or stream.detached.is_set():
-        session.fit.forget(stream.page_session)
+        session.fit.forget(stream.page_session, stream.target_id)
         return
     page_session, budget = stream.page_session, BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
     # Each on its own: a page that keeps its size is still let go, or it streams to nobody.
     for letting_go in (
-        session.fit.leave(page_session),
+        session.fit.leave(page_session, stream.target_id),
         cdp_call(mux, "Page.stopScreencast", session_id=page_session, timeout=budget),
         cdp_detach(mux, page_session, timeout=budget),
     ):
@@ -258,7 +263,7 @@ async def _let_go(session: HostSession, stream: Stream) -> None:
                 error_type=type(exc).__name__,
             )
     # The size a viewer gave a page ends with its session.
-    session.fit.forget(page_session)
+    session.fit.forget(page_session, stream.target_id)
 
 
 def _route_event(
@@ -311,13 +316,19 @@ def _on_screencast_frame(
         # A still's own surface, which the engine sometimes streams: its width is not the page's.
         return
     now = time.monotonic()
-    in_doubt = now < stream.echoes_until
+    page = stream.page
+    in_doubt = now < page.echoes_until
     if in_doubt:
+        if stream.echoes_of != page.still:
+            # The page changed, so the frames its last still set off are pictures of what it was.
+            stream.echoes_of = page.still
+            stream.echoes.clear()
         if params["data"] in stream.echoes:
             return
         stream.echoes.add(params["data"])
     stream.painted.set()
-    after_rest = stream.rested(now)
+    stream.under_mouse.set()
+    after_rest = stream.rested(now) and now >= page.answering_until
     stream.painted_at = now
     frame = Frame(params["data"], css_width, frame_meta.get("deviceHeight"), after_rest, in_doubt)
     # Only the newest waits: a page that then goes still sends no other to correct an old one.
@@ -418,7 +429,7 @@ async def _send_frames(
     doubted: Frame | None = None
     while True:
         # Before the frame is taken, so the one sent is the newest there is by then.
-        await viewer.ready()
+        await viewer.pace.ready()
         settling = doubted is not None or (moving and _finer_screen(session, stream) is not None)
         frame = await _next_frame(frames, stream.rests_after if settling else None)
         if frame is not None and frame.in_doubt:
@@ -430,7 +441,7 @@ async def _send_frames(
         finer = _finer_screen(session, stream)
         if finer and not moving:
             try:
-                async with stream.page_free:
+                async with stream.page.free:
                     frame = await _still(session.mux, stream, finer) or frame
             except _StillOutOfDate:
                 # Nothing else may ever repaint a page at rest: it is taken again once it has rested as long.
@@ -438,12 +449,12 @@ async def _send_frames(
         if frame is None or frame.data == showing:
             continue
         showing = frame.data
-        viewer.sent += 1
+        seq = viewer.pace.send()
         await client_ws.send_text(
             json.dumps(
                 {
                     "type": "frame",
-                    "seq": viewer.sent,
+                    "seq": seq,
                     "data": frame.data,
                     "format": _SCREENCAST_FORMAT,
                     "url": meta.url,
@@ -458,7 +469,7 @@ async def _send_frames(
 
 def _finer_screen(session: HostSession, stream: Stream) -> Viewport | None:
     """Return the size the page is held at when its viewer's screen draws finer than the stream."""
-    fitted = session.fit.applied(stream.page_session)
+    fitted = session.fit.applied(stream.target_id)
     return fitted if fitted is not None and fitted.scale > 1 else None
 
 
@@ -467,9 +478,17 @@ class _StillOutOfDate(Exception):
 
 
 async def _still(mux: CdpMux, stream: Stream, fitted: Viewport) -> Frame | None:
-    """Take the page as it is now, at its viewer's own scale; None when it gives none in time."""
+    """Take the page as it is now, at its viewer's own scale; None when it gives none in time.
+
+    One another viewer took since this one was last shown a change is this one's too.
+    """
+    page = stream.page
+    if page.sharp is not None and page.sharp[1] == fitted and page.sharp[2] > stream.painted_at:
+        return Frame(page.sharp[0], fitted.width, fitted.height)
     asked_at = time.monotonic()
-    stream.echoes_until = math.inf
+    page.echoes_until = math.inf
+    # Given up on, by a viewer who left too, it sets off nothing the page's other viewers should doubt.
+    echoes_until = -math.inf
     try:
         still = await cdp_call(
             mux,
@@ -478,24 +497,21 @@ async def _still(mux: CdpMux, stream: Stream, fitted: Viewport) -> Frame | None:
             session_id=stream.page_session,
             timeout=_STILL_TIMEOUT_SECONDS,
         )
+        echoes_until = time.monotonic() + _ECHO_SECONDS
     except (CDPTimeoutError, CdpCommandError) as exc:
         # Busy or between documents: what it streamed stands, and its next frame tries again.
         log.warning(
             f"{LogTag.BROWSER} Could not sharpen the live page", error_type=type(exc).__name__
         )
-        stream.echoes_until = -math.inf
         return None
     finally:
         now = time.monotonic()
+        page.echoes_until = echoes_until
         took = now - asked_at
         quick = took <= _QUICK_STILL_SECONDS
         stream.rests_after = SETTLE_SECONDS if quick else _REST_PER_STILL * took
         stream.hurries_from = now + _RETRY_STILL_SECONDS
-    stream.echoes_until = now + _ECHO_SECONDS
-    if still["data"] != stream.still:
-        # The page changed, so the frames its last still set off are pictures of what it was.
-        stream.still = still["data"]
-        stream.echoes.clear()
+    page.still = still["data"]
     # Its header alone says its size.
     with Image.open(io.BytesIO(base64.b64decode(still["data"]))) as picture:
         width, height = picture.size
@@ -503,13 +519,14 @@ async def _still(mux: CdpMux, stream: Stream, fitted: Viewport) -> Frame | None:
     off_height = abs(height - fitted.height * fitted.scale)
     if max(off_width, off_height) > _STILL_SLACK_PIXELS:
         raise _StillOutOfDate
+    page.sharp = (still["data"], fitted, asked_at)
     return Frame(still["data"], fitted.width, fitted.height)
 
 
 async def _fit_screen(session: HostSession, stream: Stream, viewport: Viewport) -> None:
     """Size the page to the viewer's screen while the user holds the browser, streaming it whole."""
     # Before the stream starts over: a size changed right after a start can lose its only picture.
-    await session.fit.ask(stream.page_session, viewport)
+    await session.fit.ask(stream.page_session, stream.target_id, viewport)
     # Newer Chromes refuse to start a screencast that is running, to change its size included.
     await cdp_call(session.mux, "Page.stopScreencast", session_id=stream.page_session)
     await _start_screencast(
@@ -577,9 +594,7 @@ async def _read_viewer(
             )
             continue
         if isinstance(message, DrawnMessage):
-            viewer.drawn = message.seq
-            viewer.paces = True
-            viewer.drew.set()
+            viewer.pace.heard(message.seq)
         elif isinstance(message, AnswerMessage):
             # Never queued: the click that opened the question holds the queue until it is answered.
             if session.fit.user_holds:
@@ -595,16 +610,19 @@ async def _apply_input(
 ) -> None:
     was_held = False
     while (message := await pending.take()) is not None:
-        async with stream.page_free:
+        if isinstance(message, ViewportMessage):
+            # Not while holding the page: what its other viewers do behind the question would wait and then land.
+            await session.questions.until_answered(stream.target_id)
+        async with stream.page.free:
             held = session.fit.user_holds
             if pending.left and was_held and not held:
                 return
             was_held = held
             if session.questions.on(stream.target_id) is not None:
-                if not isinstance(message, ViewportMessage):
-                    # The question is in front of the page: what is done to the page behind it goes nowhere.
-                    continue
-                await session.questions.until_answered(stream.target_id)
+                # It is in front of the page: what is done to the page behind it goes nowhere, but a size still counts.
+                if isinstance(message, ViewportMessage):
+                    pending.add(message)
+                continue
             await _apply_until_asked(session, stream, viewer, message)
 
 
@@ -627,12 +645,20 @@ async def _apply(
     session: HostSession, stream: Stream, viewer: Viewer, message: ViewerInput
 ) -> None:
     mux, page_session = session.mux, stream.page_session
-    # What the page paints now answers the viewer, so none of it is taken for an echo.
-    stream.echoes_until = -math.inf
+    # What the page paints now answers the viewer, so none of it is taken for an echo or held for a still.
+    stream.page.echoes_until = -math.inf
+    if isinstance(message, ViewportMessage):
+        viewer.viewport = message
+        await _fit_screen(session, stream, message)
+        return
+    stream.page.answering_until = time.monotonic() + _ANSWER_SECONDS
     if isinstance(message, MouseMessage):
         await cdp_call(
             mux, "Input.dispatchMouseEvent", message.cdp_params(), session_id=page_session
         )
+        if viewer.viewport is None:
+            viewer.mouse = (message.x, message.y)
+            stream.under_mouse.set()
     elif isinstance(message, KeyMessage):
         await cdp_call(mux, "Input.dispatchKeyEvent", message.cdp_params(), session_id=page_session)
     elif isinstance(message, PickMessage):
@@ -640,8 +666,8 @@ async def _apply(
             await pick(mux, stream.target_id, page_session, message.id, message.choice)
             # A choice the page's own picture may not show changed (a colour behind a label) is read back.
             stream.painted.set()
-    elif isinstance(message, TextMessage):
-        await _give_text(mux, page_session, message)
     else:
-        viewer.viewport = message
-        await _fit_screen(session, stream, message)
+        await _give_text(mux, page_session, message)
+    # After it, since it was aimed at the page as it was; never between a press and its release.
+    if not isinstance(message, MouseMessage) or message.event in ("mouseReleased", "mouseWheel"):
+        await session.fit.used_by(page_session, stream.target_id)

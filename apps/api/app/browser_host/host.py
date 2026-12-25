@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 import secrets
 from typing import Any
 import uuid
+from weakref import WeakValueDictionary
 
 from playwright.sync_api import StorageState
 from pydantic import SecretStr
@@ -43,6 +44,7 @@ from app.browser_host.engine import (
     resolve_chromium_binary,
 )
 from app.browser_host.gate_records import GateRecord, SecretDocument
+from app.browser_host.live_page import LivePage
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
 from app.browser_host.page_fit import PageFit
@@ -124,6 +126,8 @@ class HostSession:
     gate: GateRecord = field(default_factory=GateRecord)
     # Who holds the browser, and the size its page is shown at while the user does.
     fit: PageFit = field(init=False)
+    # The pages under a live view, each shared by the viewers streaming it.
+    live_pages: WeakValueDictionary[str, LivePage] = field(default_factory=WeakValueDictionary)
     # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
     typed_secrets: set[str] = field(default_factory=set)
     # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).

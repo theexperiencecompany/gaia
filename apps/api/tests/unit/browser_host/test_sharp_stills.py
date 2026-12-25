@@ -10,8 +10,9 @@ from typing import Any, cast
 from PIL import Image
 import pytest
 
-from app.browser_host import live_stream, screencast
+from app.browser_host import live_pace, live_stream, screencast
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux
+from app.browser_host.live_page import LivePage
 from app.browser_host.page_fit import Viewport
 from app.constants.browser import BROWSER_FIT_MAX_SCALE
 from tests.unit.browser_host.test_screencast import _Run, _settle
@@ -48,7 +49,8 @@ def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
     _settles_in(monkeypatch, _SETTLE_SECONDS)
     monkeypatch.setattr(screencast, "_ECHO_SECONDS", _ECHO_SECONDS)
     # These viewers never say what they drew.
-    monkeypatch.setattr(live_stream, "_FIRST_WORD_SECONDS", 0)
+    monkeypatch.setattr(live_pace, "_FIRST_WORD_SECONDS", 0)
+    monkeypatch.setattr(live_pace, "_PICTURE_SECONDS", 0)
     monkeypatch.setattr(screencast, "_QUICK_STILL_SECONDS", _SETTLE_SECONDS / 2)
 
 
@@ -601,11 +603,16 @@ async def test_what_a_still_set_off_is_known_only_while_the_page_stays_the_same(
 ) -> None:
     run = _Run()
     run.mux.responses[_STILL] = {"data": _sharp(shade)}
-    stream = live_stream.Stream(target_id="t1", page_session="s1", still=_SHARP, echoes={"<echo>"})
+    stream = live_stream.Stream(
+        target_id="t1", page_session="s1", echoes={"<echo>"}, echoes_of=_SHARP
+    )
 
     await screencast._still(cast(CdpMux, run.mux), stream, Viewport(width=390, height=700, scale=2))
+    screencast._on_screencast_frame(
+        run.session, stream, asyncio.Queue(maxsize=1), set(), {"data": "<next>", "sessionId": 1}
+    )
 
-    assert (stream.still, stream.echoes) == (_sharp(shade), kept)
+    assert (stream.echoes_of, stream.echoes) == (_sharp(shade), kept | {"<next>"})
 
 
 @pytest.mark.parametrize(("at", "in_doubt"), [(99.5, True), (100.0, False)])
@@ -614,7 +621,7 @@ async def test_a_frame_is_an_echo_only_until_the_wait_for_them_is_over(
 ) -> None:
     run = _Run()
     stream = live_stream.Stream(
-        target_id="t1", page_session="s1", painted_at=0.0, echoes_until=100.0
+        target_id="t1", page_session="s1", painted_at=0.0, page=LivePage(echoes_until=100.0)
     )
     frames: asyncio.Queue[live_stream.Frame] = asyncio.Queue(maxsize=1)
     _clocked(monkeypatch, at)
@@ -624,3 +631,119 @@ async def test_a_frame_is_an_echo_only_until_the_wait_for_them_is_over(
     )
 
     assert frames.get_nowait().in_doubt is in_doubt
+
+
+@pytest.mark.regression
+async def test_two_phones_on_one_page_are_both_shown_it_at_the_size_of_the_one_in_use() -> None:
+    """Each held the page at its own size and waited for a still of it, so both screens froze."""
+    first = await _phone()
+    second = _Run()
+    second.mux, second.session, second.host = first.mux, first.session, first.host
+    second.task = asyncio.create_task(
+        screencast.run_live_view(cast(Any, second.host), second.session, cast(Any, second.viewer))
+    )
+    await first.attached(2)
+    ours, theirs = first.streams
+    first.mux.responses[_STILL] = {"data": _picture(780, 1500)}
+    second.viewer.say(type="viewport", width=390, height=750, scale=2)
+    await _rest()
+
+    first.frame("<change>", ours)
+    first.frame("<change>", theirs)
+    await _rest()
+    await _rest()
+
+    assert first.mux.responses[_STILL]["data"] in _shown(first)
+    [shared] = [m for m in second.viewer.sent if m["type"] == "frame"]
+    assert shared["data"] == first.mux.responses[_STILL]["data"]
+    assert (shared["cssWidth"], shared["cssHeight"]) == (390, 750)
+    assert list(first.session.live_pages) == ["t1"]
+    # One picture of one page: the second screen takes the first's.
+    taken = first.mux.methods.count(_STILL)
+    assert taken == 1, f"{taken} stills for one change"
+
+    first.mux.responses[_STILL] = {"data": _SHARP}
+    first.viewer.say(type="mouse", event="mouseWheel", x=5, y=6, deltaX=0, deltaY=10)
+    await _rest()
+    held = first.session.fit.applied("t1")
+    assert held is not None and (held.width, held.height) == (390, 700)
+    await _leave(first)
+    await _leave(second)
+
+
+async def test_what_answers_an_input_is_streamed_at_once_even_on_a_page_long_at_rest() -> None:
+    run = await _phone()
+
+    run.viewer.say(type="mouse", event="mouseWheel", x=5, y=6, deltaX=0, deltaY=10)
+    await _settle()
+    run.frame("<scrolled>")
+    await _rest()
+    assert _shown(run) == ["<scrolled>", _SHARP]
+    await _leave(run)
+
+
+async def test_a_still_as_old_as_the_last_change_is_taken_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    run.mux.responses[_STILL] = {"data": _sharp(1)}
+    size = Viewport(width=390, height=700, scale=2)
+    page = LivePage(sharp=(_SHARP, size, 100.0))
+    stream = live_stream.Stream(target_id="t1", page_session="s1", painted_at=100.0, page=page)
+    _clocked(monkeypatch, 101.0)
+
+    frame = await screencast._still(cast(CdpMux, run.mux), stream, size)
+
+    assert frame is not None and frame.data == _sharp(1)
+
+
+@pytest.mark.parametrize(("at", "after_rest"), [(99.5, False), (100.0, True)])
+async def test_a_frame_answers_an_input_only_until_the_time_for_answers_is_over(
+    monkeypatch: pytest.MonkeyPatch, at: float, after_rest: bool
+) -> None:
+    run = _Run()
+    page = LivePage(answering_until=100.0)
+    stream = live_stream.Stream(target_id="t1", page_session="s1", painted_at=0.0, page=page)
+    frames: asyncio.Queue[live_stream.Frame] = asyncio.Queue(maxsize=1)
+    _clocked(monkeypatch, at)
+
+    screencast._on_screencast_frame(
+        run.session, stream, frames, set(), {"data": "", "sessionId": 1}
+    )
+
+    assert frames.get_nowait().after_rest is after_rest
+
+
+async def test_a_tap_elsewhere_gives_the_page_that_screens_size_only_once_it_is_released() -> None:
+    """Resized between the press and its release, the page would take the release somewhere else."""
+    run = await _phone()
+    held = run.session.fit.applied("t1")
+    assert held is not None
+    await run.session.fit.used_by("a laptop", "t1")
+    tap = {"type": "mouse", "x": 5, "y": 6, "button": "left"}
+
+    run.viewer.say(**tap, event="mousePressed")
+    await _settle()
+    assert run.session.fit.applied("t1") is None
+
+    run.viewer.say(**tap, event="mouseReleased")
+    await _settle()
+    assert run.session.fit.applied("t1") == held
+    await _leave(run)
+
+
+@pytest.mark.regression
+async def test_a_viewer_leaving_mid_still_leaves_the_others_nothing_to_doubt() -> None:
+    """The page's every later frame was then taken for that still's echo, so the other screen stopped."""
+    run = _Run()
+    run.mux.hang_on = _STILL
+    stream = live_stream.Stream(target_id="t1", page_session="s1")
+    size = Viewport(width=390, height=700, scale=2)
+    taking = asyncio.create_task(screencast._still(cast(CdpMux, run.mux), stream, size))
+    await _settle()
+
+    taking.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await taking
+
+    assert stream.page.echoes_until == float("-inf")

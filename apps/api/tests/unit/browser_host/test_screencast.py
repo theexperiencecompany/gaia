@@ -16,8 +16,10 @@ import pytest
 from starlette.websockets import WebSocketState
 
 from app.browser_host import (
+    live_pace,
     live_stream,
     native_controls,
+    pointer_shape,
     screencast,
     typing_fields,
     viewer_notices,
@@ -39,6 +41,12 @@ from tests.unit.browser_host.conftest import FakeMux, make_session
 pytestmark = pytest.mark.unit
 
 _FAVICON = "https://example.com/icon.png"
+
+
+@pytest.fixture(autouse=True)
+def _pictures_back_to_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Send each picture as soon as there is room: the least time between two is test_live_pace.py's."""
+    monkeypatch.setattr(live_pace, "_PICTURE_SECONDS", 0)
 
 
 class _Viewer:
@@ -731,7 +739,7 @@ async def test_a_viewer_is_let_go_though_its_page_never_took_its_size_back(
     await run.start()
     run.viewer.say(type="viewport", width=390, height=700, scale=1)
     await _settle()
-    [page] = run.session.fit._fitted
+    assert run.session.fit.applied("t1") is not None
     monkeypatch.setattr(run.session.fit, "leave", AsyncMock(side_effect=CDPTimeoutError(_UNFIT)))
 
     run.viewer.leave()
@@ -739,7 +747,7 @@ async def test_a_viewer_is_let_go_though_its_page_never_took_its_size_back(
 
     assert run.mux.methods[-2:] == ["Page.stopScreencast", "Target.detachFromTarget"]
     # Its size went with its session: nothing of it is left to undo.
-    assert run.session.fit.applied(page) is None
+    assert run.session.fit.applied("t1") is None
 
 
 async def test_a_finished_side_task_leaves_the_views_set() -> None:
@@ -771,6 +779,26 @@ async def test_the_view_shows_where_the_agent_points_and_clicks() -> None:
 
 
 @pytest.mark.regression
+@pytest.mark.parametrize("on_a_phone", [False, True])
+async def test_only_a_laptops_mouse_is_sent_the_shape_it_takes_where_it_is(
+    on_a_phone: bool,
+) -> None:
+    run = _Run()
+    over_a_link = f"{pointer_shape._SHAPE_SCRIPT}(2.0, 3.0)"
+    run.mux.evaluations[over_a_link] = {"result": {"value": "pointer"}}
+    await run.start()
+    if on_a_phone:
+        run.viewer.say(type="viewport", width=390, height=700)
+
+    run.viewer.say(type="mouse", event="mouseMoved", x=2, y=3)
+    await _settle()
+
+    shapes = [m["shape"] for m in run.viewer.sent if m["type"] == "pointer"]
+    assert shapes == ([] if on_a_phone else ["pointer"])
+    run.viewer.leave()
+    await run.finish()
+
+
 async def test_a_move_to_the_same_point_is_sent_again_so_the_idle_cursor_returns() -> None:
     run = _Run()
     await run.start()
@@ -1031,7 +1059,7 @@ async def test_a_pacing_viewer_has_only_so_many_undrawn_pictures_on_their_way() 
     for index in range(6):
         run.frame(f"f{index}")
         await _settle()
-    in_flight = live_stream._FRAMES_IN_FLIGHT
+    in_flight = live_pace._FEWEST_ON_THE_WAY
     assert _frames(run) == [f"f{index}" for index in range(in_flight)]
 
     run.viewer.say(type="drawn", seq=run.viewer.sent[-1]["seq"])
@@ -1063,7 +1091,7 @@ async def test_the_first_pictures_wait_for_the_viewer_to_say_it_drew_them() -> N
 async def test_a_web_page_that_never_says_what_it_drew_is_soon_streamed_every_picture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(live_stream, "_FIRST_WORD_SECONDS", 0.01)
+    monkeypatch.setattr(live_pace, "_FIRST_WORD_SECONDS", 0.01)
     run = _Run()
     await run.start()
     run.frame("early")
@@ -1084,7 +1112,7 @@ async def test_what_a_viewer_drew_still_counts_after_the_view_moves_to_another_t
     await run.start()
     run.viewer.say(type="drawn", seq=0)
     await _settle()
-    for index in range(live_stream._FRAMES_IN_FLIGHT):
+    for index in range(live_pace._FEWEST_ON_THE_WAY):
         run.frame(f"old{index}")
         await _settle()
 
@@ -1268,13 +1296,13 @@ async def test_a_page_that_closed_under_a_phone_is_no_longer_held_at_its_size() 
     run.viewer.say(type="viewport", width=390, height=700)
     await _settle()
     closed = run.page_session
-    assert run.session.fit.applied(closed) is not None
+    assert run.session.fit.applied("t1") is not None
 
     run.host.pages_open.clear()
     run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": closed}})
     await run.finish()
 
-    assert run.session.fit.applied(closed) is None
+    assert run.session.fit.applied("t1") is None
 
 
 async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollbar() -> None:
@@ -1287,7 +1315,7 @@ async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollb
 
     await run.session.fit.give_to_agent()
 
-    assert run.session.fit.applied(run.page_session) is None
+    assert run.session.fit.applied("t1") is None
     assert run.mux.params_for("Emulation.setScrollbarsHidden")[-1] == {"hidden": False}
     run.viewer.leave()
     await run.finish()
@@ -1609,6 +1637,48 @@ async def test_only_the_screens_size_waits_behind_a_question_and_input_after_it_
     assert (_FIT, _PHONE, run.page_session) in run.mux.calls
     typed = [p["text"] for p in run.mux.params_for("Input.insertText") if p]
     assert typed == ["after"]
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_phone_turned_behind_a_question_does_not_hold_the_page_from_its_other_viewer() -> (
+    None
+):
+    """What the other viewer then did behind the question waited, and landed on the page once it was answered."""
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.mux.emit(_asks(run))
+    await _settle()
+
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    assert not run.session.live_pages["t1"].free.locked()
+    run.mux.emit(_answered(run))
+    await _settle()
+    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_size_given_as_a_question_opens_still_counts_once_it_is_answered() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    page = run.session.live_pages["t1"]
+    async with page.free:
+        run.viewer.say(type="viewport", width=390, height=700)
+        await _settle()
+        run.mux.emit(_asks(run))
+        await _settle()
+    await _settle()
+    assert _FIT not in run.mux.methods
+
+    run.mux.emit(_answered(run))
+    await _settle()
+
+    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
     run.viewer.leave()
     await run.finish()
 

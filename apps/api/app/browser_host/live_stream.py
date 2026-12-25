@@ -4,21 +4,19 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-import math
 import time
 from typing import TYPE_CHECKING
 
+from app.browser_host.live_pace import LivePace
+from app.browser_host.live_page import LivePage
 from app.browser_host.native_controls import NativeControl
 from app.browser_host.page_fit import Viewport
+from app.browser_host.pointer_shape import DEFAULT_SHAPE
 
 if TYPE_CHECKING:
     from app.browser_host.host import AgentPointer
     from app.browser_host.page_questions import PageQuestion
 
-# Frames sent and not yet drawn: more only wait in the network's buffers, making the picture older.
-_FRAMES_IN_FLIGHT = 2
-# A web page that has not said what it drew in this long is older than pacing and never will.
-_FIRST_WORD_SECONDS = 3
 # The engine streams a page at one pixel per CSS pixel, soft on a phone's screen. A page that has
 # not painted for this long is shown as a still at the screen's own scale instead.
 SETTLE_SECONDS = 0.25
@@ -52,6 +50,7 @@ class Stream:
 
     target_id: str
     page_session: str
+    page: LivePage = field(default_factory=LivePage)
     meta: PageMeta = field(default_factory=PageMeta)
     # Set when the engine lets go of the page (it closed), so the view moves on.
     detached: asyncio.Event = field(default_factory=asyncio.Event)
@@ -61,17 +60,16 @@ class Stream:
     page_visit: object = field(default_factory=object)
     # Set on each frame, so the page's fields are reread only when it may have changed.
     painted: asyncio.Event = field(default_factory=asyncio.Event)
+    # Set on each frame and each move of the viewer's mouse: either can change what is under it.
+    under_mouse: asyncio.Event = field(default_factory=asyncio.Event)
     #: When its last frame came, on the monotonic clock; its opening until then, so the first is streamed at once.
     painted_at: float = field(default_factory=time.monotonic)
     #: How long without a frame makes it at rest, and when that goes back to the settle time.
     rests_after: float = field(default_factory=lambda: SETTLE_SECONDS)
     hurries_from: float = 0.0
-    #: The last still, the frames it set off, and until when a frame may be one of them.
-    still: str | None = None
+    #: The frames the page's still set off here, and the still they belong to.
     echoes: set[str] = field(default_factory=set)
-    echoes_until: float = -math.inf
-    #: Held by a still or an input: the engine rescales the page for a still, so a tap then lands elsewhere.
-    page_free: asyncio.Lock = field(default_factory=asyncio.Lock)
+    echoes_of: str | None = None
 
     def rested(self, now: float) -> bool:
         """Say whether the page has gone without a frame for long enough to take a still of it."""
@@ -90,24 +88,9 @@ class Viewer:
     controls: list[NativeControl] = field(default_factory=list)
     #: The size a phone or tablet shows the page at; None on a desktop.
     viewport: Viewport | None = None
-    #: The number of the last frame sent, and of the last one it said it drew.
-    sent: int = 0
-    drawn: int = 0
-    #: Whether it says what it drew; None until it has or could have.
-    paces: bool | None = None
-    #: Set each time it says what it drew.
-    drew: asyncio.Event = field(default_factory=asyncio.Event)
-
-    async def ready(self) -> None:
-        """Wait until one more frame would not queue behind frames it has yet to draw."""
-        # One until its first word: what a phone is sent before it gives its size is only in the way.
-        while self.paces is not False and self.sent - self.drawn >= (
-            _FRAMES_IN_FLIGHT if self.paces else 1
-        ):
-            self.drew.clear()
-            try:
-                await asyncio.wait_for(
-                    self.drew.wait(), None if self.paces else _FIRST_WORD_SECONDS
-                )
-            except TimeoutError:
-                self.paces = False
+    #: How fast its link takes pictures.
+    pace: LivePace = field(default_factory=LivePace)
+    #: Where its mouse is on the page; None until it moves, and on a phone.
+    mouse: tuple[float, float] | None = None
+    #: The shape its mouse was last sent.
+    shape: str = DEFAULT_SHAPE

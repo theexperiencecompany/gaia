@@ -1,4 +1,4 @@
-"""What a live view tells its viewer besides pictures: GAIA's pointer, the page's questions, and what it can press.
+"""What a live view tells its viewer besides pictures: pointers, the page's questions, and what it can press.
 
 Questions and controls are only the user's to answer while they hold the browser, so
 they are sent, and taken back, as it changes hands.
@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from app.browser_host.cdp_mux import CdpCommandError, CDPTimeoutError
 from app.browser_host.live_stream import Stream, Viewer
 from app.browser_host.native_controls import read_native_controls
+from app.browser_host.pointer_shape import read_pointer_shape
 from app.browser_host.pumps import first_set
 from app.browser_host.typing_fields import TypingField, read_typing_fields
 from app.constants.log_tags import LogTag
@@ -26,6 +27,8 @@ if TYPE_CHECKING:
 
 # The least time between two reads of what the page lets the user type into and press.
 _PLACES_READ_INTERVAL_SECONDS = 0.2
+# And between two reads of the shape the mouse takes there.
+_SHAPE_READ_INTERVAL_SECONDS = 0.1
 
 
 async def send_pointer(client_ws: WebSocket, session: HostSession, viewer: Viewer) -> None:
@@ -49,6 +52,30 @@ async def send_pointer(client_ws: WebSocket, session: HostSession, viewer: Viewe
             )
             viewer.pointer = pointer
         await moved.wait()
+
+
+async def send_shape(
+    client_ws: WebSocket, session: HostSession, stream: Stream, viewer: Viewer
+) -> None:
+    """Send a mouse the shape it takes over the page, each time that changes."""
+    while True:
+        await stream.under_mouse.wait()
+        stream.under_mouse.clear()
+        if viewer.mouse is None:
+            continue
+        try:
+            shape = await read_pointer_shape(session.mux, stream.page_session, *viewer.mouse)
+        except (CDPTimeoutError, CdpCommandError) as exc:
+            # The page is between documents; its next frame rereads it.
+            log.warning(
+                f"{LogTag.BROWSER} Could not read the pointer's shape on the live page",
+                error_type=type(exc).__name__,
+            )
+            continue
+        if shape != viewer.shape:
+            viewer.shape = shape
+            await client_ws.send_text(json.dumps({"type": "pointer", "shape": shape}))
+        await asyncio.sleep(_SHAPE_READ_INTERVAL_SECONDS)
 
 
 async def send_questions(

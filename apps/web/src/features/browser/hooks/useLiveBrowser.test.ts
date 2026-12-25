@@ -111,6 +111,66 @@ describe("useLiveBrowser", () => {
     expect(result.current.status).toBe("connecting");
   });
 
+  // A host that was down took each socket and dropped it, so the page dialled it every second for good.
+  it("gives up on a host that takes the socket and never sends a picture", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1", false),
+    );
+
+    for (let i = 0; i < 10; i++) {
+      act(() => FakeSocket.opened.at(-1)?.onopen?.());
+      act(() => FakeSocket.opened.at(-1)?.closeFromServer(1006));
+      act(() => vi.runAllTimers());
+    }
+
+    expect(result.current.status).toBe("lost");
+    expect(FakeSocket.opened).toHaveLength(4);
+  });
+
+  it("has a fresh set of tries once a picture has come", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1", false),
+    );
+
+    for (let i = 0; i < 10; i++) {
+      const socket = FakeSocket.opened.at(-1);
+      act(() => socket?.onopen?.());
+      act(() =>
+        socket?.onmessage?.(
+          new MessageEvent("message", {
+            data: JSON.stringify({ type: "frame", seq: 1, data: "" }),
+          }),
+        ),
+      );
+      act(() => socket?.closeFromServer(1006));
+      act(() => vi.runAllTimers());
+    }
+
+    expect(result.current.status).toBe("connecting");
+  });
+
+  it("gives the user's mouse the shape the page draws under it", () => {
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1", true),
+    );
+    const canvas = document.createElement("canvas");
+    result.current.canvasRef.current = canvas;
+
+    act(() =>
+      FakeSocket.opened[0].onmessage?.(
+        new MessageEvent("message", {
+          data: JSON.stringify({ type: "pointer", shape: "pointer" }),
+        }),
+      ),
+    );
+
+    expect(canvas.style.cursor).toBe("pointer");
+
+    // A redialled host starts again from the arrow, and says nothing until that changes.
+    act(() => FakeSocket.opened[0].onopen?.());
+    expect(canvas.style.cursor).toBe("");
+  });
+
   it("settles lapsed at once, never redialling, when the link ran out on a waiting step", () => {
     const { result } = renderHook(() =>
       useLiveBrowser("wss://api/live/code", true),

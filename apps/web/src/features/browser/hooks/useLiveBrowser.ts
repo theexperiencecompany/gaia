@@ -6,6 +6,7 @@ import type {
   BrowserFrameMessage,
   BrowserLiveInputMessage,
   BrowserPageQuestion,
+  BrowserPointerMessage,
   BrowserQuestionMessage,
   BrowserViewportMessage,
 } from "@/types/features/browserTaskTypes";
@@ -24,6 +25,7 @@ type LiveMessage =
   | BrowserCursorMessage
   | BrowserFieldsMessage
   | BrowserControlsMessage
+  | BrowserPointerMessage
   | BrowserQuestionMessage;
 
 /** "lost": the link stopped answering and may again. "lapsed": it ran out while its step still
@@ -209,8 +211,9 @@ export function useLiveBrowser(
     wsRef.current = ws;
 
     ws.onopen = () => {
-      attemptsLeftRef.current = RECONNECT_ATTEMPTS;
       setStatus("live");
+      // The host names only a change from the arrow, whatever the last link left here.
+      if (canvasRef.current) canvasRef.current.style.cursor = "";
       // Nothing drawn yet: from here the host sends only what this link keeps up with.
       send({ type: "drawn", seq: 0 });
       if (viewportRef.current) send(viewportRef.current);
@@ -281,12 +284,18 @@ export function useLiveBrowser(
       } catch {
         return;
       }
+      // Only its word proves the link: a host that is down can still take a socket and drop it.
+      attemptsLeftRef.current = RECONNECT_ATTEMPTS;
       switch (msg.type) {
         case "frame":
           onFrame(msg);
           break;
         case "cursor":
           onCursor(msg);
+          break;
+        case "pointer":
+          // The user's own mouse takes the shape the page would give it.
+          if (canvasRef.current) canvasRef.current.style.cursor = msg.shape;
           break;
         case "fields":
           setFields(msg.fields);
