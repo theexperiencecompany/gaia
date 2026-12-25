@@ -76,7 +76,7 @@ async def with_clearance(user_id: str, saved_login: StorageState | None) -> Stor
     jar = await _load(user_id)
     if not jar:
         return saved_login
-    login = saved_login or StorageState(cookies=[], origins=[])
+    login: StorageState = saved_login or StorageState(cookies=[], origins=[])
     held = {_identity(cookie) for cookie in login.get("cookies", [])}
     return StorageState(
         cookies=login.get("cookies", []) + [c for c in jar if _identity(c) not in held],

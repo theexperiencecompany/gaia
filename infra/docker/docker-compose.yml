@@ -685,6 +685,9 @@ services:
       # Off by default, and never with Fortress. On, the host runs that same image's unmodified
       # Chromium as a Linux desktop: set BROWSER_HOST_CHROMIUM_BIN=/usr/lib/chromium/chromium too.
       BROWSER_HOST_DESKTOP: ${BROWSER_HOST_DESKTOP:-false}
+      # Off by default. On, with that same image, the host downloads Google Chrome from Google
+      # and runs it as that desktop; leave BROWSER_HOST_FORTRESS and BROWSER_HOST_CHROMIUM_BIN unset.
+      BROWSER_HOST_GOOGLE_CHROME: ${BROWSER_HOST_GOOGLE_CHROME:-false}
       CHROMIUM_BIN: ${BROWSER_HOST_CHROMIUM_BIN:-}
       FORTRESS_TIMEZONE: ${FORTRESS_TIMEZONE:-}
       FORTRESS_LANGUAGES: ${FORTRESS_LANGUAGES:-}

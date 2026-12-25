@@ -24,6 +24,7 @@ from playwright.sync_api import sync_playwright
 
 from app.browser_host.cdp_mux import CDP_HANDSHAKE_TIMEOUT_SECONDS, CdpMux, cdp_call
 from app.browser_host.egress_proxy import EGRESS_PROXY_VARIABLE
+from app.browser_host.google_chrome import install_google_chrome
 from app.browser_host.obscura_launch import launch_obscura
 from app.browser_host.process import (
     EngineLaunchError,
@@ -113,11 +114,13 @@ class ChromiumBinary:
 
 
 def resolve_chromium_binary() -> ChromiumBinary:
-    """Resolve the browser binary: CHROMIUM_BIN, else gaia-fortress's Fortress when on, else Playwright's shell.
+    """Resolve the browser binary: Google Chrome when asked for, CHROMIUM_BIN, else gaia-fortress's Fortress when on, else Playwright's shell.
 
     The shell build drops the browser-UI layer (three contexts: 702 MB versus
     1419 MB). Playwright's resolver is sync-only, so call this in a worker thread.
     """
+    if browser_host_settings.BROWSER_HOST_GOOGLE_CHROME:
+        return ChromiumBinary(path=str(install_google_chrome()), fortress=False, desktop=True)
     fortress = browser_host_settings.BROWSER_HOST_FORTRESS
     if browser_host_settings.CHROMIUM_BIN:
         configured = Path(browser_host_settings.CHROMIUM_BIN)

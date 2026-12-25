@@ -104,3 +104,18 @@ def test_a_sandbox_url_that_would_send_a_session_token_in_the_clear_refuses_to_b
     refusal = f"BROWSER_HOST_SANDBOX_URL must be an https URL, got {given!r}"
     with pytest.raises(ValidationError, match=re.escape(refusal)):
         BrowserHostSettings()
+
+
+@pytest.mark.parametrize(
+    ("other", "value"), [("BROWSER_HOST_FORTRESS", "true"), ("CHROMIUM_BIN", "/usr/bin/chromium")]
+)
+def test_google_chrome_beside_another_browser_refuses_to_boot(
+    monkeypatch: pytest.MonkeyPatch, other: str, value: str
+) -> None:
+    monkeypatch.delenv("CHROMIUM_BIN", raising=False)
+    monkeypatch.setenv("BROWSER_HOST_GOOGLE_CHROME", "true")
+    assert BrowserHostSettings().BROWSER_HOST_GOOGLE_CHROME is True
+
+    monkeypatch.setenv(other, value)
+    with pytest.raises(ValidationError, match="installs its own browser"):
+        BrowserHostSettings()
