@@ -392,6 +392,7 @@ class TestDevServiceLogic:
     async def test_a_seeded_user_has_met_their_gaia(self, saved_mascot: AsyncMock):
         user = UserDocument.model_validate({"id": str(new_object_id()), "email": DEV_EMAIL})
         with (
+            patch.object(user_mascot_repository, "get", AsyncMock(return_value=None)) as read,
             patch.object(user_repository, "get_by_email", AsyncMock(return_value=user)),
             patch.object(user_repository, "complete_onboarding", AsyncMock()),
             patch.object(dev_service, "seed_dev_postmarks", AsyncMock()),
@@ -401,6 +402,7 @@ class TestDevServiceLogic:
                 SeedDevDataRequest(email=DEV_EMAIL, todos=0, conversations=0)
             )
 
+        read.assert_awaited_once_with(user.id)
         saved_mascot.assert_awaited_once_with(
             user.id,
             Mascot(name="GAIA", skin=MascotSkin.GAIA, eye_style=MascotEyeStyle.SMOOTH),
@@ -545,6 +547,7 @@ class TestDevServiceLogic:
         # Seeding marks onboarding complete via the gated repository method.
         assert last_await(mock_complete).args[0] == str(oid)
         assert last_await(mock_complete).kwargs["phase"] == dev_service.OnboardingPhase.COMPLETED
+        assert last_await(mock_complete).kwargs["bio_status"] == dev_service.BioStatus.NO_GMAIL
         # The seeded preferences are the contract: a profession and a response style,
         # with the Q2 need fields explicitly unset (seeding answers no questions for
         # the user) so a seeded account cannot masquerade as one that picked needs.

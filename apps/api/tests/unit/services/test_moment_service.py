@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 import time_machine
 
+from app.constants.moment import CALENDAR_REACH, MOST_MAIL_COUNTED
 from app.models.calendar_models import GoogleCalendarEventResource
 from app.models.moment_models import (
     AllClearMoment,
@@ -118,6 +119,32 @@ class TestMeetings:
 
         assert await _meeting_title() == "Design review"
 
+    async def test_the_calendar_is_read_as_far_ahead_as_its_answer_is_kept(self, day) -> None:
+        await _moment()
+
+        day["calendar"].assert_awaited_once_with(USER_ID, NOW, NOW + CALENDAR_REACH)
+        assert day["cache"].await_args.kwargs["key"] == f"moment:calendar:{USER_ID}"
+
+    async def test_four_hours_is_still_a_meeting(self, day) -> None:
+        day["calendar"].return_value = [_event("Workshop", starts=-60, minutes=240)]
+
+        assert await _meeting_title() == "Workshop"
+
+    async def test_an_event_without_a_title_or_an_end_is_no_meeting(self, day) -> None:
+        start = {"dateTime": NOW.isoformat()}
+        end = {"dateTime": (NOW + timedelta(minutes=30)).isoformat()}
+        day["calendar"].return_value = [
+            GoogleCalendarEventResource.model_validate(event)
+            for event in (
+                {"start": start, "end": end},
+                {"summary": " ", "start": start, "end": end},
+                {"summary": "Standup", "start": start},
+                {"summary": "Standup", "end": end},
+            )
+        ]
+
+        assert await _moment() is None
+
     async def test_a_day_long_block_or_an_untimed_event_is_no_meeting(self, day) -> None:
         day["calendar"].return_value = [
             _event("Working from Lisbon", starts=-60, minutes=241),
@@ -146,6 +173,11 @@ class TestMeetings:
 
 @pytest.mark.unit
 class TestReminders:
+    async def test_one_due_in_exactly_an_hour_counts(self, day) -> None:
+        day["reminders"].find_scheduled_between.return_value = [_reminder("Rent", due=60)]
+
+        assert await _moment() == ReminderMoment(title="Rent", due_at=NOW + timedelta(hours=1))
+
     async def test_only_one_due_within_the_hour(self, day) -> None:
         day["reminders"].find_scheduled_between.return_value = [_reminder("Rent", due=61)]
 
@@ -162,7 +194,14 @@ class TestMail:
         ]
 
         assert await _moment() == MailMoment(count=2, sender=None)
-        assert day["todos"].list_active_tracked.await_args.kwargs["labels"] == ["needs-reply"]
+        day["todos"].list_active_tracked.assert_awaited_once_with(
+            USER_ID, limit=MOST_MAIL_COUNTED, labels=["needs-reply"]
+        )
+
+    async def test_the_sender_ends_at_the_first_separator(self, day) -> None:
+        day["todos"].list_active_tracked.return_value = [_todo("Sam · contract · draft 2")]
+
+        assert await _moment() == MailMoment(count=1, sender="Sam")
 
 
 @pytest.mark.unit
@@ -175,10 +214,15 @@ class TestAllClear:
         day["todos"].list_completed_since.assert_awaited_once_with(
             USER_ID, since=MIDNIGHT - timedelta(days=1)
         )
+        # From the beginning of time, so a todo that is late counts as left.
+        day["todos"].next_due.assert_awaited_once_with(
+            USER_ID, after=datetime.min.replace(tzinfo=UTC)
+        )
 
-    async def test_not_while_a_todo_is_due_today_or_late(self, day) -> None:
+    @pytest.mark.parametrize("due", [NOW - timedelta(days=2), NOW + timedelta(hours=1)])
+    async def test_not_while_a_todo_is_due_today_or_late(self, day, due) -> None:
         day["todos"].list_completed_since.return_value = [_todo("Pay rent")]
-        day["todos"].next_due.return_value = _todo("Taxes", due_date=NOW - timedelta(days=2))
+        day["todos"].next_due.return_value = _todo("Taxes", due_date=due)
 
         assert await _moment() is None
 

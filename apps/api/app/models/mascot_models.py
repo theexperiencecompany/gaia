@@ -1,6 +1,6 @@
 """The user's own GAIA: the name they gave it and how it looks."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -68,5 +68,5 @@ class MascotDocument(Mascot, OwnedDocument):
 
     model_config = ConfigDict(extra="ignore")
 
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None

@@ -241,6 +241,16 @@ class TestGetPhoneFirstSteps:
             (PhoneFirstStepKey.PICK_BRIEF_TIME, False),
         ]
 
+    async def test_an_app_the_server_does_not_mention_is_not_connected(self, phone) -> None:
+        phone["integrations"].return_value = {}
+
+        assert (PhoneFirstStepKey.CONNECT_GMAIL, False) in await _phone_steps()
+
+    async def test_gmail_connected_as_onboarding_ended_was_no_later_step(self, phone) -> None:
+        _connect_gmail(phone, at=SET_UP_AT)
+
+        assert (PhoneFirstStepKey.CONNECT_CALENDAR, False) in await _phone_steps()
+
     async def test_gmail_connected_later_stays_on_the_list_done(self, phone) -> None:
         _connect_gmail(phone, at=SET_UP_AT + timedelta(days=1))
 
@@ -261,6 +271,10 @@ class TestGetPhoneFirstSteps:
         )
 
         assert [done for _, done in await _phone_steps()] == [True] * 4
+        phone["users"].get.assert_awaited_once_with(USER_ID)
+        phone["conversations"].has_sent_message.assert_awaited_once_with(USER_ID)
+        phone["integrations"].assert_awaited_once_with(USER_ID)
+        phone["briefing"].state_for.assert_awaited_once_with(USER_ID)
         phone["integration_rows"].get_for_user.assert_awaited_once_with(USER_ID, "gmail")
 
     async def test_a_brief_nobody_set_is_not_picked(self, phone) -> None:

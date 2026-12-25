@@ -7,6 +7,7 @@ import pytest
 
 from app.constants.mascot import MascotEyeColour, MascotEyeStyle, MascotEyewear, MascotSkin
 from app.models.mascot_models import Mascot, MascotDocument
+from app.services.user_mascot import get_mascot
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import SettingsMascotUpdated
 from tests.helpers import captured_wide_event
@@ -36,7 +37,8 @@ def _stored(**changed: object) -> MascotDocument:
 async def _put(client: AsyncClient, body: dict[str, object], before: MascotDocument | None):
     with (
         patch(
-            "app.services.user_mascot.user_mascot_repository.get", AsyncMock(return_value=before)
+            "app.services.user_mascot.user_mascot_repository.get",
+            AsyncMock(side_effect={FAKE_USER_ID: before}.get),
         ),
         patch("app.services.user_mascot.user_mascot_repository.save") as save,
         patch("app.services.user_mascot.capture") as capture,
@@ -104,3 +106,15 @@ async def test_spaces_around_a_name_are_dropped(client: AsyncClient):
     response, _, _, _ = await _put(client, {**SAVED, "name": "  Momo "}, before=None)
 
     assert response.json()["name"] == "Momo"
+
+
+@pytest.mark.parametrize(("stored", "theirs"), [(_stored(), MOMO), (None, None)])
+async def test_the_gaia_read_back_is_the_users_own(
+    stored: MascotDocument | None, theirs: Mascot | None
+):
+    with patch(
+        "app.services.user_mascot.user_mascot_repository.get", AsyncMock(return_value=stored)
+    ) as read:
+        assert await get_mascot(FAKE_USER_ID) == theirs
+
+    read.assert_awaited_once_with(FAKE_USER_ID)
