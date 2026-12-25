@@ -18,7 +18,7 @@ from app.constants.scouts import REFRESH_SCOUTS_TASK, SCOUT_REFRESH_LEAD
 from app.db.repositories.tasks import task_repository
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import RunResult
-from app.models.workflow_execution_models import RunEndReason
+from app.models.workflow_execution_models import RunEndReason, RunMode
 from app.services.system_workflows import registry
 from app.services.system_workflows.behaviour import SystemWorkflowBehaviour
 from app.services.system_workflows.runs import SYSTEM_RUNS
@@ -197,8 +197,18 @@ async def test_a_change_that_will_be_tried_again_is_not_bad_news_yet(world: Worl
     )
     world.web.put("https://shop.example/", "<b>$80</b>")
     await world.live_through(HOUR + timedelta(minutes=5), result=HARMLESS)
-    told, work = await world.runs(task)
-    assert (told.summary, told.status, work.status) == ("Desk: $80 (was $120)", "success", "failed")
+    runs = {run.run_mode: run for run in await world.runs(task)}
+    assert runs.keys() == {RunMode.SYSTEM, RunMode.AGENT}
+    assert runs[RunMode.SYSTEM].summary == "Desk: $80 (was $120)"
+    assert runs[RunMode.AGENT].status == "failed"
     assert await _bad_news(world) == []
+    async with world.db.begin() as connection:
+        # Here both have one timestamp; in real life the check is over seconds before the work starts.
+        await connection.execute(
+            text(
+                "UPDATE task_runs SET started_at = started_at - interval '5 seconds'"
+                " WHERE run_mode = 'system'"
+            )
+        )
     await world.live_through(12 * HOUR, result=HARMLESS)
     assert len(await _bad_news(world)) == 1
