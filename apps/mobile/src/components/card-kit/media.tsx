@@ -30,7 +30,11 @@ export function Picture({
 }: PictureProps) {
   const style = useResolveClassNames(className ?? "");
   const isWebAsset = src.startsWith("/") && !src.startsWith("/api/");
-  const hasSize = style.width !== undefined && style.height !== undefined;
+  // "h-auto" resolves to "auto", which is no height at all to a phone's image.
+  const hasSize =
+    style.width !== undefined &&
+    style.height !== undefined &&
+    style.height !== "auto";
   return (
     <ExpoImage
       source={

@@ -2,21 +2,31 @@ import type {
   HandoffDecision,
   HandoffDecisionResponse,
   LiveViewTokenResponse,
+  SiteLoginRequest,
 } from "@gaia/shared/api/generated";
 import type { LiveSurface } from "@gaia/shared/cards/browser-task";
 import type { BrowserTaskState } from "@gaia/shared/cards/useBrowserTask";
 import type { BrowserHandoffSnapshot } from "@gaia/shared/conversation/browser-cards.types";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { toast } from "sonner-native";
 import { api } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
+import { canSignInToSites, signInToSite } from "../../../modules/site-sign-in";
 import { Button } from "./button";
-import { Text } from "./elements";
+import { Box, Text } from "./elements";
+import { Picture } from "./media";
+import { Press } from "./press";
 
 /** A fresh token this long before the old one lapses. */
 const TOKEN_RENEW_LEAD_SECONDS = 60;
 
 export const browserApi = {
+  finishSignIn: (handoffId: string, login: SiteLoginRequest) =>
+    api.post<HandoffDecisionResponse>(
+      `/browser/handoffs/${encodeURIComponent(handoffId)}/login`,
+      login,
+    ),
   postHandoffDecision: (handoffId: string, decision: HandoffDecision) =>
     api.post<HandoffDecisionResponse>(
       `/browser/handoffs/${encodeURIComponent(handoffId)}/decision`,
@@ -52,6 +62,7 @@ function useLivePageUrl(sessionId: string | null | undefined): string | null {
 export function useBrowserSurface({
   session,
   phase,
+  steps,
   superseded,
 }: BrowserTaskState) {
   const router = useRouter();
@@ -69,18 +80,99 @@ export function useBrowserSurface({
   return {
     surface,
     panel: null,
-    preview: phase.working && pageUrl && (
-      <Button variant="default-soft" size="sm" onPress={open}>
-        <Text>Watch live</Text>
-      </Button>
+    preview: !phase.ended && !superseded && (
+      <LatestScreen
+        steps={steps}
+        isWorking={phase.working}
+        onOpen={pageUrl ? open : undefined}
+      />
     ),
   };
 }
 
+/** What GAIA's browser shows now: its newest photo, replaced at every step, opening the live view. */
+function LatestScreen({
+  steps,
+  isWorking,
+  onOpen,
+}: Readonly<{
+  steps: BrowserTaskState["steps"];
+  isWorking: boolean;
+  onOpen: (() => void) | undefined;
+}>) {
+  const latest = steps.filter((step) => step.screenshot).at(-1);
+  if (!latest?.screenshot) return null;
+  // On the user's turn it is also how to do the step there, when a site refuses the app's own sheet.
+  const label = isWorking ? "Watch live" : "Use the live browser";
+  return (
+    <Box className="gap-2">
+      <Press
+        onPress={onOpen}
+        disabled={!onOpen}
+        className="w-full overflow-hidden rounded-xl"
+        aria-label={label}
+      >
+        <Picture
+          src={latest.screenshot}
+          alt={latest.goal}
+          width={1280}
+          height={800}
+          className="h-auto w-full"
+        />
+      </Press>
+      {onOpen && (
+        <Button variant="default-soft" size="sm" onPress={onOpen}>
+          <Text>{label}</Text>
+        </Button>
+      )}
+    </Box>
+  );
+}
+
 /** Taking over opens the card's own live browser, so the ask shows no screen of its own. */
 export function useHandoffView(
-  _handoff: BrowserHandoffSnapshot,
+  handoff: BrowserHandoffSnapshot,
   _surface: LiveSurface,
 ) {
-  return { screen: null, pageUrl: null };
+  return {
+    screen: null,
+    pageUrl: null,
+    signIn: canSignInToSites && handoff.sign_in_url && (
+      <SignInButton handoffId={handoff.handoff_id} url={handoff.sign_in_url} />
+    ),
+  };
+}
+
+/** Signs in to the real site on the phone, then hands GAIA's browser that login. */
+function SignInButton({
+  handoffId,
+  url,
+}: Readonly<{ handoffId: string; url: string }>) {
+  const {
+    mutate,
+    isPending,
+    data: isSignedIn,
+  } = useMutation({
+    mutationFn: async () => {
+      const login = await signInToSite(url);
+      if (!login) return false;
+      await browserApi.finishSignIn(handoffId, login);
+      return true;
+    },
+    onError: (error) =>
+      toast.error("GAIA could not use this sign-in", {
+        description: error.message,
+      }),
+  });
+  return (
+    <Button
+      className="flex-1 font-semibold"
+      isPending={isPending}
+      // Closing the sheet hands nothing over, so the user can open it again.
+      isDisabled={isSignedIn}
+      onPress={() => mutate()}
+    >
+      <Text>Sign in</Text>
+    </Button>
+  );
 }

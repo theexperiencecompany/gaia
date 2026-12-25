@@ -658,3 +658,23 @@ def test_a_lease_outside_what_a_record_can_promise_is_refused(
 
     assert resp.status_code == 422
     host.renew_lease.assert_not_called()
+
+
+def test_a_login_whose_page_is_not_public_is_refused_and_opens_nothing(
+    client: TestClient, host: _HostStub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine sits beside internal services: a login must not be a way to point it at one."""
+    opened = AsyncMock()
+    monkeypatch.setattr(server_mod, "add_login", opened)
+    monkeypatch.setattr(
+        server_mod, "refused_address", AsyncMock(return_value="resolves to 10.0.0.1")
+    )
+    host.get.return_value = MagicMock(session_id="abc")
+
+    resp = client.post(
+        "/sessions/abc/login",
+        json={"url": "https://in.x.com/", "storage_state": {"cookies": [], "origins": []}},
+    )
+
+    assert (resp.status_code, resp.json()) == (409, {"detail": "address_not_public"})
+    opened.assert_not_awaited()

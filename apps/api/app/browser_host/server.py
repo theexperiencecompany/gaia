@@ -3,7 +3,7 @@
 Endpoints (all internal; the port is never published):
   * POST   /sessions                      create an isolated context (429 at capacity)
   * DELETE /sessions/{id}                 dispose it, returning its storage_state
-  * GET    /sessions/{id}/storage-state   its storage_state now, leaving it open
+  * GET    /sessions/{id}/storage-state   its storage_state now, leaving it open; POST /login adds one
   * POST   /sessions/{id}/lease           hold it {seconds} from now, its record's lifetime
   * GET    /sessions/{id}                 liveness + current page url/title
   * POST   /sessions/{id}/holder          give it to the user or back to GAIA
@@ -32,6 +32,8 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import JSONResponse
 
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
+from app.browser_host.context_filter import refused_address
+from app.browser_host.focused_page import focused_page
 from app.browser_host.host import (
     AtCapacityError,
     BrowserHost,
@@ -43,6 +45,7 @@ from app.browser_host.page_reads import photograph, read_fields, read_load, rest
 from app.browser_host.proxy import run_cdp_proxy
 from app.browser_host.pumps import is_closed
 from app.browser_host.screencast import run_live_view
+from app.browser_host.storage import add_login
 from app.browser_host.typing import FieldNotForSecretError, FieldNotOnSiteError, type_into_focus
 from app.browser_host.wire import (
     BrowserHolder,
@@ -57,6 +60,7 @@ from app.browser_host.wire import (
     RefusalInfo,
     RefusalVerdict,
     RestoredFields,
+    SeedLoginRequest,
     SessionInfo,
     StorageStateResponse,
     TypedSecret,
@@ -79,6 +83,7 @@ _WS_AUTH_FAILED = 4401
 _WS_TOKEN_PARAM = "token"  # nosec B105 -- the query parameter's name, not a credential
 # Kept back from the caller's deadline for the answer to travel home in.
 _DEADLINE_MARGIN_SECONDS = 1.0
+_LOGIN_PAGE_TIMEOUT_SECONDS = 10.0
 _ALLOWED_WS_ORIGIN_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 _T = TypeVar("_T")
@@ -373,6 +378,22 @@ async def give_browser(request: Request, session: LiveSession, payload: HolderRe
         else session.fit.give_to_agent
     )
     await _within_deadline(request, give)
+
+
+@router.post("/sessions/{session_id}/login", status_code=204)
+async def seed_login(request: Request, session: LiveSession, payload: SeedLoginRequest) -> None:
+    """Sign the open session in with a login made elsewhere, and open its page; 409 when that page is not public."""
+    log.set(browser={"session_id": session.session_id, "operation": "seed_login"})
+    if await refused_address(payload.url) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.ADDRESS_NOT_PUBLIC)
+
+    async def seed() -> None:
+        async with focused_page(_host, session, timeout=_LOGIN_PAGE_TIMEOUT_SECONDS) as page:
+            await add_login(
+                session.mux, session.context_id, page, payload.url, payload.storage_state
+            )
+
+    await _within_deadline(request, seed)
 
 
 @router.get("/sessions/{session_id}/fields")

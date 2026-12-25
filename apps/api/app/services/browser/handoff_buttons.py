@@ -35,7 +35,12 @@ from shared.py.wide_events import log
 
 
 async def decide_handoff_by_button(
-    handoff_id: str, decision: HandoffDecision, user_id: str, message: str | None
+    handoff_id: str,
+    decision: HandoffDecision,
+    user_id: str,
+    message: str | None,
+    *,
+    signed_in_on_phone: bool = False,
 ) -> HandoffStatus | None:
     """Settle the browser's waiting handoff with the button's decision and act on it.
 
@@ -49,7 +54,13 @@ async def decide_handoff_by_button(
         raise BrowserHandoffNotOwned("Not authorized to resolve this handoff")
     conversation_id = entry.conversation_id
     note = (message or "").strip()
-    settled = await settle_handoff(conversation_id, handoff_id, decision, with_note=bool(note))
+    settled = await settle_handoff(
+        conversation_id,
+        handoff_id,
+        decision,
+        with_note=bool(note),
+        signed_in_on_phone=signed_in_on_phone,
+    )
     if settled is None:
         return None
     await revoke_handoff_live_code(handoff_id)

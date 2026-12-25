@@ -16,7 +16,7 @@ from playwright.sync_api import StorageState
 import pytest
 
 from app.browser_host import server
-from app.browser_host.wire import BrowserHolder, CreatedSession, SessionInfo
+from app.browser_host.wire import BrowserHolder, CreatedSession, SeedLoginRequest, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
 from app.config.settings import settings
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
@@ -228,3 +228,17 @@ async def test_reading_the_storage_state_leaves_the_session_open(host: Any) -> N
 
     assert await host_client.read_storage_state(_SESSION) == _STATE
     assert [r.method for r in fake.requests] == ["GET"]
+
+
+async def test_a_login_is_seeded_with_the_page_it_ended_on(host: Any) -> None:
+    fake = host({"POST /sessions/s1/login": httpx.Response(204)})
+    login = SeedLoginRequest(
+        url="https://shop.com/account", storage_state={"cookies": [], "origins": []}
+    )
+
+    await host_client.seed_login(_SESSION, login)
+
+    assert json.loads(fake.requests[0].content) == {
+        "url": "https://shop.com/account",
+        "storage_state": {"cookies": [], "origins": []},
+    }

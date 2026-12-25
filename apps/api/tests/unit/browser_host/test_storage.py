@@ -8,17 +8,21 @@ and a saved value can never break out of the literal it is embedded in.
 from __future__ import annotations
 
 import json
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
+from playwright.sync_api import StorageStateCookie
 import pytest
 
 from app.browser_host import storage
 from app.browser_host.storage import (
     _cdp_cookie_to_storage_state,
     _storage_state_cookie_to_cdp,
+    add_login,
     build_local_storage_restore_js,
 )
 from app.browser_host.storage_state_types import LocalStorageEntry
+from tests.unit.browser_host.conftest import FakeMux
 
 pytestmark = pytest.mark.unit
 
@@ -135,3 +139,34 @@ async def test_a_pages_local_storage_is_kept_only_when_it_is_a_list(
     state = await storage._page_origin(MagicMock(), "target", ("target", "session"))
 
     assert state == {"origin": _ORIGIN, "localStorage": kept}
+
+
+async def test_a_login_added_to_a_session_in_use_is_in_place_before_its_page_opens() -> None:
+    mux = FakeMux()
+    cookie: StorageStateCookie = {"name": "sid", "value": "1", "domain": ".x.com"}
+
+    await add_login(
+        cast(Any, mux), "ctx", "page", "https://x.com/", {"cookies": [cookie], "origins": []}
+    )
+
+    assert mux.methods == ["Storage.setCookies", "Page.navigate"]
+    assert mux.calls[1] == ("Page.navigate", {"url": "https://x.com/"}, "page")
+
+
+async def test_a_logins_local_storage_replaces_what_the_page_held_and_is_loaded_with() -> None:
+    mux = FakeMux()
+    entries: list[LocalStorageEntry] = [{"name": "token", "value": "new"}]
+
+    await add_login(
+        cast(Any, mux),
+        "ctx",
+        "page",
+        f"{_ORIGIN}/",
+        {"cookies": [], "origins": [{"origin": _ORIGIN, "localStorage": entries}]},
+    )
+
+    assert mux.methods == ["Page.navigate", "Runtime.evaluate", "Page.reload"]
+    [written] = mux.params_for("Runtime.evaluate")
+    assert written is not None
+    assert "=== null" not in written["expression"]
+    assert json.dumps(entries) in written["expression"]

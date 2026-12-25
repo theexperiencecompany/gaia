@@ -535,6 +535,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "decision": string;
     "with_note": boolean;
+    "signed_in_on_phone"?: boolean;
   };
   "browser:import_token_minted": {
     "actor": "user" | "staff" | "agent";

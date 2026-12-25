@@ -170,6 +170,9 @@ BROWSER_PROFILE_TTL_SECONDS = BROWSER_PROFILE_TTL_DAYS * 24 * 3600
 # Why a button's decision on a handoff was refused: the web card's, or the bot live-view page's.
 BROWSER_HANDOFF_NOT_OWNED_DETAIL = "Not authorized to resolve this handoff"
 BROWSER_HANDOFF_GONE_DETAIL = "Handoff not found or expired"
+BROWSER_LOGIN_KEPT_DETAIL = (
+    "GAIA's browser had already closed. Your sign-in is saved, so just ask GAIA again."
+)
 BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL = "This live view is no longer waiting"
 
 

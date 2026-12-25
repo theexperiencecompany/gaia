@@ -91,6 +91,9 @@ class BrowserHandoffSnapshot(BaseModel):
     saves_login: bool = False
     #: The one-time link a chat-platform user takes the browser over with; None on a run asked on the web.
     live_view_url: str | None = None
+    #: The page a phone app opens to sign in on the phone itself (POST /handoffs/{id}/login takes the
+    #: login); None when the step is not a sign-in.
+    sign_in_url: str | None = None
 
 
 class BrowserResultSnapshot(BaseModel):
@@ -248,6 +251,14 @@ class ImportedOrigin(BaseModel):
     )
 
     model_config = {"populate_by_name": True}
+
+
+class SiteLoginRequest(BaseModel):
+    """A sign-in the user finished on their own phone: the page it ended on and what that site stored there."""
+
+    url: str
+    cookies: list[ImportedCookie] = Field(min_length=1)
+    origins: list[ImportedOrigin] = Field(default_factory=list)
 
 
 class BrowserImportRequest(BaseModel):

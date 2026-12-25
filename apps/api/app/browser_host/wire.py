@@ -41,6 +41,13 @@ class HolderRequest(BaseModel):
     holder: BrowserHolder
 
 
+class SeedLoginRequest(BaseModel):
+    """A login to add to an open session, and the page to open signed in."""
+
+    url: str
+    storage_state: StorageState
+
+
 class CreatedSession(BaseModel):
     """A session the host created: its CDP and live-view websocket URLs and the engine it runs on."""
 
@@ -125,6 +132,8 @@ class ConflictReason(StrEnum):
     REFUSAL_NOT_FOUND = "refusal_not_found"
     #: A verdict for a refusal that was not held for a check.
     NOT_JUDGEABLE = "not_judgeable"
+    #: A login whose page is not at a public address.
+    ADDRESS_NOT_PUBLIC = "address_not_public"
     FIELD_NOT_ON_SITE = "field_not_on_site"
     FIELD_NOT_FOR_SECRET = "field_not_for_secret"  # nosec B105 -- a refusal reason, not a credential
 

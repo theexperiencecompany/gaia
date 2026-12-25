@@ -764,6 +764,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/handoffs/{handoff_id}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Handoff Sign In
+         * @description Sign the waiting browser in with a login the user made on their phone, and carry on.
+         */
+        post: operations["browser_finish_handoff_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/browser/import": {
         parameters: {
             query?: never;
@@ -8632,6 +8652,11 @@ export interface components {
              * @default null
              */
             session_id?: string | null;
+            /**
+             * Sign In Url
+             * @default null
+             */
+            sign_in_url?: string | null;
             status: components["schemas"]["HandoffStatus"];
         };
         /**
@@ -19150,6 +19175,18 @@ export interface components {
             password: string;
         };
         /**
+         * SiteLoginRequest
+         * @description A sign-in the user finished on their own phone: the page it ended on and what that site stored there.
+         */
+        SiteLoginRequest: {
+            /** Cookies */
+            cookies: components["schemas"]["ImportedCookie"][];
+            /** Origins */
+            origins?: components["schemas"]["ImportedOrigin"][];
+            /** Url */
+            url: string;
+        };
+        /**
          * Skill
          * @description An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
          *
@@ -24039,6 +24076,7 @@ export type ShortLinkShareState = components['schemas']['ShortLinkShareState'];
 export type ShortLinkTargetRequest = components['schemas']['ShortLinkTargetRequest'];
 export type ShortLinkTargetType = components['schemas']['ShortLinkTargetType'];
 export type SignupRequest = components['schemas']['SignupRequest'];
+export type SiteLoginRequest = components['schemas']['SiteLoginRequest'];
 export type Skill = components['schemas']['Skill'];
 export type SkillInlineCreateRequest = components['schemas']['SkillInlineCreateRequest'];
 export type SkillListResponse = components['schemas']['SkillListResponse'];
@@ -26309,6 +26347,59 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HandoffDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffDecisionResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_finish_handoff_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handoff_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteLoginRequest"];
             };
         };
         responses: {
