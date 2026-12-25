@@ -5,7 +5,9 @@ from collections.abc import Sequence
 
 import pytest
 
+from app.agents.core.comms_ledger import Closing
 from app.constants.chat import TOOL_CALLS_CARD
+from app.constants.conversation import UNTOLD_RESULT_NOTE
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import (
@@ -25,6 +27,7 @@ from app.models.conversation_log_models import (
     StepClaim,
     UserMessage,
     Verdict,
+    WorkStarted,
 )
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
@@ -36,6 +39,7 @@ from app.services.conversation.ports import (
     ModelOutput,
     Reacted,
     Replied,
+    RunOutcome,
     Silent,
     Streamed,
 )
@@ -53,7 +57,7 @@ from shared.py.conversation_wire import (
     ToolDataEntry,
 )
 from tests.helpers import captured_wide_event
-from tests.unit.services.conversation.log_helpers import barge, fired, user
+from tests.unit.services.conversation.log_helpers import barge, finished, fired, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     STEP_LIMIT_SECONDS,
@@ -607,3 +611,68 @@ async def test_speaking_over_a_reply_that_a_later_message_split_ends_it_heard_an
         (ReplyOutcome.INTERIM, ()),
         (ReplyOutcome.TRUNCATED, ("u1", "u2")),
     ]
+
+
+async def _finished_work(rt: Runtime) -> None:
+    """Leave the result of the work u0 asked for logged and untold; the reply said only that it started."""
+    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("u0",))
+    rt.runner.script([Do(arrive(rt, work)), text("on it"), Finished(Replied("on it"))])
+    await send(rt, user("u0"))
+    await run(rt)
+    await send(rt, finished("f", "t1"))
+
+
+@pytest.mark.parametrize("wordless", [Replied(""), Reacted("👍")], ids=["empty", "reaction"])
+async def test_a_result_ended_without_a_word_is_told_in_a_second_run(wordless: RunOutcome) -> None:
+    rt = Runtime()
+    await _finished_work(rt)
+    rt.runner.script([Finished(wordless)], [text("3 flights"), Finished(Replied("3 flights"))])
+    await run(rt)
+    again = rt.runner.calls[-1]
+    assert isinstance(again, Started) and again.note == UNTOLD_RESULT_NOTE
+    assert (await outcomes(rt))[-1] == (ReplyOutcome.ANSWERED, ("f", "u0"))
+    assert (await replies(rt))[-1].text == "3 flights"
+
+
+async def test_a_result_untold_twice_fails_where_the_user_sees_it() -> None:
+    rt = Runtime()
+    await _finished_work(rt)
+    rt.runner.script([Finished(Replied(""))], [Finished(Replied(""))])
+    await run(rt)
+    settle = (await settles(rt))[-1]
+    assert (settle.outcome, settle.answers, settle.failure) == (
+        ReplyOutcome.FAILED,
+        ("f", "u0"),
+        FailureReason.MODEL_ERROR,
+    )
+
+
+async def test_naming_a_message_without_words_leaves_the_result_beside_it_owed() -> None:
+    rt = Runtime()
+    await _finished_work(rt)
+    await send(rt, user("u5"))
+    rt.runner.script(
+        [Close(how=Closing.REACTED, emoji="👍"), Finished(Replied(""))],
+        [text("3 flights"), Finished(Replied("3 flights"))],
+    )
+    await run(rt)
+    assert (await outcomes(rt))[-2:] == [
+        (ReplyOutcome.SILENT, ("u5",)),
+        (ReplyOutcome.ANSWERED, ("f", "u0")),
+    ]
+
+
+async def test_a_run_that_forgets_a_message_and_a_result_is_told_both() -> None:
+    rt = Runtime()
+    await _finished_work(rt)
+    await send(rt, user("u5"))
+    rt.runner.script(
+        [Forgetful(), Finished(Replied(""))],
+        [text("both"), Close(), Finished(Replied("both"))],
+    )
+    await run(rt)
+    again = rt.runner.calls[-1]
+    assert isinstance(again, Started) and again.note is not None
+    message, result = again.note.split("\n[")
+    assert '"text of u5"' in message
+    assert f"[{result}" == UNTOLD_RESULT_NOTE

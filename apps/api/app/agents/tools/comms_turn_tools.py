@@ -15,7 +15,7 @@ from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from app.agents.core.comms_ledger import Closing, attach_files, close
+from app.agents.core.comms_ledger import Closing, attach_files, close, keep_silent
 from app.agents.llm.multimodal import extract_text_content
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
@@ -144,6 +144,7 @@ async def stay_silent(
     del reason
     if message_ids:
         close(config, Closing.SILENT, message_ids)
+    keep_silent(config)
     return "Sent nothing."
 
 

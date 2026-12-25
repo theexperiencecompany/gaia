@@ -84,6 +84,12 @@ STILL_OPEN_NOTE = (
     "If you already answered one, just name it with answered and write nothing more. Otherwise "
     "answer it and name it, or hand it to call_executor.]"
 )
+#: Said to a run that tried to end with a finished result it never told the user.
+UNTOLD_RESULT_NOTE = (
+    "[You ended without a word, so the user has not heard the finished work's result above: an "
+    'earlier "on it" does not tell them. Tell them now. Only when an earlier reply of yours '
+    "already gave them this same result, or it holds nothing new for them, call stay_silent.]"
+)
 STILL_OPEN_LINE = '#{seq} "{text}"'
 #: Suffix of the id of the still-open note, after the batch's anchor.
 STILL_OPEN_NOTE_SUFFIX = ":still-open"
