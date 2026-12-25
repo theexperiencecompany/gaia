@@ -251,7 +251,7 @@ def _new_line(page: Page, at: int) -> str:
 def _numbered(page: Page, shown: Iterable[int]) -> str:
     """Write lines with their numbers, those of one row together."""
     written: list[str] = []
-    row = _IN_NO_ROW
+    row = _IN_NO_ROW  # pragma: no mutate — the first line joins none either way
     for at in shown:
         line = page.lines[at]
         field = f"data {line.path.split(':', 1)[1]} = " if line.is_data else ""
