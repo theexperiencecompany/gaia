@@ -58,8 +58,6 @@ _TOLD_BY: Final = {
     TaskDelivery.BRIEF: "held for their brief",
     TaskDelivery.SILENT: "kept in the task, never sent",
 }
-#: Runs with no message to speak of: one still going, and one that never started.
-_NEVER_REPORTED: Final = frozenset({"running", "skipped"})
 
 
 async def deliver(
@@ -180,16 +178,16 @@ async def write_up_note(run: TodoRun, task: TaskDocument) -> str:
     """Return how the reply that reports a run is written: when to send it, and by which of the user's rules."""
     notes = {note.kind: note.body for note in await task_repository.notes(task.id)}
     canvas = notes.get(TaskDocumentKind.CANVAS)
-    past = await task_run_repository.page(task.user_id, task.id, limit=TASK_RUN_HISTORY + 1)
+    past = await task_run_repository.that_ran(
+        task.user_id, task.id, limit=TASK_RUN_HISTORY, besides=run.run_id
+    )
     return task_delivery_note(
         run.title,
         _section(canvas, CANVAS_STANDING_RULES_SECTION, STANDING_RULES_MAX_CHARS),
         _section(canvas, CANVAS_KEY_DETAILS_SECTION, DELIVERY_KEY_DETAILS_MAX_CHARS),
         runs_once=run.runs_once,
         run_history=[
-            f"- {each.started_at.isoformat()} {_what_was_told(each)}"
-            for each in reversed(past)
-            if each.id != run.run_id and each.status not in _NEVER_REPORTED
+            f"- {each.started_at.isoformat()} {_what_was_told(each)}" for each in reversed(past)
         ],
     )
 

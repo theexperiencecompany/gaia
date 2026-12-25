@@ -277,9 +277,8 @@ async def _subtasks(task: TaskDocument, last: TaskRunDocument | None) -> str:
 
 async def _last_run(task: TaskDocument, run: TaskRunDocument) -> TaskRunDocument | None:
     """Return the newest finished run, so this one goes on from it instead of repeating it."""
-    recent = await task_run_repository.page(task.user_id, task.id, limit=10)
-    ran = (past for past in recent if past.id != run.id and past.status in ("success", "failed"))
-    return next(ran, None)
+    ran = await task_run_repository.that_ran(task.user_id, task.id, limit=1, besides=run.id)
+    return ran[0] if ran else None
 
 
 async def _lessons(task: TaskDocument) -> str:
