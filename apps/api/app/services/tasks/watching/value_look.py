@@ -223,13 +223,15 @@ class ValueLook(Looking):
         if unit is not None and currency not in (None, unit):
             why = f"it shows the price in {currency} now, not in {unit}"
             return self._unproven(BlindReason.PAGE_CHANGED, why)
-        if passes(self.condition, numbers_in(lines[at].text)[number]) is not happened:
+        has_passed = passes(self.condition, numbers_in(lines[at].text)[number])
+        if happened and not has_passed:
             return self._unproven(BlindReason.PAGE_CHANGED, sight.why)
         self._keep([at, *(other for other in named if other != at)], number)
         text = shown_value(lines[at].text)
-        if not happened:
+        if not has_passed:
             return self._proven(text)
-        return self._happened(Finding(text, doubt=sight.why if is_mixed else None))
+        # The number passes though the model says it is not it (a member price): theirs to judge.
+        return self._happened(Finding(text, doubt=None if sight.happened == "yes" else sight.why))
 
     def _seen_in_words(self, sight: questions.Sight, named: list[int]) -> Look:
         """Tell what is said without a number, like "free" or "no open issues", with a doubt: code can't compare it."""
