@@ -23,6 +23,7 @@ from app.constants.tasks import (
 )
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository as tasks
+from app.db.unit_of_work import unit_of_work
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import (
@@ -68,7 +69,7 @@ READS = {
     "open": Find(
         lambda limit: tasks.list_open(ME, limit=limit),
         [{}, {"created_at": NOW - DAY}],
-        [MINE_ONLY, DONE],
+        [MINE_ONLY, DONE, {**GAIAS, "system_key": "daily_briefing"}],
         is_limited=True,
     ),
     "done": Find(
@@ -265,6 +266,7 @@ async def test_a_checklist_keeps_its_order_through_every_edit(pg_engine: AsyncEn
     await tasks.add_checklist_items(task, [line["A"], line["B"]])
     await tasks.add_checklist_items(task, [line["C"]])
     await tasks.add_checklist_items(other, [line["A"], line["D"]])
+    await tasks.add_checklist_items(other, [line["B"]])
     assert await _lines(task) == [("A", False), ("B", False), ("C", False)]
 
     assert await tasks.edit_checklist_item(task, "a", title="A2", completed=True)
@@ -277,14 +279,14 @@ async def test_a_checklist_keeps_its_order_through_every_edit(pg_engine: AsyncEn
 
     assert not await tasks.edit_checklist_item(task, "gone", title="X")
     assert not await tasks.remove_checklist_item(task, "gone")
-    assert await _lines(other) == [("A", False), ("D", False)]
+    assert await _lines(other) == [("A", False), ("D", False), ("B", False)]
     # Places count from the top, as a line moved there leaves them.
     async with pg_engine.connect() as connection:
         places = await connection.scalars(
             text("SELECT position FROM task_checklist WHERE task_id = :id ORDER BY 1"),
             {"id": other},
         )
-        assert list(places) == [0, 1]
+        assert list(places) == [0, 1, 2]
 
 
 async def test_checklists_of_several_tasks_stay_apart_and_in_order() -> None:
@@ -341,7 +343,7 @@ async def _listens(task_id: str, app: str, status: TriggerStatus = TriggerStatus
 async def test_the_apps_a_task_uses_and_whether_each_is_connected(
     pg_engine: AsyncEngine, make_integration: MakeIntegration
 ) -> None:
-    for app in ("asana", "gmail", "notion", "slack", "todoist"):
+    for app in ("asana", "github", "gmail", "notion", "slack", "todoist"):
         await make_integration(app)
     await connect_postgres_app(pg_engine, ME, "slack", "connected")
     await connect_postgres_app(pg_engine, ME, "notion", "expired")
@@ -350,7 +352,8 @@ async def test_the_apps_a_task_uses_and_whether_each_is_connected(
     await tasks.replace_apps(task, ["todoist"])
     await tasks.replace_apps(task, ["slack", "notion", "gmail", "slack"])
     await tasks.replace_apps(other, ["asana"])
-    # It listens to two more, one it uses anyway, and to one no longer.
+    # It listens to three more, one it uses anyway, and to one no longer.
+    await _listens(task, "github")
     await _listens(task, "asana")
     await _listens(task, "slack")
     await _listens(task, "todoist", TriggerStatus.ENDED)
@@ -359,10 +362,13 @@ async def test_the_apps_a_task_uses_and_whether_each_is_connected(
         TaskApp(integration_id="notion", name="notion", is_connected=False, is_expired=True),
         TaskApp(integration_id="gmail", name="gmail", is_connected=False, is_expired=False),
     ]
-    heard = TaskApp(integration_id="asana", name="asana", is_connected=False, is_expired=False)
+    heard, heard_too = (
+        TaskApp(integration_id=app, name=app, is_connected=False, is_expired=False)
+        for app in ("asana", "github")
+    )
     assert await tasks.apps(ME, [task]) == {task: own}
     assert await tasks.apps(ME, [task, other], with_heard=True) == {
-        task: [*own, heard],
+        task: [*own, heard, heard_too],
         other: [heard],
     }
     assert [each.id for each in await tasks.using_app(ME, "slack")] == [task]
@@ -371,19 +377,48 @@ async def test_the_apps_a_task_uses_and_whether_each_is_connected(
     assert await tasks.apps(ME, [task]) == {}
 
 
-async def test_what_a_task_builds_on_is_kept_in_the_order_it_was_named() -> None:
+async def test_what_a_task_builds_on_is_kept_in_the_order_it_was_named(
+    pg_engine: AsyncEngine,
+) -> None:
     task, other = await _make(), await _make()
     first, second, third = [await _make(title=name) for name in ("Z first", "Y second", "X third")]
     await tasks.add_links(ME, task, [])
-    await tasks.add_links(ME, task, [first, second, first])
+    await tasks.add_links(ME, task, [second, first, second])
     await tasks.add_links(ME, task, [third])
     await tasks.add_links(ME, other, [third])
     assert await tasks.related(ME, task) == [
-        TaskLink(id=first, title="Z first"),
         TaskLink(id=second, title="Y second"),
+        TaskLink(id=first, title="Z first"),
         TaskLink(id=third, title="X third"),
     ]
     assert await tasks.related(OTHER, task) == []
+    async with pg_engine.connect() as connection:
+        places = await connection.scalars(
+            text("SELECT position FROM task_links WHERE task_id = :id ORDER BY 1"), {"id": task}
+        )
+        assert list(places) == [0, 1, 2]
+
+
+async def test_a_task_that_is_being_changed_can_still_be_written_about(
+    pg_engine: AsyncEngine,
+) -> None:
+    """A run's event names its task: it must not wait for the page's edit of that task to end."""
+    task = await _make()
+
+    @unit_of_work
+    async def _change_it_meanwhile() -> None:
+        assert await tasks.lock(task, user_id=ME) is not None
+        async with pg_engine.begin() as connection:
+            await connection.execute(text("SET LOCAL lock_timeout = '1s'"))
+            await connection.execute(
+                text(
+                    "INSERT INTO task_events (id, task_id, user_id, event_key, payload, ready_at)"
+                    " VALUES ('e', :task, :me, 'k', '{}', now())"
+                ),
+                {"task": task, "me": ME},
+            )
+
+    await _change_it_meanwhile()
 
 
 async def _canvas(task_id: str) -> TaskNote | None:
