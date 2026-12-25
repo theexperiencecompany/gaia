@@ -252,5 +252,13 @@ async def test_a_change_that_will_be_tried_again_is_not_bad_news_yet(world: Worl
     assert runs[RunMode.SYSTEM].summary == "Desk: $80 (was $120)"
     assert runs[RunMode.AGENT].status == "failed"
     assert await _bad_news(world) == []
+    async with world.db.begin() as connection:
+        # Here both have one timestamp; in real life the check is over seconds before the work starts.
+        await connection.execute(
+            text(
+                "UPDATE task_runs SET started_at = started_at - interval '5 seconds'"
+                " WHERE run_mode = 'system'"
+            )
+        )
     await world.live_through(12 * HOUR, result=HARMLESS)
     assert len(await _bad_news(world)) == 1
