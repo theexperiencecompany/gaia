@@ -168,7 +168,6 @@ def _opening(
             for trigger, event in outside
         ],
         indent=2,
-        default=str,
     )
     because = next((e.interrupts_because for _, e in outside if e.interrupts_because), None)
     return [
@@ -240,7 +239,7 @@ async def _parents_rules(task: TaskDocument) -> str:
     """Return the parent's standing rules: a subtask obeys them like its own."""
     if task.parent_id is None:
         return ""
-    title = (await task_repository.titles(task.user_id, [task.parent_id])).get(task.parent_id, "")
+    title = (await task_repository.titles(task.user_id, [task.parent_id]))[task.parent_id]
     canvas = (await _notes(task.parent_id)).get(TaskDocumentKind.CANVAS)
     rules = section_body(canvas, CANVAS_STANDING_RULES_SECTION)
     if not rules:
