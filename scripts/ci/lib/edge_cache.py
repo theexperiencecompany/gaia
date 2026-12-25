@@ -18,7 +18,7 @@ import urllib.request
 
 USER_AGENT = "gaia-edge-cache-check/1.0 (+https://heygaia.io)"
 # Every read of every page timing out must still end before the job does (10 minutes).
-TIMEOUT_S = 10
+TIMEOUT_S = 8
 # A page's first read after a deploy fills the cache, and the copy takes a moment to land.
 ATTEMPTS = 6
 WAIT_S = 2.0
