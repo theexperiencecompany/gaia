@@ -409,6 +409,7 @@ async def test_a_one_off_started_early_does_not_start_again_on_its_date(db: Asyn
     await finish(await _live(task), ASKED, NOW)
     assert await start_due(NOW + HOUR) == 0
     assert [run.cause.value for run in await _runs(task)] == ["manual"]
+    assert (await _trigger(task)).run_at == NOW
 
 
 async def test_run_now_says_why_it_cannot(db: AsyncEngine) -> None:
