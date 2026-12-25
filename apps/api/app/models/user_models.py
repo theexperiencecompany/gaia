@@ -18,6 +18,7 @@ from workos.types.user_management.authentication_response import AuthenticationM
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
+from app.constants.email import EmailTopic
 from app.models.chat_channel_models import ChatChannel
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, StoredEmail
@@ -422,11 +423,19 @@ class OnboardingSubdocument(BaseModel):
     overlay_opacity: int = 40
 
 
+class AccountDeletionState(BaseModel):
+    """An account its owner asked to delete: locked, and erased once erase_after passes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    erase_after: datetime = Field(..., description="When the account is erased for good")
+
+
 class UserDocument(StoredDocument, HoldsQuietHours):
     """A user: the users row with its onboarding and platform links (their own tables) composed in.
 
-    quiet_hours and first_steps are composed from users columns; onboarding, platform_links and
-    platform_links_connected_at from child tables (see repositories/users.py).
+    quiet_hours and first_steps are composed from users columns; onboarding, platform_links,
+    platform_links_connected_at and deletion from child tables (see repositories/users.py).
     """
 
     email: StoredEmail
@@ -443,6 +452,8 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     onboarding: OnboardingSubdocument | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
+    #: Topics of email turned on or off by themselves; an unset one is on.
+    email_topic_prefs: dict[EmailTopic, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     # Order in which a proactive message picks its ONE chat platform; unset
@@ -481,6 +492,8 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     feature_flags: FeatureFlagChoices | None = None
     # Self-host (local auth) accounts only; hosted users never carry a role.
     role: InstanceRole | None = None
+    #: Set while the account waits to be erased; every surface but restore and sign out is locked.
+    deletion: AccountDeletionState | None = None
 
 
 class UserHours(HoldsQuietHours):
@@ -550,6 +563,7 @@ class AuthenticatedUser(BaseModel):
     # ``GET /me`` keeps serving them.
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
+    email_topic_prefs: dict[EmailTopic, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     chat_channel_priority: list[ChatChannel] | None = None
@@ -574,6 +588,7 @@ class AuthenticatedUser(BaseModel):
     signup_method: AuthenticationMethod | None = None
     last_login_at: datetime | None = None
     last_login_method: AuthenticationMethod | None = None
+    deletion: AccountDeletionState | None = None
 
     def with_timezone(self, timezone: str) -> "AuthenticatedUser":
         """A copy carrying the resolved home timezone (the model is frozen)."""
@@ -665,6 +680,7 @@ class AuthenticatedUserResponse(BaseModel):
     last_active_at: datetime | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     starred_voice_ids: list[str] | None = None
@@ -677,6 +693,9 @@ class AuthenticatedUserResponse(BaseModel):
     inactive_email_count: int | None = None
     first_steps: FirstStepsState | None = None
     role: InstanceRole | None = None
+    deletion: AccountDeletionState | None = Field(
+        default=None, description="Set while the account waits to be erased; only restore is open"
+    )
 
 
 class PersonalizationBundle(BaseModel):

@@ -16,9 +16,13 @@ import {
 } from "@/components/navigation/SkipToContentLink";
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/Toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AccountLockedScreen } from "@/features/auth/components/AccountLockedScreen";
 import { ImpersonationBanner } from "@/features/auth/components/ImpersonationBanner";
 import { UNPAID_APP_ROUTES } from "@/features/auth/constants";
+import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import useFetchUser from "@/features/auth/hooks/useFetchUser";
 import { useOnboardingGuard } from "@/features/auth/hooks/useOnboardingGuard";
 import { MaintenanceScreen } from "@/features/maintenance/components/MaintenanceScreen";
 import { useAppSessionEnabled } from "@/features/pricing/hooks/useEntitlement";
@@ -111,6 +115,31 @@ const ShellTitleBar = ({ collapsed, showControls }: ShellTitleBarProps) => {
 export function MainLayoutShell({
   children,
 }: Readonly<{ children: ReactNode }>) {
+  const deletion = useCurrentUser()?.deletion;
+  // Nothing of the app mounts behind it: every request but restore would be refused.
+  if (deletion) return <LockedShell eraseAfter={deletion.erase_after} />;
+  return <AppShell>{children}</AppShell>;
+}
+
+/** Asks /me again: the account may have been restored on another device. */
+function RecheckUser() {
+  useFetchUser();
+  return null;
+}
+
+function LockedShell({ eraseAfter }: Readonly<{ eraseAfter: string }>) {
+  return (
+    <>
+      <Toaster position="top-right" />
+      <Suspense fallback={null}>
+        <RecheckUser />
+      </Suspense>
+      <AccountLockedScreen eraseAfter={eraseAfter} />
+    </>
+  );
+}
+
+function AppShell({ children }: Readonly<{ children: ReactNode }>) {
   const { isOpen, isMobileOpen, setOpen, setMobileOpen } = useLayoutSidebar();
   const isMobile = useIsMobile();
   const [defaultOpen, setDefaultOpen] = useState(true);

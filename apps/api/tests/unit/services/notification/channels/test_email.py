@@ -9,6 +9,7 @@ store are replaced with fakes that fail the test if the email path ever calls th
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 from unittest.mock import AsyncMock
@@ -20,6 +21,7 @@ import time_machine
 
 from app.config.settings import settings
 from app.constants.briefing import EditionVariant
+from app.constants.email import EmailKind, EmailTopic
 from app.constants.notifications import NotificationChannel, NotificationKind
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.users import user_repository
@@ -54,26 +56,18 @@ _EDITION_IMAGE_URL = (
 )
 
 
-def _expected_unsubscribe_url(user_id: str) -> str:
-    """Build the link the adapter must sign for this user.
+def _expected_unsubscribe_url(user_id: str, topic: str = "updates") -> str:
+    """Build the link the adapter must sign for this user and topic.
 
     Signed here with the same serializer the production helper uses rather
     than pasted as a literal, so the assertion proves the two agree — and so
     the file carries no string shaped like a live credential.
     """
-    token = URLSafeSerializer(_UNSUB_SECRET, salt=_SALT).dumps(user_id)
+    token = URLSafeSerializer(_UNSUB_SECRET, salt=_SALT).dumps([user_id, topic])
     return f"{_API_HOST}/api/v1/notifications/unsubscribe?token={token}"
 
 
-def _expected_unsubscribe_headers(user_id: str) -> dict[str, str]:
-    return {
-        "List-Unsubscribe": f"<{_expected_unsubscribe_url(user_id)}>",
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-    }
-
-
 _UNSUB_URL = _expected_unsubscribe_url(_USER_ID)
-_UNSUB_HEADERS = _expected_unsubscribe_headers(_USER_ID)
 _BRIEF_PAYLOAD: dict[str, Any] = {
     "kicker": "THE MORNING BRIEF",
     "template_family": "swiss",
@@ -177,7 +171,7 @@ def _adapter() -> EmailChannelAdapter:
 
 
 def _content(title: str = "Reminder", body: str = "Stand-up in 10 minutes") -> PlainEmail:
-    return PlainEmail(title=title, body=body)
+    return PlainEmail(title=title, body=body, kind=EmailKind.NOTIFICATION)
 
 
 _SEND = AsyncMock()
@@ -204,7 +198,6 @@ def _sent_body(send: AsyncMock) -> dict[str, Any]:
         "to": message.to,
         "subject": message.subject,
         "html": message.html,
-        "headers": message.headers,
     }
 
 
@@ -282,7 +275,7 @@ class TestEmailChannelAdapterContract:
     ) -> None:
         notification = _make_request(kind=NotificationKind.BRIEFING_NOTE)
 
-        assert await _adapter().transform(notification) == _content()
+        assert await _adapter().transform(notification) == replace(_content(), kind=EmailKind.BRIEF)
         stored_brief.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -427,6 +420,19 @@ class TestDeliverSkips:
         )
         assert not route.called
 
+    async def test_an_email_nobody_can_turn_off_is_not_a_notification(self) -> None:
+        receipt = replace(_content(), kind=EmailKind.BILLING)
+
+        with pytest.raises(ValueError, match="^a billing email is not a notification$"):
+            await _adapter().deliver(receipt, _USER_ID)
+
+    async def test_an_email_its_reader_turned_off_counts_as_skipped_not_delivered(self) -> None:
+        _SEND.return_value = False
+
+        status = await _adapter().deliver(_content(), _USER_ID)
+
+        assert (status.skipped, status.error_message) == (True, "email: updates is turned off")
+
     async def test_skips_when_user_not_found(self, user_on_file: AsyncMock) -> None:
         user_on_file.return_value = None
         route = _mock_send()
@@ -464,7 +470,6 @@ class TestDeliverRequestShape:
             "html": email_templates.render_plain_notification_email(
                 "Reminder", "Stand-up in 10 minutes", _UNSUB_URL
             ),
-            "headers": _UNSUB_HEADERS,
         }
         assert status.status == NotificationStatus.DELIVERED
         assert status.skipped is False
@@ -472,14 +477,14 @@ class TestDeliverRequestShape:
         assert status.delivered_at is not None
         assert status.error_message is None
 
-    async def test_unsubscribe_headers_are_per_user(self) -> None:
+    async def test_the_unsubscribe_link_is_per_user(self) -> None:
         route = _mock_send()
 
         await _adapter().deliver(_content(), "another-user")
 
-        headers = _sent_body(route)["headers"]
-        assert headers == _expected_unsubscribe_headers("another-user")
-        assert headers["List-Unsubscribe"] != _UNSUB_HEADERS["List-Unsubscribe"]
+        html = _sent_body(route)["html"]
+        assert _expected_unsubscribe_url("another-user") in html
+        assert _UNSUB_URL not in html
 
     async def test_missing_title_and_body_fall_back_to_defaults(self) -> None:
         route = _mock_send()
@@ -542,9 +547,9 @@ class TestDeliverBriefings:
 
         await _adapter().deliver(_EDITION_EMAIL, _USER_ID)
 
-        body = _sent_body(route)
-        assert f'href="{_UNSUB_URL}"' in body["html"]
-        assert body["headers"] == _UNSUB_HEADERS
+        link = _expected_unsubscribe_url(_USER_ID, "briefs")
+        assert f'href="{link}"' in _sent_body(route)["html"]
+        assert last_await(route).kwargs == {"kind": EmailKind.BRIEF, "user_id": _USER_ID}
 
     async def test_a_briefing_without_a_subject_falls_back_to_a_default(self) -> None:
         route = _mock_send()
@@ -594,4 +599,4 @@ def test_an_unsubscribe_link_cannot_be_signed_without_its_secret(
     monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", None)
 
     with pytest.raises(RuntimeError, match=r"^EMAIL_UNSUBSCRIBE_SECRET is not set$"):
-        build_unsubscribe_url("u-1")
+        build_unsubscribe_url("u-1", EmailTopic.TIPS)
