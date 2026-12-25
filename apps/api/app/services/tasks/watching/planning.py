@@ -32,7 +32,7 @@ from app.services.tasks.watching.looked import Unproven, Watched
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.rehearsing import would_notice
 from app.services.tasks.watching.value_look import currency_at, has_number, number_at, spots_for
-from app.utils.search import search_for_watch
+from app.utils.search import search_for_research
 from app.utils.timezone import Timezone
 from app.utils.url_safety import assert_safe_url_shape
 
@@ -120,7 +120,8 @@ async def _places(plan: questions.Plan) -> AsyncIterator[str]:
             yield url
     if plan.is_everywhere:
         return
-    for found in await search_for_watch(plan.search, WATCH_SEARCH_RESULTS):
+    # Looked for once, so with the best search there is; what is searched again and again is not.
+    for found in (await search_for_research(plan.search, WATCH_SEARCH_RESULTS)).results:
         if len(given) >= _PLACES_MAX:
             return
         if found.url not in given and _is_public(found.url):

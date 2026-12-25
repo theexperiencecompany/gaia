@@ -37,6 +37,17 @@ def test_a_list_has_each_thing_with_what_stands_beside_it_and_a_menu_comes_last(
     assert found[-1].entries[0].title.startswith("A very long menu entry")
 
 
+def test_short_headings_come_before_longer_lists_of_notes_under_them() -> None:
+    releases = "".join(
+        f"<section><h2><a href='/v{n}'>0.{n}.0</a></h2><ul>"
+        f"<li><a href='/pr/{n}'>Fix a long and winding thing number {n}</a></li></ul></section>"
+        for n in range(1, 5)
+    )
+    first, second = lists_on(read_page(releases, URL))
+    assert [entry.title for entry in first.entries] == ["0.1.0", "0.2.0", "0.3.0", "0.4.0"]
+    assert second.entries[0].title.startswith("Fix a long")
+
+
 def test_an_entry_whose_link_says_nothing_is_called_by_the_words_beside_it() -> None:
     cards = "".join(
         f"<li><a href='/n/{n}'><h3>Story number {n}</h3></a><a href='/n/{n}'>More</a></li>"

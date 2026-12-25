@@ -123,6 +123,7 @@ async def test_a_site_that_does_not_answer_is_out_of_reach(web: Web) -> None:
         "<title>Shop</title><h1>Sorry, you have been blocked</h1>",
         "<title>Are you a human?</title><p>One more step</p>",
         "<title>Shop</title><p>Checking your browser before you go on</p>",
+        "<title>Amazon.com</title><h4>Click the button below to continue shopping</h4>",
     ],
 )
 async def test_a_wall_is_never_read_as_a_page_nor_tried_with_a_browser(web: Web, wall: str) -> None:

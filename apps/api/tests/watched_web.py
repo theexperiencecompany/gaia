@@ -11,7 +11,7 @@ from unittest.mock import patch
 import httpx
 from pydantic import BaseModel
 
-from app.models.web_search_models import SearchResultItem
+from app.models.web_search_models import ResearchSearchResult, SearchResultItem
 from app.services.tasks.watching import fetching, planning, questions
 from app.utils.exceptions import FetchError
 
@@ -129,7 +129,7 @@ class Web:
                 patch.object(fetching, "open_public_http_url", _answer),
                 patch.object(fetching, "drawn_markup", self._draw),
                 patch.object(fetching, "search_for_watch", self._search),
-                patch.object(planning, "search_for_watch", self._search),
+                patch.object(planning, "search_for_research", self._search_once),
                 patch.object(questions, "ainvoke_structured", self.model),
             ]
             for stand_in in self._stand_ins:
@@ -146,6 +146,9 @@ class Web:
         found = self.finds.get(query, {})
         items = [SearchResultItem(url=url, title=title) for url, title in found.items()]
         return items[:count]
+
+    async def _search_once(self, query: str, count: int) -> ResearchSearchResult:
+        return ResearchSearchResult(results=await self._search(query, count))
 
     async def _draw(self, url: str) -> tuple[str, str]:
         """Draw a page as a browser would; one whose scripts add nothing stays as it is served."""
