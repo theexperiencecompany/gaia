@@ -14,13 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMFUL, HOUR, ME, MINUTE, World
 from tests.helpers import present
+import time_machine
 
 from app.constants.briefing import (
     DAILY_BRIEFING_TASK_KEY,
     WEEKLY_DIGEST_TASK_KEY,
     BriefingKind,
 )
-from app.constants.tasks import TaskDelivery, TaskFlag
+from app.constants.tasks import TaskAssignee, TaskDelivery, TaskFlag
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -283,6 +284,28 @@ async def test_the_brief_sees_each_task_where_it_belongs(world: World) -> None:
     assert {t.id for t in reads.open_own} == {mine, dated}
     assert [t.id for t in reads.reminders] == [bell]
     assert reads.own_todos(resolve_clock(world.zone)).overdue == 1
+
+
+async def test_one_ticked_for_the_day_is_open_again_the_moment_its_next_day_begins(
+    world: World,
+) -> None:
+    daily = {"kind": "schedule", "cron": "0 0 * * *"}
+    task = await world.make(daily, assignee="user", title="Stretch")
+    await world.change(task, is_done=True)
+    again = present(present(await task_repository.get(task, user_id=ME)).done_until)
+    for moment, is_open in ((again - timedelta(seconds=1), False), (again, True)):
+        with time_machine.travel(moment, tick=False):
+            reads = await read_work(ME, world.now)
+        assert [t.id for t in reads.open_own] == ([task] if is_open else [])
+
+
+async def test_what_gaia_set_up_for_everyone_is_not_told_as_work_in_hand(world: World) -> None:
+    given = {"user_id": ME, "assignee": TaskAssignee.GAIA}
+    for id_, key in (("built-in", "a_built_in"), ("asked-for", None)):
+        await task_repository.create(
+            TaskDocument.model_validate({"id": id_, "title": id_, "system_key": key, **given})
+        )
+    assert [t.id for t in (await read_work(ME, world.now)).open_tracked] == ["asked-for"]
 
 
 async def test_what_was_done_is_told_by_who_did_it(world: World) -> None:
