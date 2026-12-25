@@ -77,6 +77,7 @@ vi.mock("sonner-native", () => ({
 }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("expo-image", () => ({ Image: () => null }));
+vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 vi.mock("uniwind", () => ({
   Uniwind: {
     currentTheme: "dark",
@@ -88,6 +89,7 @@ vi.mock("uniwind", () => ({
     Array.isArray(name) ? name.map(() => "#fff") : "#fff",
   useResolveClassNames: () => ({ color: "#fff", width: 16, height: 16 }),
   withUniwind: <T>(component: T) => component,
+  ScopedTheme: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("@/ui/glass-support", () => ({
   liquidGlassAvailable: true,
