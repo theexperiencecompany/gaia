@@ -180,9 +180,7 @@ describe("endingOf", () => {
 });
 
 it("only names states the animated file has", async () => {
-  const file = await readFile(
-    new URL("../../../assets/mascot/gaia-mascot.riv", import.meta.url),
-  );
+  const file = await readFile(new URL("../sign-in/gaia.riv", import.meta.url));
   const missing = MASCOT_STATES.filter((state) => !file.includes(state));
   expect(missing).toEqual([]);
 });

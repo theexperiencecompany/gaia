@@ -16,7 +16,7 @@ export interface Activity {
   date?: { day: number; month: string };
 }
 
-export interface Mascot {
+export interface MascotHandle {
   act: (activity: Activity) => void;
   /** Where to look, each way from -1 to 1. */
   lookTowards: (x: number, y: number) => void;
@@ -51,7 +51,7 @@ function open(canvas: HTMLCanvasElement, files: MascotFiles): Promise<Rive> {
 export async function wakeMascot(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
-): Promise<Mascot> {
+): Promise<MascotHandle> {
   const rive = await open(canvas, files);
   const settings = rive.viewModelInstance;
   if (!settings) throw new Error("GAIA's animation has no settings");

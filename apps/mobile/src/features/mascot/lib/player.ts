@@ -26,7 +26,7 @@ let file: Promise<RiveFile> | null = null;
 /** The animated file, read once and shared by every GAIA in the app. */
 export function mascotFile(): Promise<RiveFile> {
   file ??= RiveFileFactory.fromSource(
-    require("../../../../../../libs/shared/assets/mascot/gaia-mascot.riv"),
+    require("../../../../../../libs/shared/ts/src/sign-in/gaia.riv"),
     undefined,
   ).catch((error: unknown) => {
     file = null;
