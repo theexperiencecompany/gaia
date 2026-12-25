@@ -833,6 +833,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/live/{code}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Lapsed Live View
+         * @description Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.
+         */
+        post: operations["browser_reopen_lapsed_live_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/browser/logins": {
         parameters: {
             query?: never;
@@ -6097,8 +6117,8 @@ export interface paths {
          * @description Handle incoming Composio webhooks — trigger messages and connection lifecycle.
          *
          *     Routes events to the appropriate handler based on event type.
-         *     Returns 200 immediately; task matching and queueing, and the connection
-         *     expiry transition, happen in a fire-and-forget background task.
+         *     Returns 200 once the work is queued; task matching and queueing, and the
+         *     connection expiry transition, happen in the queue's own worker.
          */
         post: operations["composio_webhook_webhook_composio"];
         delete?: never;
@@ -12905,7 +12925,7 @@ export interface components {
          * @description Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.
          * @enum {integer}
          */
-        LiveViewCloseCode: 4404;
+        LiveViewCloseCode: 4404 | 4410;
         /**
          * LiveViewTokenResponse
          * @description A short-lived takeover token for opening the cross-origin live view.
@@ -17086,7 +17106,7 @@ export interface components {
          * @description Why a run that did not succeed ended; a successful or running one has none.
          * @enum {string}
          */
-        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "stopped" | "playbook_fallback_failed";
+        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "owner_leaving" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "stopped" | "playbook_fallback_failed";
         /** SandboxExecuteRequest */
         SandboxExecuteRequest: {
             /** Data */
@@ -25018,6 +25038,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HandoffDecisionResponse"];
                 };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_reopen_lapsed_live_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
