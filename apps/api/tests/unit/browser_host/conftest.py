@@ -13,7 +13,7 @@ launched engine process, so the host never spawns one.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -138,7 +138,9 @@ class FakeMux:
         self._forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._reply_sinks: list[Sink] = []
         # What the host's page sleeper reads and sets on a connection (sleeping.py).
-        self.before_write: Callable[[dict[str, Any]], None] = lambda _command: None
+        self.before_write: Callable[[dict[str, Any]], Awaitable[None]] = AsyncMock()
+        #: The sessions whose page was given a turn to catch up, in order.
+        self.caught_up: list[str] = []
         self.owes_reply = False
 
     async def _hang(self) -> None:
@@ -158,6 +160,9 @@ class FakeMux:
         """Stand in for the CdpMux constructor: one fake, however many times it is built."""
         self.urls.append(url)
         return self
+
+    async def catch_up(self, session_id: str) -> None:
+        self.caught_up.append(session_id)
 
     @property
     def closed(self) -> bool:

@@ -95,6 +95,9 @@ class PageSleeper:
         self._cell_until = 0.0
         self._requests: set[str] = set()
         self._stopped: list[psutil.Process] = []
+        # How often the pages were woken, and at which wake each CDP session last let its page catch up.
+        self._wakes = 0
+        self._caught_up: dict[str, int] = {}
         # What the last lookup found, until a frame changes or it grows old.
         self._known: list[psutil.Process] | None = None
         self._known_until = 0.0
@@ -121,13 +124,17 @@ class PageSleeper:
             self._task.cancel()
         self._wake()
 
-    def _before_write(self, frame: CdpFrame) -> None:
+    async def _before_write(self, frame: CdpFrame) -> None:
         command = SentCommand.model_validate(frame)
         if command.method in _NEEDS_NO_PAGE:
             return
         if command.method not in _READS and not command.params.throw_on_side_effect:
             self._last_acted = self._now()
         self._note_use()
+        session = command.session_id
+        if session and self._caught_up.get(session, 0) != self._wakes:
+            self._caught_up[session] = self._wakes
+            await self._mux.catch_up(session)
 
     def _note_use(self) -> None:
         self._uses += 1
@@ -236,6 +243,7 @@ class PageSleeper:
 
     def _wake(self) -> None:
         stopped, self._stopped = self._stopped, []
+        self._wakes += bool(stopped)
         for process in stopped:
             _signalled(process.resume)
 

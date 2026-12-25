@@ -17,7 +17,7 @@ sharing the connection never sees, adopts or loses it.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 import contextlib
 import json
 from typing import Any, Protocol
@@ -38,6 +38,8 @@ _CONNECTION_CLOSED = "browser session connection closed"
 
 # How long a close waits for the engine's half of the handshake; a dead engine never sends it.
 _CLOSE_TIMEOUT_SECONDS = 2.0
+# The longest a woken page holds up its next command: one behind a dialog never answers.
+_CATCH_UP_SECONDS = 0.25
 
 # How long an engine that has published its endpoint gets to answer the websocket upgrade.
 CDP_HANDSHAKE_TIMEOUT_SECONDS = 10.0
@@ -134,8 +136,10 @@ class CdpMux:
         self._attaching: dict[str, int] = {}
         self._withheld: list[CdpFrame] = []
         self._closed = asyncio.Event()
-        # Gets each command right before it is written: a sleeping session wakes there (sleeping.py).
-        self.before_write: Callable[[CdpFrame], None] = _nothing
+        # Awaited with each command right before it is written: a sleeping session wakes there (sleeping.py).
+        self.before_write: Callable[[CdpFrame], Awaitable[None]] = _nothing
+        # Commands leave in the order they came, also while one waits on a waking page.
+        self._writing = asyncio.Lock()
 
     async def start(self) -> None:
         """Open the connection and begin reading; every consumer shares what this returns."""
@@ -297,13 +301,39 @@ class CdpMux:
         return mux_id
 
     async def _write(self, message: CdpFrame) -> None:
-        ws = self._ws
+        async with self._writing:
+            self._open_socket()
+            await self.before_write(message)
+            await self._open_socket().send(json.dumps(message))
+
+    def _open_socket(self) -> websockets.ClientConnection:
         # The socket outlives an engine-side hang-up (close() still has to release
         # it), so the end of the read loop — not a None ws — is what says it is over.
-        if ws is None or self._closed.is_set():
+        if self._ws is None or self._closed.is_set():
             raise CdpConnectionClosed(_CONNECTION_CLOSED)
-        self.before_write(message)
-        await ws.send(json.dumps(message))
+        return self._ws
+
+    async def catch_up(self, session_id: str) -> None:
+        """Give a page that was just woken a turn to run what fell due while it slept; for before_write alone.
+
+        Without one, up to a third of first reads saw the page as it was before. It answers
+        nothing the page can see, and goes ahead of the command being written.
+        """
+        mux_id = self._allocate()
+        answered: asyncio.Future[CdpFrame] = asyncio.get_running_loop().create_future()
+        self._pending[mux_id] = answered
+        # A late answer has nobody waiting, which is no fault.
+        self._reply_hooks[mux_id] = _ignore_reply
+        question = {
+            "id": mux_id,
+            "sessionId": session_id,
+            "method": "Runtime.evaluate",
+            "params": {"expression": "0"},
+        }
+        await self._open_socket().send(json.dumps(question))
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(answered, _CATCH_UP_SECONDS)
+        self._pending.pop(mux_id, None)
 
     async def _read_loop(self) -> None:
         ws = self._ws
@@ -421,7 +451,11 @@ class CdpMux:
                 future.set_exception(exc)
 
 
-def _nothing(_command: CdpFrame) -> None:
+def _ignore_reply(_reply: CdpFrame | None) -> None:
+    """Take a reply nobody needs."""
+
+
+async def _nothing(_command: CdpFrame) -> None:
     """Do nothing before a write: the default for a connection nothing sleeps behind."""
 
 

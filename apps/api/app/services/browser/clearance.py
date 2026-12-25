@@ -38,6 +38,19 @@ def _host(cookie: StorageStateCookie) -> str:
     return (cookie.get("domain") or "").removeprefix(".")
 
 
+def _is_clearance(cookie: StorageStateCookie) -> bool:
+    return cookie.get("name") in BROWSER_CLEARANCE_COOKIES
+
+
+def _expires(cookie: StorageStateCookie) -> float:
+    return cookie.get("expires") or 0
+
+
+def _unexpired(state: StorageState) -> list[StorageStateCookie]:
+    now = time.time()
+    return [cookie for cookie in state.get("cookies", []) if _expires(cookie) > now]
+
+
 def _enabled() -> bool:
     return settings.BROWSER_PERSIST_LOGINS and bool(settings.BROWSER_STATE_ENCRYPTION_KEY)
 
@@ -48,11 +61,9 @@ async def _load(user_id: str) -> list[StorageStateCookie]:
     if not isinstance(blob, str):
         return []
     try:
-        jar: StorageState = decrypt_state(blob)
+        return _unexpired(decrypt_state(blob))
     except InvalidToken:
         return []
-    now = time.time()
-    return [cookie for cookie in jar.get("cookies", []) if (cookie.get("expires") or 0) > now]
 
 
 async def _store(user_id: str, cookies: list[StorageStateCookie]) -> None:
@@ -77,12 +88,7 @@ async def remember_clearance(user_id: str, state: StorageState) -> None:
     """Keep the clearance cookies in a finished browser's state, beside those of the user's other sites."""
     if not _enabled():
         return
-    now = time.time()
-    fresh = {
-        _identity(cookie): cookie
-        for cookie in state.get("cookies", [])
-        if cookie.get("name") in BROWSER_CLEARANCE_COOKIES and (cookie.get("expires") or 0) > now
-    }
+    fresh = {_identity(cookie): cookie for cookie in _unexpired(state) if _is_clearance(cookie)}
     if not fresh:
         return
     kept = {_identity(cookie): cookie for cookie in await _load(user_id)}

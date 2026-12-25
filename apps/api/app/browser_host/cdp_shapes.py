@@ -245,6 +245,7 @@ class SentCommand(CdpModel):
     """A command about to reach the engine: its method, and whether V8 stops its script at a side effect."""
 
     method: str = ""
+    session_id: str = ""
     params: _ScriptParams = Field(default_factory=_ScriptParams)
 
 

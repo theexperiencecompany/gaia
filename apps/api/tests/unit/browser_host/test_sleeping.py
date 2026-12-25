@@ -127,7 +127,7 @@ async def test_a_command_wakes_the_pages_before_it_is_written(session: _Session)
     await asyncio.sleep(_QUIET + _TICK)
     assert session.page.stopped
 
-    session.mux.before_write(_ACTION)
+    await session.mux.before_write(_ACTION)
 
     assert not session.page.stopped
     await asyncio.sleep(_QUIET + _TICK)
@@ -141,11 +141,11 @@ def test_a_question_the_browser_answers_itself_neither_wakes_the_page_nor_keeps_
     @_simulated
     async def scenario(session: _Session) -> None:
         await asyncio.sleep(_QUIET - _TICK)
-        session.mux.before_write({"method": method})
+        await session.mux.before_write({"method": method})
         await asyncio.sleep(2 * _TICK)
         assert session.page.stopped
 
-        session.mux.before_write({"method": method})
+        await session.mux.before_write({"method": method})
 
         assert session.page.stopped
 
@@ -166,7 +166,7 @@ def test_a_page_that_was_only_read_sleeps_again_as_soon_as_it_has_answered(
     @_simulated
     async def scenario(session: _Session) -> None:
         await asyncio.sleep(_QUIET + _TICK)
-        session.mux.before_write(read)
+        await session.mux.before_write(read)
         session.mux.owes_reply = True
         await asyncio.sleep(3 * _QUIET)
         assert not session.page.stopped
@@ -193,8 +193,8 @@ def test_a_read_does_not_cut_short_the_time_a_page_has_to_react_to_an_action(
     @_simulated
     async def scenario(session: _Session) -> None:
         await asyncio.sleep(_QUIET + _TICK)
-        session.mux.before_write(action)
-        session.mux.before_write(_READ)
+        await session.mux.before_write(action)
+        await session.mux.before_write(_READ)
         await asyncio.sleep(_QUIET - _TICK)
         assert not session.page.stopped
         await asyncio.sleep(2 * _TICK)
@@ -206,13 +206,41 @@ def test_a_read_does_not_cut_short_the_time_a_page_has_to_react_to_an_action(
 @_simulated
 async def test_a_cell_that_only_read_lets_the_page_sleep_once_it_ends(session: _Session) -> None:
     session.sleeper.note_cell(60)
-    session.mux.before_write(_READ)
+    await session.mux.before_write(_READ)
     await asyncio.sleep(3 * _QUIET)
     assert not session.page.stopped
 
     session.sleeper.note_cell(0)
     await asyncio.sleep(_TICK)
     assert session.page.stopped
+
+
+@_simulated
+async def test_a_woken_page_catches_up_once_in_each_session_before_its_first_command(
+    session: _Session,
+) -> None:
+    await session.mux.before_write({**_READ, "sessionId": "agent"})
+    assert session.mux.caught_up == []
+
+    for wake in range(1, 3):
+        await asyncio.sleep(_QUIET + _TICK)
+        assert session.page.stopped
+        await session.mux.before_write({"method": "Target.activateTarget"})
+        for cdp_session in ("agent", "agent", "host"):
+            await session.mux.before_write({**_READ, "sessionId": cdp_session})
+        assert session.mux.caught_up == ["agent", "host"] * wake
+
+
+@_simulated
+async def test_a_page_woken_for_a_cell_still_catches_up_before_the_cells_first_command(
+    session: _Session,
+) -> None:
+    await asyncio.sleep(_QUIET + _TICK)
+    session.sleeper.note_cell(60)
+
+    await session.mux.before_write({**_READ, "sessionId": "agent"})
+
+    assert session.mux.caught_up == ["agent"]
 
 
 @_simulated
@@ -321,7 +349,7 @@ async def test_the_page_runs_until_the_last_live_viewer_leaves(session: _Session
 async def test_a_command_during_the_lookup_calls_the_sleep_off(session: _Session) -> None:
     async def used_meanwhile() -> None:
         session.on_lookup = None
-        session.mux.before_write(_ACTION)
+        await session.mux.before_write(_ACTION)
 
     session.on_lookup = used_meanwhile
     await asyncio.sleep(_QUIET + _TICK)
@@ -333,7 +361,7 @@ async def test_a_command_during_the_lookup_calls_the_sleep_off(session: _Session
 
 
 async def _sleep_again(session: _Session) -> None:
-    session.mux.before_write(_ACTION)
+    await session.mux.before_write(_ACTION)
     await asyncio.sleep(_QUIET + _TICK)
     assert session.page.stopped
 
@@ -407,7 +435,7 @@ def test_a_failed_lookup_leaves_the_page_awake_says_so_and_is_retried_on_the_nex
         assert log.warning.call_args.kwargs == {"error_type": type(failure).__name__}
 
         session.on_lookup = None
-        session.mux.before_write(_ACTION)
+        await session.mux.before_write(_ACTION)
         await asyncio.sleep(_QUIET + _TICK)
         assert session.page.stopped
 
@@ -421,7 +449,7 @@ async def test_a_closed_connection_ends_the_watch(session: _Session) -> None:
 
     session.on_lookup = closed
     await asyncio.sleep(_QUIET + _TICK)
-    session.mux.before_write(_ACTION)
+    await session.mux.before_write(_ACTION)
     await asyncio.sleep(10 * _LOADING)
     assert session.lookups == 1
 
@@ -435,11 +463,11 @@ async def test_a_process_that_exited_is_skipped_and_the_others_still_stop_and_wa
     assert session.page.stopped
 
     exits_asleep = _Process()
-    session.mux.before_write(_ACTION)
+    await session.mux.before_write(_ACTION)
     session.found = [exits_asleep, session.page]
     await asyncio.sleep(_QUIET + _TICK)
     exits_asleep.gone = True
-    session.mux.before_write(_ACTION)
+    await session.mux.before_write(_ACTION)
     assert not session.page.stopped
 
 
@@ -470,7 +498,7 @@ def test_a_real_process_is_stopped_and_continued() -> None:
         await asyncio.sleep(_QUIET + _TICK)
         # The kernel reports the change of state itself, however busy the machine is.
         assert os.WIFSTOPPED(_next_change(child.pid, os.WUNTRACED))
-        session.mux.before_write(_ACTION)
+        await session.mux.before_write(_ACTION)
         assert os.WIFCONTINUED(_next_change(child.pid, os.WCONTINUED))
 
     try:

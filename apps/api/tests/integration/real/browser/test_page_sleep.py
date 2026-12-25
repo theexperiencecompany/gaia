@@ -22,6 +22,7 @@ from tests.integration.real.browser._stack.stack import required_binary
 
 _DEADLINE_SECONDS = BROWSER_SLEEP_LOADING_SECONDS + 10
 _POLL_SECONDS = 0.1
+_LATE_CHANGES = 14
 #: Chrome resolves every name under localhost to this machine, so only the refusal can stop it.
 _AD_HOST = "ads.localhost"
 #: Counts its own ticks and every sign of being hidden or frozen.
@@ -49,7 +50,7 @@ document.querySelector('button').onclick = () => clicked.play();
 #: Changes itself, asking the network for nothing, well after the session has gone quiet.
 _LATE = b"""<!doctype html><title>ticking</title><p>searching</p><script>
 window.ticks = 0; setInterval(() => ticks++, 50);
-window.search = () => setTimeout(() => document.querySelector('p').textContent = '3 results', 1200);
+window.search = n => setTimeout(() => document.querySelector('p').textContent = 'result ' + n, 750);
 </script>"""
 
 
@@ -219,12 +220,14 @@ async def test_a_page_cannot_reach_an_ad_host_or_its_subdomains_but_reaches_its_
 async def test_a_change_the_page_had_due_while_it_slept_is_there_on_the_next_read(
     host: BrowserHost, site: str
 ) -> None:
+    """Repeated: a read that raced the page's own timers lost to them one time in four."""
     session = await _open(host, f"{site}late")
-    await _read(session, "search()")
-    await _until_asleep(session)
-    await asyncio.sleep(1.5)
+    for n in range(_LATE_CHANGES):
+        await _read(session, f"search({n})")
+        await _until_asleep(session)
+        await asyncio.sleep(0.4)
 
-    assert await _read(session, "document.querySelector('p').textContent") == "3 results"
+        assert await _read(session, "document.querySelector('p').textContent") == f"result {n}"
 
 
 async def test_checking_on_a_sleeping_session_names_its_page_without_waking_it(
