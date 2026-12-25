@@ -87,6 +87,7 @@ from app.models.task_models import (
     TaskTriggerDocument,
     TaskUpdate,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.models.workflow_models import TriggerType
@@ -378,8 +379,11 @@ async def test_an_answer_goes_to_the_mail_code_and_is_told_what_came_of_it(
     question = await open_question_of(ME, WaiterKind.TASK, task)
     assert question is not None
 
-    assert await resume_with_answer(question, "The second floor", "reply")
-    assert (await _brief_of_the_agent(task)).answered == "The second floor"
+    words = "The second floor"
+    assert await resume_with_answer(question, words, "reply", typed=words)
+    assert (await _brief_of_the_agent(task)).answered == TypedAnswer(
+        question="Which floor plan does Priya mean?", words=words
+    )
     gmail.says = [
         decision(draft="write", draft_text="Second floor.", tell_now=True, message="Draft saved.")
     ]
@@ -809,8 +813,9 @@ async def test_what_comes_of_left_over_work_waits_unless_the_user_does(
     db: AsyncEngine, gmail: Mailbox, said: dict[str, object], answered: bool, can_wait: bool
 ) -> None:
     task = await _follow()
-    if answered:
-        yes = TaskAnswer(note="The user answered: Business", answered="The business one")
+    typed = TypedAnswer(question="Which account?", words="The business one") if answered else None
+    if typed:
+        yes = TaskAnswer(note="The user answered: Business", answered=typed)
         await task_event_repository.answer(ME, task, "question:1", yes, datetime.now(UTC))
         gmail.receive(THREAD, NOW - 3 * DAY)
     else:
@@ -820,7 +825,7 @@ async def test_what_comes_of_left_over_work_waits_unless_the_user_does(
     brief = await _brief_of_the_agent(task)
     assert brief.can_wait is can_wait
     # Their yes to the thread's question is their word for the work it leads to.
-    assert brief.answered == ("The business one" if answered else None)
+    assert brief.answered == typed
 
 
 @pytest.mark.parametrize(
@@ -2043,11 +2048,12 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     # A stranger's mail named the task, and code wrote both notes: neither is the user's word.
     assert (request.their_words, request.answered) == (TheirWords(), None)
 
-    yes = TaskAnswer(note="The user answered: yes, do", conversation_id="c1", answered="yes, do")
+    typed = TypedAnswer(question="Shall I make it?", words="yes, do")
+    yes = TaskAnswer(note="The user answered: yes, do", conversation_id="c1", answered=typed)
     payload = {"payload": yes.model_dump(mode="json")}
     await agent.do_with_agent(await _task(task), run, [answered.model_copy(update=payload)])
     request = asked.pop()
-    assert (request.their_words, request.answered) == (TheirWords(), "yes, do")
+    assert (request.their_words, request.answered) == (TheirWords(), typed)
 
 
 async def test_what_the_user_called_their_own_task_is_their_word(
