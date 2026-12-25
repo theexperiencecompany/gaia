@@ -10,7 +10,7 @@ subclass seam: they take SQLAlchemy clauses and return documents. See CLAUDE.md 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import ClassVar, Generic, TypeVar, cast
+from typing import ClassVar, Generic, TypeVar, cast, override
 
 import asyncpg
 from pydantic import BaseModel
@@ -418,6 +418,16 @@ class UserScopedPostgresRepository(_PostgresBase[TUserDoc, TUpdate], abstract=Tr
 
     async def get(self, doc_id: str, *, user_id: str) -> TUserDoc | None:
         return await self._read_entity(doc_id, user_id)
+
+    @override
+    async def _read_entity(self, doc_id: str, owner: str | None) -> TUserDoc | None:
+        """Refuse a read for nobody: with no owner to pin it to, it would find anybody's row."""
+        if owner is None:
+            raise RepositoryMisconfiguredError(
+                message=f"{type(self).__name__} read names no user_id",
+                why="a user-scoped read must say whose rows it reads",
+            )
+        return await super()._read_entity(doc_id, owner)
 
     async def update(self, doc_id: str, *, user_id: str, update: TUpdate) -> TUserDoc | None:
         return await self._apply_update(doc_id, update, self._owned_by(user_id))

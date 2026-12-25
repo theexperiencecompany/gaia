@@ -161,6 +161,16 @@ async def test_finished_work_gaia_reopens_keeps_nothing_they_said_for_the_old(
     assert await _words(asked) == ("tell Acme no",)
 
 
+async def test_only_opening_finished_work_again_makes_it_new(say: Say) -> None:
+    await say("chat", "answer Acme, accept any date they offer")
+    asked = await _make(TaskOrigin.CHAT, "chat")
+    # Open all along, and then finished but left so.
+    await _edit(asked, ByGaia("gaias"), is_done=False)
+    await _edit(asked, is_done=True)
+    await _edit(asked, ByGaia("gaias"), priority="low")
+    assert await _words(asked) == ("answer Acme, accept any date they offer",)
+
+
 async def test_work_they_reopen_themselves_stands_on_what_it_stood_on(say: Say) -> None:
     await say("chat", "answer Acme, accept any date they offer")
     asked = await _make(TaskOrigin.CHAT, "chat")

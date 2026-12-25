@@ -23,7 +23,11 @@ import { applyLaunchAtLogin } from "./launch-at-login";
 let tray: Tray | null = null;
 
 function trayImage(): Electron.NativeImage {
-  return nativeImage.createFromPath(resourcePath("icons/24x24.png"));
+  const isMac = process.platform === "darwin";
+  return nativeImage.createFromPath(
+    // macOS colours a "Template" image to suit the menu bar.
+    resourcePath(isMac ? "icons/trayTemplate.png" : "icons/24x24.png"),
+  );
 }
 
 const DEVICE_LABEL =
@@ -32,6 +36,11 @@ const DEVICE_LABEL =
 function statusLabel(status: BridgeStatus): string {
   if (!status.paired) return `${DEVICE_LABEL}: not connected`;
   return status.running ? `${DEVICE_LABEL}: online` : `${DEVICE_LABEL}: paused`;
+}
+
+/** Where the tray icon is on screen, or null while there is none. */
+export function getTrayBounds(): Electron.Rectangle | null {
+  return tray && !tray.isDestroyed() ? tray.getBounds() : null;
 }
 
 /** Tray actions that need the main window, owned by the app lifecycle. */
