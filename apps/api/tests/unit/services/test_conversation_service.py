@@ -46,6 +46,7 @@ from app.services.conversation_service import (
     batch_sync_conversations,
     create_conversation_service,
     delete_all_conversations,
+    delete_checkpoint_threads,
     delete_conversation,
     delete_todo_conversations,
     get_conversation,
@@ -800,3 +801,7 @@ class TestRequireOwnedConversation:
             "CONVERSATION_NOT_FOUND",
             "Conversation not found",
         )
+
+
+async def test_no_conversations_have_no_checkpoint_threads_to_delete() -> None:
+    assert await delete_checkpoint_threads([]) == 0

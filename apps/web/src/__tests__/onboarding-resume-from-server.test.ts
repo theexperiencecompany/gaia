@@ -39,10 +39,10 @@ const onboardingBlock = (
   preferences,
 });
 
-const answeredOnServer = onboardingBlock({
-  profession: "founder",
-  needs: ["inbox", "reminders"],
-});
+const answeredOnServer: OnboardingData = {
+  ...onboardingBlock({ profession: "founder", needs: ["inbox", "reminders"] }),
+  steps_reached: ["started", "questions_answered"],
+};
 
 function renderWizard(onboarding: OnboardingData | undefined) {
   return renderHook(() => {
@@ -70,17 +70,30 @@ describe("a device with no draft resumes from the account's answers", () => {
   });
 
   it.each([
-    [["started", "paid_reveal_seen"], "platformPick"],
-    [["started", "paywall_reached"], "paidReveal"],
-    [undefined, "paidReveal"],
+    [["questions_answered", "paid_reveal_seen"], "platformPick"],
+    [["questions_answered", "paywall_reached"], "paidReveal"],
+    [["questions_answered"], "paidReveal"],
   ] as const)("after steps %j a paying user is at %s", (steps, stage) => {
     const { result } = renderWizard({
       ...answeredOnServer,
-      steps_reached: steps && [...steps],
+      steps_reached: [...steps],
     });
 
     expect(getStage(result.current, true)).toBe(stage);
   });
+
+  it.each([
+    [{ profession: "founder" }, 1],
+    [{ profession: "founder", needs: ["inbox" as const] }, 2],
+  ])(
+    "resumes part-way answers %j at question index %i",
+    (preferences, index) => {
+      const { result } = renderWizard(onboardingBlock(preferences));
+
+      expect(result.current.questionIndex).toBe(index);
+      expect(result.current.preferencesPersisted).toBe(false);
+    },
+  );
 
   it("still starts at question one for an account that has answered nothing", () => {
     const { result } = renderWizard(onboardingBlock({}));

@@ -50,7 +50,7 @@ from app.models.nurture_models import NurtureStepStatus
 from app.models.onboarding_models import ProfileCardDesign
 from app.models.user_instructions_models import InstructionsEditor
 from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase, UserDocument
-from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
+from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep, WhyLeftReason
 
 #: The hours of a local day a quiet-hours window may start or end on.
 _HOUR_RANGE = "BETWEEN 0 AND 23"
@@ -87,6 +87,9 @@ class UserRow(Base):
     )
     notification_channel_prefs: Mapped[dict[str, object] | None] = mapped_column(
         jsonb(), comment="Per-channel notification opt-ins, read and written whole"
+    )
+    email_topic_prefs: Mapped[dict[str, bool] | None] = mapped_column(
+        jsonb(), comment="EmailTopic name to on/off; a topic not listed is on"
     )
     chat_channel_priority: Mapped[list[str] | None] = mapped_column(array_of(Text))
     starred_voice_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
@@ -297,6 +300,23 @@ class UserNurtureEventRow(Base):
     __table_args__ = (
         one_of("status", members(NurtureStepStatus)),
         Index("ix_user_nurture_events_user_id", "user_id"),
+    )
+
+
+class UserWhyLeftRow(Base):
+    """A user's answer link for "What stopped you?", and the answer once given."""
+
+    __tablename__ = "user_why_left"
+
+    user_id: Mapped[str] = user_id_column()
+    token: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("user_id"),
+        UniqueConstraint("token"),
+        one_of("reason", members(WhyLeftReason)),
     )
 
 

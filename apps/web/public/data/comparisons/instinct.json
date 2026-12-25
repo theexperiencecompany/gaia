@@ -1,72 +1,90 @@
 {
   "competitorAdvantages": [
-    "Dead simple: if you can send a text, you can use Instinct",
-    "Focused on travel and errands, so the experience stays tight"
+    "Free at the moment",
+    "Can phone a business for you",
+    "Works in group chats, even with friends who don't have an account",
+    "Checks out for you once you approve"
   ],
-  "description": "Instinct handles travel and errands by text and call. GAIA matches that habit and adds source-available code, deep integrations, and self-hosting.",
-  "domain": "instinct.co",
+  "description": "Instinct handles errands by text or phone: tables, flights, bills. GAIA does that kind of work and goes further into your job, from iMessage, WhatsApp, Telegram, Slack and Discord, with public code.",
+  "domain": "instinct.com",
   "faqs": [
     {
-      "answer": "Yes. GAIA works in WhatsApp and Telegram as well as on the web, so you can text it tasks the same way. The difference is source-available code, deep integrations, and memory that spans every tool you connect.",
-      "question": "Can I text GAIA like I text Instinct?"
+      "question": "What is the main difference between GAIA and Instinct?",
+      "answer": "Instinct is built for errands: bookings, bills, shopping. GAIA covers those kinds of jobs and your work, with research, documents, follow-ups and weekly routines across tools like Slack, Notion and GitHub. GAIA's code is also public."
     },
     {
-      "answer": "Instinct is the faster handoff for a single errand by text. GAIA is the better pick when you want that same help in an open, self-hostable system with broader integrations.",
-      "question": "When is Instinct the better choice?"
+      "question": "Does Instinct still work on WhatsApp?",
+      "answer": "Only in Europe, Brazil and Turkey. Meta restricted other companies' assistants on WhatsApp from December 14, 2026. Elsewhere you can use Instinct in text messages, on Telegram or Signal, or in its own apps."
+    },
+    {
+      "question": "What does GAIA cost compared with Instinct?",
+      "answer": "Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month. Instinct costs nothing for now, though its terms allow fees later. Self-hosting GAIA is free for personal, noncommercial use."
     }
   ],
   "gaiaAdvantages": [
-    "Text GAIA in WhatsApp and Telegram, not just on the web",
-    "Reads your email and calendar before acting on a request",
-    "Graph-based memory that carries context across weeks",
-    "Deep integrations instead of a single texting channel",
-    "Source-available, self-hostable via Docker"
+    "Covers work as well as errands, in the tools your team uses",
+    "Web and desktop apps when a chat is too small for the job",
+    "Runs weekly jobs from one sentence",
+    "Never trains AI on your data",
+    "Public code you can read and host yourself"
   ],
-  "intro": "Instinct nailed one thing: handing off an errand by text or call. You reach it over WhatsApp, iMessage, or email, and it works across your connected apps and devices. GAIA respects that habit and meets you in WhatsApp and Telegram too. The difference is control. GAIA is source-available and self-hostable, with deep integrations and memory that spans all your tools, so the errand connects to the rest of your work in a system you can inspect.",
+  "intro": "Instinct, from Spear Street, made the assistant you text popular. You ask it to book a table, find a flight home or pay this month's bills, and it uses a phone and a computer to get it done. It works in your text messages, on Telegram and Signal, by phone call, and in its own iPhone and Android apps.\n\nOne thing changed this month. Since December 14, 2026 Instinct is off WhatsApp, except in Europe, Brazil and Turkey.\n\nGAIA shares the habit: you text it, it does the job. It adds the work side of life, in tools like Slack, Notion, Linear and GitHub, plus web and desktop apps for longer jobs. Its code is public, so you can see how it works or host it yourself.",
   "keywords": [
     "GAIA vs Instinct",
     "Instinct vs GAIA",
-    "Instinct SMS comparison",
-    "Instinct AI review"
+    "instinct ai review",
+    "instinct vs muse",
+    "instinct ai comparison",
+    "ai assistant you can text"
   ],
-  "metaDescription": "Compare GAIA and Instinct for AI help over text. Instinct runs errands by text and call while GAIA adds source-available code, deep tools, and self-hosting.",
-  "metaTitle": "GAIA vs Instinct: Open AI OS vs Text Agent",
+  "metaDescription": "Instinct runs errands by text and call. GAIA takes on work as well, in iMessage, WhatsApp, Telegram, Slack and Discord. Compare apps, price, data and control.",
+  "metaTitle": "Instinct vs GAIA: Errands by Text or Work and Life?",
   "name": "Instinct",
   "rows": [
     {
-      "competitor": "Runs travel bookings and errands through text messages",
-      "feature": "Core approach",
-      "gaia": "Complete productivity OS that acts across email, calendar, tasks, and chat"
+      "feature": "What it is",
+      "gaia": "A personal assistant for work and life: hand it research, bookings, documents or follow-ups and it comes back with the job done",
+      "competitor": "A personal assistant for errands: tables, flights, bills, shopping and plans with friends"
     },
     {
-      "competitor": "Text or call over WhatsApp, iMessage, and email",
-      "feature": "Interface",
-      "gaia": "Web, desktop, mobile, plus WhatsApp and Telegram bots"
+      "feature": "Where you talk to it",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus web and desktop apps for macOS, Windows and Linux",
+      "competitor": "iMessage, SMS, RCS in the US, Telegram, Signal, email, phone calls, and iPhone and Android apps"
     },
     {
-      "competitor": "Connects to email, messages, calendar, and devices",
-      "feature": "Email and calendar",
-      "gaia": "Reads Gmail, manages Google Calendar, connects both to every request"
+      "feature": "WhatsApp",
+      "gaia": "Yes",
+      "competitor": "Only in Europe, Brazil and Turkey since December 14, 2026"
     },
     {
-      "competitor": "Stores your preferences and acts across connected apps",
-      "feature": "Memory",
-      "gaia": "Graph-based memory that learns your habits across all tools"
+      "feature": "Work tools",
+      "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot and more, plus any remote MCP server",
+      "competitor": "Email, calendar, documents and the apps you shop from"
     },
     {
-      "competitor": "Closed product on a waitlist rollout",
-      "feature": "Openness",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for non-commercial use"
+      "feature": "Calls and paying",
+      "gaia": "Drives a real browser and hands you the page when it's time to pay; it doesn't make calls for you",
+      "competitor": "Can use a phone and a computer, and pays through Link or a card after checking with you"
     },
     {
-      "competitor": "Text and go, nothing to configure",
-      "feature": "Setup",
-      "gaia": "Connect your tools once, then text, talk, or type from anywhere"
+      "feature": "Your data",
+      "gaia": "GAIA never sells it or trains AI on it; whatever a task needs is sent to the outside AI model doing the work",
+      "competitor": "Some information may be used for training unless you opt out"
+    },
+    {
+      "feature": "Code and hosting",
+      "gaia": "Public code under the PolyForm Noncommercial license, which you can run on your own server with Docker",
+      "competitor": "Closed, and runs on Instinct's cloud"
+    },
+    {
+      "feature": "Price",
+      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
+      "competitor": "Free for now; its terms allow fees later"
     }
   ],
   "slug": "instinct",
-  "tagline": "Text away an errand",
-  "verdict": "Choose Instinct if your whole need is firing off a travel request or errand by text. Choose GAIA if you want the same texting habit in an open, self-hostable system with broader integrations.",
+  "tagline": "A personal assistant you text or call",
+  "verdict": "Choose Instinct if you want free help with everyday errands and like that it can pick up the phone. Choose GAIA if you want the same texting habit for your work as well, and more say over your data.",
   "relatedPersonas": [
     "executives",
     "solopreneurs"

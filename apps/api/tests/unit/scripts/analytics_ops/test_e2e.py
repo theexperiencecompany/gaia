@@ -97,6 +97,8 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("onboarding:phase_completed", {**WEB, "phase": "paid_reveal_seen"}),
     ("onboarding:phase_completed", {**WEB, "phase": "first_chat_opened"}),
     ("paywall:blocked", {**WEB, "feature": "/api/v1/conversations/{conversation_id}/messages"}),
+    ("account:deletion_requested", {**WEB, "asked_on": "web", "plan": "free"}),
+    ("account:restored", WEB),
     (
         "subscription:activated",
         {
@@ -117,6 +119,10 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
             "currency": "USD",
             "amount": 20,
         },
+    ),
+    (
+        "settings:email_topics_toggled",
+        {**WEB, "topics_enabled": [], "topics_disabled": ["tips"]},
     ),
     ("notification:push_enabled", {**PHONE, "platform": "ios"}),
     ("notification:push_disabled", PHONE),
