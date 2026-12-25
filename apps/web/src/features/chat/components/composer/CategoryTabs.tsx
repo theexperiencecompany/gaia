@@ -1,6 +1,7 @@
 import { ScrollShadow } from "@heroui/react";
 import { GridIcon } from "@icons";
 import { getToolDisplayName } from "@shared/icons";
+import { Press } from "@/components/card-kit/press";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 
 import { CategoryIntegrationStatus } from "./CategoryIntegrationStatus";
@@ -25,10 +26,9 @@ export function CategoryTabs({
     <ScrollShadow orientation="horizontal" className="overflow-x-auto">
       <div className="flex min-w-max gap-1 px-2 py-2">
         {categories.map((category) => (
-          <button
-            type="button"
+          <Press
             key={category}
-            onClick={(e) => {
+            onPress={(e) => {
               e.stopPropagation();
               onCategoryChange(category);
             }}
@@ -54,7 +54,7 @@ export function CategoryTabs({
               category={category}
               lockedCount={lockedCountByCategory[category] ?? 0}
             />
-          </button>
+          </Press>
         ))}
       </div>
     </ScrollShadow>

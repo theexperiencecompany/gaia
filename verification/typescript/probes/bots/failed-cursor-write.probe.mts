@@ -36,7 +36,7 @@ const surface = {
   reopen: () => ({ id: "m0", edit: async () => undefined, delete: async () => undefined }),
   react: async () => "placed", startTyping: () => () => undefined, sendFile: async () => undefined,
   sendNotice: async () => undefined, sendPhoto: async () => undefined, windowClosed: async () => false,
-  requester: { sendNotice: async () => undefined, sendPhoto: async () => undefined },
+  requester: { sendNotice: async () => undefined },
   links: { pricing: "https://heygaia.io/pricing" },
 };
 

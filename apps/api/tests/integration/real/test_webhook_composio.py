@@ -7,7 +7,6 @@ and the handler to focus on the webhook routing logic.
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import hashlib
 import hmac
@@ -28,6 +27,22 @@ def _endpoint():
     from app.api.v1.endpoints import webhook_composio
 
     return webhook_composio
+
+
+def _tasks():
+    """Import the queued work's module lazily, for the same reason."""
+    from app.workers.tasks import composio_webhook_tasks
+
+    return composio_webhook_tasks
+
+
+@pytest.fixture(autouse=True)
+def queue():
+    """Hold what the endpoint queues until the test runs it through its real task."""
+    from tests.composio_webhook_queue import webhook_queue
+
+    with webhook_queue() as held:
+        yield held
 
 
 def _make_composio_payload(event_type: str = "GMAIL_NEW_GMAIL_MESSAGE") -> dict:
@@ -143,45 +158,6 @@ def _make_composio_client() -> AsyncClient:
 class TestComposioWebhookIdempotency:
     """Webhook deduplication tests that exercise the real Redis path."""
 
-    async def test_deduplication_key_set_on_first_call(self, real_redis):
-        """First call with a new webhook-id must set the deduplication key."""
-        from app.db.redis import redis_cache
-
-        webhook_id = "dedup-first-001"
-        key = f"webhook:composio:{webhook_id}"
-
-        await real_redis.delete(key)
-
-        result = await redis_cache.client.set(key, "1", nx=True, ex=3600)
-        assert result is True, "First nx=True set must succeed"
-
-    async def test_deduplication_key_blocked_on_second_call(self, real_redis):
-        """Second call with the same webhook-id must be rejected by Redis nx=True."""
-        from app.db.redis import redis_cache
-
-        webhook_id = "dedup-second-001"
-        key = f"webhook:composio:{webhook_id}"
-
-        await real_redis.delete(key)
-
-        first = await redis_cache.client.set(key, "1", nx=True, ex=3600)
-        assert first is True
-
-        second = await redis_cache.client.set(key, "1", nx=True, ex=3600)
-        assert second is None, "Duplicate key must be blocked (nx=True returns None)"
-
-    async def test_deduplication_key_expires_after_ttl(self, real_redis):
-        """Deduplication key must be stored with a TTL."""
-        webhook_id = "dedup-ttl-001"
-        key = f"webhook:composio:{webhook_id}"
-
-        await real_redis.delete(key)
-        await real_redis.set(key, "1", nx=True, ex=3600)
-
-        ttl = await real_redis.ttl(key)
-        assert ttl > 0, "Deduplication key must have a positive TTL"
-        assert ttl <= 3600, "TTL must not exceed 3600 seconds"
-
     async def test_deduplication_endpoint_returns_success_on_duplicate(self, real_redis):
         """POST with a repeated webhook-id must return 200 with duplicate message."""
         webhook_id = "dedup-endpoint-001"
@@ -287,7 +263,7 @@ class TestComposioWebhookRouting:
         data = response.json()
         assert data["status"] == "success"
 
-    async def test_valid_signature_with_handler_returns_handler_result(self, real_redis):
+    async def test_valid_signature_with_handler_returns_handler_result(self, real_redis, queue):
         """Valid signature with a matching handler must return the handler's result."""
         webhook_id = "handled-event-001"
         payload = _make_composio_payload(event_type="GMAIL_NEW_GMAIL_MESSAGE")
@@ -308,10 +284,8 @@ class TestComposioWebhookRouting:
                     "app.config.settings.settings.COMPOSIO_WEBHOOK_SECRET",
                     "test-secret",
                 ),
-                patch(
-                    "app.api.v1.endpoints.webhook_composio.get_handler_by_event",
-                    return_value=mock_handler,
-                ),
+                patch.object(_tasks(), "get_handler_by_event", return_value=mock_handler),
+                patch.object(_tasks(), "event_account", AsyncMock(return_value=None)),
             ):
                 response = await client.post(
                     "/api/v1/webhook/composio",
@@ -323,16 +297,11 @@ class TestComposioWebhookRouting:
                         "webhook-signature": signature,
                     },
                 )
+                await queue.run()
 
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "success"
-        # The handler runs in a background task after the ack, behind a real Postgres
-        # read of the user's accounts, so poll for it instead of asserting a race.
-        for _ in range(200):
-            if mock_handler.process_event.await_count:
-                break
-            await asyncio.sleep(0.01)
         # "Webhook accepted" is the handler branch; the no-handler branch acks
         # "Webhook received" with the same status, so this is what distinguishes them.
         assert data["message"] == "Webhook accepted"
@@ -352,7 +321,7 @@ class TestComposioConnectionEvents:
     def pause(self):
         """Mock the workflow layer at its own seam: left real it would query Postgres from the background task and abort the expiry these tests assert on."""
         with patch.object(
-            _endpoint(),
+            _tasks(),
             "pause_workflows_for_expired_integration",
             new_callable=AsyncMock,
             return_value=[],
@@ -363,7 +332,7 @@ class TestComposioConnectionEvents:
     def pause_watches(self):
         """Mock the todo-watch pause at the same seam, for the same reason."""
         with patch.object(
-            _endpoint(),
+            _tasks(),
             "pause_watches_for_expired_account",
             new_callable=AsyncMock,
             return_value=0,
@@ -390,7 +359,7 @@ class TestComposioConnectionEvents:
                 )
 
     async def test_an_expired_connection_is_accepted_and_runs_the_expiry_transition(
-        self, real_redis
+        self, real_redis, queue
     ):
         integration = MagicMock()
         integration.id = "notion"
@@ -402,7 +371,7 @@ class TestComposioConnectionEvents:
                 new_callable=AsyncMock,
                 return_value=integration,
             ),
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire,
         ):
             response = await self._post(
                 real_redis, _make_connection_payload(), webhook_id="conn-expired-001"
@@ -411,10 +380,7 @@ class TestComposioConnectionEvents:
             assert response.status_code == 200
             assert response.json()["message"] == "Connection event accepted"
 
-            for _ in range(100):
-                if expire.await_count:
-                    break
-                await asyncio.sleep(0)
+            await queue.run()
 
         expire.assert_awaited_once_with(
             "507f1f77bcf86cd799439011",
@@ -425,7 +391,7 @@ class TestComposioConnectionEvents:
         )
 
     async def test_it_pauses_the_dependent_workflows_and_hands_the_titles_to_the_announcement(
-        self, real_redis, pause, pause_watches
+        self, real_redis, queue, pause, pause_watches
     ):
         # The endpoint owns the pause because `integration_expiry` cannot import
         # the workflow layer, and the titles are what turn the reconnect
@@ -452,15 +418,12 @@ class TestComposioConnectionEvents:
                 new_callable=AsyncMock,
                 return_value=integration,
             ),
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=expired)),
-            patch.object(_endpoint(), "announce_account_expiry", AsyncMock()) as announce,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=expired)),
+            patch.object(_tasks(), "announce_account_expiry", AsyncMock()) as announce,
         ):
             await self._post(real_redis, _make_connection_payload(), webhook_id="conn-paused-001")
 
-            for _ in range(100):
-                if announce.await_count:
-                    break
-                await asyncio.sleep(0)
+            await queue.run()
 
         pause.assert_awaited_once_with("507f1f77bcf86cd799439011", "notion")
         pause_watches.assert_awaited_once_with(
@@ -469,7 +432,7 @@ class TestComposioConnectionEvents:
         assert last_await(announce).args[3] == ["Morning digest", "Invoice filing"]
 
     async def test_the_toolkit_slug_resolves_the_integration_when_the_auth_config_does_not(
-        self, real_redis
+        self, real_redis, queue
     ):
         integration = MagicMock()
         integration.id = "notion"
@@ -484,15 +447,12 @@ class TestComposioConnectionEvents:
             patch.object(
                 _endpoint(), "get_integration_by_toolkit", return_value=integration
             ) as by_toolkit,
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire,
         ):
             response = await self._post(
                 real_redis, _make_connection_payload(), webhook_id="conn-fallback-001"
             )
-            for _ in range(100):
-                if expire.await_count:
-                    break
-                await asyncio.sleep(0)
+            await queue.run()
 
         assert response.status_code == 200
         by_toolkit.assert_called_once_with("NOTION")
@@ -508,7 +468,7 @@ class TestComposioConnectionEvents:
                 return_value=None,
             ),
             patch.object(_endpoint(), "get_integration_by_toolkit", return_value=None),
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire,
         ):
             response = await self._post(
                 real_redis, _make_connection_payload(), webhook_id="conn-unknown-001"
@@ -519,7 +479,7 @@ class TestComposioConnectionEvents:
         expire.assert_not_awaited()
 
     @pytest.mark.parametrize("status", ["EXPIRED", "REVOKED", "FAILED"])
-    async def test_every_unusable_status_expires_the_integration(self, real_redis, status):
+    async def test_every_unusable_status_expires_the_integration(self, real_redis, queue, status):
         integration = MagicMock()
         integration.id = "notion"
 
@@ -530,17 +490,14 @@ class TestComposioConnectionEvents:
                 new_callable=AsyncMock,
                 return_value=integration,
             ),
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire,
         ):
             response = await self._post(
                 real_redis,
                 _make_connection_payload(status=status),
                 webhook_id=f"conn-dead-{status}",
             )
-            for _ in range(100):
-                if expire.await_count:
-                    break
-                await asyncio.sleep(0)
+            await queue.run()
 
         assert response.status_code == 200
         expire.assert_awaited_once()
@@ -559,7 +516,7 @@ class TestComposioConnectionEvents:
                 new_callable=AsyncMock,
                 return_value=integration,
             ),
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire,
         ):
             response = await self._post(
                 real_redis,
@@ -577,14 +534,16 @@ class TestComposioConnectionEvents:
         payload = _make_connection_payload()
         del payload["data"]["toolkit"]
 
-        with patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire:
+        with patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire:
             response = await self._post(real_redis, payload, webhook_id="conn-malformed-001")
 
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event not understood"
         expire.assert_not_awaited()
 
-    async def test_a_redelivered_connection_event_is_deduped_like_any_other(self, real_redis):
+    async def test_a_redelivered_connection_event_is_deduped_like_any_other(
+        self, real_redis, queue
+    ):
         integration = MagicMock()
         integration.id = "notion"
         webhook_id = "conn-replay-001"
@@ -596,13 +555,10 @@ class TestComposioConnectionEvents:
                 new_callable=AsyncMock,
                 return_value=integration,
             ),
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire,
         ):
             first = await self._post(real_redis, _make_connection_payload(), webhook_id=webhook_id)
-            for _ in range(100):
-                if expire.await_count:
-                    break
-                await asyncio.sleep(0)
+            await queue.run()
 
             body = json.dumps(_make_connection_payload()).encode()
             timestamp = "2025-01-01T00:00:00Z"
@@ -625,7 +581,7 @@ class TestComposioConnectionEvents:
         assert expire.await_count == 1
 
     async def test_an_unsigned_connection_event_is_rejected_before_any_parsing(self, real_redis):
-        with patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire:
+        with patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire:
             async with _make_composio_client() as client:
                 with patch("app.config.settings.settings.COMPOSIO_WEBHOOK_SECRET", "test-secret"):
                     response = await client.post(
@@ -637,7 +593,9 @@ class TestComposioConnectionEvents:
         assert response.status_code == 401
         expire.assert_not_awaited()
 
-    async def test_the_endpoint_does_not_check_the_user_exists_before_dispatching(self, real_redis):
+    async def test_the_endpoint_does_not_check_the_user_exists_before_dispatching(
+        self, real_redis, queue
+    ):
         # `expire_account` already no-ops on a user with no record;
         # re-checking here would duplicate that guard, so the endpoint just acks.
         stranger_id = "507f1f77bcf86cd799439099"
@@ -651,17 +609,14 @@ class TestComposioConnectionEvents:
                 new_callable=AsyncMock,
                 return_value=integration,
             ),
-            patch.object(_endpoint(), "expire_account", AsyncMock(return_value=None)) as expire,
+            patch.object(_tasks(), "expire_account", AsyncMock(return_value=None)) as expire,
         ):
             response = await self._post(
                 real_redis,
                 _make_connection_payload(user_id=stranger_id),
                 webhook_id="conn-stranger-001",
             )
-            for _ in range(100):
-                if expire.await_count:
-                    break
-                await asyncio.sleep(0)
+            await queue.run()
 
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event accepted"

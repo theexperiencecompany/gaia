@@ -141,10 +141,7 @@ export default function WorkflowIconPicker({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search icons..."
-              className={inputVariants({
-                size: "sm",
-                className: "bg-transparent",
-              })}
+              className={inputVariants({ size: "sm", variant: "transparent" })}
             />
           </div>
 

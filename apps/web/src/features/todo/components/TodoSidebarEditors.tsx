@@ -3,6 +3,7 @@
 import { Input, TextArea } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { inputVariants } from "@/components/shared/controlVariants";
 import type { Priority } from "@/types/features/todoTypes";
 import { TodoCheckbox } from "./shared/TodoCheckbox";
@@ -68,13 +69,12 @@ export function TodoSidebarTitle({
           <h1
             className={`wrap-anywhere text-2xl leading-tight font-medium ${completed ? "text-ink-faint line-through" : "text-ink"}`}
           >
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
+            <Press
+              onPress={() => setIsEditing(true)}
               className="w-full cursor-pointer text-left transition-colors hover:text-ink"
             >
               {title}
-            </button>
+            </Press>
           </h1>
         )}
       </div>
@@ -127,13 +127,12 @@ export function TodoSidebarDescription({
     <p
       className={`text-sm leading-relaxed ${completed ? "text-ink-ghost" : "text-ink-muted"}`}
     >
-      <button
-        type="button"
-        onClick={() => setIsEditing(true)}
+      <Press
+        onPress={() => setIsEditing(true)}
         className="w-full cursor-pointer text-left transition-colors hover:text-ink-body"
       >
         {description || "Add a description..."}
-      </button>
+      </Press>
     </p>
   );
 }

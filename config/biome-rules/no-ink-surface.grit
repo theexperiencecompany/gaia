@@ -3,9 +3,9 @@ language js(typescript, jsx)
 
 // A text colour filling a surface is a slab of near-white in dark and near-black in light.
 or {
-  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?bg-ink(?:-strong|-body)?(?:[^\w-][\s\S]*)?" },
-  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?bg-ink(?:-strong|-body)?(?:[^\w-][\s\S]*)?" },
-  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?bg-ink(?:-strong|-body)?(?:[^\w-][\s\S]*)?" }
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?bg-ink(?:-strong|-body)?(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?bg-ink(?:-strong|-body)?(?:[^A-Za-z0-9_-][\s\S]*)?" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?bg-ink(?:-strong|-body)?(?:[^A-Za-z0-9_-][\s\S]*)?" }
 } where {
   register_diagnostic(
     span = $value,

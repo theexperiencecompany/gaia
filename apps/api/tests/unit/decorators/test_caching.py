@@ -176,7 +176,7 @@ class TestCacheableHitMissFlow:
 
         assert result == "computed"
         assert calls == ["input"]
-        mock_set.assert_awaited_once_with(key="static-key", value="computed", ttl=120, model=None)
+        mock_set.assert_awaited_once_with(key="static-key", value="computed", ttl=120, model=str)
 
     async def test_a_degraded_result_is_returned_but_not_stored(self):
         @Cacheable(key_pattern="static-key", ttl=120)
@@ -204,7 +204,10 @@ class TestCacheableHitMissFlow:
             await compute()
 
         mock_set.assert_awaited_once_with(
-            key="static-key", value=_Recall(answer="complete", degraded=False), ttl=120, model=None
+            key="static-key",
+            value=_Recall(answer="complete", degraded=False),
+            ttl=120,
+            model=_Recall,
         )
 
 
@@ -266,11 +269,11 @@ class TestCacheableKeyGeneratorArgs:
 
 
 class TestCacheableModelSerialization:
-    async def test_a_miss_stores_through_the_configured_model(self):
+    async def test_a_miss_stores_as_the_type_the_function_returns(self):
         class CachedUser(BaseModel):
             name: str
 
-        @Cacheable(key_pattern="u:{user_id}", ttl=60, model=CachedUser)
+        @Cacheable(key_pattern="u:{user_id}", ttl=60)
         async def get_user(user_id: int) -> CachedUser:
             return CachedUser(name="n")
 
@@ -286,6 +289,45 @@ class TestCacheableModelSerialization:
         assert last_await(mock_get).args[1] is CachedUser
         mock_set.assert_awaited_once()
         assert last_await(mock_set).kwargs["model"] is CachedUser
+
+    async def test_a_hit_returns_the_models_a_miss_returned(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        """Regression: cached skills came back as dicts and every agent lost its skills list."""
+
+        @Cacheable(key_pattern="bases", ttl=60)
+        async def bases() -> list[_Base]:
+            return [_Base(answer="a")]
+
+        assert await bases() == [_Base(answer="a")]
+        assert await bases() == [_Base(answer="a")]
+
+    async def test_a_return_type_written_as_a_string_is_resolved(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        """A module with postponed annotations hands the decorator every type as a string."""
+        calls: list[str] = []
+
+        async def base():
+            calls.append("ran")
+            return _Base(answer="a")
+
+        base.__annotations__["return"] = "_Base"
+        cached = Cacheable(key_pattern="base", ttl=60)(base)
+
+        assert await cached() == _Base(answer="a")
+        assert await cached() == _Base(answer="a")
+        # A type that cannot be read back is a miss every time, not an error.
+        assert calls == ["ran"]
+
+    def test_a_function_without_a_return_type_cannot_be_cached(self) -> None:
+        async def untyped():
+            return 1
+
+        with pytest.raises(
+            TypeError, match=r"^untyped must annotate its return type to be cached$"
+        ):
+            Cacheable(key_pattern="k")(untyped)
 
 
 class TestCacheableKeyGenerator:
@@ -511,7 +553,7 @@ class TestServeStale:
     ) -> None:
         answers = iter([_Recall(answer="first", degraded=False)])
 
-        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        @ServeStale(key="recall:stale", errors=(ConnectionError,))
         async def recall() -> _Recall:
             try:
                 return next(answers)
@@ -524,7 +566,7 @@ class TestServeStale:
     async def test_a_failed_refresh_with_nothing_kept_raises(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        @ServeStale(key="recall:stale", errors=(ConnectionError,))
         async def recall() -> _Recall:
             raise ConnectionError("down")
 
@@ -536,7 +578,7 @@ class TestServeStale:
     ) -> None:
         calls = 0
 
-        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        @ServeStale(key="recall:stale", errors=(ConnectionError,))
         async def recall() -> _Recall:
             nonlocal calls
             calls += 1
@@ -551,7 +593,7 @@ class TestServeStale:
     async def test_the_kept_result_is_stored_with_the_ttl_it_was_given(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall, ttl=1234)
+        @ServeStale(key="recall:stale", errors=(ConnectionError,), ttl=1234)
         async def recall() -> _Recall:
             return _Recall(answer="first", degraded=False)
 
@@ -562,7 +604,7 @@ class TestServeStale:
     async def test_the_kept_result_lasts_a_year_unless_told_otherwise(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        @ServeStale(key="recall:stale", errors=(ConnectionError,))
         async def recall() -> _Recall:
             return _Recall(answer="first", degraded=False)
 
@@ -573,7 +615,7 @@ class TestServeStale:
     async def test_the_kept_result_is_stored_in_the_shape_of_its_model(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Base)
+        @ServeStale(key="recall:stale", errors=(ConnectionError,))
         async def recall() -> _Base:
             return _Extended(answer="first", detail="not part of the model")
 
@@ -584,7 +626,7 @@ class TestServeStale:
     async def test_the_wrapped_function_gets_the_arguments_it_was_called_with(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
-        @ServeStale(key="recall:stale", errors=(ConnectionError,), model=_Recall)
+        @ServeStale(key="recall:stale", errors=(ConnectionError,))
         async def recall(answer: str, *, degraded: bool) -> _Recall:
             return _Recall(answer=answer, degraded=degraded)
 

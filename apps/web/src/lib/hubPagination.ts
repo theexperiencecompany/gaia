@@ -1,3 +1,5 @@
+import chunk from "lodash/chunk";
+
 /**
  * Links rendered per hub page. With the navbar, footer, section and page
  * links, a page stays within 100 internal links; each card is also duplicated
@@ -31,12 +33,6 @@ export interface HubPage<T> {
   /** 1-based page number. */
   readonly page: number;
   readonly sections: readonly HubSection<T>[];
-}
-
-function chunk<T>(items: readonly T[], size: number): T[][] {
-  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
-    items.slice(index * size, (index + 1) * size),
-  );
 }
 
 /** Pack whole sections into pages of at most HUB_PAGE_SIZE items, splitting only a section larger than a page. */
