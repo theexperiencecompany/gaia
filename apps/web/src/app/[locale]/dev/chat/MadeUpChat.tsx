@@ -1,0 +1,230 @@
+"use client";
+
+import { TextArea } from "@heroui/react";
+import {
+  DEFAULT_MASCOT,
+  type MascotLook,
+  OUTFITS,
+} from "@shared/mascot/options";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { inputVariants } from "@/components/shared/controlVariants";
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MessageScrollerProvider } from "@/components/ui/message-scroller";
+import type { UserInfo } from "@/features/auth/api/authApi";
+import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
+import { ChatWithMessages } from "@/features/chat/components/interface/layouts/ChatWithMessages";
+import StarterText from "@/features/chat/components/interface/StarterText";
+import { GaiaStage } from "@/features/chat/gaia/GaiaStage";
+import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
+import DummyComposer from "@/features/landing/components/demo/DummyComposer";
+import { setThemePreference, useTheme } from "@/lib/theme/theme";
+import { useChatStore } from "@/stores/chatStore";
+import { useComposerTextActions, useInputText } from "@/stores/composerStore";
+import { CHAT_STATES, type ChatMoment, type ChatState } from "./states";
+import { usePlay } from "./usePlay";
+
+const CONVERSATION = "made-up-chat";
+const nothing = () => undefined;
+const NO_DROPS = {
+  onDragEnter: nothing,
+  onDragOver: nothing,
+  onDragLeave: nothing,
+  onDrop: nothing,
+};
+const GROUPS = ["Reply", "Tools", "New chat"] as const;
+
+interface NamedLook {
+  label: string;
+  look: MascotLook;
+}
+const LOOKS: readonly NamedLook[] = [
+  { label: "Plain", look: DEFAULT_MASCOT },
+  { label: "Pixel eyes", look: { ...DEFAULT_MASCOT, eye_style: "pixel" } },
+  ...["Cosy", "Festival", "Forest spirit", "Angel", "Undercover"].flatMap(
+    (name) =>
+      OUTFITS.filter(({ label }) => label === name).map(
+        ({ label, ...outfit }) => ({
+          label,
+          look: { ...DEFAULT_MASCOT, ...outfit },
+        }),
+      ),
+  ),
+];
+
+/** A client no request goes through, with a made-up user signed in. */
+const madeUpClient = () =>
+  new QueryClient({
+    defaultOptions: { queries: { enabled: false, retry: false } },
+  });
+
+const wear = (client: QueryClient, look: MascotLook) =>
+  client.setQueryData(CURRENT_USER_QUERY_KEY, {
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    picture: "",
+    mascot: look,
+  } as UserInfo);
+
+/** Put the moment where the chat reads it: the stores the server's events fill. */
+function useMoment({ view, draft }: ChatMoment) {
+  const { setInputText } = useComposerTextActions();
+  useLayoutEffect(() => {
+    useChatStore.getState().setActiveConversationId(view ? CONVERSATION : null);
+    if (view)
+      useLiveConversationStore
+        .getState()
+        .mirror(CONVERSATION, { view, sends: {}, olderBefore: null });
+  }, [view]);
+  useEffect(() => {
+    if (draft !== undefined) setInputText(draft);
+  }, [draft, setInputText]);
+}
+
+function NewChat({
+  opening,
+}: Readonly<{ opening: NonNullable<ChatMoment["opening"]> }>) {
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const text = useInputText();
+  const { setInputText } = useComposerTextActions();
+  useEffect(() => () => setInputText(""), [setInputText]);
+  return (
+    <div className="flex h-full flex-col items-center px-6 pt-[16vh]">
+      <StarterText opening={opening} inputRef={inputRef} />
+      <TextArea
+        ref={inputRef}
+        aria-label="Message"
+        placeholder="Write to GAIA, and it looks at what you write"
+        value={text}
+        onChange={(event) => setInputText(event.target.value)}
+        className={inputVariants({ className: "mt-8 w-full max-w-2xl" })}
+      />
+    </div>
+  );
+}
+
+function Stage({ moment, run }: Readonly<{ moment: ChatMoment; run: number }>) {
+  useMoment(moment);
+  const chatRef = useRef<HTMLDivElement>(null);
+  return (
+    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <GaiaStage>
+        {moment.opening ? (
+          <NewChat key={run} opening={moment.opening} />
+        ) : (
+          <ChatWithMessages
+            chatRef={chatRef}
+            dragHandlers={NO_DROPS}
+            bottomBar={
+              <div className="mx-auto w-full max-w-3xl px-6">
+                <DummyComposer hideIntegrationBanner />
+              </div>
+            }
+          />
+        )}
+      </GaiaStage>
+    </MessageScrollerProvider>
+  );
+}
+
+function StateList({
+  current,
+  onOpen,
+}: Readonly<{ current: ChatState; onOpen: (state: ChatState) => void }>) {
+  return (
+    <nav aria-label="States" className="min-h-0 flex-1 overflow-y-auto">
+      {GROUPS.map((group) => (
+        <section key={group} className="mb-5">
+          <h2 className="mb-1 px-3 text-xs text-ink-faint">{group}</h2>
+          {CHAT_STATES.filter((state) => state.group === group).map((state) => (
+            <GaiaButton
+              key={state.id}
+              fullWidth
+              size="sm"
+              variant={state === current ? "tertiary" : "ghost"}
+              className="justify-start"
+              onPress={() => onOpen(state)}
+            >
+              {state.name}
+            </GaiaButton>
+          ))}
+        </section>
+      ))}
+    </nav>
+  );
+}
+
+/** The real chat with no server behind it: pick a state, or play them all. */
+export default function MadeUpChat() {
+  const play = usePlay();
+  const theme = useTheme();
+  const [worn, setWorn] = useState(LOOKS[0]);
+  const [client] = useState(madeUpClient);
+  useLayoutEffect(() => {
+    wear(client, worn.look);
+  }, [client, worn]);
+  return (
+    <QueryClientProvider client={client}>
+      <div className="flex h-dvh bg-page text-ink">
+        <aside
+          className="flex shrink-0 flex-col bg-card p-3"
+          style={{ width: 232 }}
+        >
+          <StateList current={play.state} onOpen={play.open} />
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex flex-wrap items-center gap-2 p-3">
+            <GaiaButton size="sm" variant="tertiary" onPress={play.replay}>
+              Replay
+            </GaiaButton>
+            <GaiaButton
+              size="sm"
+              variant="tertiary"
+              onPress={() => play.step(-1)}
+            >
+              Previous
+            </GaiaButton>
+            <GaiaButton
+              size="sm"
+              variant="tertiary"
+              onPress={() => play.step(1)}
+            >
+              Next
+            </GaiaButton>
+            <GaiaButton
+              size="sm"
+              variant={play.playsAll ? "primary" : "tertiary"}
+              onPress={() => play.setPlaysAll(!play.playsAll)}
+            >
+              {play.playsAll ? "Stop" : "Play all"}
+            </GaiaButton>
+            <GaiaButton
+              size="sm"
+              variant="tertiary"
+              onPress={() =>
+                setThemePreference(theme === "light" ? "dark" : "light")
+              }
+            >
+              {theme === "light" ? "Dark" : "Light"}
+            </GaiaButton>
+            <div className="ml-auto flex flex-wrap gap-1">
+              {LOOKS.map((one) => (
+                <GaiaButton
+                  key={one.label}
+                  size="sm"
+                  variant={one === worn ? "tertiary" : "ghost"}
+                  onPress={() => setWorn(one)}
+                >
+                  {one.label}
+                </GaiaButton>
+              ))}
+            </div>
+          </div>
+          <div className="min-h-0 flex-1">
+            <Stage moment={play.moment} run={play.run} />
+          </div>
+        </div>
+      </div>
+    </QueryClientProvider>
+  );
+}

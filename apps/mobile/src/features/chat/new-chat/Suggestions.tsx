@@ -1,3 +1,4 @@
+import type { Suggestion } from "@gaia/shared/mascot/moments";
 import { use, useEffect, useState } from "react";
 import { Pressable, Text } from "react-native";
 import { DrawerGestureContext } from "react-native-drawer-layout";
@@ -12,12 +13,7 @@ import Animated, {
 import { haptics } from "@/ui/haptics";
 import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { STARTER_ICONS } from "./starter-icons";
-import {
-  changeLine,
-  dealFrom,
-  type Suggestion,
-  turnPage,
-} from "./suggestion-deck";
+import { changeLine, dealFrom, turnPage } from "./suggestion-deck";
 
 /** One line quietly becomes another this often, while nobody touches or types. */
 const CHANGE_MS = 7000;

@@ -1,3 +1,4 @@
+import type { Gaze } from "@gaia/shared/mascot/activity";
 import { figureBall, figureBox } from "@gaia/shared/mascot/figure";
 import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
@@ -25,12 +26,6 @@ import {
 /** Smooth to the eye, and half the work of a 120 Hz screen. */
 const FRAME_RATE = 60;
 const FAILED = "[mascot] GAIA did not come to life";
-
-export interface Gaze {
-  /** Each from -1 to 1 away from the middle; down is positive. */
-  x: number;
-  y: number;
-}
 
 export interface MascotCanvasProps {
   look: MascotLook;

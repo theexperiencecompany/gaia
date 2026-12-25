@@ -1,10 +1,15 @@
+import type { Gaze } from "@shared/mascot/activity";
 import { lookKey } from "@shared/mascot/composeLook";
 import type { MascotLook } from "@shared/mascot/options";
 import { wakeMascot } from "@shared/sign-in/mascot";
-import type { Activity, MascotHandle } from "@shared/sign-in/mascot.types";
+import type {
+  HandsFullActivity,
+  MascotHandle,
+} from "@shared/sign-in/mascot.types";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { MASCOT_FILES } from "@/features/mascot/config/files";
 import { createDresser } from "@/features/mascot/lib/dresser";
+import { createHands, showable } from "@/features/mascot/lib/hands";
 import { followPointer } from "@/features/mascot/lib/pointer";
 
 /** How far from its middle, in balls, the pointer has GAIA looking as far as it can. */
@@ -33,6 +38,7 @@ function runWhileVisible(mascot: MascotHandle, ball: HTMLElement) {
 interface Living {
   mascot: MascotHandle;
   dress: ReturnType<typeof createDresser>;
+  fillHands: ReturnType<typeof createHands>;
 }
 
 /** Bring the canvas's GAIA to life; not ready until it is dressed and can be shown. */
@@ -40,7 +46,9 @@ export function useLivingMascot(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   ballRef: RefObject<HTMLElement | null>,
   look: MascotLook,
-  activity: Activity,
+  activity: HandsFullActivity,
+  /** Where it looks; left out, it follows the pointer. */
+  gaze?: Gaze,
 ): { isReady: boolean; mascot: MascotHandle | null } {
   const [living, setLiving] = useState<Living | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -69,7 +77,14 @@ export function useLivingMascot(
             if (!hasLeft) mascot.wear(...worn);
           },
         });
-        setLiving({ mascot, dress });
+        const fillHands = createHands({
+          grip: mascot.grip,
+          give: (picture) => {
+            if (!hasLeft) mascot.give(picture);
+          },
+        });
+        mascot.tellTime(new Date().getHours());
+        setLiving({ mascot, dress, fillHands });
       })
       // The still stays up in its place.
       .catch((error: unknown) =>
@@ -84,11 +99,16 @@ export function useLivingMascot(
   }, [canvasRef]);
 
   const mascot = living?.mascot ?? null;
+  const gazeX = gaze?.x;
+  const gazeY = gaze?.y;
   useEffect(() => {
     const ball = ballRef.current;
     if (!mascot || !ball) return;
-    return watchPointer(mascot, ball);
-  }, [mascot, ballRef]);
+    if (gazeX === undefined || gazeY === undefined)
+      return watchPointer(mascot, ball);
+    mascot.lookTowards(gazeX, gazeY);
+    return () => mascot.lookTowards(0, 0);
+  }, [mascot, ballRef, gazeX, gazeY]);
   useEffect(() => {
     const ball = ballRef.current;
     if (!mascot || !ball) return;
@@ -108,7 +128,15 @@ export function useLivingMascot(
       );
   }, [living, key]);
 
-  useEffect(() => mascot?.act(activity), [mascot, activity]);
+  useEffect(() => {
+    if (!living) return;
+    living.mascot.act(showable(activity));
+    living
+      .fillHands(activity)
+      .catch((error: unknown) =>
+        console.error("[mascot] a picture did not load", error),
+      );
+  }, [living, activity]);
 
   return { isReady, mascot };
 }

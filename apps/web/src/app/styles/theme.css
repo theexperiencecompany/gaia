@@ -3,6 +3,9 @@
 @import "../../../../../libs/shared/ts/src/styles/colors.css";
 
 @theme {
+  /* The room left of a GAIA message for GAIA itself, 46px across. */
+  --spacing-avatar-lane: 58px;
+
   /* Font Family */
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-serif: var(--font-aeonik), system-ui, sans-serif;

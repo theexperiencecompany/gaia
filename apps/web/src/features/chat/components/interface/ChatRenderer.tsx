@@ -27,6 +27,7 @@ import { ChatItemBoundary } from "@/features/chat/components/bubbles/bot/ChatIte
 import SearchedImageDialog from "@/features/chat/components/bubbles/bot/SearchedImageDialog";
 import GeneratedImageSheet from "@/features/chat/components/image/GeneratedImageSheet";
 import { LoadingIndicator } from "@/features/chat/components/interface/LoadingIndicator";
+import { WorkingRow } from "@/features/chat/gaia/WorkingRow";
 import { useChatRows } from "@/features/chat/hooks/useChatRows";
 import { useConversationRow } from "@/features/chat/hooks/useConversationList";
 import { useMessageHighlight } from "@/features/chat/hooks/useMessageHighlight";
@@ -53,7 +54,7 @@ interface ChatRendererProps {
 
 type Sends = LiveConversation["sends"];
 
-/** Compact-mode loader: the GAIA orb instead of the wave spinner. */
+/** Compact-mode loader: the GAIA orb. */
 const GaiaOrbLazy = nextDynamic(() => import("@/components/ui/orb/GaiaOrb"), {
   ssr: false,
 });
@@ -206,6 +207,7 @@ interface ChatRowItemProps {
   actions: RowActions;
   isGroupedWithNext: boolean;
   isGroupedWithPrev: boolean;
+  isNewest: boolean;
   suppressForBusy: boolean;
   compact: boolean;
 }
@@ -220,6 +222,7 @@ function sameRowItem(a: ChatRowItemProps, b: ChatRowItemProps): boolean {
     a.actions === b.actions &&
     a.isGroupedWithNext === b.isGroupedWithNext &&
     a.isGroupedWithPrev === b.isGroupedWithPrev &&
+    a.isNewest === b.isNewest &&
     a.suppressForBusy === b.suppressForBusy &&
     a.compact === b.compact
   );
@@ -237,6 +240,7 @@ const ChatRowItem = memo(function ChatRowItem({
   actions,
   isGroupedWithNext,
   isGroupedWithPrev,
+  isNewest,
   suppressForBusy,
   compact,
 }: ChatRowItemProps) {
@@ -254,6 +258,7 @@ const ChatRowItem = memo(function ChatRowItem({
         layout={{
           isGroupedWithNext,
           isGroupedWithPrev,
+          isNewest,
           suppressForBusy,
           compact,
         }}
@@ -283,6 +288,7 @@ export default function ChatRenderer({
   const isLoading = useDeferredValue(live.isLoading);
   const loadingText = useDeferredValue(live.loadingText);
   const progress = useDeferredValue(live.progress);
+  const isAnswering = useDeferredValue(live.isAnswering);
   const { id: convoIdParam } = useParams<{ id: string }>();
   // While GAIA owes a reply, the newest bubble's follow-ups and action row
   // (they belong to a finished answer) are suppressed; finished turns keep theirs.
@@ -379,8 +385,8 @@ export default function ChatRenderer({
         const id = rowId(row);
         // Only the active turn's bubble (the last one) is suppressed while
         // the conversation is busy — finished turns keep their actions.
-        const suppressForBusy =
-          index === shownRows.length - 1 && isConversationBusy;
+        const isNewest = index === shownRows.length - 1;
+        const suppressForBusy = isNewest && isConversationBusy;
 
         return (
           // The scroller virtualizes rows (content-visibility) with anchor
@@ -398,44 +404,44 @@ export default function ChatRenderer({
               sends={sends}
               actions={actions}
               {...grouped}
+              isNewest={isNewest}
               suppressForBusy={suppressForBusy}
               compact={compact}
             />
           </MessageScrollerItem>
         );
       })}
-      {isLoading && (
+      {/* Once the answer itself is there to read, GAIA is beside it. */}
+      {isLoading && !compact && !isAnswering && (
+        <WorkingRow text={loadingText} progress={progress} />
+      )}
+      {isLoading && compact && (
         <AnimatePresence>
           <LoadingIndicator
             loadingText={loadingText}
             progress={progress}
-            noPadding={compact}
             spinner={
-              // The orb replaces the wave spinner in the popup; the
-              // loading text and tool info render exactly as on web.
-              compact ? (
-                // Slow continuous rotation + breathing over the shader so
-                // the orb reads alive at this small size. Negative margins
-                // tuck the text close (canvas is mostly transparent glow padding).
-                <m.div
-                  className="-my-3 -ml-2.5 -mr-2.5 shrink-0"
-                  animate={{ rotate: 360, scale: [1, 1.08, 1] }}
-                  transition={{
-                    rotate: {
-                      duration: 6,
-                      ease: "linear",
-                      repeat: Number.POSITIVE_INFINITY,
-                    },
-                    scale: {
-                      duration: 1.6,
-                      ease: "easeInOut",
-                      repeat: Number.POSITIVE_INFINITY,
-                    },
-                  }}
-                >
-                  <GaiaOrbLazy state="thinking" className="size-14" />
-                </m.div>
-              ) : undefined
+              // Slow continuous rotation + breathing over the shader so
+              // the orb reads alive at this small size. Negative margins
+              // tuck the text close (canvas is mostly transparent glow padding).
+              <m.div
+                className="-my-3 -ml-2.5 -mr-2.5 shrink-0"
+                animate={{ rotate: 360, scale: [1, 1.08, 1] }}
+                transition={{
+                  rotate: {
+                    duration: 6,
+                    ease: "linear",
+                    repeat: Number.POSITIVE_INFINITY,
+                  },
+                  scale: {
+                    duration: 1.6,
+                    ease: "easeInOut",
+                    repeat: Number.POSITIVE_INFINITY,
+                  },
+                }}
+              >
+                <GaiaOrbLazy state="thinking" className="size-14" />
+              </m.div>
             }
           />
         </AnimatePresence>

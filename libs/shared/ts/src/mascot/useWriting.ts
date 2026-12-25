@@ -1,7 +1,5 @@
-import type { MascotActivity } from "@gaia/shared/mascot/state";
 import { useEffect, useState } from "react";
-import type { Gaze } from "@/features/mascot/components/MascotCanvas";
-import type { Act } from "@/features/mascot/lib/actor";
+import type { Act, Gaze, MascotActivity } from "./activity";
 
 /** GAIA perks up at the first letter, a little longer when it was asleep. */
 const PERKS_MS = 520;

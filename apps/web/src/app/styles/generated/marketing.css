@@ -714,6 +714,7 @@
 @source "../../../features/workflows/utils/draftedWorkflow.ts";
 @source "../../../features/workflows/utils/gateEdit.ts";
 @source "../../../features/workflows/utils/integrationMentions.ts";
+@source "../../../../../../libs/shared/ts/src/cards/thread/live-steps.ts";
 @source "../../[locale]/(landing)/about/page.tsx";
 @source "../../[locale]/(landing)/agency-owners/AgencyClient.tsx";
 @source "../../[locale]/(landing)/bots/page.tsx";

@@ -29,9 +29,10 @@ import {
   type StarterPrompt as SharedStarterPrompt,
   type StarterPromptIcon,
 } from "@shared/chat";
+import type { Suggestion } from "@shared/mascot/moments";
 import type { ComponentType } from "react";
 
-export interface StarterPrompt extends Omit<SharedStarterPrompt, "icon"> {
+export interface StarterPrompt extends Pick<SharedStarterPrompt, "prompt"> {
   icon: ComponentType<IconProps>;
 }
 
@@ -59,11 +60,23 @@ const STARTER_PROMPT_ICONS: Record<
   zap: ZapIcon,
 };
 
-export function pickStarterPrompts(
+const withIcon = ({ prompt, icon }: Suggestion): StarterPrompt => ({
+  prompt,
+  icon: STARTER_PROMPT_ICONS[icon],
+});
+
+export const pickStarterPrompts = (
   profession: string | null | undefined,
-): StarterPrompt[] {
-  return pickSharedStarterPrompts(profession).map((prompt) => ({
-    ...prompt,
-    icon: STARTER_PROMPT_ICONS[prompt.icon],
-  }));
-}
+): StarterPrompt[] => pickSharedStarterPrompts(profession).map(withIcon);
+
+/** The usual prompts with a few others before them, still as many. */
+export const withFirst = (
+  first: readonly Suggestion[],
+  usual: readonly StarterPrompt[],
+): StarterPrompt[] => {
+  const own = new Set(first.map(({ prompt }) => prompt));
+  return [
+    ...first.map(withIcon),
+    ...usual.filter(({ prompt }) => !own.has(prompt)),
+  ].slice(0, Math.max(usual.length, first.length));
+};

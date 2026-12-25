@@ -1,34 +1,27 @@
-import { getCompleteTimeBasedGreeting } from "@shared/utils";
-import Image from "next/image";
-import { useMemo } from "react";
-import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import type { Opening } from "@shared/mascot/moments";
+import type { RefObject } from "react";
+import { GaiaSlot } from "@/features/chat/gaia/slots";
+import { useGreetingAct } from "@/features/chat/gaia/useNewChatOpening";
 
-export default function StarterText() {
-  const user = useCurrentUser();
+interface StarterTextProps {
+  opening: Opening;
+  /** The message box, which GAIA looks at while someone writes. */
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+}
 
-  const greeting = useMemo(() => {
-    return getCompleteTimeBasedGreeting(user?.name ?? undefined);
-  }, [user?.name]);
-
+/** GAIA in the middle of your day, and what it says about it. */
+export default function StarterText({
+  opening,
+  inputRef,
+}: Readonly<StarterTextProps>) {
+  const act = useGreetingAct(opening, inputRef);
   return (
-    <div className="inline-flex flex-wrap items-center justify-center text-center font-medium">
-      <div className="flex flex-col items-center">
-        <div className="flex items-center gap-5 text-4xl">
-          <Image
-            alt="GAIA Logo"
-            src="/images/logos/logo.webp"
-            width={40}
-            height={40}
-            className="hidden sm:block"
-          />
-          <span
-            suppressHydrationWarning
-            className="transition-opacity duration-300"
-          >
-            {greeting}
-          </span>
-        </div>
-      </div>
+    <div className="flex flex-col items-center text-center">
+      <GaiaSlot name="hero" act={act} />
+      <h1 className="mt-6 text-4xl font-medium">{opening.greeting}</h1>
+      {opening.line && (
+        <p className="mt-2 text-base text-ink-muted">{opening.line}</p>
+      )}
     </div>
   );
 }

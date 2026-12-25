@@ -67,6 +67,17 @@ export async function wakeMascot(
       setText("mood", mood ?? "");
       setText("face", pixels ?? "");
     },
+    grip: ({ size, turns, mood }) => {
+      setNumber("heldSize", size);
+      setNumber("heldTurn", turns);
+      setText("heldMood", mood);
+    },
+    give: (picture) => {
+      const hand = settings.image("held");
+      if (picture && hand) hand.value = picture;
+      setText("heldAs", picture ? "hold" : "");
+    },
+    tellTime: (hour) => setNumber("hour", hour),
     lookTowards: (x, y) => {
       setNumber("lookX", x);
       setNumber("lookY", y);

@@ -1,3 +1,4 @@
+import type { Gaze } from "@gaia/shared/mascot/activity";
 import { accessoriesIn } from "@gaia/shared/mascot/composeLook";
 import {
   ACCESSORY_SLOTS,
@@ -20,7 +21,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import type { Gaze } from "@/features/mascot/components/MascotCanvas";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
 import { Picker } from "@/features/mascot/dev/Picker";
 import { useMeasurement } from "@/features/mascot/dev/useMeasurement";

@@ -1,11 +1,5 @@
+import type { Act, Gaze } from "@gaia/shared/mascot/activity";
 import type { MascotActivity, MascotState } from "@gaia/shared/mascot/state";
-import type { Gaze } from "../components/MascotCanvas";
-
-/** What GAIA is doing on screen, and where it looks. */
-export interface Act {
-  activity: MascotActivity;
-  gaze: Gaze;
-}
 
 /** One short thing GAIA does in answer to a person: a face, or an act with its prop. */
 export interface MascotReaction {

@@ -22,6 +22,8 @@ export default function ChatBubbleBot(
   props: ChatBubbleBotProps & {
     disableActions?: boolean;
     hideAvatar?: boolean;
+    /** The last message of the chat on screen: the living GAIA is beside it. */
+    isNewest?: boolean;
     grouping?: BubbleGrouping;
     children?: ReactNode;
     /** Per-part reveal cadence; see TextBubble. */
@@ -42,6 +44,7 @@ export default function ChatBubbleBot(
     error,
     disableActions = false,
     hideAvatar = false,
+    isNewest = false,
     grouping,
     children,
     onRetry,
@@ -112,16 +115,20 @@ export default function ChatBubbleBot(
     >
       {/*
         Alignment is structural, not per-message. Every bot bubble reserves
-        the avatar lane via a constant left pad (same width as the `ml-10.75`
+        the avatar lane via a constant left pad (same width as the `ml-avatar-lane`
         actions row below), so grouped bubbles can never drift sideways. The
-        logo is an absolute overlay pinned to that lane — it never affects
+        avatar is an absolute overlay pinned to that lane — it never affects
         layout flow — and only the last bubble of a consecutive group (i.e.
         not grouped-with-next) actually renders it.
       */}
       <div className="relative">
-        {showAvatar && <BotBubbleAvatar delaySeconds={logoDelay} />}
+        {showAvatar && (
+          <BotBubbleAvatar delaySeconds={logoDelay} isNewest={isNewest} />
+        )}
 
-        <div className={`chatbubblebot_parent ${hideAvatar ? "" : "pl-10.75"}`}>
+        <div
+          className={`chatbubblebot_parent ${hideAvatar ? "" : "pl-avatar-lane"}`}
+        >
           <div className="flex w-full flex-col gap-2">
             <div className="chat_bubble_container">{renderedComponent}</div>
           </div>

@@ -1,3 +1,4 @@
+import type { Suggestion } from "@shared/mascot/moments";
 import * as m from "motion/react-m";
 import type React from "react";
 import { useEffect, useState } from "react";
@@ -6,10 +7,20 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import {
   pickStarterPrompts,
   type StarterPrompt,
+  withFirst,
 } from "@/features/chat/components/interface/sections/starterPrompts";
 import { useAppendToInput } from "@/stores/composerStore";
 
-export const ChatSuggestions: React.FC = () => {
+const NONE: readonly Suggestion[] = [];
+
+interface ChatSuggestionsProps {
+  /** About the moment itself, before the usual ones. */
+  first?: readonly Suggestion[] | undefined;
+}
+
+export const ChatSuggestions: React.FC<ChatSuggestionsProps> = ({
+  first = NONE,
+}) => {
   const profession = useCurrentUser()?.onboarding?.preferences?.profession;
   const appendToInput = useAppendToInput();
   // Picked post-mount: Math.random during render made server and client
@@ -19,8 +30,9 @@ export const ChatSuggestions: React.FC = () => {
   useEffect(() => {
     setPrompts(pickStarterPrompts(profession));
   }, [profession]);
+  const shown = withFirst(first, prompts);
 
-  if (prompts.length === 0) return null;
+  if (shown.length === 0) return null;
 
   return (
     <section className="mt-8 w-full max-w-lg" aria-label="Suggested tasks">
@@ -36,7 +48,7 @@ export const ChatSuggestions: React.FC = () => {
         }}
         className="flex flex-col gap-1"
       >
-        {prompts.map(({ prompt, icon: Icon }) => (
+        {shown.map(({ prompt, icon: Icon }) => (
           <m.div
             key={prompt}
             variants={{

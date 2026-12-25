@@ -1,6 +1,8 @@
-import type { MomentResponse } from "@gaia/shared/api/generated";
-import type { MascotActivity } from "@gaia/shared/mascot/state";
-import type { Suggestion } from "./suggestion-deck";
+import type { MomentResponse } from "../api/generated";
+import type { StarterPrompt } from "../chat";
+import type { MascotActivity } from "./activity";
+
+export type Suggestion = Pick<StarterPrompt, "prompt" | "icon">;
 
 /** What is going on, from the server; null when it knows of nothing. */
 export type Moment = MomentResponse["moment"];

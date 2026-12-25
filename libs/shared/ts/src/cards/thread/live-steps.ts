@@ -1,5 +1,6 @@
 import type { TimelineStep, ToolTimeline } from "../../api/generated";
 import type { ToolCallEntry } from "../../chat";
+import type { ConversationView } from "../../conversation";
 
 function isRunning({ kind, data }: TimelineStep): boolean {
   if (kind !== "tool") return false;
@@ -19,3 +20,11 @@ export const finishedPart = (timeline: ToolTimeline): ToolTimeline =>
   isStepRunning(timeline)
     ? { ...timeline, steps: timeline.steps.slice(0, -1) }
     : timeline;
+
+/** Whether the answer is on its way in: GAIA has started to write, and no tool runs beside it. */
+export function isAnswering({ drafts }: ConversationView): boolean {
+  const draft = drafts.at(-1);
+  if (!draft) return false;
+  const { bubbles, timeline } = draft.content;
+  return bubbles.some((bubble) => bubble.trim()) && !isStepRunning(timeline);
+}

@@ -6,10 +6,10 @@
 
 import { formatMessageTime } from "@shared/utils";
 import * as m from "motion/react-m";
-import Image from "next/image";
 import type { RefObject } from "react";
 import ChatBubble_Actions from "@/features/chat/components/bubbles/actions/ChatBubble_Actions";
 import ChatBubble_Actions_Image from "@/features/chat/components/bubbles/actions/ChatBubble_Actions_Image";
+import { GaiaPicture, GaiaSlot } from "@/features/chat/gaia/slots";
 import {
   MESSAGE_BREAK_DURATION_SECONDS,
   MESSAGE_BREAK_EASE_OUT_QUART,
@@ -18,14 +18,19 @@ import type { ChatBubbleBotProps } from "@/types/features/chatBubbleTypes";
 
 import FollowUpActions from "./FollowUpActions";
 
-/** The GAIA logo, absolutely pinned to the avatar lane; it fades in with the
- *  last part of the turn (`delaySeconds`). */
+/** A little below the bubble's edge: GAIA is taller than a one-line bubble. */
+const AVATAR_PLACE = "absolute -bottom-0.75 left-0 z-5";
+
+/** The user's GAIA, pinned to the avatar lane: the living one beside the newest
+ *  message, else a still that fades in with the last part of the turn (`delaySeconds`). */
 export function BotBubbleAvatar({
   delaySeconds,
-}: Readonly<{ delaySeconds: number }>) {
+  isNewest,
+}: Readonly<{ delaySeconds: number; isNewest: boolean }>) {
+  if (isNewest) return <GaiaSlot name="reply" className={AVATAR_PLACE} />;
   return (
     <m.div
-      className="absolute bottom-0 left-0 z-5 transition duration-900"
+      className={AVATAR_PLACE}
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{
@@ -34,12 +39,7 @@ export function BotBubbleAvatar({
         delay: delaySeconds,
       }}
     >
-      <Image
-        alt="GAIA Logo"
-        src={"/images/logos/logo.webp"}
-        width={30}
-        height={30}
-      />
+      <GaiaPicture />
     </m.div>
   );
 }
@@ -79,7 +79,7 @@ export function BotBubbleFooter({
   if (disableActions) rowClass = "hidden";
   else if (loading) rowClass = "opacity-0!";
   return (
-    <div className="ml-10.75 flex flex-col">
+    <div className="ml-avatar-lane flex flex-col">
       {hasFollowUps && (
         <FollowUpActions actions={follow_up_actions} loading={loading} />
       )}

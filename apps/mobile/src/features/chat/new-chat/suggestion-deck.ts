@@ -1,6 +1,4 @@
-import type { StarterPrompt } from "@gaia/shared/chat";
-
-export type Suggestion = Pick<StarterPrompt, "prompt" | "icon">;
+import type { Suggestion } from "@gaia/shared/mascot/moments";
 
 const SHOWN = 3;
 

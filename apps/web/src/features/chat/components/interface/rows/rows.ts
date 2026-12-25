@@ -24,6 +24,8 @@ export interface RowActions {
 export interface RowLayout {
   isGroupedWithNext: boolean;
   isGroupedWithPrev: boolean;
+  /** The last row of the chat. */
+  isNewest: boolean;
   suppressForBusy: boolean;
   compact: boolean;
 }

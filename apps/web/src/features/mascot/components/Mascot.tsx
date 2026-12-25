@@ -1,8 +1,9 @@
 "use client";
 
+import type { Gaze } from "@shared/mascot/activity";
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
-import type { Activity } from "@shared/sign-in/mascot.types";
+import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { useReducedMotion } from "motion/react";
 import nextDynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
@@ -16,7 +17,7 @@ const MascotCanvas = nextDynamic(
   { ssr: false },
 );
 
-const RESTING: Activity = { state: "idle" };
+const RESTING: HandsFullActivity = { state: "idle" };
 
 interface MascotProps {
   look: MascotLook;
@@ -25,9 +26,11 @@ interface MascotProps {
   /** Whether it moves, or is a picture of itself: a page has one or two alive at a time. */
   isAlive?: boolean;
   /** What it does; keep its identity between renders. */
-  activity?: Activity;
+  activity?: HandsFullActivity;
+  /** Where it looks; left out, it follows the pointer. */
+  gaze?: Gaze | undefined;
   /** Names a click on it for a screen reader, and lets it be clicked. */
-  pokeLabel?: string;
+  pokeLabel?: string | undefined;
 }
 
 /** A GAIA in a look: a still first, then alive in the same place. It stays still for people who ask for less motion. */
@@ -36,6 +39,7 @@ export function Mascot({
   size,
   isAlive = false,
   activity = RESTING,
+  gaze,
   pokeLabel,
 }: Readonly<MascotProps>) {
   const isCalm = useReducedMotion() ?? false;
@@ -54,6 +58,7 @@ export function Mascot({
         <MascotCanvas
           look={look}
           activity={activity}
+          gaze={gaze}
           pokeLabel={pokeLabel}
           box={box}
           onShown={() => setIsAwake(true)}

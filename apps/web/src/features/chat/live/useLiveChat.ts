@@ -1,4 +1,5 @@
 import type { ToolProgress } from "@shared/api/generated";
+import { isAnswering } from "@shared/cards/thread/live-steps";
 import {
   DISPLAY_STATE,
   DISPLAY_STATUS_TEXT,
@@ -44,6 +45,8 @@ export function useConversationDisplay(
 
 export interface LiveLoading {
   isLoading: boolean;
+  /** The answer is being written, and no tool runs beside it. */
+  isAnswering: boolean;
   loadingText: string;
   /** The tool line the server states for what streams now. */
   progress?: ToolProgress;
@@ -62,6 +65,7 @@ function useLiveLoading(conversationId: string | null): LiveLoading {
   if (row.visible) {
     return {
       isLoading: true,
+      isAnswering: isAnswering(view),
       loadingText:
         row.progress?.message ??
         (status === DISPLAY_STATE.THINKING
@@ -70,7 +74,7 @@ function useLiveLoading(conversationId: string | null): LiveLoading {
       progress: row.progress ?? undefined,
     };
   }
-  return { isLoading: false, loadingText: "" };
+  return { isLoading: false, isAnswering: false, loadingText: "" };
 }
 
 /** Whether a reply is streaming into the conversation on screen. */

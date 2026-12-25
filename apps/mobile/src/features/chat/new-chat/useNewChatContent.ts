@@ -1,5 +1,6 @@
 import type { MomentResponse } from "@gaia/shared/api/generated";
 import { FIRST_JOB_PROMPT, shuffleStarterPrompts } from "@gaia/shared/chat";
+import { openingFor } from "@gaia/shared/mascot/moments";
 import { firstNameOf } from "@gaia/shared/utils/firstName";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -8,7 +9,6 @@ import { useConnectApp } from "@/features/integrations/hooks/useConnectApp";
 import { accountQuery } from "@/features/settings/settings-api";
 import { api } from "@/lib/api";
 import { type FirstStep, firstStepsQuery, openSteps } from "./first-steps";
-import { openingFor } from "./moments";
 import type { NewChatContent } from "./useNewChat";
 
 const momentQuery = {

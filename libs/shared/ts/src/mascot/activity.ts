@@ -73,3 +73,15 @@ export interface MascotActivity {
   /** A picture in lit pixels instead of its eyes: rows split by "/", "#" lit and "." dark. */
   pixels?: string;
 }
+
+/** Where GAIA looks: each from -1 to 1 away from the middle; down is positive. */
+export interface Gaze {
+  x: number;
+  y: number;
+}
+
+/** What GAIA is doing on screen, and where it looks. */
+export interface Act {
+  activity: MascotActivity;
+  gaze: Gaze;
+}

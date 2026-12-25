@@ -1,8 +1,9 @@
 "use client";
 
+import type { Gaze } from "@shared/mascot/activity";
 import type { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
-import type { Activity } from "@shared/sign-in/mascot.types";
+import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { type RefObject, useEffect, useRef } from "react";
 import { Press } from "@/components/card-kit/press";
 import { useLivingMascot } from "@/features/mascot/hooks/useLivingMascot";
@@ -14,7 +15,9 @@ const FADE_MS = 200;
 interface MascotCanvasProps {
   look: MascotLook;
   /** What it does; keep its identity between renders. */
-  activity: Activity;
+  activity: HandsFullActivity;
+  /** Where it looks; left out, it follows the pointer. */
+  gaze?: Gaze | undefined;
   /** What a click on it says to a screen reader; without one it is a picture. */
   pokeLabel?: string | undefined;
   /** The box the canvas hangs around the ball. */
@@ -29,6 +32,7 @@ interface MascotCanvasProps {
 export function MascotCanvas({
   look,
   activity,
+  gaze,
   pokeLabel,
   box,
   onShown,
@@ -40,12 +44,30 @@ export function MascotCanvas({
     ballRef,
     look,
     activity,
+    gaze,
   );
 
-  // It measures the canvas once, when it wakes.
+  // It measures the canvas once, when it wakes; one that is moved can be off the page just then.
   useEffect(() => {
-    if (box.width > 0) mascot?.resize();
-  }, [mascot, box.width]);
+    const canvas = canvasRef.current;
+    if (!mascot || !canvas) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      if (canvas.clientWidth === 0) return;
+      // Scaled on its way somewhere, it would be measured at that scale: wait until it is there.
+      const shown = canvas.getBoundingClientRect().width;
+      if (Math.abs(shown - canvas.clientWidth) > 0.5)
+        frame = requestAnimationFrame(measure);
+      else mascot.resize();
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [mascot]);
 
   const onShownRef = useRef(onShown);
   useEffect(() => {
