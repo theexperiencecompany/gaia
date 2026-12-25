@@ -38,3 +38,14 @@ Source: https://openwebui.com/
 - Notes: linked notes with AI help and version history.
 - Agents: Open Terminal gives an agent a terminal and filesystem; Terminals adds per-user environments (Enterprise); Agent Client Protocol mentioned.
 - Email: not mentioned on the features page. Unknown: whether any built-in inbox triage exists. Kept out of the page except as "not mentioned".
+
+## Rechecked 2026-12-25
+Status: Live. The calendar row missed two-way CalDAV sync, and GAIA text named an integration count.
+
+- Calendar syncs CalDAV both ways. "Changes sync both ways. Events you create or edit here" (https://docs.openwebui.com/features/calendar)
+- No two-way Google sync. "Not both ways. Open WebUI connects to CalDAV servers with a username and password" (https://docs.openwebui.com/features/calendar)
+- Automations run on schedules or webhooks. "Triggers are one or more schedules and one optional webhook ." (https://docs.openwebui.com/features/automations)
+- Memory can be edited and deleted. "You can add, edit and delete memories there" (https://docs.openwebui.com/features/memory)
+- About 162k stars. "162.0k stars" (https://github.com/open-webui/open-webui)
+- Branding rule lifts at 50 users. "If at most 50 people have direct access to your deployment in any rolling 30-day period, you may change its branding." (https://docs.openwebui.com/license)
+- Desktop app. "Download the native desktop app for macOS, Windows, and Linux." (https://github.com/open-webui/open-webui)

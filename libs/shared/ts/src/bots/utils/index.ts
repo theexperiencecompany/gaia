@@ -74,6 +74,7 @@ export {
   htmlToPlainText,
   PLATFORM_MARKDOWN,
   renderForPlatform,
+  slackMention,
 } from "./formatters";
 export type { BotLogFields, BotLogger, BotLogLevel } from "./logger";
 export {

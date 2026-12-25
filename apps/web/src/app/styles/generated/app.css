@@ -1189,6 +1189,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/thread/ToolCallRow.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/thread/ToolThread.tsx";
 @source "../../../../../../libs/shared/ts/src/onboarding/hooks/useAnswersSave.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/hooks/useDraftAnswersSave.ts";
 @source "../../../../../../libs/shared/ts/src/onboarding/hooks/useOnboardingPersistence.ts";
 @source "../../../../../../libs/shared/ts/src/onboarding/hooks/useStepReports.ts";
 @source "../../../../../../libs/shared/ts/src/onboarding/hooks/useSubmission.ts";

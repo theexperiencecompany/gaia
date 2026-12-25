@@ -125,7 +125,7 @@ class PageElement(BaseModel):
     #: A field's maxlength, 0 when it sets none.
     max_length: int
     form: PageForm | None
-    #: The words of the label clicked to reach it, "" for one reached any other way.
+    #: The name of the label clicked to reach it, "" for one reached any other way.
     clicked_label: str = ""
 
     @property

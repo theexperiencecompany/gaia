@@ -14,7 +14,6 @@ import contextlib
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-import os
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -45,7 +44,6 @@ from app.override.langgraph_bigtool.hooks import HookType
 from tests.helpers import (
     create_fake_llm,
 )
-from tests.integration.agents.conftest import POSTGRES_TEST_URL
 
 # The hooks build_comms_graph declares, in run order. manage_system_prompts_node
 # runs last so the request it builds is the one the model sees.
@@ -230,24 +228,6 @@ def _apply_patches_with_checkpointer(
 # ---------------------------------------------------------------------------
 
 
-@pytest.fixture
-async def pg_checkpointer_manager():
-    """Create a real CheckpointerManager backed by test PostgreSQL.
-
-    Uses the production CheckpointerManager class directly.
-    Real-infra tier: skips at setup without dialing when USE_REAL_SERVICES is
-    not explicitly "1"; when opted in, a missing Postgres is a loud failure.
-    """
-    if os.environ.get("USE_REAL_SERVICES") != "1":
-        pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
-    manager = CheckpointerManager(conninfo=POSTGRES_TEST_URL, max_pool_size=5)
-    await manager.setup()
-
-    yield manager
-
-    await manager.close()
-
-
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
@@ -257,20 +237,18 @@ async def pg_checkpointer_manager():
 class TestGraphCompilationWithPostgres:
     """Test 1: Graph compilation with real PostgreSQL checkpointer."""
 
-    async def test_comms_graph_wires_hooks_with_postgres_checkpointer(
-        self, pg_checkpointer_manager
-    ):
+    async def test_comms_graph_wires_hooks_with_postgres_checkpointer(self, checkpointer_manager):
         """The graph must use the real checkpointer manager's saver and run every hook in order."""
         store_mock = _make_store_mock()
         fake_llm = create_fake_llm(["ok"])
 
         with (
-            _apply_patches_with_checkpointer(store_mock, pg_checkpointer_manager),
+            _apply_patches_with_checkpointer(store_mock, checkpointer_manager),
             _record_hook_execution(COMMS_HOOKS) as executed,
         ):
             async with build_comms_graph(chat_llm=fake_llm) as graph:
                 assert set(graph.nodes) == COMMS_GRAPH_NODES
-                assert graph.checkpointer is pg_checkpointer_manager.get_checkpointer()
+                assert graph.checkpointer is checkpointer_manager.get_checkpointer()
 
                 await graph.ainvoke(
                     {"messages": [HumanMessage(content="Hook wiring probe")]},
@@ -299,14 +277,12 @@ class TestGraphCompilationWithPostgres:
 
         assert executed == COMMS_HOOKS
 
-    async def test_in_memory_flag_overrides_available_postgres_manager(
-        self, pg_checkpointer_manager
-    ):
+    async def test_in_memory_flag_overrides_available_postgres_manager(self, checkpointer_manager):
         """in_memory_checkpointer=True must win even when a PostgreSQL manager is available."""
         store_mock = _make_store_mock()
         fake_llm = create_fake_llm(["ok"])
 
-        with _apply_patches_with_checkpointer(store_mock, pg_checkpointer_manager):
+        with _apply_patches_with_checkpointer(store_mock, checkpointer_manager):
             async with build_comms_graph(chat_llm=fake_llm, in_memory_checkpointer=True) as graph:
                 assert isinstance(graph.checkpointer, InMemorySaver)
 
@@ -882,13 +858,10 @@ class TestErrorDuringInvocation:
 class TestCheckpointerManagerProduction:
     """Test the production CheckpointerManager class directly."""
 
-    async def test_checkpointer_manager_setup_and_get(self):
+    async def test_checkpointer_manager_setup_and_get(self, postgres_url: str):
         """CheckpointerManager.setup() must initialize the pool; get_checkpointer() returns a saver."""
-        manager = CheckpointerManager(conninfo=POSTGRES_TEST_URL, max_pool_size=5)
-        try:
-            await manager.setup()
-        except Exception:
-            pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
+        manager = CheckpointerManager(conninfo=postgres_url, max_pool_size=5)
+        await manager.setup()
 
         try:
             checkpointer = manager.get_checkpointer()
@@ -899,18 +872,15 @@ class TestCheckpointerManagerProduction:
 
     async def test_get_checkpointer_before_setup_raises(self):
         """Calling get_checkpointer() before setup() must raise RuntimeError."""
-        manager = CheckpointerManager(conninfo=POSTGRES_TEST_URL)
+        manager = CheckpointerManager(conninfo="postgresql://never-dialled/db")
 
         with pytest.raises(RuntimeError, match="not been initialized"):
             manager.get_checkpointer()
 
-    async def test_checkpointer_manager_close_is_idempotent(self):
+    async def test_checkpointer_manager_close_is_idempotent(self, postgres_url: str):
         """Calling close() multiple times must not raise."""
-        manager = CheckpointerManager(conninfo=POSTGRES_TEST_URL, max_pool_size=5)
-        try:
-            await manager.setup()
-        except Exception:
-            pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
+        manager = CheckpointerManager(conninfo=postgres_url, max_pool_size=5)
+        await manager.setup()
         await manager.close()
         await manager.close()
 
@@ -919,14 +889,14 @@ class TestCheckpointerManagerProduction:
 class TestFullCommsGraphWithPostgres:
     """Integration test using the full production build_comms_graph with real PostgreSQL checkpointing."""
 
-    async def test_full_comms_graph_with_real_postgres(self, pg_checkpointer_manager):
+    async def test_full_comms_graph_with_real_postgres(self, checkpointer_manager):
         """The real comms graph backed by PostgreSQL must complete and persist state."""
         store_mock = _make_store_mock()
         fake_llm = create_fake_llm(["Hello from Postgres-backed graph!"])
 
         config = _thread_config()
 
-        with _apply_patches_with_checkpointer(store_mock, pg_checkpointer_manager):
+        with _apply_patches_with_checkpointer(store_mock, checkpointer_manager):
             async with build_comms_graph(chat_llm=fake_llm) as graph:
                 result = await graph.ainvoke(
                     {"messages": [HumanMessage(content="Test Postgres comms")]},
@@ -942,14 +912,14 @@ class TestFullCommsGraphWithPostgres:
                 assert state is not None
                 assert len(state.values["messages"]) >= 2  # human + AI
 
-    async def test_full_comms_graph_multi_turn_postgres(self, pg_checkpointer_manager):
+    async def test_full_comms_graph_multi_turn_postgres(self, checkpointer_manager):
         """A two-turn conversation through the full production comms graph must accumulate state."""
         store_mock = _make_store_mock()
         fake_llm = create_fake_llm(["Turn 1 reply", "Turn 2 reply"])
 
         config = _thread_config()
 
-        with _apply_patches_with_checkpointer(store_mock, pg_checkpointer_manager):
+        with _apply_patches_with_checkpointer(store_mock, checkpointer_manager):
             async with build_comms_graph(chat_llm=fake_llm) as graph:
                 await graph.ainvoke(
                     {"messages": [HumanMessage(content="Postgres turn 1")]},

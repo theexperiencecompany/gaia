@@ -1522,3 +1522,53 @@ describe("a follow's timings", () => {
     );
   });
 });
+
+describe("a reply in a shared Slack channel", () => {
+  const MENTION = "<@U1> ";
+
+  function channel() {
+    const { surface, calls } = recorder();
+    return { surface: { ...surface, replyPrefix: MENTION }, calls };
+  }
+
+  const twoBubbles = () => [
+    screenFrame([]),
+    insertFrame(replyItem("r1", 2, "On")),
+    replyDelta("a-r1", "r1", 0, "On"),
+    replyDelta("a-r1", "r1", 1, " it."),
+    replyDelta("a-r1", "r1", 2, "Done.", 1),
+    updateFrame(replyItem("r1", 2, ["On it.", "Done."], "answered")),
+  ];
+
+  it("names the asker once, on the first message, through every edit", async () => {
+    const { surface, calls } = channel();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      SLACK,
+      surface,
+      "c1",
+    );
+
+    await feed(follower, twoBubbles());
+
+    expect(screen(calls)).toEqual(["<@U1> On it.", "Done."]);
+    expect(takenBack(calls)).toEqual([]);
+  });
+
+  it("does not name them again when a restart delivers the rest", async () => {
+    const { surface, calls } = channel();
+    const follower = new ConversationFollower(
+      {
+        ...startAfter(0),
+        partialReply: { reply_id: "r1", bubbles: 1, open_message_ids: [] },
+      },
+      SLACK,
+      surface,
+      "c1",
+    );
+
+    await feed(follower, twoBubbles());
+
+    expect(screen(calls)).toEqual(["Done."]);
+  });
+});

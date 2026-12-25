@@ -30,3 +30,15 @@ Gmail, Google Calendar and Outlook are not named on the Assistant page; the name
 
 ## Platforms
 Nextcloud server for self-hosting; desktop clients for Windows, macOS, Linux and mobile apps for Android and iOS (nextcloud.com navigation "Windows, macOS, Linux, Android, iOS").
+
+## Rechecked 2026-12-25
+Status: Live. Rival prices were quoted, and Mail reply suggestions, task tools and MCP support were missing.
+
+- Recurring prompts such as a morning briefing. "You can also schedule tasks in advance and set up recurring prompts like a morning briefing." (https://nextcloud.com/assistant/)
+- Memories and skills. "Memories and skills" (https://nextcloud.com/assistant/)
+- Reply suggestions in Mail. "reply suggestions in Nextcloud Mail" (https://nextcloud.com/assistant/)
+- Agent can send email. "sending an email" (https://github.com/nextcloud/context_agent)
+- Task tools. "Mark the grocery shopping task as completed." (https://docs.nextcloud.com/server/latest/admin_manual/ai/app_context_agent.html)
+- Custom MCP tools. "Custom Tools using MCP" (https://docs.nextcloud.com/server/latest/admin_manual/ai/app_context_agent.html)
+- Plans are Standard, Premium, Ultimate from 100 users. "Pricing starts at 100 users." (https://nextcloud.com/pricing/)
+- AGPL. "The AGPL license provides legal certainty for all customers and users." (https://nextcloud.com/pricing/)

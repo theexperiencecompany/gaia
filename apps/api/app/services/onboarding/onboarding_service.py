@@ -12,6 +12,7 @@ from app.models.onboarding_models import OnboardingResetCounts
 from app.models.user_models import (
     BioStatus,
     OnboardingAnswers,
+    OnboardingDraft,
     OnboardingPhase,
     OnboardingPreferences,
     OnboardingRequest,
@@ -287,6 +288,15 @@ async def update_onboarding_preferences(
             exc_info=True,
         )
         raise HTTPException(status_code=500, detail="Failed to update preferences") from e
+
+
+async def save_onboarding_draft(user_id: str, draft: OnboardingDraft) -> OnboardingUser:
+    """Keep the answers given so far, so a user who leaves mid-questions resumes anywhere."""
+    preferences = OnboardingPreferences.model_validate(draft.model_dump(exclude_unset=True))
+    updated = await user_repository.update_onboarding_preferences(user_id, preferences)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _onboarding_user(updated)
 
 
 async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> OnboardingUser:
