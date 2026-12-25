@@ -182,7 +182,9 @@ async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncGenerator[A
     """
     if _on_browser_run():
         # Pages load on Cloudflare's network, which cannot reach ours: no egress proxy or route guard.
-        remote = AsyncWebCrawler(crawler_strategy=BrowserRunCrawlerStrategy())
+        remote = AsyncWebCrawler(
+            crawler_strategy=BrowserRunCrawlerStrategy(), config=BrowserConfig(verbose=False)
+        )
         async with remote:
             yield remote
         return

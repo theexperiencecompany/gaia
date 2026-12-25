@@ -22,7 +22,7 @@ _PARAGRAPH = "Otters hold hands while they sleep so that they do not drift apart
 @pytest.fixture(autouse=True)
 def _on_browser_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "CRAWL_BROWSER_PROVIDER", BrowserProvider.CLOUDFLARE)
-    monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acct")
+    monkeypatch.setattr(settings, "CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", "acct")
     monkeypatch.setattr(settings, "CLOUDFLARE_BROWSER_RUN_TOKEN", "tok")
 
 

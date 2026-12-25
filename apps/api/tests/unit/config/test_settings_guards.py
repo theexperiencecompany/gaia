@@ -813,8 +813,14 @@ def test_a_content_origin_on_a_cookie_host_is_refused(template: str) -> None:
 @pytest.mark.parametrize(
     ("setting", "keys"),
     [
-        ("RENDER_BROWSER_PROVIDER", ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN")),
-        ("CRAWL_BROWSER_PROVIDER", ("CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN")),
+        (
+            "RENDER_BROWSER_PROVIDER",
+            ("CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN"),
+        ),
+        (
+            "CRAWL_BROWSER_PROVIDER",
+            ("CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN"),
+        ),
         ("LIVE_BROWSER_PROVIDER", ("BROWSER_CONTAINERS_URL", "BROWSER_HOST_KEY")),
     ],
 )
@@ -822,10 +828,17 @@ def test_a_cloudflare_browser_provider_boots_only_with_all_its_keys(monkeypatch,
     monkeypatch.setenv(setting, "cloudflare")
     for key in keys:
         monkeypatch.setenv(key, "set")
-    assert getattr(_prod_settings(), setting) == "cloudflare"
+    assert getattr(_prod_settings(R2_ACCOUNT_ID=None), setting) == "cloudflare"
 
     for missing in keys:
         with monkeypatch.context() as unset:
             unset.delenv(missing)
-            with pytest.raises(RuntimeError, match=rf"^{setting}=cloudflare needs {missing};"):
-                _prod_settings()
+            with pytest.raises(RuntimeError, match=rf"^{setting}=cloudflare needs {missing}"):
+                _prod_settings(R2_ACCOUNT_ID=None)
+
+
+@pytest.mark.parametrize(("own", "used"), [("browser-run", "browser-run"), ("", "r2")])
+def test_browser_run_uses_its_own_account_when_named_else_the_r2_one(monkeypatch, own, used):
+    monkeypatch.setenv("CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", own)
+
+    assert _prod_settings(R2_ACCOUNT_ID="r2").browser_run_account_id == used

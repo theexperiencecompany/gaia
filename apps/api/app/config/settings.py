@@ -304,8 +304,9 @@ class Settings(BrowserHostSettings):
     CRAWL_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
     # The agent's live browser; cloudflare gives each session its own Container.
     LIVE_BROWSER_PROVIDER: BrowserProvider = BrowserProvider.LOCAL
-    # API token with "Browser Run - Edit", on CLOUDFLARE_ACCOUNT_ID.
+    # API token with "Browser Run - Edit", and its account when that is not R2_ACCOUNT_ID's.
     CLOUDFLARE_BROWSER_RUN_TOKEN: str | None = None
+    CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID: str | None = None
     # https origin of apps/browser-host-worker; it shares BROWSER_HOST_KEY with the API.
     BROWSER_CONTAINERS_URL: str | None = None
 
@@ -807,9 +808,14 @@ class Settings(BrowserHostSettings):
                 )
         return self
 
+    @property
+    def browser_run_account_id(self) -> str | None:
+        """The Cloudflare account Browser Run is billed to: its own setting, else the R2 one."""
+        return self.CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID or self.R2_ACCOUNT_ID
+
     def _browser_run_keys(self) -> dict[str, str | None]:
         return {
-            "CLOUDFLARE_ACCOUNT_ID": self.CLOUDFLARE_ACCOUNT_ID,
+            "CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID (or R2_ACCOUNT_ID)": self.browser_run_account_id,
             "CLOUDFLARE_BROWSER_RUN_TOKEN": self.CLOUDFLARE_BROWSER_RUN_TOKEN,
         }
 

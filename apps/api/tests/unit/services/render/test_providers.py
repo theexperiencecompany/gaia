@@ -33,7 +33,7 @@ async def test_local_launches_chromium_here() -> None:
 async def test_cloudflare_opens_a_browser_run_session_with_the_token_in_a_header(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(settings, "CLOUDFLARE_ACCOUNT_ID", "acct")
+    monkeypatch.setattr(settings, "CLOUDFLARE_BROWSER_RUN_ACCOUNT_ID", "acct")
     monkeypatch.setattr(settings, "CLOUDFLARE_BROWSER_RUN_TOKEN", "tok")
     playwright = MagicMock()
     playwright.chromium.connect_over_cdp = AsyncMock()
