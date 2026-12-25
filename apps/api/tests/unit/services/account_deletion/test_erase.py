@@ -33,6 +33,7 @@ from tests.helpers import last_await
 
 UID = "507f1f77bcf86cd799439011"
 NOW = datetime(2026, 12, 24, 9, tzinfo=UTC)
+ASKED = datetime(2026, 12, 10, 9, tzinfo=UTC)
 USER = UserDocument(
     id=UID,
     email="mira@example.com",
@@ -78,6 +79,7 @@ def rows() -> Iterator[SimpleNamespace]:
         reports=SimpleNamespace(delete_by_reporter=AsyncMock()),
         integrations=SimpleNamespace(delete_private_of=AsyncMock()),
         emails=SimpleNamespace(delete_emails_naming=AsyncMock()),
+        deletions=SimpleNamespace(get=AsyncMock(return_value=None)),
         apps=SimpleNamespace(
             list_for_user=AsyncMock(return_value=[SimpleNamespace(integration_id="gmail")])
         ),
@@ -94,6 +96,7 @@ def rows() -> Iterator[SimpleNamespace]:
             link_report_repository=seams.reports,
             integration_repository=seams.integrations,
             outbox_repository=seams.emails,
+            account_deletion_repository=seams.deletions,
             user_integration_repository=seams.apps,
             cancel_all_for_deletion=seams.cancel,
         ),
@@ -143,12 +146,14 @@ async def test_a_failed_step_keeps_the_rows_and_the_others_still_run(rows: Simpl
 
 
 async def test_the_rows_give_way_to_one_summary(rows: SimpleNamespace, redis: MagicMock) -> None:
+    asked = SimpleNamespace(requested_at=ASKED, plan=PlanType.PRO, connected_apps=["slack"])
+    rows.deletions.get.return_value = asked
     with patch.object(erase, "STEPS", ()):
         await erase_account(USER)
 
     rows.payments.assert_awaited_once_with(UID, limit=erase.PAYMENTS_READ)
     rows.support.delete_for_requester.assert_awaited_once_with(user_id=UID, email=USER.email)
-    rows.summaries.usage_of.assert_awaited_once_with(UID, NOW)
+    rows.summaries.usage_of.assert_awaited_once_with(UID, ASKED)
     rows.summaries.accounts_sharing.assert_awaited_once_with(
         profession="founder",
         region=erase.region_of("Asia/Kolkata").value,
@@ -156,15 +161,17 @@ async def test_the_rows_give_way_to_one_summary(rows: SimpleNamespace, redis: Ma
     )
     leaving = LeavingAccount(
         user=USER,
-        left_at=NOW,
+        left_at=ASKED,
         plan=PlanType.PRO,
-        connected_apps=["gmail"],
+        connected_apps=["slack"],
         contacted_support=True,
     )
     rows.summarise.assert_called_once_with(leaving, "usage", "shared", ["sub"], ["payment"])
     rows.summaries.create.assert_awaited_once_with("summary")
     for emptied in (
         rows.users.lock,
+        rows.deletions.get,
+        rows.subscriptions.list_for_user,
         rows.reports.delete_by_reporter,
         rows.integrations.delete_private_of,
         rows.users.delete,

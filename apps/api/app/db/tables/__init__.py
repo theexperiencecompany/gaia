@@ -2,6 +2,7 @@
 
 from app.db.postgresql import Base
 from app.db.tables import (
+    account_deletions,
     automation,
     billing,
     briefings,
@@ -43,6 +44,7 @@ TABLE_MODULES = (
     browser_sandbox,
     release,
     outbox,
+    account_deletions,
     deleted_accounts,
     rollback_log,
     vectors,

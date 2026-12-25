@@ -3,8 +3,10 @@
 Billing ends first, or nothing is erased. After it, every step is safe to repeat and every step is
 tried even when another failed. The Postgres rows
 go last, in one transaction with the anonymous summary: they hold what a repeat needs (the
-sandbox ids, the file URLs), so a step that failed is found
-and done again. The WorkOS login goes just before them."""
+sandbox ids, the file URLs, the record that the account waits), so a step that failed is found
+and done again. The WorkOS login goes just before them. The account is locked while its row
+stands, so signing in again meanwhile opens nothing.
+"""
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -20,6 +22,7 @@ from app.constants.log_tags import LogTag
 from app.constants.platform_links import Platform
 from app.constants.providers import CredentialProviderName
 from app.db.redis import redis_cache
+from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deleted_account_summaries import deleted_account_summary_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
@@ -239,7 +242,16 @@ async def _replace_with_summary(user: UserDocument, payments: list[PaymentHistor
 
 
 async def _leaving(user: UserDocument, *, contacted_support: bool) -> LeavingAccount:
-    """Read what the account has now, before its rows go."""
+    """Read what the account had when it asked to go; one an operator erases never asked, so what it has now."""
+    asked = await account_deletion_repository.get(user.id)
+    if asked is not None:
+        return LeavingAccount(
+            user=user,
+            left_at=asked.requested_at,
+            plan=asked.plan,
+            connected_apps=asked.connected_apps,
+            contacted_support=contacted_support,
+        )
     subscriptions = await subscription_repository.list_for_user(user.id)
     now = datetime.now(UTC)
     return LeavingAccount(

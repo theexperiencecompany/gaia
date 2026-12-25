@@ -134,6 +134,8 @@ async def _select_step(
 @unit_of_work
 async def _owe_due_step(user: UserDocument, now: datetime) -> NurtureStep | None:
     """Owe the user's next due step and record it in one commit; None when nothing is due."""
+    if user.deletion is not None:
+        return None
     # Send only during the user's local NURTURE_SEND_HOUR_LOCAL hour.
     if not is_within_local_daytime(
         now, user.timezone, NURTURE_SEND_HOUR_LOCAL, NURTURE_SEND_HOUR_LOCAL + 1

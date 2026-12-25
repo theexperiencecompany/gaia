@@ -11,8 +11,11 @@ from typing import TypeVar
 
 from app.constants.email import PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE
 from app.constants.outbox import OutboxEffect
+from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.users import user_repository
 from app.models.outbox_models import (
+    AccountDeletionEmail,
+    AccountDeletionWork,
     AppleEndedEmail,
     InboxDeskProvision,
     OutboundEmail,
@@ -24,6 +27,7 @@ from app.models.outbox_models import (
     SubscriptionWelcomeEmail,
     SupportEmails,
 )
+from app.services.account_deletion.effects import run_deletion_work
 from app.services.composio.composio_service import get_composio_service
 from app.services.email import send_pro_subscription_email
 from app.services.email.providers import get_email_provider
@@ -57,6 +61,12 @@ async def _send_welcome_email(payload: SubscriptionWelcomeEmail) -> None:
 
 async def _send_email(payload: OutboundEmail) -> None:
     await get_email_provider().send(payload.message)
+
+
+async def _send_deletion_email(payload: AccountDeletionEmail) -> None:
+    """Send it while the request still stands: a restored account must not hear it will be erased."""
+    if await account_deletion_repository.is_request(payload.user_id, payload.requested_at):
+        await get_email_provider().send(payload.message)
 
 
 async def _sync_workflows(payload: SubscriptionAutomationSync) -> None:
@@ -94,6 +104,8 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(SupportEmails, send_support_emails),
         _effect(OutboundEmail, _send_email),
         _effect(ProviderAccountRevoke, _revoke_provider_account),
+        _effect(AccountDeletionWork, run_deletion_work),
+        _effect(AccountDeletionEmail, _send_deletion_email),
     )
 )
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()
