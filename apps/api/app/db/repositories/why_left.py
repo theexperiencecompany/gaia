@@ -12,9 +12,6 @@ from shared.py.analytics.catalog.onboarding import WhyLeftReason
 
 _Row = UserWhyLeftRow
 
-#: 256 bits: the token is the only thing the public answer page checks.
-_TOKEN_BYTES = 32  # pragma: no mutate — None means the same 32 to token_urlsafe
-
 
 class WhyLeftRepository(PostgresRepository[WhyLeftDocument, WhyLeftUpdate]):
     table = UserWhyLeftRow
@@ -25,7 +22,8 @@ class WhyLeftRepository(PostgresRepository[WhyLeftDocument, WhyLeftUpdate]):
 
     async def token_for(self, user_id: str) -> str:
         """Return the user's answer token, minting it on first use; repeats return the same one."""
-        document = WhyLeftDocument(user_id=user_id, token=secrets.token_urlsafe(_TOKEN_BYTES))
+        # The default is 256 bits: the token is all the public answer page checks.
+        document = WhyLeftDocument(user_id=user_id, token=secrets.token_urlsafe())
         inserted = pg_insert(_Row).values(self._insert_values(document))
         # A no-op update, so RETURNING yields the stored row whether or not this call made it.
         statement = inserted.on_conflict_do_update(

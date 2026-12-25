@@ -244,3 +244,20 @@ async def test_the_press_is_on_the_wide_event(answers: dict[str, object]) -> Non
 
     assert event["user"]["id"] == USER_ID
     assert event["nurture"] == {"why_left": "too_expensive", "first_answer": True}
+
+
+@pytest.mark.parametrize(
+    ("reason", "unsubscribes"),
+    [(reason, reason is WhyLeftReason.NOT_NOW) for reason in WhyLeftReason],
+)
+async def test_only_not_now_is_counted_as_unsubscribing(
+    answers: dict[str, object],
+    account: dict[str, AsyncMock],
+    reason: WhyLeftReason,
+    unsubscribes: bool,
+) -> None:
+    with patch("app.services.notification.unsubscribe.capture") as unsubscribed:
+        await record_why_left("opaque-token", USER_ID, reason)
+
+    assert unsubscribed.called is unsubscribes
+    assert account["prefs"].await_count == int(unsubscribes)
