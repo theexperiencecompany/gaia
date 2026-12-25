@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.helpers import connect_postgres_app
+import time_machine
 
 from app.agents.context.fetchers import build_bound_task_banner, build_open_tasks_block
 from app.agents.context.section_context import SectionContext
@@ -96,6 +97,14 @@ async def test_a_task_says_what_starts_it_and_when_on_the_users_clock(
         assert await _line_of(task) == f'  "{title}" | {says}'
 
 
+async def test_a_start_whose_time_has_come_is_no_longer_the_next_one() -> None:
+    at = datetime.now(UTC).replace(microsecond=0) + timedelta(days=2)
+    task = await _gaias("One time", triggers=[{"kind": "at", "run_at": at.isoformat()}])
+
+    with time_machine.travel(at, tick=False):
+        assert await _line_of(task) == '  "One time" | scheduled'
+
+
 async def _line_of(task: TaskDocument) -> str:
     """Return a task's line without its id and folder."""
     lines = (await _told()).splitlines()
@@ -166,6 +175,7 @@ async def test_a_run_is_told_its_task_and_where_its_notes_are() -> None:
     )
     context = SectionContext(tier=AgentTier.EXECUTOR, user_id=ME, active_task_id=task.id)
     banner = await build_bound_task_banner(context)
+    assert "title: Chase the rent\n" in banner
     folder = f"/workspace/gaia-tasks/chase-the-rent-{task.id[-8:]}"
     assert task.id in banner
     for name in ("canvas.md", "activity.md", "observations.md"):
