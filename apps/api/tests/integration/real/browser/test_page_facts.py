@@ -195,14 +195,18 @@ async def test_a_click_on_a_label_is_a_click_on_the_box_it_names(
         assert await page.locator("#c").is_checked()
 
 
-@pytest.mark.regression
 @pytest.mark.parametrize(
     ("words", "fields", "kind"),
     [
         ("Place order", "", IrreversibleKind.PAY),
         ("Delete account", "", IrreversibleKind.DELETE),
         ("Pay now", "<input type=email>", IrreversibleKind.PAY),
-        ("Ready", "<input type=email>", IrreversibleKind.SUBMIT),
+        pytest.param(
+            "Ready",
+            "<input type=email>",
+            IrreversibleKind.SUBMIT,
+            marks=pytest.mark.regression,
+        ),
         ("Next", "<input type=email>", None),
     ],
 )
