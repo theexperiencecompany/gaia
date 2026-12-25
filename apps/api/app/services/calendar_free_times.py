@@ -13,12 +13,11 @@ from app.constants.mail_threads import (
     FREE_TIME_TO_HOUR,
 )
 from app.models.calendar_models import GoogleCalendarEventResource
+from app.services.calendar_events import Span, free_spans
 from app.services.calendar_service import get_calendar_events
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.utils.errors import IntegrationNotConnectedError
 from shared.py.wide_events import log
-
-Span = tuple[datetime, datetime]
 
 
 async def free_times(user_id: str, zone: tzinfo, now: datetime) -> list[Span] | None:
@@ -37,12 +36,11 @@ async def free_times(user_id: str, zone: tzinfo, now: datetime) -> list[Span] | 
         # One calendar unread may hold the very meeting a free time would clash with.
         log.warning("free_times.calendar_unavailable", calendars_failed=len(read.calendars_failed))
         return None
-    return gaps([event for event in read.events if not event.declined_by_user], zone, now)
+    return gaps(read.events, zone, now)
 
 
 def gaps(events: Sequence[GoogleCalendarEventResource], zone: tzinfo, now: datetime) -> list[Span]:
     """Return what the events leave free of each day's hours, today from now on; weekends are left out."""
-    busy = sorted(span for event in events if (span := _busy(event, zone)) is not None)
     here = now.astimezone(zone)
     free: list[Span] = []
     for ahead in range(FREE_TIME_DAYS + 1):
@@ -50,26 +48,6 @@ def gaps(events: Sequence[GoogleCalendarEventResource], zone: tzinfo, now: datet
         if day.isoweekday() > 5:
             continue
         opens = datetime.combine(day, time(FREE_TIME_FROM_HOUR), tzinfo=zone)
-        at, closes = max(opens, here), datetime.combine(day, time(FREE_TIME_TO_HOUR), tzinfo=zone)
-        for starts, ends in busy:
-            _keep(free, at, min(starts, closes))
-            at = max(at, ends)
-        _keep(free, at, closes)
+        closes = datetime.combine(day, time(FREE_TIME_TO_HOUR), tzinfo=zone)
+        free += free_spans(events, max(opens, here), closes, FREE_TIME_SHORTEST)
     return free
-
-
-def _keep(free: list[Span], starts: datetime, ends: datetime) -> None:
-    if ends - starts >= FREE_TIME_SHORTEST:
-        free.append((starts, ends))
-
-
-def _busy(event: GoogleCalendarEventResource, zone: tzinfo) -> Span | None:
-    """Return the time an event takes; an all-day one is a note on the day, not a meeting."""
-    if event.start is None or event.end is None:
-        return None
-    if not event.start.dateTime or not event.end.dateTime:
-        return None
-    return (
-        datetime.fromisoformat(event.start.dateTime).astimezone(zone),
-        datetime.fromisoformat(event.end.dateTime).astimezone(zone),
-    )

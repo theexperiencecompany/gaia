@@ -15,6 +15,8 @@ from app.models.calendar_models import (
     GoogleCalendarPerson,
 )
 
+Span = tuple[datetime, datetime]
+
 
 def _guest_line(guest: GoogleCalendarPerson) -> str:
     """Return a guest as "Name <email>: answer"."""
@@ -60,32 +62,37 @@ def busy_hours(events: Iterable[GoogleCalendarEventResource]) -> float:
 def free_time(
     events: Iterable[GoogleCalendarEventResource], start: datetime, end: datetime, least: timedelta
 ) -> list[FreeTime]:
+    """Return the free spans as the agent reads them."""
+    return [
+        {"start": since.isoformat(), "end": until.isoformat()}
+        for since, until in free_spans(events, start, end, least)
+    ]
+
+
+def free_spans(
+    events: Iterable[GoogleCalendarEventResource], start: datetime, end: datetime, least: timedelta
+) -> list[Span]:
     """Return the stretches from start to end that nothing takes and that last at least this long.
 
     Told in start's zone, which is also where a whole-day event's days begin and end.
     """
-    free: list[FreeTime] = []
+    free: list[Span] = []
     since = start
     for taken_from, taken_to in [*_taken(events, start.tzinfo), (end, end)]:
         until = min(taken_from, end)
         # In UTC: two times in one zone subtract by the clock, an hour off across a clock change.
         if until.astimezone(UTC) - since.astimezone(UTC) >= least:
-            free.append(
-                {
-                    "start": since.astimezone(start.tzinfo).isoformat(),
-                    "end": until.astimezone(start.tzinfo).isoformat(),
-                }
-            )
+            free.append((since.astimezone(start.tzinfo), until.astimezone(start.tzinfo)))
         since = max(since, taken_to)
     return free
 
 
 def _taken(
     events: Iterable[GoogleCalendarEventResource], days_in: tzinfo | None = None
-) -> list[tuple[datetime, datetime]]:
+) -> list[Span]:
     """Return the times the user is taken, in order and joined where they meet; whole days only in a zone."""
     spans = [_span(event, days_in) for event in events if event.takes_time]
-    joined: list[tuple[datetime, datetime]] = []
+    joined: list[Span] = []
     for start, end in sorted(span for span in spans if span is not None):
         if joined and start <= joined[-1][1]:
             joined[-1] = (joined[-1][0], max(end, joined[-1][1]))
@@ -94,9 +101,7 @@ def _taken(
     return joined
 
 
-def _span(
-    event: GoogleCalendarEventResource, days_in: tzinfo | None
-) -> tuple[datetime, datetime] | None:
+def _span(event: GoogleCalendarEventResource, days_in: tzinfo | None) -> Span | None:
     """Return when an event begins and ends; None for a whole day without a zone to place it in."""
     start = event.start or GoogleCalendarEventDateTime()
     end = event.end or GoogleCalendarEventDateTime()
