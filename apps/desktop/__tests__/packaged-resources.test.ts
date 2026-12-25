@@ -27,7 +27,9 @@ const opened = [
 
 /** Every packaged path the extraResources block of electron-builder.yml makes. */
 function shippedFiles(): string[] {
-  const config = readFileSync(join(ROOT, "electron-builder.yml"), "utf8");
+  const file = readFileSync(join(ROOT, "electron-builder.yml"), "utf8");
+  // A Windows checkout may have turned the line endings.
+  const config = file.replaceAll("\r\n", "\n");
   const block = /^extraResources:\n((?: .*\n|\n)*)/m.exec(config)?.[1] ?? "";
   return block
     .split(/^ {2}- from: /m)
