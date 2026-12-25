@@ -2391,6 +2391,24 @@ backend = [
     { name = "websockets" },
     { name = "workos" },
 ]
+browser-host = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "filelock" },
+    { name = "h2" },
+    { name = "httpcore" },
+    { name = "httpx" },
+    { name = "loguru" },
+    { name = "meteorjson", extra = ["orjson"] },
+    { name = "pillow" },
+    { name = "playwright" },
+    { name = "psutil" },
+    { name = "pydantic-settings" },
+    { name = "python-dotenv" },
+    { name = "tldextract" },
+    { name = "uvicorn" },
+    { name = "websockets" },
+]
 contracts = [
     { name = "crosshair-tool" },
 ]
@@ -2602,6 +2620,24 @@ backend = [
     { name = "uvicorn", specifier = ">=0.34.1" },
     { name = "websockets", specifier = ">=15.0.1" },
     { name = "workos", specifier = "==5.24.0" },
+]
+browser-host = [
+    { name = "cryptography" },
+    { name = "fastapi" },
+    { name = "filelock" },
+    { name = "h2" },
+    { name = "httpcore" },
+    { name = "httpx" },
+    { name = "loguru" },
+    { name = "meteorjson", extras = ["orjson"] },
+    { name = "pillow" },
+    { name = "playwright" },
+    { name = "psutil" },
+    { name = "pydantic-settings" },
+    { name = "python-dotenv" },
+    { name = "tldextract" },
+    { name = "uvicorn" },
+    { name = "websockets" },
 ]
 contracts = [{ name = "crosshair-tool", specifier = "==0.0.118" }]
 dev = [

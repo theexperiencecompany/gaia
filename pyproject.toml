@@ -151,6 +151,7 @@ ignore_names = [
   "reclassify_all", # rescore CLI surface consumed only by unit tests (vulture excludes tests)
   "render_by_suite",  # rescore report helper consumed only by unit tests (vulture excludes tests)
   "contract_failures",  # prompt-contract API consumed only by test_prompt_contracts.py (vulture excludes tests)
+  "crawl",  # crawl4ai's strategy hook, called by AsyncWebCrawler (app/utils/crawl_browser_run.py)
   "reset_captured_loop",  # server-loop test cleanup consumed only by unit tests (vulture excludes tests)
   "downgrade",      # Alembic revision entry point, called by name by `alembic downgrade`
 ]

@@ -396,6 +396,44 @@ RUN case "${TARGETARCH:-amd64}" in \
 FROM runtime AS fortress
 COPY --from=fortress-dist /opt/fortress /opt/fortress
 
+# ---- Browser host alone: what one Cloudflare Container runs ----
+# apps/browser-host-worker builds this target. Only the host's own packages (the browser-host
+# dependency group), no models, JuiceFS or backend, so a container starts in seconds. It ships
+# both Chromium and Fortress; BROWSER_HOST_FORTRESS picks, as it does on our own hosts.
+FROM python:${PYTHON_VERSION}-slim AS browser-host
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml ./apps/api/
+COPY libs/pyproject.toml ./libs/
+COPY tools/db-migration/pyproject.toml ./tools/db-migration/
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/bin/uv \
+    UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/usr/local \
+    uv sync --frozen --no-build --package gaia --only-group browser-host
+COPY --from=browsers /opt/browsers /opt/browsers
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    playwright install-deps chromium
+COPY --from=fortress-dist /opt/fortress /opt/fortress
+COPY libs/shared/__init__.py libs/shared/py.typed libs/shared/bot-identity.json ./libs/shared/
+COPY libs/shared/py ./libs/shared/py
+COPY apps/api/app ./apps/api/app
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/apps/api:/app/libs \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
+    BROWSER_HOST_BIND_ADDRESS=0.0.0.0 \
+    BROWSER_ENGINE=chromium \
+    LOG_FORMAT=json \
+    LOG_COLORIZE=false
+# Importing the host here fails the build when the dependency group misses a package.
+RUN python -m compileall -q -j 0 ./apps/api/app ./libs/shared \
+    && python -c "import app.browser_host.server" \
+    && adduser --disabled-password --gecos '' appuser
+WORKDIR /app/apps/api
+USER appuser
+EXPOSE 8930
+CMD ["python", "-m", "app.browser_host"]
+
 # ---- The default target: the API image, without Fortress ----
 # Last, so a plain `docker build` (nx docker:build, compose, the self-host build)
 # builds the API image.

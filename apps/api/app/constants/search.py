@@ -17,6 +17,9 @@ CRAWL4AI_WAIT_UNTIL = "domcontentloaded"
 CRAWL4AI_DEFAULT_MAX_BROWSERS = 2
 CRAWL4AI_MIN_MAX_BROWSERS = 1
 
+# The same cap when pages are read through Browser Run: each is one HTTP request, no browser here.
+BROWSER_RUN_MAX_CONCURRENT_PAGES = 20
+
 # Single-page crawl timeout (used by utility fallbacks)
 CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS = 35.0
 
