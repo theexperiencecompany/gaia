@@ -75,6 +75,7 @@ from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.apple_notification_tasks import replay_missed_apple_notifications
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
+from app.workers.tasks.broadcast_tasks import broadcasts_cron
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
     conversation_sweep_cron,
@@ -317,6 +318,7 @@ WorkerSettings.cron_jobs = [
     conversation_sweep_cron(),
     # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
     outbox_drain_cron(),
+    broadcasts_cron(),
     # Hourly: accounts deleted 14 days ago are erased, and one that failed is tried again.
     account_erasure_cron(),
     # Nightly: yesterday's use, counted without a user id, so an erased account never changes it.

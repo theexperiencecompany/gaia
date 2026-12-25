@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from enum import StrEnum
+from typing import Final
 
 
 class OutboxEffect(StrEnum):
@@ -21,6 +22,10 @@ class OutboxEffect(StrEnum):
     MARKETING_CONTACT_REMOVAL = "marketing_contact_removal"
     #: One email, rendered and ready to hand to the provider.
     EMAIL = "email"
+
+
+#: The effects that are one email each; every other email is owed as one of these by its effect.
+EMAIL_EFFECTS: Final = (OutboxEffect.EMAIL, OutboxEffect.ACCOUNT_DELETION_EMAIL)
 
 
 class OutboxStatus(StrEnum):
