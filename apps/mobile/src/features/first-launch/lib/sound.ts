@@ -21,10 +21,11 @@ const FADE_STEP_MS = 50;
 /** The picture does not wait longer than this for the music. */
 const PATIENCE_MS = 700;
 /**
- * Seconds of the music. The last title has settled at 18.2; from 23.4 the music breathes out
- * by itself, and at 24 its next chord would come in.
+ * Seconds of the music. From 15.6 it breathes out by itself, and at 17.8 it would swell again.
  */
-export const MUSIC_ENDS = { fadesFrom: 20, at: 24 } as const;
+export const MUSIC_ENDS = { fadesFrom: 12.5, at: 16.5 } as const;
+/** Played again, the last round's music gives way this quickly instead of being cut off. */
+const GIVES_WAY_MS = 350;
 
 interface Music {
   player: AudioPlayer;
@@ -73,6 +74,24 @@ export function stopMusic(): void {
   quietly(() => player.remove());
 }
 
+/** The music that plays fades out by itself, and leaves its place to the next at once. */
+function giveWay(): void {
+  const old = music;
+  if (!old) return;
+  clearInterval(old.fading);
+  setMusic(null);
+  const by = (old.gain * FADE_STEP_MS) / GIVES_WAY_MS;
+  const fading = setInterval(() => {
+    old.gain -= by;
+    if (old.gain > 0) {
+      tuneVolume(old);
+      return;
+    }
+    clearInterval(fading);
+    quietly(() => old.player.remove());
+  }, FADE_STEP_MS);
+}
+
 // The system pauses it and would bring it back with the app; once they have left, it is over.
 AppState.addEventListener("change", (state) => {
   if (state === "background") stopMusic();
@@ -97,7 +116,7 @@ const isLoaded = (player: AudioPlayer) =>
 
 /** Get the music ready, so the picture and the sound start together. It plays once and ends by itself. */
 export async function loadMusic(): Promise<void> {
-  stopMusic();
+  giveWay();
   try {
     await joinTheRoom();
     prepareTouches();
