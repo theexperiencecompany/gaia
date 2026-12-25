@@ -40,6 +40,15 @@ def nothing_asked() -> AppError:
     )
 
 
+def changed_in_gmail() -> AppError:
+    """Say the mail the user read here is no longer the draft Gmail has."""
+    return create_error(
+        "This mail was changed or sent in Gmail. Open it there.",
+        status_code=409,
+        code=TASK_RULE_BROKEN,
+    )
+
+
 def link_not_found() -> AppError:
     """Say nothing listens on a link, whether it never did or its task is gone."""
     return create_error("Nothing listens here", status_code=404, code=TASK_NOT_FOUND)

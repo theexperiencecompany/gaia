@@ -6,6 +6,7 @@ and follow-on is a row of task_triggers, so a task may have none, one or several
 
 from datetime import date, datetime, time
 
+from pydantic import JsonValue
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -491,6 +492,63 @@ class TaskMailThreadRow(Base):
         CheckConstraint(
             "draft_thread_id IS NULL OR draft_id IS NOT NULL", name="draft_thread_of_a_draft"
         ),
+    )
+
+
+class TaskAskRow(Base):
+    """What GAIA prepared for the user to say yes to on a task, in the words every surface shows."""
+
+    __tablename__ = "task_asks"
+
+    task_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    happened: Mapped[str] = mapped_column(
+        Text, nullable=False, comment="One sentence on what happened, as a list shows it"
+    )
+    question: Mapped[str] = mapped_column(
+        Text, nullable=False, comment="What the user is asked about it, in a few words"
+    )
+    because: Mapped[str | None] = mapped_column(
+        Text, comment="Why GAIA wrote or asks it this way; NULL when that is plain"
+    )
+    mail: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        jsonb(), comment="The mail it is about as it came in; NULL when it is about none"
+    )
+    facts: Mapped[list[dict[str, JsonValue]]] = mapped_column(
+        jsonb(),
+        nullable=False,
+        server_default="[]",
+        comment="What in the ask the user can check, each with the words it was read in, read whole",
+    )
+    draft: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        jsonb(),
+        comment="The mail that goes out on a yes, as it is shown; NULL when the question is all "
+        "that is asked",
+    )
+    commits: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default="false",
+        comment="Whether a yes agrees to or promises something in the user's name",
+    )
+    remind_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="The user put it off until then; news on the task ends that"
+    )
+    send_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="The user said yes: the draft goes out then unless taken back"
+    )
+    problem: Mapped[str | None] = mapped_column(
+        Text, comment="Why the last yes did not go out, as the user reads it"
+    )
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        owned_reference("task_id", "tasks", OnDelete.CASCADE),
+        not_blank("happened"),
+        not_blank("question"),
+        CheckConstraint("send_at IS NULL OR draft IS NOT NULL", name="sends_a_draft"),
+        Index("ix_task_asks_user_id_task_id", "user_id", "task_id"),
     )
 
 

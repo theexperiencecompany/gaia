@@ -159,7 +159,6 @@ function panelOf(
     };
   return {
     body: task.body ?? undefined,
-    ask: task.ask ?? undefined,
     source: task.source_url
       ? { app: "gmail", url: task.source_url }
       : undefined,
@@ -202,6 +201,7 @@ export function toTask(
     when: task.state === "done" ? { ...when, overdue: false } : when,
     others,
     need: task.needs ?? undefined,
+    ask: task.ask ?? undefined,
     waitingFor: task.waiting_for ?? undefined,
     nextCheck: checks[0],
     apps: task.apps.map((app) => ({

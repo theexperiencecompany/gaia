@@ -1,0 +1,87 @@
+"""What a task asks of the user, in the words every surface shows: the page, a message and the brief."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.document_models import OwnedDocument
+from app.models.field_types import NonBlankStr
+from app.schemas.common import ResponseModel
+
+
+class AskFact(ResponseModel):
+    """A few words of an ask the user can check, and where GAIA read them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: As they stand in the ask or its draft, so they can be found there.
+    text: str
+    #: The words they come from, as they were written.
+    said: str
+    #: Who wrote them, by name, or the calendar they stand in; None when GAIA knows them of the user.
+    said_by: str | None = None
+    is_own: bool = False
+    said_at: datetime | None = None
+
+
+class AskMail(ResponseModel):
+    """The mail an ask is about, as it came in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    from_name: str
+    #: The few words of it that ask.
+    said: str
+    body: str
+    at: datetime | None = None
+
+
+class AskDraft(ResponseModel):
+    """A mail GAIA wrote that goes out when the user says so."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Who it goes to by name, as the thread names them, and what they are called in a sentence.
+    to_name: str
+    call_name: str
+    to: list[str]
+    cc: list[str] = Field(default_factory=list)
+    subject: str
+    body: str
+    #: The user changed the words here, and the mail program does not have them yet.
+    is_reworded: bool = False
+
+
+class KeptAsk(OwnedDocument):
+    """What GAIA prepared for the user to say yes to, as it is kept on the task."""
+
+    task_id: NonBlankStr
+    happened: NonBlankStr
+    question: NonBlankStr
+    #: Why GAIA wrote or asks it this way; None when that is plain.
+    because: str | None = None
+    facts: list[AskFact] = Field(default_factory=list)
+    mail: AskMail | None = None
+    #: None when the question itself is what is asked.
+    draft: AskDraft | None = None
+    #: A yes agrees to or promises something in the user's name, so it is theirs to weigh by itself.
+    commits: bool = False
+    #: Put off by the user until then.
+    remind_at: datetime | None = None
+    #: The user said yes: it goes out then, unless they take it back before.
+    send_at: datetime | None = None
+    #: Why the last yes did not go out, as the user reads it.
+    problem: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+class KeptAskUpdate(BaseModel):
+    """The parts of an ask that change while its words stay."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    draft: AskDraft | None = None
+    remind_at: datetime | None = None
+    send_at: datetime | None = None
+    problem: str | None = None

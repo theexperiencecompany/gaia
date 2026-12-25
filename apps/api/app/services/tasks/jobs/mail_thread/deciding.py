@@ -16,6 +16,7 @@ from app.services.mail.own_mail import mailbox
 from app.services.tasks.jobs.mail_thread.drafts import participants
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
+from app.services.tasks.jobs.mail_thread.wording import rules_of_the_words
 from app.services.tasks.jobs.shape import JobRun
 
 _ATTEMPTS = 3
@@ -159,7 +160,8 @@ def problems_with(decision: MailDecision, facts: MailFacts, *, signs_as: str | N
         and not (facts.answers or facts.was_asked_for),
         "now_true is empty": not decision.now_true.strip(),
         "log is empty": not decision.log.strip(),
-    } | _rules_of_a_new_mail(decision, facts)
+    }
+    rules |= _rules_of_a_new_mail(decision, facts) | rules_of_the_words(decision, facts)
     return [problem for problem, broken in rules.items() if broken]
 
 

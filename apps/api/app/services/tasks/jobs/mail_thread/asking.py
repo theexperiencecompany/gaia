@@ -4,6 +4,7 @@ The brief lists what a task has open, so the next one asks it. A user no brief c
 once a day, everything together. One that cannot wait rides on the message that says why.
 """
 
+from collections.abc import Sequence
 from datetime import datetime, time
 
 from app.constants.mail_threads import QUESTIONS_HOUR
@@ -21,14 +22,16 @@ from app.utils.timezone import Timezone
 
 
 @unit_of_work
-async def ask(task: TaskDocument, question: str, *, is_told_now: bool) -> None:
+async def ask(
+    task: TaskDocument, question: str, *, is_told_now: bool, choices: Sequence[str] = ()
+) -> None:
     """Ask the user one thing about a task, in place of what it asked before.
 
     is_told_now: a message sent at once carries it, so nothing else has to.
     """
     await take_question_of(task.user_id, WaiterKind.TASK, task.id, "new_run")
     chat_id = await get_or_create_task_conversation(task.user_id, task.id, task.title)
-    asked = await ask_for_task(task, chat_id, question, about=task.title)
+    asked = await ask_for_task(task, chat_id, question, about=task.title, choices=choices)
     await leave_for_brief(asked)
     if is_told_now:
         await wait_repository.mark_told(asked.id)

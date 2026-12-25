@@ -9,12 +9,10 @@ export function TaskRows({
   tasks,
   onToggleDone,
   onOpen,
-  isNeedFirst = false,
 }: {
   tasks: Task[];
   onToggleDone: (task: Task) => void;
   onOpen: (task: Task) => void;
-  isNeedFirst?: boolean;
 }) {
   const selectedId = useContext(SelectedTask);
   return (
@@ -26,7 +24,6 @@ export function TaskRows({
           onToggleDone={onToggleDone}
           onOpen={onOpen}
           isSelected={task.id === selectedId}
-          isNeedFirst={isNeedFirst}
         />
       ))}
     </ul>

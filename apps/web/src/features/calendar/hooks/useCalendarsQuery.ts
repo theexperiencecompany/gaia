@@ -7,7 +7,7 @@ import { calendarKeys } from "../api/queryKeys";
 
 /**
  * Centralized hook for fetching the calendar list (used by
- * useHomePage, the calendar trigger settings) — React Query caches and dedupes it
+ * Home, the calendar trigger settings) — React Query caches and dedupes it
  * across all consumers.
  *
  * Do not call this multiple times in one component tree; pass calendars as

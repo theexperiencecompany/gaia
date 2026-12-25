@@ -150,6 +150,8 @@ export type ServerEventName =
   | "subscription:renewed"
   | "support:form_submitted"
   | "task:app_learner_provisioned"
+  | "task:ask_answered"
+  | "task:ask_put_off"
   | "task:created"
   | "task:deleted"
   | "task:finished"
@@ -177,7 +179,6 @@ export type WebEventName =
   | "api:request_failed"
   | "blog:article_viewed"
   | "chat:composer_plus_menu_clicked"
-  | "chat:grid_integration_connect_clicked"
   | "chat:slash_command_category_changed"
   | "chat:slash_command_selected"
   | "chat:tools_button_clicked"
@@ -645,10 +646,6 @@ export interface EventProperties {
     "size_bytes": number;
     "resource_type": string;
     "content_type": string;
-  };
-  "chat:grid_integration_connect_clicked": {
-    "integration_id": string;
-    "source": "new_chat_grid";
   };
   "chat:message_cancelled": {
     "actor": "user" | "staff" | "agent";
@@ -1622,6 +1619,17 @@ export interface EventProperties {
     "attachment_count": number;
   };
   "task:app_learner_provisioned": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "task:ask_answered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "is_reworded": boolean;
+  };
+  "task:ask_put_off": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";

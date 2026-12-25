@@ -10,6 +10,7 @@ export { BriefingArchive } from "./components/BriefingArchive";
 export { BriefingFold } from "./components/BriefingFold";
 export { BriefingPage } from "./components/BriefingPage";
 export { BriefLetter } from "./components/BriefLetter";
+export { BriefTrigger } from "./components/BriefTrigger";
 export { FoldedBriefCard } from "./components/FoldedBriefCard";
 export { PostmarksGlobe } from "./components/postmarks/LazyPostmarksGlobe";
 export { StampCollection } from "./components/postmarks/StampCollection";

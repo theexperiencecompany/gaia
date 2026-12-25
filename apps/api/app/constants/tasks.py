@@ -71,12 +71,31 @@ class TaskNeed(StrEnum):
 
     APPROVAL = "approval"
     QUESTION = "question"
+    #: A mail GAIA wrote goes out when the user says so.
+    DRAFT = "draft"
     CONNECT = "connect"
     RECONNECT = "reconnect"
     #: A watch cannot read its source.
     BLIND = "blind"
     #: The task it was to follow was deleted, so nothing will ever start it.
     BROKEN_LINK = "broken_link"
+
+
+class AskGroup(StrEnum):
+    """What the user has to do about something that waits for them, as the page sorts it."""
+
+    #: Say yes or no, or pick.
+    DECIDE = "decide"
+    #: Send what GAIA wrote in their name.
+    REPLY = "reply"
+    #: Sign in, connect, or put right what GAIA cannot reach.
+    FIX = "fix"
+    #: Write again to somebody who went quiet.
+    FOLLOW_UP = "follow_up"
+
+
+#: How long a mail the user said yes to is held back, for them to take it back.
+SEND_HOLD: Final[timedelta] = timedelta(seconds=8)
 
 
 class TriggerKind(StrEnum):

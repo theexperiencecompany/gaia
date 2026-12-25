@@ -2698,39 +2698,6 @@
       }
     },
     {
-      "event": "chat:grid_integration_connect_clicked",
-      "class": "ChatGridIntegrationConnectClicked",
-      "owner": "web",
-      "domain": "chat",
-      "description": "A connect button on the new-chat integration grid was clicked.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": null,
-      "properties": {
-        "additionalProperties": false,
-        "description": "A connect button on the new-chat integration grid was clicked.",
-        "properties": {
-          "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Integration Id",
-            "type": "string"
-          },
-          "source": {
-            "const": "new_chat_grid",
-            "title": "Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "integration_id",
-          "source"
-        ],
-        "title": "ChatGridIntegrationConnectClicked",
-        "type": "object"
-      }
-    },
-    {
       "event": "chat:message_cancelled",
       "class": "ChatMessageCancelled",
       "owner": "server",
@@ -8906,6 +8873,50 @@
         "description": "The user's app learner exists and listens for app accounts connecting.",
         "properties": {},
         "title": "TaskAppLearnerProvisioned",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:ask_answered",
+      "class": "TaskAskAnswered",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user said yes to a mail GAIA had ready on a task.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user said yes to a mail GAIA had ready on a task.",
+        "properties": {
+          "is_reworded": {
+            "title": "Is Reworded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_reworded"
+        ],
+        "title": "TaskAskAnswered",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:ask_put_off",
+      "class": "TaskAskPutOff",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user left something a task asks of them for tomorrow.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user left something a task asks of them for tomorrow.",
+        "properties": {},
+        "title": "TaskAskPutOff",
         "type": "object"
       }
     },

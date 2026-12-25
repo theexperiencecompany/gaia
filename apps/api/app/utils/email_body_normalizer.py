@@ -241,6 +241,8 @@ def html_to_text(html: str) -> str:
     for tag in soup.find_all(block_tags):
         tag.insert_before("\n\n")
         tag.insert_after("\n\n")
+    for cell in soup.find_all(["td", "th"]):
+        cell.insert_after(" ")
     for br in soup.find_all("br"):
         br.insert_after("\n")
     text = unescape(soup.get_text())

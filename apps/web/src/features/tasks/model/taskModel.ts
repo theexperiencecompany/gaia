@@ -38,3 +38,16 @@ export const deliveryOf = ({
   delivery,
 }: Pick<Task, "assignee" | "when" | "delivery">): Delivery =>
   deliveriesFor(assignee, when).includes(delivery) ? delivery : "brief";
+
+/**
+ * Whether the next step is yours: a to-do of your own, or something GAIA follows
+ * that only you can do, like an invoice to pay. One that asks you something stands under Needs you.
+ */
+export const isYours = (task: Pick<Task, "assignee" | "flags" | "ask">) =>
+  task.assignee === "you" ||
+  (!task.ask && task.flags.includes("action_needed"));
+
+/** A subtask is read in its parent, but for the mail GAIA found that is yours to act on. */
+export const isListed = (
+  task: Pick<Task, "assignee" | "flags" | "ask" | "parentId">,
+) => !task.parentId || (task.assignee === "gaia" && isYours(task));

@@ -23,6 +23,22 @@ QUESTIONS_HOUR: Final[int] = 9
 #: The minute of each hour at which code looks for users whose sweep or questions are due.
 MAIL_CLOCK_MINUTE: Final[int] = 10
 
+#: The longest line a list shows of what happened, and the longest question about it. The prompt
+#: asks for less, so an answer a word over does not go back.
+HAPPENED_MAX_CHARS: Final[int] = 110
+QUESTION_MAX_CHARS: Final[int] = 200
+SEND_QUESTION_MAX_CHARS: Final[int] = 70
+BECAUSE_MAX_CHARS: Final[int] = 140
+THEIR_WORDS_MAX_CHARS: Final[int] = 120
+#: Where a fact on a free time was read, as the user is told.
+CALENDAR_SOURCE: Final[str] = "Your calendar"
+#: How many answers a question can offer to pick from, and how long one is.
+CHOICES_MIN: Final[int] = 2
+CHOICES_MAX: Final[int] = 4
+CHOICE_MAX_CHARS: Final[int] = 40
+#: The hour of the next morning at which something the user put off is shown again.
+ASK_AGAIN_HOUR: Final[int] = 8
+
 #: What a look's model call is booked under.
 MAIL_THREAD_LABEL: Final[str] = "mail_thread_look"
 

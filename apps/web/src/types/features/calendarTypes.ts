@@ -32,6 +32,7 @@ export interface GoogleCalendarEvent {
   updated: string;
   summary: string;
   description: string;
+  location?: string;
   creator: GoogleCalendarPerson;
   organizer: GoogleCalendarPerson;
   start: GoogleCalendarEventDateTime;

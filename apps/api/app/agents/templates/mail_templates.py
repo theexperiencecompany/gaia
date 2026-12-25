@@ -6,10 +6,7 @@ import email.message
 import email.parser
 import email.policy
 from email.utils import getaddresses, parseaddr
-from html import unescape
 from typing import cast
-
-from bs4 import BeautifulSoup
 
 from app.constants.email import MessageFieldLiteral
 from app.models.composio_schemas.gmail import (
@@ -30,7 +27,7 @@ from app.models.integrations.gmail import (
 )
 from app.models.integrations.gmail_messages import RelayedGmailMessage
 from app.models.mail_models import DraftEmail
-from app.utils.email_body_normalizer import normalize_email_body
+from app.utils.email_body_normalizer import html_to_text, normalize_email_body
 from shared.py.wide_events import log
 
 # ============================================================================
@@ -259,7 +256,7 @@ class GmailMessageParser:
         content = self.gmail_message.snake_case_message_text
         if content is not None:
             if "<" in content and ">" in content:
-                return _get_text_from_html(content)
+                return html_to_text(content)
             return content
 
         # Use email.parser walk method
@@ -281,7 +278,7 @@ class GmailMessageParser:
         # If no text/plain, extract from HTML
         html = self.html_content
         if html:
-            return _get_text_from_html(html)
+            return html_to_text(html)
 
         return ""
 
@@ -321,15 +318,6 @@ class GmailMessageParser:
     def labels(self) -> list[str]:
         """Get Gmail labels."""
         return self.gmail_message.label_ids or []
-
-
-def _get_text_from_html(html_content: str | None) -> str:
-    """Extract text from HTML content."""
-    if not html_content:
-        return ""
-
-    soup = BeautifulSoup(unescape(html_content), "html.parser")
-    return soup.get_text()
 
 
 def _attachment_metadata(payload: GmailMessagePart | None) -> list[GmailAttachmentMetadata]:

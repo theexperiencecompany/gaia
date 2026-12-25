@@ -41,7 +41,7 @@ export function IntegrationStack({
 }) {
   if (ids.length === 0) return null;
   return (
-    <span className="flex items-center gap-1.5">
+    <span className="flex shrink-0 items-center gap-1.5">
       {ids.slice(0, MAX_LOGOS).map((id) => (
         <AppIcon key={id} id={id} size={size} />
       ))}

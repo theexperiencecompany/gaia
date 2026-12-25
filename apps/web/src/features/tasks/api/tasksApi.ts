@@ -64,6 +64,24 @@ export const tasksApi = {
       body: { text },
     }),
 
+  /** Says yes to the mail a task has ready; words are the user's own, when they changed it. */
+  sendDraft: (taskId: string, words?: string) =>
+    api.post(`${TASK}/ask/send`, {
+      path: { task_id: taskId },
+      body: { words },
+    }),
+
+  /** Takes that yes back while the mail is still held. */
+  takeBack: (taskId: string) =>
+    api.delete(`${TASK}/ask/send`, {
+      path: { task_id: taskId },
+    }),
+
+  askTomorrow: (taskId: string) =>
+    api.post(`${TASK}/ask/tomorrow`, {
+      path: { task_id: taskId },
+    }),
+
   decide: (approvalId: string, decision: ApprovalDecisionRequest["decision"]) =>
     api.post("/api/v1/approvals/{approval_id}/decision", {
       path: { approval_id: approvalId },

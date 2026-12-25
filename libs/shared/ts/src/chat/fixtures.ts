@@ -458,6 +458,7 @@ function fakeTask(
 ): TaskResponse {
   return {
     apps: [],
+    ask: null,
     completed_at: null,
     created_at: "2026-12-20T09:00:00Z",
     delivery: "now",

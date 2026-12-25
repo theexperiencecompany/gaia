@@ -12,6 +12,7 @@ from app.constants.tasks import (
     TASK_TITLE_MAX_CHARS,
     TASK_TRIGGERS_MAX,
     WATCH_SLOWEST_MINUTES,
+    AskGroup,
     Priority,
     RunCause,
     TaskAssignee,
@@ -26,7 +27,9 @@ from app.constants.tasks import (
     WatchTemplate,
     WebhookSigning,
 )
+from app.models.hil_models import ApprovalDetail
 from app.models.scheduler_models import DeactivationReason
+from app.models.task_ask_models import AskDraft, AskFact, AskMail
 from app.models.task_models import (
     ChecklistItem,
     TaskApp,
@@ -250,6 +253,20 @@ class TaskAnswerRequest(BaseModel):
     ]
 
 
+class TaskSendRequest(BaseModel):
+    """The user's yes to a mail a task has ready."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    words: (
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_BODY_MAX_CHARS),
+        ]
+        | None
+    ) = Field(default=None, description="The mail in their own words; null sends it as shown")
+
+
 class ChecklistItemCreateRequest(BaseModel):
     """A new line at the end of a task's checklist."""
 
@@ -316,6 +333,38 @@ class TaskLatestRun(ResponseModel):
     is_unseen_failure: bool
 
 
+class TaskAskResponse(ResponseModel):
+    """What waits for the user on a task, in the words the list, the page and a message all show."""
+
+    kind: TaskNeed
+    group: AskGroup = Field(description="What they have to do about it")
+    id: str
+    happened: str | None = Field(
+        default=None, description="One sentence on what it is about; null when only prompt is known"
+    )
+    prompt: str = Field(description="The question they are asked")
+    because: str | None = Field(default=None, description="Why GAIA wrote or asks it this way")
+    mail: AskMail | None = Field(default=None, description="The mail it is about, as it came in")
+    facts: list[AskFact] = Field(
+        default_factory=list, description="What in it they can check, with where it was read"
+    )
+    draft: AskDraft | None = Field(
+        default=None, description="The mail that goes out when they say yes"
+    )
+    commits: bool = Field(
+        default=False, description="Whether a yes agrees to or promises something in their name"
+    )
+    connects: str | None = Field(
+        default=None, description="The id of the app they have to sign in to"
+    )
+    after: str | None = Field(default=None, description="What GAIA does once they did")
+    problem: str | None = Field(default=None, description="Why their last yes did not go out")
+    details: list[ApprovalDetail] = Field(
+        default_factory=list, description="What a yes allows, in labelled lines"
+    )
+    choices: list[str]
+
+
 class TaskResponse(ResponseModel):
     """A task as a row of the page: everything the list shows, already worked out."""
 
@@ -347,6 +396,9 @@ class TaskResponse(ResponseModel):
     pause_reason: DeactivationReason | None = None
     latest_run: TaskLatestRun | None = None
     run_count: int = 0
+    ask: TaskAskResponse | None = Field(
+        default=None, description="What waits for the user on it; null when nothing does"
+    )
     completed_at: datetime | None = None
     created_at: datetime
 
@@ -358,16 +410,6 @@ class TaskListResponse(ResponseModel):
     has_more: bool
 
 
-class TaskAskResponse(ResponseModel):
-    """What GAIA is asking before it goes on."""
-
-    kind: TaskNeed
-    id: str
-    prompt: str
-    preview: str | None = None
-    choices: list[str]
-
-
 class TaskDetailResponse(TaskResponse):
     """A task opened in the panel."""
 
@@ -376,7 +418,6 @@ class TaskDetailResponse(TaskResponse):
     subtasks: list[TaskResponse]
     related: list[TaskLink]
     notes: list[TaskNote]
-    ask: TaskAskResponse | None = None
     suggestion: str | None = None
     reads_only_from_apps: bool
     origin: TaskOrigin | None = None

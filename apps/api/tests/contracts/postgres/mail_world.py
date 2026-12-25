@@ -12,11 +12,13 @@ from unittest.mock import patch
 
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.constants.desk_buckets import DeskBucket
+from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
 from app.constants.mail_threads import (
     GMAIL_CREATE_DRAFT_TOOL,
     GMAIL_DELETE_DRAFT_TOOL,
     GMAIL_UPDATE_DRAFT_TOOL,
 )
+from app.models.execute_models import DispatchError, DispatchErrorKind
 from app.models.inbox_desk_models import DeskReport, SortedMail
 from app.models.mail_thread_models import DraftChange, MailDecision, ReplyNeeds, ThreadState
 from app.services import checked_call
@@ -27,6 +29,7 @@ from app.services.mail import mailbox_reader, thread_reader
 from app.services.mail.email_verdict import EmailVerdict
 from app.services.tasks.jobs import shape
 from app.services.tasks.jobs.inbox_desk import judging
+from app.services.tasks.jobs.mail_thread import sending
 from app.utils.errors import create_error
 
 OWNER = "me@acme.dev"
@@ -40,8 +43,15 @@ _NOTHING_MORE = MailDecision(
     draft=DraftChange.KEEP,
     write_to="",
     draft_text="",
+    commits=False,
     announced_but_missing="",
     question="",
+    happened="Priya wants the floor plan.",
+    send_question="Send it to her?",
+    choices=[],
+    because="",
+    their_words="",
+    facts=[],
     tell_now=False,
     message="",
     waiting_for="your answer to Priya",
@@ -76,6 +86,8 @@ class Mailbox:
     #: Called while the model thinks, and after a write lands before the job hears of it.
     while_it_thinks: Callable[[], Awaitable[None]] | None = None
     after_write: Callable[[], None] | None = None
+    #: How Gmail refuses every write, when it does.
+    fails_with: DispatchErrorKind | None = None
     searches: list[str] = field(default_factory=list)
     #: Whose Gmail was asked for, and as which connected account.
     asked_as: set[tuple[str, str | None]] = field(default_factory=set)
@@ -171,10 +183,20 @@ class Mailbox:
         self, *, tool_name: str, data: dict[str, object], **_: object
     ) -> ToolExecutionResult:
         self.writes.append((tool_name, data))
+        if self.fails_with is not None:
+            error = DispatchError(kind=self.fails_with, detail="No", hint="Stop")
+            return ToolExecutionResult(ok=False, resolved_name=tool_name, error=error)
         output: dict[str, object] = {}
         if tool_name == GMAIL_DELETE_DRAFT_TOOL:
             for messages in self.threads.values():
                 messages[:] = [m for m in messages if m.get("draftId") != data["draft_id"]]
+        elif tool_name == GMAIL_SEND_DRAFT_TOOL:
+            (thread,) = [
+                id_
+                for id_, messages in self.threads.items()
+                if any(m.get("draftId") == data["draft_id"] for m in messages)
+            ]
+            output = {"id": self.send_draft(thread, datetime.now(UTC)), "threadId": thread}
         else:
             # A draft on no thread opens one of its own, as Gmail does.
             thread = str(data.get("thread_id") or f"t{next(self._ids)}")
@@ -225,6 +247,7 @@ class Mailbox:
             patch.object(judging, "email_verdict", self._verdict),
             patch.object(judging, "_thread_facts", self._thread_facts),
             patch.object(shape, "dispatch_tool", self._write),
+            patch.object(sending, "dispatch_tool", self._write),
             patch.object(shape, "call_policy", self._policy),
             patch.object(checked_call, "ainvoke_structured", self._answer),
         ):
@@ -252,3 +275,4 @@ def _labels(message: dict[str, object]) -> list[str]:
 
 
 CREATE, UPDATE, DELETE = GMAIL_CREATE_DRAFT_TOOL, GMAIL_UPDATE_DRAFT_TOOL, GMAIL_DELETE_DRAFT_TOOL
+SEND = GMAIL_SEND_DRAFT_TOOL

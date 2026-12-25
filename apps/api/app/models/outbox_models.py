@@ -4,7 +4,7 @@ Each payload model names its effect, so the row's effect is derived from the pay
 written with and a row can never carry one effect's arguments under another's name.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, ClassVar, override
 
@@ -63,6 +63,8 @@ class Owed(BaseModel):
 
     payload: OutboxPayload
     key: NonBlankStr
+    #: How long it is held back before it first runs.
+    wait: timedelta = timedelta()
 
 
 class SubscriptionWelcomeEmail(OutboxPayload):
@@ -186,6 +188,17 @@ class TaskAsksWithdrawal(OutboxPayload):
 
     user_id: str
     task_id: str
+
+
+class TaskDraftSend(OutboxPayload):
+    """Send the mail the user said yes to, unless they took it back or it is no longer that mail."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_DRAFT_SEND
+
+    user_id: str
+    task_id: str
+    #: The yes it goes out on, by the time it was held back to.
+    send_at: AwareDatetime
 
 
 class TaskOffer(OutboxPayload):

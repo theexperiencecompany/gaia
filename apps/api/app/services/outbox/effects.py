@@ -28,6 +28,7 @@ from app.models.outbox_models import (
     SubscriptionWelcomeEmail,
     SupportEmails,
     TaskAsksWithdrawal,
+    TaskDraftSend,
     TaskHeldResults,
     TaskListenerSync,
     TaskMessage,
@@ -51,6 +52,7 @@ from app.services.tasks.engine.circumstances import plan_lapsed, plan_restored
 from app.services.tasks.engine.delivering import send_message
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.telling import remind
+from app.services.tasks.jobs.mail_thread.sending import send_held
 from app.services.tasks.listeners import sync_listener
 from app.services.tasks.offering import offer_help
 from app.utils.user_display import display_first_name
@@ -144,6 +146,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(TaskHeldResults, _tell_what_was_held),
         _effect(TaskMessage, send_message),
         _effect(TaskAsksWithdrawal, withdraw_asks_of_finished_task),
+        _effect(TaskDraftSend, send_held),
         _effect(AccountDeletionWork, run_deletion_work),
         _effect(AccountDeletionEmail, _send_deletion_email),
     )
