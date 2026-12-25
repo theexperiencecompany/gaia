@@ -1,11 +1,10 @@
 """Replay the two-seller model on the real reducer and the real outbox drain, on a real Postgres.
 
 Real: apply_subscription_event for a Dodo and an Apple subscription of one user, its unit of work
-and outbox rows; drain_outbox with its claim, the pause and resume effects, WorkflowService and
-every repository; Postgres's own row and advisory locks. One model step runs every statement up
+and outbox rows; drain_outbox with its claim, the pause and resume effects and every repository; Postgres's own row and advisory locks. One model step runs every statement up
 to the next one the model names. Stubbed: the after-commit effects (the plan-cache drop and
-analytics). Dropped before the drain sees them: the owed effects that move no workflow (the
-welcome, the Inbox desk, paused reminders, the paid-person sync).
+analytics). Dropped before the drain sees them: the owed effects that move no task (the
+welcome, the Inbox desk, the paid-person sync).
 """
 
 from contextlib import ExitStack
@@ -16,11 +15,11 @@ from harness.interleave import ConformanceError, Scheduler, follow
 from harness.postgres import PostgresWorld, gated_postgres
 from harness.traces import Behaviour, Step
 
-from app.constants.workflows import WorkflowDelivery
-from app.db.repositories.workflows import workflow_repository
+from app.constants.tasks import TaskAssignee
+from app.db.repositories.tasks import task_repository
 from app.models.payment_models import Seller
 from app.models.subscription_snapshot import SubscriptionSnapshot
-from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument, WorkflowStep
+from app.models.task_models import TaskDocument
 from app.services.outbox import drain
 from app.services.payments import subscription_events
 from app.services.payments.subscription_events import (
@@ -28,6 +27,7 @@ from app.services.payments.subscription_events import (
     SubscriptionEventKind,
     apply_subscription_event,
 )
+from shared.py.ids import new_object_id
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 START = datetime(2026, 12, 18, 10, 0, tzinfo=UTC)
@@ -36,8 +36,8 @@ PERIOD_END = datetime(2027, 1, 18, 10, 0, tzinfo=UTC)
 #: Where the real code is parked for each phase a drained effect can be in.
 EFFECT_AT = {
     "look": "pg.select subscriptions",
-    "switch_off": "pg.select workflows",
-    "switch_on": "pg.select workflows",
+    "switch_off": "pg.select tasks",
+    "switch_on": "pg.select tasks",
     "settle": "pg.update outbox",
 }
 #: The gates each drain step may stop at.
@@ -88,7 +88,7 @@ class _World:
     def __init__(self, scheduler: Scheduler, db: PostgresWorld) -> None:
         self.scheduler = scheduler
         self.db = db
-        self.workflow_id = ""
+        self.task_id = ""
         self.started = 0
         self.reporter: dict[str, str] = {}  # each seller's newest report
         self.drainer = ""  # the newest drain; one user's effects run one at a time
@@ -104,17 +104,15 @@ class _World:
             await apply_subscription_event(_event(Seller.DODO, SubscriptionEventKind.EXPIRED, 1))
         await self.db.execute("DELETE FROM outbox")
         self.paying = {"dodo": both, "apple": True}
-        workflow = await workflow_repository.create(
-            WorkflowDocument(
+        self.task_id = new_object_id()
+        await task_repository.create(
+            TaskDocument(
+                id=self.task_id,
                 user_id=USER_ID,
-                title="Morning digest",
-                prompt="summarise my inbox",
-                steps=[WorkflowStep(id="s1", title="step", category="general", description="d")],
-                trigger_config=TriggerConfig(type=TriggerType.MANUAL),
-                delivery=WorkflowDelivery.NOW,
+                assignee=TaskAssignee.GAIA,
+                title="Summarise my inbox each morning",
             )
         )
-        self.workflow_id = workflow.id
 
     async def report(self, seller: str) -> None:
         self.started += 1
@@ -203,9 +201,9 @@ async def _check(state: dict[str, object], world: _World) -> None:
     paying = {"dodo" if row["is_dodo"] else "apple": row["status"] == "active" for row in statuses}
     _expect("who is paid", state["paying"], paying)
     [stored] = await world.db.fetch(
-        "SELECT activated FROM workflows WHERE id = $1", world.workflow_id
+        "SELECT paused_at IS NULL AS is_on FROM tasks WHERE id = $1", world.task_id
     )
-    _expect("the workflow", state["workflow"], "on" if stored["activated"] else "off")
+    _expect("the task", state["tasks"], "on" if stored["is_on"] else "off")
 
     phases, sellers = _by_change(state, "phase"), _by_change(state, "seller")
     effects = _by_change(state, "effect")
