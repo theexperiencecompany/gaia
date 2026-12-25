@@ -213,9 +213,7 @@ def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> 
     """Return what a task asks of the user as it is shown, in a list that names no task beside it."""
     app = get_integration_by_id(ask.connects) if ask.connects else None
     happened = (
-        ask.happened
-        if app is None
-        else _to_put_right(TaskNeed.CONNECT, _quoted(task), app.name)[0]
+        ask.happened if app is None else _to_put_right(TaskNeed.CONNECT, _quoted(task), app.name)[0]
     )
     return TaskAskResponse(
         **ask.model_dump(exclude={"because", "happened"}),
