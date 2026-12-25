@@ -551,11 +551,10 @@ async def search_conversations(
     read = "".join(f"{extract_text_content(m.content)}\n" for m in _chat_searches(messages))
     # pragma: no mutate end
     new = [chat for hit in hits if (chat := _unread(hit, read))]
+    notes = [CHAT_OTHER_DAYS_NOTE] if other_days else []
     if not new:
-        return CHAT_NOTHING_NEW_NOTE
-    notes = [CHAT_MORE_RESULTS_NOTE if read else CHAT_RESULTS_NOTE]
-    if other_days:
-        notes.insert(0, CHAT_OTHER_DAYS_NOTE)
+        return "\n\n".join([*notes, CHAT_NOTHING_NEW_NOTE])
+    notes.append(CHAT_MORE_RESULTS_NOTE if read else CHAT_RESULTS_NOTE)
     return "\n\n".join([*notes, *map(chat_note, new)])
 
 
