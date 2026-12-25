@@ -84,13 +84,16 @@ apps/desktop/
 - `resources/app-icons/` - the other icons people can pick in settings
 - `resources/dmg/` - the installer window's background
 
-After changing `gaia.icon`, export the PNGs again:
+After changing `gaia.icon`, export every size and the Windows icon again:
 
 ```bash
-"$(dirname "$(xcode-select -p)")/Applications/Icon Composer.app/Contents/Executables/ictool" \
-  resources/icons/gaia.icon --export-image --platform macOS --rendition Default \
-  --width 256 --height 256 --scale 1 --output-file resources/icons/256x256.png
+ICTOOL="$(dirname "$(xcode-select -p)")/Applications/Icon Composer.app/Contents/Executables/ictool"
+for size in 16 24 32 48 64 128 256 512 1024; do
+  "$ICTOOL" resources/icons/gaia.icon --export-image --platform macOS --rendition Default \
+    --width $size --height $size --scale 1 --output-file resources/icons/${size}x${size}.png
+done
+uv run --no-project --with pillow python -c "from PIL import Image; Image.open('resources/icons/256x256.png').save('resources/icons/icon.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])"
 ```
 
-`512x512.png` is the dock icon, so its art keeps the 10% margin macOS icons have.
+`512x512.png` is the dock icon, so afterwards shrink its art to 80% and centre it, for the 10% margin macOS icons have.
 

@@ -212,6 +212,12 @@ class DesktopSignInResponse(BaseModel):
     is_new_user: bool
 
 
+class WebSignInResponse(BaseModel):
+    """A finished sign-in on the web, whose session is in the response's cookie."""
+
+    is_new_user: bool
+
+
 class OAuthClientMetadataResponse(BaseModel):
     """The OAuth Client ID Metadata Document authorization servers fetch.
 

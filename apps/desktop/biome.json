@@ -7,9 +7,6 @@
   },
   "linter": {
     "rules": {
-      "correctness": {
-        "useHookAtTopLevel": "off"
-      },
       "style": {
         "noNestedTernary": "error"
       },

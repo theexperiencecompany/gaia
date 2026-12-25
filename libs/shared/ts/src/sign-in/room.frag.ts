@@ -1,4 +1,5 @@
-#version 300 es
+/** The desktop gone dark and out of focus, one window of lit glass in it, and GAIA's light on both. */
+export const ROOM_FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 R,WS;uniform float S,T,show,night,haze,fill,radius,glow,sag;uniform vec4 box;uniform vec3 orb,lamp;uniform sampler2D sharp,soft;out vec4 frag;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -55,3 +56,4 @@ void main(){
  c=pow(c/(1.+c*.12),vec3(1./2.2));c+=(h(gl_FragCoord.xy+fract(T)*61.)-.5)*.012;
  frag=vec4(clamp(c,0.,1.)*show,show);
 }
+`;

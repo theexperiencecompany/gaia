@@ -1,4 +1,9 @@
-import { type Activity, type Mascot, wakeMascot } from "./mascot";
+import {
+  type Activity,
+  type Mascot,
+  type MascotFiles,
+  wakeMascot,
+} from "./mascot";
 import { FEEL, type Feel, Springs } from "./spring";
 
 /** The animated file's canvas, and the ball drawn in it. */
@@ -33,13 +38,23 @@ export class Gaia {
   private pointer: { x: number; y: number } | null = null;
   private taps: number[] = [];
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    addEventListener("pointermove", (event) => {
-      this.pointer = { x: event.clientX, y: event.clientY };
-    });
-    addEventListener("pointerdown", (event) => this.tapped(event));
-    addEventListener("pointerup", (event) =>
-      this.mascot?.touch("mouseup", event),
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly files: MascotFiles,
+    private readonly signal: AbortSignal,
+  ) {
+    addEventListener(
+      "pointermove",
+      (event) => {
+        this.pointer = { x: event.clientX, y: event.clientY };
+      },
+      { signal },
+    );
+    addEventListener("pointerdown", (event) => this.tapped(event), { signal });
+    addEventListener(
+      "pointerup",
+      (event) => this.mascot?.touch("mouseup", event),
+      { signal },
     );
   }
 
@@ -58,7 +73,10 @@ export class Gaia {
 
   async wake(): Promise<void> {
     this.sizeFor(200);
-    this.mascot = await wakeMascot(this.canvas);
+    const mascot = await wakeMascot(this.canvas, this.files);
+    this.signal.addEventListener("abort", mascot.sleep);
+    if (this.signal.aborted) mascot.sleep();
+    this.mascot = mascot;
     this.show(this.resting);
   }
 
