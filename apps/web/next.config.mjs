@@ -237,6 +237,8 @@ const nextConfig = {
   },
   env: {
     NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
+    // Named even when unset: only then is it inlined, and self-host code dropped from a hosted build.
+    NEXT_PUBLIC_GAIA_SELFHOST: process.env.NEXT_PUBLIC_GAIA_SELFHOST ?? "",
   },
   // *.dev.tsx/*.dev.ts route only in development; production builds never
   // register them, so their pages/layouts/imports are absent from the build
