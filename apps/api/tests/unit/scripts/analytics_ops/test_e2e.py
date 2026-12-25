@@ -144,6 +144,10 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
             "amount": 20,
         },
     ),
+    (
+        "settings:email_topics_toggled",
+        {**WEB, "topics_enabled": [], "topics_disabled": ["tips"]},
+    ),
     ("notification:push_enabled", {**PHONE, "platform": "ios"}),
     ("notification:push_disabled", PHONE),
     (

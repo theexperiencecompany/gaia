@@ -982,6 +982,7 @@
 @source "../../../features/settings/components/DesktopSettings.tsx";
 @source "../../../features/settings/components/DevicesSettings.tsx";
 @source "../../../features/settings/components/EditionDemoModal.tsx";
+@source "../../../features/settings/components/EmailTopicSettings.tsx";
 @source "../../../features/settings/components/ExperimentalFeatureRow.tsx";
 @source "../../../features/settings/components/ExperimentalFeaturesSettings.tsx";
 @source "../../../features/settings/components/GlobalInstructionsEditor.tsx";
@@ -1026,6 +1027,7 @@
 @source "../../../features/settings/hooks/useComposioSetup.ts";
 @source "../../../features/settings/hooks/useComposioToolkits.ts";
 @source "../../../features/settings/hooks/useConfigureProvider.ts";
+@source "../../../features/settings/hooks/useEmailTopics.ts";
 @source "../../../features/settings/hooks/useFeatureFlags.ts";
 @source "../../../features/settings/hooks/useHilPreferences.ts";
 @source "../../../features/settings/hooks/useMembers.ts";

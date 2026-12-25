@@ -441,6 +441,19 @@ def own_gaia(stack: Stack) -> None:
             )
 
 
+def email_choices(stack: Stack) -> None:
+    """Turn tips and check-ins off in settings, as the browser does."""
+    with stack.client() as api:
+        _expect(
+            api.put(
+                "/notifications/preferences/email-topics",
+                json={"tips": False},
+                headers=stack.browser(),
+            ),
+            HTTPStatus.OK,
+        )
+
+
 def phone_notifications(stack: Stack) -> None:
     """Turn a phone's notifications on, open the app again, then turn them off."""
     off = PushUnregisterRequest(device_id=PHONE.device_id)

@@ -22,6 +22,7 @@ __all__ = [
     "ProfileUpdated",
     "SettingsBriefingEditionsUpdated",
     "SettingsBriefingScheduleUpdated",
+    "SettingsEmailTopicsToggled",
     "SettingsBriefsOffBlocked",
     "SettingsBriefsOffResolved",
     "SettingsChatChannelPriorityUpdated",
@@ -87,7 +88,17 @@ class SettingsNotificationsToggled(ServerEvent):
     channels_disabled: list[Identifier]
 
 
-BriefingScheduleChangedVia = Literal["settings", "agent"]
+class SettingsEmailTopicsToggled(ServerEvent):
+    """A user changed which sorts of email GAIA sends them."""
+
+    event: ClassVar[str] = "settings:email_topics_toggled"
+    budget_per_user_day: ClassVar[int] = 10
+
+    topics_enabled: list[Identifier]
+    topics_disabled: list[Identifier]
+
+
+BriefingScheduleChangedVia = Literal["settings", "agent", "unsubscribe"]
 #: The daily brief's weekdays: DailyBriefDays's values, kept equal by a test in apps/api.
 DailyBriefDaysName = Literal["every_day", "weekdays"]
 #: Where a brief goes beyond in-app: BriefChannel's values, kept equal by a test in apps/api.

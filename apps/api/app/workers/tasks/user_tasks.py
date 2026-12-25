@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 from arq import Retry
 
+from app.constants.email import EmailTopic
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.user_models import UserDocument
-from app.services.notification.channel_preferences import normalize_channel_preferences
+from app.services.notification.channel_preferences import wants_email
 from app.services.user_activity.reactivation import reactivate_user
 from app.utils.timezone import as_utc
 from app.workers.task_envelope import RETRY_BACKOFF_BASE, ArqJobContext
@@ -34,11 +34,7 @@ def _emails_sent_this_episode(user: UserDocument) -> int:
 
 def _should_send_inactive_email(user: UserDocument, now: datetime) -> bool:
     """Throttle an idle user's nudges: email on, one per spacing window, at most two per episode."""
-    if user.deletion is not None:
-        return False
-    if not normalize_channel_preferences(user.notification_channel_prefs)[
-        NotificationChannel.EMAIL
-    ]:
+    if user.deletion is not None or not wants_email(user, EmailTopic.TIPS):
         return False
     last_email_sent = as_utc(user.last_inactive_email_sent)
     if last_email_sent and now - last_email_sent < INACTIVE_EMAIL_SPACING:

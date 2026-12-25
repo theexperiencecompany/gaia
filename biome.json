@@ -506,9 +506,16 @@
         "!libs/shared/ts/src/icons/**",
         "!libs/shared/ts/src/mascot/skinCatalog.ts",
         "!libs/shared/ts/src/mascot/nameBadge.ts",
-        "!libs/shared/ts/src/mascot/options.ts"
+        "!libs/shared/ts/src/mascot/options.ts",
+        "!libs/shared/ts/src/sign-in/**"
       ],
       "plugins": ["./config/biome-rules/no-color-value.grit"]
+    },
+    {
+      "includes": ["libs/shared/ts/src/sign-in/room.ts"],
+      "linter": {
+        "rules": { "correctness": { "useHookAtTopLevel": "off" } }
+      }
     },
     {
       "includes": ["apps/web/src/**", "!apps/web/src/lib/clipboard.ts"],

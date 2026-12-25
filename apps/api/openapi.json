@@ -1880,6 +1880,20 @@
             ],
             "title": "Email Memory Processed At"
           },
+          "email_topic_prefs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Topic Prefs"
+          },
           "first_steps": {
             "anyOf": [
               {
@@ -2650,6 +2664,16 @@
           "code"
         ],
         "title": "Body_integrations_connect_link_endpoint",
+        "type": "object"
+      },
+      "Body_notification_unsubscribe_from_emails": {
+        "properties": {
+          "stop": {
+            "$ref": "#/components/schemas/Stop",
+            "default": "topic"
+          }
+        },
+        "title": "Body_notification_unsubscribe_from_emails",
         "type": "object"
       },
       "Body_support_submit_support_request_with_attachments": {
@@ -9960,6 +9984,25 @@
         "title": "DesktopReleaseUnavailableReason",
         "type": "string"
       },
+      "DesktopSignInResponse": {
+        "description": "A finished sign-in the desktop app stores as its session cookie.",
+        "properties": {
+          "is_new_user": {
+            "title": "Is New User",
+            "type": "boolean"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "is_new_user"
+        ],
+        "title": "DesktopSignInResponse",
+        "type": "object"
+      },
       "DesktopToolResultRequest": {
         "description": "Result of a desktop-executed action, POSTed back by the Electron app.",
         "properties": {
@@ -10916,6 +10959,42 @@
         "title": "EditionVariant",
         "type": "string"
       },
+      "EmailCodeRequest": {
+        "description": "The address a sign-in code goes to.",
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailCodeRequest",
+        "type": "object"
+      },
+      "EmailCodeSignInRequest": {
+        "description": "A sign-in code, with the address it was mailed to.",
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "EmailCodeSignInRequest",
+        "type": "object"
+      },
       "EmailComposeCard": {
         "description": "One Gmail compose call as its card renders it; draft_id only on a draft that must be sent as stored.",
         "properties": {
@@ -11742,6 +11821,56 @@
           "content"
         ],
         "title": "EmailThreadItem",
+        "type": "object"
+      },
+      "EmailTopicPreferences": {
+        "description": "The sorts of email a user can turn off by themselves, apart from briefs.\n\nOne field per EmailTopic but BRIEFS, which the brief schedule's own email channel decides.",
+        "properties": {
+          "tips": {
+            "default": true,
+            "title": "Tips",
+            "type": "boolean"
+          },
+          "updates": {
+            "default": true,
+            "title": "Updates",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "updates",
+          "tips"
+        ],
+        "title": "EmailTopicPreferences",
+        "type": "object"
+      },
+      "EmailTopicPreferencesUpdate": {
+        "description": "Request body for turning sorts of email on or off; one left out is untouched.",
+        "properties": {
+          "tips": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tips"
+          },
+          "updates": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updates"
+          }
+        },
+        "title": "EmailTopicPreferencesUpdate",
         "type": "object"
       },
       "EnableComposioToolkitRequest": {
@@ -16264,6 +16393,15 @@
         ],
         "title": "LoadedConversation",
         "type": "object"
+      },
+      "LoginProvider": {
+        "description": "Where a sign-in in the browser lands: WorkOS's full login page, or Google's own.",
+        "enum": [
+          "authkit",
+          "google"
+        ],
+        "title": "LoginProvider",
+        "type": "string"
       },
       "LoginRequest": {
         "additionalProperties": false,
@@ -29114,6 +29252,15 @@
         "title": "StaticReminderPayload",
         "type": "object"
       },
+      "Stop": {
+        "description": "Which button was pressed; a mail app's one-click names neither and means TOPIC.",
+        "enum": [
+          "topic",
+          "all"
+        ],
+        "title": "Stop",
+        "type": "string"
+      },
       "StopSharingResult": {
         "description": "Whether stopping killed a live link; False when the artifact was not shared.",
         "properties": {
@@ -36249,6 +36396,20 @@
           "query"
         ],
         "title": "WebSearchResult",
+        "type": "object"
+      },
+      "WebSignInResponse": {
+        "description": "A finished sign-in on the web, whose session is in the response's cookie.",
+        "properties": {
+          "is_new_user": {
+            "title": "Is New User",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_new_user"
+        ],
+        "title": "WebSignInResponse",
         "type": "object"
       },
       "WeeklyBriefSettings": {
@@ -51574,6 +51735,138 @@
         ]
       }
     },
+    "/api/v1/notifications/preferences/email-topics": {
+      "get": {
+        "description": "Which sorts of email the user gets while email is on; briefs have their own settings.",
+        "operationId": "notification_get_email_topics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTopicPreferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Email Topics",
+        "tags": [
+          "Notification"
+        ]
+      },
+      "put": {
+        "description": "Turn sorts of email on or off; one left out is untouched.",
+        "operationId": "notification_update_email_topics",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTopicPreferencesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTopicPreferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Update Email Topics",
+        "tags": [
+          "Notification"
+        ]
+      }
+    },
     "/api/v1/notifications/register-device": {
       "post": {
         "description": "Turn notifications on for one phone, or renew them: the app calls this on every open.",
@@ -51696,7 +51989,7 @@
     },
     "/api/v1/notifications/unsubscribe": {
       "get": {
-        "description": "Unsubscribe confirmation page \u2014 no login required. Renders a confirm\nbutton that POSTs to the same URL, so a GET (mail-client link scanner,\nprefetch) can never silently unsubscribe the user; the POST is the\none-click target for RFC 8058 clients.",
+        "description": "The page an unsubscribe link opens, no login needed. It only asks: a mail scanner\nopens links too, so nothing stops until a button is pressed.",
         "operationId": "notification_unsubscribe_confirmation",
         "parameters": [
           {
@@ -51767,7 +52060,7 @@
         ]
       },
       "post": {
-        "description": "RFC 8058 one-click unsubscribe target (List-Unsubscribe-Post). Mail\nclients POST here; the response must be a blank 200.",
+        "description": "Stop the link's email. A mail app posts here with no button (RFC 8058) and ignores the page.",
         "operationId": "notification_unsubscribe_from_emails",
         "parameters": [
           {
@@ -51780,6 +52073,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_notification_unsubscribe_from_emails"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -52276,9 +52578,238 @@
         ]
       }
     },
+    "/api/v1/oauth/login/email": {
+      "post": {
+        "description": "Email a six-digit sign-in code. The answer never says whether the address has an account.",
+        "operationId": "oauth_send_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many codes sent"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Send Email Code",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/login/email/verify": {
+      "post": {
+        "description": "Sign a browser in with an emailed code, creating the account of a new address.",
+        "operationId": "oauth_verify_web_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebSignInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Wrong, expired or used code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many tries"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Verify Web Email Code",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
+    "/api/v1/oauth/login/email/verify/desktop": {
+      "post": {
+        "description": "Sign the desktop app in with an emailed code. It stores the session itself.",
+        "operationId": "oauth_verify_desktop_email_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailCodeSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopSignInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Wrong, expired or used code"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Too many tries"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Verify Desktop Email Code",
+        "tags": [
+          "OAuth"
+        ]
+      }
+    },
     "/api/v1/oauth/login/workos": {
       "get": {
-        "description": "Start the WorkOS SSO authentication flow.\n\nArgs:\n    return_url: Optional URL to redirect to after authentication.\n    screen_hint: The AuthKit screen to open on; /signup asks for sign-up.\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
+        "description": "Start the WorkOS SSO authentication flow.\n\nArgs:\n    return_url: Optional URL to redirect to after authentication.\n    screen_hint: The AuthKit screen to open on; /signup asks for sign-up.\n    provider: Go straight to Google's own page, or show the full login page\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
         "operationId": "oauth_login_workos",
         "parameters": [
           {
@@ -52315,6 +52846,15 @@
                 }
               ],
               "title": "Screen Hint"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LoginProvider",
+              "default": "authkit"
             }
           }
         ],
@@ -52371,7 +52911,7 @@
     },
     "/api/v1/oauth/login/workos/desktop": {
       "get": {
-        "description": "Start the WorkOS SSO authentication flow for desktop app.\nUses gaia:// protocol for callback redirect.\n\nArgs:\n    nonce: Handed back beside the token, so the app takes only a sign-in it started\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
+        "description": "Start the WorkOS SSO authentication flow for desktop app.\nUses gaia:// protocol for callback redirect.\n\nArgs:\n    nonce: Handed back beside the token, so the app takes only a sign-in it started\n    provider: Go straight to Google's own page, or show the full login page\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
         "operationId": "oauth_login_workos_desktop",
         "parameters": [
           {
@@ -52383,6 +52923,15 @@
               "maxLength": 64,
               "title": "Nonce",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LoginProvider",
+              "default": "authkit"
             }
           }
         ],

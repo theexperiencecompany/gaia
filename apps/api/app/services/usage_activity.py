@@ -16,7 +16,7 @@ from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.schemas.usage import ActivityDay, BadgeTier, UsageActivityResponse
-from app.services.email import send_badge_earned_email
+from app.services.email import can_email_users, send_badge_earned_email
 from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
@@ -216,6 +216,7 @@ async def sync_activity_tiers(send_emails: bool = True) -> ActivityTierStats:
     if not thresholds:
         return stats
 
+    send_emails = send_emails and await can_email_users()
     for user_id, total in await llm_calls_repository.user_window_totals(window_start):
         stats["scanned"] += 1
         tier = _tier_for_total(total, thresholds)
@@ -228,14 +229,13 @@ async def sync_activity_tiers(send_emails: bool = True) -> ActivityTierStats:
         if not send_emails or user.deletion is not None:
             continue
         try:
-            await send_badge_earned_email(
+            stats["emailed"] += await send_badge_earned_email(
                 user_email=user.email,
                 user_name=user.name,
                 user_id=user.id,
                 tier=tier,
                 top_label=_TIER_META[tier].top_label,
             )
-            stats["emailed"] += 1
         except Exception as e:
             # One bounced address must not abort the whole sweep; the tier is
             # already recorded, so this user simply misses the (nice-to-have)
