@@ -7,6 +7,7 @@ import { AuthShell } from "@/features/auth/components/AuthShell";
 import { LoginForm } from "@/features/auth/components/LoginForm";
 import { SignInCard } from "@/features/auth/components/SignInCard";
 import { apiBaseUrl } from "@/lib/api/client";
+import { isSelfhostWeb } from "@/lib/selfhost";
 import { generatePageMetadata } from "@/lib/seo";
 import { isSafeInternalPath } from "@/lib/url-safety";
 
@@ -25,16 +26,15 @@ export default async function LoginPage({
   searchParams: Promise<{
     return_url?: string;
     error?: string;
-    preview?: string;
   }>;
 }>) {
-  const { return_url: returnUrl, error, preview } = await searchParams;
+  const { return_url: returnUrl, error } = await searchParams;
   // URL-parser validation rejects `//evil.com`, `/\evil.com`, and
   // whitespace/control-character smuggling (`/\t/evil.com`).
   const safeReturnUrl =
     returnUrl && isSafeInternalPath(returnUrl) ? returnUrl : undefined;
-  // Self-host instances run local email/password auth; everything else keeps
-  // the classic WorkOS OAuth redirect.
+  // GAIA Cloud has its own card. A self-host instance signs in with email and password, or
+  // at the WorkOS page of whoever runs it: they may not have emailed codes switched on.
   const authMode = await resolveInstanceAuthMode();
   if (authMode === "local") {
     return (
@@ -47,8 +47,7 @@ export default async function LoginPage({
     );
   }
 
-  // Our own card is tried out on the live site at /login?preview before everybody gets it.
-  if (preview !== undefined) {
+  if (!isSelfhostWeb()) {
     return (
       <SignInCard returnUrl={safeReturnUrl} hasFailed={error !== undefined} />
     );
