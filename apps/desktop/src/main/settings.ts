@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS: DesktopSettings = {
   launchAtLogin: false,
   selfHostOrigin: null,
   wakeWordEnabled: false,
+  firstLaunchSeen: false,
 };
 
 let cached: DesktopSettings | null = null;
@@ -67,6 +68,7 @@ export function getDesktopSettings(): DesktopSettings {
         typeof raw.wakeWordEnabled === "boolean"
           ? raw.wakeWordEnabled
           : DEFAULT_SETTINGS.wakeWordEnabled,
+      firstLaunchSeen: raw.firstLaunchSeen === true,
     };
   } catch {
     cached = { ...DEFAULT_SETTINGS };

@@ -113,7 +113,7 @@ class _LinkProfile(BaseModel):
     display_name: str | None = None
 
 
-def _stored_link(user: UserDocument | None, platform: str) -> _StoredPlatformLink | None:
+def stored_link(user: UserDocument | None, platform: str) -> _StoredPlatformLink | None:
     """Parse the stored link for platform; None when absent or a legacy non-dict value."""
     stored = (user.platform_links or {}).get(platform) if user else None
     return _StoredPlatformLink.model_validate(stored) if isinstance(stored, dict) else None
@@ -522,7 +522,7 @@ def linked_platforms_of(user: UserDocument) -> dict[str, PlatformLinkEntry]:
 
     result: dict[str, PlatformLinkEntry] = {}
     for platform in Platform.values():
-        stored = _stored_link(user, platform)
+        stored = stored_link(user, platform)
         if stored is not None and stored.id:
             result[platform] = {
                 "platform": platform,
@@ -568,7 +568,7 @@ class PlatformLinkService:
                 f"This {platform} account is already linked to another GAIA user"
             )
         user = await user_repository.get(user_id)
-        prior_link = _stored_link(user, platform)
+        prior_link = stored_link(user, platform)
         if prior_link is not None and prior_link.id and prior_link.id != platform_user_id:
             raise AccountHasDifferentPlatformError(
                 f"Your account already has a different {platform} account linked"

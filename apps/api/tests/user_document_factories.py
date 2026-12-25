@@ -4,11 +4,12 @@ from datetime import UTC, datetime
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
+from app.constants.email import EmailTopic
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences
 from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import QuietHours
-from app.models.user_models import OnboardingSubdocument, UserDocument
+from app.models.user_models import AccountDeletionState, OnboardingSubdocument, UserDocument
 
 _USER_SAMPLE_STAMP = datetime(2024, 5, 1, tzinfo=UTC)
 
@@ -20,8 +21,10 @@ _USER_SAMPLE_BY_TYPE: tuple[tuple[str, object], ...] = (
     ("HILPreferences", HILPreferences(mode="auto", never_auto_tools=["send_email"])),
     ("NurtureState", NurtureState(completed_steps=["welcome"])),
     ("FirstStepsState", FirstStepsState(collapsed=True, collapsed_at=_USER_SAMPLE_STAMP)),
+    ("AccountDeletionState", AccountDeletionState(erase_after=_USER_SAMPLE_STAMP)),
     ("QuietHours", QuietHours(enabled=True, start_hour=1, end_hour=6)),
     ("FeatureFlag", {FeatureFlag.AGENT_LAB: True}),
+    ("EmailTopic", {EmailTopic.TIPS: False}),
     ("PlatformLinkRecord", {"telegram": {"id": "tg-1"}}),
     ("dict[str, datetime.datetime]", {"telegram": _USER_SAMPLE_STAMP}),
     ("dict[str, bool]", {"telegram": True}),

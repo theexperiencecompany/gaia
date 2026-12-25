@@ -503,9 +503,16 @@
         "!libs/shared/ts/src/cards/file-types.ts",
         "!libs/shared/ts/src/cards/thread/**",
         "!libs/shared/ts/src/chat/fixtures.ts",
-        "!libs/shared/ts/src/icons/**"
+        "!libs/shared/ts/src/icons/**",
+        "!libs/shared/ts/src/sign-in/**"
       ],
       "plugins": ["./config/biome-rules/no-color-value.grit"]
+    },
+    {
+      "includes": ["libs/shared/ts/src/sign-in/room.ts"],
+      "linter": {
+        "rules": { "correctness": { "useHookAtTopLevel": "off" } }
+      }
     },
     {
       "includes": ["apps/web/src/**", "!apps/web/src/lib/clipboard.ts"],

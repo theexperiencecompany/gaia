@@ -31,3 +31,14 @@ AGPL-3.0 (GitHub README).
 - Clients: browser, Obsidian, Emacs, desktop, phone, WhatsApp; image generation, voice (README).
 - Self-host: Docker (Compose) or pip with Python 3.10 to 3.12; 8 GB RAM and 5 GB free disk for offline chat; 16 GB VRAM recommended.
 - Email triage, calendar management: not described on khoj.dev or the docs pages read. Treated as "not described".
+
+## Rechecked 2026-12-25
+Status: Live. Khoj 2.0 memory and MCP support and its maintenance mode were missing, and WhatsApp was tied to the closed Cloud.
+
+- Khoj Cloud was shut down. "We made the difficult decision to shut down the hosted service." (https://app.khoj.dev)
+- Khoj is in maintenance mode. "Project status: Khoj is now in maintenance mode" (https://github.com/khoj-ai/khoj/releases)
+- Khoj 2.0 adds long-term memory. "Khoj remembers helpful context across conversations out of the box" (https://github.com/khoj-ai/khoj/releases)
+- Khoj 2.0 adds MCP. "Hook up Model Context Protocol servers in Admin so Khoj can use your own tools during research." (https://github.com/khoj-ai/khoj/releases)
+- Self-hosters can use SMTP for automation emails. "Bring your own SMTP server for email magic links and automation emails" (https://github.com/khoj-ai/khoj/releases)
+- WhatsApp with your own data needed Khoj Cloud. "you need to setup a Khoj Cloud account and connect your WhatsApp account to it." (https://docs.khoj.dev/clients/whatsapp)
+- AGPL licence. "AGPL-3.0 license" (https://github.com/khoj-ai/khoj)

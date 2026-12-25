@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 export const REVIEW_USER = "review@gaia.local";
 export const ONBOARDING_USER = "onboarding@gaia.local";
+/** Asked for their account to be deleted, so all they see is the restore screen. */
+export const LEAVING_USER = "leaving@gaia.local";
 /** The seeded user's zone and the capture browser's, so server- and client-rendered dates agree. */
 export const TIMEZONE = "Asia/Kolkata";
 export const LOCALE = "en-US";

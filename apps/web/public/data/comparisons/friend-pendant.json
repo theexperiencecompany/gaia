@@ -1,72 +1,83 @@
 {
   "competitorAdvantages": [
-    "Always with you, hears your day as it happens",
-    "Feels personal: texts you like a friend, not an app"
+    "Company, which is a real need and the thing it does best",
+    "Knows your day because it was there, if you wear it",
+    "You can try the web chat free"
   ],
-  "description": "Friend is a paid pendant for company. GAIA is the full assistant that clears your inbox and runs your schedule.",
+  "description": "Friend is an AI companion you chat with online or wear as a pendant, and since December 2026 it can run errands. GAIA is an assistant first, for work and life, from your chat apps.",
   "domain": "friend.com",
   "faqs": [
     {
-      "answer": "No. Friend listens and chats over text. It does not connect to email, calendar, or task tools, so nothing gets done without you.",
-      "question": "Does Friend handle tasks or email?"
+      "question": "Can the Friend pendant do tasks now?",
+      "answer": "Yes, some. Since December 22, 2026 Friend can browse the web and buy things after you approve. It doesn't say it works in your email, calendar or work apps, which is where GAIA spends most of its time."
     },
     {
-      "answer": "The Friend pendant is paid hardware. GAIA's hosted plan is a flat ${{PRO_MONTHLY_PRICE}}/month with no hardware to buy, and self-hosting is free for non-commercial use (plus your own model API costs).",
-      "question": "How much does Friend cost?"
+      "question": "Do I need the pendant to use Friend?",
+      "answer": "No. There's a web chat with 50 free messages a month, and a paid subscription after that."
+    },
+    {
+      "question": "Is GAIA a companion too?",
+      "answer": "You can chat with GAIA, and plenty of people do. But it's built to take things off your hands. If company is what you're after, Friend is made for it."
     }
   ],
   "gaiaAdvantages": [
-    "Clears your inbox instead of just chatting about your day",
-    "Manages calendar, tasks, and follow-ups end to end",
-    "Deep integrations with the tools you already use",
-    "Source-available, no paid hardware needed",
-    "Proactive: acts on context without being asked twice"
+    "Made for getting things done, at work and at home",
+    "Nothing to wear, and it never records the room",
+    "Lives in iMessage, WhatsApp, Telegram, Slack and Discord",
+    "One plan, at a fraction of the pendant bundle's price"
   ],
-  "intro": "Friend keeps you company. The paid pendant listens through your day and texts you like someone who was there. That is a real comfort, and it is also the whole product. When an email needs a reply, a meeting needs moving, or a task needs doing, Friend watches you do it. GAIA is the other half: an assistant that reads your inbox, manages your calendar, and follows through across your tools. Company is nice. Cleared plates are nicer.",
+  "intro": "Friend began as a pendant that listened to your day and texted you like someone who was there. On December 22, 2026 it was relaunched. You can now chat with it on the web without the pendant, and it can browse and buy things for you once you approve.\n\nIt's still a companion at heart, and the price reflects what it costs to run. The web chat gives you 50 free messages a month before you pay. The pendant comes as a monthly bundle that costs many times what GAIA does.\n\nGAIA is built the other way round. The work comes first: research, bookings, documents, follow-ups and weekly routines, by text from the apps you already have. It's friendly too. It just doesn't listen to the room.",
   "keywords": [
     "GAIA vs Friend",
     "Friend vs GAIA",
-    "Friend pendant comparison",
-    "Friend AI review"
+    "friend pendant comparison",
+    "friend ai review",
+    "friend ai errands",
+    "ai companion vs ai assistant"
   ],
-  "metaDescription": "Compare GAIA and Friend pendant. Friend is a paid companion for your day while GAIA is a source-available assistant that does the work.",
-  "metaTitle": "GAIA vs Friend: Full Assistant vs Pendant",
+  "metaDescription": "Friend is an AI companion that added errands in December 2026. GAIA is an assistant built for the work, in the chat apps you already use. Compare the two.",
+  "metaTitle": "GAIA vs Friend: A Companion or an Assistant?",
   "name": "Friend",
   "rows": [
     {
-      "competitor": "Paid pendant that listens and texts you back",
-      "feature": "Core approach",
-      "gaia": "Full productivity OS that acts across your digital life"
+      "feature": "What it is",
+      "gaia": "A personal assistant for work and life: hand it research, bookings, documents or follow-ups and it comes back with the job done",
+      "competitor": "An AI companion for conversation, which can now browse and shop for you"
     },
     {
-      "competitor": "Companionship and conversation over text",
-      "feature": "What it does",
-      "gaia": "Email triage, calendar management, tasks, and workflows"
+      "feature": "Where you talk to it",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus web and desktop apps for macOS, Windows and Linux",
+      "competitor": "The web, a Mac app, and a pendant that listens and speaks"
     },
     {
-      "competitor": "Knows your day because it heard it",
-      "feature": "Context",
-      "gaia": "Graph-based memory across email, calendar, tasks, and chats"
+      "feature": "What it knows",
+      "gaia": "What you tell it and what's in the apps you connect",
+      "competitor": "What it hears, if you wear the pendant, and what you chat about"
     },
     {
-      "competitor": "No tool connections, you do the doing",
-      "feature": "Integrations",
-      "gaia": "Deep integrations including Gmail, Slack, Notion, Linear"
+      "feature": "Work tools",
+      "gaia": "Gmail, Outlook, Slack, Notion, GitHub, Linear, HubSpot and more, plus any remote MCP server",
+      "competitor": "Browsing and shopping; no list of work apps published as of December 2026"
     },
     {
-      "competitor": "Closed hardware and software",
-      "feature": "Openness",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for non-commercial use"
+      "feature": "Asking first",
+      "gaia": "Does what you clearly asked for, and checks with you before anything else that others would see or that can't be undone",
+      "competitor": "Asks before it buys something"
     },
     {
-      "competitor": "Buy the pendant, wear it, text it",
-      "feature": "Setup",
-      "gaia": "Sign up, connect your tools, start delegating"
+      "feature": "Code and hosting",
+      "gaia": "Public code under the PolyForm Noncommercial license, which you can run on your own server with Docker",
+      "competitor": "Closed"
+    },
+    {
+      "feature": "Price",
+      "gaia": "One Pro plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for personal, noncommercial use",
+      "competitor": "50 free messages a month on the web, then a subscription; the pendant is a much more expensive monthly bundle"
     }
   ],
   "slug": "friend-pendant",
-  "tagline": "Company for your day",
-  "verdict": "Choose Friend if you want an always-on companion that listens and chats. Choose GAIA if you want the work itself handled: inbox triaged, calendar managed, tasks done.",
+  "tagline": "An AI companion, now with errands",
+  "verdict": "Choose Friend if you want company and like the idea of something that shares your day. Choose GAIA if you want your list to get shorter.",
   "relatedPersonas": [
     "remote-workers",
     "solopreneurs"
