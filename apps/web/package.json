@@ -51,6 +51,7 @@
   },
   "dependencies": {
     "@gaia/artifacts": "workspace:*",
+    "@gaia/mascot-player": "workspace:*",
     "@gaia/shared": "workspace:*",
     "@gaia/wake-word": "workspace:*",
     "@heroui/react": "3.2.7",
@@ -80,7 +81,6 @@
     "@radix-ui/react-tooltip": "^1.2.12",
     "@radix-ui/react-visually-hidden": "^1.2.7",
     "@react-types/shared": "^3.36.0",
-    "@rive-app/webgl2": "^2.61.0",
     "@sentry/nextjs": "^10.75.2",
     "@shadcn/react": "^0.2.1",
     "@supermemory/memory-graph": "^0.2.3",

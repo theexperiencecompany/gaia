@@ -1,6 +1,7 @@
 "use client";
 
 import "@shared/sign-in/style.css";
+import * as code from "@gaia/mascot-player";
 import { ApiError } from "@shared/api";
 import type { ServerHost, SignInHost } from "@shared/sign-in/host.types";
 import { mountSignIn } from "@shared/sign-in/mount";
@@ -14,7 +15,10 @@ import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 
 const FILES = {
   animation: new URL("@shared/sign-in/gaia.riv.gz", import.meta.url).href,
-  player: new URL("@rive-app/webgl2/rive.wasm", import.meta.url).href,
+  player: {
+    code,
+    wasm: new URL("@gaia/mascot-player/player.wasm", import.meta.url).href,
+  },
 };
 
 function explain(error: unknown): { ok: false; message: string } {
@@ -80,7 +84,7 @@ export function GaiaCard({
 }: Readonly<GaiaCardProps>) {
   const card = useRef<HTMLDivElement>(null);
   // The animation is most of the page's weight: it starts with the page, behind what the card needs.
-  for (const file of Object.values(FILES))
+  for (const file of [FILES.animation, FILES.player.wasm])
     preload(file, {
       as: "fetch",
       crossOrigin: "anonymous",
