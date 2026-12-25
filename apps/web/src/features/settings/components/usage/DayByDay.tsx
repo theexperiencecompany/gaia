@@ -315,7 +315,7 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
           </Tabs.List>
         </Tabs>
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-3">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="min-w-0 truncate text-sm text-ink-faint">
           <span className="font-medium tabular-nums text-ink-body">
             {formatCompactNumber(total)}

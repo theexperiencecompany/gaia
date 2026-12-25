@@ -110,10 +110,7 @@ export function YearHeatmap({ activity }: { activity: UsageActivity }) {
   const height = MONTHS_HEIGHT + 7 * STEP;
   const paths = levelPaths(weeks, max);
   const cell = picked && weeks[picked.week]?.[picked.day];
-  // The first week is mostly the month before: its name would run into the next one's.
-  const months = weeks.map((_, week) =>
-    week === 0 && monthAbove(weeks, 1) ? "" : monthAbove(weeks, week),
-  );
+  const months = weeks.map((_, week) => monthAbove(weeks, week));
   const pick = ({ nativeEvent }: GestureResponderEvent) => {
     const week = Math.floor(nativeEvent.locationX / STEP);
     const day = Math.floor((nativeEvent.locationY - MONTHS_HEIGHT) / STEP);
