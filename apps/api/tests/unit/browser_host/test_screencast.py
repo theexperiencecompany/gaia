@@ -9,15 +9,23 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 from fastapi import WebSocketDisconnect
 import pytest
 from starlette.websockets import WebSocketState
 
-from app.browser_host import screencast, typing_fields
+from app.browser_host import (
+    live_stream,
+    native_controls,
+    screencast,
+    typing_fields,
+    viewer_notices,
+)
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
+from app.browser_host.cdp_shapes import TargetInfo
 from app.browser_host.host import HostSession
+from app.browser_host.page_inspector import FOCUSED_ELEMENT_SCRIPT
 from app.browser_host.viewer_input import PendingInput, TextMessage
 from app.constants.browser import (
     BROWSER_FIT_MAX_PX,
@@ -70,16 +78,26 @@ class _Host:
 
     def __init__(self, session: HostSession, pages: list[str]) -> None:
         self.session = session
-        self.pages = pages
+        self.pages_open = pages
         #: Teardown has closed the connection a page lookup rides.
         self.connection_gone = False
+        #: The openers whose new page the view asked to bring forward, and the pages open before.
+        self.followed: list[tuple[str, set[str]]] = []
+
+    async def follow_opened(self, session: HostSession, opener: str, before: set[str]) -> None:
+        assert session is self.session
+        self.followed.append((opener, before))
 
     async def focused_target_id(self, session: HostSession) -> str | None:
         if self.connection_gone:
             raise CdpConnectionClosed("browser session connection closed")
-        if session.focused_target_id in self.pages:
+        if session.focused_target_id in self.pages_open:
             return session.focused_target_id
-        return self.pages[-1] if self.pages else None
+        return self.pages_open[-1] if self.pages_open else None
+
+    async def pages(self, session: HostSession) -> list[TargetInfo]:
+        assert session is self.session
+        return [TargetInfo(target_id=page) for page in self.pages_open]
 
     def move_focus(self, target_id: str) -> None:
         self.session.focused_target_id = target_id
@@ -97,7 +115,10 @@ def _mux() -> FakeMux:
             },
         }
     )
-    mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {"result": {"value": []}}
+    for places in (typing_fields._TYPING_FIELDS_SCRIPT, native_controls._READ_SCRIPT):
+        mux.evaluations[places] = {"result": {"value": []}}
+    # Nothing on the page has focus.
+    mux.evaluations[FOCUSED_ELEMENT_SCRIPT] = {"result": {"value": None}}
     return mux
 
 
@@ -117,14 +138,20 @@ class _Run:
 
     async def attached(self, count: int) -> None:
         for _ in range(200):
-            if len(self.mux.attached) >= count and "Page.startScreencast" in self.mux.methods:
+            if len(self.streams) >= count:
                 return
             await asyncio.sleep(0)
         raise AssertionError(f"never attached {count} times: {self.mux.methods}")
 
     @property
+    def streams(self) -> list[str]:
+        """The page sessions the view streamed on, in order; the host's own are not among them."""
+        started = [on for method, _, on in self.mux.calls if method == "Page.startScreencast"]
+        return list(dict.fromkeys(on for on in started if on is not None))
+
+    @property
     def page_session(self) -> str:
-        return self.mux.attached[-1]
+        return self.streams[-1]
 
     def frame(self, data: str, session: str | None = None) -> None:
         self.mux.emit(
@@ -475,10 +502,10 @@ async def test_when_its_page_closes_the_view_moves_to_what_is_left_then_ends() -
     await run.start()
     first = run.page_session
 
-    run.host.pages.remove("t1")
+    run.host.pages_open.remove("t1")
     run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": first}})
     await run.attached(2)
-    run.host.pages.clear()
+    run.host.pages_open.clear()
     run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": run.page_session}})
     await run.finish()
 
@@ -508,8 +535,9 @@ async def test_a_viewer_leaving_stops_the_screencast_and_lets_go_of_the_page() -
     await run.finish()
 
     assert ("Page.stopScreencast", None, page) in run.mux.calls
+    # What stays is the host's own session, which hears the page's questions.
     assert run.mux.detached == [page]
-    assert run.mux.sinks == []
+    assert page not in [on for _, on in run.mux.sinks]
     assert run.mux.closed is False
 
 
@@ -544,7 +572,7 @@ async def test_a_session_with_no_page_open_shows_nothing() -> None:
 
     await screencast.run_live_view(cast(Any, run.host), run.session, cast(Any, run.viewer))
 
-    assert run.mux.attached == []
+    assert run.streams == []
     assert run.viewer.sent == []
 
 
@@ -617,7 +645,9 @@ async def test_everything_the_view_does_to_its_page_rides_its_own_page_session()
     run.viewer.leave()
     await run.finish()
 
-    on_page = [c for c in run.mux.calls if c[0] in _ON_ITS_PAGE]
+    # The host's own session, which hears the page's questions, comes before the view's.
+    opened = next(i for i, c in enumerate(run.mux.calls) if c[2] == page)
+    on_page = [c for c in run.mux.calls[opened:] if c[0] in _ON_ITS_PAGE]
     assert {c[0] for c in on_page} == _ON_ITS_PAGE
     assert all(session == page for _, _, session in on_page)
     assert (
@@ -1001,7 +1031,7 @@ async def test_a_pacing_viewer_has_only_so_many_undrawn_pictures_on_their_way() 
     for index in range(6):
         run.frame(f"f{index}")
         await _settle()
-    in_flight = screencast._FRAMES_IN_FLIGHT
+    in_flight = live_stream._FRAMES_IN_FLIGHT
     assert _frames(run) == [f"f{index}" for index in range(in_flight)]
 
     run.viewer.say(type="drawn", seq=run.viewer.sent[-1]["seq"])
@@ -1033,7 +1063,7 @@ async def test_the_first_pictures_wait_for_the_viewer_to_say_it_drew_them() -> N
 async def test_a_web_page_that_never_says_what_it_drew_is_soon_streamed_every_picture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(screencast, "_FIRST_WORD_SECONDS", 0.01)
+    monkeypatch.setattr(live_stream, "_FIRST_WORD_SECONDS", 0.01)
     run = _Run()
     await run.start()
     run.frame("early")
@@ -1054,7 +1084,7 @@ async def test_what_a_viewer_drew_still_counts_after_the_view_moves_to_another_t
     await run.start()
     run.viewer.say(type="drawn", seq=0)
     await _settle()
-    for index in range(screencast._FRAMES_IN_FLIGHT):
+    for index in range(live_stream._FRAMES_IN_FLIGHT):
         run.frame(f"old{index}")
         await _settle()
 
@@ -1195,7 +1225,7 @@ def _field_messages(run: _Run) -> list[dict[str, Any]]:
 async def test_a_phone_is_told_of_the_fields_again_only_once_they_change(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(screencast, "_FIELDS_READ_INTERVAL_SECONDS", 0)
+    monkeypatch.setattr(viewer_notices, "_PLACES_READ_INTERVAL_SECONDS", 0)
     run = await _phone_on_a_form()
 
     for index in range(3):
@@ -1210,8 +1240,8 @@ async def test_a_phone_is_told_of_the_fields_again_only_once_they_change(
 async def test_a_field_read_the_page_refused_is_tried_again_at_its_next_frame(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(screencast, "_FIELDS_READ_INTERVAL_SECONDS", 0)
-    read = screencast.read_typing_fields
+    monkeypatch.setattr(viewer_notices, "_PLACES_READ_INTERVAL_SECONDS", 0)
+    read = viewer_notices.read_typing_fields
     refusals = iter([CdpCommandError({"message": "Execution context was destroyed."})])
 
     async def _refuses_once(*args: Any) -> list[typing_fields.TypingField]:
@@ -1219,7 +1249,7 @@ async def test_a_field_read_the_page_refused_is_tried_again_at_its_next_frame(
             raise refusal
         return await read(*args)
 
-    monkeypatch.setattr(screencast, "read_typing_fields", _refuses_once)
+    monkeypatch.setattr(viewer_notices, "read_typing_fields", _refuses_once)
     run = await _phone_on_a_form()
     assert _field_messages(run) == []
 
@@ -1240,7 +1270,7 @@ async def test_a_page_that_closed_under_a_phone_is_no_longer_held_at_its_size() 
     closed = run.page_session
     assert run.session.fit.applied(closed) is not None
 
-    run.host.pages.clear()
+    run.host.pages_open.clear()
     run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": closed}})
     await run.finish()
 
@@ -1297,11 +1327,348 @@ async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_brow
 
 async def test_input_left_by_a_viewer_who_never_held_the_browser_still_lands() -> None:
     run = _Run()
-    stream = screencast._Stream(target_id="t1", page_session="s1")
+    stream = live_stream.Stream(target_id="t1", page_session="s1")
     pending = PendingInput()
     pending.add(TextMessage(type="text", text="kept"))
     pending.leave()
 
-    await screencast._apply_input(run.session, stream, screencast._Viewer(None), pending)
+    await screencast._apply_input(run.session, stream, live_stream.Viewer(None), pending)
 
     assert ("Input.insertText", {"text": "kept"}, "s1") in run.mux.calls
+
+
+async def test_a_viewer_cannot_paste_the_clipboard_every_user_shares() -> None:
+    run = _Run()
+    await run.start()
+    run.viewer.say(type="key", event="keyDown", key="v", windowsVirtualKeyCode=86, modifiers=2)
+    run.viewer.say(type="key", event="keyDown", key="c", windowsVirtualKeyCode=67, modifiers=2)
+    run.viewer.leave()
+    await run.finish()
+
+    keys = [params["key"] for params in run.mux.params_for("Input.dispatchKeyEvent") if params]
+    assert keys == ["c"]
+
+
+_LIST = {
+    "id": 1,
+    "kind": "select",
+    "x": 20,
+    "y": 20,
+    "width": 200,
+    "height": 40,
+    "label": "Country",
+    "value": "",
+    "selected": 0,
+    "min": "",
+    "max": "",
+    "step": "",
+    "options": [{"label": "India", "group": "", "disabled": False, "hidden": False}],
+}
+
+
+def _told(run: _Run, kind: str) -> list[dict[str, Any]]:
+    return [m for m in run.viewer.sent if m["type"] == kind]
+
+
+async def test_a_desktop_is_told_of_dropdowns_only_while_the_user_holds_the_browser(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(viewer_notices, "_PLACES_READ_INTERVAL_SECONDS", 0)
+    run = _Run()
+    run.mux.evaluations[native_controls._READ_SCRIPT] = {"result": {"value": [_LIST]}}
+    await run.start()
+    run.frame("<jpeg>")
+    await _settle()
+    assert _told(run, "controls") == []
+
+    await run.session.fit.give_to_user()
+    await _settle()
+    assert _told(run, "controls") == [{"type": "controls", "controls": [_LIST]}]
+
+    await run.session.fit.give_to_agent()
+    await _settle()
+    assert _told(run, "controls")[-1] == {"type": "controls", "controls": []}
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.parametrize("held", [True, False])
+async def test_a_pick_reaches_the_page_only_while_the_user_holds_the_browser(held: bool) -> None:
+    run = _Run()
+    if held:
+        await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="pick", id=4, choice=2)
+    run.viewer.leave()
+    await run.finish()
+
+    ran = [p["expression"] for p in run.mux.params_for("Runtime.evaluate") if p]
+    assert any(expression.endswith("(4, 2)") for expression in ran) is held
+    worlds = [p["frameId"] for p in run.mux.params_for("Page.createIsolatedWorld") if p]
+    assert set(worlds) == ({"t1"} if held else set())
+
+
+def _asks(run: _Run, target_id: str = "t1") -> dict[str, Any]:
+    keeper = run.session.questions._watching[target_id]
+    dialog = {"type": "prompt", "message": "Name?", "url": "https://a.test/x", "defaultPrompt": "S"}
+    return {"method": "Page.javascriptDialogOpening", "sessionId": keeper, "params": dialog}
+
+
+async def test_a_question_is_put_to_the_user_and_input_behind_it_goes_nowhere() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.mux.emit(_asks(run))
+    run.viewer.say(type="text", text="behind")
+    await _settle()
+
+    question = {"number": 1, "kind": "prompt", "message": "Name?", "answer": "S", "site": "a.test"}
+    assert _told(run, "question") == [{"type": "question", "question": question}]
+    run.viewer.say(type="answer", number=1, accept=True, text="Ada")
+    await _settle()
+
+    answer = {"accept": True, "promptText": "Ada"}
+    assert run.mux.params_for("Page.handleJavaScriptDialog") == [answer]
+    assert "Input.insertText" not in run.mux.methods
+    await run.mux.close()
+    await run.finish()
+
+
+async def test_gaias_own_question_is_neither_shown_nor_answered_by_a_watcher() -> None:
+    run = _Run()
+    await run.start()
+    run.mux.emit(_asks(run))
+    run.viewer.say(type="answer", number=1, accept=True)
+    await _settle()
+
+    assert _told(run, "question") == []
+    assert "Page.handleJavaScriptDialog" not in run.mux.methods
+    await run.mux.close()
+    await run.finish()
+
+
+async def test_an_input_the_page_answers_with_a_question_does_not_hold_the_next_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = _Run()
+    send = run.mux.send_raw
+
+    async def _held(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        reply = await send(method, params, session_id)
+        if method == "Input.dispatchMouseEvent":
+            run.mux.emit(_asks(run))
+            await asyncio.Event().wait()
+        return reply
+
+    monkeypatch.setattr(run.mux, "send_raw", _held)
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="mouse", event="mouseReleased", x=1, y=1)
+    await _settle()
+    keeper = run.session.questions._watching["t1"]
+    run.mux.emit({"method": "Page.javascriptDialogClosed", "sessionId": keeper, "params": {}})
+    run.viewer.say(type="text", text="after")
+    await _settle()
+
+    assert ("Input.insertText", {"text": "after"}, run.page_session) in run.mux.calls
+    assert _told(run, "question")[-1] == {"type": "question", "question": None}
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_page_the_users_click_opens_is_followed_and_one_gaia_opens_is_not() -> None:
+    run = _Run()
+    await run.start()
+    opening = {"method": "Page.windowOpen", "params": {"url": "https://b.test/"}}
+
+    run.mux.emit({**opening, "sessionId": run.page_session})
+    await _settle()
+    assert run.host.followed == []
+    await run.session.fit.give_to_user()
+    run.mux.emit({**opening, "sessionId": run.page_session})
+    await _settle()
+
+    assert run.host.followed == [("t1", {"t1"})]
+    run.viewer.leave()
+    await run.finish()
+
+
+def _answered(run: _Run, target_id: str = "t1") -> dict[str, Any]:
+    keeper = run.session.questions._watching[target_id]
+    return {"method": "Page.javascriptDialogClosed", "sessionId": keeper, "params": {}}
+
+
+async def _opened_on_a_question() -> _Run:
+    """Open a view on a page that already waits on its user's answer."""
+    run = _Run()
+    await run.session.questions.watch("t1")
+    await run.session.fit.give_to_user()
+    run.mux.emit(_asks(run))
+    run.task = asyncio.create_task(
+        screencast.run_live_view(cast(Any, run.host), run.session, cast(Any, run.viewer))
+    )
+    await _settle()
+    return run
+
+
+async def test_a_view_opened_on_a_waiting_page_asks_first_and_shows_it_once_answered() -> None:
+    run = await _opened_on_a_question()
+    assert [q["question"]["number"] for q in _told(run, "question")] == [1]
+    assert run.streams == []
+
+    # What every viewer says first, before there is any picture.
+    run.viewer.say(type="drawn", seq=0)
+    run.viewer.say(type="viewport", width=390, height=700)
+    run.viewer.say(type="text", text="unseen")
+    run.viewer.say(type="answer", number=1, accept=True, text="Ada")
+    await _settle()
+    answer = {"accept": True, "promptText": "Ada"}
+    assert run.mux.params_for("Page.handleJavaScriptDialog") == [answer]
+    run.mux.emit(_answered(run))
+    await run.attached(1)
+    await _settle()
+
+    # The screen's size given meanwhile counts; what was typed at a page not yet seen does not.
+    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    assert "Input.insertText" not in run.mux.methods
+    assert _told(run, "question")[-1] == {"type": "question", "question": None}
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_viewer_who_leaves_a_question_unanswered_ends_the_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    recorded = MagicMock()
+    monkeypatch.setattr(log, "set", recorded)
+    run = await _opened_on_a_question()
+
+    run.viewer.leave()
+    await run.finish()
+
+    assert run.streams == []
+    recorded.assert_called_with(
+        browser={"session_id": run.session.session_id, "operation": "live_view_closed"}
+    )
+
+
+async def _left_with_a_question_open() -> tuple[_Run, str]:
+    """Have a phone leave a page it had sized while that page waits on an answer."""
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+    page = run.page_session
+    run.mux.emit(_asks(run))
+    await _settle()
+    run.mux.calls.clear()
+    run.viewer.leave()
+    await run.finish()
+    await _settle()
+    return run, page
+
+
+async def test_a_page_left_waiting_on_an_answer_is_let_go_of_only_once_it_has_one() -> None:
+    run, page = await _left_with_a_question_open()
+    # It takes nothing until then, its own size included.
+    assert run.mux.calls == []
+
+    run.mux.emit(_answered(run))
+    await _settle()
+
+    assert (_UNFIT, None, page) in run.mux.calls
+    assert ("Page.stopScreencast", None, page) in run.mux.calls
+    assert run.mux.detached == [page]
+
+
+async def test_a_page_left_waiting_is_forgotten_when_its_session_ends() -> None:
+    run, page = await _left_with_a_question_open()
+
+    await run.mux.close()
+    await _settle()
+
+    assert run.session.fit.applied(page) is None
+    assert run.mux.calls == []
+
+
+async def test_only_the_screens_size_waits_behind_a_question_and_input_after_it_lands() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.mux.emit(_asks(run))
+    run.viewer.say(type="text", text="behind")
+    run.viewer.say(type="viewport", width=390, height=700)
+    run.viewer.say(type="text", text="after")
+    await _settle()
+    assert _FIT not in run.mux.methods
+
+    run.mux.emit(_answered(run))
+    await _settle()
+
+    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    typed = [p["text"] for p in run.mux.params_for("Input.insertText") if p]
+    assert typed == ["after"]
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.parametrize(
+    ("said", "offered"),
+    [
+        ({"text": "4", "paste": True}, True),
+        ({"text": "42"}, True),
+        ({"text": "4"}, False),
+    ],
+    ids=["pasted-character", "whole-text", "typed-character"],
+)
+@pytest.mark.parametrize("page_takes_it", [True, False])
+async def test_text_given_whole_is_offered_to_the_page_before_it_is_typed(
+    monkeypatch: pytest.MonkeyPatch, said: dict[str, Any], offered: bool, page_takes_it: bool
+) -> None:
+    offer = AsyncMock(return_value=page_takes_it)
+    monkeypatch.setattr(screencast, "taken_by_page", offer)
+    run = _Run()
+    await run.start()
+    run.viewer.say(type="text", **said)
+    run.viewer.leave()
+    await run.finish()
+
+    pasted = bool(said.get("paste"))
+    expected = [call(run.mux, run.page_session, said["text"], pasted=pasted)] if offered else []
+    assert offer.await_args_list == expected
+    assert ("Input.insertText" in run.mux.methods) is not (offered and page_takes_it)
+
+
+async def test_a_question_gaia_met_is_put_to_the_user_once_they_hold_the_browser() -> None:
+    run = _Run()
+    await run.start()
+    run.mux.emit(_asks(run))
+    await _settle()
+    assert _told(run, "question") == []
+
+    await run.session.fit.give_to_user()
+    await _settle()
+
+    assert [q["question"]["number"] for q in _told(run, "question")] == [1]
+    await run.mux.close()
+    await run.finish()
+
+
+async def test_a_session_that_ends_while_its_page_waits_ends_the_view() -> None:
+    run = await _opened_on_a_question()
+
+    await run.mux.close()
+
+    await run.finish()
+    assert run.streams == []
+
+
+async def test_a_socket_that_closes_under_a_question_ends_the_view_cleanly() -> None:
+    run = await _opened_on_a_question()
+    run.viewer.closed_under_read = True
+
+    run.viewer.leave()
+
+    await run.finish()
+    assert run.streams == []

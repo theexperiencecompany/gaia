@@ -33,8 +33,8 @@ vi.mock("@/features/browser/hooks/useLiveBrowser", () => ({
 vi.mock("@/features/chat/components/bubbles/bot/LiveScreen", () => ({
   LiveScreen: () => <div data-testid="live-screen" />,
 }));
-vi.mock("@/features/chat/components/bubbles/bot/LiveKeyboard", () => ({
-  LiveKeyboard: () => null,
+vi.mock("@/features/chat/components/bubbles/bot/LiveTools", () => ({
+  LiveTools: () => null,
 }));
 
 const OPENING = "Opening the browser…";
