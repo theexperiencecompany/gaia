@@ -19,6 +19,7 @@ from app.agents.llm.multimodal import extract_text_content
 from app.constants.memory import (
     CHAT_MORE_RESULTS_NOTE,
     CHAT_NOTHING_NEW_NOTE,
+    CHAT_OTHER_DAYS_NOTE,
     CHAT_RESULTS_NOTE,
     CHAT_SEARCHED_ENOUGH_NOTE,
     CHAT_SEARCHES_PER_REPLY,
@@ -510,8 +511,9 @@ async def search_conversations(
     The first place to look for anything either of you said before ("what was I pre-approved
     for", "that list you gave me", "how many races have I run"). Returns the closest chats with
     all the user said in each, so one search often holds every part of an answer. Search in the
-    words they would have used. When they name a time ("last week", "in March"), pass since
-    and until.
+    words they would have used. since and until are when it was said, not when it happened: what
+    they did on Tuesday may have been told on Friday. Pass them only for a time the two of you
+    talked ("what did we decide last week").
     """
     user_id = get_user_id(config)
     searches = len(_chat_searches(_since_asked(messages)))
@@ -519,7 +521,11 @@ async def search_conversations(
         return CHAT_SEARCHED_ENOUGH_NOTE.format(searches=searches)
 
     try:
-        hits = await memory_engine.recall_chats(user_id, query, window=_time_window(since, until))
+        window = _time_window(since, until)
+        hits = await memory_engine.recall_chats(user_id, query, window=window)
+        other_days = not hits and window != TimeWindow()
+        if other_days:
+            hits = await memory_engine.recall_chats(user_id, query, window=TimeWindow())
     except Exception as e:
         log.error(
             "memory_tool_failed",
@@ -547,8 +553,10 @@ async def search_conversations(
     new = [chat for hit in hits if (chat := _unread(hit, read))]
     if not new:
         return CHAT_NOTHING_NEW_NOTE
-    note = CHAT_MORE_RESULTS_NOTE if read else CHAT_RESULTS_NOTE
-    return "\n\n".join([note, *map(chat_note, new)])
+    notes = [CHAT_MORE_RESULTS_NOTE if read else CHAT_RESULTS_NOTE]
+    if other_days:
+        notes.insert(0, CHAT_OTHER_DAYS_NOTE)
+    return "\n\n".join([*notes, *map(chat_note, new)])
 
 
 @tool
