@@ -3,7 +3,7 @@
   "name": "Howie",
   "domain": "howie.com",
   "tagline": "AI scheduling assistant for email, iMessage and SMS",
-  "description": "Howie is an AI assistant that schedules meetings over email, iMessage and SMS, blocks focus time and tracks follow-ups. GAIA is a proactive assistant that also sorts your inbox, runs workflows and chats on WhatsApp, Telegram and iMessage.",
+  "description": "Howie, bought by Google in November 2026, is an AI assistant that schedules meetings over email, iMessage and SMS, blocks focus time and tracks follow-ups. GAIA is a proactive assistant that also sorts your inbox, runs workflows and chats on WhatsApp, Telegram and iMessage.",
   "metaTitle": "Howie Alternative: Meetings Plus Inbox and Workflows",
   "metaDescription": "Howie books meetings over email, iMessage and SMS. GAIA also sorts your Gmail inbox and runs workflows from chat. Compare scheduling, pricing and self-hosting.",
   "keywords": [
@@ -18,12 +18,12 @@
     "self-hosted AI assistant",
     "source-available AI assistant"
   ],
-  "intro": "Howie is an AI assistant you loop in by email, iMessage or SMS. It reads the thread, checks availability, offers times, handles replies and turns the result into a calendar event, and it can also block focus time and follow up when people go quiet. If most of your pain is back-and-forth over meeting times, Howie is built for exactly that. GAIA is a broader assistant: it moves meetings and checks your calendar from plain requests, but it also sorts every new Gmail message, drafts replies, runs workflows when something happens in your tools and keeps a memory you can edit.",
+  "intro": "Howie is an AI assistant you loop in by email, iMessage or SMS, now part of Google Labs after Google bought it in November 2026. It reads the thread, checks availability, offers times, handles replies and creates the calendar event, and it can block focus time and follow up when people go quiet. If most of your pain is back-and-forth over meeting times, Howie is built for that. GAIA is a broader assistant: it moves meetings and checks your calendar from plain requests, but also sorts every new Gmail message, drafts replies, runs workflows on events in your tools and keeps a memory you can edit.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive personal AI assistant that works inside your real tools and runs workflows on its own, on a schedule or when something happens in a connected app",
-      "competitor": "AI assistant you loop in by email, iMessage or SMS; it works your inbox and calendar to protect your time"
+      "competitor": "AI assistant you loop in by email, iMessage or SMS to protect your time; bought by Google in November 2026 and now part of Google Labs"
     },
     {
       "feature": "Calendar and scheduling",
@@ -52,7 +52,7 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet and more, plus any MCP server",
       "competitor": "Gmail, Google Calendar, Zoom, iMessage, Granola, Notion, Todoist, Linear, PostHog, Stripe and more"
     },
     {
@@ -63,7 +63,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
-      "competitor": "Team plan at $25/month with shared workspace credits (the page offers $25 in free credits to start); custom assistant email as a paid add-on; Enterprise is custom with invoicing, DPA and SLA. Checked 2026-12-19"
+      "competitor": "Howie has a paid Team plan with shared credits, free credits to start, and a custom assistant email add-on; Enterprise is custom"
     }
   ],
   "gaiaAdvantages": [
@@ -89,11 +89,11 @@
     },
     {
       "question": "How much does Howie cost compared with GAIA?",
-      "answer": "As of 2026-12-19, howie.com lists a Team plan at $25/month with shared workspace credits and an Enterprise plan with custom pricing; the page also offers $25 in free credits to start. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "howie.com lists a paid Team plan with shared workspace credits and free credits to start, plus a custom Enterprise plan. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan, and self-hosting is free for personal and other noncommercial use only."
     },
     {
       "question": "Does Howie replace an executive assistant?",
-      "answer": "Howie describes itself as managing your calendar like an executive assistant and handles scheduling, follow-ups, reminders and daily briefings. It does not triage your inbox the way GAIA's daily inbox desk does, and it is not described as running workflows across tools like GitHub or Linear."
+      "answer": "Google bought Howie in November 2026, and it is now part of Google Labs. It manages your calendar like an executive assistant, with scheduling, follow-ups, reminders and daily briefings. It is not described as triaging your inbox like GAIA's daily inbox desk, or running workflows across tools like GitHub."
     }
   ],
   "relatedPersonas": [

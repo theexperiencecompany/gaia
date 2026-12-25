@@ -1,0 +1,13 @@
+{% extends "_base_email.html" %}
+{% block content %}
+Hey{% if first_name %} {{ first_name }}{% endif %},<br /><br />
+You signed up for GAIA, the personal assistant{% if said %}, and {{ said }}{% endif %}.<br /><br />
+{{ version.paragraph }}<br /><br />
+{{ version.closing }}
+{% endblock %}
+{% block signature %}
+<p style="font-weight: 300; font-size: 14px; line-height: 24px">
+  {{ monthly_price }} a month. Cancel anytime.<br /><br />
+  Aryan, founder of GAIA
+</p>
+{% endblock %}
