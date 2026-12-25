@@ -21,6 +21,15 @@ async function read(): Promise<SkTypefaceFontProvider> {
   return provider;
 }
 
+/** Read once for the whole app; a failed read is tried again by the next to ask. */
+function titleFont(): Promise<SkTypefaceFontProvider> {
+  font ??= read().catch((error: unknown) => {
+    font = null;
+    throw error;
+  });
+  return font;
+}
+
 /** The face once it is read; "failed" leaves the titles to the app's own. */
 export function useTitleFont(): SkTypefaceFontProvider | "failed" | null {
   const [face, setFace] = useState<SkTypefaceFontProvider | "failed" | null>(
@@ -28,13 +37,11 @@ export function useTitleFont(): SkTypefaceFontProvider | "failed" | null {
   );
   useEffect(() => {
     let hasLeft = false;
-    font ??= read();
-    font
+    titleFont()
       .then((read_) => {
         if (!hasLeft) setFace(read_);
       })
       .catch((error: unknown) => {
-        font = null;
         console.error("[first-launch] the titles' font did not load", error);
         if (!hasLeft) setFace("failed");
       });
