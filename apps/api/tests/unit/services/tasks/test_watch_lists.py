@@ -3,8 +3,8 @@
 from datetime import UTC, datetime
 
 from app.services.tasks.watching.documents import read_page
+from app.services.tasks.watching.list_look import entries_seen, fresh_entries
 from app.services.tasks.watching.lists import Entry, EntryList, counted_titles, lists_on
-from app.services.tasks.watching.looking import entries_seen, fresh_entries
 from app.services.tasks.watching.seen import Seen
 
 NOW = datetime(2027, 1, 4, tzinfo=UTC)

@@ -7,18 +7,14 @@ from typing import Final
 from app.constants.tasks import WatchTemplate
 from app.models.task_models import WatchCondition
 from app.models.watch_models import WatchPick, WatchSpot
+from app.services.tasks.watching.list_look import entries_seen, fresh_entries
 from app.services.tasks.watching.lists import Entry, EntryList, lists_on
-from app.services.tasks.watching.looking import (
-    Watched,
-    entries_seen,
-    everything_on,
-    fresh_entries,
-    passes,
-)
+from app.services.tasks.watching.looked import Watched, everything_on
 from app.services.tasks.watching.numbers import NUMBER, numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.spots import Company, are_all_sure, find, is_sure, number_of
+from app.services.tasks.watching.value_look import passes
 
 _NEW_TITLE: Final = "Something that was not here before"
 _NEW_LINK: Final = "https://example.com/not-here-before"

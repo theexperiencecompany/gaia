@@ -29,11 +29,10 @@ SHOP = "https://shop.example/desk"
 #: Half past midnight on Tuesday in Kolkata, still Monday in UTC.
 ENDS = datetime(2027, 1, 4, 19, 0, tzinfo=UTC)
 TUESDAY = "Tuesday 05 January"
-WATCH = {
-    "kind": "watch",
+WATCH: dict[str, object] = {
     "sentence": "tell me when the desk is under 40",
     "template": "threshold",
-    "source": {"rung": "page", "label": "Desk", "url": SHOP, "pick": {"kind": "css", "at": "#p"}},
+    "source": {"rung": "page", "label": "Desk", "url": SHOP, "reads": "$50"},
     "condition": {"direction": "below", "value": 40},
     "every_minutes": 60,
 }
@@ -90,20 +89,21 @@ async def test_what_never_came_by_its_last_day_is_told_to_the_task_once(world: W
     assert await _notes(world, task) == [(f"never_came:{listener}", note, ENDS)]
 
 
-async def test_a_watch_is_named_in_the_users_words_and_stops_being_read(world: World) -> None:
-    with world.clock(), world.web.open():
-        request = TaskCreateRequest.model_validate(
-            {"title": "Desk", "assignee": "gaia", "triggers": [{**WATCH, "expires_at": ENDS}]}
-        )
-        task = (await making.make_task(ME, request, world.zone)).id
+async def test_a_watch_that_saw_nothing_by_its_last_day_says_so_itself_and_stops_reading(
+    world: World,
+) -> None:
+    task = await world.watch(**WATCH, expires_at=ENDS)
     assert (await world.trigger(task)).next_fire_at is not None
 
     assert await _look(ENDS) == 1
 
     ended = await world.trigger(task)
     assert (ended.status, ended.next_fire_at) == (TriggerStatus.ENDED, None)
-    note = NEVER_CAME_NOTE.format(event='"tell me when the desk is under 40"', day=TUESDAY)
-    assert [said for _, said, _ in await _notes(world, task)] == [note]
+    assert await _notes(world, task) == []
+    [told] = await world.runs(task)
+    assert told.summary == (
+        f"It's {TUESDAY}, 00:30, and this hasn't happened: tell me when the desk is under 40"
+    )
 
 
 async def test_a_link_nobody_called_is_named_as_one_on_a_day_of_no_ones_zone(world: World) -> None:

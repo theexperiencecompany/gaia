@@ -92,7 +92,14 @@ NEVER = {
                           AND NOT (r.payload ->> 'is_follow_up')::boolean)""",
     "a run with no worker owed": """
         SELECT r.id FROM task_runs r WHERE r.status <> 'skipped'
+          AND NOT (r.cause = 'watch' AND r.run_mode = 'system')
           AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.payload ->> 'run_id' = r.id)""",
+    "something a watch saw that nobody is told": """
+        SELECT r.id FROM task_runs r WHERE r.cause = 'watch' AND r.run_mode = 'system'
+          AND r.delivery IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.effect = 'watch_news'
+                          AND o.payload ->> 'task_id' = r.task_id
+                          AND o.payload ->> 'message' = r.summary)""",
 }
 
 #: Every rule in one round trip, each row led by its rule's place in NEVER.

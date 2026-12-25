@@ -45,7 +45,7 @@ from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.one_by_one import one_by_one
 from app.services.tasks.keeping_up import count, state_changed
 from app.services.tasks.state import has_nothing_left
-from app.services.tasks.watching.looking import Finding
+from app.services.tasks.watching.looked import Finding
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.tasks import TaskRan

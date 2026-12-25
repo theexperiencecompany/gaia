@@ -1,6 +1,8 @@
 """Finding a lost thing again, as if it were asked for now; what is found is believed only when it says what was last read."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta
+import re
 from typing import Final
 
 from app.constants.tasks import WatchTemplate
@@ -8,8 +10,10 @@ from app.models.task_models import TaskWatch, WatchSource
 from app.models.watch_models import WatchMemory
 from app.schemas.tasks import WatchReadRequest
 from app.services.tasks.watching.fetching import fetch
+from app.services.tasks.watching.list_look import has_known_entries
 from app.services.tasks.watching.lists import title_key
-from app.services.tasks.watching.looking import Proven, Watched, has_known_entries, look
+from app.services.tasks.watching.looked import Proven, Watched
+from app.services.tasks.watching.looking import look
 from app.services.tasks.watching.numbers import numbers_in
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.planning import read_at, read_sentence
@@ -19,6 +23,10 @@ _LOST_FOR: Final = timedelta(hours=1)
 _AGAIN_AFTER: Final = timedelta(days=1)
 #: A price this far from the last one may be another thing's.
 _MOVED_AT_MOST: Final = 0.2
+_WORDS = re.compile(r"[^\W_]{2,}")
+#: What a label says of anything watched, and so names nothing.
+_SAID_OF_ANY: Final = frozenset({"price", "cost", "rate", "status", "current", "the", "of", "for"})
+_SOMEWHERE_ELSE: Final = "I found it at {where}, since it is gone from where I read it"
 
 
 def is_time_to_seek(watch: TaskWatch, memory: WatchMemory, now: datetime) -> bool:
@@ -59,7 +67,27 @@ async def found_again(watched: Watched, now: datetime) -> tuple[Proven, WatchSou
     looked = await look(there, page, now)
     if not isinstance(looked, Proven) or watch.condition.unit not in (None, made.condition.unit):
         return None
-    return (looked, source) if is_list or _says_as_before(watch, looked) else None
+    if is_list:
+        return looked, source
+    if not _is_named_there(old.label, page, looked) or not _says_as_before(watch, looked):
+        return None
+    if looked.finding is not None:
+        # It moved and passed the limit at once: likely enough to tell, not to be sure of.
+        sure_of = replace(looked.finding, doubt=_SOMEWHERE_ELSE.format(where=source.url))
+        looked = replace(looked, finding=sure_of)
+    return looked, source
+
+
+def _is_named_there(label: str, page: Page, looked: Proven) -> bool:
+    """Whether a page names what was watched: its model numbers, and most of its other words.
+
+    A price near the old one is no proof by itself: another product may stand at the address now.
+    """
+    wanted = {word for word in _WORDS.findall(label.casefold()) if word not in _SAID_OF_ANY}
+    said = [page.title, *(f"{s.heading} {s.text}" for s in looked.memory.pick.spots)]
+    named = wanted & {*_WORDS.findall(" ".join(said).casefold())}
+    has_its_numbers = all(word in named for word in wanted if not word.isalpha())
+    return has_its_numbers and len(named) * 2 >= len(wanted) > 0
 
 
 def _says_as_before(watch: TaskWatch, looked: Proven) -> bool:

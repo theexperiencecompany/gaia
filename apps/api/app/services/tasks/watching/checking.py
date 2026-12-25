@@ -39,12 +39,7 @@ from app.services.scheduler_metrics import (
 )
 from app.services.tasks.watching.beginning import is_read_by_code, slowest_allowed
 from app.services.tasks.watching.fetching import Fetches
-from app.services.tasks.watching.looking import (
-    Look,
-    Proven,
-    Unproven,
-    Watched,
-)
+from app.services.tasks.watching.looked import Look, Proven, Unproven, Watched
 from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.telling import (
     have_gaia_look,

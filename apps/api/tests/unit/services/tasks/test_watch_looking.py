@@ -14,16 +14,10 @@ from app.models.watch_models import WatchMemory, WatchPick
 from app.services.tasks.watching.beginning import first_look
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looking import (
-    Look,
-    Proven,
-    Unproven,
-    Watched,
-    currency_at,
-    look,
-    spots_for,
-)
+from app.services.tasks.watching.looked import Look, Proven, Unproven, Watched
+from app.services.tasks.watching.looking import look
 from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.value_look import currency_at, spots_for
 from tests.watched_web import Web
 
 NOW = datetime(2027, 1, 4, tzinfo=UTC)
@@ -149,7 +143,6 @@ async def test_what_the_model_finds_is_read_by_code_from_then_on(desk: Watcher) 
         # A number the page does not have; one that contradicts what is said of it; none at all.
         ("85", "yes"),
         ("130", "yes"),
-        ("90", "no"),
         ("", "yes"),
     ],
 )
@@ -159,6 +152,17 @@ async def test_an_answer_the_page_does_not_bear_out_is_not_believed(
     page = _page("", more="<i>Was $130, now $90 today</i>")
     _see(desk.web, page, "Was", value, happened)
     assert isinstance(await desk.sees(page), Unproven)
+
+
+async def test_a_price_that_passes_though_the_model_says_no_is_theirs_to_judge(
+    desk: Watcher,
+) -> None:
+    page = _page("", more="<i>Member price $90</i>")
+    _see(desk.web, page, "Member", "90", "no", why="only for members")
+    looked = await desk.sees(page)
+    assert isinstance(looked, Proven)
+    assert looked.finding is not None
+    assert (looked.finding.text, looked.finding.doubt) == ("Member price $90", "only for members")
 
 
 async def test_a_price_in_another_currency_is_not_compared(desk: Watcher) -> None:

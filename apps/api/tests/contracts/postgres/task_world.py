@@ -35,8 +35,8 @@ from app.services.tasks.engine.starting import start_due
 from app.services.tasks.watching.checking import check_due
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looking import spots_for
 from app.services.tasks.watching.telling import tell_the_blind
+from app.services.tasks.watching.value_look import spots_for
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
 MINUTE = timedelta(minutes=1)

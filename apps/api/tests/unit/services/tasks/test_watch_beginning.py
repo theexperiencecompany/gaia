@@ -13,8 +13,8 @@ from app.schemas.tasks import WatchTriggerInput
 from app.services.tasks.watching.beginning import Watching, begin_watching
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
-from app.services.tasks.watching.looking import spots_for
 from app.services.tasks.watching.seen import Seen
+from app.services.tasks.watching.value_look import spots_for
 from app.utils.errors import AppError
 from tests.watched_web import Web
 
