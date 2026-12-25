@@ -74,4 +74,5 @@ export const STORED_TASK: TaskDetailResponse = {
   conversation_id: null,
   is_published: false,
   is_inbox: false,
+  going_out: null,
 };

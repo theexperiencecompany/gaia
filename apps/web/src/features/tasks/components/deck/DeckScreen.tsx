@@ -138,14 +138,15 @@ export function DeckScreen({ token }: { token: string }) {
             yes={yes}
             later={laterOf(front)}
             lean={lean}
-            saying={sayingOf(front)}
+            saying={sayingOf(front, editsFor(front))}
             isRewriting={deck.isRewriting(front)}
             onThrow={onThrow}
             onSay={(words) => {
               setWay("yes");
+              const { ticked } = editsFor(front);
               // GAIA's new words replace the user's half-made ones.
               setEdits((all) => ({ ...all, [front.id]: editsOf(front) }));
-              void deck.say(front, words);
+              void deck.say(front, words, ticked);
             }}
           />
         )}

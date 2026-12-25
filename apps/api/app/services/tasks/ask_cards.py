@@ -7,13 +7,14 @@ from app.constants.tasks import TaskNeed
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.models.task_models import TaskAnswer, TaskAsk
+from app.schemas.hil_schemas import BatchDecisionItem
 from app.schemas.tasks import (
     LinkAnswer,
     LinkAnswerRequest,
     TaskDecideRequest,
     TaskResponse,
 )
-from app.services.hil.ledger_decide import decide_ledger
+from app.services.hil.ledger_decide import decide_ledger_batch
 from app.services.tasks import allowing, reading, talking, writing
 from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
@@ -45,7 +46,7 @@ async def answer_card(
         case LinkAnswer.LATER:
             await sending.put_off(user_id, task_id, timezone, now)
         case LinkAnswer.SAY:
-            await _hear(user_id, ask, request.words or "", now)
+            await _hear(user_id, ask, request, now)
 
 
 async def _undo(user_id: str, task_id: str) -> None:
@@ -82,8 +83,9 @@ async def _decide(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> Non
     )
 
 
-async def _hear(user_id: str, ask: TaskAsk, words: str, now: datetime) -> None:
+async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest, now: datetime) -> None:
     """Take the user's words as the answer to what the card asks, or as a change to what it shows."""
+    words = request.words or ""
     match ask.kind:
         case TaskNeed.QUESTION:
             await talking.answer(user_id, ask.task_id, words)
@@ -96,6 +98,22 @@ async def _hear(user_id: str, ask: TaskAsk, words: str, now: datetime) -> None:
                 now,
             )
         case TaskNeed.APPROVAL:
-            await decide_ledger(ask.id, user_id=user_id, kind="approve", feedback=words, via="card")
+            await _change_each(user_id, ask, request.approval_ids, words)
         case _:
             raise rule_broken("Open the task in GAIA to talk about this")
+
+
+async def _change_each(user_id: str, ask: TaskAsk, chosen: list[str], words: str) -> None:
+    """Allow every action the user chose, each with their change; raise when one of them did not take it."""
+    waiting = [action.id for action in ask.actions if not chosen or action.id in chosen]
+    if not waiting:
+        raise nothing_asked()
+    outcomes = await decide_ledger_batch(
+        user_id,
+        [
+            BatchDecisionItem(approval_id=each, decision="approve", feedback=words)
+            for each in waiting
+        ],
+    )
+    if not all(outcome.resolved for outcome in outcomes):
+        raise nothing_asked()

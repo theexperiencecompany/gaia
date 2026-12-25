@@ -12,6 +12,7 @@ import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { AskList } from "@/features/tasks/components/asks/AskList";
 import { AskPage } from "@/features/tasks/components/asks/AskPage";
 import { QuickRepliesPage } from "@/features/tasks/components/asks/QuickRepliesPage";
+import { GoingOut } from "@/features/tasks/components/inbox/GoingOut";
 import { ReplyOffer } from "@/features/tasks/components/inbox/ReplyOffer";
 import { NewTodoRow } from "@/features/tasks/components/NewTask";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
@@ -161,6 +162,9 @@ export default function TasksBoard({
 
   const shown = tasks.filter((task) => matchesView(task, view));
   const askGroups = groupsOf(shown.filter(isAsking));
+  const goingOut = tasks.flatMap(({ id, goingOut: reply }) =>
+    reply ? [<GoingOut key={id} taskId={id} reply={reply} />] : [],
+  );
   const needsYou = askGroups.flatMap((group) => group.items);
   const topLevel = shown.filter(isListed);
   const mine = topLevel.filter((task) => isYours(task) && !isAsking(task));
@@ -267,6 +271,8 @@ export default function TasksBoard({
               <AskList groups={askGroups} onOpenPage={openAsk} />
             </section>
           )}
+
+          {goingOut.length > 0 && <ul className="space-y-2">{goingOut}</ul>}
 
           <ReplyOffer />
 

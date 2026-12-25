@@ -1415,6 +1415,7 @@
 @source "../../../features/tasks/components/deck/DeckScreen.tsx";
 @source "../../../features/tasks/components/deck/NeedsYou.tsx";
 @source "../../../features/tasks/components/deck/UndoLine.tsx";
+@source "../../../features/tasks/components/inbox/GoingOut.tsx";
 @source "../../../features/tasks/components/inbox/InboxDesk.tsx";
 @source "../../../features/tasks/components/inbox/InboxGroupRow.tsx";
 @source "../../../features/tasks/components/inbox/InboxGroups.tsx";

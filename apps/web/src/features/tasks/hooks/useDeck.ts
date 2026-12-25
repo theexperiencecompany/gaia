@@ -104,10 +104,14 @@ export function useDeck(token: string) {
     forgetUndo: () => setUndoable(undefined),
 
     /** Words for GAIA: a draft stays while it is written again, anything else is answered with them. */
-    say: async (task: AskingTask, words: string) => {
+    say: async (task: AskingTask, words: string, ticked: string[]) => {
       const { draft } = task.ask;
       if (!draft) setGone((ids) => [...ids, task.id]);
-      const wasTaken = await tell(task.id, { answer: "say", words });
+      const wasTaken = await tell(task.id, {
+        answer: "say",
+        words,
+        approval_ids: ticked,
+      });
       if (draft && wasTaken)
         setRewrite({ taskId: task.id, before: draft.body });
     },

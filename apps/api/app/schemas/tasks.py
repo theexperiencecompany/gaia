@@ -434,6 +434,14 @@ class TaskAskResponse(ResponseModel):
     choices: list[str]
 
 
+class TaskGoingOut(ResponseModel):
+    """A reply GAIA sends by itself in a moment, unless the user stops it."""
+
+    to: str = Field(description="Who it goes to, as they are called in a sentence")
+    body: str
+    at: datetime
+
+
 class TaskResponse(ResponseModel):
     """A task as a row of the page: everything the list shows, already worked out."""
 
@@ -467,6 +475,9 @@ class TaskResponse(ResponseModel):
     run_count: int = 0
     ask: TaskAskResponse | None = Field(
         default=None, description="What waits for the user on it; null when nothing does"
+    )
+    going_out: TaskGoingOut | None = Field(
+        default=None, description="The reply on its way out with no yes asked; null when none is"
     )
     completed_at: datetime | None = None
     created_at: datetime

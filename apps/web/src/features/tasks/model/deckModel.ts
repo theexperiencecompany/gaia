@@ -105,8 +105,12 @@ export const laterOf = (task: AskingTask): Throw =>
     : { label: "Later" };
 
 /** What words to GAIA are for on this card; unset where it has nothing to do with them. */
-export const sayingOf = ({ ask }: AskingTask): string | undefined => {
+export const sayingOf = (
+  { ask }: AskingTask,
+  { ticked }: CardEdits,
+): string | undefined => {
   if (ask.kind === "question") return "Your answer";
-  const isChangeable = ask.kind === "draft" || ask.kind === "approval";
+  const isChangeable =
+    ask.kind === "draft" || (ask.kind === "approval" && ticked.length > 0);
   return isChangeable ? "What should change?" : undefined;
 };

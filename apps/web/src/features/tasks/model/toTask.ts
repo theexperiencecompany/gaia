@@ -203,6 +203,7 @@ export function toTask(
     others,
     need: task.needs ?? undefined,
     ask: task.ask ?? undefined,
+    goingOut: task.going_out ?? undefined,
     waitingFor: task.waiting_for ?? undefined,
     nextCheck: checks[0],
     apps: task.apps.map((app) => ({

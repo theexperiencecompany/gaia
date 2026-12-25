@@ -29611,6 +29611,17 @@
             "title": "Flags",
             "type": "array"
           },
+          "going_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskGoingOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reply on its way out with no yes asked; null when none is"
+          },
           "icon": {
             "anyOf": [
               {
@@ -29829,6 +29840,7 @@
           "latest_run",
           "run_count",
           "ask",
+          "going_out",
           "completed_at",
           "created_at",
           "body",
@@ -29866,6 +29878,32 @@
         ],
         "title": "TaskFlag",
         "type": "string"
+      },
+      "TaskGoingOut": {
+        "description": "A reply GAIA sends by itself in a moment, unless the user stops it.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "to": {
+            "description": "Who it goes to, as they are called in a sentence",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "body",
+          "at"
+        ],
+        "title": "TaskGoingOut",
+        "type": "object"
       },
       "TaskLatestRun": {
         "description": "The task's newest run.",
@@ -30169,6 +30207,17 @@
             "title": "Flags",
             "type": "array"
           },
+          "going_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskGoingOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reply on its way out with no yes asked; null when none is"
+          },
           "icon": {
             "anyOf": [
               {
@@ -30319,6 +30368,7 @@
           "latest_run",
           "run_count",
           "ask",
+          "going_out",
           "completed_at",
           "created_at"
         ],

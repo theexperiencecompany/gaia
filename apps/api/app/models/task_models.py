@@ -30,7 +30,7 @@ from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail
+from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail, KeptAsk
 from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import TriggerGate
@@ -701,6 +701,8 @@ class TaskParts(BaseModel):
     triggers: dict[str, list[TaskTriggerDocument]]
     apps: dict[str, list[TaskApp]]
     asks: dict[str, TaskAsk]
+    #: The replies GAIA is about to send by itself.
+    going_out: dict[str, KeptAsk]
     #: Where the user is, for the days an ask names.
     zone: tzinfo
     progress: dict[str, TaskProgress]

@@ -10,6 +10,7 @@ import type {
   TaskAskResponse,
   TaskDelivery,
   TaskFlag,
+  TaskGoingOut,
   TaskLink,
   TaskNeed,
   TaskNote,
@@ -184,6 +185,8 @@ export interface Task {
   others: TaskWhen[];
   need?: Need;
   ask?: TaskAskResponse;
+  /** A reply GAIA sends by itself in a moment, unless you stop it. */
+  goingOut?: TaskGoingOut;
   /** What GAIA is waiting for on its own, in words; kept apart from the When you set. */
   waitingFor?: string;
   /** When GAIA looks again by itself (ISO). */

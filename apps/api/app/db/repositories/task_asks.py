@@ -57,6 +57,11 @@ class TaskAskRepository(UserScopedPostgresRepository[KeptAsk, KeptAskUpdate]):
             )
         )
 
+    async def going_out(self, user_id: str, after: datetime) -> dict[str, KeptAsk]:
+        """Return the mails that leave later than after unless they are stopped, by task."""
+        found = await self._find(TaskAskRow.user_id == user_id, TaskAskRow.send_at > after)
+        return {ask.task_id: ask for ask in found}
+
     async def is_going_out(self, user_id: str, task_id: str) -> bool:
         """Whether the user said yes to a task's mail and it has not left yet."""
         return await self._exists(

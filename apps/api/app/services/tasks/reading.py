@@ -6,12 +6,14 @@ from datetime import UTC, date, datetime, time
 from app.config.settings import settings
 from app.constants.tasks import (
     READ_WITHIN,
+    SEND_HOLD,
     TASK_DONE_PAGE_SIZE,
     TASK_OPEN_MAX,
     TASK_RUNS_PAGE_SIZE,
     TaskState,
 )
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_templates import task_template_repository
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -19,6 +21,7 @@ from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.memory.user_time import resolve_user_timezone
 from app.models.external_ref_models import ExternalRefSource
+from app.models.task_ask_models import KeptAsk
 from app.models.task_models import (
     LatestRun,
     TaskDocument,
@@ -29,6 +32,7 @@ from app.models.task_models import (
 )
 from app.schemas.tasks import (
     TaskDetailResponse,
+    TaskGoingOut,
     TaskLatestRun,
     TaskListResponse,
     TaskResponse,
@@ -161,6 +165,8 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         apps=await task_repository.apps(user_id, ids, with_heard=True),
         asks=asks,
+        # A yes is held for less than this and has an undo of its own, so these are GAIA's alone.
+        going_out=await task_ask_repository.going_out(user_id, now + SEND_HOLD),
         zone=(await resolve_user_timezone(user_id)).tzinfo if asks else UTC,
         progress=await task_repository.progress(ids),
         runs=await task_run_repository.latest(user_id, ids),
@@ -208,6 +214,7 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         state=state,
         needs=needs,
         ask=shown,
+        going_out=_going_out(parts.going_out.get(task.id)),
         is_repeating=is_repeating(triggers),
         parent_title=parts.parents.get(task.parent_id) if task.parent_id else None,
         delivery=delivery_of(task, triggers),
@@ -217,6 +224,12 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         latest_run=None if run is None else _latest_run(task, run),
         run_count=0 if run is None else run.run_count,
     )
+
+
+def _going_out(ask: KeptAsk | None) -> TaskGoingOut | None:
+    if ask is None or ask.draft is None or ask.send_at is None:
+        return None
+    return TaskGoingOut(to=ask.draft.call_name, body=ask.draft.body, at=ask.send_at)
 
 
 def _latest_run(task: TaskDocument, run: LatestRun) -> TaskLatestRun:

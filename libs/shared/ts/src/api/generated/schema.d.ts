@@ -19697,6 +19697,8 @@ export interface components {
             due_time: string | null;
             /** Flags */
             flags: components["schemas"]["TaskFlag"][];
+            /** @description The reply on its way out with no yes asked; null when none is */
+            going_out: components["schemas"]["TaskGoingOut"] | null;
             /** Icon */
             icon: string | null;
             /** Icon Color */
@@ -19767,6 +19769,24 @@ export interface components {
          * @enum {string}
          */
         TaskFlag: "action_needed" | "needs_reply" | "waiting_for_reply";
+        /**
+         * TaskGoingOut
+         * @description A reply GAIA sends by itself in a moment, unless the user stops it.
+         */
+        TaskGoingOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Body */
+            body: string;
+            /**
+             * To
+             * @description Who it goes to, as they are called in a sentence
+             */
+            to: string;
+        };
         /**
          * TaskLatestRun
          * @description The task's newest run.
@@ -19891,6 +19911,8 @@ export interface components {
             due_time: string | null;
             /** Flags */
             flags: components["schemas"]["TaskFlag"][];
+            /** @description The reply on its way out with no yes asked; null when none is */
+            going_out: components["schemas"]["TaskGoingOut"] | null;
             /** Icon */
             icon: string | null;
             /** Icon Color */
@@ -23465,6 +23487,7 @@ export type TaskDelivery = components['schemas']['TaskDelivery'];
 export type TaskDetailResponse = components['schemas']['TaskDetailResponse'];
 export type TaskDocumentKind = components['schemas']['TaskDocumentKind'];
 export type TaskFlag = components['schemas']['TaskFlag'];
+export type TaskGoingOut = components['schemas']['TaskGoingOut'];
 export type TaskLatestRun = components['schemas']['TaskLatestRun'];
 export type TaskLink = components['schemas']['TaskLink'];
 export type TaskListResponse = components['schemas']['TaskListResponse'];
