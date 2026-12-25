@@ -38,6 +38,9 @@ override-dependencies = [
   "opentelemetry-exporter-otlp>=1.45.2",
 ]
 constraint-dependencies = [
+  # Before 1.31 loading a model holds the GIL, so even from a thread it froze every chat of a
+  # self-hosted server for seconds.
+  "onnxruntime>=1.31.0",
   "aiohttp>=3.14.4",
   "anyio>=4.14.2",
   "soupsieve>=4.0",
