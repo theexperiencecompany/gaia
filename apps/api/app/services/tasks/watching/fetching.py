@@ -1,8 +1,10 @@
 """Getting what a watched source says now: a public address, a page as a browser draws it, a search, or a connected app."""
 
 import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
-import json
+from http import HTTPMethod
 import re
 from typing import Final
 
@@ -45,6 +47,9 @@ _WALLS = re.compile(
     re.IGNORECASE,
 )
 _WALL_MAX_CHARS: Final = 3000
+_UTF8, _WHAT_IT_CAN = "utf-8", "replace"
+#: What of a source says where it is read from.
+_WHERE: Final[set[str]] = {"rung", "url", "query", "tool", "arguments"}
 _HEADERS: Final = {"Cache-Control": "no-cache", "User-Agent": BROWSER_UA}
 
 
@@ -58,6 +63,7 @@ class Unseen:
 
 Fetched = Page | Unseen
 
+_TOO_LARGE: Final = Unseen(BlindReason.UNREACHABLE, "it is too large to read whole")
 _APP_FAILED: Final = Unseen(BlindReason.UNREACHABLE, "the app didn't answer")
 _APP_LOST: Final = Unseen(BlindReason.SIGNED_OUT, "I've lost access to the app")
 _APP_FAILURES: Final = {
@@ -85,11 +91,7 @@ async def fetch(user_id: str, source: WatchSource) -> Fetched:
 async def answers(url: str) -> Unseen | None:
     """Return why a site does not answer; None when it does, a sign-in or a refusal being an answer."""
     try:
-        async with (
-            asyncio.timeout(WATCH_READ_SECONDS),
-            httpx.AsyncClient(timeout=WATCH_READ_SECONDS, headers=_HEADERS) as client,
-            open_public_http_url(url, lambda hop: client.stream("GET", hop)) as response,
-        ):
+        async with _opened(url) as response:
             status = response.status_code
     except (httpx.HTTPError, TimeoutError, ValueError):
         return Unseen(BlindReason.UNREACHABLE, "it doesn't answer")
@@ -102,36 +104,40 @@ class Fetches:
     """The sources read in one round of checks: ten people watching one page read it once."""
 
     def __init__(self) -> None:
-        self._reads: dict[str, asyncio.Task[Fetched]] = {}
+        self._reads: dict[tuple[str | None, str], asyncio.Task[Fetched]] = {}
 
     async def fetch(self, user_id: str, source: WatchSource) -> Fetched:
         """Get a source, sharing the read of a public one."""
-        whose = user_id if source.tool is not None else ""
-        where = source.model_dump(
-            include={"rung", "url", "query", "tool", "arguments"}, mode="json"
-        )
-        key = json.dumps([whose, where], sort_keys=True)
+        whose = None if source.tool is None else user_id
+        key = whose, source.model_dump_json(include=_WHERE)
         if key not in self._reads:
             self._reads[key] = asyncio.create_task(fetch(user_id, source))
         return await asyncio.shield(self._reads[key])
 
 
+@asynccontextmanager
+async def _opened(url: str) -> AsyncGenerator[httpx.Response]:
+    """Open a public address the way a browser asks for it, for as long as a look may take."""
+    async with (
+        asyncio.timeout(WATCH_READ_SECONDS),
+        httpx.AsyncClient(timeout=WATCH_READ_SECONDS, headers=_HEADERS) as client,
+        open_public_http_url(url, lambda hop: client.stream(HTTPMethod.GET, hop)) as response,
+    ):
+        yield response
+
+
 async def _served(url: str) -> Fetched:
     """Read an address as its server sends it."""
     try:
-        async with (
-            asyncio.timeout(WATCH_READ_SECONDS),
-            httpx.AsyncClient(timeout=WATCH_READ_SECONDS, headers=_HEADERS) as client,
-            open_public_http_url(url, lambda hop: client.stream("GET", hop)) as response,
-        ):
+        async with _opened(url) as response:
             if (refused := _refusal(response.status_code)) is not None:
                 return refused
             body = await _body(response)
-            encoding, final = response.encoding or "utf-8", str(response.url)
+            encoding, final = response.encoding, str(response.url)
     except (httpx.HTTPError, TimeoutError, ValueError):
         return Unseen(BlindReason.UNREACHABLE, "it didn't answer")
     if body is None:
-        return Unseen(BlindReason.UNREACHABLE, "it is too large to read whole")
+        return _TOO_LARGE
     return await _read(_decoded(body, encoding), final)
 
 
@@ -148,7 +154,7 @@ async def _read(text: str, url: str) -> Fetched:
     try:
         page = await asyncio.to_thread(read_page, text, url)
     except TooLongError:
-        return Unseen(BlindReason.UNREACHABLE, "it is too large to read whole")
+        return _TOO_LARGE
     return _behind_a_wall(page) or page
 
 
@@ -169,11 +175,11 @@ async def _body(response: httpx.Response) -> bytes | None:
     return bytes(body)
 
 
-def _decoded(body: bytes, encoding: str) -> str:
+def _decoded(body: bytes, encoding: str | None) -> str:
     try:
-        return body.decode(encoding, errors="replace")
+        return body.decode(encoding or _UTF8, _WHAT_IT_CAN)
     except LookupError:
-        return body.decode("utf-8", errors="replace")
+        return body.decode(_UTF8, _WHAT_IT_CAN)
 
 
 def _refusal(status: int) -> Unseen | None:
@@ -225,4 +231,4 @@ async def _from_app(user_id: str, tool: str, arguments: dict[str, JsonValue]) ->
     try:
         return json_page(answer, f"app:{tool}")
     except TooLongError:
-        return Unseen(BlindReason.UNREACHABLE, "it is too large to read whole")
+        return _TOO_LARGE

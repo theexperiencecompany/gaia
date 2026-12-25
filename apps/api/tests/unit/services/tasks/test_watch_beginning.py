@@ -5,14 +5,23 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.models.watch_models import WatchPick
+from app.constants.tasks import BlindReason
+from app.models.watch_models import WatchMemory, WatchPick
 from app.schemas.tasks import WatchTriggerInput
-from app.services.tasks.watching.beginning import Watching, begin_watching
+from app.services.tasks.watching import beginning
+from app.services.tasks.watching.beginning import (
+    Watching,
+    begin_watching,
+    first_look,
+    watch_of,
+)
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
+from app.services.tasks.watching.looked import Unproven
 from app.services.tasks.watching.seen import Seen
 from app.services.tasks.watching.value_look import spots_for
 from app.utils.errors import AppError
@@ -125,6 +134,69 @@ async def test_a_limit_already_passed_is_left_for_the_first_check_to_tell(
 async def test_a_status_starts_from_what_it_is_now(web: Web) -> None:
     begun = await _begun(_asked("state", {}, reads="In stock"))
     assert (begun.noted.last_value, begun.is_due_now) == ("In stock", False)
+
+
+async def test_a_site_starts_from_being_up_and_one_that_is_down_is_refused(web: Web) -> None:
+    asked = _asked("uptime", {}, pick=None)
+    begun = await _begun(asked)
+    assert (begun.noted.last_value, begun.noted.last_checked_at) == ("up", NOW)
+    web.cut(SHOP)
+    with pytest.raises(AppError, match="^GAIA can't watch Desk yet: it doesn't answer right now$"):
+        await _begun(asked)
+
+
+async def test_an_app_is_read_as_the_one_who_asked(web: Web) -> None:
+    read = AsyncMock(return_value=read_page(SHOWS, SHOP))
+    asked = _asked(url=None, rung="connector", tool="SHOP_GET")
+    with patch.object(beginning, "fetch", read):
+        await _begun(asked)
+    read.assert_awaited_once_with("u1", asked.source)
+    assert web.asked == []
+
+
+GONE = {"title": "Desks", "list_path": "ol/li/a"}
+
+
+async def test_a_list_that_moved_since_it_was_shown_is_looked_for(web: Web) -> None:
+    web.model.says["task_watch_list"] = {"same_thing": True, "which_list": "A"}
+    begun = await _begun(_asked("new_items", {}, pick=GONE))
+    assert begun.noted.last_value == "2 there now"
+    assert begun.noted.memory is not None
+    assert begun.noted.memory.pick == _picked(None)
+    [(_, prompt)] = web.model.asked
+    assert "Before, the page was 'Desks'." in prompt
+
+
+@pytest.mark.parametrize(
+    ("why", "said"),
+    [("a cookie notice", "a cookie notice"), ("", "what you asked about isn't there")],
+)
+async def test_a_list_that_is_not_there_any_more_is_refused_with_why(
+    web: Web, why: str, said: str
+) -> None:
+    web.model.says["task_watch_list"] = {"why": why}
+    with pytest.raises(AppError, match=f"^GAIA can't watch Desk: {said}$"):
+        await _begun(_asked("new_items", {}, pick=GONE))
+
+
+async def test_a_list_with_nothing_on_it_starts_from_the_line_that_says_so(web: Web) -> None:
+    says_so = _picked("In stock")
+    begun = await _begun(_asked("new_items", {}, pick=says_so.model_dump()))
+    assert begun.noted.last_value == "0 there now"
+    assert begun.noted.memory is not None
+    assert begun.noted.memory.pick == says_so
+    assert web.model.asked == []
+
+
+async def test_a_look_that_starts_a_watch_and_could_not_tell_keeps_what_it_was_given(
+    web: Web,
+) -> None:
+    pick = WatchPick.model_validate(GONE)
+    watch = watch_of(_asked("new_items", {}, pick=GONE))
+    looked = await first_look("u1", watch, read_page(SHOWS, SHOP), NOW)
+    assert looked == Unproven(
+        BlindReason.PAGE_CHANGED, "it shows something else", WatchMemory(pick=pick)
+    )
 
 
 async def test_a_list_starts_from_everything_already_on_it(web: Web) -> None:
