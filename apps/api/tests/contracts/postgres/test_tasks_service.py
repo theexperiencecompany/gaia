@@ -331,6 +331,7 @@ async def test_an_edit_is_counted_by_its_fields_and_new_words_are_searched(
                 cause="manual",
                 status="failed",
                 end_reason="agent_error",
+                started_at=datetime.now(UTC),
                 completed_at=datetime.now(UTC),
             )
         )
