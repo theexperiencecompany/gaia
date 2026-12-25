@@ -5,14 +5,14 @@
   "category": "ai-assistant",
   "tagline": "Microsoft's AI assistant integrated across the Microsoft 365 suite",
   "painPoints": [
-    "Requires Microsoft 365 subscription; locked into the Microsoft ecosystem",
-    "High enterprise pricing puts Copilot out of reach for individuals",
-    "Limited outside of Office apps — cannot manage non-Microsoft tools",
+    "The fullest features need a paid Microsoft 365 plan and favour Microsoft apps",
+    "Autopilot needs early access and usage-based billing on a work account",
+    "Deepest actions happen in Microsoft 365, less so in other vendors' tools",
     "Privacy concerns around Microsoft processing enterprise data",
     "Less effective for users not deeply embedded in the Microsoft stack"
   ],
   "metaTitle": "Microsoft Copilot Alternative for Google Workspace Users",
-  "metaDescription": "Copilot is tied to Microsoft 365 licensing. GAIA works with Gmail and Google Calendar and is source-available. Compare pricing and tools.",
+  "metaDescription": "Copilot is built around Microsoft 365. GAIA works with Gmail and Google Calendar and is source-available. Compare pricing and tools.",
   "keywords": [
     "microsoft copilot alternative",
     "copilot alternative",
@@ -27,13 +27,13 @@
     "AI that reads email",
     "self-hosted AI assistant"
   ],
-  "whyPeopleLook": "Microsoft Copilot is powerful within the Microsoft 365 ecosystem, but it is inaccessible to anyone not using Outlook, Teams, and Word as their primary tools. The enterprise licensing is a paid per-seat add-on on top of existing Microsoft 365 costs, making it unaffordable for individuals and small businesses. Users on Google Workspace, or those using a mix of tools from different vendors, find that Copilot simply cannot help them. GAIA is the ecosystem-agnostic alternative: it works with Gmail, Google Calendar, Todoist, Slack, Discord, and the rest of your tools, without requiring any Microsoft subscription.",
+  "whyPeopleLook": "Microsoft Copilot is powerful within Microsoft 365, and its personal app can now connect Gmail and Google Calendar. People still look for alternatives when their work sits across Slack, Notion or GitHub, when they want an assistant in chat apps like WhatsApp or Discord, or when they want to self-host. GAIA is the ecosystem-agnostic option and needs no Microsoft subscription.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Email triage and drafting for Gmail users",
     "Calendar management and scheduling outside of Outlook",
     "Task management for non-Teams users via Todoist integration",
-    "Meeting summarization without Microsoft Teams",
+    "Meeting prep briefs without Microsoft Teams",
     "Workflow automation across non-Microsoft SaaS tools"
   ],
   "gaiaAdvantages": [
@@ -56,11 +56,11 @@
     },
     {
       "question": "Is GAIA cheaper than Microsoft Copilot?",
-      "answer": "Significantly so. Microsoft 365 Copilot is a paid per-seat add-on on top of your existing Microsoft 365 plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual, and self-hosting is free for non-commercial use (plus your own model API costs)."
+      "answer": "It depends on what you already pay for. Copilot comes with some Microsoft 365 plans, and some advanced features are billed by use. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month for an individual, and self-hosting is free for noncommercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA integrate with Microsoft tools if I use both?",
-      "answer": "GAIA can connect to some Microsoft services via MCP integrations. For organizations using both Google Workspace and Microsoft tools, GAIA can serve as a bridge for personal productivity tasks."
+      "answer": "GAIA has built-in Outlook and Microsoft Teams connections. For organizations using both Google Workspace and Microsoft tools, GAIA can serve as a bridge for personal productivity tasks."
     },
     {
       "question": "Is GAIA source-available unlike Microsoft Copilot?",
@@ -70,38 +70,38 @@
   "comparisonRows": [
     {
       "feature": "Core approach",
-      "gaia": "Assistant that owns your whole workflow across vendors, not an AI layer confined to one ecosystem",
-      "competitor": "AI layer embedded inside Microsoft 365 apps (Outlook, Word, Excel, PowerPoint, Teams)"
+      "gaia": "Assistant that owns your whole workflow across vendors, not an AI layer built around one ecosystem",
+      "competitor": "AI in Microsoft 365 apps and the Copilot app, with Autopilot, an always-on agent in early access"
     },
     {
       "feature": "Ecosystem",
       "gaia": "Works with Google Workspace and the rest of your tools, so Gmail users and mixed-stack teams are first-class",
-      "competitor": "Works exclusively with Microsoft-hosted accounts and Microsoft 365 services; Gmail, Google Calendar, and iCloud accounts are not supported"
+      "competitor": "Built around Microsoft 365; the personal Copilot app can also connect Gmail, Google Calendar and Drive"
     },
     {
       "feature": "Email management",
-      "gaia": "Full Gmail triage and drafting for Google users, with follow-up tracking no mailbox-limited helper offers",
-      "competitor": "Summarizes Outlook threads, drafts replies with coaching, and schedules meetings from emails; limited to primary Outlook mailbox on Microsoft 365 cloud"
+      "gaia": "Full Gmail triage and drafting for Google users, with follow-up tracking",
+      "competitor": "Summarizes and drafts in Outlook; Autopilot, in early access, can follow up on emails; personal accounts can connect Gmail"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Scheduling and meeting prep outside Outlook, connected to email threads and tasks",
-      "competitor": "Creates meeting invites from Outlook emails, provides voice catch-up on calendar; tightly coupled to Microsoft Teams and Exchange"
+      "competitor": "Schedules across Outlook and Teams calendars; the personal Copilot app can also check a connected Google Calendar"
     },
     {
       "feature": "Task management",
       "gaia": "Task orchestration across tools for non-Teams users, with priorities drawn from email and calendar",
-      "competitor": "Creates follow-up tasks and reminders inside Microsoft To Do from Outlook emails; limited cross-app task orchestration"
+      "competitor": "Creates follow-up tasks from Outlook emails; Autopilot can track commitments and manage a project"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Cross-tool automations in one place, with no separate flow product to license and learn",
-      "competitor": "Agent Mode in Copilot Chat can execute iterative tasks within Microsoft 365 apps; deeper automation requires Power Automate as a separate product"
+      "competitor": "Cowork handles multi-step tasks and Autopilot, in early access, runs recurring work without a prompt; usage billing applies"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations beyond one ecosystem, so non-Microsoft SaaS tools join the same workflows",
-      "competitor": "Deep integration with Microsoft 365 apps and SharePoint; third-party connectors available via Copilot Studio at additional cost and complexity"
+      "competitor": "Deep Microsoft 365 integration, plus connectors and plugins; some advanced features are billed by use"
     },
     {
       "feature": "Source-available",
@@ -110,13 +110,14 @@
     },
     {
       "feature": "Privacy",
-      "gaia": "Self-hostable for strict data compliance, keeping processing inside your own infrastructure",
+      "gaia": "Self-hostable on your own server, with the AI model you choose",
       "competitor": "Microsoft states prompts and responses are not used to train foundation LLMs; data is processed on Microsoft's cloud and subject to its data residency policies"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing."
+      "competitor": "Included in some Microsoft 365 plans; Microsoft Copilot is also sold per user, with some advanced AI billed by use"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

@@ -16,11 +16,13 @@ from app.constants.email import EmailKind, EmailTopic
 from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
+    NurtureAudience,
     NurtureStep,
 )
 from app.models.nurture_models import NurtureHistoryEntry, NurtureStepStatus
 from app.models.user_models import OnboardingSubdocument, UserDocument
 from app.services.notification.unsubscribe import build_unsubscribe_url
+from app.services.nurture.context_builders import StepContext
 from app.services.nurture.service import (
     _process_user,
     _select_step,
@@ -29,9 +31,11 @@ from app.services.nurture.service import (
     _within_frequency_caps,
     run_nurture_sequence,
 )
+from app.utils.timezone import Timezone
 from tests.factories import stable_object_id
 from tests.helpers import last_await
 
+UTC_ZONE = Timezone.utc()
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 
@@ -49,24 +53,28 @@ def _entry(status: NurtureStepStatus, at: datetime) -> NurtureHistoryEntry:
     return NurtureHistoryEntry(step="step_a", at=at, status=status)
 
 
+def _signed_up(days_ago: int) -> datetime:
+    return NOW - timedelta(days=days_ago)
+
+
 class TestWithinFrequencyCaps:
     def test_empty_history_allows_send(self) -> None:
-        assert _within_frequency_caps([], NOW) is True
+        assert _within_frequency_caps([], NOW, UTC_ZONE) is True
 
     def test_ignores_non_sent_entries(self) -> None:
         history = [_entry(NurtureStepStatus.SKIPPED, NOW.replace(tzinfo=None))]
-        assert _within_frequency_caps(history, NOW) is True
+        assert _within_frequency_caps(history, NOW, UTC_ZONE) is True
 
     def test_blocks_after_weekly_cap(self) -> None:
         history = [
             _entry(NurtureStepStatus.SENT, (NOW - timedelta(days=d)).replace(tzinfo=None))
             for d in (1, 2, 3)
         ]
-        assert _within_frequency_caps(history, NOW) is False
+        assert _within_frequency_caps(history, NOW, UTC_ZONE) is False
 
     def test_allows_under_weekly_cap_but_blocks_recent_send(self) -> None:
         history = [_entry(NurtureStepStatus.SENT, (NOW - timedelta(hours=1)).replace(tzinfo=None))]
-        assert _within_frequency_caps(history, NOW) is False
+        assert _within_frequency_caps(history, NOW, UTC_ZONE) is False
 
     def test_allows_when_last_send_is_old_enough(self) -> None:
         history = [
@@ -75,7 +83,7 @@ class TestWithinFrequencyCaps:
                 (NOW - timedelta(days=NURTURE_MIN_DAYS_BETWEEN_EMAILS)).replace(tzinfo=None),
             )
         ]
-        assert _within_frequency_caps(history, NOW) is True
+        assert _within_frequency_caps(history, NOW, UTC_ZONE) is True
 
 
 class TestStepPending:
@@ -112,6 +120,10 @@ class TestStepPending:
         assert _step_pending(replace(_STEP, requires_onboarding=False), 1, set(), False) is True
 
 
+@patch(
+    "app.services.nurture.service.nurture_audience",
+    new=AsyncMock(return_value=NurtureAudience.HAS_ACCESS),
+)
 class TestSelectStep:
     # The real SKIP_PREDICATES hit repository boundaries — keep them quiet
     # so selection runs against a clean slate.
@@ -132,7 +144,7 @@ class TestSelectStep:
     )
     async def test_returns_first_pending_step(self, *mocks) -> None:
         user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
-        step = await _select_step(user, days_since_signup=1, completed=set(), now=NOW)
+        step = await _select_step(user, _signed_up(1), NOW, UTC_ZONE)
         assert step is not None
         assert step.key == "first_win"
 
@@ -154,7 +166,7 @@ class TestSelectStep:
                 ],
             ),
         ):
-            step = await _select_step(user, days_since_signup=2, completed=set(), now=NOW)
+            step = await _select_step(user, _signed_up(2), NOW, UTC_ZONE)
 
         assert step is not None and step.key == "step_b"
         mock_record.assert_awaited_once_with(
@@ -170,14 +182,14 @@ class TestSelectStep:
                 email="u@example.com",
                 onboarding=OnboardingSubdocument(completed=True),
             )
-            assert await _select_step(onboarded, 1, set(), NOW) == gated
+            assert await _select_step(onboarded, _signed_up(1), NOW, UTC_ZONE) == gated
 
             unonboarded = UserDocument(
                 id="1fe2696cbaaf13d5dcd4d466",
                 email="u2@example.com",
                 onboarding=OnboardingSubdocument(completed=False),
             )
-            assert await _select_step(unonboarded, 1, set(), NOW) is None
+            assert await _select_step(unonboarded, _signed_up(1), NOW, UTC_ZONE) is None
 
     async def test_returns_none_when_every_step_blocked(self) -> None:
         user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
@@ -192,7 +204,7 @@ class TestSelectStep:
             ),
             patch("app.services.nurture.service._record_step", new_callable=AsyncMock),
         ):
-            step = await _select_step(user, days_since_signup=1, completed=set(), now=NOW)
+            step = await _select_step(user, _signed_up(1), NOW, UTC_ZONE)
 
         assert step is None
 
@@ -236,7 +248,7 @@ class TestSendStep:
                 "app.services.nurture.service.CONTEXT_BUILDERS",
                 {
                     "google_connection_status": AsyncMock(
-                        return_value={"cta_label": "Connect Gmail"}
+                        return_value=StepContext({"cta_label": "Connect Gmail"})
                     )
                 },
             ),
@@ -302,8 +314,10 @@ class TestProcessUser:
             result = await _process_user(user, NOW)
 
         assert result is True
-        mock_caps.assert_called_once_with([sent], NOW)
-        mock_select.assert_awaited_once_with(user, 2, {"welcome"}, NOW)
+        mock_caps.assert_called_once_with([sent], NOW, UTC_ZONE)
+        mock_select.assert_awaited_once_with(
+            user, datetime(2026, 5, 30, 12, 0, tzinfo=UTC), NOW, UTC_ZONE
+        )
         mock_send.assert_awaited_once_with(user, step)
         mock_record.assert_awaited_once_with(
             USER_ID, "first_win", NOW, status=NurtureStepStatus.SENT

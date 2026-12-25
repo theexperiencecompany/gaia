@@ -260,3 +260,11 @@ class AccountDeletionEmail(OutboxPayload):
     user_id: str
     requested_at: datetime
     message: EmailMessage
+
+
+class MarketingContactRemoval(OutboxPayload):
+    """Take someone who asked for no more emails off the marketing list."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.MARKETING_CONTACT_REMOVAL
+
+    user_id: str

@@ -21,6 +21,7 @@ from app.models.outbox_models import (
     AccountDeletionWork,
     AppleEndedEmail,
     InboxDeskProvision,
+    MarketingContactRemoval,
     OutboundEmail,
     OutboxPayload,
     PaidPersonSync,
@@ -43,7 +44,7 @@ from app.services.analytics_service import capture
 from app.services.briefing.held import release_held_items
 from app.services.composio.composio_service import get_composio_service
 from app.services.conversation.tell_queue import tell_user
-from app.services.email import send_pro_subscription_email
+from app.services.email import remove_marketing_contact, send_pro_subscription_email
 from app.services.email.providers import get_email_provider
 from app.services.email.support_delivery import send_support_emails
 from app.services.hil.ledger_decide import withdraw_asks_of_finished_task
@@ -129,6 +130,14 @@ async def _revoke_provider_account(payload: ProviderAccountRevoke) -> None:
     await get_composio_service().delete_connected_account(payload.connected_account_id)
 
 
+async def _remove_marketing_contact(payload: MarketingContactRemoval) -> None:
+    """Drop the address from the marketing list; a deleted account has none to drop."""
+    user = await user_repository.get(payload.user_id)
+    if user is None or not user.email:
+        return
+    await remove_marketing_contact(user.email)
+
+
 async def _tell(payload: TellOwed) -> None:
     await tell_user(payload.tell)
 
@@ -172,6 +181,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(TaskAsksWithdrawal, withdraw_asks_of_finished_task),
         _effect(AccountDeletionWork, run_deletion_work),
         _effect(AccountDeletionEmail, _send_deletion_email),
+        _effect(MarketingContactRemoval, _remove_marketing_contact),
     )
 )
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()

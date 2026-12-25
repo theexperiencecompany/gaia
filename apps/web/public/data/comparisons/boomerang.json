@@ -3,7 +3,7 @@
   "name": "Boomerang",
   "domain": "boomeranggmail.com",
   "tagline": "Send Later, reminders and scheduling for Gmail",
-  "description": "Boomerang for Gmail is a browser extension that adds Send Later, reminders, Inbox Pause, an AI writing coach and meeting scheduling to Gmail. GAIA is a proactive assistant that triages your Gmail inbox into todos and drafts, runs your schedule, and automates work across 37 integrations.",
+  "description": "Boomerang for Gmail is a browser extension that adds Send Later, reminders, Inbox Pause, an AI writing coach and meeting scheduling to Gmail, with an Outlook add-in too. GAIA is a proactive assistant that triages your Gmail inbox into todos and drafts, runs your schedule, and automates work across Slack, Notion, GitHub and more.",
   "metaTitle": "Boomerang Alternative: AI Inbox Triage and Calendar",
   "metaDescription": "Boomerang adds Send Later and reminders to Gmail. GAIA sorts your inbox into todos and drafts, manages your calendar and runs workflows. Compare plans.",
   "keywords": [
@@ -17,12 +17,12 @@
     "Gmail reminder extension alternative",
     "Boomerang Respondable alternative"
   ],
-  "intro": "Boomerang for Gmail is a browser extension that adds tools Gmail lacks: Send Later with a calendar picker or natural-language time, reminders if nobody replies, Inbox Pause to hold new mail until you are ready, Respondable, an AI coach for writing clearer emails, and a set of meeting scheduling tools such as Meeting Poll and Bookable Schedule. It works with Gmail and Google Workspace in Chrome, Firefox, Safari, Opera and Edge, with iOS and Android apps. It is inexpensive and does a few things very well. It does not describe sorting your whole inbox for you. GAIA works the other way around. Once Gmail is connected, its inbox desk goes through every new email each day and sorts it into reply, act, FYI or junk, turning replies and deadlines into todos with drafts waiting in Gmail. It also manages your calendar, writes a morning briefing, runs workflows when something happens in a connected app, and works on the web, desktop, WhatsApp, Telegram and iMessage.",
+  "intro": "Boomerang for Gmail is a browser extension that adds tools Gmail lacks (there is also an Outlook add-in): Send Later with a calendar picker or natural-language time, reminders if nobody replies, Inbox Pause to hold new mail until you are ready, Respondable, an AI coach for writing clearer emails, and a set of meeting scheduling tools such as Meeting Poll and Bookable Schedule. It works with Gmail and Google Workspace in Chrome, Firefox, Safari, Opera and Edge, with iOS and Android apps. It is inexpensive and does a few things very well. It does not describe sorting your whole inbox for you. GAIA works the other way around. Once Gmail is connected, its inbox desk goes through every new email each day and sorts it into reply, act, FYI or junk, turning replies and deadlines into todos with drafts waiting in Gmail. It also manages your calendar, writes a morning briefing, runs workflows when something happens in a connected app, and works on the web, desktop, WhatsApp, Telegram and iMessage.",
   "rows": [
     {
       "feature": "Core approach",
-      "gaia": "Proactive personal assistant that works inside your real tools: email, calendar, todos and 37 integrations, on a schedule or when something happens",
-      "competitor": "Browser extension that adds scheduling and email management tools to Gmail: Send Later, reminders, Inbox Pause, Respondable and meeting scheduling"
+      "gaia": "Proactive personal assistant that works inside your real tools: email, calendar, todos, Slack, Notion and more, on a schedule or when something happens",
+      "competitor": "Extension for Gmail and add-in for Outlook: Send Later, reminders, Inbox Pause, Respondable and meeting scheduling; it also has iPhone and Android apps"
     },
     {
       "feature": "Inbox handling",
@@ -47,12 +47,12 @@
     {
       "feature": "Automation and integrations",
       "gaia": "Workflows start on a schedule or when a new Gmail message, calendar event, GitHub issue, Slack message or Linear ticket arrives; connects Notion, Linear, Jira, Asana, HubSpot, Slack and any MCP server",
-      "competitor": "CRM integration on the Premium plan; its features live inside Gmail rather than across other work apps"
+      "competitor": "CRM integration on the Premium plan; features live inside your email, and Boomerang also owns the GQueues task manager for Google Workspace"
     },
     {
       "feature": "Where you use it",
       "gaia": "Web app, desktop app (macOS, Windows, Linux), voice, and chat on WhatsApp, Telegram and iMessage, plus Discord and Slack bots",
-      "competitor": "Extension for Chrome, Firefox, Safari, Opera and Edge, plus iOS and Android apps; Gmail and Google Workspace email only"
+      "competitor": "Extension for Chrome, Firefox, Safari, Opera and Edge for Gmail, an Outlook add-in, plus iOS and Android apps"
     },
     {
       "feature": "Self-hosting",
@@ -62,18 +62,18 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams; no free hosted plan",
-      "competitor": "Basic is free with 10 message credits a month; Personal $4.98, Pro $14.98 and Premium $49.98 per month, billed annually; 30-day Pro trial (as of 2026-12-19)"
+      "competitor": "Boomerang free Basic plan with 10 message credits a month; paid Personal, Pro and Premium plans; 30-day Pro trial"
     }
   ],
   "gaiaAdvantages": [
     "Sorts the whole inbox for you each day and turns replies and deadlines into todos, instead of leaving each message to you",
     "Manages your calendar from plain requests, not only booking links and polls",
     "Workflows run on their own when something happens in Gmail, Google Calendar, GitHub, Slack or Linear",
-    "Works beyond Gmail: Outlook, Slack, Notion, Linear, Jira and 37 integrations in total",
+    "Works across Gmail, Outlook, Slack, Notion, Linear, Jira and more",
     "Reach it on WhatsApp, Telegram, iMessage, Discord, Slack, by voice, or from a desktop app, and self-host it for personal use"
   ],
   "competitorAdvantages": [
-    "Much lower price: a free Basic plan and paid plans from $4.98 per month billed annually",
+    "A free Boomerang Basic plan with 10 message credits a month, plus several paid tiers",
     "Mature Send Later, reminders and Inbox Pause features that work inside the Gmail you already use",
     "A broad set of meeting scheduling tools: polls, bookable schedules, free/busy sharing and team scheduling",
     "Mobile apps for iOS and Android, and a stated SOC 2 Type 2 certification"
@@ -82,15 +82,15 @@
   "faqs": [
     {
       "question": "Is Boomerang better than GAIA for managing my inbox?",
-      "answer": "They solve different problems. Boomerang gives you tools inside Gmail: Send Later, reminders, Inbox Pause and an AI writing coach, and you still read and decide on each email. GAIA's inbox desk goes through every new email each day, sorts it into reply, act, FYI or junk, and creates todos and drafts for you. If you only want timing and follow-up tools, Boomerang is cheaper. If you want the sorting done for you, GAIA fits better."
+      "answer": "They solve different problems. Boomerang gives you tools inside Gmail: Send Later, reminders, Inbox Pause and an AI writing coach, and you still read and decide on each email. GAIA's inbox desk goes through every new email each day, sorts it into reply, act, FYI or junk, and creates todos and drafts for you. If you only want timing and follow-up tools, Boomerang has a free plan. If you want the sorting done for you, GAIA fits better."
     },
     {
       "question": "How much does Boomerang cost compared with GAIA?",
-      "answer": "Boomerang's subscriptions page (checked 2026-12-19) lists a free Basic plan with 10 message credits a month, Personal at $4.98, Pro at $14.98 and Premium at $49.98 per month, all billed annually. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; it covers inbox triage, calendar, todos and workflows. Self-hosting GAIA is free for personal and other noncommercial use, plus your own model costs."
+      "answer": "Boomerang has a free Basic plan with 10 message credits a month, and paid Personal, Pro and Premium plans. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}} per month with no free hosted plan; it covers inbox triage, calendar, todos and workflows. Self-hosting GAIA is free for personal and other noncommercial use, plus your own model costs."
     },
     {
       "question": "Does Boomerang work with Outlook?",
-      "answer": "Boomerang's site describes it as working with Gmail and Google Workspace email and does not mention Outlook. GAIA reads, searches and drafts in Outlook on request or in workflows and manages Outlook calendar events, though its automatic daily inbox desk is Gmail-only."
+      "answer": "Yes. Boomerang has a separate add-in for Outlook with send later, reminders and calendar tools. GAIA reads, searches and drafts in Outlook on request or in workflows and manages Outlook calendar events, though its automatic daily inbox desk is Gmail-only."
     },
     {
       "question": "Can I self-host Boomerang?",
