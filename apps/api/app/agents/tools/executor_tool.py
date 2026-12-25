@@ -125,8 +125,9 @@ async def call_executor(
     ],
     time_horizon: Annotated[
         TimeHorizon,
-        "one_shot (done in this run), deadline (must happen by a date) or ongoing "
-        "(needs attention over days). Deadline and ongoing work must leave a "
+        "one_shot (done in this run; something set up to repeat by itself counts: an event "
+        "every Tuesday, a daily reminder), deadline (must happen by a date) or ongoing "
+        "(needs GAIA's attention over days). Deadline and ongoing work must leave a "
         "follow-up that wakes on its own.",
     ],
     defaults_assumed: Annotated[

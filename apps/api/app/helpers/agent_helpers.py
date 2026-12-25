@@ -35,6 +35,7 @@ from app.models.chat_models import ConversationSource, SourceCategory
 from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
+from app.models.typed_answer import TypedAnswer
 from app.services.delivery.presence import read_presence
 from app.services.llm_jobs import job_of_run
 from app.utils.general_utils import clip_text
@@ -285,7 +286,7 @@ class AgentTurn:
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
 
-    answered: str | None = None
+    answered: TypedAnswer | None = None
     """What the user typed to answer this run's question; child runs inherit it."""
 
     user_messages: list[str] | None = None

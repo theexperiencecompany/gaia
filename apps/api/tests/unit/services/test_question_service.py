@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Literal
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -14,7 +15,8 @@ from app.constants.waits import (
     WaiterKind,
 )
 from app.models.agent_config import AgentConfigurableView
-from app.models.task_models import TaskDocument
+from app.models.task_models import TaskAnswer, TaskDocument
+from app.models.typed_answer import TypedAnswer
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.question_service import (
     ask_for_task,
@@ -179,6 +181,24 @@ class TestAnAnswerResumesTheRun:
     def _closes(self):
         with patch(f"{MODULE}.close_question", AsyncMock(return_value=True)) as closed:
             yield closed
+
+    @pytest.mark.parametrize("via", ["reply", "event"])
+    async def test_a_task_goes_on_with_the_answer_and_only_what_they_typed_is_theirs(
+        self, _closes, via: Literal["reply", "event"]
+    ) -> None:
+        """Regression: it reached the run as GAIA's note only, in the words of the choice it matched."""
+        typed = "the tasks one" if via == "reply" else None
+        # An agent asked it, whose thread it goes on with.
+        asked = _question().model_copy(update={"stream_id": "s-1"})
+        with patch(f"{MODULE}.task_event_repository.answer", AsyncMock(return_value=True)) as kept:
+            assert await resume_with_answer(asked, "Use Tasks", via, typed=typed)
+
+        _closes.assert_awaited_once_with(asked, via)
+        assert present(kept.await_args).args[3] == TaskAnswer(
+            note=question_answered_brief("Which database?", "Use Tasks"),
+            conversation_id=asked.subject_id,
+            answered=TypedAnswer(question="Which database?", words=typed) if typed else None,
+        )
 
     async def test_a_chats_executor_is_handed_the_answer_in_the_chat_that_asked(
         self, _closes

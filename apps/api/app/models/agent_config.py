@@ -19,6 +19,7 @@ from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReaso
 from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.models.presence_models import PresenceSnapshot
+from app.models.typed_answer import TypedAnswer
 from app.utils.timezone import Timezone, TimezoneSource, ValidTimezone
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import AnalyticsContext, current_analytics_context
@@ -175,7 +176,7 @@ class AgentConfigurable(TypedDict, total=False):
     apps_read_only: bool
     #: What the user typed when a question of this run's was answered: theirs for this run, over
     #: its pauses and approvals, and for no later one.
-    answered: str
+    answered: TypedAnswer
     subagent_id: str | None
     #: Shared VFS session, held constant across the executor and the
     #: subagents it spawns so all resolve paths against one workspace.
@@ -294,8 +295,8 @@ class AgentConfigurableView(BaseModel):
     plan_type: str | None = None
     task_run_id: str | None = None
     apps_read_only: bool = False
+    answered: TypedAnswer | None = None
     reports_automation: bool = False
-    answered: str | None = None
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
 
