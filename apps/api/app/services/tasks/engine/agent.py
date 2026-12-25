@@ -79,10 +79,7 @@ async def do_with_agent(
         return await _go_on_with_answer(task, run, events, triggers)
     chat_id, playbook = await _ready(task, run, events, is_repeating(triggers))
     named = _named(task, run, events, triggers)
-    if not is_repeating(triggers):
-        words = await brief_run(task, run, events)
-        return await _run(task, run, _Brief(words, named, chat_id, is_repeating=False))
-    already_ran: str | None = None
+    already_ran: list[str] = []
     if playbook is not None:
         try:
             replayed = await replay(playbook, task, run, events, named, chat_id)
@@ -92,19 +89,9 @@ async def do_with_agent(
             return await _broke_off(run, chat_id, RunEndReason.STOPPED, "You stopped it")
         if isinstance(replayed, Replayed):
             return await _done(task, replayed.finished, replayed.trace, is_repeating=True)
-        already_ran = replayed
-    return await _run(
-        task,
-        run,
-        _Brief(
-            words="\n\n".join(
-                part for part in (await brief_run(task, run, events), already_ran) if part
-            ),
-            todo_run=named,
-            chat_id=chat_id,
-            is_repeating=True,
-        ),
-    )
+        already_ran.append(replayed)
+    words = "\n\n".join([await brief_run(task, run, events), *already_ran])
+    return await _run(task, run, _Brief(words, named, chat_id, is_repeating(triggers)))
 
 
 @unit_of_work

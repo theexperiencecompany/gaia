@@ -16,6 +16,7 @@ from app.agents.core.background.todo_run import (
     TodoRunFailedError,
     TodoRunRequest,
 )
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.task_work import TaskWakeKind
 from app.constants.tasks import (
     CONTINUE_TASK_RUN,
@@ -30,6 +31,7 @@ from app.constants.tasks import (
 )
 from app.models.conversation_log_models import TodoRun
 from app.models.external_ref_models import ExternalRefSource
+from app.models.playbook_models import PlaybookDocument, ToolStep
 from app.models.task_models import (
     RunResult,
     TaskDocument,
@@ -45,6 +47,7 @@ from app.models.workflow_models import TriggerType
 from app.services.hil.their_words import TheirWords
 from app.services.tasks.engine import agent
 from app.services.tasks.engine.agent import do_with_agent, go_on_with_agent
+from app.services.tasks.engine.shortcuts import Replayed
 from app.utils.general_utils import clip_text
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
@@ -80,6 +83,23 @@ A_RUN = TaskRunDocument(
 ONCE = TaskTriggerDocument(
     id="once", user_id=ME, task_id=TASK, kind=TriggerKind.AT, set_by=TriggerSetter.USER, run_at=AT
 )
+DAILY = TaskTriggerDocument(
+    id="daily",
+    user_id=ME,
+    task_id=TASK,
+    kind=TriggerKind.SCHEDULE,
+    set_by=TriggerSetter.USER,
+    cron="0 9 * * *",
+)
+MAIL = TaskTriggerDocument(
+    id="mail",
+    user_id=ME,
+    task_id=TASK,
+    kind=TriggerKind.EVENT,
+    set_by=TriggerSetter.USER,
+    trigger_name="gmail_new_message",
+    integration_id="gmail",
+)
 WOKEN = TodoRun(
     todo_id=TASK,
     run_id="r1",
@@ -112,6 +132,35 @@ FOUND = FinishedTodoRun(
     reply=ReplyOutcome.ANSWERED,
     record=RunRecord(log="Read the mail", now_true="It is paid."),
 )
+PLAYBOOK = PlaybookDocument(
+    task_id=TASK,
+    user_id=ME,
+    task_hash="words",
+    description="Read the mail",
+    steps=[ToolStep(id="mail", tool=READ.tool_name)],
+    created_at=AT,
+    updated_at=AT,
+)
+STOPPED = RunResult(
+    status="failed",
+    end_reason=RunEndReason.STOPPED,
+    changed_something=True,
+    error_message="You stopped it",
+    trace=[READ],
+    conversation_id="c1",
+)
+BUSY = RunResult(
+    status="skipped",
+    end_reason=RunEndReason.OVERLAPPED,
+    changed_something=False,
+    summary="Skipped: you were talking to GAIA in this task's chat",
+    again_at=AT + TASK_CHAT_BUSY_WAIT,
+)
+
+
+def _event(trigger_id: str, **fields: object) -> TaskEventDocument:
+    given = {"id": "e1", "user_id": ME, "task_id": TASK, "event_key": "k", "payload": {}}
+    return TaskEventDocument.model_validate({**given, "trigger_id": trigger_id, **fields})
 
 
 @pytest.fixture
@@ -122,13 +171,20 @@ def world() -> Iterator[SimpleNamespace]:
         queue=AsyncMock(),
         hold=AsyncMock(),
         end_work=AsyncMock(),
-        chat=AsyncMock(return_value="made-chat"),
+        chat=AsyncMock(return_value="c1"),
+        trusted=AsyncMock(return_value=None),
+        replay=AsyncMock(),
+        triggers=[ONCE],
         deliver=AsyncMock(return_value=TaskDelivery.NOW),
         now=AsyncMock(return_value=A_TASK),
     )
 
     async def _only_reads(tool: str) -> bool:
         return tool == f"{ME}/{READ.tool_name}"
+
+    async def _triggers(user_id: str, task_ids: list[str]) -> dict[str, list[TaskTriggerDocument]]:
+        assert (user_id, task_ids) == (ME, [TASK])
+        return {TASK: seams.triggers} if seams.triggers else {}
 
     with (
         patch.object(agent, "run_on_executor", seams.executor),
@@ -138,16 +194,15 @@ def world() -> Iterator[SimpleNamespace]:
         patch.object(agent, "end_paused_work", seams.end_work),
         patch.object(agent, "get_or_create_task_conversation", seams.chat),
         patch.object(agent, "deliver", seams.deliver),
-        patch.object(agent, "_ready", AsyncMock(return_value=("c1", None))),
+        patch.object(agent, "trusted_playbook", seams.trusted),
+        patch.object(agent, "replay", seams.replay),
         patch.object(agent, "brief_run", AsyncMock(return_value="Chase it")),
         patch.object(agent, "require_owner", AsyncMock(side_effect={ME: USER}.__getitem__)),
         patch.object(agent, "words_for_task", AsyncMock(return_value=WORDS)),
         patch.object(agent, "read_run_record", AsyncMock(side_effect={"r1": [READ]}.__getitem__)),
         patch.object(agent, "resolve_tool", AsyncMock(side_effect=lambda *of: "/".join(of))),
         patch.object(agent, "reads_only", _only_reads),
-        patch.object(
-            agent.task_trigger_repository, "for_tasks", AsyncMock(return_value={TASK: [ONCE]})
-        ),
+        patch.object(agent.task_trigger_repository, "for_tasks", _triggers),
         patch.object(agent.task_repository, "get", seams.now),
         analytics_context(AT_WORK),
         time_machine.travel(AT, tick=False),
@@ -184,6 +239,98 @@ async def test_a_new_run_starts_afresh_with_all_its_task_holds(world: SimpleName
         apps_read_only=True,
         integration_ids=["gmail"],
     )
+    world.chat.assert_awaited_once_with(ME, TASK, "Chase the rent")
+    world.trusted.assert_not_awaited()
+
+
+async def test_a_run_says_what_woke_it_and_whether_that_could_not_wait(
+    world: SimpleNamespace,
+) -> None:
+    world.triggers = [ONCE, MAIL]
+    woke = [_event("mail"), _event("once"), _event("mail", interrupts_because="It is urgent")]
+
+    await do_with_agent(A_TASK, A_RUN, [*woke, _event("taken away since")])
+
+    named = _handed(world).todo_run
+    assert named.wake.kind is TaskWakeKind.TRIGGER
+    assert named.wake.trigger_names == ["at", "gmail_new_message"]
+    assert named.trigger_type is TriggerType.TODO_TRIGGER
+    assert named.message_class is ProactiveMessageClass.URGENT
+
+
+async def test_a_task_nothing_starts_is_run_when_they_ask(world: SimpleNamespace) -> None:
+    world.triggers = []
+
+    await do_with_agent(A_TASK, A_RUN.model_copy(update={"cause": RunCause.MANUAL}), [])
+
+    named = _handed(world).todo_run
+    assert (named.trigger_type, named.wake.trigger_names) == (TriggerType.MANUAL, [])
+    assert named.message_class is ProactiveMessageClass.ROUTINE
+
+
+async def test_a_playbook_that_holds_does_the_run_without_the_agent(world: SimpleNamespace) -> None:
+    world.triggers, world.trusted.return_value = [DAILY], PLAYBOOK
+    world.replay.return_value = Replayed(finished=FOUND, trace=[READ, SENT])
+    events = [_event("daily")]
+
+    assert await do_with_agent(A_TASK, A_RUN, events) == RunResult(
+        status="success",
+        summary="They paid.",
+        trace=[READ, SENT],
+        conversation_id="c1",
+        delivery=TaskDelivery.NOW,
+        record=FOUND.record,
+    )
+
+    world.trusted.assert_awaited_once_with(A_TASK, A_RUN, events)
+    [playbook, task, run, given, named, chat_id] = world.replay.await_args.args
+    assert (playbook, task, run, given, chat_id) == (PLAYBOOK, A_TASK, A_RUN, events, "c1")
+    assert (named.run_id, named.runs_once) == ("r1", False)
+    world.deliver.assert_awaited_once_with(A_TASK, FOUND, is_repeating=True)
+    world.executor.assert_not_awaited()
+
+
+async def test_a_playbook_that_did_not_hold_leaves_the_run_to_the_agent(
+    world: SimpleNamespace,
+) -> None:
+    world.triggers, world.trusted.return_value = [DAILY], PLAYBOOK
+    world.replay.return_value = "ALREADY RAN: one mail read"
+
+    await do_with_agent(A_TASK, A_RUN, [])
+
+    request = _handed(world)
+    assert request.task == "Chase it\n\nALREADY RAN: one mail read"
+    assert (request.conversation_id, request.todo_run.run_id) == ("c1", "r1")
+    world.deliver.assert_awaited_once_with(A_TASK, FOUND, is_repeating=True)
+
+
+async def test_a_repeating_task_with_no_playbook_is_told_only_its_task(
+    world: SimpleNamespace,
+) -> None:
+    world.triggers = [DAILY]
+
+    await do_with_agent(A_TASK, A_RUN, [])
+
+    assert _handed(world).task == "Chase it"
+    world.replay.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("stopped_by", "ended"),
+    [
+        (ExecutorBusyError(), BUSY),
+        (TodoRunCancelledError(), STOPPED),
+    ],
+    ids=["its chat is busy", "they stopped it"],
+)
+async def test_a_playbook_that_is_cut_short_ends_the_run_as_the_agent_would(
+    world: SimpleNamespace, stopped_by: Exception, ended: RunResult
+) -> None:
+    world.triggers, world.trusted.return_value = [DAILY], PLAYBOOK
+    world.replay.side_effect = stopped_by
+
+    assert await do_with_agent(A_TASK, A_RUN, []) == ended
+    world.executor.assert_not_awaited()
 
 
 async def test_an_answer_goes_on_in_the_chat_that_asked(world: SimpleNamespace) -> None:
@@ -209,13 +356,15 @@ async def test_an_answer_no_chat_asked_for_starts_afresh_in_the_tasks_own(
     await do_with_agent(A_TASK, resumed, [_answer(note="Gmail is connected.")])
 
     request = _handed(world)
-    assert (request.conversation_id, request.fresh_thread) == ("made-chat", True)
+    assert (request.conversation_id, request.fresh_thread) == ("c1", True)
     world.chat.assert_awaited_once_with(ME, TASK, "Chase the rent")
 
 
 async def test_a_run_past_its_time_slot_goes_on_from_where_it_stopped(
     world: SimpleNamespace,
 ) -> None:
+    world.triggers = [DAILY]
+
     await go_on_with_agent(PAUSED, A_TASK, A_RUN, None)
 
     request = _handed(world)
@@ -226,6 +375,7 @@ async def test_a_run_past_its_time_slot_goes_on_from_where_it_stopped(
     )
     assert (request.continues, request.fresh_thread) == (PAUSED, False)
     assert request.answered == PAUSED.answered
+    world.deliver.assert_awaited_once_with(A_TASK, FOUND, is_repeating=True)
 
 
 async def test_a_run_that_runs_out_of_its_slot_is_queued_to_go_on_at_once(
@@ -308,26 +458,13 @@ async def test_a_run_that_broke_is_safe_to_try_again_only_if_it_changed_nothing(
 async def test_a_run_they_stopped_is_never_tried_again(world: SimpleNamespace) -> None:
     world.executor.side_effect = TodoRunCancelledError()
 
-    assert await do_with_agent(A_TASK, A_RUN, []) == RunResult(
-        status="failed",
-        end_reason=RunEndReason.STOPPED,
-        changed_something=True,
-        error_message="You stopped it",
-        trace=[READ],
-        conversation_id="c1",
-    )
+    assert await do_with_agent(A_TASK, A_RUN, []) == STOPPED
 
 
 async def test_a_new_run_starts_over_once_its_chat_is_free(world: SimpleNamespace) -> None:
     world.executor.side_effect = ExecutorBusyError()
 
-    assert await do_with_agent(A_TASK, A_RUN, []) == RunResult(
-        status="skipped",
-        end_reason=RunEndReason.OVERLAPPED,
-        changed_something=False,
-        summary="Skipped: you were talking to GAIA in this task's chat",
-        again_at=AT + TASK_CHAT_BUSY_WAIT,
-    )
+    assert await do_with_agent(A_TASK, A_RUN, []) == BUSY
     world.queue.assert_not_awaited()
 
 
