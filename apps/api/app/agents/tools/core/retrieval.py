@@ -343,7 +343,7 @@ def _is_platform_tool_space(tool_space: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _RETRIEVE_TOOLS_BASE_DOC = """\
-Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`; neither, or both, loads nothing.
+Discover and load tools. Pass exactly ONE of `query` or `exact_tool_names`: beside names, a query is not run.
 
 query: DISCOVER BY INTENT
 Semantic search over tool names and descriptions. Its best few matches come back loaded, ready

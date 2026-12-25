@@ -476,6 +476,28 @@ class TestRetrieveToolsBinding:
             "tools_not_connected": 0,
         }
 
+    async def test_names_beside_a_query_load_and_the_query_is_not_run(self):
+        """What the tool's own description promises the model for a call that passes both."""
+        from app.agents.tools.core.retrieval import get_retrieve_tools_function
+
+        store = AsyncMock()
+        registry = MagicMock()
+        registry.get_tool_names.return_value = ["plan_tasks"]
+        registry.get_category.return_value = SimpleNamespace(require_integration=False)
+        with patch(
+            "app.agents.tools.core.retrieval.get_tool_registry",
+            new=AsyncMock(return_value=registry),
+        ):
+            result = await get_retrieve_tools_function()(
+                store=store,
+                config={"configurable": {"user_id": "u1"}},
+                query="plan my work",
+                exact_tool_names=["plan_tasks"],
+            )
+
+        assert result["tools_to_bind"] == ["plan_tasks"]
+        assert store.mock_calls == []
+
     @pytest.mark.asyncio
     async def test_returns_corrective_when_no_args(self):
         from app.agents.tools.core.retrieval import get_retrieve_tools_function
