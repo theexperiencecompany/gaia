@@ -218,7 +218,7 @@ curl -sfS -X POST "http://localhost:${API_PORT:-8000}/api/v1/dev/executor" \
 
 Every page load is already authenticated (§2), so there is no login step — just navigate and act.
 
-**Interactive / exploratory → agent-browser.** Install with `npm i -g agent-browser && agent-browser install` — a Rust CDP daemon + MCP server with accessibility-tree snapshots, stable element refs (`@e1`), and persistent encrypted profiles. Snapshot → act on the stable element ref → assert. Run `mise dev --agent` (or `--sim`), open `http://localhost:${WEB_PORT:-3000}` (your worktree's `WEB_PORT`), and verify against a snapshot/screenshot before claiming a UI change works. (chrome-devtools MCP is the alternative when you need console/network introspection.)
+**Interactive / exploratory → agent-browser.** Install with `npm i -g agent-browser && agent-browser install` — a Rust CDP daemon + MCP server with accessibility-tree snapshots, stable element refs (`@e1`), and persistent encrypted profiles. Snapshot → act on the stable element ref → assert. Run `mise dev --agent` (or `--sim`), open `http://localhost:${WEB_PORT:-3000}` (your worktree's `WEB_PORT`), and verify against a snapshot/screenshot before claiming a UI change works.
 
 **Repeatable / scripted → e2e.** The suite lives at the repo root (`e2e.config.ts`, `tests/**/*.e2e.ts`); read `.agents/skills/e2e/SKILL.md` before writing one. Start the stack in another terminal (`mise dev --sim`, or `mise dev --agent` for a real LLM) — the task does not boot it.
 
