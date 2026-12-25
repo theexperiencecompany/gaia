@@ -48,6 +48,7 @@ from opik.evaluation.metrics.base_metric import BaseMetric
 import yaml
 
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
+from scripts.evals.core.dev_users import provision
 from scripts.evals.core.gates import (
     ExtraGates,
     dispatched_gate,
@@ -80,7 +81,6 @@ from scripts.evals.core.types import Case, CaseRun, ProviderError
 from shared.py.conversation_wire import ToolDataEntry
 
 DEV_API_BASE = os.environ.get("EVALS_DEV_API_BASE", "http://localhost:9460")
-DEV_USERS_URL = f"{DEV_API_BASE}/api/v1/dev/users"
 DEV_USER_HEADER = "X-Dev-User"
 TURN_SEPARATOR = "\n---\n"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "quality"
@@ -218,7 +218,7 @@ class ChatTransport:
                 asyncio.timeout(deadline),
                 httpx.AsyncClient(timeout=self._timeout) as client,
             ):
-                email = await self._mint_user(client, provider, self.case_email(case))
+                email = await self._mint_user(provider, self.case_email(case))
                 client.headers[DEV_USER_HEADER] = email
                 for turn_text in turns:
                     turn = await self._stream_turn(client, conversation_id, turn_text)
@@ -292,21 +292,12 @@ class ChatTransport:
         """
         return f"delivered+{self.user_prefix}-{case.id[:40]}-{uuid.uuid4().hex[:8]}@resend.dev"
 
-    async def _mint_user(
-        self, client: httpx.AsyncClient, provider: ProviderConfig, email: str
-    ) -> str:
-        """Create this case's user and return it, rather than storing on self.
-
-        One transport instance serves every case in a run, so storing the
-        identity on self let a concurrent case overwrite it mid-run, sending
-        another case's turn to a conversation it did not own.
-        """
-        resp = await client.post(DEV_USERS_URL, json={"email": email})
-        if resp.status_code not in (200, 201):
-            raise ProviderError(
-                provider.name,
-                f"dev users endpoint failed: HTTP {resp.status_code}: {(resp.text or '')[:200]}",
-            )
+    async def _mint_user(self, provider: ProviderConfig, email: str) -> str:
+        """Provision this case's Pro user and return it, since one instance serves concurrent cases."""
+        try:
+            await provision(DEV_API_BASE, email)
+        except Exception as e:
+            raise ProviderError(provider.name, f"dev user provisioning failed: {e}") from e
         return email
 
     async def _stream_turn(
