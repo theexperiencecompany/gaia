@@ -25,6 +25,7 @@ from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from app.models.outbox_models import TaskAsksWithdrawal
 from app.models.task_models import RunResult, TaskAnswer, TaskRunUpdate
+from app.models.typed_answer import TypedAnswer
 from app.services.conversation.work_log import DecisionTaken
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
@@ -89,7 +90,10 @@ def decided() -> Iterator[dict[str, ApprovalDecided]]:
 
 
 async def _asks(
-    world: World, task: str, summary: str = "Send Sam the quote", answered: str | None = None
+    world: World,
+    task: str,
+    summary: str = "Send Sam the quote",
+    answered: TypedAnswer | None = None,
 ) -> str:
     """Start the task and have its run stop to ask before it acts."""
     if task not in await world.running():
@@ -99,7 +103,9 @@ async def _asks(
     return approval
 
 
-async def _card(task: str, summary: str = "Send Sam the quote", answered: str | None = None) -> str:
+async def _card(
+    task: str, summary: str = "Send Sam the quote", answered: TypedAnswer | None = None
+) -> str:
     chat = await get_or_create_task_conversation(ME, task, "Task")
     return await approval_ledger_repository.register(
         ApprovalProposal(
@@ -195,10 +201,12 @@ async def test_what_they_typed_goes_on_with_the_run_a_yes_resumes_and_is_kept_no
     world: World, outcome: ApprovalOutcome, feedback: str | None, goes_on_with: str | None
 ) -> None:
     task = await _one_off(world)
-    approval = await _asks(world, task, answered="The one on Hill Road")
-    assert (await _row(approval)).answered == "The one on Hill Road"
+    typed = TypedAnswer(question="Which flat?", words="The one on Hill Road")
+    approval = await _asks(world, task, answered=typed)
+    assert (await _row(approval)).answered == typed
     await _answer(approval, outcome, feedback)
-    assert (await _handed_to_next_run(world, task)).answered == goes_on_with
+    handed = (await _handed_to_next_run(world, task)).answered
+    assert (handed and handed.words) == goes_on_with
     assert (await _row(approval)).answered is None
 
 
