@@ -50,6 +50,7 @@ WITHOUT_A_USER_ID = {
     "hear_app_event": ENGINE,
     "check_watches": ENGINE,
     "close_what_ended": ENGINE,
+    "look_after_mail_threads": ENGINE,
     "tell_user_job": SKIPS,
     "deliver_deferred_chat_message": SKIPS,
     "warm_device_servers": SKIPS,

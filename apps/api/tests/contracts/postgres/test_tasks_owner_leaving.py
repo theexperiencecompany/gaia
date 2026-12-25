@@ -16,6 +16,7 @@ from tests.helpers import present
 import time_machine
 
 from app.constants.account_deletion import DeletionSurface
+from app.constants.tasks import TaskAssignee
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.tasks import task_repository
@@ -23,10 +24,13 @@ from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.account_deletion_models import AccountDeletionDocument
 from app.models.app_event_models import AppEvent
+from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.outbox_models import TaskReminder
 from app.models.payment_models import PlanType
-from app.models.task_models import RunResult
+from app.models.task_models import RunResult, TaskExtras
 from app.models.workflow_execution_models import RunEndReason
+from app.schemas.tasks import TaskCreateRequest
+from app.services.tasks import writing
 from app.services.tasks.engine import checks, hearing, telling
 from app.services.tasks.engine.hearing import hear
 from app.services.tasks.engine.running import carry_out
@@ -214,3 +218,17 @@ async def test_a_reminder_due_meanwhile_is_never_sent(world: World, seams: Seams
     seams.paid.assert_not_awaited()
     seams.notify.assert_not_awaited()
     assert present(await task_repository.get(task, user_id=ME)).is_live
+
+
+async def test_followed_mail_is_not_read_so_no_thread_is_let_go_as_gone(world: World) -> None:
+    """Deleting an account disconnects its apps; a thread that cannot be read would be closed."""
+    followed = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")
+    request = TaskCreateRequest(title="Floor plan", assignee=TaskAssignee.GAIA)
+    await writing.create_task(ME, request, world.zone, extras=TaskExtras(external_ref=followed))
+    assert await task_repository.followers_of_mail() == {ME: world.zone}
+
+    await _delete_the_account()
+    assert await task_repository.followers_of_mail() == {}
+
+    await _restore_it()
+    assert await task_repository.followers_of_mail() == {ME: world.zone}

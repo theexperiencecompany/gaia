@@ -31,6 +31,7 @@ from app.constants.tasks import (
     TriggerStatus,
 )
 from app.db.day_buckets import day_of, in_window, per_day
+from app.db.repositories.account_deletions import owner_stays
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
 from app.db.tables.identity import UserRow
 from app.db.tables.integrations import IntegrationRow, UserIntegrationRow
@@ -626,6 +627,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                 TaskRow.external_ref_id.is_not(None),
                 TaskRow.completed_at.is_(None),
                 TaskRow.is_live.is_(True),
+                owner_stays(TaskRow.user_id),
             )
             .distinct()
             .order_by(TaskRow.user_id)
