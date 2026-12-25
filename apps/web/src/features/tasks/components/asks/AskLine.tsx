@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
-import { Unfold } from "@/features/tasks/components/asks/Unfold";
+import { Unfold } from "@/components/shared/Unfold";
 import { titleWhenClipped } from "@/features/tasks/components/clippedTitle";
 import type { DueWords } from "@/features/tasks/model/askModel.types";
 import { cn } from "@/lib/utils";
@@ -46,12 +46,12 @@ export function AskLine({
           </span>
           <p
             dir="auto"
-            className="flex min-w-0 flex-1 gap-x-1 text-sm leading-5 rtl:justify-end @max-md:flex-wrap"
+            className="flex min-w-0 flex-1 gap-x-1 text-sm leading-5 rtl:justify-end @max-xl:flex-wrap"
           >
             {happened && (
               <span
                 data-full={happened}
-                className="truncate text-ink-muted @max-md:line-clamp-2 @max-md:whitespace-normal"
+                className="truncate text-ink-muted @max-xl:line-clamp-2 @max-xl:whitespace-normal"
               >
                 {happened}
               </span>
@@ -59,7 +59,7 @@ export function AskLine({
             {/* A long sentence gives way before the question does. */}
             <span
               data-full={question}
-              className="max-w-full shrink-0 truncate text-ink @max-md:line-clamp-3 @max-md:whitespace-normal"
+              className="max-w-full shrink-0 truncate text-ink @max-xl:line-clamp-3 @max-xl:whitespace-normal"
             >
               {question}
             </span>
@@ -83,7 +83,7 @@ export function AskLine({
         </div>
       </div>
       <Unfold isOpen={isOpen}>
-        <div className="pt-1 pr-2 pb-4 pl-12 @max-md:pl-2">{children}</div>
+        <div className="pt-1 pr-2 pb-4 pl-12 @max-xl:pl-2">{children}</div>
       </Unfold>
     </li>
   );

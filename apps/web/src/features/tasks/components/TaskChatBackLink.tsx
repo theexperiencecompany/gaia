@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { ChevronLeft } from "@/components/shared/icons";
 
 import { LinkButton } from "@/components/shared/LinkButton";
-import { useConversationRow } from "@/features/chat/hooks/useConversationList";
+import { useConversationRow } from "@/features/chat/hooks/useConversationRow";
 import { TASKS_PATH } from "@/features/tasks/constants";
 
 /**

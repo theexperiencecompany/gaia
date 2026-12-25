@@ -14,7 +14,6 @@ __all__ = [
     "ChatFileDeleted",
     "ChatFileUpdated",
     "ChatFileUploaded",
-    "ChatGridIntegrationConnectClicked",
     "ChatMessageCancelled",
     "ChatMessageCompleted",
     "ChatMessagePinned",
@@ -252,16 +251,6 @@ class ChatToolsButtonClicked(WebEvent):
     budget_per_user_day: ClassVar[int] = 10
 
     is_open: bool
-
-
-class ChatGridIntegrationConnectClicked(WebEvent):
-    """A connect button on the new-chat integration grid was clicked."""
-
-    event: ClassVar[str] = "chat:grid_integration_connect_clicked"
-    budget_per_user_day: ClassVar[int] = 50
-
-    integration_id: Identifier
-    source: Literal["new_chat_grid"]
 
 
 class SessionArtifactPinned(ServerEvent):

@@ -28,7 +28,7 @@ import SearchedImageDialog from "@/features/chat/components/bubbles/bot/Searched
 import GeneratedImageSheet from "@/features/chat/components/image/GeneratedImageSheet";
 import { LoadingIndicator } from "@/features/chat/components/interface/LoadingIndicator";
 import { useChatRows } from "@/features/chat/hooks/useChatRows";
-import { useConversationRow } from "@/features/chat/hooks/useConversationList";
+import { useConversationRow } from "@/features/chat/hooks/useConversationRow";
 import { useMessageHighlight } from "@/features/chat/hooks/useMessageHighlight";
 import { useRetryMessage } from "@/features/chat/hooks/useRetryMessage";
 import {

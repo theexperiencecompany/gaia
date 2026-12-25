@@ -6,8 +6,8 @@ import { useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
+import { Unfold } from "@/components/shared/Unfold";
 import { AppMark } from "@/features/tasks/components/asks/AppMark";
-import { Unfold } from "@/features/tasks/components/asks/Unfold";
 import { cn } from "@/lib/utils";
 
 const sentAt = (iso: string) => {

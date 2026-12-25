@@ -1,6 +1,5 @@
 import { type ConversationView, SCREEN_ITEM_KIND } from "@shared/conversation";
 import { useMemo } from "react";
-import { useShallow } from "zustand/react/shallow";
 import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
 import type { IConversation } from "@/lib/db/chatDb";
 import { useChatStore } from "@/stores/chatStore";
@@ -33,44 +32,9 @@ const toConversationRow = (conv: IConversation, messageCount: number) => ({
   messageCount,
 });
 
-export type ConversationRow = ReturnType<typeof toConversationRow>;
+type ConversationRow = ReturnType<typeof toConversationRow>;
 
-/**
- * The conversations the user browses: every one the server lists. A client that
- * opened an unlisted chat (a task's, a bot DM) keeps it in its local store.
- */
-export const useConversationList = () => {
-  const conversations = useChatStore((state) => state.conversations);
-  // Counts, compared shallowly: a streamed frame that adds no message leaves the list as it is.
-  const counts = useLiveConversationStore(
-    useShallow((state) =>
-      Object.fromEntries(
-        Object.entries(state.conversations).map(([id, live]) => [
-          id,
-          messageCount(live.view),
-        ]),
-      ),
-    ),
-  );
-
-  // Memoized so consumers can depend on array identity.
-  const list = useMemo(
-    () =>
-      conversations.flatMap((conv) =>
-        conv.listed === false
-          ? []
-          : [toConversationRow(conv, counts[conv.id] ?? 0)],
-      ),
-    [conversations, counts],
-  );
-
-  return {
-    conversations: list,
-    paginationMeta: null,
-  };
-};
-
-/** One conversation by id, listed or not — a task's chat included. */
+/** One conversation by id, listed or not: a task's chat included. */
 export const useConversationRow = (
   conversationId: string | undefined,
 ): ConversationRow | undefined => {

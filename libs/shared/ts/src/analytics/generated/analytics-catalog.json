@@ -2626,39 +2626,6 @@
       }
     },
     {
-      "event": "chat:grid_integration_connect_clicked",
-      "class": "ChatGridIntegrationConnectClicked",
-      "owner": "web",
-      "domain": "chat",
-      "description": "A connect button on the new-chat integration grid was clicked.",
-      "previous_names": [],
-      "budget_per_user_day": 50,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": null,
-      "properties": {
-        "additionalProperties": false,
-        "description": "A connect button on the new-chat integration grid was clicked.",
-        "properties": {
-          "integration_id": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Integration Id",
-            "type": "string"
-          },
-          "source": {
-            "const": "new_chat_grid",
-            "title": "Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "integration_id",
-          "source"
-        ],
-        "title": "ChatGridIntegrationConnectClicked",
-        "type": "object"
-      }
-    },
-    {
       "event": "chat:message_cancelled",
       "class": "ChatMessageCancelled",
       "owner": "server",

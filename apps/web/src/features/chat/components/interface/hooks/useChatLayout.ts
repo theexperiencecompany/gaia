@@ -4,7 +4,7 @@ import { useMemo, useRef } from "react";
 
 import { SystemPurpose } from "@/features/chat/api/chatApi";
 import { useChatRows } from "@/features/chat/hooks/useChatRows";
-import { useConversationRow } from "@/features/chat/hooks/useConversationList";
+import { useConversationRow } from "@/features/chat/hooks/useConversationRow";
 
 interface UseChatLayoutReturn {
   hasMessages: boolean;

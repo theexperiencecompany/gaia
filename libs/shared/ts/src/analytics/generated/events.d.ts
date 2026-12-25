@@ -176,7 +176,6 @@ export type WebEventName =
   | "api:request_failed"
   | "blog:article_viewed"
   | "chat:composer_plus_menu_clicked"
-  | "chat:grid_integration_connect_clicked"
   | "chat:slash_command_category_changed"
   | "chat:slash_command_selected"
   | "chat:tools_button_clicked"
@@ -627,10 +626,6 @@ export interface EventProperties {
     "size_bytes": number;
     "resource_type": string;
     "content_type": string;
-  };
-  "chat:grid_integration_connect_clicked": {
-    "integration_id": string;
-    "source": "new_chat_grid";
   };
   "chat:message_cancelled": {
     "actor": "user" | "staff" | "agent";
