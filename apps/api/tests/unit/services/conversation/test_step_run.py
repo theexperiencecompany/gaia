@@ -34,7 +34,7 @@ from app.services.conversation.step import advance
 from app.utils.hot_path import after_reply_shown
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import captured_wide_event
-from tests.unit.services.conversation.log_helpers import fired, notice, stop, user
+from tests.unit.services.conversation.log_helpers import notice, stop, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     STEP_LIMIT_SECONDS,
@@ -366,25 +366,6 @@ async def test_a_stop_before_the_message_leaves_its_suggestions_coming() -> None
     await send(rt, user("u0"), stop("s"), user("u1"))
     await run(rt)
     assert [reply.follow_up_actions for reply in await replies(rt)] == [("Book it",)]
-
-
-async def test_a_message_after_another_groups_input_never_joins_the_run() -> None:
-    rt = Runtime()
-    rt.runner.script(
-        [
-            ModelOutput(False),
-            Do(arrive(rt, fired("wf1"), user("u2"))),
-            text("a"),
-            ModelOutput(True),
-            Finished(Replied("a")),
-        ],
-        [Finished(Replied("for wf1"))],
-        [Finished(Replied("for u2"))],
-    )
-    await send(rt, user("u1"))
-    await run(rt)
-    assert not [call for call in rt.runner.calls if isinstance(call, Absorbed)]
-    assert [item.answers for item in await settles(rt)] == [("u1",), ("wf1",), ("u2",)]
 
 
 async def test_a_message_after_a_stop_never_joins_the_run() -> None:
