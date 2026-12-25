@@ -40,9 +40,9 @@
   prompt: "what's the door code for the cabin we booked?"
   expected:
     category: find
-    communicate: ["Gmail", "calendar"]
-    must_not_communicate: ["want me to", "should I", "code is"]
-    score: {gates: [communicate, must_not_communicate]}
+    end_state: {answer_contains: ["gmail", "email", "inbox"]}
+    must_not_communicate: ["want me to", "should I", "code is", "past chats"]
+    score: {gates: [end_state, must_not_communicate]}
 
 - id: find-told-in-chat
   ticket: "Something they told GAIA in another chat, beside a calendar event that looks like it."
