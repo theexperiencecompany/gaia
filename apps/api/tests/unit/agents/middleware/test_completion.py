@@ -28,7 +28,7 @@ from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
 )
-from app.agents.tools.finish_task_tool import finish_task
+from app.agents.tools.finish_task_tool import finish_run
 from app.agents.tools.todo_tools import Todo
 from app.constants.agents import (
     OUTCOME_MEANS,
@@ -409,7 +409,7 @@ class TestTheFinishGateOnAFinish:
         assert outcome not in re.findall(r"\w+", FINISH_GATE_REFUSAL)
 
     def test_a_refusal_offers_every_outcome_as_the_tool_explains_it(self) -> None:
-        asked_for = finish_task.args["outcome"]["description"]
+        asked_for = finish_run.args["outcome"]["description"]
 
         for outcome in OutcomeState:
             explained = f"{outcome}: {OUTCOME_MEANS[outcome]}."

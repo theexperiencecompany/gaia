@@ -30,6 +30,7 @@ from langchain_core.messages import (
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_core.runnables.config import ensure_config
 from langchain_core.tools import BaseTool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langgraph.store.base import Op, Result, SearchOp
 from langgraph.store.memory import InMemoryStore
 from pydantic import PrivateAttr
@@ -214,6 +215,12 @@ class RecordingFakeModel(BindableToolsFakeModel):
 
     _prompts: list[list[BaseMessage]] = PrivateAttr(default_factory=list)
     _bound: list[list[str]] = PrivateAttr(default_factory=list)
+    _tools: dict[str, Any] = PrivateAttr(default_factory=dict)
+
+    def required_args(self, tool_name: str) -> list[str]:
+        """Return the arguments the model must fill to call a tool, from the schema it was last handed."""
+        schema = convert_to_openai_tool(self._tools[tool_name])["function"]
+        return list(schema["parameters"]["required"])
 
     @property
     def prompts(self) -> list[list[BaseMessage]]:
@@ -241,6 +248,7 @@ class RecordingFakeModel(BindableToolsFakeModel):
         selected_tool_ids (what retrieval decided) is observable, not what was bound.
         """
         self._bound.append([getattr(tool, "name", str(tool)) for tool in tools])
+        self._tools.update({getattr(tool, "name", str(tool)): tool for tool in tools})
         return self
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:

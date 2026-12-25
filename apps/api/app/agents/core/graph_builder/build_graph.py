@@ -37,7 +37,7 @@ from app.agents.tools.core.tool_runtime_config import (
 )
 from app.agents.tools.discovery_tools import search_public_workflows
 from app.agents.tools.executor_tool import call_executor, cancel_executor
-from app.agents.tools.finish_task_tool import finish_task
+from app.agents.tools.finish_task_tool import finish_run
 from app.agents.tools.integration_tool import find_integrations
 from app.agents.tools.open_items_tool import answer_open_item
 from app.agents.tools.subagent_control_tool import (
@@ -144,7 +144,7 @@ def executor_tool_dict(tool_registry: ToolRegistry) -> DynamicToolDict:
     tool_dict.update({ACTIVATE_INTEGRATION_TOOL_NAME: activate_integration})
     # The executor ends through finish_task too: its outcome is what the run's
     # review checks against the tool calls that actually ran. Or it waits on the user.
-    tool_dict.update({FINISH_TASK_NAME: finish_task, ASK_USER_TOOL_NAME: ask_user})
+    tool_dict.update({FINISH_TASK_NAME: finish_run, ASK_USER_TOOL_NAME: ask_user})
     # Executor-only tools to steer or cancel a specific running subagent by id.
     tool_dict.update(
         {t.name: t for t in (list_running_subagents, message_subagent, cancel_subagent)}

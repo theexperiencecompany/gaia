@@ -14,7 +14,7 @@ from app.agents.prompts.todo_prompts import (
 )
 from app.agents.templates.mail_templates import message_view_needs_body
 from app.agents.tools.coding.query_json_tool import query_json
-from app.agents.tools.finish_task_tool import finish_task
+from app.agents.tools.finish_task_tool import finish_run
 from app.constants import agents as agent_constants, todos as todo_constants
 from app.constants.desk_buckets import DeskBucket
 from app.constants.email import DEFAULT_SUMMARY_FIELDS, SENT_EMAIL_QUERY
@@ -247,7 +247,7 @@ def test_a_run_told_to_report_nothing_is_told_to_declare_it(
 
 
 def test_the_declaration_the_guidance_names_is_finish_tasks_own_argument() -> None:
-    assert "nothing_for_user" in finish_task.args
+    assert "nothing_for_user" in finish_run.args
     assert f"{FINISH_TASK_NAME} nothing_for_user=true" in todo_prompts.NOTHING_FOR_USER_FINISH
 
 

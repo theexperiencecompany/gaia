@@ -30,6 +30,7 @@ from app.agents.core.background.session import ExecutorRun, RunKind
 from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
 from app.agents.prompts import todo_prompts
 from app.agents.tools import manual_tool
+from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, EXECUTOR_INTEGRATION_ID
 from app.constants.llm import (
     EXECUTOR_SEGMENT_STEPS,
@@ -52,6 +53,7 @@ from tests.e2e._harness.graph_run import (
     executor_graph,
     finished,
     run_graph,
+    scripted_model_of,
     streaming_model,
 )
 
@@ -334,6 +336,26 @@ class TestTermination:
         (refused,) = run.results_from(FINISH_NODE)
         assert "finish_task declared no valid outcome" in refused
         assert run.result_for(ASK_USER_TOOL_NAME) == "Which account?"
+
+    async def test_the_executors_model_must_say_how_its_run_left_the_request(self):
+        """Left optional, the model omitted it, and that was nearly every refused finish."""
+        async with executor_graph([asked("Which account?")]) as graph:
+            await run_graph(graph, "a question")
+            required = scripted_model_of(graph).required_args("finish_task")
+
+        assert required == ["result", "outcome"]
+
+    async def test_a_finish_with_no_outcome_is_put_right_in_one_step(self):
+        """The refusal names every outcome the tool takes, so the next call can declare one."""
+        worked = call("read_manual", {"topic": "goals"}, "r1")
+        unsaid = call("finish_task", {"result": "Read it."}, "f1")
+        async with executor_graph([worked, unsaid, finished("Read it.")]) as graph:
+            run = await run_graph(graph, "read the goals manual")
+
+        refused, result = run.results_from(FINISH_NODE)
+        assert "finish_task declared no valid outcome" in refused
+        assert all(f"{outcome}: " in refused for outcome in OutcomeState)
+        assert result == "Read it."
 
     async def test_finish_task_without_a_result_terminates_with_no_answer(self):
         """A missing result ends the run with no answer, which is never reported as done."""
