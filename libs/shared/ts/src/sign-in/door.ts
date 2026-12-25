@@ -5,9 +5,18 @@
  */
 
 import type { SignInHost } from "./host.types";
-import { EASE, type Stage } from "./stage";
+import { askForServer } from "./server";
 import { introduce } from "./title";
 import { type Ways, wayInHtml } from "./way-in";
+import {
+  button,
+  type Card,
+  clearWords,
+  rise,
+  say,
+  shake,
+  wireForm,
+} from "./words";
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const CODE_LENGTH = 6;
@@ -19,87 +28,10 @@ export interface Greeting {
   line: string;
 }
 
-export interface Door {
-  stage: Stage;
+export interface Door extends Card {
   host: SignInHost;
   ways: Ways;
-  /** Something elsewhere has to happen first: Google, or an email arriving. */
-  onWait: (isWaiting: boolean) => void;
   onIn: (greeting: Greeting) => void;
-}
-
-/** Put one thing in the window; what was there fades as it arrives. */
-export function say(
-  { words }: Stage,
-  title: string,
-  line: string,
-  ...more: HTMLElement[]
-) {
-  clearWords(words);
-  const node = document.createElement("section");
-  const heading = document.createElement("h1");
-  const text = document.createElement("p");
-  heading.textContent = title;
-  text.textContent = line;
-  text.setAttribute("role", "status");
-  node.append(heading, text, ...more);
-  words.append(node);
-  rise(node);
-  return { heading, text };
-}
-
-/** Its parts come into focus one after the other. */
-function rise(section: HTMLElement): void {
-  [...section.children].forEach((part, i) => {
-    part.animate(
-      [
-        { opacity: 0, transform: "translateY(8px)", filter: "blur(6px)" },
-        { opacity: 1, transform: "none", filter: "blur(0)" },
-      ],
-      { duration: 850, delay: 180 + i * 110, easing: EASE, fill: "backwards" },
-    );
-  });
-}
-
-export function clearWords(words: HTMLElement): void {
-  for (const old of words.querySelectorAll<HTMLElement>("section")) {
-    old.inert = true;
-    old
-      .animate([{ opacity: 1 }, { opacity: 0, filter: "blur(6px)" }], {
-        duration: 240,
-        easing: "ease-out",
-        fill: "forwards",
-      })
-      .finished.then(() => old.remove(), console.error);
-  }
-}
-
-function button(className: string, html: string, onClick: () => void) {
-  const node = document.createElement("button");
-  node.type = "button";
-  node.className = className;
-  node.innerHTML = html;
-  node.addEventListener("click", onClick);
-  return node;
-}
-
-function shake(node: HTMLElement): void {
-  node.animate(
-    [
-      { translate: "0" },
-      { translate: "-5px" },
-      { translate: "4px" },
-      { translate: "0" },
-    ],
-    { duration: 260 },
-  );
-}
-
-/** GAIA reads along as they type. */
-function follow({ gaia }: Stage, field: HTMLInputElement): void {
-  const { left, top, width, height } = field.getBoundingClientRect();
-  const typed = Math.min(width - 70, field.value.length * 8.2);
-  gaia.lookAt(left + 24 + typed, top + height / 2, 1600);
 }
 
 /** The way in. `isFirst` has GAIA introduce itself before it settles. */
@@ -121,13 +53,7 @@ export function wireDoor(
 ): void {
   const { stage, host, ways } = door;
   const { gaia, sounds, signal } = stage;
-  const find = <T extends HTMLElement>(selector: string) =>
-    section.querySelector(selector) as T;
-  const heading = find("h1");
-  const text = find("p");
-  const form = find<HTMLFormElement>("form");
-  const email = find<HTMLInputElement>("form input");
-  const go = find<HTMLButtonElement>("form button");
+  const heading = section.querySelector("h1") as HTMLElement;
   door.onWait(false);
   const intro = isFirst ? introduce(heading, gaia) : null;
 
@@ -142,61 +68,25 @@ export function wireDoor(
         else door.onWait(true);
       }
       if ("act" in to) to.act();
+      if ("server" in to) {
+        intro?.stop();
+        askForServer(door, to.server, () => openDoor(door, false));
+      }
     };
     node.addEventListener("click", take, { signal });
   }
-
-  const typed = () => {
-    follow(stage, email);
-    form.classList.toggle("ok", EMAIL.test(email.value));
-  };
-  const setBusy = (isBusy: boolean) => {
-    go.disabled = isBusy;
-    form.classList.toggle("busy", isBusy);
-  };
-  setBusy(false);
-  // They may have typed before this script arrived.
-  if (email.value) typed();
-  email.addEventListener("input", typed, { signal });
-  email.addEventListener(
-    "focus",
-    () => {
-      // Nothing moves above them once they start to type.
-      intro?.settle();
-      follow(stage, email);
+  wireForm(door, section, {
+    isReady: (address) => EMAIL.test(address),
+    // Nothing moves above them once they start to type.
+    onFocus: () => intro?.settle(),
+    send: async (address) => {
+      const sent = await host.sendCode(address);
+      if (!sent.ok) return sent.message;
+      intro?.stop();
+      askForCode(door, address);
+      return null;
     },
-    { signal },
-  );
-  form.addEventListener(
-    "submit",
-    (event) => {
-      event.preventDefault();
-      if (go.disabled) return;
-      const address = email.value.trim();
-      if (!EMAIL.test(address)) {
-        shake(form);
-        gaia.act({ mood: "surprised" }, 900);
-        return;
-      }
-      setBusy(true);
-      door.onWait(true);
-      host
-        .sendCode(address)
-        .then((sent) => {
-          if (sent.ok) {
-            intro?.stop();
-            askForCode(door, address);
-            return;
-          }
-          door.onWait(false);
-          setBusy(false);
-          text.textContent = sent.message;
-          shake(form);
-        })
-        .catch(console.error);
-    },
-    { signal },
-  );
+  });
 }
 
 /** Google is open in their browser; how that ends arrives from outside. */
