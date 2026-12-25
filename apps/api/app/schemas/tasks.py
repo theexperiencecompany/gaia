@@ -354,6 +354,9 @@ class TaskAskResponse(ResponseModel):
     commits: bool = Field(
         default=False, description="Whether a yes agrees to or promises something in their name"
     )
+    connects: str | None = Field(
+        default=None, description="The id of the app they have to sign in to"
+    )
     after: str | None = Field(default=None, description="What GAIA does once they did")
     problem: str | None = Field(default=None, description="Why their last yes did not go out")
     details: list[ApprovalDetail] = Field(

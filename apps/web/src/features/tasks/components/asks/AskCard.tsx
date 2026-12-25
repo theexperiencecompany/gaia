@@ -11,6 +11,9 @@ import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { canWait, mainButton } from "@/features/tasks/model/askButtons";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
+/** A question up to this long is read whole in the list. */
+const LISTED_WHOLE_CHARS = 70;
+
 /** An ask opened in the list: why, what goes out, what happens then, and the ways to answer. */
 export function AskCard({
   task,
@@ -28,6 +31,12 @@ export function AskCard({
     <div
       className={surfaceVariants({ className: "space-y-2 text-sm leading-6" })}
     >
+      {/* Asked in one long line, which the list cuts short. */}
+      {!ask.happened && ask.prompt.length > LISTED_WHOLE_CHARS && (
+        <p dir="auto" className="whitespace-pre-line text-ink wrap-anywhere">
+          {ask.prompt}
+        </p>
+      )}
       {ask.because && (
         <p dir="auto" className="text-ink-body">
           <CheckedText text={ask.because} facts={ask.facts} />

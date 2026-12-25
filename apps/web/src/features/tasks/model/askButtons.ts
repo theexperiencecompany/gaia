@@ -24,6 +24,7 @@ export function mainButton(
       return { label: "Yes", onPress: () => void answer.decide("approve") };
     case "connect":
     case "reconnect":
+      if (!ask.connects) return undefined;
       return {
         label: ask.kind === "connect" ? "Connect" : "Sign in",
         onPress: answer.signIn,

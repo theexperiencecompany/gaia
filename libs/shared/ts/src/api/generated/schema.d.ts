@@ -18811,6 +18811,11 @@ export interface components {
              */
             commits: boolean;
             /**
+             * Connects
+             * @description The id of the app they have to sign in to
+             */
+            connects: string | null;
+            /**
              * Details
              * @description What a yes allows, in labelled lines
              */

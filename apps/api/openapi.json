@@ -28366,6 +28366,18 @@
             "title": "Commits",
             "type": "boolean"
           },
+          "connects": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of the app they have to sign in to",
+            "title": "Connects"
+          },
           "details": {
             "description": "What a yes allows, in labelled lines",
             "items": {
@@ -28456,6 +28468,7 @@
           "facts",
           "draft",
           "commits",
+          "connects",
           "after",
           "problem",
           "details",

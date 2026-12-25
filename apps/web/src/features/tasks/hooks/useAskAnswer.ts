@@ -4,7 +4,6 @@ import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
-import { missingApps } from "@/features/tasks/model/taskModel";
 
 /** Every answer an ask can take. onAnswered runs once the server has it, so the next one can be shown. */
 export function useAskAnswer(task: AskingTask, onAnswered?: () => void) {
@@ -29,8 +28,7 @@ export function useAskAnswer(task: AskingTask, onAnswered?: () => void) {
       }),
     tomorrow: () => give(async () => keep(await tasksApi.askTomorrow(task.id))),
     signIn: () => {
-      const [app] = missingApps(task);
-      if (app) void connectIntegration(app.id);
+      if (task.ask.connects) void connectIntegration(task.ask.connects);
     },
   };
 }

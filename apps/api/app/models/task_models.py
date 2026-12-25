@@ -647,6 +647,8 @@ class TaskAsk(BaseModel):
     draft: AskDraft | None = None
     #: A yes binds the user to something.
     commits: bool = False
+    #: The app whose sign-in answers it.
+    connects: str | None = None
     #: Why the last yes did not go out.
     problem: str | None = None
 

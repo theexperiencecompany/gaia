@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from datetime import datetime, tzinfo
 
+from app.config.oauth_config import get_integration_by_id
 from app.constants.tasks import AskGroup, TaskFlag, TaskNeed
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -77,7 +78,22 @@ def _of_draft(ask: KeptAsk) -> TaskAsk:
 
 
 def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
-    """Return an open question; in its short words when those were kept for this very one."""
+    """Return an open question; in its short words when those were kept for this very one.
+
+    One a sign-in answers is asked as that sign-in, however the run worded it.
+    """
+    app = get_integration_by_id(wait.connects_integration) if wait.connects_integration else None
+    if app is not None:
+        happened, question = _TO_PUT_RIGHT[TaskNeed.CONNECT]
+        return TaskAsk(
+            task_id=wait.waiter_id,
+            kind=TaskNeed.CONNECT,
+            id=wait.id,
+            happened=happened.format(app=app.name),
+            prompt=question.format(app=app.name),
+            asked_at=wait.created_at,
+            connects=app.id,
+        )
     about = kept if kept is not None and kept.question in wait.subject_name else None
     asked = TaskAsk(
         task_id=wait.waiter_id,
@@ -114,12 +130,14 @@ def shown_ask(
     if ask is None or ask.kind is not need:
         happened, question = _TO_PUT_RIGHT[need]
         app = _app_in_the_way(apps)
+        name = app.name if app is not None else _UNNAMED_APP
         return TaskAskResponse(
             kind=need,
             group=AskGroup.FIX,
             id=task.id,
-            happened=happened.format(app=app),
-            prompt=question.format(app=app),
+            happened=happened.format(app=name),
+            prompt=question.format(app=name),
+            connects=app.integration_id if app is not None else None,
             choices=[],
         )
     return TaskAskResponse(
@@ -130,16 +148,18 @@ def shown_ask(
 
 
 def _group_of(task: TaskDocument, ask: TaskAsk) -> AskGroup:
+    if ask.kind is TaskNeed.CONNECT:
+        return AskGroup.FIX
     if ask.kind is TaskNeed.DRAFT and TaskFlag.WAITING_FOR_REPLY in task.flags:
         return AskGroup.FOLLOW_UP
     is_plain_reply = ask.kind is TaskNeed.DRAFT and not ask.commits
     return AskGroup.REPLY if is_plain_reply else AskGroup.DECIDE
 
 
-def _app_in_the_way(apps: Sequence[TaskApp]) -> str:
-    """Name the app the task cannot reach: one that signed GAIA out before one never connected."""
-    missing = sorted((app for app in apps if not app.is_connected), key=lambda a: not a.is_expired)
-    return missing[0].name if missing else _UNNAMED_APP
+def _app_in_the_way(apps: Sequence[TaskApp]) -> TaskApp | None:
+    """Return the app the task cannot reach: one that signed GAIA out before one never connected."""
+    missing = (app for app in apps if not app.is_connected)
+    return min(missing, key=lambda app: not app.is_expired, default=None)
 
 
 def _after(draft: AskDraft, zone: tzinfo, now: datetime) -> str:
