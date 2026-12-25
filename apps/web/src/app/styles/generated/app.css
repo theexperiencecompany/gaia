@@ -294,6 +294,7 @@
 @source "../../../hooks/ui/usePlatform.ts";
 @source "../../../hooks/ui/usePlatformDetection.ts";
 @source "../../../hooks/ui/useWindowOrigin.ts";
+@source "../../../lib/api/baseUrl.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
 @source "../../../lib/api/errorMessage.ts";
@@ -560,8 +561,11 @@
 @source "../../[locale]/(main)/error.tsx";
 @source "../../[locale]/(main)/layout.tsx";
 @source "../../[locale]/(main)/loading.tsx";
+@source "../../[locale]/artifact-print/layout.tsx";
 @source "../../[locale]/artifact-print/page.tsx";
 @source "../../[locale]/dev/layout.tsx";
+@source "../../[locale]/embed/layout.tsx";
+@source "../../[locale]/l/layout.tsx";
 @source "../../connect/[code]/route.ts";
 @source "../../../components/layout/headers/BriefingsHeader.tsx";
 @source "../../../components/layout/headers/ChatHeader.tsx";

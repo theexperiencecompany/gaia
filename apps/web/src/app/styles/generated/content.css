@@ -134,6 +134,7 @@
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../hooks/ui/useNavbar.ts";
+@source "../../../lib/api/baseUrl.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
 @source "../../../lib/api/origin.ts";

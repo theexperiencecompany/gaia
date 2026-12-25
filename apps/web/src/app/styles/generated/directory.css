@@ -138,6 +138,7 @@
 @source "../../../hooks/ui/useNavbar.ts";
 @source "../../../hooks/ui/usePlatform.ts";
 @source "../../../hooks/ui/useWindowOrigin.ts";
+@source "../../../lib/api/baseUrl.ts";
 @source "../../../lib/api/client.ts";
 @source "../../../lib/api/errorCodes.ts";
 @source "../../../lib/api/errorMessage.ts";
