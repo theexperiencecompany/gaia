@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.feature_flags import FeatureFlag
-from app.constants.email import SignupDelivery
+from app.constants.email import EmailTopic, SignupDelivery
 from app.constants.hil import PermissionScope
 from app.constants.user_activity import DORMANT_AFTER, IDLE_AFTER, ActivityStatus
 from app.db.repositories import users as users_module
@@ -419,6 +419,15 @@ class TestOnboardingWrites:
 
 
 class TestSettingsWrites:
+    async def test_set_email_topics_patches_only_given_topics(self, repo, new_user):
+        created = await repo.create(new_user(email="topics@b.com"))
+        await repo.set_email_topics(created.id, {EmailTopic.TIPS: False})
+        await repo.set_email_topics(created.id, {EmailTopic.UPDATES: True})
+        await repo.set_email_topics(created.id, {})
+
+        stored = await repo.get(created.id)
+        assert stored.email_topic_prefs == {EmailTopic.TIPS: False, EmailTopic.UPDATES: True}
+
     async def test_set_channel_preferences_patches_only_given_channels(self, repo, new_user):
         created = await repo.create(new_user())
         await repo.set_channel_preferences(created.id, {"telegram": True, "slack": False})

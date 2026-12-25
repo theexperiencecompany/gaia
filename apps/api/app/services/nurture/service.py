@@ -10,9 +10,14 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from app.config.settings import settings
-from app.constants.email import CONTACT_EMAIL, FOUNDER_MEETING_URL, FOUNDER_SENDER
+from app.constants.email import (
+    CONTACT_EMAIL,
+    FOUNDER_MEETING_URL,
+    FOUNDER_SENDER,
+    EmailKind,
+    EmailTopic,
+)
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel
 from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
     NURTURE_MAX_EMAILS_PER_WEEK,
@@ -35,8 +40,8 @@ from app.services.email import (
     render_email_template,
     send_email,
 )
-from app.services.notification.channel_preferences import normalize_channel_preferences
-from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
+from app.services.notification.channel_preferences import wants_email
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
 from app.services.nurture.predicates import SKIP_PREDICATES
 from app.utils.timezone import as_utc, is_within_local_daytime
@@ -70,7 +75,7 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
         "user_name": user.name,
         "contact_email": CONTACT_EMAIL,
         "founder_meeting_url": FOUNDER_MEETING_URL,
-        "unsubscribe_url": build_unsubscribe_url(user.id),
+        "unsubscribe_url": build_unsubscribe_url(user.id, EmailTopic.TIPS),
     }
     if step.cta_path:
         utm = urlencode(
@@ -94,8 +99,8 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
             subject=step.subject,
             html=render_email_template(step.template, **context),
             reply_to=CONTACT_EMAIL,
-            headers=build_unsubscribe_headers(user.id),
         ),
+        kind=EmailKind.GETTING_STARTED,
         user_id=user.id,
     )
 
@@ -141,9 +146,7 @@ async def _owe_due_step(user: UserDocument, now: datetime) -> NurtureStep | None
         now, user.timezone, NURTURE_SEND_HOUR_LOCAL, NURTURE_SEND_HOUR_LOCAL + 1
     ):
         return None
-    if not normalize_channel_preferences(user.notification_channel_prefs)[
-        NotificationChannel.EMAIL
-    ]:
+    if not wants_email(user, EmailTopic.TIPS):
         return None
 
     created_at = as_utc(user.created_at)

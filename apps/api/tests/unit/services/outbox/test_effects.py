@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.config.deployment import DeploymentKind, baseline_profile
 from app.constants.outbox import OutboxEffect
 from app.models.email_models import EmailMessage
 from app.models.outbox_models import AccountDeletionEmail, OutboundEmail, ProviderAccountRevoke
@@ -118,7 +119,10 @@ async def test_an_owed_email_reaches_the_provider_as_it_was_written() -> None:
     )
     stored = OutboundEmail(message=message).model_dump(mode="json")
 
-    with patch(f"{EFFECTS_MODULE}.get_email_provider") as provider:
+    with (
+        patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
+        patch(f"{EFFECTS_MODULE}.settings", deployment=SimpleNamespace(emails_anyone=True)),
+    ):
         provider.return_value.send = AsyncMock()
         await EFFECTS[OutboxEffect.EMAIL](stored)
 
@@ -126,8 +130,47 @@ async def test_an_owed_email_reaches_the_provider_as_it_was_written() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("stands", "sent"), [(True, 1), (False, 0)])
-async def test_a_restored_account_is_not_told_it_will_be_erased(stands: bool, sent: int) -> None:
+@pytest.mark.parametrize(
+    ("to", "sent"),
+    [
+        (["me@gmail.com"], True),
+        (["me@gmail.com", "colleague@gmail.com"], True),
+        (["stranger@gmail.com"], False),
+        (["me@gmail.com", "stranger@gmail.com"], False),
+    ],
+)
+async def test_a_development_instance_emails_only_the_addresses_it_was_given(
+    to: list[str], sent: bool
+) -> None:
+    """Regression: test runs holding the real key mailed 173 made-up people in December 2026."""
+    message = EmailMessage(sender="s", to=to, subject="Hello", html="<p>hi</p>")
+    development = SimpleNamespace(
+        deployment=baseline_profile(DeploymentKind.DEVELOPMENT),
+        EMAIL_TEST_RECIPIENTS=frozenset({"me@gmail.com", "colleague@gmail.com"}),
+    )
+
+    with (
+        patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
+        patch(f"{EFFECTS_MODULE}.settings", development),
+    ):
+        provider.return_value.send = AsyncMock()
+        await EFFECTS[OutboxEffect.EMAIL](OutboundEmail(message=message).model_dump(mode="json"))
+
+    assert provider.return_value.send.await_count == int(sent)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("kind", "stands", "sent"),
+    [
+        (DeploymentKind.PRODUCTION, True, 1),
+        (DeploymentKind.PRODUCTION, False, 0),
+        (DeploymentKind.DEVELOPMENT, True, 0),
+    ],
+)
+async def test_only_a_real_account_still_to_be_erased_is_told_so(
+    kind: DeploymentKind, stands: bool, sent: int
+) -> None:
     asked = datetime(2026, 12, 25, 9, tzinfo=UTC)
     message = EmailMessage(sender="s@heygaia.io", to=["a@example.com"], subject="Bye", html="h")
     owed = AccountDeletionEmail(user_id=USER_ID, requested_at=asked, message=message)
@@ -135,6 +178,11 @@ async def test_a_restored_account_is_not_told_it_will_be_erased(stands: bool, se
     with (
         patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
         patch(f"{EFFECTS_MODULE}.account_deletion_repository") as deletions,
+        patch(
+            f"{EFFECTS_MODULE}.settings",
+            deployment=baseline_profile(kind),
+            EMAIL_TEST_RECIPIENTS=frozenset(),
+        ),
     ):
         provider.return_value.send = AsyncMock()
         deletions.is_request = AsyncMock(return_value=stands)

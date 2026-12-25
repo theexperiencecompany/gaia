@@ -5943,15 +5943,29 @@
       "class": "NotificationUnsubscribed",
       "owner": "server",
       "domain": "notification",
-      "description": "A user unsubscribed from notification emails.",
+      "description": "A user stopped some or all of GAIA's email from an unsubscribe link.",
       "previous_names": [],
       "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user unsubscribed from notification emails.",
-        "properties": {},
+        "description": "A user stopped some or all of GAIA's email from an unsubscribe link.",
+        "properties": {
+          "topic": {
+            "enum": [
+              "briefs",
+              "updates",
+              "tips",
+              "all"
+            ],
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
         "title": "NotificationUnsubscribed",
         "type": "object"
       }
@@ -7457,7 +7471,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7497,7 +7512,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7536,7 +7552,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7636,6 +7653,45 @@
           "setting"
         ],
         "title": "SettingsDesktopPreferenceChanged",
+        "type": "object"
+      }
+    },
+    {
+      "event": "settings:email_topics_toggled",
+      "class": "SettingsEmailTopicsToggled",
+      "owner": "server",
+      "domain": "settings",
+      "description": "A user changed which sorts of email GAIA sends them.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user changed which sorts of email GAIA sends them.",
+        "properties": {
+          "topics_enabled": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Topics Enabled",
+            "type": "array"
+          },
+          "topics_disabled": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Topics Disabled",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics_enabled",
+          "topics_disabled"
+        ],
+        "title": "SettingsEmailTopicsToggled",
         "type": "object"
       }
     },

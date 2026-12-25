@@ -30,7 +30,7 @@ from workos import AsyncWorkOSClient
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.config.deployment import BlobStoreKind
 from app.config.settings import settings
-from app.constants.email import EmailProviderName
+from app.constants.email import EmailKind, EmailProviderName
 from app.constants.outbox import OutboxOutcome
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.device_tokens import device_token_repository
@@ -407,6 +407,7 @@ async def _email_to_and_about(user: UserDocument, ticket_id: str) -> None:
     link = f"<p>Owner: {user.id}.</p>"
     await send_email(
         EmailMessage(sender="s@heygaia.io", to=["team@heygaia.io"], subject="Link", html=link),
+        kind=EmailKind.SUPPORT,
         user_id=None,
     )
 
@@ -420,6 +421,7 @@ async def test_no_email_to_the_person_or_about_them_outlives_them(
     """The support team's copy names the person and belongs to no account, so no cascade reaches it."""
     monkeypatch.setattr(settings, "CLOUDFLARE_EMAIL_ACCOUNT_ID", "cf-1")
     monkeypatch.setattr(settings, "CLOUDFLARE_EMAIL_API_TOKEN", "cf")
+    monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "s" * 32)
     sent = {"errors": [], "result": {"message_id": "<1@heygaia.io>"}}
     self_hosted.post(f"{CLOUDFLARE}/send").respond(200, json=sent)
     self_hosted.get(f"{CLOUDFLARE}/suppressions").respond(200, json=_suppressed())
