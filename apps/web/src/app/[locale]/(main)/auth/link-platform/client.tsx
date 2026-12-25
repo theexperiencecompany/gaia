@@ -4,11 +4,11 @@ import { Spinner } from "@heroui/react";
 import { Link01Icon } from "@icons";
 import Image from "next/image";
 import { RedirectType, redirect } from "next/navigation";
-
 import { RaisedButton } from "@/components/ui/raised-button";
 import { useIsSignedOut } from "@/features/auth/hooks/useCurrentUser";
 import { useLinkPlatform } from "@/features/auth/hooks/useLinkPlatform";
 import { loginHref } from "@/features/auth/utils/loginHref";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 import { LinkCard } from "./LinkCard";
 import { InvalidLinkCard, LinkedSuccessCard } from "./LinkPlatformStates";
@@ -53,7 +53,7 @@ export default function LinkPlatformClient({
   if (!isAuthenticated) {
     return (
       <div className="flex justify-center py-16">
-        <Spinner />
+        <MascotSpinner />
       </div>
     );
   }

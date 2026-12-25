@@ -1,6 +1,5 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { SmartPhone01Icon } from "@icons";
 import type { QrDevice } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
@@ -8,6 +7,7 @@ import { formatDistanceToNow } from "date-fns";
 import { useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { PairPhone } from "@/features/mobile-connect/components/PairPhone";
 import { useLinkedPhones } from "@/features/mobile-connect/hooks/useLinkedPhones";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
@@ -50,7 +50,7 @@ export default function MobileSettings() {
     return (
       <SettingsPage>
         <div className="flex justify-center py-10">
-          <Spinner />
+          <MascotSpinner />
         </div>
       </SettingsPage>
     );
