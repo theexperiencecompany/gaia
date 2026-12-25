@@ -5,40 +5,25 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 
 interface LiveKeyboardProps {
-  live: Pick<LiveBrowser, "keyboardRef" | "openKeyboard">;
+  live: Pick<LiveBrowser, "openKeyboard">;
   className?: string;
 }
 
 /**
- * Raises a phone's soft keyboard over the live browser. The canvas cannot take
- * text input, so focus goes to an off-screen input whose edits useLiveInput
- * forwards to the page.
+ * Raises a phone's keyboard by hand, for a field a tap did not open it on: one inside
+ * another site's frame, which the host cannot see. It types into LiveScreen's hidden input.
  */
 export function LiveKeyboard({ live, className }: Readonly<LiveKeyboardProps>) {
   return (
-    <>
-      {/* A raw input on purpose: it is never seen, only focused, and HeroUI's
-          Input wraps it in visible chrome. 16px stops iOS zooming on focus. */}
-      <input
-        ref={live.keyboardRef}
-        type="text"
-        autoComplete="off"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        aria-label="Type into the live browser"
-        className="fixed -left-250 top-0 size-px text-base opacity-0"
-      />
-      <GaiaButton
-        shape="pill"
-        size="sm"
-        variant="default-soft"
-        className={className}
-        onPress={live.openKeyboard}
-      >
-        <KeyboardIcon className="size-4" />
-        Keyboard
-      </GaiaButton>
-    </>
+    <GaiaButton
+      shape="pill"
+      size="sm"
+      variant="default-soft"
+      className={className}
+      onPress={live.openKeyboard}
+    >
+      <KeyboardIcon className="size-4" />
+      Keyboard
+    </GaiaButton>
   );
 }

@@ -1,7 +1,7 @@
 """Run the outbox: claim the due rows, run each effect with no transaction open, and settle it.
 
-A failed attempt runs again after a doubling backoff; the last one lands the row in FAILED,
-logged as an error and counted under gaia_outbox_effect_total{outcome="failed"}, which the
+A failed attempt runs again after a doubling backoff; the last one, or one that raised
+EffectGivenUpError, lands the row in FAILED, logged as an error and counted under gaia_outbox_effect_total{outcome="failed"}, which the
 gaia-outbox-effect-failed alert reads. The drain is the one place an effect's failure is
 handled, so it catches every Exception an effect raises; a cancellation still propagates and
 leaves the row leased, to be claimed again once the lease lapses.
@@ -25,6 +25,7 @@ from app.constants.outbox import (
 from app.db.repositories.outbox import outbox_repository
 from app.models.outbox_models import OutboxDocument
 from app.services.outbox.effects import EFFECTS
+from app.services.outbox.errors import EffectGivenUpError
 from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL
 from shared.py.wide_events import log
 
@@ -39,12 +40,13 @@ async def drain_outbox() -> Counter[OutboxOutcome]:
 
 async def _attempt(row: OutboxDocument) -> OutboxOutcome:
     if row.attempts > OUTBOX_MAX_ATTEMPTS:
-        return await _settle_failure(row, _NEVER_REPORTED)
+        return await _settle_failure(row, _NEVER_REPORTED, given_up=True)
     try:
         async with asyncio.timeout(OUTBOX_EFFECT_TIMEOUT.total_seconds()):
             await EFFECTS[row.effect](row.payload)
     except Exception as error:
-        return await _settle_failure(row, f"{type(error).__name__}: {error}")
+        given_up = isinstance(error, EffectGivenUpError) or row.attempts >= OUTBOX_MAX_ATTEMPTS
+        return await _settle_failure(row, f"{type(error).__name__}: {error}", given_up=given_up)
     if not await outbox_repository.complete(row.id, row.attempts):
         log.warning(
             f"{LogTag.WORKER} Outbox effect finished after its claim lapsed",
@@ -61,8 +63,7 @@ def retry_delay(attempt: int) -> timedelta:
     return min(OUTBOX_RETRY_BASE * (1 << (attempt - 1)), OUTBOX_RETRY_MAX)
 
 
-async def _settle_failure(row: OutboxDocument, error: str) -> OutboxOutcome:
-    given_up = row.attempts >= OUTBOX_MAX_ATTEMPTS
+async def _settle_failure(row: OutboxDocument, error: str, *, given_up: bool) -> OutboxOutcome:
     retry_in = None if given_up else retry_delay(row.attempts)
     await outbox_repository.settle_failure(
         row.id, row.attempts, error[:OUTBOX_ERROR_MAX_CHARS], retry_in

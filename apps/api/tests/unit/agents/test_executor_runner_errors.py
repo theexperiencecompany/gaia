@@ -7,6 +7,7 @@ invitation to re-run work that may have half-landed.
 """
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -286,8 +287,17 @@ class TestTheRunsTimeSlot:
         result, ctx = await self._drive(self._run(resumes=False), SubagentOutcome(text="done"))
 
         assert ctx.slot_ends_at == 1_000.0 + EXECUTOR_TIME_SLOT_SECONDS
+        assert ctx.slot_ends_with_process is True
         assert ctx.initial_state == {"messages": ["the task"]}
         assert (result.text, result.paused) == ("done", False)
+
+    async def test_a_run_its_owner_continues_is_not_paused_by_a_stopping_process(self) -> None:
+        """The owner's job is cancelled then too, so nothing would continue the pause."""
+        run = replace(self._run(resumes=False), owner_continues=True)
+
+        _, ctx = await self._drive(run, SubagentOutcome(text="done"))
+
+        assert ctx.slot_ends_with_process is False
 
     async def test_a_continuation_resumes_its_checkpoint_with_no_new_input(self) -> None:
         _, ctx = await self._drive(self._run(resumes=True), SubagentOutcome(text="done"))

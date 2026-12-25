@@ -173,7 +173,7 @@ export default function WorkflowTriggerSection({
             tone: "panel",
             size: "sm",
             pad: "none",
-            className: "w-full p-1",
+            className: "w-full",
           })}
         >
           {visibleTabs.map((tab) => (

@@ -119,7 +119,8 @@ _WHOLE_APP_RULES = frozenset(
         "unit_required",
     }
 )
-MAX_WORKERS = 8
+# Each worker copies the trees it touches: 8 peaked at 3.8 GB and were no faster.
+MAX_WORKERS = 4
 MIN_FILES_FOR_PARALLEL = 200
 CHUNKS_PER_WORKER = 2
 
@@ -287,7 +288,8 @@ def main(argv: list[str]) -> int:
         tasks.extend(_tasks(module, scope, repo_root, workers))
 
     if workers > 1:
-        _preload(files_with_tests)
+        # The rules that read the tests too parse those as they go (read_module).
+        _preload(files)
         with ProcessPoolExecutor(
             max_workers=workers, mp_context=multiprocessing.get_context("fork")
         ) as pool:

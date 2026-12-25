@@ -13,6 +13,7 @@ import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
+import { Press } from "@/components/card-kit/press";
 import { DiscordIcon } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
@@ -103,10 +104,9 @@ const RecentConversationsView = memo(() => {
     >
       <div className="space-y-0">
         {displayConversations.map((conversation) => (
-          <button
-            type="button"
+          <Press
             key={conversation.conversation_id}
-            onClick={() =>
+            onPress={() =>
               handleConversationClick(conversation.conversation_id)
             }
             className="flex w-full cursor-pointer items-start gap-3 p-4 text-left transition-colors hover:bg-tint"
@@ -189,7 +189,7 @@ const RecentConversationsView = memo(() => {
                 )}
               </div>
             </div>
-          </button>
+          </Press>
         ))}
       </div>
     </BaseCardView>

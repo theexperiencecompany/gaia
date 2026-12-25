@@ -25,3 +25,6 @@ VIEWER_IP_HEADER = "X-Gaia-Viewer-IP"
 CONTENT_HOST_HEADER = "X-Gaia-Content-Host"
 #: Carries LINK_CONTENT_EDGE_TOKEN on the usercontent Worker's requests; only it vouches for CONTENT_HOST_HEADER.
 CONTENT_EDGE_HEADER = "X-Gaia-Content-Edge"
+
+#: Routes a third party calls on its own schedule, not a user's request.
+WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")

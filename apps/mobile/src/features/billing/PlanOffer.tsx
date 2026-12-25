@@ -1,5 +1,4 @@
 import type { CheckoutSource, PlanDuration } from "@gaia/shared/api/generated";
-import type { PurchasePhase } from "@gaia/shared/billing";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
@@ -11,21 +10,10 @@ import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { PlanCard, PlanCardPlaceholder } from "./PlanCard";
 import { PurchaseProgress } from "./PurchaseProgress";
 import { usePurchaseDesk, usePurchasePhase } from "./purchase-desk";
+import { PURCHASE_PROBLEMS } from "./purchase-problems";
 import { usePlan } from "./usePlan";
 import { CYCLES, type PlanOption, usePlanOptions } from "./usePlanOptions";
 import { useRestore } from "./useRestore";
-
-const REASONS = {
-  blocked:
-    "Purchases are turned off on this iPhone. You can allow them in Screen Time.",
-  store: "That payment didn't go through. You haven't been charged.",
-  server: "We couldn't reach GAIA. You haven't been charged. Try again.",
-  unsure:
-    "We couldn't finish that purchase. If Apple charged you, GAIA Pro turns on by itself.",
-} as const satisfies Record<
-  Extract<PurchasePhase, { name: "failed" }>["reason"],
-  string
->;
 
 const visit = (path: string) => () => void Linking.openURL(webUrl(path));
 
@@ -89,7 +77,7 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
         <View style={styles.footer}>
           {phase.name === "failed" ? (
             <Text style={styles.failure} accessibilityRole="alert">
-              {REASONS[phase.reason]}
+              {PURCHASE_PROBLEMS[phase.reason]}
             </Text>
           ) : null}
           <RaisedButton

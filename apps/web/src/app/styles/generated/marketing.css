@@ -98,6 +98,7 @@
 @source "../../../lib/timezone.ts";
 @source "../../../lib/toast.tsx";
 @source "../../../lib/url-safety.ts";
+@source "../../../lib/urlMetadata.ts";
 @source "../../../lib/utils.ts";
 @source "../../../stores/chatStore.ts";
 @source "../../../stores/composerStore.ts";
@@ -479,9 +480,13 @@
 @source "../../../features/briefing/utils/preparedEdition.ts";
 @source "../../../features/browser/api/browserApi.ts";
 @source "../../../features/browser/components/AgentCursor.tsx";
+@source "../../../features/browser/components/dragFeatures.ts";
 @source "../../../features/browser/components/LiveControl.tsx";
+@source "../../../features/browser/components/PressRing.tsx";
+@source "../../../features/browser/hooks/touchGlide.ts";
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
+@source "../../../features/browser/hooks/useLiveKeyboard.ts";
 @source "../../../features/browser/hooks/useLiveView.ts";
 @source "../../../features/browser/stores/browserPanelStore.ts";
 @source "../../../features/calendar/api/calendarApi.ts";
@@ -504,6 +509,7 @@
 @source "../../../features/chat/live/sendMessage.ts";
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
+@source "../../../features/chat/utils/callToolResult.ts";
 @source "../../../features/chat/utils/currentConversationId.ts";
 @source "../../../features/chat/utils/mathPlugin.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";

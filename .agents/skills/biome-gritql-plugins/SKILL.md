@@ -212,4 +212,5 @@ If the catch-all fires but your real rule doesn't, the issue is the pattern. If 
 | `contains` to find a specific import specifier | Use positional `$_` patterns for each position |
 | `export { $_ } from $source` to catch re-exports | Only `export *` is generically matchable; use `export * from $source` |
 | Plugin path relative to config file | Paths are relative to CWD; use `./rules/` from workspace root |
+| `\w` in a regex | Write `[A-Za-z0-9_]`: `\w` covers all of Unicode and made linting the web app take 2.6x the CPU |
 | Testing with formatter on | Add `--formatter-enabled=false --assist-enabled=false` to isolate plugin output |

@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.constants.outbox import OutboxEffect
-from app.models.outbox_models import ProviderAccountRevoke
+from app.models.email_models import EmailMessage
+from app.models.outbox_models import OutboundEmail, ProviderAccountRevoke
 from app.services.outbox.effects import EFFECTS, _effect
 from tests.helpers import last_await
 
@@ -103,3 +104,21 @@ async def test_an_effect_is_paired_with_a_run_fed_the_stored_payload_validated_i
 
     assert effect is OutboxEffect.PROVIDER_ACCOUNT_REVOKE
     run.assert_awaited_once_with(ProviderAccountRevoke(connected_account_id="ca_1"))
+
+
+@pytest.mark.unit
+async def test_an_owed_email_reaches_the_provider_as_it_was_written() -> None:
+    message = EmailMessage(
+        sender="GAIA <brief@heygaia.io>",
+        to=["a@example.com"],
+        subject="Hello",
+        html="<p>hi</p>",
+        headers={"List-Unsubscribe": "<https://x>"},
+    )
+    stored = OutboundEmail(message=message).model_dump(mode="json")
+
+    with patch(f"{EFFECTS_MODULE}.get_email_provider") as provider:
+        provider.return_value.send = AsyncMock()
+        await EFFECTS[OutboxEffect.EMAIL](stored)
+
+    provider.return_value.send.assert_awaited_once_with(message)
