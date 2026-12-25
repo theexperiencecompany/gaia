@@ -2,8 +2,8 @@
 
 They replace todos, workflows and reminders. The next revision fills them; nothing here touches the old tables.
 
-Revision ID: 0040_tasks
-Revises: 0039_llm_call_profile
+Revision ID: 0041_tasks
+Revises: 0040_llm_call_profile
 Create Date: 2026-12-22
 """
 
@@ -15,8 +15,8 @@ from sqlalchemy.dialects import postgresql
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = '0040_tasks'
-down_revision: str | Sequence[str] | None = '0039_llm_call_profile'
+revision: str = '0041_tasks'
+down_revision: str | Sequence[str] | None = '0040_llm_call_profile'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
