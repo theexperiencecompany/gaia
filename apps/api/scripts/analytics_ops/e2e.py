@@ -37,7 +37,7 @@ from shared.py.analytics.catalog.artifacts import (
     ArtifactPdfExported,
 )
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
-from shared.py.analytics.catalog.auth import UserActive
+from shared.py.analytics.catalog.auth import AccountDeletionRequested, AccountRestored, UserActive
 from shared.py.analytics.catalog.billing import (
     PaymentSucceeded,
     PaywallBlocked,
@@ -275,6 +275,14 @@ def build_journeys(transcript: Path) -> list[Journey]:
             ),
         ),
         Journey("paywall", journeys.paywall, (Expect(PaywallBlocked.event, BROWSER, True),)),
+        Journey(
+            "account deletion",
+            journeys.account_deletion,
+            (
+                Expect(AccountDeletionRequested.event, BROWSER, True, (("asked_on", "web"),)),
+                Expect(AccountRestored.event, BROWSER, True),
+            ),
+        ),
         Journey(
             "payment webhook",
             journeys.payment,

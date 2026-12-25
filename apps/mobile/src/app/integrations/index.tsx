@@ -159,6 +159,7 @@ function Integrations({ userId }: { userId: string }) {
 export default function IntegrationsRoute() {
   const user = useSessionStore(({ session }) => session?.user);
   if (!user) return <Redirect href="/login" />;
+  if (user.eraseAfter) return <Redirect href="/" />;
   return (
     <SettingsScreen title="Integrations">
       <Integrations key={user.id} userId={user.id} />

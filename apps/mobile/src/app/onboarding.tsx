@@ -124,6 +124,7 @@ export default function OnboardingRoute() {
   });
   if (status === "loading") return <BootScreen />;
   if (!user) return <Redirect href="/login" />;
+  if (user.eraseAfter) return <Redirect href="/" />;
   if (home === "chat") return <Redirect href="/" />;
   if (!account) return <BootScreen />;
   // Each account has its own progress, so another one starts its own flow.

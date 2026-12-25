@@ -3,9 +3,9 @@ language js(typescript, jsx)
 
 // A colour with its own dark: or light: version is a second palette.
 or {
-  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:dark|light):(?:[\w-]+:)*(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-[\s\S]*" },
-  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:dark|light):(?:[\w-]+:)*(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-[\s\S]*" },
-  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:dark|light):(?:[\w-]+:)*(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-[\s\S]*" }
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:dark|light):(?:[A-Za-z0-9_-]+:)*(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:dark|light):(?:[A-Za-z0-9_-]+:)*(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?(?:dark|light):(?:[A-Za-z0-9_-]+:)*(?:bg|text|border|border-[tblrxyse]|from|via|to|ring|ring-offset|fill|stroke|divide|outline|shadow|inset-shadow|decoration|accent|caret|placeholder)-[\s\S]*" }
 } where {
   register_diagnostic(
     span = $value,

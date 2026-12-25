@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import cast
 
 from botocore.client import BaseClient
-from botocore.exceptions import EndpointConnectionError
+from botocore.exceptions import ClientError, EndpointConnectionError
 import pytest
 
 from app.config.deployment import BlobStoreKind
@@ -333,3 +333,30 @@ class TestSelection:
 
 def test_a_client_error_code_round_trips_through_the_fake() -> None:
     assert s3_client_error("NoSuchKey", "GetObject").response["Error"]["Code"] == "NoSuchKey"
+
+
+class TestDeletingAnOwner:
+    async def test_everything_of_the_owner_goes_past_the_first_page_and_nothing_else(
+        self, store: S3BlobStore, bucket: FakeS3Client
+    ) -> None:
+        for name in "abcde":
+            await _put_for(store, "owner-1", name)
+        await _put_for(store, "owner-10", "kept")
+
+        await store.delete_owner("owner-1")
+
+        assert list(bucket.objects) == ["owner-10/kept"]
+
+    async def test_a_bucket_that_refuses_fails_loud(
+        self, store: S3BlobStore, bucket: FakeS3Client
+    ) -> None:
+        bucket.refuse_with = "AccessDenied"
+
+        with pytest.raises(ClientError):
+            await store.delete_owner("owner-1")
+
+
+async def _put_for(store: S3BlobStore, owner: str, name: str) -> None:
+    await store.put(
+        owner, name, b"x", resource_type="raw", kind=BlobKind.CHAT_UPLOAD, content_type="text/plain"
+    )

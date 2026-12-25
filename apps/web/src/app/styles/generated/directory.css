@@ -194,6 +194,7 @@
 @source "../../../../../../libs/shared/ts/src/integrations/toolEntries.ts";
 @source "../../../../../../libs/shared/ts/src/integrations/useIntegrationCatalog.ts";
 @source "../../../../../../libs/shared/ts/src/integrations/useIntegrationSearch.ts";
+@source "../../../../../../libs/shared/ts/src/settings/accountDeletion.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";

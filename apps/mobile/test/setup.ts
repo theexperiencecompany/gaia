@@ -78,6 +78,14 @@ vi.mock("sonner-native", () => ({
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("uniwind", () => ({
+  Uniwind: {
+    currentTheme: "dark",
+    setTheme: () => undefined,
+    getCSSVariable: () => "#fff",
+  },
+  useUniwind: () => ({ theme: "dark" }),
+  useCSSVariable: (name: string | string[]) =>
+    Array.isArray(name) ? name.map(() => "#fff") : "#fff",
   useResolveClassNames: () => ({ color: "#fff", width: 16, height: 16 }),
   withUniwind: <T>(component: T) => component,
 }));

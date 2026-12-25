@@ -363,6 +363,22 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             self._identity_is(integration_id), IntegrationRow.is_public.is_(True)
         )
 
+    async def delete_private_of(self, user_id: str) -> int:
+        """Delete the custom integrations only their creator has: server addresses and secrets go with the account.
+
+        A public one, or one somebody else added, stays with its creator cleared.
+        """
+        added_by_others = exists().where(
+            UserIntegrationRow.integration_id == IntegrationRow.integration_id,
+            UserIntegrationRow.user_id != user_id,
+        )
+        return await self._delete_where(
+            IntegrationRow.created_by == user_id,
+            _is_custom(),
+            IntegrationRow.is_public.is_(False),
+            ~added_by_others,
+        )
+
     async def get_by_creator(self, integration_id: str, created_by: str) -> Integration | None:
         """Return an integration by id constrained to its creator (publish conflict check)."""
         return await self._find_one(

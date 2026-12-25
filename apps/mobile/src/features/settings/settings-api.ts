@@ -1,4 +1,6 @@
 import type {
+  AccountDeletionStarted,
+  AccountDeletionStatus,
   AuthenticatedUserResponse,
   BriefingScheduleState,
   ChannelPreferences,
@@ -26,6 +28,7 @@ import type {
 } from "@gaia/shared/api/generated";
 import { MCP_RESOURCE_PATH } from "@gaia/shared/constants/connectedApps";
 import type {
+  AccountDeletionApi,
   BriefingScheduleApi,
   ConnectedAppsApi,
   MemoryListApi,
@@ -117,6 +120,13 @@ export const profileApi = {
   updatePreferences: (preferences: OnboardingPreferences) =>
     api.patch("/onboarding/preferences", preferences),
   unlinkPhone: (id: string) => api.delete(`/mobile-auth/devices/${id}`),
+};
+
+export const accountDeletionApi: AccountDeletionApi = {
+  fetch: () => api.get<AccountDeletionStatus>("/user/deletion"),
+  request: () =>
+    api.post<AccountDeletionStarted>("/user/deletion", { confirm: "DELETE" }),
+  restore: () => api.delete("/user/deletion"),
 };
 
 export const profileCardQuery = {

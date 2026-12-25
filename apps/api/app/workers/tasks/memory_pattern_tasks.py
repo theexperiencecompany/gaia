@@ -21,6 +21,8 @@ async def learn_memory_patterns(_ctx: ArqJobContext) -> str:
     async def learn(user_id: str) -> int:
         async with slots:
             user = await user_repository.get(user_id)
+            if user is not None and user.deletion is not None:
+                return 0
             return await learn_patterns(user_id, (user.name if user else None) or "the user")
 
     results = await asyncio.gather(
