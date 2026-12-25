@@ -276,13 +276,13 @@ async def test_a_start_is_taken_away_whoever_set_it(
 ) -> None:
     task_id = await world.make(EVERY_DAY, title="Sum up the news")
     await world.listen(task_id, set_by="gaia")
-    daily, listener = await _starts(task_id)
+    starts = {start.kind.value: start.id for start in await _starts(task_id)}
 
-    said = await says(stop_starting_task, task_id=task_id, start_id=listener.id)
+    said = await says(stop_starting_task, task_id=task_id, start_id=starts["event"])
     assert said["result"] == "Saved."
     [left] = at(said, "task", "starts")
-    assert (left["id"], left["next_fire_at"]) == (daily.id, "2027-01-04T09:00+05:30")
-    said = await says(stop_starting_task, task_id=task_id, start_id=daily.id)
+    assert (left["id"], left["next_fire_at"]) == (starts["schedule"], "2027-01-04T09:00+05:30")
+    said = await says(stop_starting_task, task_id=task_id, start_id=starts["schedule"])
 
     assert "starts" not in at(said, "task")
     assert await _starts(task_id) == []
