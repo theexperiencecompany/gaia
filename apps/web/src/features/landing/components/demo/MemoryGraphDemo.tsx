@@ -283,7 +283,7 @@ export default function MemoryGraphDemo() {
               }),
             })}
           >
-            <Card.Content className="p-2">
+            <Card.Content>
               <div className="max-w-48 text-xs text-ink">{tooltip.content}</div>
             </Card.Content>
           </Card>
@@ -302,7 +302,7 @@ export default function MemoryGraphDemo() {
               }),
             })}
           >
-            <Card.Content className="p-2">
+            <Card.Content>
               <div className="text-xs text-ink">
                 <div className="font-semibold">{selectedNode.label}</div>
                 <div className="text-ink-body">{selectedNode.description}</div>

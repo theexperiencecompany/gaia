@@ -37,6 +37,7 @@ import {
   handleCardTap,
   hashLogIdentifier,
   type IncomingAttachment,
+  type LivePhotos,
   type MediaBatchOutcome,
   type OutboundFile,
   type PlatformName,
@@ -58,6 +59,7 @@ import {
 } from "@slack/bolt";
 import { which } from "node-emoji";
 import { renderSlackCard } from "./card";
+import { slackLivePhotos } from "./live-photo";
 import {
   downloadSlackFile,
   type SlackInboundFile,
@@ -131,6 +133,10 @@ export class SlackAdapter extends BaseBotAdapter {
   private readonly adapterLogger = createBotLogger("slack", "adapter");
   /** Slack's Web API base URL; unset means Slack itself. A test points it at a local fake. */
   protected readonly slackApiUrl: string | undefined = undefined;
+  protected override readonly livePhotos: LivePhotos = slackLivePhotos(
+    () => this.app.client.chat,
+    (userId, send) => this.sendToConversation(userId, false, send),
+  );
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -418,16 +424,16 @@ export class SlackAdapter extends BaseBotAdapter {
    * itself for a channel/group, else the user's resolved DM channel
    * (platform_links stores the user id).
    */
-  private async sendToConversation(
+  private async sendToConversation<Sent>(
     destinationId: string,
     isChannel: boolean,
-    send: (channel: string) => Promise<unknown>,
-  ): Promise<void> {
+    send: (channel: string) => Promise<Sent>,
+  ): Promise<Sent> {
     const channel = isChannel
       ? destinationId
       : await this.resolveDmChannel(destinationId);
     try {
-      await send(channel);
+      return await send(channel);
     } catch (err) {
       // A cached DM channel id can go stale (conversation archived, user
       // deactivated): drop it so the next delivery re-resolves.

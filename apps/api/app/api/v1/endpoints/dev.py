@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Header, UploadFile, status
 
+from app.api.v1.endpoints.mobile_auth import QrClaimResponse, QrUser
 from app.constants.briefing import (
     BriefingKind,
 )
@@ -22,6 +23,10 @@ from app.schemas.dev_schemas import (
     DeleteDevUserResponse,
     DevAgentRunResponse,
     DevBriefingRunResponse,
+    PersonaSignInRequest,
+    PretendProduct,
+    PretendPurchase,
+    PretendPurchaseRequest,
     RunDevAgentRequest,
     SeedDevDataRequest,
     SeedDevDataResponse,
@@ -29,12 +34,16 @@ from app.schemas.dev_schemas import (
 from app.services.briefing.errors import BriefingGenerationError
 from app.services.briefing.pipeline import run_brief
 from app.services.dev_agent_service import run_executor_direct
+from app.services.dev_personas import Persona, prepare_persona, store_account_of
 from app.services.dev_service import (
     attach_dev_file,
     delete_dev_user,
     mint_dev_user,
+    require_dev_user,
     seed_dev_data,
 )
+from app.services.dev_store_service import STORE_PRODUCTS, sell
+from app.services.mobile_device_service import link_phone
 from app.utils.errors import create_error
 from shared.py.wide_events import log
 
@@ -143,3 +152,39 @@ async def run_briefing_now(kind: BriefingKind, email: str) -> DevBriefingRunResp
         ) from e
     log.set(dev={"user_id": user.id, "outcome": outcome.value})
     return DevBriefingRunResponse(user_id=user.id, kind=kind, outcome=outcome)
+
+
+@router.post("/personas/{persona}/sign-in")
+async def sign_in_as_persona(persona: Persona, payload: PersonaSignInRequest) -> QrClaimResponse:
+    """Sign a phone in as a ready-made person, making them first or, asked to start over, anew.
+
+    The phone gets a token of its own, as from a QR code, so everything after this is a real sign-in.
+    """
+    log.set(dev={"operation": "persona", "persona": persona, "start_over": payload.start_over})
+    user = await prepare_persona(persona, start_over=payload.start_over)
+    token = await link_phone(user.id, payload.phone)
+    log.set(user={"id": user.id})
+    return QrClaimResponse(
+        token=token, user=QrUser(user_id=user.id, email=user.email, name=user.name or "")
+    )
+
+
+@router.get("/store/products")
+async def list_pretend_store_products() -> list[PretendProduct]:
+    """List what the pretend App Store sells, at the prices the real one has."""
+    log.set(dev={"operation": "pretend_store_products"})
+    return list(STORE_PRODUCTS.values())
+
+
+@router.post("/store/purchases")
+async def buy_from_pretend_store(payload: PretendPurchaseRequest) -> PretendPurchase:
+    """Sell a plan with nobody paying: the phone records what this signs, as it does Apple's."""
+    log.set(dev={"operation": "pretend_store_buy", "product_id": payload.product_id})
+    return await sell(payload.product_id, payload.account_token)
+
+
+@router.get("/store/purchases/{email}")
+async def list_pretend_store_purchases(email: str) -> list[PretendPurchase]:
+    """List the active purchases of the store account on this person's phone, signed again."""
+    log.set(dev={"operation": "pretend_store_owned", "email": email})
+    return await store_account_of(await require_dev_user(email))

@@ -141,6 +141,14 @@ class LiveCodeRecord(BaseModel):
     handoff_id: str | None = None
 
 
+class LapsedCodeRecord(BaseModel):
+    """What a live-view code was sent for, readable once it opens nothing: whose step, in which conversation."""
+
+    conversation_id: str
+    user_id: str
+    handoff_id: str
+
+
 class ShotCodeRecord(BaseModel):
     """What a step-frame code opens: the run whose stored frames it serves."""
 

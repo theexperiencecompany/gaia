@@ -64,7 +64,7 @@ const MermaidTabs: React.FC<MermaidTabsProps> = ({
       >
         <Tabs.Tab
           id="preview"
-          className={tabsStyles.tab({ className: "font-sans p-0!" })}
+          className={tabsStyles.tab({ className: "font-sans" })}
         >
           Flowchart
           <Tabs.Indicator className={tabsStyles.tabIndicator()} />

@@ -10,6 +10,7 @@ import {
 } from "@icons";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GridSection } from "@/features/chat/components/interface/sections/GridSection";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
 import { useHomePage } from "@/hooks/useHomePage";
@@ -31,10 +32,9 @@ function DashboardComposer() {
         />
       </div>
       {/* Invisible overlay captures all clicks → navigate to chat */}
-      <button
-        type="button"
+      <Press
         className="absolute inset-0 z-10 w-full cursor-text border-0 bg-transparent p-0"
-        onClick={() => router.push("/c")}
+        onPress={() => router.push("/c")}
         aria-label="Start a conversation"
       />
     </div>

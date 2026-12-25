@@ -291,6 +291,8 @@ class RunEndReason(StrEnum):
     OVERLAPPED = "overlapped"
     UNPAID = "unpaid"
     OWNER_DORMANT = "owner_dormant"
+    #: The account waits to be erased, so nothing runs for it.
+    OWNER_LEAVING = "owner_leaving"
     ONBOARDING_INCOMPLETE = "onboarding_incomplete"
     AWAITING_ANSWER = "awaiting_answer"
     NOT_CONNECTED = "not_connected"
@@ -310,6 +312,7 @@ SKIP_END_REASONS: frozenset[RunEndReason] = frozenset(
         RunEndReason.OVERLAPPED,
         RunEndReason.UNPAID,
         RunEndReason.OWNER_DORMANT,
+        RunEndReason.OWNER_LEAVING,
         RunEndReason.ONBOARDING_INCOMPLETE,
         RunEndReason.AWAITING_ANSWER,
         RunEndReason.NOT_CONNECTED,

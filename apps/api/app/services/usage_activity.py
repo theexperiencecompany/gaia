@@ -225,12 +225,13 @@ async def sync_activity_tiers(send_emails: bool = True) -> ActivityTierStats:
         if user is None:
             continue
         stats["promoted"] += 1
-        if not send_emails:
+        if not send_emails or user.deletion is not None:
             continue
         try:
             await send_badge_earned_email(
                 user_email=user.email,
                 user_name=user.name,
+                user_id=user.id,
                 tier=tier,
                 top_label=_TIER_META[tier].top_label,
             )

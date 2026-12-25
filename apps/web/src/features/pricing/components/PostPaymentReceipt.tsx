@@ -115,14 +115,7 @@ export function PostPaymentReceipt({
           <ReceiptPrinter.Header>
             {/* The machine is always the dark charcoal unit, so the white
                 lockup sits top-left in both themes. */}
-            <GaiaWordmark
-              alt="GAIA"
-              className="block"
-              height={30}
-              priority
-              style={{ height: 20, width: "auto" }}
-              width={100}
-            />
+            <GaiaWordmark alt="GAIA" width={69} height={20} />
           </ReceiptPrinter.Header>
 
           <ReceiptPrinter.Screen>

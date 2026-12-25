@@ -6,6 +6,7 @@ import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
@@ -48,13 +49,12 @@ function CodeBlock({ code }: Readonly<{ code: string }>) {
     >
       <Tooltip closeDelay={0}>
         <Tooltip.Trigger className="flex-1">
-          <button
-            type="button"
-            onClick={handleCopy}
+          <Press
+            onPress={handleCopy}
             className="w-full cursor-pointer text-left"
           >
             <code className="text-sm text-accent">{code}</code>
-          </button>
+          </Press>
         </Tooltip.Trigger>
         <Tooltip.Content>
           {copied ? "Copied!" : "Click to copy"}

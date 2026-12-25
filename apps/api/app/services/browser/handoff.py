@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import uuid
 
+from app.browser_host.wire import BrowserHolder
 from app.config.settings import settings
 from app.constants.browser import (
     HANDOFF_ASKED,
@@ -29,6 +30,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.chat_models import SourceCategory
 from app.models.notification.notification_models import ChannelConfig
 from app.schemas.browser import BrowserHandoffSnapshot
+from app.services.browser import host_client
 from app.services.browser.cards import show_handoff
 from app.services.browser.handoff_notify import AskedIn, tell_handoff_pending
 from app.services.browser.live import BrowserOwner, LiveBrowser
@@ -59,6 +61,9 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
     asked = await _asked_in(
         owner, await unwatched_place(owner.user_id, owner.conversation_id), mode
     )
+    if mode is HandoffMode.TAKE_OVER:
+        # First: a host that refuses it leaves no step waiting on a user who was never asked.
+        await host_client.give_browser(browser.host, BrowserHolder.USER)
     browser.record.handoff = PendingHandoff(
         handoff_id=handoff_id, category=category, mode=mode, url=url, asked_by=owner.stream_id
     )
@@ -75,7 +80,9 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         status=HandoffStatus.PENDING,
         saves_login=saves_login,
         live_view_url=(
-            await create_live_view_link(session_id, owner.user_id, handoff_id)
+            await create_live_view_link(
+                session_id, owner.user_id, handoff_id, owner.conversation_id
+            )
             # Only the web chat has the live view on its card: a chat app's user takes over through a link.
             if asked is not None and mode is HandoffMode.TAKE_OVER
             else None

@@ -1,24 +1,28 @@
-import { type RefObject, useCallback, useEffect } from "react";
+import { type RefObject, useEffect } from "react";
 import type {
   BrowserLiveInputMessage,
   BrowserMouseMessage,
 } from "@/types/features/browserTaskTypes";
+import { touchGlide } from "./touchGlide";
 
 const CDP_MOUSE_BUTTONS = ["left", "middle", "right"] as const;
-
-// The hidden keyboard input holds this one character, so whatever it gains or
-// loses after an edit is exactly what the user typed or erased.
-const KEYBOARD_PLACEHOLDER = " ";
 
 // The text a non-printable key must carry for CDP to perform its action.
 const KEY_ACTION_TEXT: Record<string, string | undefined> = { Enter: "\r" };
 
 type Send = (msg: BrowserLiveInputMessage) => void;
+
+/** A point on the page, in its CSS pixels. */
+export interface LivePoint {
+  x: number;
+  y: number;
+}
+
 type CssSize = RefObject<{ w: number; h: number }>;
 
 // CDP modifier bitmask (Alt=1, Ctrl=2, Meta=4, Shift=8): without it,
 // Shift-selection, capital shortcuts and Cmd/Ctrl combos silently no-op.
-function toModifiers(e: MouseEvent | KeyboardEvent): number {
+export function toModifiers(e: MouseEvent | KeyboardEvent): number {
   return (
     (e.altKey ? 1 : 0) |
     (e.ctrlKey ? 2 : 0) |
@@ -27,54 +31,26 @@ function toModifiers(e: MouseEvent | KeyboardEvent): number {
   );
 }
 
-// The hidden input back to just the placeholder, the caret after it, so the
-// next edit is all that changes.
-function resetKeyboard(kb: HTMLInputElement): void {
-  kb.value = KEYBOARD_PLACEHOLDER;
-  kb.setSelectionRange(
-    KEYBOARD_PLACEHOLDER.length,
-    KEYBOARD_PLACEHOLDER.length,
-  );
-}
-
-function pressKey(
-  send: Send,
-  key: string,
-  keyCode: number,
-  text?: string,
-): void {
-  const fields = {
-    key,
-    code: key,
-    windowsVirtualKeyCode: keyCode,
-    nativeVirtualKeyCode: keyCode,
-  };
-  send({ type: "key", event: "keyDown", ...fields, text });
-  send({ type: "key", event: "keyUp", ...fields });
-}
-
 /**
  * Forwards the user's input on the live canvas as CDP-shaped messages, for
  * every surface that shows it (chat card, side panel, full-page live view).
  *
- * Pointer and keys map one to one. On a touch screen a tap arrives as the
- * emulated mouse events, a drag scrolls the page as a wheel at the point it
- * started, and the soft keyboard (raised by `openKeyboard` on the hidden input)
- * reports committed text, which goes out as one `text` message.
+ * Pointer and keys map one to one. On a touch screen a tap is one click, told to
+ * `onTap` first so the keyboard can open inside the gesture (useLiveKeyboard), and
+ * a drag scrolls the page as a wheel at the point it started, gliding on after a flick.
  */
 export function useLiveInput({
   canvasRef,
-  keyboard,
   cssSizeRef,
   send,
+  onTap,
   enabled,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  /** The hidden input, as an element: it mounts only once the stream is live,
-   * after input is enabled, and its listeners must bind then. */
-  keyboard: HTMLInputElement | null;
   cssSizeRef: CssSize;
   send: Send;
+  /** A finger tapped the page here, in page CSS pixels. */
+  onTap: (point: LivePoint) => void;
   enabled: boolean;
 }) {
   useEffect(() => {
@@ -177,34 +153,63 @@ export function useLiveInput({
       y: number;
       moved: boolean;
     } | null = null;
+    let scrolledAt = { x: 0, y: 0 };
+    const scrollBy = ({ dx, dy }: { dx: number; dy: number }) => {
+      const { sx, sy } = scale();
+      const wheel = pendingWheel ?? {
+        type: "mouse",
+        event: "mouseWheel",
+        ...scrolledAt,
+        deltaX: 0,
+        deltaY: 0,
+      };
+      wheel.deltaX = (wheel.deltaX ?? 0) + dx * sx;
+      wheel.deltaY = (wheel.deltaY ?? 0) + dy * sy;
+      pendingWheel = wheel;
+    };
+    const glide = touchGlide((step) => {
+      scrollBy(step);
+      flush();
+    });
     const onTouchStart = (e: TouchEvent) => {
+      const caught = glide.stop();
       const t = e.touches.length === 1 ? e.touches[0] : null;
       touch = t
-        ? { start: toPoint(t), x: t.clientX, y: t.clientY, moved: false }
+        ? // A finger that catches a glide only stops it: it is not a tap.
+          { start: toPoint(t), x: t.clientX, y: t.clientY, moved: caught }
         : null;
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!touch || e.touches.length !== 1) return;
       e.preventDefault();
       const t = e.touches[0];
-      const { sx, sy } = scale();
-      const wheel = pendingWheel ?? {
-        type: "mouse",
-        event: "mouseWheel",
-        ...touch.start,
-        deltaX: 0,
-        deltaY: 0,
-      };
-      wheel.deltaX = (wheel.deltaX ?? 0) + (touch.x - t.clientX) * sx;
-      wheel.deltaY = (wheel.deltaY ?? 0) + (touch.y - t.clientY) * sy;
-      pendingWheel = wheel;
+      const step = { dx: touch.x - t.clientX, dy: touch.y - t.clientY };
+      scrolledAt = touch.start;
+      scrollBy(step);
+      glide.moved(step);
       touch = { ...touch, x: t.clientX, y: t.clientY, moved: true };
       schedule();
     };
     const onTouchEnd = (e: TouchEvent) => {
-      // A drag is not a click: cancelling its end stops the emulated mouse events.
-      if (touch?.moved) e.preventDefault();
+      if (!touch) return;
+      // Cancelled either way: a drag is not a click, and a tap is sent here, since the
+      // emulated mouse events would take focus back from the keyboard.
+      e.preventDefault();
+      const { start, moved } = touch;
       touch = null;
+      if (moved) {
+        glide.release();
+        return;
+      }
+      onTap(start);
+      const press = {
+        type: "mouse",
+        ...start,
+        button: "left",
+        clickCount: 1,
+      } as const;
+      send({ ...press, event: "mousePressed", buttons: 1 });
+      send({ ...press, event: "mouseReleased", buttons: 0 });
     };
 
     const listeners: [string, EventListener, AddEventListenerOptions?][] = [
@@ -223,56 +228,8 @@ export function useLiveInput({
       canvas.addEventListener(type, fn, opts);
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      glide.stop();
       for (const [type, fn] of listeners) canvas.removeEventListener(type, fn);
     };
-  }, [enabled, canvasRef, cssSizeRef, send]);
-
-  useEffect(() => {
-    const kb = keyboard;
-    if (!enabled || !kb) return undefined;
-    let composing = false;
-    const read = () => {
-      const typed = kb.value;
-      if (typed.length < KEYBOARD_PLACEHOLDER.length) {
-        pressKey(send, "Backspace", 8);
-      } else if (typed.length > KEYBOARD_PLACEHOLDER.length) {
-        send({ type: "text", text: typed.slice(KEYBOARD_PLACEHOLDER.length) });
-      }
-      resetKeyboard(kb);
-    };
-    const onCompositionStart = () => {
-      composing = true;
-    };
-    // A word being composed (autocorrect, swipe typing) is read once it lands.
-    const onCompositionEnd = () => {
-      composing = false;
-      read();
-    };
-    const onInput = () => {
-      if (!composing) read();
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Enter") return;
-      e.preventDefault();
-      pressKey(send, "Enter", 13, "\r");
-    };
-    kb.addEventListener("compositionstart", onCompositionStart);
-    kb.addEventListener("compositionend", onCompositionEnd);
-    kb.addEventListener("input", onInput);
-    kb.addEventListener("keydown", onKeyDown);
-    return () => {
-      kb.removeEventListener("compositionstart", onCompositionStart);
-      kb.removeEventListener("compositionend", onCompositionEnd);
-      kb.removeEventListener("input", onInput);
-      kb.removeEventListener("keydown", onKeyDown);
-    };
-  }, [enabled, keyboard, send]);
-
-  const openKeyboard = useCallback(() => {
-    if (!keyboard) return;
-    resetKeyboard(keyboard);
-    keyboard.focus();
-  }, [keyboard]);
-
-  return { openKeyboard };
+  }, [enabled, canvasRef, cssSizeRef, send, onTap]);
 }

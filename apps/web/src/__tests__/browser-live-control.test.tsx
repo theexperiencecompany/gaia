@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LiveControl } from "@/features/browser/components/LiveControl";
 import { BrowserLivePanel } from "@/features/chat/components/browser/BrowserLivePanel";
 import type { BrowserHandoffSnapshot } from "@/types/features/browserTaskTypes";
 
@@ -89,5 +90,35 @@ describe("who is in control of the live browser", () => {
     expect(screen.getByText("Connecting…")).toBeTruthy();
     expect(screen.getByText("I’m done")).toBeTruthy();
     expect(screen.getByText("Stop task")).toBeTruthy();
+  });
+});
+
+describe("where the control bar sits", () => {
+  const YOUR_TURN = {
+    kind: "waiting",
+    title: "Sign in",
+    actions: <span>actions</span>,
+  } as const;
+
+  it("sits outside the page when docked, so it can hide no field", () => {
+    render(
+      <LiveControl control={YOUR_TURN} docked>
+        <div data-testid="page" />
+      </LiveControl>,
+    );
+
+    const area = screen.getByTestId("page").parentElement;
+    expect(area?.contains(screen.getByRole("status"))).toBe(false);
+  });
+
+  it("floats over the page on a desktop", () => {
+    render(
+      <LiveControl control={YOUR_TURN}>
+        <div data-testid="page" />
+      </LiveControl>,
+    );
+
+    const area = screen.getByTestId("page").parentElement;
+    expect(area?.contains(screen.getByRole("status"))).toBe(true);
   });
 });

@@ -191,6 +191,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/bot/transcribe",
         "/api/v1/bot/unlink",
         "/api/v1/browser/live/code/decision",
+        "/api/v1/browser/live/code/reopen",
         "/api/v1/browser/replays/code",
         "/api/v1/browser/shots/code/index.jpg",
         "/api/v1/connected-apps/consent/request_id",
@@ -265,6 +266,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/support/requests/public",
         "/api/v1/support/requests/with-attachments",
         "/api/v1/task-templates",
+        "/api/v1/user/deletion",
         "/api/v1/user/first-steps",
         "/api/v1/user/first-steps/collapse",
         "/api/v1/user/holo-card/card_id",
@@ -346,6 +348,7 @@ async def test_a_shared_link_opens_by_its_capability_not_the_viewers_plan(
         ("GET", "/api/v1/browser/replays/a-code"),
         ("GET", "/api/v1/browser/shots/a-code/1.jpg"),
         ("POST", "/api/v1/browser/live/a-code/decision"),
+        ("POST", "/api/v1/browser/live/a-code/reopen"),
     ],
 )
 async def test_a_browser_link_answers_by_its_capability_not_the_callers_plan(

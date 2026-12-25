@@ -25,6 +25,7 @@ from app.models.outbox_models import TaskReminder
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import TaskDocument
 from app.schemas.tasks import DueInput, TaskUpdateRequest
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import ProactiveTarget, proactive_destination
 from app.services.hil.utils import untrusted_fence
@@ -73,9 +74,11 @@ async def remind(owed: TaskReminder) -> None:
 
 
 async def _remind(owed: TaskReminder) -> bool:
-    """Say it, unless it was ticked, moved or switched off since it was marked."""
+    """Say it, unless it was ticked, moved or switched off since it was marked, or its owner is leaving."""
     task = await task_repository.get(owed.task_id, user_id=owed.user_id)
     if task is None or not task.is_live or task.reminded_at != owed.rang_at:
+        return False
+    if await is_being_deleted(task.user_id):
         return False
     if not await is_paid(task.user_id):
         capture_paywall_block(task.user_id, PAYWALL_FEATURE_REMINDER)

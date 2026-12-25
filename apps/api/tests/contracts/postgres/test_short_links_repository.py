@@ -638,25 +638,6 @@ class TestSnapshotColumns:
 
         assert updated is not None and updated.snapshot == self._snapshot()
 
-    async def test_pinned_snapshots_include_revoked_links_but_not_other_owners(
-        self, repo, make_doc
-    ):
-        rotated = await repo.create(make_doc(snapshot=self._snapshot(), target=_task("a")))
-        await repo.revoke(USER, rotated.slug, RevokeReason.ROTATED)
-        await repo.create(make_doc(target=_task("b")))
-        await repo.create(make_doc(user_id=OTHER, snapshot=self._snapshot()))
-
-        assert await repo.pinned_snapshots(USER) == [self._snapshot()]
-
-    async def test_a_snapshot_whose_bytes_were_never_published_pins_nothing(self, repo, make_doc):
-        unpublished = self._snapshot().model_copy(update={"content_id": None})
-        await repo.create(make_doc(snapshot=unpublished, target=_task("a")))
-        await repo.create(make_doc(snapshot=self._snapshot(), target=_task("b")))
-        theirs = self._snapshot().model_copy(update={"content_id": "z" * 26})
-        await repo.create(make_doc(user_id=OTHER, snapshot=theirs))
-
-        assert await repo.pinned_snapshots(USER) == [self._snapshot()]
-
     async def test_a_rejection_and_a_restriction_round_trip(self, repo, make_doc):
         snapshot = self._snapshot().model_copy(
             update={

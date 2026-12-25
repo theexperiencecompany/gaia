@@ -18,7 +18,7 @@ from app.browser_host.sandbox_wire import (
     Tab,
     TypeSecretQuestion,
 )
-from app.browser_host.wire import ConflictReason, RefusalInfo
+from app.browser_host.wire import BrowserHolder, ConflictReason, RefusalInfo
 from app.constants.browser import (
     BROWSER_APPROVAL_CARRIED,
     BROWSER_STEP_REFUSED,
@@ -534,3 +534,26 @@ async def test_a_carried_approval_lets_through_only_the_same_step_while_it_stand
         summary=_SUMMARY, submit="browser_submit(refusal_id='r2')"
     )
     assert leases.permitted == []
+
+
+async def test_gaia_takes_the_browser_back_before_its_cell_runs(
+    cell: _Cell, leases: FakeHostClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A phone the user drove from still sizes the page: GAIA must read and click it at desktop size."""
+    held_at_run: list[list[tuple[str, BrowserHolder]]] = []
+
+    async def run(
+        user_id: str,
+        conversation_id: str,
+        host: BrowserHostSession,
+        code: str,
+        answer: Answerer,
+    ) -> CellResult:
+        held_at_run.append(list(leases.holders))
+        return await cell.run(user_id, conversation_id, host, code, answer)
+
+    monkeypatch.setattr(python_cell, "run_cell", run)
+
+    await python_cell.run_python(_browser(), "print(1)", "Reading the page")
+
+    assert held_at_run == [[("s1", BrowserHolder.AGENT)]]

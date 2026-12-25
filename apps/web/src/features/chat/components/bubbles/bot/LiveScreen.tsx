@@ -1,13 +1,25 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { memo } from "react";
 import { AgentCursor } from "@/features/browser/components/AgentCursor";
+import { PressRing } from "@/features/browser/components/PressRing";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 
 interface LiveScreenProps {
-  live: Pick<LiveBrowser, "canvasRef" | "status" | "cursor" | "press">;
+  live: Pick<
+    LiveBrowser,
+    "canvasRef" | "keyboardRef" | "status" | "cursor" | "press"
+  >;
   interactive: boolean;
 }
+
+const WAITING_ON = {
+  connecting: "Connecting…",
+  lost: "Connection lost",
+  lapsed: "This link expired",
+  closed: "This browser session has ended",
+} as const;
 
 /**
  * The live browser's screen: the canvas `useLiveBrowser` draws onto and, until
@@ -29,20 +41,44 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
             interactive ? "cursor-crosshair touch-none" : "pointer-events-none"
           }`}
         />
-        {!interactive && (
-          <AgentCursor cursor={live.cursor} press={live.press} />
+        {interactive && live.status === "live" && (
+          <KeyboardInput inputRef={live.keyboardRef} />
         )}
+        <PressRing press={live.press} />
+        {!interactive && <AgentCursor cursor={live.cursor} />}
       </div>
       {live.status !== "live" && (
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-ink-muted">
           {live.status === "connecting" && (
             <Spinner size="sm" color="current" />
           )}
-          {live.status === "closed"
-            ? "This browser session has ended"
-            : "Connecting…"}
+          {WAITING_ON[live.status]}
         </div>
       )}
     </>
   );
 }
+
+/**
+ * The input a phone's keyboard types into: never seen, only focused, so it is raw, without
+ * HeroUI's visible chrome. useLiveKeyboard owns its type and place, and React puts an
+ * input's type back on every render, so this one renders once.
+ */
+const KeyboardInput = memo(function KeyboardInput({
+  inputRef,
+}: Readonly<{ inputRef: LiveBrowser["keyboardRef"] }>) {
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      autoComplete="off"
+      autoCapitalize="off"
+      autoCorrect="off"
+      spellCheck={false}
+      tabIndex={-1}
+      aria-label="Type into the live browser"
+      // 16px stops iOS zooming on focus.
+      className="pointer-events-none absolute top-0 left-0 size-px text-base opacity-0"
+    />
+  );
+});
