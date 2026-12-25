@@ -1,26 +1,31 @@
-"""Signed, stateless unsubscribe tokens for notification emails.
+"""Signed, stateless unsubscribe links for the email a person can turn off.
 
-An email's unsubscribe link must work with no login, from any mail
-client, so the token itself carries and authenticates the user id (HMAC-signed
-via itsdangerous) instead of relying on a session.
+A link must work with no login, from any mail client, so its token carries the person and the
+topic it stops (HMAC-signed via itsdangerous) instead of relying on a session.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from itsdangerous import BadSignature, URLSafeSerializer
+from pydantic import TypeAdapter, ValidationError
 
 from app.config.settings import settings
-from app.constants.notifications import NotificationChannel
-from app.db.repositories.outbox import outbox_repository
-from app.db.repositories.users import user_repository
-from app.db.unit_of_work import unit_of_work
-from app.models.outbox_models import MarketingContactRemoval, Owed
-from app.services.analytics_service import capture
+from app.constants.email import EmailTopic
 from app.utils.configured import configured
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.notifications import NotificationUnsubscribed
 
 _SALT = "email-unsubscribe"
+#: What a token signs. A bare id is a link from before topics, still sitting in people's inboxes.
+_SIGNED: TypeAdapter[tuple[str, EmailTopic] | str] = TypeAdapter(tuple[str, EmailTopic] | str)
+
+
+@dataclass(frozen=True, slots=True)
+class Unsubscribe:
+    """Who a link is for, and the topic it stops; None stops all email."""
+
+    user_id: str
+    topic: EmailTopic | None
 
 
 def _serializer() -> URLSafeSerializer:
@@ -29,42 +34,28 @@ def _serializer() -> URLSafeSerializer:
     )
 
 
-def build_unsubscribe_url(user_id: str) -> str:
-    """Build the absolute one-click unsubscribe URL for a user."""
-    token = _serializer().dumps(user_id)
+def build_unsubscribe_url(user_id: str, topic: EmailTopic) -> str:
+    """Build the absolute URL that stops one topic of a user's email."""
+    token = _serializer().dumps([user_id, topic.value])
     return f"{settings.HOST}/api/v1/notifications/unsubscribe?token={token}"
 
 
-def build_unsubscribe_headers(user_id: str) -> dict[str, str]:
-    """Build RFC 8058 one-click unsubscribe headers for a lifecycle email."""
+def build_unsubscribe_headers(url: str) -> dict[str, str]:
+    """Build the RFC 8058 headers that give mail apps their one-click unsubscribe button."""
     return {
-        "List-Unsubscribe": f"<{build_unsubscribe_url(user_id)}>",
+        "List-Unsubscribe": f"<{url}>",
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     }
 
 
-def verify_unsubscribe_token(token: str) -> str | None:
-    """Return the user_id a token was signed for, or None if invalid/tampered."""
+def read_unsubscribe_token(token: str) -> Unsubscribe | None:
+    """Return what a token was signed to stop, or None if it is invalid or tampered with."""
     if not settings.EMAIL_UNSUBSCRIBE_SECRET:
         return None
     try:
-        decoded = _serializer().loads(token)
-    except BadSignature:
+        signed = _SIGNED.validate_python(_serializer().loads(token))
+    except (BadSignature, ValidationError):
         return None
-    return decoded if isinstance(decoded, str) else None
-
-
-@unit_of_work
-async def stop_all_emails(user_id: str) -> None:
-    """Turn the email channel off and owe the marketing list removal: every "stop emailing me"."""
-    if await user_repository.get(user_id) is None:
-        return
-    await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
-    await outbox_repository.add(
-        [Owed(payload=MarketingContactRemoval(user_id=user_id), key=user_id)], user_id=user_id
-    )
-
-
-def report_unsubscribed(user_id: str) -> None:
-    """Capture that a user turned GAIA's email off; call once their write has landed."""
-    capture(UserId(user_id), NotificationUnsubscribed())
+    if isinstance(signed, str):
+        return Unsubscribe(user_id=signed, topic=None)
+    return Unsubscribe(*signed)

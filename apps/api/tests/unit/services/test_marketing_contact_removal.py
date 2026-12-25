@@ -5,16 +5,17 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from resend.exceptions import ResendError
 
+from app.constants.email import EmailTopic
 from app.constants.outbox import OutboxEffect
 from app.models.outbox_models import MarketingContactRemoval
 from app.models.user_models import UserDocument
 from app.services.email.providers.resend_provider import ResendEmailProvider
-from app.services.notification.unsubscribe import stop_all_emails
+from app.services.notification.opt_out import stop_email
 from app.services.outbox.effects import EFFECTS
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 EMAIL = "priya@example.com"
-_UNSUB = "app.services.notification.unsubscribe"
+_OPT_OUT = "app.services.notification.opt_out"
 _PROVIDER = "app.services.email.providers.resend_provider"
 
 
@@ -22,15 +23,15 @@ def _user() -> UserDocument:
     return UserDocument(id=USER_ID, email=EMAIL)
 
 
-async def test_stopping_turns_the_channel_off_and_owes_the_removal() -> None:
+async def test_stopping_all_turns_the_channel_off_and_owes_the_removal() -> None:
     with (
-        patch(f"{_UNSUB}.user_repository") as users,
-        patch(f"{_UNSUB}.outbox_repository") as outbox,
+        patch(f"{_OPT_OUT}.user_repository") as users,
+        patch(f"{_OPT_OUT}.outbox_repository") as outbox,
     ):
         users.get = AsyncMock(return_value=_user())
         users.set_channel_preferences = AsyncMock()
         outbox.add = AsyncMock()
-        await stop_all_emails(USER_ID)
+        await stop_email(USER_ID, None)
 
     users.get.assert_awaited_once_with(USER_ID)
     users.set_channel_preferences.assert_awaited_once_with(USER_ID, {"email": False})
@@ -41,14 +42,27 @@ async def test_stopping_turns_the_channel_off_and_owes_the_removal() -> None:
     assert outbox.add.await_args.kwargs == {"user_id": USER_ID}
 
 
+async def test_stopping_one_topic_leaves_the_marketing_list_alone() -> None:
+    with (
+        patch(f"{_OPT_OUT}.user_repository") as users,
+        patch(f"{_OPT_OUT}.outbox_repository") as outbox,
+    ):
+        users.set_email_topics = AsyncMock()
+        outbox.add = AsyncMock()
+        await stop_email(USER_ID, EmailTopic.TIPS)
+
+    users.set_email_topics.assert_awaited_once_with(USER_ID, {EmailTopic.TIPS: False})
+    outbox.add.assert_not_awaited()
+
+
 async def test_a_deleted_account_owes_nothing() -> None:
     with (
-        patch(f"{_UNSUB}.user_repository") as users,
-        patch(f"{_UNSUB}.outbox_repository") as outbox,
+        patch(f"{_OPT_OUT}.user_repository") as users,
+        patch(f"{_OPT_OUT}.outbox_repository") as outbox,
     ):
         users.get = AsyncMock(return_value=None)
         outbox.add = AsyncMock()
-        await stop_all_emails(USER_ID)
+        await stop_email(USER_ID, None)
 
     outbox.add.assert_not_awaited()
 

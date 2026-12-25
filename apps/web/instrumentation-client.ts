@@ -8,6 +8,7 @@
 
 import { config as configureZod } from "zod/v4/core";
 import { DODO_RETURN_IDENTIFYING_PARAMS } from "@/features/pricing/lib/dodoReturnUrl";
+import { rememberEmailVisit, takeEmailVisit } from "@/lib/emailVisit";
 import { onFirstInteraction } from "@/lib/firstInteraction";
 import { whenIdle } from "@/lib/idle";
 import {
@@ -29,6 +30,9 @@ let _captureRouterTransitionStart:
   | null = null;
 
 if (typeof window !== "undefined") {
+  // Now, not at idle: /login leaves for the sign-in page before the browser is ever idle.
+  rememberEmailVisit(window.location.search);
+
   const loadObservability = async () => {
     // Sentry (production only)
     if (process.env.NODE_ENV === "production") {
@@ -121,6 +125,8 @@ if (typeof window !== "undefined") {
       // Synchronously, before posthog's next-tick initial pageview can carry a
       // legacy email id; then everything buffered while init waited replays in order.
       analytics.connectPostHog(posthog);
+      const emailVisit = takeEmailVisit();
+      if (emailVisit) analytics.track("platform_email:visited", emailVisit);
     } catch {
       // Analytics should never break the app.
     }

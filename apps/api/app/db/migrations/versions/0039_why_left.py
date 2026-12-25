@@ -1,7 +1,7 @@
 """Add user_why_left for the recovery email's answers, and let the outbox owe a marketing removal.
 
-Revision ID: 0038_why_left
-Revises: 0037_daily_product_totals
+Revision ID: 0039_why_left
+Revises: 0038_email_topics
 Create Date: 2026-12-24
 """
 
@@ -10,8 +10,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0038_why_left"
-down_revision: str | Sequence[str] | None = "0037_daily_product_totals"
+revision: str = "0039_why_left"
+down_revision: str | Sequence[str] | None = "0038_email_topics"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

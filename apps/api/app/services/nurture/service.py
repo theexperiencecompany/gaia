@@ -8,12 +8,16 @@ evaluated, so a payment stops the never-paid emails at the next run.
 """
 
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlencode
 
 from app.config.settings import settings
-from app.constants.email import CONTACT_EMAIL, FOUNDER_MEETING_URL, FOUNDER_SENDER
+from app.constants.email import (
+    CONTACT_EMAIL,
+    FOUNDER_MEETING_URL,
+    FOUNDER_SENDER,
+    EmailKind,
+    EmailTopic,
+)
 from app.constants.log_tags import LogTag
-from app.constants.notifications import NotificationChannel
 from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
     NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
@@ -22,29 +26,24 @@ from app.constants.nurture import (
     NURTURE_PAGE_SIZE,
     NURTURE_SEND_HOUR_LOCAL,
     NURTURE_STEPS,
-    NURTURE_UTM_MEDIUM,
-    NURTURE_UTM_SOURCE,
     NurtureStep,
 )
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.nurture_models import NurtureHistoryEntry, NurtureState, NurtureStepStatus
 from app.models.user_models import UserDocument
-from app.services.analytics_service import capture
 from app.services.email import (
     EmailMessage,
     can_email_users,
     render_email_template,
     send_email,
 )
-from app.services.notification.channel_preferences import normalize_channel_preferences
-from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
+from app.services.notification.channel_preferences import wants_email
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from app.services.nurture.audience import nurture_audience
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
 from app.services.nurture.predicates import REQUIREMENTS, SKIP_PREDICATES
 from app.utils.timezone import Timezone, as_utc, is_within_local_daytime
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.onboarding import NurtureEmailSent
 from shared.py.wide_events import log
 
 
@@ -75,22 +74,16 @@ async def _record_step(
     await user_repository.record_nurture_step(user_id, step_key, at=now, status=status)
 
 
-async def _send_step(user: UserDocument, step: NurtureStep) -> None:
+async def _send_step(user: UserDocument, step: NurtureStep) -> bool:
+    """Queue the step's email; False when there was nobody to send it to."""
     context: dict[str, object] = {
         "user_name": user.name,
         "contact_email": CONTACT_EMAIL,
         "founder_meeting_url": FOUNDER_MEETING_URL,
-        "unsubscribe_url": build_unsubscribe_url(user.id),
+        "unsubscribe_url": build_unsubscribe_url(user.id, EmailTopic.TIPS),
     }
     if step.cta_path:
-        utm = urlencode(
-            {
-                "utm_source": NURTURE_UTM_SOURCE,
-                "utm_medium": NURTURE_UTM_MEDIUM,
-                "utm_campaign": step.key,
-            }
-        )
-        context["cta_url"] = f"{settings.FRONTEND_URL}{step.cta_path}?{utm}"
+        context["cta_url"] = f"{settings.FRONTEND_URL}{step.cta_path}"
         context["cta_label"] = step.cta_label
 
     subject = step.subject
@@ -100,19 +93,20 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
         context.update(built.variables)
         subject = built.subject or subject
 
-    await send_email(
+    return await send_email(
         EmailMessage(
             sender=FOUNDER_SENDER,
             to=[user.email],
             subject=subject,
             html=render_email_template(step.template, **context),
             reply_to=CONTACT_EMAIL,
-            headers=build_unsubscribe_headers(user.id),
             idempotency_key=NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 user_id=user.id, step=step.key
             ),
         ),
+        kind=EmailKind.GETTING_STARTED,
         user_id=user.id,
+        step=step.key,
     )
 
 
@@ -193,9 +187,7 @@ async def _owe_due_step(user: UserDocument, now: datetime) -> NurtureStep | None
         now, user.timezone, NURTURE_SEND_HOUR_LOCAL, NURTURE_SEND_HOUR_LOCAL + 1
     ):
         return None
-    if not normalize_channel_preferences(user.notification_channel_prefs)[
-        NotificationChannel.EMAIL
-    ]:
+    if not wants_email(user, EmailTopic.TIPS):
         return None
 
     created_at = as_utc(user.created_at)
@@ -211,9 +203,11 @@ async def _owe_due_step(user: UserDocument, now: datetime) -> NurtureStep | None
     if step is None:
         return None
 
-    await _send_step(user, step)
-    await _record_step(user.id, step.key, now, status=NurtureStepStatus.SENT)
-    return step
+    # An unsendable one is settled as skipped, so it is neither retried daily nor counted as sent.
+    queued = await _send_step(user, step)
+    status = NurtureStepStatus.SENT if queued else NurtureStepStatus.SKIPPED
+    await _record_step(user.id, step.key, now, status=status)
+    return step if queued else None
 
 
 async def _process_user(user: UserDocument, now: datetime) -> bool:
@@ -221,7 +215,6 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
     step = await _owe_due_step(user, now)
     if step is None:
         return False
-    capture(UserId(user.id), NurtureEmailSent(step=step.key, day_offset=step.day_offset))
     log.set(user={"id": user.id}, nurture={"step": step.key})
     log.info(f"{LogTag.MAIL} Nurture email sent", step_key=step.key)
     return True

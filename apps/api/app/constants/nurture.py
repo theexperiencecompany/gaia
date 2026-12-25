@@ -179,7 +179,3 @@ NURTURE_MIN_DAYS_BETWEEN_EMAILS = 2
 
 # The public "What stopped you?" pages, one path for the emailed link and the route.
 WHY_LEFT_PATH = "/api/v1/nurture/why-left"
-
-# UTM tags appended to every CTA so activation attribution works in PostHog.
-NURTURE_UTM_SOURCE = "nurture"
-NURTURE_UTM_MEDIUM = "email"

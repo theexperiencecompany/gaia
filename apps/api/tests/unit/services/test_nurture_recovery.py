@@ -15,7 +15,8 @@ import pytest
 import time_machine
 
 from app.config.settings import settings
-from app.models.nurture_models import NurtureHistoryEntry, NurtureState
+from app.constants.email import EMAIL_TOPICS, EmailKind, EmailTopic
+from app.models.nurture_models import NurtureHistoryEntry, NurtureState, NurtureStepStatus
 from app.models.payment_models import (
     PlanDuration,
     PlanResponse,
@@ -25,6 +26,8 @@ from app.models.payment_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.email import EmailMessage
+from app.services.email.visit_tags import tag_visits
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from app.services.nurture.service import run_nurture_sequence
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -60,6 +63,8 @@ class World:
     typed_message: bool = False
     access: bool = False
     locked: bool = False
+    tips_on: bool = True
+    deliverable: bool = True
     subscriptions: list[SubscriptionStatus] = field(default_factory=list)
     created_at: datetime = SIGNUP
     history: list[NurtureHistoryEntry] = field(default_factory=list)
@@ -88,6 +93,7 @@ class World:
                 "timezone": self.timezone,
                 "created_at": self.created_at,
                 "notification_channel_prefs": {"email": self.email_on},
+                "email_topic_prefs": {"tips": self.tips_on},
                 "deletion": {"erase_after": SIGNUP + timedelta(days=14)} if self.locked else None,
                 "onboarding": {
                     "completed": self.completed,
@@ -120,9 +126,17 @@ class World:
 def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
     world = World()
 
-    async def send(message: EmailMessage, *, user_id: str) -> None:
+    async def send(message: EmailMessage, *, kind: EmailKind, user_id: str, step: str) -> bool:
         assert user_id == USER_ID  # erasing the account deletes its unsent mail
+        # The "tips and check-ins" topic, whose off switch every one of these links to.
+        assert EMAIL_TOPICS[kind] is EmailTopic.TIPS
+        assert build_unsubscribe_url(USER_ID, EmailTopic.TIPS) in message.html
+        # The web drops a step it cannot read from the visit (apps/web/src/lib/emailVisit.ts).
+        assert re.fullmatch(r"[a-z0-9_]{1,64}", step)
+        if not world.deliverable:
+            return False
         world.sent.append(message)
+        return True
 
     async def record(user_id: str, step_key: str, *, at: datetime, status: str) -> None:
         world.history.append(
@@ -161,7 +175,6 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
     with (
         patch(f"{service}.send_email", new=send),
         patch("app.services.nurture.context_builders.payment_service.get_pro_plan", new=plan),
-        patch(f"{service}.capture"),
         patch(f"{service}.log"),
         patch(f"{service}.can_email_users", new=AsyncMock(return_value=True)),
         patch(f"{service}.user_repository.find_nurture_candidates", new=candidates),
@@ -269,6 +282,19 @@ class TestNeverPaid:
     async def test_a_failed_checkout_still_counts_as_never_paid(self, world: World) -> None:
         world.subscriptions = [SubscriptionStatus.FAILED, SubscriptionStatus.PENDING]
         assert await world.run_at(_morning(1)) == [READY]
+
+    async def test_who_turned_tips_off_gets_nothing(self, world: World) -> None:
+        world.tips_on = False
+        assert await world.run_daily() == []
+
+    async def test_what_could_not_be_queued_is_not_recorded_as_sent_nor_retried(
+        self, world: World
+    ) -> None:
+        world.deliverable = False
+        assert await world.run_daily() == []
+        assert [(entry.step, entry.status) for entry in world.history] == [
+            ("recovery_ready", NurtureStepStatus.SKIPPED)
+        ]
 
     async def test_a_locked_account_is_owed_nothing(self, world: World) -> None:
         world.locked = True
@@ -388,7 +414,7 @@ class TestWhatTheEmailSays:
             "Don't want these emails? Unsubscribe"
         )
         assert message.html.count("<a") == 2  # the button and Unsubscribe
-        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in message.html
+        assert f'href="{settings.FRONTEND_URL}/onboarding"' in message.html
         assert message.sender == "Aryan from GAIA <aryan@heygaia.io>"
         assert message.reply_to == "aryan@heygaia.io"
 
@@ -453,6 +479,12 @@ class TestWhatTheEmailSays:
         assert "You can hand it anything." in _read(message)
         assert "just one job" not in _read(message) and "taxes" not in message.html
 
+    async def test_the_button_is_counted_as_a_visit_from_this_step(self, world: World) -> None:
+        await world.run_at(_morning(1))
+        tagged = tag_visits(world.sent[0].html, EmailKind.GETTING_STARTED, "recovery_ready")
+        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=gaia" in tagged
+        assert "utm_campaign=getting_started&amp;utm_content=recovery_ready" in tagged
+
     async def test_without_a_name_the_greeting_drops_it(self, world: World) -> None:
         world.name = None
         await world.run_at(_morning(1))
@@ -493,7 +525,7 @@ class TestWhatTheEmailSays:
             f"Hey Priya, You started setting up GAIA, the personal assistant, and {body} "
             "Finish setting up, 30 seconds Aryan, founder of GAIA"
         )
-        assert f"{settings.FRONTEND_URL}/onboarding?utm_source=nurture" in message.html
+        assert f'href="{settings.FRONTEND_URL}/onboarding"' in message.html
 
     async def test_the_second_email_is_four_text_links_without_the_id_or_address(
         self, world: World

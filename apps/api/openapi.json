@@ -1867,6 +1867,20 @@
             ],
             "title": "Email Memory Processed At"
           },
+          "email_topic_prefs": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Topic Prefs"
+          },
           "first_steps": {
             "anyOf": [
               {
@@ -2627,6 +2641,16 @@
           "code"
         ],
         "title": "Body_integrations_connect_link_endpoint",
+        "type": "object"
+      },
+      "Body_notification_unsubscribe_from_emails": {
+        "properties": {
+          "stop": {
+            "$ref": "#/components/schemas/Stop",
+            "default": "topic"
+          }
+        },
+        "title": "Body_notification_unsubscribe_from_emails",
         "type": "object"
       },
       "Body_support_submit_support_request_with_attachments": {
@@ -11719,6 +11743,56 @@
           "content"
         ],
         "title": "EmailThreadItem",
+        "type": "object"
+      },
+      "EmailTopicPreferences": {
+        "description": "The sorts of email a user can turn off by themselves, apart from briefs.\n\nOne field per EmailTopic but BRIEFS, which the brief schedule's own email channel decides.",
+        "properties": {
+          "tips": {
+            "default": true,
+            "title": "Tips",
+            "type": "boolean"
+          },
+          "updates": {
+            "default": true,
+            "title": "Updates",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "updates",
+          "tips"
+        ],
+        "title": "EmailTopicPreferences",
+        "type": "object"
+      },
+      "EmailTopicPreferencesUpdate": {
+        "description": "Request body for turning sorts of email on or off; one left out is untouched.",
+        "properties": {
+          "tips": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tips"
+          },
+          "updates": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updates"
+          }
+        },
+        "title": "EmailTopicPreferencesUpdate",
         "type": "object"
       },
       "EnableComposioToolkitRequest": {
@@ -28635,6 +28709,15 @@
         ],
         "title": "StaticReminderPayload",
         "type": "object"
+      },
+      "Stop": {
+        "description": "Which button was pressed; a mail app's one-click names neither and means TOPIC.",
+        "enum": [
+          "topic",
+          "all"
+        ],
+        "title": "Stop",
+        "type": "string"
       },
       "StopSharingResult": {
         "description": "Whether stopping killed a live link; False when the artifact was not shared.",
@@ -51107,6 +51190,138 @@
         ]
       }
     },
+    "/api/v1/notifications/preferences/email-topics": {
+      "get": {
+        "description": "Which sorts of email the user gets while email is on; briefs have their own settings.",
+        "operationId": "notification_get_email_topics",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTopicPreferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Email Topics",
+        "tags": [
+          "Notification"
+        ]
+      },
+      "put": {
+        "description": "Turn sorts of email on or off; one left out is untouched.",
+        "operationId": "notification_update_email_topics",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTopicPreferencesUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailTopicPreferences"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "User not authenticated or user_id not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Update Email Topics",
+        "tags": [
+          "Notification"
+        ]
+      }
+    },
     "/api/v1/notifications/register-device": {
       "post": {
         "description": "Turn notifications on for one phone, or renew them: the app calls this on every open.",
@@ -51229,7 +51444,7 @@
     },
     "/api/v1/notifications/unsubscribe": {
       "get": {
-        "description": "Unsubscribe confirmation page \u2014 no login required. Renders a confirm\nbutton that POSTs to the same URL, so a GET (mail-client link scanner,\nprefetch) can never silently unsubscribe the user; the POST is the\none-click target for RFC 8058 clients.",
+        "description": "The page an unsubscribe link opens, no login needed. It only asks: a mail scanner\nopens links too, so nothing stops until a button is pressed.",
         "operationId": "notification_unsubscribe_confirmation",
         "parameters": [
           {
@@ -51300,7 +51515,7 @@
         ]
       },
       "post": {
-        "description": "RFC 8058 one-click unsubscribe target (List-Unsubscribe-Post). Mail\nclients POST here; the response must be a blank 200.",
+        "description": "Stop the link's email. A mail app posts here with no button (RFC 8058) and ignores the page.",
         "operationId": "notification_unsubscribe_from_emails",
         "parameters": [
           {
@@ -51313,6 +51528,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_notification_unsubscribe_from_emails"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

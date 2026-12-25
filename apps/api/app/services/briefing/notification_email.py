@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from app.constants.briefing import EditionVariant
+from app.constants.email import EmailKind
 from app.constants.notifications import NotificationKind
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_payload_models import BriefingPayload
@@ -30,6 +31,7 @@ class EditionEmail:
     brief_url: str
     edition_image_url: str
     subject: str
+    kind: EmailKind = EmailKind.BRIEF
 
     def render(self, unsubscribe_url: str) -> tuple[str, str]:
         html = render_edition_email(

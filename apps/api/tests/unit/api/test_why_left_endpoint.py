@@ -22,6 +22,7 @@ from app.models.user_models import (
 )
 from app.services.nurture.why_left import record_why_left
 from shared.py.analytics import Dedupe, UserId
+from shared.py.analytics.catalog.notifications import NotificationUnsubscribed
 from shared.py.analytics.catalog.onboarding import NurtureReasonGiven, WhyLeftReason
 from tests.helpers import captured_wide_event, last_await
 
@@ -130,7 +131,7 @@ def account() -> Iterator[dict[str, AsyncMock]]:
         return MagicMock(amount=prices[cycle], currency="USD")
 
     with (
-        patch("app.services.nurture.why_left.stop_all_emails", new_callable=AsyncMock) as prefs,
+        patch("app.services.nurture.why_left.stop_email", new_callable=AsyncMock) as prefs,
         patch("app.api.v1.endpoints.nurture.payment_service.get_pro_plan", new=plan),
     ):
         yield {"prefs": prefs}
@@ -199,7 +200,7 @@ async def test_not_now_waits_for_its_button_then_turns_the_emails_off(
     done = await unauthed_client.post(not_now)
 
     assert _words(done.text) == "Done. No more emails from me."
-    account["prefs"].assert_awaited_once_with(USER_ID)
+    account["prefs"].assert_awaited_once_with(USER_ID, None)
 
 
 async def test_part_way_answers_are_stored_for_the_next_device(
@@ -256,8 +257,9 @@ async def test_only_not_now_is_counted_as_unsubscribing(
     reason: WhyLeftReason,
     unsubscribes: bool,
 ) -> None:
-    with patch("app.services.notification.unsubscribe.capture") as unsubscribed:
+    with patch("app.services.notification.opt_out.capture") as captured:
         await record_why_left("opaque-token", USER_ID, reason)
 
-    assert unsubscribed.called is unsubscribes
+    events = [call.args[1] for call in captured.call_args_list]
+    assert (NotificationUnsubscribed(topic="all") in events) is unsubscribes
     assert account["prefs"].await_count == int(unsubscribes)
