@@ -39,6 +39,7 @@ from app.agents.tools.memory_tools import (
     update_memory,
     update_memory_document,
 )
+from app.constants import memory as memory_constants
 from app.constants.memory import (
     CHAT_MORE_RESULTS_NOTE,
     CHAT_NOTHING_NEW_NOTE,
@@ -652,7 +653,9 @@ class TestSearchDates:
 
         assert last_await(mock_engine.recall).kwargs["scope"] == RecallScope(window=self.MARCH)
         assert last_await(mock_engine.recall_episodes).kwargs["window"] == self.MARCH
-        assert last_await(mock_engine.recall_chats).kwargs["window"] == self.MARCH
+        # Nothing found on the dates asked for is looked for on every other day after.
+        windows = [asked.kwargs["window"] for asked in mock_engine.recall_chats.await_args_list]
+        assert windows == [self.MARCH, TimeWindow()]
 
     @pytest.mark.parametrize(
         ("since", "until", "message"),
@@ -673,7 +676,8 @@ class TestSearchDates:
 
     @patch(f"{MODULE}.memory_engine")
     async def test_one_day_can_be_searched(self, mock_engine: MagicMock) -> None:
-        mock_engine.recall_chats = AsyncMock(return_value=[])
+        said = RecalledChat(datetime(2026, 3, 1, 9, 0), said=["hi"], whole=True, exchanges=[])
+        mock_engine.recall_chats = AsyncMock(return_value=[said])
         await tool_coroutine(search_conversations, str)(
             config=_make_config(), messages=[], query="q", since="2026-03-01", until="2026-03-01"
         )
@@ -1117,6 +1121,38 @@ class TestSearchConversations:
             "From the conversation:\ngaia: Casa Balthazar\n...\ngaia: It has a pool"
         )
         mock_engine.recall_chats.assert_awaited_once_with(FAKE_USER_ID, "goa", window=TimeWindow())
+
+    @pytest.mark.regression
+    @patch(f"{MODULE}.memory_engine")
+    async def test_what_was_told_outside_the_dates_asked_for_is_found(
+        self, mock_engine: MagicMock
+    ) -> None:
+        """Asked who they had lunch with on Tuesday, the search looked only at what was said that Tuesday."""
+        told_later = RecalledChat(
+            datetime(2026, 3, 13, 9, 0),
+            said=["lunch with Nadia on Tuesday"],
+            whole=True,
+            exchanges=[],
+        )
+
+        async def recall(_user: str, _query: str, *, window: TimeWindow) -> list[RecalledChat]:
+            return [told_later] if window == TimeWindow() else []
+
+        mock_engine.recall_chats = recall
+
+        result = await tool_coroutine(search_conversations, str)(
+            config=_make_config(),
+            messages=[],
+            query="lunch on Tuesday",
+            since="2026-03-10",
+            until="2026-03-10",
+        )
+
+        # Read off the module: a marked test that imports a new name proves nothing on the base.
+        assert result == (
+            f"{memory_constants.CHAT_OTHER_DAYS_NOTE}\n\n{CHAT_RESULTS_NOTE}\n\n"
+            "[2026-03-13 09:00]\nThe user said:\n- lunch with Nadia on Tuesday"
+        )
 
     @patch(f"{MODULE}.memory_engine")
     async def test_no_hits_reports_the_query_back(self, mock_engine: MagicMock) -> None:
