@@ -95,7 +95,7 @@ def test_the_work_reply_that_answers_it_last_is_its_outcome() -> None:
 
 def test_an_entry_was_told_all_its_attempts_said_and_nothing_said_to_another_message() -> None:
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         Reply(id="o1", reply_id="r1", attempt_id="1.1", text="on it"),
         settled("s1", ["wf"], 1),
         Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="the first half"),
@@ -113,7 +113,7 @@ def test_an_entry_was_told_all_its_attempts_said_and_nothing_said_to_another_mes
 
 def test_a_reply_one_attempt_gave_another_message_is_not_said_to_this_one() -> None:
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         user("u2"),
         Reply(id="o1", reply_id="r1", attempt_id="1.1", text="for the second"),
         settled("s1", ["u2"], 0),
@@ -128,7 +128,7 @@ def test_a_reply_one_attempt_gave_another_message_is_not_said_to_this_one() -> N
 def test_a_stopped_reply_was_said_to_the_message_it_was_for() -> None:
     stopped = settled("s1", [], 0, outcome=ReplyOutcome.STOPPED)
     entries: list[Entry] = [
-        fired("wf"),
+        user("wf"),
         Reply(id="o1", reply_id="r1", attempt_id="1.1", text="Half an ans"),
         stop("x"),
         stopped.model_copy(update={"answered_seqs": (1,)}),
