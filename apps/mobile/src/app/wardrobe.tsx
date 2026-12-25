@@ -1,5 +1,6 @@
 import { Redirect, useRouter } from "expo-router";
 import { toast } from "sonner-native";
+import { followGaia } from "@/features/app-icon/app-icon-store";
 import {
   useMyMascot,
   useSaveMascot,
@@ -19,7 +20,7 @@ export default function WardrobeRoute() {
       mascot={mascot}
       onClose={router.back}
       onDone={(next) => {
-        save(next).catch((error: unknown) => {
+        save(next).then(followGaia, (error: unknown) => {
           console.warn("[mascot] GAIA was not saved:", error);
           toast.error("Your GAIA wasn't saved. Try again in a moment.");
         });
