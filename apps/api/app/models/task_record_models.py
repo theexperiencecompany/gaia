@@ -13,7 +13,7 @@ from app.constants.task_work import (
     WaitingOn,
 )
 from app.constants.tasks import READY_MAX_CHARS, ResultKind
-from app.models.field_types import NonBlankStr
+from app.models.field_types import LEFT_OUT_IF_BLANK, NonBlankStr
 
 
 def from_now(said: str, now: datetime) -> datetime | None:
@@ -46,7 +46,7 @@ def _is_a_moment(said: str) -> str:
 
 
 #: A part that may be left out. That is how a record says nothing, so the model sees no null.
-_MaybeSaid = Annotated[NonBlankStr | None, WithJsonSchema({"type": "string"})]
+_MaybeSaid = Annotated[NonBlankStr | None, LEFT_OUT_IF_BLANK, WithJsonSchema({"type": "string"})]
 
 
 class TaskRecord(BaseModel):
@@ -89,6 +89,7 @@ class RunRecord(TaskRecord):
     )
     ready: Annotated[
         Annotated[NonBlankStr, StringConstraints(max_length=READY_MAX_CHARS)] | None,
+        LEFT_OUT_IF_BLANK,
         WithJsonSchema({"type": "string", "maxLength": READY_MAX_CHARS}),
     ] = Field(
         default=None,
@@ -96,7 +97,9 @@ class RunRecord(TaskRecord):
         "of at most 90 characters: 'Riverside is the cheapest of your five venues.'",
     )
     check_again: Annotated[
-        Annotated[str, AfterValidator(_is_a_moment)] | None, WithJsonSchema({"type": "string"})
+        Annotated[str, AfterValidator(_is_a_moment)] | None,
+        LEFT_OUT_IF_BLANK,
+        WithJsonSchema({"type": "string"}),
     ] = Field(
         default=None,
         description="When to look again if nothing wakes it sooner: '4h', '3d' or ISO, "

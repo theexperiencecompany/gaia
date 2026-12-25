@@ -40,13 +40,13 @@ because: why the draft says what it says, or what they should know to answer, in
 their_words: the 3 to 12 words of their newest mail that ask for it, copied letter for letter: "Can you sign this week?"
 facts: up to 4 things in happened, because, the questions or draft_text the user may want to check before they press: a price, a day, a number, a promise. text: the few words as you wrote them there. said: the sentence it comes from in the mail, the notes or what the user told you, copied letter for letter, never put in other words. A number you worked out gets the words it was worked out from.
 
-tell_now: true when the user has to act before their next brief comes: an answer is needed today, a time they were offered is about to pass, a deadline moved up. Also true when they answered your question or wanted a look now. Other news waits for the brief: a meeting called off, an answer they hoped for, a deadline that is over, anything that can be handled in the morning.
+tell_now: true when the user has to act before their next brief comes: an answer is needed today, a time they were offered is about to pass, a deadline moved up. An answer nobody gave a time for can wait. Also true when they answered your question or wanted a look now. Other news waits for the brief: a meeting called off, an answer they hoped for, a deadline that is over, anything that can be handled in the morning.
 message: when tell_now, first a line "<who> · <what>", then one or two plain lines on what they said and what the user has to do, by when, then what the saved draft says in a few words when there is one. No ids.
 
 waiting_for: what this waits for, as the user would say it.
 now_true: where the thread stands, said to the user as "you": who said what last, what is owed, the deadline, and any fact they gave you that a reply will need. Replaces the last look's.
 log: one line on what is new since the last look.
-work: only when the thread or the user's instructions need something done now that is not reading or writing this email, like making a payment link or adding a row to a sheet. Say what, with every fact it needs. Writing to somebody, whoever it is, is never work: it is the draft. Leave it empty for anything only the user can do.
+work: only when the thread or the user's instructions need something done now that is not reading or writing this email, like making a payment link or adding a row to a sheet. Say what, with every fact it needs. Writing to somebody, whoever it is, is never work, and neither is changing or removing a draft: draft says that. Leave it empty for anything only the user can do.
 
 """
 

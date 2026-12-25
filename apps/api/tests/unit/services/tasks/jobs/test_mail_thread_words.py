@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.models.mail_thread_models import MailDecision
+from app.models.mail_thread_models import MailDecision, MailThread, SavedDraft
 from app.models.task_ask_models import AskFact, AskMail
 from app.services.calendar_events import Span
 from app.services.tasks.jobs.mail_thread.deciding import problems_with
@@ -31,6 +31,10 @@ OWN = _view(
     body="We’d pay  “yearly”",
     labels=["SENT"],
     time="Tue, 5 Jan 2027 08:00:00 +0530",
+)
+DRAFTED = MailThread(
+    last_message_id="m1",
+    draft=SavedDraft(draft_id="r1", draft_message_id="d1", draft_for="m1"),
 )
 PRICE = {"text": "$84,960", "said": "The total for the year is $84,960."}
 LESS = {"text": "$79,012", "said": "Pay yearly and we take 7% off"}
@@ -72,11 +76,6 @@ def test_an_ask_whose_every_amount_was_said_or_accounted_for_holds() -> None:
             {"because": "You paid $72,000 last year."},
             "nothing you were given says $72,000: leave it out, or give the words it was worked "
             "out from in facts, copied letter for letter",
-        ),
-        (
-            {"their_words": "Can you sign today?"},
-            'their_words are in no mail of theirs ("Can you sign today?"): copy them letter for '
-            "letter",
         ),
         (
             {"facts": [PRICE, {"text": "$79,012", "said": "Yearly you save 7%"}]},
@@ -131,7 +130,7 @@ def test_a_thread_that_waits_for_nothing_of_the_users_needs_no_words(
 
 def test_a_draft_that_still_fits_needs_its_words_again() -> None:
     kept = _decision(draft="keep", happened="", send_question="")
-    assert _problems(kept, _facts(DANA, standing=DraftStanding.OURS)) == [
+    assert _problems(kept, _facts(DANA, standing=DraftStanding.OURS, kept=DRAFTED)) == [
         "something waits for the user, so say in happened what happened",
         "a draft of yours waits, so say in send_question what sending it comes to",
     ]
@@ -147,6 +146,17 @@ def test_an_amount_counts_as_said_however_it_was_written(written: str) -> None:
     problems = _problems(_decision(**line), _facts(said))
     # A space inside a number is how some write thousands, and is no other number.
     assert problems == []
+
+
+@pytest.mark.parametrize("fact", ["480 euros per month", "$480", "480"])
+def test_a_worked_out_amount_counts_however_its_fact_writes_it(fact: str) -> None:
+    offer = _view("m1", "me@acme.dev", body="12 seats at 40 euros per seat", labels=["SENT"])
+    said = _decision(
+        happened="Marco asks for the monthly total.",
+        send_question="Confirm €480 a month?",
+        facts=[{"text": fact, "said": "12 seats at 40 euros per seat"}],
+    )
+    assert _problems(said, _facts(offer)) == []
 
 
 @pytest.mark.parametrize(
@@ -201,6 +211,19 @@ def test_an_ask_shows_the_mail_it_is_about_by_its_own_words() -> None:
         at=datetime(2027, 1, 4, 10, 12, tzinfo=UTC),
     )
     assert mail_that_came_in(_priced(), _facts(DANA)) is None
+
+
+def test_words_nobody_wrote_show_no_mail_and_cost_the_thread_nothing() -> None:
+    said = _priced(their_words="Can you sign today?")
+    assert _problems(said) == []
+    assert mail_that_came_in(said, _facts(DANA)) is None
+
+
+def test_a_draft_the_user_answered_past_needs_no_words() -> None:
+    """They wrote themselves and left GAIA's draft lying there; code takes it away."""
+    kept = _decision(state="waiting_for_reply", draft="keep", happened="", send_question="")
+    answered = _facts(DANA, OWN, newest_is_own=True, standing=DraftStanding.OURS, kept=DRAFTED)
+    assert _problems(kept, answered) == []
 
 
 def test_the_users_own_mail_is_never_shown_as_what_came_in() -> None:

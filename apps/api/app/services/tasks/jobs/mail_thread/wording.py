@@ -20,6 +20,7 @@ from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.mail_thread_models import DraftChange, MailDecision, StatedFact, ThreadState
 from app.models.task_ask_models import AskFact, AskMail
 from app.services.composio.custom_tools.gmail_constants import GMAIL_DRAFT_LABEL, GMAIL_SENT_LABEL
+from app.services.tasks.jobs.mail_thread.drafts import is_answered, kept_draft
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, file_name, written_times
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 
@@ -41,8 +42,11 @@ def has_draft_to_send(decision: MailDecision, facts: MailFacts) -> bool:
 
 def still_fits(decision: MailDecision, facts: MailFacts) -> bool:
     """Whether the mail GAIA wrote before is untouched and still the one to send."""
+    ours = kept_draft(facts) if facts.standing is DraftStanding.OURS else None
+    if ours is None or is_answered(ours, decision, facts):
+        return False
     is_owed = decision.state in (ThreadState.NEEDS_REPLY, ThreadState.WAITING_FOR_REPLY)
-    return is_owed and decision.draft is DraftChange.KEEP and facts.standing is DraftStanding.OURS
+    return is_owed and decision.draft is DraftChange.KEEP
 
 
 def rules_of_the_words(decision: MailDecision, facts: MailFacts) -> dict[str, bool]:
@@ -70,10 +74,6 @@ def rules_of_the_words(decision: MailDecision, facts: MailFacts) -> dict[str, bo
             their_words
         )
         > THEIR_WORDS_MAX_CHARS,
-        f'their_words are in no mail of theirs ("{their_words}"): copy them letter for letter': bool(
-            their_words
-        )
-        and _mail_that_says(their_words, facts) is None,
         f"question is {len(decision.question)} characters: ask it in {QUESTION_MAX_CHARS}": len(
             decision.question
         )
@@ -91,7 +91,7 @@ def choices_of(decision: MailDecision) -> list[str]:
 
 
 def mail_that_came_in(decision: MailDecision, facts: MailFacts) -> AskMail | None:
-    """Return the mail that asks for something, with its own words for it."""
+    """Return the mail that asks for something, with its own words for it; None when no mail says them."""
     said = decision.their_words.strip()
     message = _mail_that_says(said, facts) if said else None
     if message is None:
@@ -136,10 +136,10 @@ def _unproven_amounts(decision: MailDecision, facts: MailFacts) -> list[str]:
     """Return each amount the user would read that nobody named and no fact with a source accounts for."""
     named = {_digits(number) for said in _all_read(facts) for number in _ANY_NUMBER.findall(said)}
     worked_out = {
-        _digits(amount)
+        _digits(number)
         for fact in decision.facts
         if _source_of(fact, facts) is not None
-        for amount in _AMOUNT.findall(fact.text)
+        for number in _ANY_NUMBER.findall(fact.text)
     }
     return [
         amount

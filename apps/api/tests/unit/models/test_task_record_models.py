@@ -3,9 +3,10 @@
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from pydantic import ValidationError
 import pytest
 
-from app.models.task_record_models import from_now, moment_of
+from app.models.task_record_models import RunRecord, from_now, moment_of
 
 pytestmark = pytest.mark.unit
 
@@ -33,3 +34,17 @@ def test_only_a_length_of_time_is_from_now() -> None:
 def test_one_further_off_than_any_date_is_refused_in_its_own_words() -> None:
     with pytest.raises(ValueError, match=r"^'9999999999w' is further off than any date$"):
         moment_of("9999999999w", NOW, KOLKATA)
+
+
+@pytest.mark.parametrize("part", ["done", "ready", "learned", "check_again", "waiting_for"])
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_a_part_the_model_leaves_blank_is_left_out(part: str, blank: str) -> None:
+    """It fills in every part it is offered, and a blank must neither refuse the record nor finish the task."""
+    record = RunRecord.model_validate({"log": "Looked", "now_true": "Open.", part: blank})
+    assert getattr(record, part) is None
+
+
+@pytest.mark.parametrize("part", ["log", "now_true"])
+def test_what_a_run_must_say_is_never_blank(part: str) -> None:
+    with pytest.raises(ValidationError):
+        RunRecord.model_validate({"log": "Looked", "now_true": "Open.", part: ""})

@@ -112,8 +112,8 @@ class ResultKind(StrEnum):
 #: What the user is asked of finished work, and how long it waits to be read before it is only a done task.
 READ_QUESTION: Final[str] = "Take a look?"
 READ_WITHIN: Final[timedelta] = timedelta(days=3)
-#: The one line on what is ready; the run is asked for less, so a word over does not go back.
-READY_MAX_CHARS: Final[int] = 110
+#: The one line on what is ready. The run is asked for 90, so one that says a little more is kept.
+READY_MAX_CHARS: Final[int] = 160
 
 #: How long a mail the user said yes to is held back, for them to take it back.
 SEND_HOLD: Final[timedelta] = timedelta(seconds=8)

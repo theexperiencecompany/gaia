@@ -85,7 +85,7 @@ async def change_draft(
     ours = kept_draft(facts)
     writes = decision.draft is DraftChange.WRITE
     removes = ours is not None and (
-        decision.draft is DraftChange.REMOVE or _is_answered(ours, decision, facts)
+        decision.draft is DraftChange.REMOVE or is_answered(ours, decision, facts)
     )
     is_gaias_to_change = facts.standing in _FREE_TO_CHANGE
     if not is_gaias_to_change or writer.wake.task.reads_only_from_apps:
@@ -118,7 +118,7 @@ def kept_draft(facts: MailFacts) -> SavedDraft | None:
     return kept if is_waited_for or facts.standing is not DraftStanding.THEIRS else None
 
 
-def _is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> bool:
+def is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> bool:
     """Whether nobody waits for a draft any more: all is done, or the user answered in words of their own."""
     if ours.draft_thread_id is not None:
         # What the user writes on this thread is no word to whoever the new mail is for.
