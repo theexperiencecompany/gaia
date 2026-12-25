@@ -20,6 +20,11 @@ def get_email_provider() -> EmailProvider:
     return _PROVIDER_FACTORIES[settings.EMAIL_PROVIDER]()
 
 
+def every_email_provider() -> list[EmailProvider]:
+    """Return every adapter: one that sent before EMAIL_PROVIDER changed still keeps addresses."""
+    return [make() for make in _PROVIDER_FACTORIES.values()]
+
+
 def get_marketing_contacts() -> MarketingContactsProvider | None:
     """Return the keeper of the marketing audience, which is Resend's whoever sends; None without one."""
     return ResendEmailProvider() if settings.RESEND_AUDIENCE_ID else None

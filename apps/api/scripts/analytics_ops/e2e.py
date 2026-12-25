@@ -37,7 +37,7 @@ from shared.py.analytics.catalog.artifacts import (
     ArtifactPdfExported,
 )
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
-from shared.py.analytics.catalog.auth import UserActive
+from shared.py.analytics.catalog.auth import AccountDeletionRequested, AccountRestored, UserActive
 from shared.py.analytics.catalog.billing import (
     PaymentSucceeded,
     PaywallBlocked,
@@ -71,6 +71,7 @@ from shared.py.analytics.catalog.settings import (
     SettingsBriefingScheduleUpdated,
     SettingsBriefsOffBlocked,
     SettingsBriefsOffResolved,
+    SettingsEmailTopicsToggled,
 )
 from shared.py.analytics.catalog.short_links import (
     ShortLinkAccessChanged,
@@ -258,6 +259,14 @@ def build_journeys(transcript: Path) -> list[Journey]:
         ),
         Journey("paywall", journeys.paywall, (Expect(PaywallBlocked.event, BROWSER, True),)),
         Journey(
+            "account deletion",
+            journeys.account_deletion,
+            (
+                Expect(AccountDeletionRequested.event, BROWSER, True, (("asked_on", "web"),)),
+                Expect(AccountRestored.event, BROWSER, True),
+            ),
+        ),
+        Journey(
             "payment webhook",
             journeys.payment,
             (
@@ -299,6 +308,18 @@ def build_journeys(transcript: Path) -> list[Journey]:
                         ("hour", journeys.BRIEFING_SCHEDULE.daily.hour),
                         ("via", "settings"),
                     ),
+                ),
+            ),
+        ),
+        Journey(
+            "email choices",
+            journeys.email_choices,
+            (
+                Expect(
+                    SettingsEmailTopicsToggled.event,
+                    BROWSER,
+                    True,
+                    (("topics_enabled", []), ("topics_disabled", ["tips"])),
                 ),
             ),
         ),

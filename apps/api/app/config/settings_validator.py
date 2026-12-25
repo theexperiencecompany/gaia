@@ -319,6 +319,16 @@ class SettingsValidator:
                 selfhost_setup=False,
             )
         )
+        self.register_group(
+            SettingsGroup(
+                name="Posthog Erasure",
+                keys=["POSTHOG_PERSONAL_API_KEY", "POSTHOG_PROJECT_ID"],
+                description="Deleting a person's analytics when their account is erased",
+                affected_features="Account deletion: no account is erased until this is set",
+                docs_url="https://posthog.com/docs/privacy/data-deletion",
+                selfhost_setup=False,
+            )
+        )
 
     def register_group(self, group: SettingsGroup) -> None:
         """

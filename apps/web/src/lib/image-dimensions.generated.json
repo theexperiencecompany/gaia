@@ -31,6 +31,10 @@
     "width": 2112,
     "height": 323
   },
+  "/brand/gaia_face.webp": {
+    "width": 516,
+    "height": 516
+  },
   "/brand/gaia_logo.png": {
     "width": 2442,
     "height": 2400
@@ -183,6 +187,10 @@
     "width": 64,
     "height": 64
   },
+  "/images/brands/claude-duet.webp": {
+    "width": 128,
+    "height": 128
+  },
   "/images/brands/claude.webp": {
     "width": 128,
     "height": 128
@@ -272,6 +280,10 @@
     "height": 128
   },
   "/images/brands/granola.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/grok-bot.webp": {
     "width": 128,
     "height": 128
   },
@@ -376,6 +388,10 @@
     "height": 64
   },
   "/images/brands/meta-ai.webp": {
+    "width": 128,
+    "height": 128
+  },
+  "/images/brands/meta-muse.webp": {
     "width": 128,
     "height": 128
   },

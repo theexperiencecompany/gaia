@@ -5,7 +5,7 @@
   "tagline": "Enterprise project and issue tracking for software teams",
   "description": "Jira is Atlassian's enterprise-grade issue tracker built for software engineering teams. GAIA is a proactive AI personal assistant that manages your entire digital workflow across email, meetings, tasks, and the rest of your tools.",
   "metaTitle": "Jira vs GAIA: Personal Productivity AI",
-  "metaDescription": "Jira vs GAIA: Jira tracks work you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available and self-hostable.",
+  "metaDescription": "Jira vs GAIA: Jira tracks team work with Rovo agents; GAIA is a personal assistant that triages email, manages tasks and runs your workflows.",
   "keywords": [
     "GAIA vs Jira",
     "AI issue tracking",
@@ -13,7 +13,7 @@
     "AI task management",
     "Jira vs GAIA"
   ],
-  "intro": "Jira is the dominant issue tracker in enterprise software development. It gives engineering teams a structured system for planning sprints, tracking bugs, and managing backlogs at scale. But Jira was built for team process visibility, not personal productivity. Every workflow requires manual setup, every task must be created by hand, and the tool does nothing proactively. GAIA takes the opposite approach: it is an AI assistant that monitors your email, calendar, and connected tools to surface what matters, create tasks automatically, and execute multi-step workflows on your behalf, without you having to file a ticket for any of it.",
+  "intro": "Jira is the dominant issue tracker in enterprise software development. It gives engineering teams a structured system for planning sprints, tracking bugs, and managing backlogs at scale. But Jira was built for team process visibility, not personal productivity. It now has Rovo AI agents that can take on work, but they are built around team projects in Atlassian. GAIA takes the opposite approach: it is an AI assistant that monitors your email, calendar, and connected tools to surface what matters, create tasks automatically, and execute multi-step workflows on your behalf, without you having to file a ticket for any of it.",
   "rows": [
     {
       "feature": "Core approach",
@@ -23,7 +23,7 @@
     {
       "feature": "Target user",
       "gaia": "Individuals and knowledge workers who want an AI to manage their entire digital workflow",
-      "competitor": "Software engineering teams and organizations needing structured sprint and backlog management"
+      "competitor": "Software and business teams that plan, track and ship work together, with AI agents"
     },
     {
       "feature": "Issue/task management",
@@ -33,12 +33,12 @@
     {
       "feature": "AI features",
       "gaia": "LangGraph agents proactively triage email, draft replies, surface blockers, and execute multi-step automations in natural language",
-      "competitor": "Atlassian Intelligence adds AI-generated summaries, issue suggestions, and smart search, but actions are still manually triggered"
+      "competitor": "Rovo agents you can assign work to, plus automation rules; Rovo also suggests and drafts help before you ask"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: triages inbox, drafts context-aware replies, and automatically creates tasks from emails",
-      "competitor": "Can receive email-to-issue creation via configured inboxes, but no inbox management or reply drafting"
+      "competitor": "Creates work items and comments from incoming email, and Rovo can search Gmail; no inbox triage listed on its site"
     },
     {
       "feature": "Setup complexity",
@@ -52,22 +52,22 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable for complete data control",
-      "competitor": "Proprietary closed-source platform; Jira Data Center available for on-premise but not open source"
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable on your own server",
+      "competitor": "Proprietary; self-hosted Data Center has been closed to new customers since March 2026 and ends in March 2029"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Free Jira plan for up to 10 users; paid per-user plans, with enterprise tiers"
     }
   ],
   "gaiaAdvantages": [
     "Proactively surfaces blockers, deadlines, and updates before you ask, rather than waiting for manual check-ins",
     "Full email management including triage, drafting, and automatic task creation from inbox content",
     "Natural language workflow automation eliminates the need for complex rule and scheme configuration",
-    "Source-available and self-hostable with no per-seat pricing for teams choosing to self-host",
+    "Source-available and self-hostable: runs on your own server, free for personal, noncommercial use",
     "Graph-based persistent memory connects issues, pull requests, meetings, and documents for deep context",
-    "Works across web, desktop, mobile, CLI, and chat bots in Discord, Slack, and Telegram"
+    "Works on the web, phone browsers, desktop, and chat apps like Discord, Slack, and Telegram"
   ],
   "competitorAdvantages": [
     "Industry-standard platform deeply integrated into enterprise software delivery pipelines",

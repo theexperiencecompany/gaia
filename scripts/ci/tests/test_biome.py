@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parents[3]
 BIOME = ROOT / "node_modules" / ".bin" / "biome"
 CHECKED = "apps/web/src/lib/analytics.ts"
 LIMIT_MB = 200
+WHOLE_REPO_LIMIT_MB = 900
+RULES = ROOT / "config" / "biome-rules"
 # getrusage reports the peak in bytes on macOS and in kilobytes on Linux.
 MAXRSS_PER_MB = 1024 * 1024 if sys.platform == "darwin" else 1024
 # Linux counts the starting process's own peak as its child's, so a small one starts biome:
@@ -54,6 +56,27 @@ def test_checking_one_file_does_not_load_the_whole_repo() -> None:
         f"biome took {peak_mb:.0f} MB to check one file (limit {LIMIT_MB} MB). A rule that "
         "scans the whole repo belongs in `quality:circular` (package.json), not in biome.json."
     )
+
+
+def test_the_whole_repo_scan_skips_the_generated_api_types() -> None:
+    """Regression: a file excluded with one `!` is still loaded, and schema.d.ts alone took 1 GB."""
+    script = json.loads((ROOT / "package.json").read_text())["scripts"]["quality:circular"]
+
+    run, peak_mb = peak_of([str(BIOME), *script.split()[1:]])
+
+    assert run.returncode == 0, run.stdout
+    assert peak_mb < WHOLE_REPO_LIMIT_MB, (
+        f"biome took {peak_mb:.0f} MB to scan the repo (limit {WHOLE_REPO_LIMIT_MB} MB). "
+        "Exclude a large generated file in biome.json with `!!`, which never loads it."
+    )
+
+
+def test_no_custom_rule_uses_a_unicode_word_class() -> None:
+    """Regression: `\\w` in these rules took linting the web app from 152 s of CPU to 388 s."""
+    slow = [rule.name for rule in RULES.glob("*.grit") if r"\w" in rule.read_text()]
+
+    assert list(RULES.glob("*.grit"))
+    assert slow == [], f"write [A-Za-z0-9_] for \\w in: {slow}"
 
 
 def test_the_cycle_script_fails_on_a_cycle_the_main_config_leaves_off(tmp_path: Path) -> None:
