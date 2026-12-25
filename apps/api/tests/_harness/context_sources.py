@@ -224,7 +224,7 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
 
 @contextmanager
 def _patch_live_work(task_id: str | None) -> Generator[None]:
-    """Pin what the comms turn-start live-work section reads.
+    """Pin what the comms turn-start live-work sections read; nothing runs outside the chat.
 
     task_id None is an idle executor; otherwise a live run holding the lock with
     no subagents and no recorded progress.
@@ -242,6 +242,7 @@ def _patch_live_work(task_id: str | None) -> Generator[None]:
             AsyncMock(return_value=snapshot),
         ),
         patch("app.agents.context.live_work.RunningSubagents", running),
+        patch("app.agents.context.live_work.running_elsewhere", AsyncMock(return_value=[])),
         patch("app.agents.context.live_work.read_progress", AsyncMock(return_value=RunProgress())),
     ):
         yield
