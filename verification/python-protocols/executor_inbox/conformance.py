@@ -1,6 +1,6 @@
 """Replay the executor-inbox model's behaviours on the real inbox, busy lock and carry code.
 
-Real: deliver_to_executor and wake_executor_for_inbox, ExecutorInbox and apply_drain,
+Real: deliver_to_executor, leave_for_executor and wake_executor_for_inbox, ExecutorInbox and apply_drain,
 claim_conversation and release_lock_if_owned, _start_executor_run and
 _carry_pending_into_new_run, with their Redis commands (fakeredis); the writes park at a gate where
 the model steps. Stood in: preparing a run (claim_conversation is real, the rest of the run's
@@ -22,7 +22,7 @@ from langchain_core.messages import AnyMessage
 from app.agents.core.background import executor_runner
 from app.agents.core.background.executor_channel import ExecutorInbox, apply_drain, as_interjection
 from app.agents.core.background.executor_queue import build_lock_value, claim_conversation
-from app.constants.agents import AgentTag
+from app.constants.agents import REQUEST_AGENT_TAGS, AgentTag, leading_agent_tag
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.executor import INBOX_ENTRY_ID
 from app.db.redis import redis_cache
@@ -47,6 +47,7 @@ PHASE_GATE = {
     "retire": "redis.lrem",
     "carry": "redis.set_nx",
 }
+READ_AS = {"result": AgentTag.SUBAGENT_RESULT, "decision": AgentTag.HIL_DECISION}
 
 
 class _Writes(GatedRedis):
@@ -76,6 +77,8 @@ class _World:
         self.scheduler = scheduler
         self.thread: list[AnyMessage] = []
         self.entry_id: str | None = None
+        #: The task each run was started with.
+        self.tasks: list[str] = []
         self.lock_runs: dict[str, str] = {build_lock_value("stream-r1", "task-r1"): "r1"}
         self.started = 0
 
@@ -83,12 +86,13 @@ class _World:
         return build_lock_value(f"stream-{name}", f"task-{name}")
 
     async def prepare(
-        self, conversation_id: str, _user: object, _task: str, _task_id: str, **_: object
+        self, conversation_id: str, _user: object, task: str, _task_id: str, **_: object
     ) -> object:
         name = ("r2", "r3")[self.started]
         if not await claim_conversation(conversation_id, self.run_value(name)):
             return None
         self.started += 1
+        self.tasks.append(task)
         self.lock_runs[self.run_value(name)] = name
         return MagicMock()
 
@@ -148,6 +152,7 @@ async def replay(behaviour: Behaviour) -> None:
     gated = _Writes(scheduler, client)
     await client.set(LOCK_KEY, build_lock_value("stream-r1", "task-r1"))
     spawned: set[str] = set()
+    offered: list[str] = []
 
     async def ensure(name: str) -> None:
         if name not in spawned:
@@ -155,13 +160,23 @@ async def replay(behaviour: Behaviour) -> None:
             await scheduler.spawn(name, world.script(name, _sections(behaviour, name)))
 
     async def take(step: Step) -> None:
-        if step.action == "append":
+        if step.action == "offer":
             await scheduler.spawn(
                 "d",
                 executor_runner.deliver_to_executor(
-                    CONVERSATION, USER, "result", tag=AgentTag.SUBAGENT_RESULT
+                    CONVERSATION, USER, "DECISION", tag=AgentTag.HIL_DECISION
                 ),
             )
+            offered.append("d")
+            await scheduler.step("d", "redis.set_nx")
+        elif step.action == "append":
+            if not offered:
+                await scheduler.spawn(
+                    "d",
+                    executor_runner.leave_for_executor(
+                        CONVERSATION, USER, "result", tag=AgentTag.SUBAGENT_RESULT
+                    ),
+                )
             await scheduler.step("d", "redis.rpush")
             world.entry_id = gated.pushed
         elif step.action == "wake":
@@ -215,6 +230,7 @@ async def _check(
     _expect("the inbox", state["inbox"], inbox)
     held = sum(1 for m in world.thread if m.additional_kwargs.get(INBOX_ENTRY_ID) == world.entry_id)
     _expect("commits", state["committed"], held)
+    _check_what_runs_read(state, world, held)
     phases = state["phase"]
     assert isinstance(phases, dict)
     for name, phase in phases.items():
@@ -225,6 +241,18 @@ async def _check(
                 raise ConformanceError(f"{name} should release, it is at {scheduler.at(name)}")
         elif phase in PHASE_GATE:
             _expect(f"{name}'s next step", PHASE_GATE[str(phase)], scheduler.at(name))
+
+
+def _check_what_runs_read(state: dict[str, object], world: _World, held: int) -> None:
+    """Check the delivered work is framed as the model says, and that no run opens on a new request."""
+    opened = [leading_agent_tag(task) for task in world.tasks]
+    if any(tag is None or tag in REQUEST_AGENT_TAGS for tag in opened):
+        raise ConformanceError(f"a run was opened on a new request: {world.tasks}")
+    offered_a_run = AgentTag.HIL_DECISION in opened
+    if not (held or offered_a_run):
+        return
+    read = opened if offered_a_run else [leading_agent_tag(str(m.content)) for m in world.thread]
+    _expect("the work is read as", READ_AS[str(state["read_as"])], read[0])
 
 
 def _expect(what: str, model: object, real: object) -> None:

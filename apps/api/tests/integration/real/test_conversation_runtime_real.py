@@ -62,6 +62,7 @@ from app.agents.core.background.executor_queue import (
 )
 from app.agents.core.background.executor_runner import (
     deliver_to_executor,
+    leave_for_executor,
     wake_executor_for_inbox,
 )
 from app.agents.core.background.session import ExecutorRun, RunKind
@@ -3351,7 +3352,7 @@ async def _ticket(rig: Rig) -> None:
 
 
 async def _subagent_landing(rig: Rig) -> None:
-    await deliver_to_executor(
+    await leave_for_executor(
         rig.conversation_id,
         AuthenticatedUser(user_id=rig.user_id),
         "the subagent found 3 flights",
