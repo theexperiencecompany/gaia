@@ -9,11 +9,13 @@ a repeat). An effect raises when it did not finish; the drain owns the retries.
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TypeVar
 
-from app.constants.email import PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE
+from app.config.settings import settings
+from app.constants.email import PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE, EmailKind
 from app.constants.outbox import OutboxEffect
 from app.constants.payments import SubscriptionTaskSync
 from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.users import user_repository
+from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
     AccountDeletionEmail,
     AccountDeletionWork,
@@ -35,8 +37,10 @@ from app.models.outbox_models import (
     TaskReminder,
     TaskRunStart,
     TellOwed,
+    UserEmail,
 )
 from app.services.account_deletion.effects import run_deletion_work
+from app.services.analytics_service import capture
 from app.services.briefing.held import release_held_items
 from app.services.composio.composio_service import get_composio_service
 from app.services.conversation.tell_queue import tell_user
@@ -54,6 +58,9 @@ from app.services.tasks.engine.telling import remind
 from app.services.tasks.listeners import sync_listener
 from app.services.tasks.offering import offer_help
 from app.utils.user_display import display_first_name
+from shared.py.analytics import Dedupe, UserId
+from shared.py.analytics.catalog.platform_emails import PlatformEmailSent
+from shared.py.wide_events import log
 
 _P = TypeVar("_P", bound=OutboxPayload)
 
@@ -76,14 +83,36 @@ async def _send_welcome_email(payload: SubscriptionWelcomeEmail) -> None:
     )
 
 
+async def _hand_over(message: EmailMessage, about: UserEmail | None) -> None:
+    """Hand the email to the provider; a development instance keeps mail to strangers to itself."""
+    if not settings.deployment.emails_anyone and not (
+        settings.EMAIL_TEST_RECIPIENTS.issuperset(message.to)
+    ):
+        log.info("email.kept_in_development", subject=message.subject)
+        return
+    taken = await get_email_provider().send(message)
+    if taken and about is not None:
+        capture(
+            UserId(about.user_id),
+            PlatformEmailSent(kind=about.kind.value, step=about.step),
+            Dedupe(key=message.idempotency_key, occurred_at=about.owed_at),
+        )
+
+
 async def _send_email(payload: OutboundEmail) -> None:
-    await get_email_provider().send(payload.message)
+    await _hand_over(payload.message, payload.about)
 
 
 async def _send_deletion_email(payload: AccountDeletionEmail) -> None:
     """Send it while the request still stands: a restored account must not hear it will be erased."""
     if await account_deletion_repository.is_request(payload.user_id, payload.requested_at):
-        await get_email_provider().send(payload.message)
+        about = UserEmail(
+            user_id=payload.user_id,
+            kind=EmailKind.ACCOUNT,
+            step=None,
+            owed_at=payload.requested_at,
+        )
+        await _hand_over(payload.message, about)
 
 
 async def _sync_workflows(payload: SubscriptionAutomationSync) -> None:
