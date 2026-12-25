@@ -116,7 +116,10 @@ async def test_a_no_is_kept_in_the_users_words_for_the_chat_that_asked(
 
     await tell_task_no(_card(task, feedback=feedback), outcome)
 
-    said = TaskAnswer(note=note, conversation_id=CHAT, answered=feedback)
+    # The words stand after the ask they were a no to, never on their own.
+    asked = "May I do this: Send Sam the quote? It was not approved, and they wrote:"
+    typed = None if feedback is None else TypedAnswer(question=asked, words=feedback)
+    said = TaskAnswer(note=note, conversation_id=CHAT, answered=typed)
     assert await _kept(world, task) == [("approval:ap_1", said.model_dump())]
 
 
