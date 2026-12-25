@@ -88,6 +88,11 @@ JOIN_BODY = f"""<h1>Join the newsletter club</h1><form method="post" action="{JO
 <label>Username <input type="text" name="username" id="username" required></label>
 <label><input type="checkbox" name="consent" value="yes" id="consent" required> {JOIN_TERMS}</label>
 <button type="submit">Sign up</button></form>"""
+#: A page far taller than any screen, with a link, then words, at the top: 40 px each.
+WATCHED = "/watched"
+WATCHED_BODY = """<style>* { margin: 0; font: 20px/40px sans-serif }
+body { height: 9000px; background: linear-gradient(white, blue) }</style>
+<a href="/form" style="display: block">A link</a><p>Some words</p>"""
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
@@ -279,6 +284,7 @@ class FixtureSite:
                 Route("/signup", self._signup, methods=["GET", "POST"]),
                 Route(JOIN, self._join, methods=["GET", "POST"]),
                 Route("/elsewhere", self._elsewhere),
+                Route(WATCHED, self._watched),
                 Route("/partner-offers", self._partner_offers),
                 Route("/apply", self._apply_contact),
                 Route("/apply/2", self._apply_role),
@@ -458,6 +464,9 @@ function go() {{
             self._log(request, await request.form())
             return _page("Welcome", f"<h1>{JOINED}</h1>")
         return _page("Join", JOIN_BODY)
+
+    async def _watched(self, _request: Request) -> Response:
+        return _page("Watched", WATCHED_BODY)
 
     async def _elsewhere(self, request: Request) -> Response:
         return _page(

@@ -12,7 +12,6 @@ from collections.abc import AsyncIterator
 import io
 import json
 from typing import Any
-from urllib.parse import quote
 
 import httpx
 from PIL import Image
@@ -21,10 +20,14 @@ import pytest_asyncio
 import websockets
 
 from app.constants.browser import BROWSER_HOST_KEY_HEADER, BrowserEngine
-from tests.integration.real.browser._stack.fixture_site import LOCAL_FIXTURE_HOST, FixtureSite
+from tests.integration.real.browser._stack.fixture_site import (
+    LOCAL_FIXTURE_HOST,
+    WATCHED,
+    FixtureSite,
+)
 from tests.integration.real.browser._stack.processes import BrowserHost, browser_host
 from tests.integration.real.browser._stack.stack import required_binary
-from tests.integration.real.browser._stack.tls import issue
+from tests.integration.real.browser._stack.tls import FixtureTls, issue
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="module")]
 
@@ -32,11 +35,26 @@ _KEY = "phone-test-key"
 _FRAME_SECONDS = 15.0
 
 
+@pytest.fixture(scope="module")
+def tls(tmp_path_factory: pytest.TempPathFactory) -> FixtureTls:
+    return issue(tmp_path_factory.mktemp("live-view-tls"), LOCAL_FIXTURE_HOST)
+
+
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
-async def host(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[BrowserHost]:
+async def site(tls: FixtureTls) -> AsyncIterator[FixtureSite]:
+    served = FixtureSite(host=LOCAL_FIXTURE_HOST)
+    await served.start(tls)
+    try:
+        yield served
+    finally:
+        await served.stop()
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module")
+async def host(
+    site: FixtureSite, tls: FixtureTls, tmp_path_factory: pytest.TempPathFactory
+) -> AsyncIterator[BrowserHost]:
     directory = tmp_path_factory.mktemp("live-view-phone")
-    tls = issue(directory, LOCAL_FIXTURE_HOST)
-    site = FixtureSite(host=LOCAL_FIXTURE_HOST)
     chrome = browser_host(
         BrowserEngine.CHROMIUM,
         required_binary("CHROMIUM_BIN", "google-chrome"),
@@ -95,8 +113,8 @@ async def _open_for_user(http: httpx.AsyncClient) -> Any:
     return session
 
 
-async def _show(session: Any, html: str) -> None:
-    """Put this page in the session's tab, as GAIA's own client would open one."""
+async def _show(session: Any, url: str) -> None:
+    """Open url in the session's tab, as GAIA's own client would."""
     async with websockets.connect(session["cdp_ws"], max_size=None) as cdp:
 
         async def call(method: str, params: dict[str, Any], page: str | None = None) -> Any:
@@ -110,18 +128,19 @@ async def _show(session: Any, html: str) -> None:
         tabs = (await call("Target.getTargets", {}))["targetInfos"]
         tab = next(t["targetId"] for t in tabs if t["type"] == "page")
         attached = await call("Target.attachToTarget", {"targetId": tab, "flatten": True})
-        url = "data:text/html," + quote(html)
         await call("Page.navigate", {"url": url}, attached["sessionId"])
 
 
 @pytest.mark.regression
-async def test_two_phones_on_one_page_both_keep_seeing_it(host: BrowserHost) -> None:
+async def test_two_phones_on_one_page_both_keep_seeing_it(
+    host: BrowserHost, site: FixtureSite
+) -> None:
     """Both screens froze: each held the page at its own size, and waited for a picture of that size."""
     async with httpx.AsyncClient(
         base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
     ) as http:
         session = await _open_for_user(http)
-        await _show(session, "<body style='height:9000px;background:linear-gradient(red,blue)'>")
+        await _show(session, site.url(WATCHED))
         async with (
             websockets.connect(session["live_ws"], max_size=None) as one,
             websockets.connect(session["live_ws"], max_size=None) as other,
@@ -140,16 +159,14 @@ async def test_two_phones_on_one_page_both_keep_seeing_it(host: BrowserHost) -> 
                 )
 
 
-async def test_a_laptops_mouse_is_a_hand_on_a_link_and_a_bar_on_text(host: BrowserHost) -> None:
+async def test_a_laptops_mouse_is_a_hand_on_a_link_and_a_bar_on_text(
+    host: BrowserHost, site: FixtureSite
+) -> None:
     async with httpx.AsyncClient(
         base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
     ) as http:
         session = await _open_for_user(http)
-        await _show(
-            session,
-            "<style>*{margin:0;font:20px/40px sans-serif}</style>"
-            "<a href='/x' style='display:block'>A link</a><p>Some words</p><input>",
-        )
+        await _show(session, site.url(WATCHED))
         async with websockets.connect(session["live_ws"], max_size=None) as live:
             for x, y, shape in ((30, 20, "pointer"), (30, 60, "text"), (900, 400, "default")):
                 async with asyncio.timeout(_FRAME_SECONDS):
