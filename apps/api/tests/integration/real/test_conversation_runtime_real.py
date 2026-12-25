@@ -313,6 +313,7 @@ from shared.py.conversation_wire import (
 )
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
+from tests._harness.worker_redis import WorkerRedis
 from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.factories import stable_object_id
 from tests.helpers import item_text, last_await, present, shown_items
@@ -467,10 +468,6 @@ def _turn_builder(
     return build
 
 
-async def _quick_tick() -> None:
-    await asyncio.sleep(0.01)
-
-
 async def _no_tick() -> None:
     """Never tick, so a budgeted turn's hint reads follow its events, not the wall clock."""
     await asyncio.Event().wait()
@@ -486,15 +483,17 @@ async def rig_for(
     make_conversation: Callable[..., Awaitable[str]],
     user_id: str,
     real_redis: Redis,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[RigFactory]:
-    """Build a step-run conversation whose comms graph answers with model."""
+    """Build a step-run conversation whose comms graph answers with model, its step ticking fast."""
+    monkeypatch.setattr(composition, "STEP_TICK_SECONDS", 0.01)
     async with AsyncExitStack() as stack:
 
         async def build(
             model: GatedModel,
             history: Sequence[dict[str, str]] = (),
             build_turn: CommsTurnBuilder | None = None,
-            tick: Callable[[], Awaitable[None]] = _quick_tick,
+            tick: Callable[[], Awaitable[None]] = composition._tick,
             approvals: AnswerPlainReply | None = None,
         ) -> Rig:
             conversation_id = f"convrt-{uuid4().hex[:10]}"
@@ -910,7 +909,7 @@ async def test_the_events_stream_sends_only_json_data_lines_and_comment_keepaliv
 
 @pytest.mark.service
 async def test_an_open_events_stream_ends_at_once_when_the_process_is_stopping(
-    rig_for: RigFactory,
+    rig_for: RigFactory, real_redis: WorkerRedis
 ) -> None:
     rig = await rig_for(gated("hello there"))
     stopping = asyncio.Event()
@@ -924,7 +923,7 @@ async def test_an_open_events_stream_ends_at_once_when_the_process_is_stopping(
     await anext(lines)
     # The screen and state frames are sent; the next read blocks in XREAD for EVENTS_BLOCK_MS.
     waiting = asyncio.ensure_future(anext(lines))
-    await asyncio.sleep(0.2)
+    await real_redis.wait_for_blocked_reader()
     stopping.set()
     async with asyncio.timeout(1):
         with pytest.raises(StopAsyncIteration):
@@ -3074,15 +3073,13 @@ class _TrickleModel(GatedModel):
             yield ChatGenerationChunk(message=AIMessageChunk(content="", tool_call_chunks=[part]))
 
 
-async def _production_tick() -> None:
-    await asyncio.sleep(STEP_TICK_SECONDS)
-
-
 @pytest.mark.service
 async def test_a_reply_streaming_longer_than_the_claims_ttl_is_answered_once(
     rig_for: RigFactory,
     real_redis: Redis,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(composition, "STEP_TICK_SECONDS", STEP_TICK_SECONDS)
     clock = _ClaimClock(real_redis)
     # One character per beat: the reply streams for three TTLs, and the sweep comes after two.
     text = "x" * (3 * RUNNER_ALIVE_BEATS_PER_TTL)
@@ -3090,7 +3087,7 @@ async def test_a_reply_streaming_longer_than_the_claims_ttl_is_answered_once(
     model = _TrickleModel.streaming(
         AIMessage(content=text, tool_calls=[named]), clock, midway=2 * RUNNER_ALIVE_BEATS_PER_TTL
     )
-    rig = await rig_for(model, tick=_production_tick)
+    rig = await rig_for(model)
     clock.user_id = rig.user_id
     with patch.object(step_module, "keep_proving", clock.keep_proving):
         await rig.send("m1", "tell me a long story")

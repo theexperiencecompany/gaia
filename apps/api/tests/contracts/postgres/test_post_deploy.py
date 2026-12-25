@@ -12,7 +12,7 @@ from redis.asyncio import Redis
 from scripts.schema_db import role_timeout_violations
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import SetDatabaseSetting
+from tests.contracts.postgres.conftest import SetDatabaseSetting, await_lock_wait
 from tests.factories import make_user_id
 from tests.helpers import (
     ensure_postgres_user,
@@ -84,7 +84,7 @@ async def test_a_failed_step_stops_the_run_and_is_retried_next_time(
 
 
 async def test_a_second_runner_waits_for_the_first_then_finds_its_steps_applied(
-    steps: dict[str, AsyncMock],
+    steps: dict[str, AsyncMock], pg_engine: AsyncEngine
 ) -> None:
     holding = asyncio.Event()
     finish = asyncio.Event()
@@ -97,7 +97,7 @@ async def test_a_second_runner_waits_for_the_first_then_finds_its_steps_applied(
     first = asyncio.create_task(post_deploy.run_post_deploy(apply=True))
     await holding.wait()
     second = asyncio.create_task(post_deploy.run_post_deploy(apply=True))
-    await asyncio.sleep(0.2)
+    await await_lock_wait(pg_engine)
     assert not second.done()
 
     finish.set()
@@ -179,7 +179,7 @@ async def test_a_waiting_runner_outwaits_the_roles_lock_timeout(
     waits: list[datetime] = []
     async with release_lock(on_wait=lambda: None):
         inner = asyncio.create_task(_take_lock(waits))
-        await asyncio.sleep(0.5)
+        await await_lock_wait(pg_engine, longer_than="300ms")
         assert not inner.done()
     await asyncio.wait_for(inner, timeout=5)
 
