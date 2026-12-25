@@ -34,6 +34,7 @@ from app.constants.browser import (
     BROWSER_VIEWPORT_WIDTH,
 )
 from shared.py.wide_events import log
+from tests._harness.loop_clock import LoopClock
 from tests.unit.browser_host.conftest import FakeMux, make_session
 
 pytestmark = pytest.mark.unit
@@ -1063,13 +1064,13 @@ async def test_the_first_pictures_wait_for_the_viewer_to_say_it_drew_them() -> N
 async def test_a_web_page_that_never_says_what_it_drew_is_soon_streamed_every_picture(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(live_stream, "_FIRST_WORD_SECONDS", 0.01)
+    clock = LoopClock(monkeypatch)
     run = _Run()
     await run.start()
     run.frame("early")
     await _settle()
 
-    await asyncio.sleep(0.02)
+    clock.move(live_stream._FIRST_WORD_SECONDS)
     for index in range(6):
         run.frame(f"f{index}")
         await _settle()
