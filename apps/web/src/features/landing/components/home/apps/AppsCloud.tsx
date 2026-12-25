@@ -128,7 +128,7 @@ export function AppsCloud() {
               }}
             >
               <div
-                className="animate-[home-float_6s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
+                className="animate-home-float motion-reduce:animate-none"
                 style={{ animationDelay: `${index * -1.3}s` }}
               >
                 <Press

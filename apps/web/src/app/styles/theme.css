@@ -35,6 +35,8 @@
   --leading-display: 1.1;
   /* The large blocks of the public pages. */
   --radius-5xl: 2.75rem;
+  /* Things that hang in the air of the homepage (keyframes in marketing.css). */
+  --animate-home-float: home-float 7s ease-in-out infinite alternate;
   --color-footer-glass: rgb(9 30 38 / 0.34);
   --tracking-caps: 0.2em;
   --radius-app-icon: 22%;

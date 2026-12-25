@@ -37,15 +37,15 @@ export function NotFoundPage({ scene: given }: Readonly<{ scene?: SceneId }>) {
       </main>
     );
 
-  const { title, description } = SCENES[scene];
+  const { title, description, colours } = SCENES[scene];
   const Drawing = DRAWINGS[scene];
   return (
     <main
       className="relative h-dvh w-full overflow-hidden bg-(--page) text-foreground select-none"
       style={{
-        "--page": `var(--scene-${scene}-page)`,
-        "--ink": `var(--scene-${scene}-ink)`,
-        "--trail": `var(--scene-${scene}-trail)`,
+        "--page": colours.page,
+        "--ink": colours.ink,
+        "--trail": colours.trail,
       }}
     >
       <Drawing scale={scale} />

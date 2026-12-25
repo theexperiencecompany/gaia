@@ -27,7 +27,7 @@ export function Scatter({ items, firstSkin }: Readonly<ScatterProps>) {
       {items.map(({ icon, x, y, size, tilt }, index) => (
         <div
           key={`${x},${y}`}
-          className="absolute animate-[home-float_7s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
+          className="absolute animate-home-float motion-reduce:animate-none"
           style={{
             top: y - size / 2,
             left: `calc(50% + ${x - size / 2}px)`,
