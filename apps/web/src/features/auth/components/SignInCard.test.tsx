@@ -7,9 +7,9 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 
-const { sendEmailCode, signInWithEmailCode, assign, replace, isElectron } =
+const { sendEmailCode, signInWithEmailCode, assign, redirect, isElectron } =
   vi.hoisted(() => ({
-    replace: vi.fn(),
+    redirect: vi.fn(),
     isElectron: { value: false },
     sendEmailCode: vi.fn(),
     signInWithEmailCode: vi.fn(),
@@ -20,7 +20,10 @@ vi.mock("@/features/auth/api/authApi", () => ({
   authApi: { sendEmailCode, signInWithEmailCode },
 }));
 vi.mock("@/lib/api/client", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("next/navigation", () => ({
+  RedirectType: { replace: "replace" },
+  redirect,
+}));
 vi.mock("@/hooks/useElectron", () => ({
   useElectron: () => ({ isElectron: isElectron.value }),
 }));
@@ -166,6 +169,6 @@ describe("SignInCard", () => {
     render(<SignInCard hasFailed />);
     isElectron.value = false;
 
-    expect(replace).toHaveBeenCalledWith("/desktop-login?error=1");
+    expect(redirect).toHaveBeenCalledWith("/desktop-login?error=1", "replace");
   });
 });
