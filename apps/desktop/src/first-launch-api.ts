@@ -4,7 +4,7 @@
  * @module first-launch-api
  */
 
-import type { SignInHost } from "@gaia/shared/sign-in/host.types";
+import type { ServerHost, SignInHost } from "@gaia/shared/sign-in/host.types";
 
 /** Kept out of ipc-channels.ts: a module both preloads import becomes a file neither can load. */
 export const FIRST_LAUNCH_IPC = {
@@ -16,7 +16,7 @@ export const FIRST_LAUNCH_IPC = {
   google: "first-launch:google",
   signedIn: "first-launch:signed-in",
   openPage: "first-launch:open-page",
-  ownServer: "first-launch:own-server",
+  connectServer: "first-launch:connect-server",
   skip: "first-launch:skip",
   fail: "first-launch:fail",
   home: "first-launch:home",
@@ -36,7 +36,7 @@ export interface FirstLaunchApi extends SignInHost {
   /** Everything has loaded; the window may be shown. */
   ready: () => void;
   onSignedIn: (listener: () => void) => void;
-  useOwnServer: () => void;
+  connectServer: ServerHost["connect"];
   /** Leave the opening for the same sign-in in an ordinary window. */
   skip: () => void;
   /** The page cannot go on: open the web app's sign-in instead. */

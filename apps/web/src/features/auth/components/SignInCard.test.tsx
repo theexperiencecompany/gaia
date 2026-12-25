@@ -7,16 +7,23 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 
-const { sendEmailCode, signInWithEmailCode, assign } = vi.hoisted(() => ({
-  sendEmailCode: vi.fn(),
-  signInWithEmailCode: vi.fn(),
-  assign: vi.fn(),
-}));
+const { sendEmailCode, signInWithEmailCode, assign, replace, isElectron } =
+  vi.hoisted(() => ({
+    replace: vi.fn(),
+    isElectron: { value: false },
+    sendEmailCode: vi.fn(),
+    signInWithEmailCode: vi.fn(),
+    assign: vi.fn(),
+  }));
 
 vi.mock("@/features/auth/api/authApi", () => ({
   authApi: { sendEmailCode, signInWithEmailCode },
 }));
 vi.mock("@/lib/api/client", () => ({ apiBaseUrl: "https://api.test/api/v1" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
+vi.mock("@/hooks/useElectron", () => ({
+  useElectron: () => ({ isElectron: isElectron.value }),
+}));
 vi.mock("next/image", () => ({ default: () => null }));
 // jsdom draws nothing: the animation never arrives, and the card has to work without it.
 vi.mock("@rive-app/webgl2", () => ({}));
@@ -152,5 +159,13 @@ describe("SignInCard", () => {
     render(<SignInCard hasFailed />);
 
     expect(screen.getByText(/That didn’t go through/)).toBeTruthy();
+  });
+
+  it("sends the desktop app to its own page, where Google opens in a browser", () => {
+    isElectron.value = true;
+    render(<SignInCard hasFailed />);
+    isElectron.value = false;
+
+    expect(replace).toHaveBeenCalledWith("/desktop-login?error=1");
   });
 });

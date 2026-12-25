@@ -75,7 +75,9 @@
   }
 
   p {
-    margin-top: 12px;
+    max-width: 480px;
+    margin: 12px auto 0;
+    text-wrap: balance;
     font-size: 17px;
     letter-spacing: -0.011em;
     color: #eaf5ff;

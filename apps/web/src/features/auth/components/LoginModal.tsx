@@ -3,7 +3,11 @@
 import { Modal } from "@heroui/react";
 import { Login02Icon } from "@icons";
 import { RaisedButton } from "@/components/ui/raised-button";
-import { LOGIN_PATH, SIGNUP_PATH } from "@/features/auth/constants";
+import {
+  DESKTOP_LOGIN_PATH,
+  LOGIN_PATH,
+  SIGNUP_PATH,
+} from "@/features/auth/constants";
 import {
   useLoginModal,
   useLoginModalActions,
@@ -74,7 +78,7 @@ function SignInButton({ onSignIn }: Readonly<{ onSignIn: () => void }>) {
   const router = useRouter();
   const { isElectron } = useElectron();
   // The desktop app has a card of its own there.
-  const destination = isElectron ? "/desktop-login" : LOGIN_PATH;
+  const destination = isElectron ? DESKTOP_LOGIN_PATH : LOGIN_PATH;
 
   return (
     <RaisedButton
