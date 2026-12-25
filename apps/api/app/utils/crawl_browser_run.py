@@ -24,6 +24,9 @@ _ANSWER_MARGIN_SECONDS = 15.0
 #: Fetched by a page but never part of its text.
 _UNREAD_RESOURCES = ("image", "media", "font")
 
+#: What crawl4ai itself uses when a caller gives no config.
+_CRAWL4AI_DEFAULTS = CrawlerRunConfig()
+
 
 class _ApiError(BaseModel):
     code: int
@@ -65,9 +68,10 @@ class BrowserRunCrawlerStrategy(AsyncCrawlerStrategy):
         await self._http.aclose()
 
     @override
-    async def crawl(self, url: str, **kwargs: CrawlerRunConfig) -> AsyncCrawlResponse:
+    async def crawl(
+        self, url: str, *, config: CrawlerRunConfig = _CRAWL4AI_DEFAULTS, **_: object
+    ) -> AsyncCrawlResponse:
         """Return the page's HTML after its scripts ran, with the site's own status and final address."""
-        config = kwargs["config"]
         timeout_ms = min(int(config.page_timeout), _MAX_PAGE_TIMEOUT_MS)
         response = await self._http.post(
             browser_run_content_url(),
