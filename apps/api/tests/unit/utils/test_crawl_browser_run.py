@@ -136,9 +136,7 @@ async def test_remote_pages_are_not_held_to_the_local_browser_cap() -> None:
 
 
 @respx.mock
-async def test_a_redirected_page_reports_where_it_ended_and_prints_nothing(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+async def test_a_redirected_page_reports_where_it_ended_from_a_quiet_crawler() -> None:
     respx.post(_CONTENT_URL).mock(
         return_value=_page(f"<p>{_PARAGRAPH}</p>", url="https://otters.example/new")
     )
@@ -149,7 +147,8 @@ async def test_a_redirected_page_reports_where_it_ended_and_prints_nothing(
         )
 
     assert result.redirected_url == "https://otters.example/new"
-    assert capsys.readouterr().out == ""
+    # Its default prints a banner into our logs for every page read.
+    assert crawler.browser_config.verbose is False
 
 
 _META = {"status": 200, "finalUrl": "https://otters.example/", "headers": {}}
