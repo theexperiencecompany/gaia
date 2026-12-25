@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Final
 
 from app.constants import fixed_messages as words
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
     TASK_RUN_SUMMARY_MAX_CHARS,
@@ -21,15 +22,13 @@ from app.constants.tasks import (
     TriggerStatus,
     WatchTemplate,
 )
-from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.notification.notification_models import notification_id
-from app.models.outbox_models import Owed, WatchNews
+from app.models.outbox_models import TaskMessage
 from app.models.task_models import (
     TaskDocument,
     TaskEventDocument,
@@ -41,14 +40,15 @@ from app.models.task_models import (
     WatchSource,
 )
 from app.models.workflow_execution_models import RunMode
+from app.models.workflow_models import TriggerType
 from app.services.tasks.engine.closing import close
+from app.services.tasks.engine.delivering import owe_result
 from app.services.tasks.engine.one_by_one import one_by_one
-from app.services.tasks.keeping_up import count, state_changed
+from app.services.tasks.keeping_up import state_changed
 from app.services.tasks.state import has_nothing_left
 from app.services.tasks.watching.looked import Finding
 from app.utils.general_utils import clip_text
 from app.utils.timezone import Timezone
-from shared.py.analytics.catalog.tasks import TaskRan
 from shared.py.ids import new_object_id
 from shared.py.wide_events import log
 
@@ -77,7 +77,7 @@ async def tell_finding(
     if is_wanted and trigger.set_by is TriggerSetter.USER:
         url = finding.entries[0].link if len(finding.entries) == 1 else None
         run = await _write_down(task, trigger, told, now)
-        await _owe(task, run.id, watch.source.label, told, url or watch.source.url)
+        await _owe(task, run.id, told, url or watch.source.url)
     elif not is_wanted:
         said = words.WATCH_HAPPENED_IN_TIME.format(says=finding.text)
         await _write_down(task, trigger, said, now, delivery=None)
@@ -100,7 +100,7 @@ async def tell_never(
     day = Timezone.parse_strict(user.timezone if user else None).format(by, "%A %d %B, %H:%M")
     told = words.WATCH_NEVER.format(day=day, sentence=watch.sentence)
     run = await _write_down(task, trigger, told, now)
-    await _owe(task, run.id, watch.source.label, told, watch.source.url)
+    await _owe(task, run.id, told, watch.source.url)
     await _count(task, trigger, now, is_over=True, has_work=False)
 
 
@@ -118,8 +118,7 @@ async def tell_back(
         await _write_down(task, trigger, told, now)
     else:
         told = words.WATCH_BACK.format(label=watch.source.label, says=value or "nothing new")
-    key = f"{trigger.id}:back:{now.isoformat()}"
-    await _owe(task, key, watch.source.label, told, watch.source.url)
+    await _owe(task, f"{trigger.id}:back:{now.isoformat()}", told, watch.source.url)
 
 
 @unit_of_work
@@ -167,7 +166,7 @@ async def _tell_blind(seen: TaskTriggerDocument, now: datetime) -> bool:
     told = (words.SITE_DOWN if is_site else words.WATCH_BLIND).format(label=label, why=why)
     if is_site:
         await _write_down(task, trigger, told, now)
-    await _owe(task, f"{trigger.id}:blind:{now.isoformat()}", label, told, watch.source.url)
+    await _owe(task, f"{trigger.id}:blind:{now.isoformat()}", told, watch.source.url)
     if is_site:
         await _count(task, trigger, now, is_over=False, has_work=False)
     return True
@@ -243,7 +242,6 @@ async def _write_down(
 ) -> TaskRunDocument:
     """Keep what a watch had to say among the task's runs, as one that is over."""
     state_changed(task.user_id)
-    count(task.user_id, TaskRan(trigger_type=RunCause.WATCH.value, is_system=False))
     return await task_run_repository.create(
         TaskRunDocument(
             id=new_object_id(),
@@ -263,17 +261,18 @@ async def _write_down(
     )
 
 
-async def _owe(task: TaskDocument, key: str, title: str, told: str, url: str | None) -> None:
-    """Owe the user a message; it is sent once however often it is tried."""
-    news = WatchNews(
+async def _owe(task: TaskDocument, about: str, told: str, url: str | None) -> None:
+    """Owe the user a message, with the page it was seen on; it is sent once however often it is tried."""
+    message = told if url is None else f"{told}\n{url}"
+    owed = TaskMessage(
         user_id=task.user_id,
         task_id=task.id,
-        id=notification_id(task.user_id, "watch", key),
-        title=title,
-        message=told,
-        url=url,
+        about=f"watch:{about}",
+        message=message,
+        message_class=ProactiveMessageClass.ROUTINE,
+        trigger_type=TriggerType.TODO_TRIGGER,
     )
-    await outbox_repository.add([Owed(payload=news, key=news.id)], user_id=task.user_id)
+    await owe_result(task, [message], owed)
 
 
 async def _start_work(
@@ -314,5 +313,7 @@ async def _count(
         return
     left = (await task_trigger_repository.for_tasks(task.user_id, [task.id])).get(task.id, [])
     is_busy = await task_run_repository.live(task.id) is not None
-    if has_nothing_left(left) and not is_busy:
+    # An answer of theirs that no run has read yet is something left.
+    is_waiting = await task_event_repository.is_anything_waiting(task.id)
+    if has_nothing_left(left) and not is_busy and not is_waiting:
         await close(task, TaskCompleter.GAIA, now)

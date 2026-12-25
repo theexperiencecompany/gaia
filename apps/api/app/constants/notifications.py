@@ -190,8 +190,6 @@ class LinkPurpose(StrEnum):
     RECONNECT = "reconnect"
     #: The plans page, to move to Pro.
     UPGRADE = "upgrade"
-    #: The page a watch read, or the entry it found there.
-    WATCHED_PAGE = "watched_page"
 
 
 #: The label of each link's button: a control's name, never part of the message.
@@ -204,7 +202,6 @@ LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.OPEN_HOLO_CARD: "See your holo card",
     LinkPurpose.RECONNECT: "Reconnect {name}",
     LinkPurpose.UPGRADE: "Upgrade to Pro",
-    LinkPurpose.WATCHED_PAGE: "Open the page",
 }
 
 #: The worker job that tells a user's gathered asks, and the prefix of the key marking one waiting.

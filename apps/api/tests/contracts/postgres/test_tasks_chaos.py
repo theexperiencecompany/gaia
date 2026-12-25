@@ -97,9 +97,8 @@ NEVER = {
     "something a watch saw that nobody is told": """
         SELECT r.id FROM task_runs r WHERE r.cause = 'watch' AND r.run_mode = 'system'
           AND r.delivery IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.effect = 'watch_news'
-                          AND o.payload ->> 'task_id' = r.task_id
-                          AND o.payload ->> 'message' = r.summary)""",
+          AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.effect = 'task_message'
+                          AND o.payload ->> 'about' = 'watch:' || r.id)""",
 }
 
 #: Every rule in one round trip, each row led by its rule's place in NEVER.
@@ -382,12 +381,14 @@ async def _settle(life: Life) -> None:
         left = {(str(row[0]), str(row[1])): bool(row[2]) for row in rows}
     kept = [each for each in life.accepted if each[0].removeprefix("mail-") in life.tasks]
     async with world.db.connect() as connection:
-        unread = await connection.scalar(
+        unread = await connection.execute(
             text(
-                "SELECT count(*) FROM task_events WHERE ready_at IS NOT NULL AND handled_at IS NULL"
+                "SELECT event_key, payload::text FROM task_events"
+                " WHERE ready_at IS NOT NULL AND handled_at IS NULL"
             )
         )
-    assert unread == 0, "an answer or a watched change was never used"
+        unused = [tuple(row) for row in unread]
+    assert unused == [], "an answer or a watched change was never used"
     assert Counter(left.keys()) == Counter(kept), "an email was lost"
     assert [each for each in kept if not left[each]] == [], "an email was never dealt with"
     async with world.db.connect() as connection:

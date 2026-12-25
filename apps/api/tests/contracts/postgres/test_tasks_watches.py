@@ -10,18 +10,26 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMLESS, HOUR, ME, MINUTE, World
 from tests.helpers import at
 
 from app.constants.tasks import TASK_TRIGGERS_MAX, TaskNeed, TriggerStatus
+from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
-from app.models.task_models import RunResult, TaskTriggerDocument, TaskTriggerUpdate
+from app.models.task_models import (
+    RunResult,
+    TaskAnswer,
+    TaskTriggerDocument,
+    TaskTriggerUpdate,
+)
 from app.models.workflow_execution_models import RunEndReason
 from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest
 from app.services.tasks import making, writing
+from app.services.tasks.engine import delivering
 from app.services.tasks.reading import get_task
 from app.services.tasks.watching import checking
 from app.services.tasks.watching.checking import check_due
@@ -386,6 +394,44 @@ async def test_a_site_that_moves_all_its_links_has_nothing_new(world: World) -> 
     assert world.told(task) == ["New on Open jobs: Editor"]
 
 
+async def test_what_a_watch_tells_comes_with_the_page_it_was_seen_on(world: World) -> None:
+    _price(world, "$120")
+    _jobs(world, ("1", "Cook"), ("2", "Driver"))
+    await world.watch(**_below(100))
+    await world.watch(**HIRING)
+    _price(world, "$95")
+    _jobs(world, ("3", "Baker"), ("1", "Cook"), ("2", "Driver"))
+    await world.live_through(HOUR)
+    async with world.db.connect() as connection:
+        owed = await connection.execute(
+            text("SELECT payload ->> 'message' FROM outbox WHERE effect = 'task_message'")
+        )
+        said = {str(message) for (message,) in owed}
+    assert said == {
+        f"Desk: $95 (was $120)\n{SHOP}",
+        "New on Open jobs: Baker\nhttps://jobs.example/job/3",
+    }
+
+
+@pytest.mark.parametrize("delivery", ["silent", "brief"])
+async def test_a_task_that_tells_later_or_not_at_all_sends_nothing_by_itself(
+    world: World, delivery: str
+) -> None:
+    _price(world, "$120")
+    task = await world.watch(**_below(100))
+    await world.change(task, delivery=delivery)
+    _price(world, "$95")
+    with patch.object(delivering, "brief_carries_today", AsyncMock(return_value=True)):
+        await world.live_through(HOUR)
+    assert world.told(task) == []
+    [run] = await world.runs(task)
+    assert run.summary == "Desk: $95 (was $120)"
+    async with world.db.connect() as connection:
+        held = await connection.execute(text("SELECT text FROM pending_brief_items"))
+        texts = [str(row[0]) for row in held]
+    assert texts == ([f"Desk: $95 (was $120)\n{SHOP}"] if delivery == "brief" else [])
+
+
 async def test_only_what_counts_is_told_and_what_may_count_is_told_with_the_doubt(
     world: World,
 ) -> None:
@@ -729,6 +775,21 @@ async def test_a_task_with_more_to_do_tells_at_once_and_then_works(world: World)
     assert world.told(task) == ["Desk: $60 (was $120)"]
     assert set(world.worked_on(task)) == {"Desk: $60 (was $120)"}
     assert len([run for run in await world.runs(task) if run.run_mode.value != "system"]) > 1
+
+
+async def test_a_finding_does_not_close_a_task_whose_answer_nobody_read_yet(world: World) -> None:
+    _price(world, "$120")
+    task = await world.watch(**_below(100))
+    _price(world, "$95")
+    world.now += HOUR
+    await task_event_repository.answer(
+        ME, task, "a1", TaskAnswer(note="and find a chair"), world.now
+    )
+    with world.web.open():
+        await check_due(world.now)
+    assert not await _is_done(task)
+    await world.live_through(HOUR)
+    assert "a1" in {key for keys in world.read.values() for key in keys}
 
 
 async def test_a_busy_moment_gives_the_work_back_and_the_watch_goes_on(world: World) -> None:

@@ -215,7 +215,7 @@ class World:
                 text(
                     "SELECT * FROM (SELECT id::text, payload ->> 'task_id' AS task,"
                     " payload ->> 'message' AS said, created_at AS at FROM outbox"
-                    " WHERE effect = 'watch_news'"
+                    " WHERE effect = 'task_message' AND payload ->> 'about' LIKE 'watch:%'"
                     " UNION ALL SELECT e.id, e.task_id, 'work: ' || coalesce(e.payload ->> 'change',"
                     " e.payload ->> 'why', 'look'), e.received_at FROM task_events e"
                     " JOIN task_triggers g ON g.id = e.trigger_id"
@@ -223,7 +223,8 @@ class World:
                 )
             )
             for heard_id, task_id, said, _ in rows:
-                self.changes[str(heard_id)] = (str(task_id), str(said))
+                # The page it was seen on follows the words, on a line of its own.
+                self.changes[str(heard_id)] = (str(task_id), str(said).split("\nhttp")[0])
 
     async def change(self, task_id: str, **fields: object) -> None:
         with self.clock():

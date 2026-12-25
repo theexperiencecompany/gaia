@@ -20,24 +20,6 @@ down_revision: str | Sequence[str] | None = "0043_playbooks_from_runs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_EFFECTS = (
-    "apple_ended_email",
-    "inbox_desk_provision",
-    "paid_person_sync",
-    "provider_account_revoke",
-    "seller_overlap",
-    "subscription_welcome_email",
-    "subscription_workflow_sync",
-    "support_emails",
-    "task_asks",
-    "task_held_results",
-    "task_listener",
-    "task_message",
-    "task_offer",
-    "task_reminder",
-    "task_run",
-    "tell",
-)
 _PROVEN_AT = "When it was last proven to be looking at the right thing"
 
 
@@ -92,12 +74,9 @@ def upgrade() -> None:
         postgresql_where=sa.text("blind_told_at IS NULL"),
     )
     _breaking("ban-drop-table", "DROP TABLE task_watch_items")
-    _admit("outbox", "effect", (*_EFFECTS, "watch_news"))
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM outbox WHERE effect = 'watch_news'")
-    _admit("outbox", "effect", _EFFECTS)
     op.create_table(
         "task_watch_items",
         sa.Column("trigger_id", sa.Text(), nullable=False),
@@ -168,11 +147,3 @@ def _end_watches() -> None:
 def _breaking(rule: str, statement: str) -> None:
     """Run a change squawk flags for old clients: the code that read it ships with this revision."""
     op.execute(f"-- squawk-ignore {rule}\n{statement}")
-
-
-def _admit(table: str, column: str, values: Sequence[str]) -> None:
-    """Replace a column's list of values, in one transaction, so no write meets neither."""
-    name = f"{table}_{column}_check"
-    listed = ", ".join(f"'{value}'" for value in sorted(values))
-    _breaking("ban-drop-constraint", f"ALTER TABLE {table} DROP CONSTRAINT {name}")
-    op.create_check_constraint(op.f(name), table, f"{column} IN ({listed})")

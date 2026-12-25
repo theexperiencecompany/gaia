@@ -160,21 +160,6 @@ class TaskReminder(OutboxPayload):
     is_follow_up: bool = False
 
 
-class WatchNews(OutboxPayload):
-    """Tell the user what a watch saw, or that it can't see; the words are written already."""
-
-    effect: ClassVar[OutboxEffect] = OutboxEffect.WATCH_NEWS
-
-    user_id: str
-    task_id: str
-    #: The notification's id, so sending it again sends nothing twice.
-    id: str
-    title: str
-    message: str
-    #: The page it was seen on.
-    url: str | None = None
-
-
 class TellOwed(OutboxPayload):
     """Hand a message for the user to the writer; the tell's own id keeps it to once."""
 
