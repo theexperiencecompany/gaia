@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.runnables import RunnableBinding
 import pytest
 
 from app.constants.chat import ConversationSource
@@ -251,7 +252,8 @@ def test_a_fresh_self_host_boots_with_no_llm_and_folds_with_the_one_saved_later(
     assert isinstance(ports.runner, CommsGraphRunner)
     with patch.object(composition, "init_llm", return_value=saved_later):
         fold_model = ports.runner._fold().model
-    assert fold_model is saved_later
+    assert isinstance(fold_model, RunnableBinding)
+    assert fold_model.bound is saved_later
 
 
 def test_the_production_log_reads_the_conversation_log_repository_on_the_runtime_clock() -> None:
