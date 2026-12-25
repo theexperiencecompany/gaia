@@ -101,7 +101,7 @@ export default function SkillsManagement() {
       </div>
 
       {/* Tabs, search, and New skill share one row. */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-sm:flex-wrap">
         <Tabs
           className={pageTabs.base({
             className: shapeVariants({ shape: "pill", className: "shrink-0" }),

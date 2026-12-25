@@ -688,7 +688,7 @@ function TermsClosing() {
       <h2 className="mt-6 mb-2 text-xl font-semibold">
         20. Contact Information
       </h2>
-      <p>
+      <p className="mb-20">
         For any questions, concerns, or notices regarding this Agreement, please
         contact us at:
         <br />
