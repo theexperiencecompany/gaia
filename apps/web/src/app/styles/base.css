@@ -387,41 +387,6 @@
     background: color-mix(in srgb, var(--color-ink-strong) 25%, transparent);
   }
 
-  /* Reserves the scrollbar gutter so content never shifts, but keeps the thumb
-     invisible until the scroll container is hovered. Lets sibling scroll areas
-     coexist without both thumbs showing at once. */
-  .scrollbar-hover {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-  }
-
-  .scrollbar-hover::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  .scrollbar-hover::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .scrollbar-hover::-webkit-scrollbar-thumb {
-    background: transparent;
-    border-radius: 100px;
-    transition: background 0.2s ease;
-  }
-
-  .scrollbar-hover:hover {
-    scrollbar-color: var(--color-line-strong) transparent;
-  }
-
-  .scrollbar-hover:hover::-webkit-scrollbar-thumb {
-    background: var(--color-line-strong);
-  }
-
-  .scrollbar-hover:hover::-webkit-scrollbar-thumb:hover {
-    background: var(--color-ink-faint);
-  }
-
   .maplibregl-popup-content {
     @apply bg-transparent! shadow-none! p-0! rounded-none!;
   }

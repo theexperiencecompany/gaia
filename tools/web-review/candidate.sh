@@ -7,7 +7,7 @@
 #   <web-dir>  an apps/web directory holding a finished `next build` (.next/standalone, .next/static, public)
 #              built with NEXT_PUBLIC_API_BASE_URL=http://localhost:8100/api/v1/ (stack.sh build does this)
 #   <port>     a free localhost port to serve it on (not 3210/3211/8100)
-#   <area>     inventory areas: marketing auth chat todos calendar workflows app settings onboarding "desktop popup"
+#   <area>     inventory areas: marketing auth chat tasks app settings onboarding "desktop popup"
 #
 # Reuses the main review's seed, inventory, states and v2 shots (hardlinked, read-only), captures the
 # candidate twice for those areas, and writes report/areas/<name>.json plus diff PNGs in the candidate dir.
