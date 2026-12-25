@@ -3,7 +3,7 @@
   "name": "LM Studio",
   "domain": "lmstudio.ai",
   "tagline": "Desktop app for running open models locally, plus the Bionic agent",
-  "description": "LM Studio is a desktop app that downloads and runs open models on your own computer and serves them over a local API; its newer Bionic app is an agent for work and code. GAIA is a personal assistant that acts across your email, calendar and todos on its own.",
+  "description": "LM Studio is a desktop app that runs open models on your own computer; its newer Bionic app is an agent with Gmail and Calendar connectors. GAIA is a personal assistant that acts across your email, calendar and todos on its own.",
   "metaTitle": "LM Studio Alternative: An Assistant That Acts for You",
   "metaDescription": "LM Studio runs open models locally; Bionic adds an agent for work and code. GAIA works across your email, calendar and todos. Compare scope, license and price.",
   "keywords": [
@@ -16,7 +16,7 @@
     "personal AI assistant",
     "AI assistant for email and calendar"
   ],
-  "intro": "LM Studio is one of the most popular ways to run open models on your own computer. You download a model, chat with it, connect MCP servers and serve it over an OpenAI-compatible API, with llama.cpp and MLX under the hood. Its newer app, Bionic, adds an agent for documents, slides, PDFs and code. GAIA solves a different problem. It is not a model runner: it is a personal assistant that sorts your Gmail each day, handles calendar changes, tracks todos and runs workflows when something happens in a connected app. If you want to run models locally and tinker, LM Studio is the better tool. If you want email, calendar and todos handled without you driving each step, GAIA is built for that.",
+  "intro": "LM Studio is one of the most popular ways to run open models on your own computer. You download a model, chat with it, connect MCP servers and serve it over an OpenAI-compatible API, with llama.cpp and MLX under the hood. Its newer app, Bionic, adds an agent for documents, slides and code, with Gmail and Google Calendar connectors and an iPhone app. GAIA solves a different problem. It is not a model runner: it is a personal assistant that sorts your Gmail each day, handles calendar changes, tracks todos and runs workflows when something happens in a connected app. If you want to run models locally and tinker, LM Studio is the better tool. If you want email, calendar and todos handled without you driving each step, GAIA is built for that.",
   "rows": [
     {
       "feature": "Core approach",
@@ -25,33 +25,33 @@
     },
     {
       "feature": "Email and inbox",
-      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends mail; drafts wait in Gmail",
-      "competitor": "No email or inbox feature is described on lmstudio.ai as of 2026-12-19"
+      "gaia": "With Gmail connected, the inbox desk sorts each new email every day into reply (a todo plus a drafted reply), act (a todo due on the deadline), FYI or junk. It never sends on its own; drafts wait in Gmail",
+      "competitor": "Bionic added a Gmail connector in December 2026 and can work with drafts; no daily inbox sorting is described"
     },
     {
       "feature": "Calendar",
       "gaia": "Creates, moves and checks events in Google Calendar and Outlook from plain requests; a scheduled workflow can list overlapping meetings and propose which to move, and you approve",
-      "competitor": "No calendar feature is described on lmstudio.ai as of 2026-12-19"
+      "competitor": "Bionic added a Google Calendar connector in December 2026; Outlook and rescheduling workflows are not listed"
     },
     {
       "feature": "Tasks and daily briefing",
       "gaia": "Tracked todos plus Todoist, Linear, Asana, ClickUp, Trello and Google Tasks; a morning briefing shows what needs your decision, what GAIA is handling and the day's calendar",
-      "competitor": "Bionic organizes work as projects and sessions and can run several sessions in parallel; no todo list or daily briefing is described"
+      "competitor": "Bionic organizes work as projects and sessions and lists automations among its skills; no todo list or daily briefing is described"
     },
     {
       "feature": "Memory",
       "gaia": "Long-term memory of preferences, people and plans across chats; you can view, edit and delete each memory",
-      "competitor": "Manages chats and presets; long-term memory of people and plans is not described on lmstudio.ai"
+      "competitor": "Bionic can search past session transcripts; long-term memory of people and plans is not listed on lmstudio.ai"
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear and Jira, plus any MCP server",
-      "competitor": "Connects MCP servers to local models and integrates with Codex, Claude Code and OpenClaw; local OpenAI-compatible API plus Python and TypeScript SDKs"
+      "gaia": "Built-in connections including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira and more, plus any MCP server",
+      "competitor": "Gmail, Google Drive and Google Calendar connectors, MCP servers, and links to Codex, Claude Code and OpenClaw; OpenAI-compatible API and Python and TypeScript SDKs"
     },
     {
       "feature": "Where it runs and self-hosting",
-      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on WhatsApp, Telegram and iMessage. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
-      "competitor": "Runs on macOS, Windows and Linux. Models run on your machine, on LM Studio's cloud with zero data retention, or on another device through LM Link"
+      "gaia": "Hosted web and desktop apps (macOS, Windows, Linux) with chat on iMessage, WhatsApp, Telegram, Slack and Discord. Self-host with Docker (8 GB RAM, 2+ cores) on OpenAI, OpenRouter, Gemini, any OpenAI-compatible gateway or local Ollama",
+      "competitor": "Runs on macOS, Windows and Linux, with Bionic for iPhone and iPad. Models run on your machine, on LM Studio's cloud with zero data retention, or on another device through LM Link"
     },
     {
       "feature": "License",
@@ -61,7 +61,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one Pro plan at ${{PRO_MONTHLY_PRICE}}/month (monthly or yearly billing), plus Enterprise for teams; no free hosted plan. Self-hosting under PolyForm Noncommercial is free for noncommercial use, plus your own model costs",
-      "competitor": "Bionic Free plan at $0 runs local models; Bionic+ is a paid monthly plan and Pro is $100/month for cloud models (lmstudio.ai/pricing, 2026-12-19)"
+      "competitor": "LM Studio's Bionic has a Free plan that runs local models; Bionic+ and Pro are paid plans that add cloud models"
     }
   ],
   "gaiaAdvantages": [
@@ -73,17 +73,17 @@
   "competitorAdvantages": [
     "Runs open models fully on your own hardware with llama.cpp and MLX, and downloads models inside the app",
     "Strong developer tooling: the lms CLI, Python and TypeScript SDKs and an OpenAI-compatible local server",
-    "Bionic's Free plan at $0 runs local models and offline voice transcription, with cloud inference on a zero-data-retention basis"
+    "LM Studio's free Bionic plan runs local models and offline voice transcription, and paid plans add cloud inference with zero data retention"
   ],
   "verdict": "Pick LM Studio if your goal is to run open models on your own machine, test them, or build on a local API. Pick GAIA if you want an assistant that works through your Gmail, calendar and todos on its own and keeps drafts and approvals in your hands. The two can sit side by side: GAIA's self-hosted version can use a local Ollama model, and LM Studio is a good place to try models.",
   "faqs": [
     {
       "question": "Is LM Studio a personal AI assistant?",
-      "answer": "LM Studio is mainly a tool for running open models locally. Its newer Bionic app is an agent for work and code, such as documents, slides, PDFs and coding. As of 2026-12-19, lmstudio.ai does not describe inbox triage, calendar management or a daily briefing. GAIA is built around those jobs."
+      "answer": "LM Studio started as a tool for running open models locally. Its newer Bionic app is an agent for work and code, with Gmail, Google Drive and Google Calendar connectors added in December 2026. A daily inbox sort or briefing is not described on lmstudio.ai. GAIA is built around those jobs."
     },
     {
       "question": "Is GAIA better than LM Studio for email and calendar?",
-      "answer": "For email and calendar, yes, because that is what GAIA does. With Gmail connected, its inbox desk sorts new email each day into reply, act, FYI or junk and leaves drafts in Gmail. It creates and moves events in Google Calendar and Outlook. LM Studio is the better choice for running and testing models locally."
+      "answer": "For daily email and calendar work, yes. Bionic now connects to Gmail and Google Calendar, but GAIA is built around them. With Gmail connected, its inbox desk sorts new email each day into reply, act, FYI or junk and leaves drafts in Gmail. It creates and moves events in Google Calendar and Outlook. LM Studio is the better choice for running and testing models locally."
     },
     {
       "question": "Can GAIA run on local models like LM Studio does?",
@@ -91,7 +91,7 @@
     },
     {
       "question": "What does LM Studio cost compared with GAIA?",
-      "answer": "On lmstudio.ai/pricing as of 2026-12-19, Bionic has a Free plan at $0 for local models, Bionic+ as a paid monthly plan and Pro at $100/month for cloud models. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. Self-hosting GAIA is free for personal and other noncommercial use under the PolyForm Noncommercial license."
+      "answer": "LM Studio's Bionic has a Free plan for local models, and paid Bionic+ and Pro plans for cloud models. Hosted GAIA is one Pro plan at ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan. Self-hosting GAIA is free for personal and other noncommercial use under the PolyForm Noncommercial license."
     },
     {
       "question": "Is LM Studio open source?",

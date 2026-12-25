@@ -6,10 +6,10 @@
   "tagline": "Engineering issue tracking built for teams — not personal productivity",
   "painPoints": [
     "Linear's cycles, projects, and triage workflows are designed for engineering sprints — solo users and non-eng teams get complexity they don't need",
-    "No email integration: action items from Gmail threads require manual copy into Linear issues",
-    "No calendar awareness — Linear doesn't know if you're in meetings all day and can't adjust workload suggestions accordingly",
-    "Pricing is per-seat, making it expensive for small teams or individuals who just want clean task management",
-    "No AI that proactively surfaces what to work on — Linear shows your backlog, but you decide priorities manually"
+    "Email becomes issues only through intake addresses, not by watching your own Gmail inbox",
+    "No calendar planning is listed on its site as of December 2026",
+    "Linear's Free plan stops at 2 teams and 250 issues; paid plans are per user",
+    "Linear's AI agents work on team issues, not on what you should do across your whole day"
   ],
   "metaTitle": "Linear Alternative in {{CURRENT_YEAR}}: AI Tasks for Solo Devs",
   "metaDescription": "Linear is built for engineering sprints. GAIA handles your tasks, email, and calendar together and creates tasks from Gmail. See why.",
@@ -30,14 +30,14 @@
     "Switching between Linear and a calendar app to plan your day"
   ],
   "gaiaAdvantages": [
-    "GAIA handles personal tasks, email, and calendar together: Linear handles only engineering issues",
+    "GAIA handles personal tasks, email, and calendar together: Linear centres on product work",
     "Tasks created automatically from emails and meeting action items without manual entry",
     "Proactive workload awareness: GAIA knows your calendar is full and adjusts task surfacing",
     "Source-available and self-hostable; Linear is closed-source SaaS",
     "Flat ${{PRO_MONTHLY_PRICE}}/month Pro pricing vs Linear's per-seat model"
   ],
   "migrationSteps": [
-    "Export your current Linear issues as CSV and import task titles and descriptions into GAIA",
+    "Export your Linear issues and ask GAIA to add the tasks from that file",
     "Connect Gmail so GAIA can auto-create tasks from emails that previously became Linear issues manually",
     "Link Google Calendar so GAIA can surface today's tasks against your available time blocks",
     "Use GAIA's daily briefing to replace the Linear inbox triage routine"
@@ -49,15 +49,15 @@
     },
     {
       "question": "Can GAIA integrate with Linear?",
-      "answer": "GAIA supports deep integrations via MCP. While direct Linear sync depends on available MCP connectors, GAIA can capture action items from email and meetings and manage them independently, reducing your reliance on Linear for personal task tracking."
+      "answer": "Yes. Linear is a built-in GAIA connection, so GAIA can create and update issues, and Linear events can start GAIA workflows. GAIA can also capture action items from email and meetings."
     },
     {
       "question": "Is there a free Linear alternative?",
-      "answer": "Linear's free plan is limited to small teams and lacks advanced features. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, but it is source-available — you can self-host it free for non-commercial use (plus your own model API costs) via Docker."
+      "answer": "Linear has a free plan with unlimited members, capped at 2 teams and 250 issues. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, but it is source-available, you can self-host it free for non-commercial use (plus your own model API costs) via Docker."
     },
     {
       "question": "Why do solo developers leave Linear?",
-      "answer": "Solo developers often find Linear's team constructs (cycles, triage, projects) add process overhead without benefit. They want fast task capture, keyboard shortcuts, and a clean UI — but also email and calendar integration that Linear doesn't provide."
+      "answer": "Solo developers often find Linear's team constructs (cycles, triage, projects) add process overhead without benefit. They want fast task capture, keyboard shortcuts, and a clean UI, but also help with their own inbox and calendar, which Linear does not list."
     }
   ],
   "comparisonRows": [
@@ -74,12 +74,12 @@
     {
       "feature": "Email integration",
       "gaia": "Action items lifted from email into tracked tasks automatically, with no inbox gap",
-      "competitor": "No email integration or inbox management"
+      "competitor": "Creates issues from email sent to a team intake address (Linear Asks adds more); no personal inbox management listed"
     },
     {
       "feature": "AI features",
-      "gaia": "AI that executes: drafts, schedules, and follows up across tools, beyond triage suggestions and summaries",
-      "competitor": "AI triage suggestions, duplicate detection, issue summarization, and Linear AI for drafting issue descriptions"
+      "gaia": "AI that drafts, schedules, and follows up across your own apps, not only inside the tracker",
+      "competitor": "Linear Agent, agent automations for triage, Triage Intelligence and a cloud coding agent that works on issues"
     },
     {
       "feature": "Workflow automation",
@@ -104,7 +104,8 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing; enterprise tiers available."
+      "competitor": "Linear has a free plan with unlimited members; paid per-seat plans above it, including enterprise"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

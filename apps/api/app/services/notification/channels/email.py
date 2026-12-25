@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Protocol, override
 
 from app.config.settings import settings
+from app.constants.email import EMAIL_TOPICS, EmailKind
 from app.constants.log_tags import LogTag
 from app.constants.notifications import DeliveryChannelType, NotificationChannel, NotificationKind
 from app.db.repositories.users import user_repository
@@ -28,10 +29,7 @@ from app.models.notification.notification_models import (
 from app.services.email.service import can_email_users, send_email
 from app.services.notification.channels.base import ChannelAdapter
 from app.services.notification.email_templates import render_plain_notification_email
-from app.services.notification.unsubscribe import (
-    build_unsubscribe_headers,
-    build_unsubscribe_url,
-)
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from shared.py.wide_events import log
 
 _DEFAULT_SUBJECT = "GAIA"
@@ -39,6 +37,11 @@ _DEFAULT_SUBJECT = "GAIA"
 
 class RenderableEmail(Protocol):
     """An email ready to send once its recipient's unsubscribe link is known."""
+
+    @property
+    def kind(self) -> EmailKind:
+        """What the email is, which decides the topic that turns it off."""
+        ...
 
     def render(self, unsubscribe_url: str) -> tuple[str, str]:
         """Return the email's (subject, html)."""
@@ -56,6 +59,7 @@ class PlainEmail:
 
     title: str
     body: str
+    kind: EmailKind
     #: The subject when it is not the title.
     subject: str | None = None
 
@@ -90,7 +94,13 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
         renderer = self._renderers.get(details.kind) if details is not None else None
         if renderer is None:
             content = notification.content
-            return PlainEmail(title=content.title, body=content.body, subject=content.email_subject)
+            quiet_brief = details is not None and details.kind is NotificationKind.BRIEFING_NOTE
+            return PlainEmail(
+                title=content.title,
+                body=content.body,
+                kind=EmailKind.BRIEF if quiet_brief else EmailKind.NOTIFICATION,
+                subject=content.email_subject,
+            )
         return await renderer(notification)
 
     @override
@@ -103,15 +113,18 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
         if user is None:
             return self._skipped("email: no user on file")
 
-        subject, html = content.render(build_unsubscribe_url(user_id))
-        await send_email(
+        topic = EMAIL_TOPICS[content.kind]
+        if topic is None:
+            raise ValueError(f"a {content.kind} email is not a notification")
+        subject, html = content.render(build_unsubscribe_url(user_id, topic))
+        owed = await send_email(
             EmailMessage(
                 sender=settings.EMAIL_FROM,
                 to=[user.email],
                 subject=subject,
                 html=html,
-                headers=build_unsubscribe_headers(user_id),
             ),
+            kind=content.kind,
             user_id=user_id,
         )
-        return self._success()
+        return self._success() if owed else self._skipped(f"email: {topic} is turned off")

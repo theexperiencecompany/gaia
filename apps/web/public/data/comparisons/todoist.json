@@ -5,7 +5,7 @@
   "tagline": "Popular task management app",
   "description": "Todoist is a well-designed task manager for organizing to-dos. GAIA goes beyond task lists by using AI to create, prioritize, and execute tasks across your entire workflow.",
   "metaTitle": "Todoist vs GAIA: Tasks Created From Email",
-  "metaDescription": "Todoist vs GAIA: Todoist stores tasks you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "Todoist vs GAIA: Todoist is a task manager with AI capture and automations; GAIA triages your email, manages tasks and runs workflows across your tools.",
   "keywords": [
     "GAIA vs Todoist",
     "AI task management",
@@ -13,7 +13,7 @@
     "task automation AI",
     "Todoist vs GAIA"
   ],
-  "intro": "Todoist is one of the most polished task management apps available. It nails the basics: clean design, natural language input, projects, labels, filters, and reliable cross-platform sync. Millions of people rely on it daily, and for good reason. But Todoist is fundamentally a place where you organize tasks yourself. GAIA takes a different approach: it creates tasks from your emails, prioritizes based on context, automates follow-ups, and connects task management to your entire digital workflow.",
+  "intro": "Todoist is one of the most polished task management apps available. It nails the basics: clean design, natural language input, projects, labels, filters, and reliable cross-platform sync. Millions of people rely on it daily, and for good reason. It now has voice capture, AI email-to-task and, in beta, automations, but it is still built around your task lists. GAIA takes a different approach: it reads your inbox to create tasks, prioritizes based on context, automates follow-ups, and connects task management to your entire digital workflow.",
   "rows": [
     {
       "feature": "Core approach",
@@ -23,27 +23,27 @@
     {
       "feature": "Task creation",
       "gaia": "AI auto-creates tasks from emails, messages, and calendar events",
-      "competitor": "Manual task creation with natural language date parsing"
+      "competitor": "Quick Add with natural language, Ramble voice capture, and tasks pulled from forwarded email, photos and files"
     },
     {
       "feature": "Prioritization",
       "gaia": "AI analyzes context, deadlines, and dependencies to surface what matters now",
-      "competitor": "Manual priority levels (P1-P4) and user-defined filters"
+      "competitor": "Priority levels (P1-P4) and filters you set; Automations (beta) can raise the priority of overdue tasks"
     },
     {
       "feature": "Email integration",
       "gaia": "Reads emails, creates tasks automatically, drafts replies, triages inbox",
-      "competitor": "Forward emails to Todoist to create tasks manually"
+      "competitor": "Forwarded emails become tasks with AI on paid plans, plus Gmail and Outlook add-ons to add tasks"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automated workflows that connect tasks to actions across tools",
-      "competitor": "No workflow automation; integrates with Zapier/IFTTT for basic triggers"
+      "competitor": "Todoist Automations (beta, Pro and Business) runs multi-step routines across apps like Gmail and Google Sheets"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep integrations with AI-powered orchestration via MCP",
-      "competitor": "80+ integrations focused on task input and sync"
+      "competitor": "120+ integrations, ChatGPT and Claude connectors, and an official MCP server"
     },
     {
       "feature": "Collaboration",
@@ -70,11 +70,11 @@
     "Karma system and productivity tracking features",
     "Simpler learning curve for straightforward task management"
   ],
-  "verdict": "Choose Todoist if you want a reliable, beautifully designed task manager where you control every item. Choose GAIA if you want AI that creates tasks from your emails, prioritizes based on real context, and automates the work that follows each task.",
+  "verdict": "Choose Todoist if you want a reliable, beautifully designed task manager where you control every item. Choose GAIA if you want AI that reads your inbox, creates tasks, prioritizes based on real context, and automates the work that follows each task.",
   "faqs": [
     {
       "question": "Can GAIA replace Todoist?",
-      "answer": "GAIA includes AI-powered task management that goes beyond what Todoist offers in terms of automation and intelligence. However, Todoist has a more polished manual task entry experience and better offline support. GAIA also integrates with Todoist, so you can use both together."
+      "answer": "GAIA includes AI-powered task management that goes further than Todoist in reading your inbox and acting on it. However, Todoist has a more polished manual task entry experience and better offline support. GAIA also integrates with Todoist, so you can use both together."
     },
     {
       "question": "Does GAIA integrate with Todoist?",

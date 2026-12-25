@@ -3,13 +3,13 @@
   "name": "n8n",
   "domain": "n8n.io",
   "category": "automation",
-  "tagline": "Source-available workflow automation with self-hosting and 400+ integrations",
+  "tagline": "Source-available AI agent and workflow platform with 500+ integrations",
   "painPoints": [
     "Requires technical knowledge to self-host and maintain",
     "Visual node editor has a steep learning curve for non-developers",
-    "No proactive personal AI assistant features beyond automation",
-    "Cloud version is expensive for what self-hosted n8n provides",
-    "No memory or context awareness between workflow executions"
+    "Built for designing agents and workflows, not a ready-made personal assistant",
+    "Cloud plans are counted in executions, and self-hosting means running it yourself",
+    "Memory is set up per agent you design, not ready-made across your day"
   ],
   "metaTitle": "Best n8n Alternative in {{CURRENT_YEAR}}",
   "metaDescription": "Looking for an n8n alternative? GAIA is source-available AI that triages email, manages tasks, and runs workflows across your tools. Self-hostable.",
@@ -27,7 +27,7 @@
     "natural language automation",
     "Zapier alternative with AI reasoning"
   ],
-  "whyPeopleLook": "n8n is beloved by developers and technical users who want source-available workflow automation they can self-host and customize. But its visual node editor, JavaScript code nodes, and self-hosting requirements make it inaccessible to non-technical users. People searching for n8n alternatives often want something that provides the openness and self-hosting of n8n but with a more accessible interface — preferably with AI reasoning built in rather than requiring manual JavaScript logic.",
+  "whyPeopleLook": "n8n is beloved by developers and technical users who want a source-available platform for agents and workflows they can self-host and customize. It now drafts setups from a description, but you still design, test and publish each one. People searching for n8n alternatives often want something open and self-hostable that works as a ready-made assistant, without building workflows first.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Self-hosted automation for email, calendar, and task workflows",
@@ -46,7 +46,7 @@
     "Identify n8n workflows that handle personal email, calendar, or task automation",
     "Recreate those workflows in GAIA using natural language descriptions",
     "Keep n8n for complex technical workflows, custom code nodes, and dev integrations",
-    "Connect GAIA and n8n via webhooks for hybrid automation architecture"
+    "Connect GAIA to n8n's MCP server for hybrid automation"
   ],
   "faqs": [
     {
@@ -59,43 +59,43 @@
     },
     {
       "question": "Can GAIA and n8n work together?",
-      "answer": "Yes. GAIA can trigger n8n workflows via webhooks, and n8n can send data to GAIA. Many users use GAIA as the personal AI assistant layer while n8n handles complex backend automation."
+      "answer": "Yes. GAIA can connect to n8n's built-in MCP server and use the workflows you make available there. Many users use GAIA as the personal AI assistant layer while n8n handles complex backend automation."
     },
     {
       "question": "Is self-hosting GAIA as complex as self-hosting n8n?",
-      "answer": "GAIA's self-hosting involves Docker Compose with FastAPI, PostgreSQL, MongoDB, Redis, and other services. It is comparable in complexity to n8n's self-hosted setup. Both require some technical familiarity with containers and server management."
+      "answer": "GAIA's self-hosting uses Docker Compose with FastAPI, PostgreSQL, Redis and other services. It has more moving parts than a basic n8n setup. Both require some technical familiarity with containers and server management."
     }
   ],
   "comparisonRows": [
     {
       "feature": "Core approach",
       "gaia": "Productivity automation you describe in words, with AI deciding each step instead of fixed branches",
-      "competitor": "Visual workflow builder for deterministic if-this-then-that automation"
+      "competitor": "Platform for AI agents and workflows, built visually or by describing them"
     },
     {
       "feature": "Intelligence",
       "gaia": "Reasoning between actions from live email, calendar, and task context, not static data routing",
-      "competitor": "Rule-based core plus an AI Agent builder with memory and tools, and an in-editor AI Assistant that drafts workflows"
+      "competitor": "Rule-based core plus an AI Agent builder with memory and tools, and an in-editor AI Assistant (in preview) that drafts workflows"
     },
     {
       "feature": "Workflow creation",
       "gaia": "Workflows from conversation with no nodes to wire, so non-technical users automate like developers",
-      "competitor": "Drag-and-drop visual editor plus an AI Assistant that builds workflows from a description"
+      "competitor": "Drag-and-drop visual editor plus an AI Assistant (in preview) that builds workflows from a description"
     },
     {
       "feature": "Email handling",
       "gaia": "Inbox rules that understand content and act: triage, drafts, follow-ups, beyond forward-or-transform",
-      "competitor": "Triggers on new email, applies predefined rules to forward or transform data"
+      "competitor": "Triggers on new email; rules and AI agent steps can sort it and draft replies once set up"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Assistant that watches and nudges unprompted, beyond executing only when a trigger fires",
-      "competitor": "Agents act when a trigger fires within a designed workflow; no always-on monitoring outside defined flows"
+      "competitor": "Agents and workflows run on the schedules, webhooks and events you design"
     },
     {
       "feature": "Integrations",
       "gaia": "Email, calendar, tasks, and chat in one personal stack, alongside broad API connectivity",
-      "competitor": "400+ integrations with extensive API support"
+      "competitor": "500+ native integrations, any API over HTTP, and MCP"
     },
     {
       "feature": "Source-available",
@@ -104,8 +104,9 @@
     },
     {
       "feature": "Self-hosting",
-      "gaia": "Self-hostable personal automation with no DevOps overhead for everyday workflows",
+      "gaia": "Self-hostable personal assistant with the AI model you choose",
       "competitor": "Full self-hosting with Docker support"
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

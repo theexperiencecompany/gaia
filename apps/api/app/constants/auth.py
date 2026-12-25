@@ -72,6 +72,27 @@ CONNECT_HANDBACK_TTL_SECONDS = 600
 DESKTOP_NONCE_MAX_LENGTH = 64
 
 
+# Email-code sign-in on our own login card. WorkOS mails the code and expires it.
+EMAIL_CODE_PATTERN = r"^\d{6}$"
+EMAIL_CODE_TTL_SECONDS = 600
+# Wrong guesses one address gets before its codes stop working: at a million codes, 5 are nothing.
+EMAIL_CODE_MAX_ATTEMPTS = 5
+# Codes one address is mailed per window, so nobody can fill a stranger's inbox.
+EMAIL_CODE_MAX_SENDS = 5
+EMAIL_CODE_SEND_WINDOW_SECONDS = 3600
+# Per network address, on top of the per-email counts above. An office or a mobile carrier is
+# one address for everybody on it, so these only stop a flood.
+EMAIL_CODE_SEND_RATE_LIMIT = "30/hour"
+EMAIL_CODE_VERIFY_RATE_LIMIT = "60/hour"
+
+
+class LoginProvider(StrEnum):
+    """Where a sign-in in the browser lands: WorkOS's full login page, or Google's own."""
+
+    AUTHKIT = "authkit"
+    GOOGLE = "google"
+
+
 class MobileLoginProvider(StrEnum):
     """The sign-in buttons on the phone's login screen."""
 
@@ -119,3 +140,6 @@ WORKOS_JWKS_REFRESH_COOLDOWN_SECONDS = 5
 # A key fetch holds the shared client's lock and a worker thread; bound it so a
 # WorkOS outage fails auth fast instead of queueing every request behind it.
 WORKOS_JWKS_FETCH_TIMEOUT_SECONDS = 5
+
+# Days between a person deleting their account and its erasure; signing in and restoring undoes it until then.
+ACCOUNT_DELETION_GRACE_DAYS = 14

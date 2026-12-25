@@ -95,3 +95,16 @@ Source: https://openclaw.ai/, https://en.wikipedia.org/wiki/OpenClaw, https://em
 - Proactive background execution (cron/heartbeat) across 10+ messaging channels
 - 50+ integrations, 100+ community AgentSkills; can self-generate new capabilities
 - No unified view, no formal approval flow; purely chat-driven interface
+
+## Rechecked 2026-12-25
+Status: Live. OpenClaw was described as a developer framework with no memory, no proactivity and no phone apps; it is now a full assistant with all three, and GAIA was credited with a mobile app.
+
+- OpenClaw is an AI assistant with chat apps and native apps. "OpenClaw is an open-source AI assistant that runs on your own computer and meets you in the channels you already use" (https://github.com/openclaw/openclaw/blob/main/README.md)
+- Native apps for macOS, iOS, Android, Windows, Linux. "plus native apps for macOS, iOS, Android, Windows, and Linux." (https://github.com/openclaw/openclaw/blob/main/README.md)
+- Desktop setup needs no terminal. "The app guides you to your first chat. No terminal needed." (https://openclaw.ai)
+- Mobile app needs a computer running OpenClaw. "Pair the mobile app with OpenClaw running on a computer." (https://openclaw.ai)
+- Gmail integration. "Read, draft, and manage email." (https://openclaw.ai)
+- Schedules and events. "OpenClaw can run work on a schedule, react to events, and follow standing instructions." (https://docs.openclaw.ai/automation)
+- A proactive check job ships turned off. "A new install has one Proactive check job, turned off." (https://docs.openclaw.ai/gateway/heartbeat)
+- Memory is stored as Markdown files. "OpenClaw remembers things by writing plain Markdown files in your agent's workspace" (https://docs.openclaw.ai/concepts/memory)
+- MIT, run by the OpenClaw Foundation. "MIT © OpenClaw Foundation." (https://github.com/openclaw/openclaw/blob/main/README.md)

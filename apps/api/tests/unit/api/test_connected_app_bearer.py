@@ -1,6 +1,8 @@
 """The /mcp branch of the auth middleware: a connected app's bearer, and nothing else, signs it in."""
 
 from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI, Request
@@ -14,7 +16,7 @@ from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_AUTH_PROVIDER
 from app.core.request_context import get_authenticated_user
 from app.models.connected_app_models import ConnectedAppScope
-from app.models.user_models import UserDocument
+from app.models.user_models import AccountDeletionState, UserDocument
 from app.services.connected_apps.access import ConnectedAppCaller, ConnectedAppPrincipal
 
 pytestmark = pytest.mark.unit
@@ -128,6 +130,25 @@ class TestChallenge:
 
 
 class TestSignedIn:
+    async def test_an_app_of_an_account_being_deleted_is_refused_and_keeps_its_token(
+        self, resolve: AsyncMock
+    ) -> None:
+        locked = AccountDeletionState(erase_after=datetime(2027, 1, 7, tzinfo=UTC))
+        resolve.return_value = replace(
+            CALLER, user=CALLER.user.model_copy(update={"deletion": locked})
+        )
+
+        async with _client() as client:
+            response = await client.post("/mcp", headers={"Authorization": "Bearer live"})
+
+        assert response.status_code == 403
+        assert "www-authenticate" not in response.headers
+        body = response.json()
+        assert (body["message"], body["code"]) == (
+            "This account is being deleted",
+            "ACCOUNT_BEING_DELETED",
+        )
+
     async def test_a_live_token_runs_the_request_as_the_user_with_the_grant_on_the_request(
         self, resolve: AsyncMock
     ) -> None:
