@@ -4914,7 +4914,7 @@
     "metaTitle": "O que é OpenAI Dots no ChatGPT? Planos e limites",
     "metaDescription": "Um dot é o assistente proativo da OpenAI no ChatGPT, com computador próprio na nuvem. Veja quais planos incluem, como mandar mensagem e onde ele para.",
     "definition": "Os dots são os assistentes proativos da OpenAI no ChatGPT. O seu dot aprende o que importa para você, trabalha no próprio computador na nuvem e volta com o trabalho pronto ou com uma pergunta, no ChatGPT, no Slack ou no Teams.",
-    "extendedDescription": "Um dot difere de um chat comum em um ponto: ele não para quando a conversa acaba. Você conta o que importa e conecta seus apps. Depois ele fica atento a coisas para fazer, trabalha nelas e traz o resultado.\n\nO que ele faz: os exemplos da própria OpenAI são perceber uma conta que subiu, pedir que cubram um preço, cobrar retornos e montar um site pequeno. Ele tem navegador próprio e pode usar mais de 4.000 apps. Você também pode deixar que ele use seu computador.\n\nQuem tem um: maiores de 18 anos no ChatGPT Plus, Pro, Business e Enterprise. Desde 14 de dezembro de 2026 isso inclui o EEE, o Reino Unido e a Suíça. O plano grátis não tem.\n\nOnde ele para: há um limite diário para trabalhos mais pesados. Ações que podem compartilhar informações ou afetar suas contas são conferidas com as suas regras, e algumas precisam da sua aprovação. Mandar mensagem de texto ao dot é uma beta para alguns usuários Pro nos Estados Unidos, Canadá e México, em conversa individual.",
+    "extendedDescription": "Um dot difere de um chat comum em um ponto: ele não para quando a conversa acaba. Você conta o que importa e conecta seus apps. Depois ele fica atento a coisas para fazer, trabalha nelas e traz o resultado.\n\nO que ele faz: os exemplos da própria OpenAI são perceber uma conta que subiu, pedir que cubram um preço, cobrar retornos e montar um site pequeno. Ele tem navegador próprio e pode usar mais de 4.000 apps. Você também pode deixar que ele use seu computador.\n\nQuem tem um: maiores de 18 anos no ChatGPT Plus, Pro, Business e Enterprise. Desde 14 de dezembro de 2026 isso inclui o EEE, o Reino Unido e a Suíça. O ChatGPT Free e o Go não têm.\n\nOnde ele para: há um limite diário para trabalhos mais pesados. Ações que podem compartilhar informações ou afetar suas contas são conferidas com as suas regras, e algumas precisam da sua aprovação. Mandar mensagem de texto ao dot é uma beta para alguns usuários Pro nos Estados Unidos, Canadá e México, em conversa individual.",
     "keywords": [
       "openai dots",
       "o que é openai dots",
@@ -4923,11 +4923,11 @@
       "mandar mensagem para o dot",
       "agente de ia dots"
     ],
-    "howGaiaUsesIt": "O GAIA funciona com a mesma ideia fora do ChatGPT. Você manda mensagem no iMessage, WhatsApp, Telegram, Slack ou Discord, ele toca a tarefa e pergunta antes de qualquer coisa sair. O código é público, então dá para hospedar por conta própria.",
+    "howGaiaUsesIt": "O GAIA funciona com a mesma ideia fora do ChatGPT. Você manda mensagem no iMessage, WhatsApp, Telegram, Slack ou Discord, ele toca a tarefa e confirma com você quando algo não está coberto pelo que você pediu. O código é público, então dá para hospedar por conta própria.",
     "faqs": [
       {
         "question": "Os dots do ChatGPT são grátis?",
-        "answer": "Não. Eles vêm no ChatGPT Plus, Pro, Business e Enterprise sem custo extra, e o plano grátis não inclui."
+        "answer": "Não. Eles vêm no ChatGPT Plus, Pro, Business e Enterprise sem custo extra, e o ChatGPT Free e o Go não incluem."
       },
       {
         "question": "Como mando mensagem para o meu dot?",
@@ -4954,7 +4954,7 @@
       "meta muse índia",
       "muse whatsapp"
     ],
-    "howGaiaUsesIt": "Muse e GAIA são o mesmo tipo de coisa: um assistente pessoal que faz o trabalho e confirma com você antes. O GAIA é feito por outra empresa e vive em mais lugares, incluindo iMessage, Telegram, Slack e Discord, além do WhatsApp. O código é público, então você pode rodar no seu próprio servidor.",
+    "howGaiaUsesIt": "Muse e GAIA são o mesmo tipo de coisa: um assistente pessoal que faz o trabalho e confirma com você quando precisa. O GAIA é feito por outra empresa e vive em mais lugares, incluindo iMessage, Telegram, Slack e Discord, além do WhatsApp. O código é público, então você pode rodar no seu próprio servidor.",
     "faqs": [
       {
         "question": "O Meta Muse é grátis?",
@@ -4989,7 +4989,7 @@
       "claude duet app",
       "claude duet vs claude"
     ],
-    "howGaiaUsesIt": "O GAIA segue o mesmo princípio: percebe o que precisa ser feito e toca, depois confirma com você antes de qualquer coisa sair. Você fala com ele pelo iMessage, WhatsApp, Telegram, Slack ou Discord, e ele foi pensado tanto para a sua vida quanto para o trabalho. O código é público, e você pode hospedar.",
+    "howGaiaUsesIt": "O GAIA segue o mesmo princípio: percebe o que precisa ser feito e toca, e consulta você antes que qualquer coisa que você não pediu saia. Você fala com ele pelo iMessage, WhatsApp, Telegram, Slack ou Discord, e ele foi pensado tanto para a sua vida quanto para o trabalho. O código é público, e você pode hospedar.",
     "faqs": [
       {
         "question": "Quanto custa o Claude Duet?",
@@ -5024,7 +5024,7 @@
       "grok bot imessage",
       "grok bot planos"
     ],
-    "howGaiaUsesIt": "O GAIA dá conta do mesmo tipo de trabalho com um assistente só no lugar de um time. Você diz o que precisa, ele planeja os passos e toca tarefas lado a lado, e pergunta antes de qualquer coisa sair no seu nome. Funciona no iMessage e no Slack, e também no WhatsApp, Telegram e Discord.",
+    "howGaiaUsesIt": "O GAIA dá conta do mesmo tipo de trabalho com um assistente só no lugar de um time. Você diz o que precisa, ele planeja os passos e toca tarefas lado a lado, e confirma com você antes de qualquer coisa que você não tenha pedido claramente. Funciona no iMessage e no Slack, e também no WhatsApp, Telegram e Discord.",
     "faqs": [
       {
         "question": "Qual é a diferença entre Grok e Grok Bot?",
@@ -5194,7 +5194,7 @@
     "metaTitle": "O que era ChatGPT Atlas? O que houve e o que o substitui",
     "metaDescription": "ChatGPT Atlas foi um produto de IA que já foi encerrado. Saiba o que houve, o que ele fazia e para quais assistentes os usuários migraram, incluindo o GAIA.",
     "definition": "ChatGPT Atlas foi um produto de IA encerrado em agosto de 2026. Seus ex-usuários em busca de um assistente mais profundo costumam chegar a ferramentas abertas como GAIA.",
-    "extendedDescription": "Atlas teve seu momento e depois se foi. O encerramento de agosto de 2026 deixou usuários com hábitos construídos sobre um produto que já não abre.\n\nEncerramentos seguem um padrão: exporte o que puder, ache o equivalente vivo mais próximo e reconstrua o fluxo. Os usuários que se recuperam antes escolhem ferramentas que ninguém pode tirar.\n\nEsse último ponto favorece source-available. Um assistente auto-hospedado segue funcionando sem importar o roteiro de uma empresa, que é justo a garantia que usuários de Atlas aprenderam a querer.",
+    "extendedDescription": "O Atlas teve seu momento e depois se foi. A OpenAI anunciou a descontinuação em julho de 2026, e o navegador parou de funcionar em agosto de 2026, deixando usuários com hábitos construídos em torno de um produto que já não abre.\n\nA OpenAI indica o app desktop do ChatGPT e a extensão do Chrome. Outros aproveitam a mudança para escolher uma nova ferramenta: guardar o que exportaram, achar o equivalente vivo mais próximo e reconstruir o fluxo.\n\nAlguns preferem ferramentas source-available. Um assistente auto-hospedado continua funcionando, seja qual for a decisão de uma empresa sobre seu roteiro.",
     "keywords": [
       "chatgpt atlas",
       "o que era chatgpt atlas",
@@ -5206,11 +5206,11 @@
     "faqs": [
       {
         "question": "O que aconteceu com ChatGPT Atlas?",
-        "answer": "ChatGPT Atlas encerrou em agosto de 2026. Seus usuários precisam exportar dados e mudar para um produto vivo."
+        "answer": "O ChatGPT Atlas foi encerrado em agosto de 2026. Abas e histórico não foram transferidos automaticamente; a OpenAI explica como importar favoritos e senhas que você exportou antes."
       },
       {
         "question": "O que substitui ChatGPT Atlas?",
-        "answer": "GAIA é toda source-available e auto-hospedável, então nenhum fim tira ela de você. Cobre e-mail, agenda, tarefas e memória em diversas ferramentas."
+        "answer": "A OpenAI indica aos usuários o app desktop do ChatGPT e a extensão do Chrome. O GAIA é outra opção: source-available (PolyForm Noncommercial) e auto-hospedável para uso pessoal, cobrindo e-mail, agenda, tarefas e memória."
       }
     ]
   },

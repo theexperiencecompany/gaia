@@ -63,7 +63,7 @@
     },
     {
       "question": "Is GAIA cheaper than Any.do Premium?",
-      "answer": "Any.do Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, memory, Deep integrations, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "Any.do Premium is a paid plan. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month but includes email management, calendar integration, memory, deep integrations, and workflow automation. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
     }
   ],
   "comparisonRows": [

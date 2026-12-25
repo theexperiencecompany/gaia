@@ -825,7 +825,7 @@
     "metaTitle": "Inbox Zeroとは？全メールに返信しなくていい理由",
     "metaDescription": "Inbox Zeroは、すべてのメールに返信するのではなく処理し切る考え方です。手作業で続かない理由と、GAIAが仕分け・下書き・アーカイブを担う方法を解説します。",
     "definition": "Inbox Zero is an email management approach where the goal is to keep your inbox empty or near-empty at all times by processing every message through a system of actions: reply, delegate, defer, archive, or delete.",
-    "extendedDescription": "Coined by productivity expert Merlin Mann, Inbox Zero is not about having zero emails. It is about having zero unprocessed emails. Every message in your inbox should be acted on: replied to, turned into a task, delegated, scheduled for later, or archived. The challenge is that processing 50 to 100 emails daily is exhausting and time-consuming. Most people abandon Inbox Zero within weeks because the manual effort is unsustainable. AI changes this equation by automating the processing step. An AI system can triage, categorize, draft replies, extract tasks, and archive messages, making Inbox Zero achievable without the daily grind.",
+    "extendedDescription": "生産性の専門家Merlin Mannが生み出したInbox Zeroは、メールをゼロ通にすることではありません。未処理のメールをゼロにすることです。受信トレイのすべてのメッセージには、返信する、タスクにする、任せる、後で対応する予定にする、アーカイブするなど、何らかの対応が必要です。問題は、毎日50〜100通のメールを処理するのは疲れるうえに時間がかかることです。手作業の負担が続かないため、ほとんどの人は数週間でInbox Zeroをやめてしまいます。AIは処理の工程を自動化することで、この状況を変えます。AIシステムがメールの仕分け、分類、返信の下書き、タスクの抽出、アーカイブを行えるため、日々の苦労なしにInbox Zeroを実現できます。",
     "keywords": [
       "Inbox Zero",
       "inbox zero method",
@@ -834,15 +834,15 @@
       "inbox zero AI",
       "email productivity"
     ],
-    "howGaiaUsesIt": "GAIA makes Inbox Zero sustainable by automating the processing step. It reads every incoming email, categorizes it by urgency and topic, drafts replies for your review, extracts action items into tasks, schedules follow-ups on your calendar, and archives processed messages. You start each day with a triaged inbox where every message has been processed. Instead of spending an hour clearing your inbox, you spend minutes reviewing GAIA's work and approving actions.",
+    "howGaiaUsesIt": "GAIAは処理の工程を自動化することで、Inbox Zeroを続けられるものにします。すべての受信メールを読み、緊急度と話題で分類し、確認用の返信を下書きし、アクションアイテムをタスクに抽出し、フォローアップをカレンダーに予定し、処理済みのメッセージをアーカイブします。",
     "faqs": [
       {
         "question": "Is Inbox Zero realistic?",
-        "answer": "With manual effort alone, most people find Inbox Zero unsustainable. With AI assistance from GAIA, it becomes practical. GAIA processes every email automatically: triaging, drafting replies, creating tasks, and archiving. You review and approve rather than doing everything manually."
+        "answer": "手作業だけでは、ほとんどの人にとってInbox Zeroは続きません。GAIAのAI支援があれば、現実的になります。GAIAは仕分け、返信の下書き、タスク作成、アーカイブと、すべてのメールを自動で処理します。すべてを手作業で行うのではなく、確認して承認するだけです。"
       },
       {
         "question": "How does GAIA help achieve Inbox Zero?",
-        "answer": "GAIA processes every incoming email by categorizing it, drafting a reply or flagging it for your attention, extracting action items into tasks, and archiving messages that need no response. This automated processing is what makes Inbox Zero achievable day after day."
+        "answer": "GAIAは、すべての受信メールを分類し、返信を下書きするか注意が必要なものとして印を付け、アクションアイテムをタスクに抽出し、返信が不要なメッセージをアーカイブして処理します。この自動処理により、Inbox Zeroを毎日達成できるようになります。"
       },
       {
         "question": "Does Inbox Zero mean I have to respond to every email?",
@@ -4889,7 +4889,7 @@
     "metaTitle": "ChatGPTのOpenAI Dotsとは？対応プランと利用の制限",
     "metaDescription": "dotは、専用のクラウドコンピュータを持つ、ChatGPTのプロアクティブなアシスタントです。対応プラン、テキストの送り方、できることと限界を解説します。",
     "definition": "Dotsは、ChatGPTに含まれるOpenAIのプロアクティブなアシスタントです。あなたのdotはあなたにとって大事なことを学び、クラウド上の専用コンピュータで作業して、仕上げた成果か質問を持って、ChatGPT、Slack、Teamsに戻ってきます。",
-    "extendedDescription": "dotが普通のチャットと違うのは1点です。会話が終わっても動きが止まりません。関心のあることを伝えてアプリを接続すると、やるべきことを見張り、取り組んで、結果を持ってきます。\n\nできること：OpenAI自身の例は、値上がりした請求に気づく、価格の一致を求める、フォローアップを進める、小さなWebサイトを作る、といったものです。専用のブラウザがあり、4,000以上のアプリを使えます。あなたのコンピュータを使わせることもできます。\n\n使える人：ChatGPT Plus、Pro、Business、Enterpriseを利用する18歳以上の人です。2026年12月14日からは、EEA、英国、スイスも含まれます。無料プランにはありません。\n\n限界：高度な作業には1日の上限があります。情報を共有したりアカウントに影響したりする可能性のある操作はあなたのルールに照らして確認され、一部は承認が必要です。dotへのテキストメッセージは、米国・カナダ・メキシコの一部のProユーザー向けの1対1のベータ版です。",
+    "extendedDescription": "dotが普通のチャットと違うのは1点です。会話が終わっても動きが止まりません。関心のあることを伝えてアプリを接続すると、やるべきことを見張り、取り組んで、結果を持ってきます。\n\nできること：OpenAI自身の例は、値上がりした請求に気づく、価格の一致を求める、フォローアップを進める、小さなWebサイトを作る、といったものです。専用のブラウザがあり、4,000以上のアプリを使えます。あなたのコンピュータを使わせることもできます。\n\n使える人：ChatGPT Plus、Pro、Business、Enterpriseを利用する18歳以上の人です。2026年12月14日からは、EEA、英国、スイスも含まれます。ChatGPT FreeとGoにはありません。\n\n限界：高度な作業には1日の上限があります。情報を共有したりアカウントに影響したりする可能性のある操作はあなたのルールに照らして確認され、一部は承認が必要です。dotへのテキストメッセージは、米国・カナダ・メキシコの一部のProユーザー向けの1対1のベータ版です。",
     "keywords": [
       "openai dots",
       "openai dots とは",
@@ -4898,11 +4898,11 @@
       "dot テキストメッセージ",
       "dots ai エージェント"
     ],
-    "howGaiaUsesIt": "GAIAは同じ考え方を、ChatGPTの外で実現します。iMessage、WhatsApp、Telegram、Slack、Discordでテキストを送ると仕事を進め、何かを外に出す前には確認します。コードは公開されているので、自分でホストできます。",
+    "howGaiaUsesIt": "GAIAは同じ考え方を、ChatGPTの外で実現します。iMessage、WhatsApp、Telegram、Slack、Discordでテキストを送ると仕事を進め、依頼した範囲に含まれないことがあれば確認します。コードは公開されているので、自分でホストできます。",
     "faqs": [
       {
         "question": "ChatGPTのdotは無料ですか？",
-        "answer": "いいえ。ChatGPT Plus、Pro、Business、Enterpriseに追加料金なしで含まれ、無料プランには含まれません。"
+        "answer": "いいえ。ChatGPT Plus、Pro、Business、Enterpriseに追加料金なしで含まれ、ChatGPT FreeとGoには含まれません。"
       },
       {
         "question": "dotにテキストメッセージを送るには？",
@@ -4929,7 +4929,7 @@
       "meta muse インド",
       "muse whatsapp"
     ],
-    "howGaiaUsesIt": "MuseとGAIAは同じ種類のものです。作業を実行し、その前にあなたに確認するパーソナルアシスタントです。GAIAは別の会社が作っていて、WhatsAppに加えてiMessage、Telegram、Slack、Discordなど、より多くの場所で使えます。コードは公開されているので、自分のサーバーで動かせます。",
+    "howGaiaUsesIt": "MuseとGAIAは同じ種類のものです。作業を実行し、必要なときはあなたに確認するパーソナルアシスタントです。GAIAは別の会社が作っていて、WhatsAppに加えてiMessage、Telegram、Slack、Discordなど、より多くの場所で使えます。コードは公開されているので、自分のサーバーで動かせます。",
     "faqs": [
       {
         "question": "Meta Museは無料ですか？",
@@ -4964,7 +4964,7 @@
       "claude duet アプリ",
       "claude duet claude 違い"
     ],
-    "howGaiaUsesIt": "GAIAも同じ考え方で動きます。必要なことに気づいて作業を進め、何かを外に出す前にはあなたに確認します。iMessage、WhatsApp、Telegram、Slack、Discordから使え、仕事と同じくらい生活のためにも作られています。コードは公開されていて、自分でホストできます。",
+    "howGaiaUsesIt": "GAIAも同じ考え方で動きます。必要なことに気づいて作業を進め、頼んでいないものを外に出す前にはあなたに確認します。iMessage、WhatsApp、Telegram、Slack、Discordから使え、仕事と同じくらい生活のためにも作られています。コードは公開されていて、自分でホストできます。",
     "faqs": [
       {
         "question": "Claude Duetの料金はいくらですか？",
@@ -4999,7 +4999,7 @@
       "grok bot imessage",
       "grok bot プラン"
     ],
-    "howGaiaUsesIt": "GAIAは同じような仕事を、チームではなく1つのアシスタントでこなします。必要なことを伝えれば手順を組み立てて複数の仕事を並行して進め、あなたの名前で何かを外に出す前には確認します。iMessageとSlackで使え、WhatsApp、Telegram、Discordにも対応しています。",
+    "howGaiaUsesIt": "GAIAは同じような仕事を、チームではなく1つのアシスタントでこなします。必要なことを伝えれば手順を組み立てて複数の仕事を並行して進め、はっきり頼まれていないことは実行前に確認します。iMessageとSlackで使え、WhatsApp、Telegram、Discordにも対応しています。",
     "faqs": [
       {
         "question": "GrokとGrok Botの違いは何ですか？",
@@ -5169,7 +5169,7 @@
     "metaTitle": "ChatGPT Atlasとは？終了の経緯と代わりの選択肢",
     "metaDescription": "ChatGPT Atlasはすでに終了したAI製品です。終了の経緯と機能、元ユーザーが乗り換えているGAIAなどのアシスタントを解説します。",
     "definition": "ChatGPT Atlasは2026年8月に終わったAIの品です。深い助手を探す元利用者はGAIAのような開けた道具に行き着くことが多くあります。",
-    "extendedDescription": "Atlasは時を得て、それから消えました。2026年8月の終わりは、開かなくなった品の上に積んだ習慣を使い手に残しました。\n\n終わりは型をたどります。出せる物を出し、一番近い生きる写しを見つけ、流れを作り直します。速く立ち直る使い手は、取り上げられない道具を選びます。\n\n最後の点が開かれた作りを後押しします。自分持ちの助手は会社の道筋にかかわらず動き続けます。その約束こそ、Atlasの使い手が欲しがると学んだものです。",
+    "extendedDescription": "Atlasには一時代があり、そして消えました。OpenAIは2026年7月に終了を発表し、ブラウザは2026年8月に使えなくなりました。利用者には、もう開かない製品を中心にした習慣が残りました。\n\nOpenAIはChatGPTのデスクトップアプリとChrome拡張機能を案内しています。これを機に新しいツールを選ぶ人もいます。書き出したものを手元に残し、いちばん近い現役のツールを見つけ、ワークフローを作り直します。\n\nソース公開型のツールを好む人もいます。セルフホストしたアシスタントは、企業がロードマップをどう決めても動き続けます。",
     "keywords": [
       "chatgpt atlas",
       "chatgpt atlas とは",
@@ -5181,11 +5181,11 @@
     "faqs": [
       {
         "question": "ChatGPT Atlasに何がありましたか。",
-        "answer": "ChatGPT Atlasは2026年8月に終わりました。使い手は出せる物を出して、生きる品へ移る必要があります。"
+        "answer": "ChatGPT Atlasは2026年8月に終了しました。タブと履歴は自動では移行されませんでした。以前に書き出したブックマークとパスワードの取り込み方は、OpenAIが説明しています。"
       },
       {
         "question": "ChatGPT Atlasの代わりは何ですか。",
-        "answer": "GAIAは全体が開かれ自分持ちできるので、終わりで取り上げられません。メールと予定と仕事と記憶を多数の道具で受け持ちます。"
+        "answer": "OpenAIは、ChatGPTのデスクトップアプリとChrome拡張機能を案内しています。GAIAも選択肢の一つで、ソース公開型（PolyForm Noncommercial）で個人利用はセルフホストでき、メール、カレンダー、タスク、メモリをカバーします。"
       }
     ]
   },

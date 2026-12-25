@@ -4985,7 +4985,7 @@
     "metaTitle": "ChatGPT의 OpenAI Dots란? 요금제와 사용 한도 정리",
     "metaDescription": "dot은 전용 클라우드 컴퓨터를 가진, ChatGPT 속 OpenAI의 능동형 어시스턴트예요. 포함 요금제, 문자 보내는 법, 하는 일과 한계를 알아보세요.",
     "definition": "Dots는 ChatGPT에 있는 OpenAI의 능동형 어시스턴트예요. 내 dot은 나에게 중요한 것을 배우고, 클라우드의 전용 컴퓨터에서 일한 뒤, 끝낸 결과나 질문을 가지고 ChatGPT, Slack, Teams에서 돌아와요.",
-    "extendedDescription": "dot이 일반 채팅과 다른 점은 하나예요. 대화가 끝나도 멈추지 않아요. 관심 있는 것을 말하고 앱을 연결하면, 할 일을 지켜보다가 처리하고 결과를 가져와요.\n\n하는 일: OpenAI가 든 예시는 오른 요금을 잡아내기, 가격 맞춤 요청하기, 후속 조치 챙기기, 작은 웹사이트 만들기예요. 자체 브라우저가 있고 4,000개 이상의 앱을 쓸 수 있어요. 내 컴퓨터도 쓰게 할 수 있어요.\n\n누가 쓰나: ChatGPT Plus, Pro, Business, Enterprise를 쓰는 18세 이상이에요. 2026년 12월 14일부터는 EEA, 영국, 스위스도 포함돼요. 무료 요금제에는 없어요.\n\n한계: 심층 작업에는 하루 한도가 있어요. 정보를 공유하거나 계정에 영향을 줄 수 있는 작업은 내 규칙에 비춰 확인하고, 일부는 승인이 필요해요. dot에게 문자를 보내는 것은 미국·캐나다·멕시코의 일부 Pro 사용자를 위한 일대일 베타예요.",
+    "extendedDescription": "dot이 일반 채팅과 다른 점은 하나예요. 대화가 끝나도 멈추지 않아요. 관심 있는 것을 말하고 앱을 연결하면, 할 일을 지켜보다가 처리하고 결과를 가져와요.\n\n하는 일: OpenAI가 든 예시는 오른 요금을 잡아내기, 가격 맞춤 요청하기, 후속 조치 챙기기, 작은 웹사이트 만들기예요. 자체 브라우저가 있고 4,000개 이상의 앱을 쓸 수 있어요. 내 컴퓨터도 쓰게 할 수 있어요.\n\n누가 쓰나: ChatGPT Plus, Pro, Business, Enterprise를 쓰는 18세 이상이에요. 2026년 12월 14일부터는 EEA, 영국, 스위스도 포함돼요. ChatGPT Free와 Go에는 없어요.\n\n한계: 심층 작업에는 하루 한도가 있어요. 정보를 공유하거나 계정에 영향을 줄 수 있는 작업은 내 규칙에 비춰 확인하고, 일부는 승인이 필요해요. dot에게 문자를 보내는 것은 미국·캐나다·멕시코의 일부 Pro 사용자를 위한 일대일 베타예요.",
     "keywords": [
       "openai dots",
       "openai dots란",
@@ -4994,11 +4994,11 @@
       "dot 문자 보내기",
       "dots ai 에이전트"
     ],
-    "howGaiaUsesIt": "GAIA는 ChatGPT 밖에서 같은 아이디어로 작동해요. iMessage, WhatsApp, Telegram, Slack, Discord에서 문자를 보내면 일을 진행하고, 무언가 나가기 전에 물어봐요. 코드가 공개되어 있어 직접 호스팅할 수 있어요.",
+    "howGaiaUsesIt": "GAIA는 ChatGPT 밖에서 같은 아이디어로 작동해요. iMessage, WhatsApp, Telegram, Slack, Discord에서 문자를 보내면 일을 진행하고, 요청한 범위에 없는 일이 생기면 먼저 물어봐요. 코드가 공개되어 있어 직접 호스팅할 수 있어요.",
     "faqs": [
       {
         "question": "ChatGPT dot은 무료인가요?",
-        "answer": "아니요. ChatGPT Plus, Pro, Business, Enterprise에 추가 비용 없이 포함되고, 무료 요금제에는 없어요."
+        "answer": "아니요. ChatGPT Plus, Pro, Business, Enterprise에 추가 비용 없이 포함되고, ChatGPT Free와 Go에는 포함되지 않아요."
       },
       {
         "question": "dot에게 문자는 어떻게 보내나요?",
@@ -5025,7 +5025,7 @@
       "meta muse 인도",
       "muse whatsapp"
     ],
-    "howGaiaUsesIt": "Muse와 GAIA는 같은 종류예요. 일을 직접 하고 먼저 확인을 받는 개인 어시스턴트예요. GAIA는 다른 회사가 만들었고 WhatsApp뿐 아니라 iMessage, Telegram, Slack, Discord 등 더 많은 곳에 있어요. 코드가 공개되어 있어 내 서버에서 실행할 수 있어요.",
+    "howGaiaUsesIt": "Muse와 GAIA는 같은 종류예요. 일을 직접 하고 필요할 때 확인을 받는 개인 어시스턴트예요. GAIA는 다른 회사가 만들었고 WhatsApp뿐 아니라 iMessage, Telegram, Slack, Discord 등 더 많은 곳에 있어요. 코드가 공개되어 있어 내 서버에서 실행할 수 있어요.",
     "faqs": [
       {
         "question": "Meta Muse는 무료인가요?",
@@ -5060,7 +5060,7 @@
       "claude duet 앱",
       "claude duet claude 차이"
     ],
-    "howGaiaUsesIt": "GAIA도 같은 원칙으로 작동해요. 해야 할 일을 알아차려 진행하고, 무언가가 나가기 전에 당신에게 확인해요. iMessage, WhatsApp, Telegram, Slack, Discord에서 만날 수 있고, 업무만큼 생활을 위해서도 만들어졌어요. 코드는 공개되어 있고 직접 호스팅할 수 있어요.",
+    "howGaiaUsesIt": "GAIA도 같은 원칙으로 작동해요. 해야 할 일을 알아차려 진행하고, 요청하지 않은 것이 나가기 전에 당신에게 확인해요. iMessage, WhatsApp, Telegram, Slack, Discord에서 만날 수 있고, 업무만큼 생활을 위해서도 만들어졌어요. 코드는 공개되어 있고 직접 호스팅할 수 있어요.",
     "faqs": [
       {
         "question": "Claude Duet은 얼마인가요?",
@@ -5095,7 +5095,7 @@
       "grok bot imessage",
       "grok bot 요금제"
     ],
-    "howGaiaUsesIt": "GAIA는 같은 종류의 일을 팀 대신 어시스턴트 하나로 해내요. 필요한 것을 말하면 단계를 계획해 여러 일을 나란히 처리하고, 당신의 이름으로 무언가 나가기 전에 물어봐요. iMessage와 Slack에서 작동하고, WhatsApp, Telegram, Discord에서도 써요.",
+    "howGaiaUsesIt": "GAIA는 같은 종류의 일을 팀 대신 어시스턴트 하나로 해내요. 필요한 것을 말하면 단계를 계획해 여러 일을 나란히 처리하고, 분명히 부탁하지 않은 일은 하기 전에 먼저 확인해요. iMessage와 Slack에서 작동하고, WhatsApp, Telegram, Discord에서도 써요.",
     "faqs": [
       {
         "question": "Grok과 Grok Bot의 차이는 무엇인가요?",
@@ -5262,10 +5262,10 @@
   },
   "chatgpt-atlas": {
     "term": "ChatGPT Atlas",
-    "metaTitle": "ChatGPT Atlas란: 2026년 8월 종료된 제품과 대안 정리",
-    "metaDescription": "ChatGPT Atlas는 2026년 8월에 종료된 AI 제품입니다. 무슨 일이 있었는지, 어떤 기능이었는지, 이전 사용자가 옮겨 가는 GAIA 같은 대안을 알아보세요.",
+    "metaTitle": "ChatGPT Atlas란? 무슨 일이 있었고 무엇이 대신하나",
+    "metaDescription": "ChatGPT Atlas는 이후 종료된 AI 제품입니다. 무슨 일이 있었는지, 어떤 기능이었는지, 이전 사용자가 GAIA를 비롯해 어떤 어시스턴트로 옮겨 가는지 알아보세요.",
     "definition": "ChatGPT Atlas는 2026년 8월에 끝난 AI 제품입니다. 깊은 조수를 찾는 예전 사용자는 GAIA 같은 열린 도구에 닿는 일이 많습니다.",
-    "extendedDescription": "Atlas는 때를 얻고 그 뒤에 사라졌습니다. 2026년 8월의 끝은 열리지 않는 제품 위에 쌓은 버릇을 사용자에게 남겼습니다.\n\n끝은 본을 따릅니다. 낼 수 있는 것을 내고 가장 가까운 살아 있는 본을 찾아 흐름을 다시 만듭니다. 빨리 일어서는 사용자는 빼앗기지 않는 도구를 고릅니다.\n\n마지막 점이 열린 구조를 떠받칩니다. 직접 두는 조수는 회사의 길에 상관없이 계속 움직입니다. 그 약속이야말로 Atlas 사용자가 원한다고 배운 것입니다.",
+    "extendedDescription": "Atlas는 한때를 누리고 사라졌습니다. OpenAI는 2026년 7월에 종료를 발표했고 브라우저는 2026년 8월에 작동을 멈췄습니다. 사용자에게는 더 이상 열리지 않는 제품을 중심으로 만든 습관이 남았습니다.\n\nOpenAI는 ChatGPT 데스크톱 앱과 Chrome 확장 프로그램을 안내합니다. 어떤 사람은 이 기회에 새 도구를 고릅니다. 내보낸 것을 보관하고, 가장 가까운 살아 있는 대체품을 찾고, 워크플로를 다시 만듭니다.\n\n소스 공개형 도구를 선호하는 사람도 있습니다. 셀프 호스팅 어시스턴트는 회사가 로드맵을 어떻게 정하든 계속 실행됩니다.",
     "keywords": [
       "chatgpt atlas",
       "chatgpt atlas란",
@@ -5277,11 +5277,11 @@
     "faqs": [
       {
         "question": "ChatGPT Atlas에 무슨 일이 있었나요?",
-        "answer": "ChatGPT Atlas는 2026년 8월에 끝났습니다. 사용자는 낼 수 있는 것을 내고 살아 있는 제품으로 옮겨야 합니다."
+        "answer": "ChatGPT Atlas는 2026년 8월에 종료되었습니다. 탭과 방문 기록은 자동으로 이전되지 않았으며, OpenAI는 미리 내보낸 북마크와 비밀번호를 가져오는 방법을 안내합니다."
       },
       {
         "question": "ChatGPT Atlas 대신 무엇이 있나요?",
-        "answer": "GAIA는 전체가 열려 있고 직접 둘 수 있으니 끝으로 빼앗기지 않습니다. 이메일과 일정과 할 일과 기억을 50개가 넘는 도구로 맡습니다."
+        "answer": "OpenAI는 사용자를 ChatGPT 데스크톱 앱과 Chrome 확장 프로그램으로 안내합니다. GAIA도 선택지입니다. 소스 공개형(PolyForm Noncommercial)이며 개인 용도로 셀프 호스팅할 수 있고, 이메일, 캘린더, 작업, 메모리를 다룹니다."
       }
     ]
   },
