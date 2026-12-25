@@ -69,21 +69,6 @@ async def test_a_page_that_changes_under_a_still_mouse_changes_its_shape() -> No
     await run.finish()
 
 
-async def test_a_phone_has_no_mouse_to_shape() -> None:
-    run = _Run()
-    _over(run, 2, 2, "pointer")
-    await run.start()
-    run.viewer.say(type="viewport", width=390, height=700)
-    await _settle()
-
-    run.viewer.say(type="mouse", event="mousePressed", x=2, y=2)
-    await _settle()
-
-    assert _shapes(run) == []
-    run.viewer.leave()
-    await run.finish()
-
-
 async def test_a_page_that_cannot_answer_keeps_the_shape_until_the_next_move(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

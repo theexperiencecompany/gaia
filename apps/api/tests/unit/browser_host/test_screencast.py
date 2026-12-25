@@ -19,6 +19,7 @@ from app.browser_host import (
     live_pace,
     live_stream,
     native_controls,
+    pointer_shape,
     screencast,
     typing_fields,
     viewer_notices,
@@ -778,6 +779,26 @@ async def test_the_view_shows_where_the_agent_points_and_clicks() -> None:
 
 
 @pytest.mark.regression
+@pytest.mark.parametrize("on_a_phone", [False, True])
+async def test_only_a_laptops_mouse_is_sent_the_shape_it_takes_where_it_is(
+    on_a_phone: bool,
+) -> None:
+    run = _Run()
+    over_a_link = f"{pointer_shape._SHAPE_SCRIPT}(2.0, 3.0)"
+    run.mux.evaluations[over_a_link] = {"result": {"value": "pointer"}}
+    await run.start()
+    if on_a_phone:
+        run.viewer.say(type="viewport", width=390, height=700)
+
+    run.viewer.say(type="mouse", event="mouseMoved", x=2, y=3)
+    await _settle()
+
+    shapes = [m["shape"] for m in run.viewer.sent if m["type"] == "pointer"]
+    assert shapes == ([] if on_a_phone else ["pointer"])
+    run.viewer.leave()
+    await run.finish()
+
+
 async def test_a_move_to_the_same_point_is_sent_again_so_the_idle_cursor_returns() -> None:
     run = _Run()
     await run.start()
