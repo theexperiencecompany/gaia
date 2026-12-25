@@ -27,6 +27,7 @@ from app.models.notification.notification_models import (
     NotificationStatus,
 )
 from app.models.short_link_models import DeletedTarget, ShortLinkTargetType
+from app.models.task_models import TaskEventDocument
 from app.models.todo_card_models import SubTask
 from app.models.workflow_models import WorkflowStep
 from tests.helpers import value_error_match
@@ -131,3 +132,23 @@ def test_a_skill_targets_an_integration_that_runs_a_subagent() -> None:
     with pytest.raises(ValidationError):
         Skill.model_validate({**fields, "integration_id": "no_such_integration"})
     assert Skill.model_validate(fields).target
+
+
+@pytest.mark.parametrize(
+    ("fields", "rule"),
+    [
+        ({"payload": {}}, "an answer has its own time"),
+        ({"trigger_id": "tr"}, "an event keeps its payload until handled"),
+        (
+            {"trigger_id": "tr", "payload": {}, "handled_at": NOW},
+            "an event keeps its payload until handled",
+        ),
+    ],
+    ids=["an-answer-without-its-time", "waiting-without-its-payload", "handled-and-still-kept"],
+)
+def test_a_task_event_keeps_what_its_run_needs(fields: dict[str, Any], rule: str) -> None:
+    event = {"id": "e", "user_id": OWNER, "task_id": "t", "event_key": "k"}
+
+    with pytest.raises(ValidationError, match=value_error_match(rule)):
+        TaskEventDocument.model_validate({**event, **fields})
+    assert TaskEventDocument.model_validate({**event, "payload": {}, "ready_at": NOW}).id == "e"
