@@ -1,3 +1,4 @@
+import { contrastRatio } from "@gaia/shared/utils/contrast";
 import { type Box, type Point, WORD_SIZE } from "./shapes";
 
 /** Where everything of the opening goes on one screen, in points. */
@@ -28,6 +29,9 @@ interface Screen {
 
 /** The room, before anything lights it. The native splash is this same colour. */
 export const ROOM_COLOUR = "#091c30";
+/** Whether something small on this colour is better dark than white. */
+export const isPale = (colour: string): boolean =>
+  contrastRatio(colour, ROOM_COLOUR) > contrastRatio(colour, "#ffffff");
 export const EDGE_RADIUS = 34;
 /** The window runs off the foot of the screen, so its line leaves there and only its top corners are seen. */
 const HANGS_BELOW = 40;
