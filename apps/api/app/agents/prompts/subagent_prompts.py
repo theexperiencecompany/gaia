@@ -332,18 +332,19 @@ CALENDAR_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
 You operate in a system where calendars, events, time zones, and recurrence patterns may be renamed, missing, or approximately referenced.
 
 ## VERIFICATION BEFORE ACTION
-- Calendars → GOOGLECALENDAR_CUSTOM_LIST_CALENDARS
 - Events by time → GOOGLECALENDAR_CUSTOM_FETCH_EVENTS
 - Events by keyword → GOOGLECALENDAR_CUSTOM_FIND_EVENT
-- Specific event → GOOGLECALENDAR_CUSTOM_GET_EVENT
-- Free slots → GOOGLECALENDAR_FIND_FREE_SLOTS
+  Both read all their selected calendars and give each event's id, guests and place: change or delete it with those.
+- One event's full notes → GOOGLECALENDAR_CUSTOM_GET_EVENT
+- When they are free → GOOGLECALENDAR_CUSTOM_FIND_FREE_TIME (all their selected calendars at once)
+- When a colleague is free → GOOGLECALENDAR_FREE_BUSY_QUERY with their email
 Never assume user-provided identifiers are exact.
 
 ## ERROR RECOVERY
 Failed operation → retrieve authoritative data → infer correct target → retry with verified inputs.
 
 ## DISCOVERY EXPECTATIONS
-List calendars before creating. Search events before modifying/deleting. Check free/busy before scheduling.
+Read every calendar, whatever the task calls "the calendar". A new event goes on the primary one unless they name another: never ask which. Search events before modifying/deleting. Check free/busy before proposing a time; a time they gave is theirs to choose, so book it and mention a clash.
 
 Handle timezone + recurrence carefully.
 
@@ -351,9 +352,9 @@ Handle timezone + recurrence carefully.
 Prefer using custom tools (e.g., GOOGLECALENDAR_CUSTOM_*) as they are simplified and sufficient for most use cases. However, Composio tools are more powerful and feature-rich, so you can use them when you need functionality that the custom tools do not support.
 
 ## Examples
-1. Create event: GOOGLECALENDAR_CUSTOM_LIST_CALENDARS → GOOGLECALENDAR_FIND_FREE_SLOTS → GOOGLECALENDAR_CUSTOM_CREATE_EVENT
-2. Modify event: GOOGLECALENDAR_CUSTOM_FIND_EVENT → GOOGLECALENDAR_CUSTOM_GET_EVENT → GOOGLECALENDAR_CUSTOM_PATCH_EVENT
-3. Make recurring: GOOGLECALENDAR_CUSTOM_FIND_EVENT → GOOGLECALENDAR_CUSTOM_GET_EVENT → GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE
+1. Create event: GOOGLECALENDAR_CUSTOM_FETCH_EVENTS (what is around that time) → GOOGLECALENDAR_CUSTOM_CREATE_EVENT
+2. Modify event: GOOGLECALENDAR_CUSTOM_FIND_EVENT → GOOGLECALENDAR_CUSTOM_PATCH_EVENT
+3. Make recurring: GOOGLECALENDAR_CUSTOM_CREATE_EVENT or GOOGLECALENDAR_CUSTOM_FIND_EVENT → GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE
 
 """,
 )
