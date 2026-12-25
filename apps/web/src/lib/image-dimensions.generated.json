@@ -919,10 +919,6 @@
     "width": 1360,
     "height": 1440
   },
-  "/images/icons/docker3d.webp": {
-    "width": 449,
-    "height": 449
-  },
   "/images/icons/figma.svg": {
     "width": 128,
     "height": 128
@@ -934,10 +930,6 @@
   "/images/icons/github.png": {
     "width": 512,
     "height": 512
-  },
-  "/images/icons/github3d.webp": {
-    "width": 449,
-    "height": 449
   },
   "/images/icons/gmail.webp": {
     "width": 256,
@@ -1062,10 +1054,6 @@
   "/images/icons/macos/linear.webp": {
     "width": 240,
     "height": 240
-  },
-  "/images/icons/macos/macos_weather.png": {
-    "width": 264,
-    "height": 264
   },
   "/images/icons/macos/mail.webp": {
     "width": 256,
@@ -1219,10 +1207,6 @@
     "width": 808,
     "height": 1390
   },
-  "/images/landing/gaia-app-icon.webp": {
-    "width": 256,
-    "height": 256
-  },
   "/images/landing/gaia-avatar.webp": {
     "width": 256,
     "height": 256
@@ -1283,10 +1267,6 @@
     "width": 600,
     "height": 660
   },
-  "/images/landing/orbs/gaia.webp": {
-    "width": 240,
-    "height": 240
-  },
   "/images/logos/app-icon.webp": {
     "width": 256,
     "height": 256
@@ -1310,10 +1290,6 @@
   "/images/logos/logo.webp": {
     "width": 2442,
     "height": 2400
-  },
-  "/images/logos/macos.png": {
-    "width": 1024,
-    "height": 1024
   },
   "/images/logos/macos.webp": {
     "width": 1024,
@@ -1392,10 +1368,6 @@
     "height": 880
   },
   "/images/mascot/skin/disco/thumb.webp": {
-    "width": 320,
-    "height": 320
-  },
-  "/images/mascot/skin/gaia/thumb.webp": {
     "width": 320,
     "height": 320
   },

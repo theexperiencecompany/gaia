@@ -83,7 +83,7 @@ export function AppsCloud() {
           "Hand it one and see what it does there."
         )}
       </p>
-      <div className="relative mx-auto mt-2 h-110 max-w-5xl max-sm:h-100">
+      <div className="@container-size relative mx-auto mt-2 h-110 max-w-5xl max-sm:h-100">
         <div
           ref={middleRef}
           className="absolute top-1/2 left-1/2 -translate-1/2"
@@ -106,10 +106,16 @@ export function AppsCloud() {
                 isFar && "max-sm:hidden",
               )}
               // They come out of GAIA once, the first time they are seen.
-              initial={{ left: "50%", top: "50%", scale: 0.3, opacity: 0 }}
+              style={{ left: `${x}%`, top: `${y}%` }}
+              initial={{
+                x: `${50 - x}cqw`,
+                y: `${50 - y}cqh`,
+                scale: 0.3,
+                opacity: 0,
+              }}
               whileInView={{
-                left: `${x}%`,
-                top: `${y}%`,
+                x: "0cqw",
+                y: "0cqh",
                 scale: 1,
                 opacity: isFar ? 0.75 : 1,
               }}

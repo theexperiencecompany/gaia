@@ -58,7 +58,7 @@ export function DoneList({ progress }: Readonly<{ progress: StoryProgress }>) {
   return (
     <div
       key={run}
-      className="animate-in duration-300 fade-in motion-reduce:animate-none"
+      className="animate-in transition-none duration-300 fade-in motion-reduce:animate-none"
     >
       <ul className="space-y-4">
         {story.before.map((did, turn) => (

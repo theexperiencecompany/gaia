@@ -1,6 +1,6 @@
 import { CheckmarkCircle02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
-import type { PageProps } from "@/features/landing/components/home/apps/page";
+import type { PageProps } from "@/features/landing/components/home/apps/fileSteps";
 import { cn } from "@/lib/utils";
 
 interface FormProps extends PageProps {

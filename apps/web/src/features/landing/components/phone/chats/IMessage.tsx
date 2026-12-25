@@ -147,18 +147,19 @@ function Dots({ frame }: Readonly<{ frame: number }>) {
   );
 }
 
+const RECEIPT: CSSProperties = {
+  gridArea: "1 / 1",
+  fontSize: 11,
+  lineHeight: "13px",
+  letterSpacing: "0.006em",
+  color: META,
+  paddingRight: 1,
+  marginTop: 5,
+  whiteSpace: "nowrap",
+};
+
 /** "Delivered", then "Read", under your last message until it is answered. */
 function Receipt({ share, read }: Readonly<{ share: number; read: number }>) {
-  const layer: CSSProperties = {
-    gridArea: "1 / 1",
-    fontSize: 11,
-    lineHeight: "13px",
-    letterSpacing: "0.006em",
-    color: META,
-    paddingRight: 1,
-    marginTop: 5,
-    whiteSpace: "nowrap",
-  };
   return (
     <div
       style={{
@@ -172,10 +173,12 @@ function Receipt({ share, read }: Readonly<{ share: number; read: number }>) {
         paddingTop: TAIL_DROP,
       }}
     >
-      <span style={{ ...layer, fontWeight: 600, opacity: share * (1 - read) }}>
+      <span
+        style={{ ...RECEIPT, fontWeight: 600, opacity: share * (1 - read) }}
+      >
         Delivered
       </span>
-      <span style={{ ...layer, opacity: share * read }}>
+      <span style={{ ...RECEIPT, opacity: share * read }}>
         <b style={{ fontWeight: 600 }}>Read</b> {CLOCK} AM
       </span>
     </div>
@@ -270,15 +273,16 @@ function Row({ message, previous, next, height, frame }: Readonly<RowProps>) {
   );
 }
 
+const ROUND_BUTTON: CSSProperties = {
+  ...GLASS,
+  position: "absolute",
+  top: 65,
+  width: CONTROL,
+  height: CONTROL,
+  borderRadius: CONTROL / 2,
+};
+
 function Header({ activity }: Pick<ChatScreenProps, "activity">) {
-  const button: CSSProperties = {
-    ...GLASS,
-    position: "absolute",
-    top: 65,
-    width: CONTROL,
-    height: CONTROL,
-    borderRadius: CONTROL / 2,
-  };
   return (
     <div
       style={{
@@ -291,7 +295,7 @@ function Header({ activity }: Pick<ChatScreenProps, "activity">) {
       <svg
         viewBox={`0 0 ${CONTROL} ${CONTROL}`}
         aria-hidden
-        style={{ ...button, left: 23 }}
+        style={{ ...ROUND_BUTTON, left: 23 }}
       >
         <path d={BACK_CHEVRON} transform="translate(-273 -315)" fill={ICON} />
       </svg>
@@ -301,7 +305,7 @@ function Header({ activity }: Pick<ChatScreenProps, "activity">) {
         stroke={ICON}
         strokeWidth="1.8"
         aria-hidden
-        style={{ ...button, right: 25 }}
+        style={{ ...ROUND_BUTTON, right: 25 }}
       >
         <rect x="10.4" y="15.4" width="17.2" height="14.2" rx="3.8" />
         <path

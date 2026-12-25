@@ -7,10 +7,8 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { SCENES, type SceneId } from "@/features/not-found/config/scenes";
 import { useStageScale } from "@/features/not-found/hooks/useStageScale";
 import { pickScene } from "@/features/not-found/utils/pickScene";
-import { cn } from "@/lib/utils";
 import { BoxScene } from "./BoxScene";
 import { MapScene } from "./MapScene";
-import colours from "./NotFoundPage.module.css";
 import { PixelScene } from "./PixelScene";
 import { PosterScene } from "./PosterScene";
 
@@ -43,10 +41,12 @@ export function NotFoundPage({ scene: given }: Readonly<{ scene?: SceneId }>) {
   const Drawing = DRAWINGS[scene];
   return (
     <main
-      className={cn(
-        "relative h-dvh w-full overflow-hidden bg-(--page) text-foreground select-none",
-        colours[scene],
-      )}
+      className="relative h-dvh w-full overflow-hidden bg-(--page) text-foreground select-none"
+      style={{
+        "--page": `var(--scene-${scene}-page)`,
+        "--ink": `var(--scene-${scene}-ink)`,
+        "--trail": `var(--scene-${scene}-trail)`,
+      }}
     >
       <Drawing scale={scale} />
       <div

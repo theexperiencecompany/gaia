@@ -7,7 +7,7 @@ import {
 } from "@icons";
 import { type ReactNode, useRef } from "react";
 import { Form } from "@/features/landing/components/home/apps/Form";
-import type { PageProps } from "@/features/landing/components/home/apps/page";
+import type { PageProps } from "@/features/landing/components/home/apps/fileSteps";
 import { Receipts } from "@/features/landing/components/home/apps/Receipts";
 import { Slides } from "@/features/landing/components/home/apps/Slides";
 import { Spending } from "@/features/landing/components/home/apps/Spending";

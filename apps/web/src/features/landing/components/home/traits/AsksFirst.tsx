@@ -46,7 +46,6 @@ export function AsksFirst() {
   /** The request you said yes to. */
   const [agreed, setAgreed] = useState<number | null>(null);
   const isAgreed = agreed === index;
-  // next is new on every render, and the wait must not restart with it
   useEffect(() => {
     if (!isAgreed) return;
     const timer = setTimeout(() => {
@@ -54,7 +53,7 @@ export function AsksFirst() {
       next();
     }, SAID_YES_MS);
     return () => clearTimeout(timer);
-  }, [isAgreed]);
+  }, [isAgreed, next]);
 
   return (
     <div ref={ref} className="mt-auto p-5" {...hold}>
@@ -73,7 +72,7 @@ export function AsksFirst() {
           <p className="mt-2 leading-relaxed text-ink-body">{example.text}</p>
           <div className="mt-5 flex h-12 items-center gap-2">
             {isAgreed ? (
-              <p className="flex animate-in items-center gap-2 font-medium text-success duration-300 fade-in zoom-in-95 motion-reduce:animate-none">
+              <p className="flex animate-in transition-none items-center gap-2 font-medium text-success duration-300 fade-in zoom-in-95 motion-reduce:animate-none">
                 <CheckmarkCircle02Icon className="size-6" />
                 {example.done}
               </p>

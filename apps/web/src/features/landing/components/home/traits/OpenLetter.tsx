@@ -35,7 +35,7 @@ export function OpenLetter({
     >
       <div
         key={letter.src}
-        className="relative animate-in duration-300 fade-in"
+        className="relative animate-in transition-none duration-300 fade-in"
         style={{ width: BRIEF_LETTER_WIDTH }}
       >
         <Image

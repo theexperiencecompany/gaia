@@ -86,7 +86,7 @@ export default function SendStopButton({
         aria-label={MODE_ARIA_LABEL[mode]}
         // The muted icon colour already reads as not-ready; v2 never dimmed it further.
         tone={tone}
-        className="size-9 min-w-9 transition-all duration-300 disabled:opacity-100"
+        className="size-9 min-w-9 transition-[background-color,color,opacity] duration-300 disabled:opacity-100"
         // Stop is always pressable; send is gated on
         // readiness — there must be content AND no in-flight upload, otherwise the
         // submit is dropped by the composer's uploading guard.

@@ -523,16 +523,17 @@ function isHandMadeButton(opening, module) {
 function ownIconColor(opening, module, isIconOnly) {
   for (const attr of opening.attributes) {
     if (attr.type !== "JSXAttribute") continue;
+    const name = attr.name.name;
     const isState = attr.value?.type === "JSXExpressionContainer" && attr.value.expression.type === "ConditionalExpression";
     if (isState && isIconOnly) continue;
-    if (attr.name.name === "className") {
+    if (name === "className") {
       const token = classStrings(module, attr.value, [])
         .flatMap((s) => s.split(/\s+/))
         .find((t) => /^(?:text|fill|stroke)-/.test(utilityOf(t)) && isIconColor(utilityOf(t)));
       if (token) return token;
-    } else if (ICON_COLOR_PROPS.has(attr.name.name)) {
+    } else if (ICON_COLOR_PROPS.has(name)) {
       const value = attrStringValues(module, attr).find((v) => !UNCOLORED.test(v));
-      if (value) return `${attr.name.name}="${value}"`;
+      if (value) return `${name}="${value}"`;
     }
   }
   return null;

@@ -56,7 +56,7 @@ export function PhoneChat({
     >
       <div
         key={app}
-        className="h-full animate-in duration-200 fade-in motion-reduce:animate-none"
+        className="h-full animate-in transition-none duration-200 fade-in motion-reduce:animate-none"
       >
         <Screen messages={timed} frame={frame} activity={activity} />
       </div>

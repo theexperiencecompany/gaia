@@ -7,16 +7,14 @@ export const MAX_SCALE = 1.2;
 /** A prop's own units, which are the ball's at 400 across. */
 export const PROP_SCALE = BALL.size / 400;
 
-const PICTURES = "/images/mascot/not-found";
-
 export const PICTURE = {
-  box: `${PICTURES}/box.svg`,
-  moth: `${PICTURES}/moth.svg`,
-  map: `${PICTURES}/map.webp`,
+  box: "/images/mascot/not-found/box.svg",
+  moth: "/images/mascot/not-found/moth.svg",
+  map: "/images/mascot/not-found/map.webp",
 } as const;
 
 export const POSTERS = [
-  { src: `${PICTURES}/poster-page.webp`, mood: "hopeful" },
-  { src: `${PICTURES}/poster-sock.webp`, mood: "teary" },
-  { src: `${PICTURES}/poster-tab.webp`, mood: "worried" },
+  { src: "/images/mascot/not-found/poster-page.webp", mood: "hopeful" },
+  { src: "/images/mascot/not-found/poster-sock.webp", mood: "teary" },
+  { src: "/images/mascot/not-found/poster-tab.webp", mood: "worried" },
 ] as const;

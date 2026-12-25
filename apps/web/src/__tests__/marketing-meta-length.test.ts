@@ -13,6 +13,14 @@ import { siteConfig } from "@/lib/seo";
 import { intlRequest } from "./helpers/nextIntlServer";
 
 /** The request context next-intl reads from inside generateMetadata, answered for the locale under test. */
+vi.mock("next/font/google", () => {
+  const font = () => ({
+    className: "",
+    variable: "",
+    style: { fontFamily: "" },
+  });
+  return new Proxy({}, { get: () => font, has: () => true });
+});
 vi.mock("next-intl/server", async (importOriginal) =>
   (await import("./helpers/nextIntlServer")).mockNextIntlServer(
     importOriginal<typeof NextIntlServer>,

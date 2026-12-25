@@ -1011,9 +1011,9 @@
 @source "../../../features/landing/components/features/demos/WorkflowsDemo.tsx";
 @source "../../../features/landing/components/home/apps/apps.ts";
 @source "../../../features/landing/components/home/apps/AppsCloud.tsx";
+@source "../../../features/landing/components/home/apps/fileSteps.ts";
 @source "../../../features/landing/components/home/apps/Form.tsx";
 @source "../../../features/landing/components/home/apps/OwnComputer.tsx";
-@source "../../../features/landing/components/home/apps/page.ts";
 @source "../../../features/landing/components/home/apps/Receipts.tsx";
 @source "../../../features/landing/components/home/apps/Slides.tsx";
 @source "../../../features/landing/components/home/apps/Spending.tsx";

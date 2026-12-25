@@ -1,7 +1,7 @@
 import {
   type PageProps,
   partOf,
-} from "@/features/landing/components/home/apps/page";
+} from "@/features/landing/components/home/apps/fileSteps";
 import { cn } from "@/lib/utils";
 
 const SPENDING = [

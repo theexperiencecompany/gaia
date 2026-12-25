@@ -49,8 +49,8 @@ export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
   return (
     <div style={{ width: size, height: size }}>
       {skins && (
-        <div className="animate-in duration-500 fade-in zoom-in-75 motion-reduce:animate-none">
-          <Orb skin={skins[turn % skins.length]} size={size} />
+        <div className="animate-in transition-none duration-500 fade-in zoom-in-75 motion-reduce:animate-none">
+          <Orb initialSkin={skins[turn % skins.length]} size={size} />
         </div>
       )}
     </div>
@@ -58,9 +58,12 @@ export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
 }
 
 /** It wakes up when pointed at, and a click makes it bounce into another skin. */
-function Orb({ skin: first, size }: Readonly<{ skin: Skin; size: number }>) {
+function Orb({
+  initialSkin,
+  size,
+}: Readonly<{ initialSkin: Skin; size: number }>) {
   const ballRef = useRef<HTMLDivElement>(null);
-  const [skin, setSkin] = useState(first);
+  const [skin, setSkin] = useState(initialSkin);
   const [isAwake, wake] = useOnlyOneAwake();
   const [isShown, setIsShown] = useState(false);
   const look = useMemo(() => ({ skin, eye_style: "smooth" as const }), [skin]);

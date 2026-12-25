@@ -21,7 +21,6 @@
   --color-selection: light-dark(#b8e9ff, #00364b);
   --color-accent-on-glow: light-dark(rgb(255 255 255 / 0.65), rgb(0 0 0 / 0.35));
   /* Holds the page colour under a photo in dark; light's fade is too short to need it. */
-  --color-page-fade: light-dark(transparent, var(--background));
 
 
   --color-ring: hsl(var(--ring));
@@ -30,17 +29,9 @@
   --radius: 0.5rem;
 
   /* Landing display type, and the tracked-out capitals of a printed label. */
-  --text-display: clamp(2.8rem, 8.3vw, 5rem);
   --text-intro: clamp(3rem, 9vw, 7.5rem);
   --text-intro-sm: clamp(1.375rem, 3.2vw, 2.75rem);
   --background-image-bands: url("/images/wallpapers/bands_gradient_black.png");
-  --background-image-accent-glow: radial-gradient(
-    closest-side,
-    rgb(0 187 255 / 0.7),
-    rgb(0 187 255 / 0.25) 35%,
-    rgb(0 187 255 / 0.06) 65%,
-    transparent 80%
-  );
   --leading-display: 1.1;
   /* The large blocks of the public pages. */
   --radius-5xl: 2.75rem;

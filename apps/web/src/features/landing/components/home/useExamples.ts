@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useState } from "react";
 
 interface Pace {
   /** How many steps one example takes to finish. */
@@ -59,11 +59,16 @@ export function useExamples<T>(
     return () => clearTimeout(timer);
   }, [isSeen, isPaused, isHeld, turn, step, steps, stepMs, restMs, firstMs]);
 
+  const next = useCallback(
+    () => setAt((at) => ({ turn: at.turn + 1, step: 0 })),
+    [],
+  );
+
   return {
     example: examples[turn % examples.length],
     index: turn % examples.length,
     step,
-    next: () => setAt({ turn: turn + 1, step: 0 }),
+    next,
     hold: {
       onPointerEnter: () => setIsHeld(true),
       onPointerLeave: () => setIsHeld(false),
