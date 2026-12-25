@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
 from unittest.mock import AsyncMock, call
 
 from playwright.sync_api import StorageState
@@ -15,6 +14,7 @@ from app.constants.browser import (
     HandoffStatus,
     SensitiveCategory,
 )
+from app.schemas.browser import SiteLoginRequest
 from app.services.browser import live, site_login
 from app.services.browser.exceptions import (
     BrowserClosedLoginKept,
@@ -36,20 +36,39 @@ _LANDED = "https://www.shop.com/account"
 _ELSEWHERE = "The sign-in did not finish on the site it was asked for"
 
 
-def _cookie(domain: str, name: str = "sid") -> dict[str, Any]:
-    return {"name": name, "value": "v", "domain": domain, "path": "/", "secure": True}
-
-
-def _login(*domains: str, origins: tuple[str, ...] = ()) -> StorageState:
-    return cast(
-        StorageState,
+def _made(*domains: str, url: str = _LANDED, origins: tuple[str, ...] = ()) -> SiteLoginRequest:
+    return SiteLoginRequest.model_validate(
         {
-            "cookies": [_cookie(domain) for domain in domains],
+            "url": url,
+            "cookies": [
+                {"name": "sid", "value": "v", "domain": domain, "httpOnly": True, "secure": True}
+                for domain in domains
+            ],
             "origins": [
                 {"origin": o, "localStorage": [{"name": "t", "value": "1"}]} for o in origins
             ],
-        },
+        }
     )
+
+
+def _kept(*domains: str, origins: tuple[str, ...] = ()) -> StorageState:
+    """Return the login as the browser host is asked to seed it."""
+    return {
+        "cookies": [
+            {
+                "name": "sid",
+                "value": "v",
+                "domain": domain,
+                "path": "/",
+                "expires": -1.0,
+                "httpOnly": True,
+                "secure": True,
+                "sameSite": "Lax",
+            }
+            for domain in domains
+        ],
+        "origins": [{"origin": o, "localStorage": [{"name": "t", "value": "1"}]} for o in origins],
+    }
 
 
 class _Host:
@@ -100,15 +119,14 @@ async def test_a_phone_sign_in_signs_the_browser_in_and_carries_on(
     await _waiting()
 
     settled = await finish_sign_in(
-        "h1", _USER, _LANDED, _login(".shop.com", origins=("https://www.shop.com",))
+        "h1", _USER, _made(".shop.com", origins=("https://www.shop.com",))
     )
 
     assert settled is HandoffStatus.COMPLETED
     assert host.sessions == ["s1"]
     [seeded] = host.seeded
     assert seeded.url == _LANDED
-    assert [c["domain"] for c in seeded.storage_state["cookies"]] == [".shop.com"]
-    assert [o["origin"] for o in seeded.storage_state["origins"]] == ["https://www.shop.com"]
+    assert seeded.storage_state == _kept(".shop.com", origins=("https://www.shop.com",))
     decide.assert_awaited_once_with(
         "h1", HandoffDecision.CONTINUE, _USER, None, signed_in_on_phone=True
     )
@@ -122,13 +140,11 @@ async def test_only_the_waiting_sites_own_login_is_taken(host: _Host, decide: As
     await finish_sign_in(
         "h1",
         _USER,
-        _LANDED,
-        _login(".shop.com", ".google.com", "notshop.com", origins=("https://evil.com",)),
+        _made(".shop.com", ".google.com", "notshop.com", origins=("https://evil.com",)),
     )
 
     [seeded] = host.seeded
-    assert [c["domain"] for c in seeded.storage_state["cookies"]] == [".shop.com"]
-    assert seeded.storage_state["origins"] == []
+    assert seeded.storage_state == _kept(".shop.com")
 
 
 @pytest.mark.parametrize(
@@ -146,7 +162,7 @@ async def test_a_login_that_is_not_for_the_waiting_site_is_refused(
     await _waiting()
 
     with pytest.raises(SiteLoginRefused) as refused:
-        await finish_sign_in("h1", _USER, url, _login(*domains))
+        await finish_sign_in("h1", _USER, _made(*domains, url=url))
 
     # The phone shows it as it is.
     assert str(refused.value) == said
@@ -159,7 +175,7 @@ async def test_a_step_that_is_not_a_sign_in_takes_no_login(host: _Host, decide: 
     await _waiting(category=SensitiveCategory.PAYMENT)
 
     with pytest.raises(SiteLoginRefused) as refused:
-        await finish_sign_in("h1", _USER, _LANDED, _login(".shop.com"))
+        await finish_sign_in("h1", _USER, _made(".shop.com"))
 
     assert str(refused.value) == "This step is not a sign-in"
     assert host.seeded == []
@@ -171,9 +187,9 @@ async def test_another_users_hand_off_is_refused_and_a_settled_one_is_gone(
     await _waiting()
 
     with pytest.raises(BrowserHandoffNotOwned) as refused:
-        await finish_sign_in("h1", "f" * 24, _LANDED, _login(".shop.com"))
+        await finish_sign_in("h1", "f" * 24, _made(".shop.com"))
     assert str(refused.value) == "Not authorized to resolve this handoff"
-    assert await finish_sign_in("h2", _USER, _LANDED, _login(".shop.com")) is None
+    assert await finish_sign_in("h2", _USER, _made(".shop.com")) is None
     assert host.seeded == []
 
 
@@ -203,11 +219,11 @@ async def test_a_sign_in_for_a_browser_that_closed_is_kept_for_the_next_one(
     monkeypatch.setattr(site_login, "save_storage_state", save)
 
     with pytest.raises(BrowserClosedLoginKept) as kept:
-        await finish_sign_in("h1", _USER, _LANDED, _login(".shop.com"))
+        await finish_sign_in("h1", _USER, _made(".shop.com"))
 
     assert str(kept.value) == "c1"
     # Where the next task starts and where the sign-in ended: either may open next.
-    login = _login(".shop.com")
+    login = _kept(".shop.com")
     save.assert_has_awaits(
         [call(_USER, "orders.shop.com", login), call(_USER, "www.shop.com", login)],
         any_order=True,
@@ -224,7 +240,7 @@ async def test_a_sign_in_that_ended_on_a_private_address_is_refused(
     monkeypatch.setattr(host, "seed_login", refuse)
 
     with pytest.raises(SiteLoginRefused) as refused:
-        await finish_sign_in("h1", _USER, _LANDED, _login(".shop.com"))
+        await finish_sign_in("h1", _USER, _made(".shop.com"))
 
     assert str(refused.value) == "GAIA cannot open the page the sign-in finished on"
 
@@ -244,5 +260,5 @@ async def test_a_hand_off_whose_browser_moved_on_takes_no_login(
         AsyncMock(return_value=None if left == "record" else browser.record),
     )
 
-    assert await finish_sign_in("h1", _USER, _LANDED, _login(".shop.com")) is None
+    assert await finish_sign_in("h1", _USER, _made(".shop.com")) is None
     assert host.seeded == []

@@ -712,7 +712,7 @@ class TestFinishHandoffSignIn:
         }
     )
 
-    async def test_the_login_reaches_the_browser_in_the_shape_its_host_seeds(
+    async def test_a_sign_in_carries_on_and_leaves_an_audit_entry(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
@@ -735,26 +735,7 @@ class TestFinishHandoffSignIn:
             }
         ]
         assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.COMPLETED)
-        finish.assert_awaited_once_with(
-            _HANDOFF,
-            USER_ID,
-            "https://shop.com/account",
-            {
-                "cookies": [
-                    {
-                        "name": "sid",
-                        "value": "v",
-                        "domain": ".shop.com",
-                        "path": "/",
-                        "expires": -1,
-                        "httpOnly": True,
-                        "secure": False,
-                        "sameSite": "Lax",
-                    }
-                ],
-                "origins": [],
-            },
-        )
+        finish.assert_awaited_once_with(_HANDOFF, USER_ID, self._PAYLOAD)
 
     @pytest.mark.parametrize(
         ("raised", "code", "detail"),

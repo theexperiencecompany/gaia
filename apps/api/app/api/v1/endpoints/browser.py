@@ -91,12 +91,7 @@ async def finish_handoff_sign_in(
     """Sign the waiting browser in with a login the user made on their phone, and carry on."""
     log.set(user={"id": user_id}, browser={"handoff_id": handoff_id, "operation": "phone_sign_in"})
     try:
-        resolved = await finish_sign_in(
-            handoff_id,
-            user_id,
-            payload.url,
-            cast(StorageState, payload.model_dump(by_alias=True, include={"cookies", "origins"})),
-        )
+        resolved = await finish_sign_in(handoff_id, user_id, payload)
     except BrowserHandoffNotOwned as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=BROWSER_HANDOFF_NOT_OWNED_DETAIL

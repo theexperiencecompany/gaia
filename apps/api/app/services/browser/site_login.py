@@ -13,6 +13,7 @@ from playwright.sync_api import StorageState
 
 from app.browser_host.wire import SeedLoginRequest
 from app.constants.browser import HandoffDecision, HandoffStatus, SensitiveCategory
+from app.schemas.browser import SiteLoginRequest
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
     BrowserClosedLoginKept,
@@ -48,20 +49,20 @@ def sign_in_page(handed_over_on: str, start_url: str | None) -> str:
     return handed_over_on
 
 
-def _login_of(sites: set[str], state: StorageState) -> StorageState:
-    """Return the part of state that belongs to sites, their subdomains included."""
+def _login_for(sites: set[str], login: SiteLoginRequest) -> StorageState | None:
+    """Return the part of login that belongs to sites, their subdomains included; None when that holds no cookie."""
 
     def belongs(host: str | None) -> bool:
         return host is not None and any(on_site(host.lower(), site) for site in sites)
 
-    return StorageState(
-        cookies=[c for c in state["cookies"] if belongs(c["domain"])],
-        origins=[o for o in state["origins"] if belongs(host_of(o["origin"]))],
-    )
+    cookies = [c.model_dump(by_alias=True) for c in login.cookies if belongs(c.domain)]
+    origins = [o.model_dump(by_alias=True) for o in login.origins if belongs(host_of(o.origin))]
+    log.set_ns("browser", login_cookies=len(cookies), login_origins=len(origins))
+    return {"cookies": cookies, "origins": origins} if cookies else None
 
 
 async def finish_sign_in(
-    handoff_id: str, user_id: str, url: str, state: StorageState
+    handoff_id: str, user_id: str, made: SiteLoginRequest
 ) -> HandoffStatus | None:
     """Sign the waiting browser in with a login made on the user's phone, and settle its hand-off as done.
 
@@ -82,16 +83,17 @@ async def finish_sign_in(
     sites = {
         site for page in (record.handoff.url, record.start_url) if (site := _site(page)) is not None
     }
-    if urlsplit(url).scheme != _SECURE_SCHEME or _site(url) not in sites:
+    if urlsplit(made.url).scheme != _SECURE_SCHEME or _site(made.url) not in sites:
         raise SiteLoginRefused("The sign-in did not finish on the site it was asked for")
-    login = _login_of(sites, state)
-    if not login["cookies"]:
+    login = _login_for(sites, made)
+    if login is None:
         raise SiteLoginRefused("The site kept no login on the phone")
-    log.set_ns("browser", login_cookies=len(login["cookies"]), login_origins=len(login["origins"]))
     try:
-        await host_client.seed_login(record.host, SeedLoginRequest(url=url, storage_state=login))
+        await host_client.seed_login(
+            record.host, SeedLoginRequest(url=made.url, storage_state=login)
+        )
     except BrowserSessionGone as exc:
-        for host in {host_of(url), host_of(record.start_url)}:
+        for host in {host_of(made.url), host_of(record.start_url)}:
             if host is not None:
                 await save_storage_state(user_id, host, storage_state_for_host(login, host))
         raise BrowserClosedLoginKept(entry.conversation_id) from exc
@@ -100,7 +102,7 @@ async def finish_sign_in(
 
     def signed_in(held: BrowserRecord) -> BrowserRecord:
         # The sign-in host is marked as the hand-off settles; the site itself holds the login too.
-        held.host.mark_authenticated(url)
+        held.host.mark_authenticated(made.url)
         return held
 
     await update_record(entry.conversation_id, signed_in)
