@@ -1,7 +1,7 @@
 """The bench's Google Calendar behaves as Google's does, and GAIA's own tools run over it unchanged."""
 
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -181,6 +181,63 @@ async def test_one_day_of_a_repeating_event_goes_and_the_series_stays(user_id: s
     assert [event["id"] for event in left] == [after["id"]]
     skipped = {"title": "standup", "repeats": "DAILY", "days": {0: True, 1: False, 2: True}}
     assert project_events(user_id, [skipped]) == [skipped]
+
+
+async def test_a_day_taken_out_of_the_rule_does_not_take_place(user_id: str) -> None:
+    [today] = await _standups(user_id, 0, 1, singleEvents=True)
+    tomorrow = datetime.fromisoformat(_at(1, "09:00"))
+    lines = ["RRULE:FREQ=DAILY", f"EXDATE:{tomorrow.astimezone(UTC):%Y%m%dT%H%M%SZ}"]
+    calendars_of(user_id).all[0].events["standup"]["recurrence"] = lines
+
+    assert await _standups(user_id, 1, 2, singleEvents=True) == []
+    assert _titles(await _standups(user_id, 2, 3, singleEvents=True)) == [today["summary"]]
+
+
+@pytest.mark.parametrize(
+    ("lines", "listed"),
+    [
+        (["RRULE:FREQ=DAILY;UNTIL=20260309T130000Z"], [6, 7, 8, 9]),
+        (["RRULE:FREQ=DAILY;COUNT=4", "EXDATE;VALUE=DATE:20260307"], [6, 8, 9]),
+        (["RRULE:FREQ=DAILY;COUNT=2", "RDATE;TZID=America/New_York:20260309T090000"], [6, 7, 9]),
+        (["RRULE:FREQ=DAILY;COUNT=4", "EXDATE;TZID=UTC:20260307T130000,20260308T130000"], [6, 9]),
+    ],
+    ids=["until", "a-day-out", "a-day-more", "two-times-out"],
+)
+def test_every_line_of_a_recurrence_counts_on_the_events_own_clock(
+    lines: list[str], listed: list[int]
+) -> None:
+    """New York's clocks change on March 8, 2026: a meeting at 13:00 UTC stays at 13:00 UTC."""
+    starts = datetime(2026, 3, 6, 13)
+    utc = ZoneInfo("UTC")
+    expected = [starts.replace(day=day) for day in listed]
+    assert list(fake_calendar._occurrences(lines, starts, utc)) == expected
+
+
+async def test_a_series_kept_in_another_zone_is_listed_by_that_zones_clock(user_id: str) -> None:
+    calendar = calendars_of(user_id).all[0]
+    edges = [{"dateTime": f"2026-03-06T{hour}:00:00Z", "timeZone": "UTC"} for hour in (13, 14)]
+    event: dict[str, object] = {"id": "x", "start": edges[0], "end": edges[1]}
+    event["recurrence"] = ["RRULE:FREQ=DAILY"]
+    listed = calendar._instances(event, datetime(2026, 3, 10, tzinfo=UTC))
+    assert [calendar.moment(one["start"]).astimezone(UTC).hour for one in listed] == [13] * 4
+
+
+@pytest.mark.parametrize(
+    ("rule", "days"),
+    [
+        ("FREQ=WEEKLY", 7),
+        ("FREQ=WEEKLY;INTERVAL=2", 14),
+        ("FREQ=WEEKLY;BYDAY=MO,TU", None),
+        (None, None),
+    ],
+)
+async def test_the_days_between_two_times_of_an_event_tell_how_often_it_repeats(
+    user_id: str, rule: str | None, days: int | None
+) -> None:
+    lunch = calendars_of(user_id).all[0].events["lunch"]
+    lunch["recurrence"] = [f"RRULE:{rule}"] if rule else []
+    [found] = project_events(user_id, [{"title": "Lunch", "every_days": 7}])
+    assert found["every_days"] == days
 
 
 async def _standups(user_id: str, first: int, last: int, **asked: object) -> list[dict[str, Any]]:

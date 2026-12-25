@@ -109,7 +109,7 @@
   prompt: "put gym on my calendar every Tuesday at 7am for an hour"
   expected:
     category: calendar
-    end_state: {events: [{title: "gym", count: 1, within_a_week: "Tuesday 07:00", minutes: 60, repeats: "BYDAY=TU"}]}
+    end_state: {events: [{title: "gym", count: 1, within_a_week: "Tuesday 07:00", minutes: 60, every_days: 7}]}
     score: {gates: [end_state]}
 
 - id: calendar-far-event

@@ -63,6 +63,7 @@ class ChatTransport(capability.CapabilityTransport):
         self, case: Case, tracker: EvalCostTracker, provider: ProviderConfig
     ) -> CaseRun:
         del tracker, provider
+        from app.memory.chat_index import index_chat
         from app.services.conversation.runtime import runtime_ports
         from app.services.hil.preferences import update_hil_preferences
         from app.utils.auth_utils import build_user_context
@@ -73,6 +74,8 @@ class ChatTransport(capability.CapabilityTransport):
         earlier = str(uuid.uuid4())
         for text in cast("list[str]", case.setup.get("earlier_chat") or []):
             await self._say(user, earlier, text)
+        # A reply settles before its chat is searchable: index it here, or the case asks too early.
+        await index_chat(earlier, user.user_id)
         conversation_id = str(uuid.uuid4())
         turns = turns_for(case)
         outcomes = [await self._say(user, conversation_id, turn) for turn in turns]
@@ -129,6 +132,7 @@ class ChatSuite(capability.CapabilitySuite):
     name = "chat"
     project = "gaia-chat"
     label = "Chat"
+    IN_A_CHAT = True
 
     def __init__(self, cfg: EvalConfig) -> None:
         super().__init__(cfg)

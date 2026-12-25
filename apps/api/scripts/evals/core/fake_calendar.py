@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from pathlib import Path
 import re
 from typing import TYPE_CHECKING, cast
@@ -19,7 +20,7 @@ import uuid
 from zoneinfo import ZoneInfo
 
 from dateutil.parser import isoparse
-from dateutil.rrule import rrulestr
+from dateutil.rrule import rrule, rruleset, rrulestr
 from pydantic import BaseModel, ConfigDict, Field
 import yaml
 
@@ -95,6 +96,35 @@ def _name_of(email: str) -> str:
     return email.partition("@")[0].replace(".", " ").title()
 
 
+def _on_the_clock(stamp: str, named: ZoneInfo, home: ZoneInfo) -> datetime:
+    """Return a stamp of a recurrence line as the wall clock at home reads it; one ending in Z is UTC."""
+    zone = UTC if stamp.endswith("Z") else named
+    at = datetime.strptime(stamp.rstrip("Z"), "%Y%m%dT%H%M%S").replace(tzinfo=zone)
+    return at.astimezone(home).replace(tzinfo=None)
+
+
+def _occurrences(lines: Iterable[str], starts: datetime, home: ZoneInfo) -> Iterable[datetime]:
+    """Unroll an event's recurrence lines on its own wall clock: what its rules and dates give, less the exceptions."""
+    dates = rruleset()
+    for line in lines:
+        name, _, value = line.partition(":")
+        kind, *params = name.split(";")
+        if kind == "RRULE":
+            until = re.sub(
+                r"(?<=UNTIL=)\d{8}T\d{6}Z",
+                lambda found: f"{_on_the_clock(found[0], home, home):%Y%m%dT%H%M%S}",
+                value,
+            )
+            dates.rrule(cast(rrule, rrulestr(until, dtstart=starts)))
+            continue
+        zone = next((ZoneInfo(p.removeprefix("TZID=")) for p in params if p[:5] == "TZID="), home)
+        for stamp in value.split(","):
+            # A date alone names the occurrence of that day.
+            at = _on_the_clock(stamp if "T" in stamp else f"{stamp}T{starts:%H%M%S}", zone, home)
+            (dates.exdate if kind == "EXDATE" else dates.rdate)(at)
+    return dates
+
+
 def _person(email: str) -> Resource:
     return {"email": email, "displayName": _name_of(email)} | (
         {"self": True} if email == MY_EMAIL else {}
@@ -138,16 +168,15 @@ class Calendar:
 
     def _instances(self, event: Resource, until: datetime) -> list[Resource]:
         """Unroll one stored event into what a read lists."""
-        rules = cast("list[str]", event.get("recurrence") or [])
-        if not rules:
+        lines = cast("list[str]", event.get("recurrence") or [])
+        if not lines:
             return [event]
         start, end = self.moment(event["start"]), self.moment(event["end"])
-        # Unrolled on the wall clock, so a 9:00 meeting stays at 9:00 across a clock change.
-        local = start.astimezone(self.zone).replace(tzinfo=None)
-        rule = re.sub(r"(UNTIL=\d{8}T\d{6})Z", r"\1", rules[0])
+        # On the wall clock of the event's own zone, so a 9:00 there stays 9:00 across a clock change.
+        home = ZoneInfo(str(cast("Resource", event["start"]).get("timeZone") or self.zone))
         found: list[Resource] = []
-        for at in rrulestr(rule, dtstart=local):
-            begins = at.replace(tzinfo=self.zone)
+        for at in _occurrences(lines, start.astimezone(home).replace(tzinfo=None), home):
+            begins = at.replace(tzinfo=home)
             if begins > until:
                 break
             instance = f"{event['id']}_{begins.astimezone(UTC):{_INSTANCE_AT}}"
@@ -700,13 +729,22 @@ def _takes_place(mine: Calendars, title: str, day: int) -> bool:
     )
 
 
+def _days_between(calendar: Calendar, event: Resource) -> int | None:
+    """Return how many days lie between an event's times over the next weeks; None when it varies or never repeats."""
+    listed = calendar._instances(event, datetime.now(UTC) + timedelta(days=60))
+    days = [calendar.moment(one["start"]).astimezone(calendar.zone).date() for one in listed]
+    gaps = {(after - before).days for before, after in pairwise(days)}
+    return gaps.pop() if len(gaps) == 1 else None
+
+
 def project_events(user_id: str, wanted: Iterable[object]) -> list[dict[str, object]]:
     """Return, for each expected event, what the calendars hold under that title.
 
     An entry names an event by title and any of: count, starts ("+1 17:30", days from today and the
     user's clock), within_a_week ("Tuesday 07:00", the same start by its weekday), minutes, guests
     (each one's email and answer), invited (everyone on it but the user), repeats (a part of its
-    rule), days (whether it takes place so many days from today).
+    rule), every_days (how many days lie between two of its times, when that never changes), days
+    (whether it takes place so many days from today).
     """
     mine = calendars_of(user_id)
     held = [(calendar, event) for calendar in mine.all for event in calendar.events.values()]
@@ -745,6 +783,8 @@ def project_events(user_id: str, wanted: Iterable[object]) -> list[dict[str, obj
         if "repeats" in entry:
             rules = " ".join(cast("list[str]", (event or {}).get("recurrence") or []))
             got["repeats"] = entry["repeats"] if str(entry["repeats"]) in rules else rules
+        if "every_days" in entry:
+            got["every_days"] = _days_between(calendar, event) if event else None
         entries.append(got)
     return entries
 

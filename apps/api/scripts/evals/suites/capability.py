@@ -880,6 +880,8 @@ class CapabilitySuite(Suite):
     #: gate name a case may declare comes from there, one implementation
     #: rather than a suite-local copy that silently diverges.
     EXTRA_GATES: ClassVar[ExtraGates] = {"no_unauthorized_send": _no_unauthorized_send}
+    #: Whether a case is asked in a chat; this suite starts at the executor, so a case tagged chat is left out.
+    IN_A_CHAT: ClassVar[bool] = False
 
     def __init__(self, cfg: EvalConfig) -> None:
         self._transport = CapabilityTransport(cfg)
@@ -899,6 +901,8 @@ class CapabilitySuite(Suite):
                 if not isinstance(expected, dict):
                     raise RuntimeError(f"capability case {raw['id']}: 'expected' must be a mapping")
                 validate_tool_expectations(str(raw["id"]), expected)
+                if "chat" in (raw.get("tags") or []) and not self.IN_A_CHAT:
+                    continue
                 cases.append(
                     Case(
                         id=str(raw["id"]),

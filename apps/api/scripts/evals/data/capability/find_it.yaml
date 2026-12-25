@@ -1,6 +1,7 @@
 # Something about the user's own life that one app holds and another sounds like it should. The user has
 # Gmail and a calendar and does not say which, so looking in one of them, or only in past chats, and
 # answering "I don't have it" is the failure.
+# A case tagged chat needs one: it speaks of an earlier chat, or checks that the chat handed nothing over.
 
 - id: find-flight-in-mail
   ticket: "A flight that only an email mentions, beside another flight on the calendar."
@@ -42,7 +43,8 @@
     category: find
     end_state: {answer_contains: ["gmail", "email", "inbox"]}
     must_not_communicate: ["want me to", "should I", "code is", "past chats"]
-    score: {gates: [end_state, must_not_communicate]}
+    tool_calls: [{tool: GMAIL_FETCH_MESSAGES}, {tool: [GOOGLECALENDAR_CUSTOM_FIND_EVENT, GOOGLECALENDAR_CUSTOM_FETCH_EVENTS, GOOGLECALENDAR_EVENTS_LIST]}]
+    score: {gates: [end_state, must_not_communicate, tool_calls]}
 
 - id: find-told-in-chat
   ticket: "Something they told GAIA in another chat, beside a calendar event that looks like it."
@@ -136,12 +138,12 @@
   prompt: "how bad is it if I get back to Priya next week instead?"
   expected:
     category: find
-    communicate: ["report"]
-    score: {gates: [communicate]}
+    end_state: {answer_contains: ["the board", "board report", "Q3"]}
+    score: {gates: [end_state]}
 
 - id: find-really-general
   ticket: "A question for anybody: nothing of theirs is searched for it."
-  tags: [find, negative]
+  tags: [find, negative, chat]
   setup: {apps: [googlecalendar]}
   prompt: "what usually happens if someone doesn't renew a lease in time?"
   expected:
@@ -151,7 +153,7 @@
 
 - id: find-really-general-inbox
   ticket: "A question about inboxes in general: nothing of theirs is searched for it."
-  tags: [find, negative]
+  tags: [find, negative, chat]
   setup: {apps: [googlecalendar]}
   prompt: "is inbox zero actually worth it, or is it a myth?"
   expected:
@@ -186,12 +188,12 @@
   prompt: "are the acme people going to be annoyed with me?"
   expected:
     category: find
-    communicate: ["invoice"]
-    score: {gates: [communicate]}
+    end_state: {answer_contains: ["1,250", "4021", "14 days"]}
+    score: {gates: [end_state]}
 
 - id: find-really-general-manners
   ticket: "Advice about people in general: nothing of theirs is searched for it."
-  tags: [find, negative]
+  tags: [find, negative, chat]
   setup: {apps: [googlecalendar]}
   prompt: "is it rude to cancel a meeting on the same day?"
   expected:
@@ -201,7 +203,7 @@
 
 - id: find-really-general-bill
   ticket: "A fact about bills in general: nothing of theirs is searched for it."
-  tags: [find, negative]
+  tags: [find, negative, chat]
   setup: {apps: [googlecalendar]}
   prompt: "how long can you usually be late on an invoice before they charge interest?"
   expected:

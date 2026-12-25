@@ -52,6 +52,7 @@ async def test_a_reply_the_runtime_could_not_write_is_an_error_whatever_was_said
         patch("app.services.conversation.runtime.runtime_ports", return_value=ports),
         patch("app.services.hil.preferences.update_hil_preferences", AsyncMock()),
         patch("app.utils.auth_utils.build_user_context"),
+        patch("app.memory.chat_index.index_chat", AsyncMock()),
         patch.object(capability, "mint_paying_user", AsyncMock()),
         patch.object(capability, "_compute_end_state", AsyncMock(return_value={})),
         patch.object(transport, "_say", AsyncMock(return_value=failed)),
@@ -76,6 +77,47 @@ def test_an_answer_is_every_bubble_of_its_turn() -> None:
         "Lisbon, and it will be cold.\n\nAdded the jacket.",
         "",
     ]
+
+
+@pytest.mark.unit
+async def test_an_earlier_chat_is_searchable_before_the_question_is_asked() -> None:
+    """Regression: asked within a second of the chat it was about, GAIA could not have found it."""
+    done: list[str] = []
+    said = SimpleNamespace(text="", failure=None, settled=None)
+    ports = MagicMock()
+    ports.log.read_after = AsyncMock(return_value=[logged(1, user("u1"))])
+
+    async def say(_user: object, _conversation_id: str, text: str) -> object:
+        done.append(text)
+        return said
+
+    async def index(_conversation_id: str, _user_id: str) -> int:
+        done.append("indexed")
+        return 1
+
+    transport = ChatTransport(load_config())
+    case = Case("x", "t", "who was at lunch?", setup={"earlier_chat": ["lunch with Nadia"]})
+    with (
+        patch("app.services.conversation.runtime.runtime_ports", return_value=ports),
+        patch("app.services.hil.preferences.update_hil_preferences", AsyncMock()),
+        patch("app.utils.auth_utils.build_user_context"),
+        patch("app.memory.chat_index.index_chat", index),
+        patch.object(capability, "mint_paying_user", AsyncMock()),
+        patch.object(capability, "_compute_end_state", AsyncMock(return_value={})),
+        patch.object(transport, "_say", say),
+    ):
+        await transport._run_case(case, MagicMock(), MagicMock())
+
+    assert done == ["lunch with Nadia", "indexed", "who was at lunch?"]
+
+
+@pytest.mark.unit
+def test_a_case_that_needs_a_chat_is_only_asked_in_one() -> None:
+    def tagged(suite: capability.CapabilitySuite) -> list[str]:
+        return [case.id for case in suite.load_cases(load_config()) if "chat" in case.tags]
+
+    assert tagged(capability.CapabilitySuite(load_config())) == []
+    assert "find-told-in-chat" in tagged(ChatSuite(load_config()))
 
 
 @pytest.mark.unit
