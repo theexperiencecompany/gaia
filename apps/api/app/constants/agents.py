@@ -14,8 +14,10 @@ and the site that strips one (app/services/conversation/reply_text.py) can never
 disagree.
 """
 
+from collections.abc import Mapping
 from enum import StrEnum
 import re
+from types import MappingProxyType
 
 from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -164,6 +166,21 @@ class OutcomeState(StrEnum):
     DONE = "done"
     SCHEDULE = "schedule"
     SUBSCRIBE = "subscribe"
+
+
+#: When each outcome is the true one: what finish_task tells the model, and its refusal repeats.
+OUTCOME_MEANS: Mapping[OutcomeState, str] = MappingProxyType(
+    {
+        OutcomeState.DONE: "the outcome is met by tool calls in this run",
+        OutcomeState.SCHEDULE: (
+            "a tracked todo with a schedule or recurrence set in this run, or the todo whose "
+            "brief says it wakes you again, or a browser task started in this run, will wake "
+            "GAIA to pick it up later (a reminder only pings the user and does not count)"
+        ),
+        OutcomeState.SUBSCRIBE: "a trigger watch set in this run will wake GAIA",
+    }
+)
+OUTCOMES_EXPLAINED = " ".join(f"{outcome}: {means}." for outcome, means in OUTCOME_MEANS.items())
 
 
 #: The calls whose success backs a declared outcome (outcome_review.review_outcome).
