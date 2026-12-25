@@ -39,7 +39,7 @@ export default function PickMenu({
         className="h-9 w-52 min-w-0 justify-between gap-2 text-sm"
       >
         <span className="truncate">{summary}</span>
-        <ChevronDown className="size-4 shrink-0 opacity-60" />
+        <ChevronDown className="size-4 shrink-0 text-ink-faint" />
       </GaiaButton>
       <Dropdown.Popover
         placement="bottom end"
