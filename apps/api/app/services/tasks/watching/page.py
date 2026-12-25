@@ -22,6 +22,8 @@ _PART = re.compile(
 )
 #: Where the paths of a JSON answer begin, so they are never taken for a page's.
 JSON_ROOT: Final = "json:"
+#: Where every line stands of what is no page but a file of text.
+FILE_OF_TEXT: Final = "pre"
 #: What stands for a list of a JSON answer that has nothing in it, so that it can be seen to be there.
 NOTHING_IN_IT: Final = "(nothing)"
 _NAME_MAX_CHARS: Final = 80
@@ -75,6 +77,12 @@ class Page:
     @property
     def is_json(self) -> bool:
         return bool(self.lines) and self.lines[0].path.startswith(JSON_ROOT)
+
+    @property
+    def is_web_page(self) -> bool:
+        """Whether a browser may show more of it than was sent: data, a feed and a file of text have no scripts."""
+        is_text = bool(self.lines) and all(line.path == FILE_OF_TEXT for line in self.lines)
+        return not (self.is_feed or self.is_json or is_text)
 
 
 def is_field(path: str) -> bool:

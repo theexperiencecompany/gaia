@@ -8,7 +8,7 @@ import re
 from typing import Final
 
 from app.services.tasks.watching.documents import FEED_PATH
-from app.services.tasks.watching.page import Line, Page
+from app.services.tasks.watching.page import FILE_OF_TEXT, Line, Page
 
 _TITLE_FIELD = re.compile(
     r"(?:^|[._\]])(title|name|headline|position|subject|summary|label|question)$", re.IGNORECASE
@@ -23,8 +23,6 @@ _MENUS = re.compile(r"(?:^|/)(nav|footer|header|aside)(?:/| |$)")
 #: A list whose entries are headings is what the page is about, however short their titles are.
 _HEADED = re.compile(r"(?:^|/)h[1-6](?:/| |$)")
 _ARRAY: Final = "[]"
-#: Where every line stands of what is no page but a file of text.
-FILE_OF_TEXT: Final = "pre"
 _TITLE_MAX_CHARS: Final = 200
 _FIELD_MAX_CHARS: Final = 300
 _DETAIL_MAX_CHARS: Final = 900

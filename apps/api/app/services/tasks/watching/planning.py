@@ -28,9 +28,9 @@ from app.services.tasks.watching import questions
 from app.services.tasks.watching.beginning import first_look, slowest_allowed, watch_of
 from app.services.tasks.watching.documents import FEED_PATH
 from app.services.tasks.watching.fetching import Fetched, Unseen, fetch
-from app.services.tasks.watching.lists import FILE_OF_TEXT, EntryList, lists_on, title_key
+from app.services.tasks.watching.lists import EntryList, lists_on, title_key
 from app.services.tasks.watching.looked import Unproven
-from app.services.tasks.watching.page import Page
+from app.services.tasks.watching.page import FILE_OF_TEXT, Page
 from app.services.tasks.watching.rehearsing import would_notice
 from app.services.tasks.watching.value_look import currency_at, has_number, number_at, spots_for
 from app.utils.search import search_for_research
@@ -195,7 +195,7 @@ async def read_at(
     if isinstance(page, Unseen):
         return WatchReadResponse(trouble=f"GAIA couldn't open {site or 'that page'}: {page.why}")
     answer = await _on_page(user_id, sentence, source, page, now)
-    if answer.trouble is None or page.is_json or page.is_feed:
+    if answer.trouble is None or not page.is_web_page:
         return answer
     # What a page's own scripts write is only there once a browser has drawn it.
     source = source.model_copy(update={"rung": WatchRung.BROWSER})

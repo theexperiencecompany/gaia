@@ -123,8 +123,9 @@ async def test_of_a_line_with_two_prices_the_one_quoted_is_watched(web: Web) -> 
     assert (spot.number, read.watch.condition.unit) == (1, "$")
 
 
-@pytest.mark.parametrize("sent", ['{"price": 119}', "<rss><channel></channel></rss>"])
+@pytest.mark.parametrize("sent", ['{"price": 119}', "<rss><channel></channel></rss>", "Desk\n$119"])
 async def test_an_answer_that_is_no_page_is_not_tried_with_a_browser(web: Web, sent: str) -> None:
+    web.plain.add(SHOP)
     web.put(SHOP, sent)
     web.draws[SHOP] = DESK.format("$120")
     assert (await _read()).trouble == "GAIA couldn't find it on shop.example"
