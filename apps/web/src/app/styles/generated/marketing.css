@@ -219,7 +219,6 @@
 @source "../../../components/ui/raised-button.tsx";
 @source "../../../components/ui/sheet.tsx";
 @source "../../../components/ui/shine-border.tsx";
-@source "../../../components/ui/spinner.tsx";
 @source "../../../components/ui/Toaster.tsx";
 @source "../../../config/openui/OpenUIErrorBoundary.tsx";
 @source "../../../config/openui/palette.ts";
@@ -478,6 +477,7 @@
 @source "../../../features/auth/components/GaiaCard.tsx";
 @source "../../../features/auth/components/LoginForm.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
+@source "../../../features/auth/components/LoginView.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignInCard.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
@@ -594,6 +594,8 @@
 @source "../../../features/landing/utils/getLatestRelease.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/onboarding/api/holoCardApi.ts";
 @source "../../../features/personas/data/featuredPersonas.ts";
 @source "../../../features/personas/data/getTranslatedPersona.ts";
@@ -908,6 +910,7 @@
 @source "../../[locale]/(landing)/for/[persona]/page.tsx";
 @source "../../[locale]/(landing)/use-cases/[slug]/client.tsx";
 @source "../../[locale]/(landing)/use-cases/[slug]/page.tsx";
+@source "../../[locale]/(unindexed)/login/return/page.tsx";
 @source "../../[locale]/(unindexed)/payment/success/layout.tsx";
 @source "../../[locale]/(unindexed)/payment/success/page.tsx";
 @source "../../[locale]/(unindexed)/profile/[id]/layout.tsx";

@@ -2,15 +2,14 @@
 
 import { conversationSections } from "@shared/conversation/live";
 import { useEffect, useMemo, useRef, useState } from "react";
-
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import Spinner from "@/components/ui/spinner";
 import { useInfiniteConversations } from "@/features/chat/hooks/useInfiniteConversations";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useSyncStatus } from "@/hooks/useBackgroundSync";
 import { useChatStore } from "@/stores/chatStore";
 import { ChatTab } from "./ChatTab";
@@ -96,7 +95,7 @@ export default function ChatsList() {
     <>
       {isLoading ? (
         <div className="flex items-center justify-center p-10">
-          <Spinner />
+          <MascotSpinner size="inline" />
         </div>
       ) : (
         <>
@@ -143,7 +142,7 @@ export default function ChatsList() {
           {/* Loading indicator for infinite scroll */}
           {isLoadingMore && (
             <div className="flex items-center justify-center py-4">
-              <Spinner />
+              <MascotSpinner size="inline" />
             </div>
           )}
 

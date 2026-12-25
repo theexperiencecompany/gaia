@@ -233,7 +233,6 @@
 @source "../../../components/ui/shine-border.tsx";
 @source "../../../components/ui/sidebar.tsx";
 @source "../../../components/ui/skeleton.tsx";
-@source "../../../components/ui/spinner.tsx";
 @source "../../../components/ui/Toaster.tsx";
 @source "../../../components/ui/tooltip.tsx";
 @source "../../../config/openui/genericLibrary.tsx";
@@ -847,6 +846,8 @@
 @source "../../../features/mail/hooks/useUnreadEmailsQuery.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
 @source "../../../features/maintenance/components/MaintenanceScreen.tsx";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/memory/api/memoryApi.ts";
 @source "../../../features/memory/components/AddMemoryModal.tsx";
 @source "../../../features/memory/components/CoreDocuments.tsx";

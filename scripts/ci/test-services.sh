@@ -27,7 +27,8 @@
 # Env contract:
 #   RUNNER_INDEX            lane number / port offset (default 0 on a GitHub
 #                           runner, LOCAL_LANE on a developer machine).
-#   GAIA_CI_RUNDIR          where the per-lane env file and the lock live (/tmp).
+#   GAIA_CI_RUNDIR          where the env files and the locks live (/tmp). Users of one
+#                           machine must share it: a lane lock elsewhere is not seen.
 #   GAIA_TEST_SERVICES_ENV  override the env file path.
 #   GAIA_TEST_SERVICES_READY_TIMEOUT_SECS  how long a service gets to answer (90).
 #   GAIA_TEST_SERVICES_PROBE_TIMEOUT_SECS  how long one probe attempt may take (10).
@@ -83,7 +84,7 @@ REDIS_DATABASES=32
 # The per-job containers' worker vhosts are gaia_test_gw<n>, beside the default vhost the lane uses.
 PERJOB_RABBITMQ_VHOST_BASE=gaia_test
 
-# The run dir for the per-lane env files (same rule in setup-python-test-env).
+# Shared by every user of the machine, for the locks (same rule in setup-python-test-env).
 RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"
 [ -d "$RUNDIR" ] || RUNDIR=/tmp
 
@@ -94,7 +95,8 @@ RUNDIR="${GAIA_CI_RUNDIR:-/tmp}"
 LOCK_FILE="${RUNDIR}/gaia-test-services.lock"
 LOCK_WAIT_SECS=600
 
-env_file_for() { echo "${RUNDIR}/gaia-test-services-$1.env"; }
+# One file per user: in a shared /tmp no user can overwrite another's.
+env_file_for() { echo "${RUNDIR}/gaia-test-services-$1-$(id -u).env"; }
 
 # `exec` holds its lane for the whole command: `prepare` wipes the lane's
 # namespaces, so a second run on the same lane would empty the first run's
@@ -395,7 +397,9 @@ cmd_up() {
     return 0
   fi
   if command -v flock >/dev/null 2>&1; then
-    exec 9>"$LOCK_FILE"
+    # Opened for reading, which another user's lock file allows and writing does not.
+    [ -e "$LOCK_FILE" ] || (umask 022 && : >>"$LOCK_FILE") || ci_die "could not create ${LOCK_FILE}"
+    exec 9<"$LOCK_FILE"
     flock -w "$LOCK_WAIT_SECS" 9 || ci_die "could not take ${LOCK_FILE} within ${LOCK_WAIT_SECS}s — another 'up' is stuck?"
     if all_healthy; then
       ci_ok "test services: already healthy (brought up by another lane while we waited)"

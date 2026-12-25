@@ -95,6 +95,15 @@ BACK_ON = "Changed your mind? Turn it back on in Settings"
             ],
             ["Done. No more tips or check-ins.", "Everything else stays on."],
         ),
+        (
+            EmailTopic.NEWS,
+            [
+                "Stop getting news and offers?",
+                "That's what's new in GAIA, and a deal now and then.",
+                "Stop news and offers",
+            ],
+            ["Done. No more news or offers.", "Everything else stays on."],
+        ),
     ],
 )
 async def test_the_page_says_what_stops_before_and_after(
@@ -236,21 +245,21 @@ async def test_the_switches_read_and_write_one_sort_at_a_time(
     preferences = "/api/v1/notifications/preferences/email-topics"
     with (
         patch("app.services.notification.channel_preferences.user_repository.get", new=get),
-        patch(f"{ENDPOINT}.user_repository.set_email_topics", new_callable=AsyncMock) as save,
+        patch(f"{ENDPOINT}.set_email_topics", new_callable=AsyncMock) as save,
         patch(f"{ENDPOINT}.schedule_account_sync") as sync,
         patch(f"{ENDPOINT}.log") as log,
     ):
         stored = await client.get(preferences)
         saved = await client.put(preferences, json={"tips": False, "updates": True})
-        await client.put(preferences, json={"tips": True})
+        await client.put(preferences, json={"news": False})
 
-    assert stored.json() == {"updates": True, "tips": False}
-    assert saved.json() == {"updates": True, "tips": False}
+    assert stored.json() == {"updates": True, "tips": False, "news": True}
+    assert saved.json() == {"updates": True, "tips": False, "news": True}
     # The signed-in user of every test client.
     [me] = {call.args[0] for call in get.await_args_list}
     assert [call.args for call in save.await_args_list] == [
         (me, {EmailTopic.UPDATES: True, EmailTopic.TIPS: False}),
-        (me, {EmailTopic.TIPS: True}),
+        (me, {EmailTopic.NEWS: False}),
     ]
     assert sync.call_args_list == [((me,),), ((me,),)]
     assert [call.args for call in captured.call_args_list] == [
@@ -258,7 +267,7 @@ async def test_the_switches_read_and_write_one_sort_at_a_time(
             UserId(me),
             SettingsEmailTopicsToggled(topics_enabled=["updates"], topics_disabled=["tips"]),
         ),
-        (UserId(me), SettingsEmailTopicsToggled(topics_enabled=["tips"], topics_disabled=[])),
+        (UserId(me), SettingsEmailTopicsToggled(topics_enabled=[], topics_disabled=["news"])),
     ]
     log.set.assert_any_call(user={"id": me}, operation="get_email_topics")
     log.set.assert_any_call(user={"id": me}, operation="update_email_topics")

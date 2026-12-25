@@ -16,6 +16,7 @@ import type React from "react";
 import { useEffect, useMemo, useRef } from "react";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useAppendToInput } from "@/stores/composerStore";
 import type { EmailData, EmailFetchData } from "@/types/features/mailTypes";
 
@@ -198,7 +199,7 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
     >
       {isFetching ? (
         <div className="flex h-full items-center justify-center">
-          <Spinner size="md" color="current" />
+          <MascotSpinner size="inline" />
         </div>
       ) : (
         <EmailListCard

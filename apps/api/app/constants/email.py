@@ -140,13 +140,16 @@ CONTACT_EMAIL = "aryan@heygaia.io"
 SUPPORT_EMAIL = "support@heygaia.io"
 # Where a self-hosted instance's users report bugs and request features instead.
 GAIA_GITHUB_ISSUES_URL = "https://github.com/theexperiencecompany/gaia/issues"
-FOUNDER_SENDER = f"Aryan from GAIA <{CONTACT_EMAIL}>"
+FOUNDER_NAME = "Aryan from GAIA"
+FOUNDER_SENDER = f"{FOUNDER_NAME} <{CONTACT_EMAIL}>"
 SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
 BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"
 #: GAIA Cloud's own mail domain.
 GAIA_MAIL_DOMAIN = "heygaia.io"
+#: A domain of its own, so complaints about a broadcast never reach sign-in codes and receipts.
+BROADCAST_SENDER = f"{FOUNDER_NAME} <aryan@news.{GAIA_MAIL_DOMAIN}>"
 
 
 def brief_sender(domain: str) -> str:
@@ -170,6 +173,8 @@ class EmailTopic(StrEnum):
     UPDATES = "updates"
     #: Getting started, badges, and the nudge after being away.
     TIPS = "tips"
+    #: What is new in GAIA, and offers: broadcasts to many people.
+    NEWS = "news"
 
 
 class EmailKind(StrEnum):
@@ -184,6 +189,7 @@ class EmailKind(StrEnum):
     BILLING = "billing"
     SUPPORT = "support"
     ACCOUNT = "account"
+    NEWS = "news"
 
 
 #: The topic that turns each kind off; None is always sent.
@@ -197,6 +203,7 @@ EMAIL_TOPICS: Final[Mapping[EmailKind, EmailTopic | None]] = {
     EmailKind.BILLING: None,
     EmailKind.SUPPORT: None,
     EmailKind.ACCOUNT: None,
+    EmailKind.NEWS: EmailTopic.NEWS,
 }
 
 

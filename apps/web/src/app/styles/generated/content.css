@@ -5,7 +5,6 @@
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/modal.css" layer(components);
-@import "@heroui/styles/components/spinner.css" layer(components);
 @import "@heroui/styles/components/surface.css" layer(components);
 @import "@heroui/styles/components/table.css" layer(components);
 @import "@heroui/styles/components/tooltip.css" layer(components);
@@ -240,6 +239,8 @@
 @source "../../../features/landing/components/motionFeatures.ts";
 @source "../../../features/landing/data/landingFaqs.ts";
 @source "../../../features/landing/data/openSourceContent.ts";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/personas/data/getTranslatedPersona.ts";
 @source "../../../features/personas/data/personasData.ts";
 @source "../../../features/pricing/api/pricingApi.ts";
