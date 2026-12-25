@@ -243,6 +243,13 @@ async def add_marketing_contact(
         raise
 
 
+async def remove_marketing_contact(user_email: str) -> None:
+    """Remove an erased user from the marketing audience, if the deployment keeps one; raises when they stay."""
+    contacts = get_marketing_contacts()
+    if contacts is not None:
+        await contacts.remove_contact(user_email)
+
+
 async def send_inactive_user_email(
     user_email: str, user_id: str, user_name: str | None = None
 ) -> None:
