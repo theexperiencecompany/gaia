@@ -27,6 +27,7 @@ from app.db.tables.columns import (
     one_of,
     updated_at_column,
 )
+from app.db.typed_sql import typed_sql
 from app.models.payment_models import PlanType
 
 
@@ -64,7 +65,7 @@ class AccountDeletionRow(Base):
     run_after: Mapped[dt.datetime] = mapped_column(
         AwareDateTime(),
         nullable=False,
-        server_default=func.now(),
+        server_default=typed_sql(func.now()),
         comment="When a run may next claim the account: a claim's lease, or the wait after a failure",
     )
     last_error: Mapped[str | None] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))

@@ -11,7 +11,10 @@
     "view_comparisons": "View head-to-head comparisons",
     "get_started": "Get started",
     "docs_guides": "Guides in the Docs",
-    "section_nav_label": "Jump to a section"
+    "section_nav_label": "Jump to a section",
+    "connect_tool_heading": "Connect {name} to GAIA",
+    "connect_tool_desc": "Use {name} with your AI assistant: connect it in under two minutes, then automate {name} workflows in plain English.",
+    "connect_tool": "Connect {name}"
   },
   "alternatives": {
     "breadcrumb": "Alternatives",

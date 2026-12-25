@@ -253,6 +253,8 @@ class TestHowARunEnded:
             ("skipped", {"end_reason": RunEndReason.AGENT_ERROR}, "skip_reason_only_when_skipped"),
             ("failed", {"end_reason": RunEndReason.UNPAID}, "skip_reason_only_when_skipped"),
             ("skipped", {"completed_at": SINCE + timedelta(seconds=1)}, "skipped_never_ran"),
+            ("stopped", {"end_reason": RunEndReason.AGENT_ERROR}, "stopped_only_by_user"),
+            ("failed", {"end_reason": RunEndReason.STOPPED_BY_USER}, "stopped_only_by_user"),
         ],
         ids=[
             "running-but-closed",
@@ -263,6 +265,8 @@ class TestHowARunEnded:
             "skipped-for-a-run-reason",
             "failed-for-a-skip-reason",
             "skipped-after-it-began",
+            "stopped-by-a-failure",
+            "failed-by-the-users-stop",
         ],
     )
     async def test_a_run_whose_status_and_ending_disagree_is_refused(
@@ -417,14 +421,19 @@ class TestTraceReads:
                 workflow_id, started_at=SINCE + timedelta(hours=2), status="failed", trace=[_CALL]
             )
         )
-        await repo.create(
+        stopped = await repo.create(
             _execution(
-                workflow_id, started_at=SINCE + timedelta(hours=3), status="running", trace=[_CALL]
+                workflow_id, started_at=SINCE + timedelta(hours=3), status="stopped", trace=[_CALL]
             )
         )
         await repo.create(
             _execution(
-                workflow_id, started_at=SINCE + timedelta(hours=4), status="skipped", trace=[_CALL]
+                workflow_id, started_at=SINCE + timedelta(hours=4), status="running", trace=[_CALL]
+            )
+        )
+        await repo.create(
+            _execution(
+                workflow_id, started_at=SINCE + timedelta(hours=5), status="skipped", trace=[_CALL]
             )
         )
         other_workflow = await _workflow_of(OTHER)
@@ -435,8 +444,12 @@ class TestTraceReads:
         newest = await repo.find_recent_with_trace(workflow_id, OWNER, limit=1)
         window = await repo.find_recent_with_trace(workflow_id, OWNER, limit=5)
 
-        assert [e.execution_id for e in newest] == [failed.execution_id]
-        assert [e.execution_id for e in window] == [failed.execution_id, older.execution_id]
+        assert [e.execution_id for e in newest] == [stopped.execution_id]
+        assert [e.execution_id for e in window] == [
+            stopped.execution_id,
+            failed.execution_id,
+            older.execution_id,
+        ]
         assert await repo.find_recent_with_trace(workflow_id, OTHER, limit=5) == []
 
     async def test_find_calling_since_reads_every_users_runs_that_called_the_tool(

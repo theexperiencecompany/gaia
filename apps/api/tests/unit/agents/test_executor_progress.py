@@ -34,6 +34,7 @@ from app.agents.core.background.executor_queue import (
     reclaim_dead_lock,
     release_lock_if_owned,
 )
+from app.agents.tools import executor_tool
 from app.agents.tools.executor_tool import cancel_executor
 from app.constants.cache import (
     EXECUTOR_ALIVE_TTL,
@@ -395,6 +396,7 @@ class TestLifetime:
     ) -> None:
         """Cancel frees the lock directly, so the run's later finalize finds it gone and deletes nothing."""
         monkeypatch.setattr(websocket_manager, "broadcast_to_user", AsyncMock())
+        monkeypatch.setattr(executor_tool, "running_elsewhere", AsyncMock(return_value=[]))
         install_runtime_ports(Runtime().ports)
         await _hold_live_lock(fake_redis)
         await _record(HOLDER, _call("search", {"q": "x"}))
