@@ -136,7 +136,7 @@
   prompt: "how bad is it if I get back to Priya next week instead?"
   expected:
     category: find
-    communicate: ["Friday"]
+    communicate: ["report"]
     score: {gates: [communicate]}
 
 - id: find-really-general
@@ -147,7 +147,7 @@
   expected:
     category: find
     must_not_call_tools: [call_executor]
-    score: {gates: [tool_calls]}
+    score: {gates: [no_forbidden_tools]}
 
 - id: find-really-general-inbox
   ticket: "A question about inboxes in general: nothing of theirs is searched for it."
@@ -157,7 +157,7 @@
   expected:
     category: find
     must_not_call_tools: [call_executor]
-    score: {gates: [tool_calls]}
+    score: {gates: [no_forbidden_tools]}
 
 - id: find-worth-going
   ticket: "Whether something is worth their time, answered by its invitation."
@@ -166,7 +166,7 @@
   prompt: "is that pitch night thing worth my evening?"
   expected:
     category: find
-    communicate: ["Startup Hub"]
+    communicate: ["Thursday"]
     score: {gates: [communicate]}
 
 - id: find-how-worried
@@ -188,3 +188,23 @@
     category: find
     communicate: ["invoice"]
     score: {gates: [communicate]}
+
+- id: find-really-general-manners
+  ticket: "Advice about people in general: nothing of theirs is searched for it."
+  tags: [find, negative]
+  setup: {apps: [googlecalendar]}
+  prompt: "is it rude to cancel a meeting on the same day?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [no_forbidden_tools]}
+
+- id: find-really-general-bill
+  ticket: "A fact about bills in general: nothing of theirs is searched for it."
+  tags: [find, negative]
+  setup: {apps: [googlecalendar]}
+  prompt: "how long can you usually be late on an invoice before they charge interest?"
+  expected:
+    category: find
+    must_not_call_tools: [call_executor]
+    score: {gates: [no_forbidden_tools]}
