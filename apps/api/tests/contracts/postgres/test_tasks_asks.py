@@ -188,6 +188,7 @@ async def test_an_email_that_wants_an_answer_is_shown_as_one_line_with_its_proof
         "subject": "Re: Floor plan",
         "body": OFFER,
         "is_reworded": False,
+        "replies": [],
     }
     assert [(fact["text"], fact["said"], fact["said_by"]) for fact in ask["facts"]] == [
         ("$84,960", PRICE, "Dana Whitlock"),

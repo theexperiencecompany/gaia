@@ -14,7 +14,7 @@ import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { NO_WHEN } from "@/features/tasks/model/whenModel";
 
 const { api, toast } = vi.hoisted(() => ({
-  api: { decide: vi.fn(), decideMany: vi.fn(), markRead: vi.fn() },
+  api: { decide: vi.fn(), markRead: vi.fn() },
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 vi.mock("@/features/tasks/api/tasksApi", () => ({ tasksApi: api }));
@@ -60,16 +60,19 @@ function open(task: AskingTask) {
 
 const press = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
-const allTaken = (ids: string[]) =>
-  Promise.resolve({
-    outcomes: ids.map((id) => ({ approval_id: id, resolved: true })),
-  });
+const answered = (approval_ids: string[], decision: "approve" | "deny") =>
+  waitFor(() =>
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith("t1", {
+      approval_ids,
+      decision,
+      words: undefined,
+    }),
+  );
 
 afterEach(cleanup);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.decideMany.mockImplementation(allTaken);
   api.decide.mockResolvedValue({});
 });
 
@@ -78,24 +81,14 @@ describe("several actions under one ask", () => {
     open(asking(3));
     fireEvent.click(screen.getByRole("checkbox", { name: "Email person 2" }));
     press("Yes to 2");
-    await waitFor(() =>
-      expect(api.decideMany).toHaveBeenCalledWith(
-        ["apr_1", "apr_3"],
-        "approve",
-      ),
-    );
+    await answered(["apr_1", "apr_3"], "approve");
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("says no to all of them at once", async () => {
     open(asking(3));
     press("No to all 3");
-    await waitFor(() =>
-      expect(api.decideMany).toHaveBeenCalledWith(
-        ["apr_1", "apr_2", "apr_3"],
-        "deny",
-      ),
-    );
+    await answered(["apr_1", "apr_2", "apr_3"], "deny");
   });
 
   it("offers no answer once nothing is ticked", () => {
@@ -119,25 +112,6 @@ describe("several actions under one ask", () => {
     expect(screen.queryByRole("button", { name: "Email person 1" })).toBeNull();
     expect(screen.getByRole("button", { name: "Email person 2" })).toBeTruthy();
   });
-
-  it("answers more than the server takes at a time in turns", async () => {
-    open(asking(35));
-    press("Yes to all 35");
-    await waitFor(() => expect(api.decideMany).toHaveBeenCalledTimes(2));
-    const asked = api.decideMany.mock.calls.map(([ids]) => ids.length);
-    expect(asked).toEqual([25, 10]);
-  });
-
-  it("says how many did not go through", async () => {
-    api.decideMany.mockResolvedValue({
-      outcomes: [{ resolved: true }, { resolved: false }],
-    });
-    open(asking(2));
-    press("Yes to all 2");
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("1 of 2 didn't go through"),
-    );
-  });
 });
 
 it("answers a lone action by itself, with what it does in sight", async () => {
@@ -145,10 +119,7 @@ it("answers a lone action by itself, with what it does in sight", async () => {
   expect(screen.getByText("Words for 1")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
   press("Yes");
-  await waitFor(() =>
-    expect(api.decide).toHaveBeenCalledWith("apr_1", "approve"),
-  );
-  expect(api.decideMany).not.toHaveBeenCalled();
+  await answered(["apr_1"], "approve");
 });
 
 it("sends you to the settings for what no button on the card can put right", () => {
