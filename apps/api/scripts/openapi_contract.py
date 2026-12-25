@@ -114,8 +114,9 @@ def _iter_refs(node: object) -> Iterator[str]:
         ref = node.get("$ref")
         if isinstance(ref, str):
             yield ref
-        mapping = node.get("mapping")
-        if "propertyName" in node and isinstance(mapping, dict):
+        union = node.get("discriminator")
+        mapping = union.get("mapping") if isinstance(union, dict) else None
+        if isinstance(mapping, dict):
             yield from map(str, mapping.values())
         for value in node.values():
             yield from _iter_refs(value)
