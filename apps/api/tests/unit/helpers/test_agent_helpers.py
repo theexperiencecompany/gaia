@@ -28,6 +28,7 @@ from app.models.agent_models import AgentUserContext, run_analytics_context
 from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
+from app.models.typed_answer import TypedAnswer
 from app.utils.general_utils import clip_text
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
@@ -723,7 +724,8 @@ class TestBuildAgentConfig:
         """A subagent's approval parks the run too, and the run it resumes goes on with the answer."""
 
         identity = AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor")
-        root = (await build_agent_config(identity=identity, turn=AgentTurn(answered="Both")))[
+        both = TypedAnswer(question="Which of them?", words="Both")
+        root = (await build_agent_config(identity=identity, turn=AgentTurn(answered=both)))[
             "configurable"
         ]
         child = (
@@ -734,7 +736,7 @@ class TestBuildAgentConfig:
         )["configurable"]
         unanswered = (await build_agent_config(identity=identity))["configurable"]
 
-        assert root["answered"] == child["answered"] == "Both"
+        assert root["answered"] == child["answered"] == both
         assert "answered" not in unanswered
 
     async def test_usage_metadata_callback(self):
