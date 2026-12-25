@@ -1,7 +1,7 @@
 """A user's own GAIA: the name they gave it, its skin and what it wears.
 
-Revision ID: 0040_user_mascots
-Revises: 0039_why_left
+Revision ID: 0041_user_mascots
+Revises: 0040_stopped_runs
 Create Date: 2026-12-22
 """
 
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 
 from app.db.tables.touch import touch_trigger
 
-revision: str = "0040_user_mascots"
-down_revision: str | Sequence[str] | None = "0039_why_left"
+revision: str = "0041_user_mascots"
+down_revision: str | Sequence[str] | None = "0040_stopped_runs"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
