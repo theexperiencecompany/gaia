@@ -21,7 +21,12 @@ from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.account_deletion_models import AccountDeletionDocument
-from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork, Owed
+from app.models.outbox_models import (
+    RETIRED_DELETION_TASKS,
+    AccountDeletionTask,
+    AccountDeletionWork,
+    Owed,
+)
 from app.models.payment_models import PlanType
 from app.models.user_models import AuthenticatedUser
 from app.services.account_deletion.billing import dodo_subscriptions
@@ -86,6 +91,7 @@ async def _open_deletion(user_id: str, surface: DeletionSurface, plan: PlanType)
                 key=f"{user_id}:{now.isoformat()}:{task.value}",
             )
             for task in AccountDeletionTask
+            if task not in RETIRED_DELETION_TASKS
         ],
         user_id=user_id,
     )

@@ -2,7 +2,6 @@
 
 import asyncio
 from collections.abc import Callable, Collection
-from functools import partial
 from http import HTTPStatus
 from urllib.parse import quote_plus
 
@@ -10,7 +9,6 @@ import resend
 from resend.exceptions import ResendError
 from resend.request import Request
 
-from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
 from app.models.email_models import EmailMessage
 from app.services.providers.provider_credentials_service import (
@@ -63,17 +61,6 @@ class ResendEmailProvider:
         # Resend's id is the only handle for tracing a delivery in its dashboard.
         log.set(resend_message_id=response["id"])
         return True
-
-    async def remove_contact(self, user_email: str) -> None:
-        """Remove a contact from the Resend audience; one it no longer has is already gone."""
-        await self._apply_api_key()
-        if not settings.RESEND_AUDIENCE_ID:
-            return
-        await _delete(
-            partial(
-                resend.Contacts.remove, audience_id=settings.RESEND_AUDIENCE_ID, email=user_email
-            )
-        )
 
     async def forget(self, address: str, sent_keys: Collection[str]) -> None:  # noqa: ARG002 -- Resend keeps the keys itself, for a day
         """Take the address off Resend's suppression list, which needs a key with full access."""

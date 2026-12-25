@@ -6,7 +6,7 @@ written with and a row can never carry one effect's arguments under another's na
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, ClassVar, override
+from typing import Annotated, ClassVar, Final, override
 
 from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
@@ -166,8 +166,13 @@ class AccountDeletionTask(StrEnum):
     DISCONNECT_APPS = "disconnect_apps"
     UNLINK_CHATS = "unlink_chats"
     STOP_WORK = "stop_work"
-    LEAVE_MARKETING = "leave_marketing"
     TELL_OWNER = "tell_owner"
+    #: Retired, see RETIRED_DELETION_TASKS.
+    LEAVE_MARKETING = "leave_marketing"
+
+
+#: Tasks no deletion owes any more, still read because the release before this one may owe them.
+RETIRED_DELETION_TASKS: Final = frozenset({AccountDeletionTask.LEAVE_MARKETING})
 
 
 class AccountDeletionWork(OutboxPayload):
@@ -191,7 +196,7 @@ class AccountDeletionEmail(OutboxPayload):
 
 
 class MarketingContactRemoval(OutboxPayload):
-    """Take someone who asked for no more emails off the marketing list."""
+    """Retired with the marketing list it took people off; there is nothing left to do."""
 
     effect: ClassVar[OutboxEffect] = OutboxEffect.MARKETING_CONTACT_REMOVAL
 

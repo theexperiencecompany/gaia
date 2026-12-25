@@ -21,15 +21,6 @@ def users() -> Iterator[AsyncMock]:
     with patch(f"{OPT_OUT}.user_repository") as repository:
         repository.set_channel_preferences = AsyncMock()
         repository.set_email_topics = AsyncMock()
-        repository.get = AsyncMock(side_effect={USER_ID: object()}.get)
-        yield repository
-
-
-@pytest.fixture(autouse=True)
-def outbox() -> Iterator[AsyncMock]:
-    """Fake the outbox stopping everything owes the marketing list removal to."""
-    with patch(f"{OPT_OUT}.outbox_repository") as repository:
-        repository.add = AsyncMock()
         yield repository
 
 
@@ -50,13 +41,12 @@ async def test_stopping_everything_turns_the_email_channel_off(
 
 
 @pytest.mark.parametrize("topic", [EmailTopic.UPDATES, EmailTopic.TIPS, EmailTopic.NEWS])
-async def test_stopping_one_sort_leaves_email_on_and_only_news_leaves_the_marketing_list(
-    users: AsyncMock, outbox: AsyncMock, set_schedule: AsyncMock, topic: EmailTopic
+async def test_stopping_one_sort_leaves_email_on(
+    users: AsyncMock, set_schedule: AsyncMock, topic: EmailTopic
 ) -> None:
     await stop_email(USER_ID, topic)
 
     users.set_email_topics.assert_awaited_once_with(USER_ID, {topic: False})
-    assert outbox.add.await_count == int(topic is EmailTopic.NEWS)
     users.set_channel_preferences.assert_not_awaited()
     set_schedule.assert_not_awaited()
 

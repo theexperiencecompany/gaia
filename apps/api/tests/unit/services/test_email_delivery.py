@@ -5,8 +5,7 @@ Covers what test_email_senders.py does not: the Resend adapter itself
 and the support/pro senders (per-recipient isolation).
 """
 
-from collections.abc import Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator
 from datetime import UTC, datetime
 import json
 import re
@@ -61,7 +60,6 @@ def mock_resend():
     Postgres; the provider applies it before every send/contact call.
     """
     with (
-        patch(f"{PROVIDER_MOD}.settings") as m_settings,
         patch(f"{PROVIDER_MOD}.resend.Emails.send", new_callable=MagicMock) as m_send,
         patch(
             f"{PROVIDER_MOD}.resolve_resend_config",
@@ -72,9 +70,7 @@ def mock_resend():
             ),
         ),
     ):
-        m_settings.RESEND_API_KEY = "re_fake"
-        m_settings.RESEND_AUDIENCE_ID = ""
-        yield m_settings, m_send
+        yield m_send
 
 
 class TestResendCredential:
@@ -123,7 +119,7 @@ class TestResendCredential:
 
 class TestResendProviderSend:
     async def test_sends_full_params(self, mock_resend):
-        m_settings, m_send = mock_resend
+        m_send = mock_resend
         provider = ResendEmailProvider()
 
         await provider.send(
@@ -144,7 +140,7 @@ class TestResendProviderSend:
         assert params["reply_to"] == "support@heygaia.io"
 
     async def test_omits_reply_to_when_unset(self, mock_resend):
-        m_settings, m_send = mock_resend
+        m_send = mock_resend
         provider = ResendEmailProvider()
 
         plain = EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
@@ -156,7 +152,7 @@ class TestResendProviderSend:
     @pytest.mark.regression
     async def test_forwards_the_idempotency_key(self, mock_resend):
         """A retried send with the same key is dropped by Resend instead of mailed twice."""
-        m_settings, m_send = mock_resend
+        m_send = mock_resend
         provider = ResendEmailProvider()
 
         await provider.send(
@@ -168,7 +164,7 @@ class TestResendProviderSend:
         assert m_send.call_args[0][1] == {"idempotency_key": "k-1"}
 
     async def test_two_emails_that_name_no_key_never_share_one(self, mock_resend):
-        m_settings, m_send = mock_resend
+        m_send = mock_resend
         provider = ResendEmailProvider()
 
         for _ in range(2):
@@ -181,7 +177,7 @@ class TestResendProviderSend:
 
     async def test_records_the_resend_message_id(self, mock_resend):
         """The wide event carries Resend's id, so a delivery can be traced in Resend."""
-        m_settings, m_send = mock_resend
+        m_send = mock_resend
         m_send.return_value = {"id": "re_msg_123"}
         provider = ResendEmailProvider()
 
@@ -193,7 +189,7 @@ class TestResendProviderSend:
         assert event["resend_message_id"] == "re_msg_123"
 
     async def test_failure_propagates(self, mock_resend):
-        m_settings, m_send = mock_resend
+        m_send = mock_resend
         m_send.side_effect = RuntimeError("resend down")
         provider = ResendEmailProvider()
 
@@ -683,27 +679,6 @@ class TestSendProSubscriptionEmail:
         ]
 
 
-class TestResendProviderRemoveContact:
-    @pytest.mark.parametrize("code", [404, "404"])
-    async def test_a_contact_already_gone_is_removed(self, code: int | str) -> None:
-        with _audience_refusing(code) as remove:
-            await ResendEmailProvider().remove_contact("mira@example.com")
-        remove.assert_called_once_with(audience_id="aud", email="mira@example.com")
-
-    @pytest.mark.parametrize("code", [401, 429, 500])
-    async def test_any_other_refusal_fails_the_step(self, code: int) -> None:
-        with _audience_refusing(code), pytest.raises(ResendError):
-            await ResendEmailProvider().remove_contact("mira@example.com")
-
-    async def test_an_instance_with_no_audience_removes_nothing(self) -> None:
-        with (
-            _audience_refusing(500) as remove,
-            patch(f"{PROVIDER_MOD}.settings.RESEND_AUDIENCE_ID", None),
-        ):
-            await ResendEmailProvider().remove_contact("mira@example.com")
-        remove.assert_not_called()
-
-
 class TestResendProviderForget:
     """Taking an address off the suppression list, whose endpoint the pinned SDK has no call for."""
 
@@ -746,14 +721,3 @@ class TestResendProviderForget:
 
 
 _JSON = {"content-type": "application/json"}
-
-
-@contextmanager
-def _audience_refusing(code: int | str) -> Generator[MagicMock]:
-    refusal = ResendError(code, "error", "refused", "")
-    with (
-        patch(f"{PROVIDER_MOD}.settings.RESEND_AUDIENCE_ID", "aud"),
-        patch.object(ResendEmailProvider, "_apply_api_key", AsyncMock()),
-        patch(f"{PROVIDER_MOD}.resend.Contacts.remove", side_effect=refusal) as remove,
-    ):
-        yield remove

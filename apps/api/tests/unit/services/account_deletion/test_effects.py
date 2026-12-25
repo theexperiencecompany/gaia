@@ -59,7 +59,6 @@ def seams() -> Iterator[SimpleNamespace]:
         "unlink_chat_accounts",
         "stop_conversation",
         "send_account_deletion_email",
-        "remove_marketing_contact",
     )
     stands = {name: AsyncMock() for name in names}
     mcp = SimpleNamespace(disconnect=AsyncMock())
@@ -129,7 +128,6 @@ async def test_a_request_taken_back_ends_nothing(
         getattr(seams, name).assert_not_awaited()
     seams.stop_conversation.assert_not_awaited()
     seams.send_account_deletion_email.assert_not_awaited()
-    seams.remove_marketing_contact.assert_not_awaited()
     seams.tokens.assert_not_awaited()
 
 
@@ -222,9 +220,12 @@ async def test_a_self_hosted_server_that_cannot_mail_leaves_it_to_the_app(
     seams.send_account_deletion_email.assert_not_awaited()
 
 
-async def test_a_leaving_person_is_off_the_marketing_list_at_once(seams: SimpleNamespace) -> None:
+async def test_what_the_last_release_owed_the_marketing_list_settles_quietly(
+    seams: SimpleNamespace,
+) -> None:
     await _run(AccountDeletionTask.LEAVE_MARKETING)
-    seams.remove_marketing_contact.assert_awaited_once_with("mira@example.com")
+    await EFFECTS[OutboxEffect.MARKETING_CONTACT_REMOVAL]({"user_id": UID})
+    seams.send_account_deletion_email.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
