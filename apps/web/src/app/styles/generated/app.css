@@ -430,6 +430,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/billing.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
+@source "../../../../../../libs/shared/ts/src/constants/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/preferences.ts";
@@ -486,10 +487,12 @@
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/settings/houses.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
+@source "../../../../../../libs/shared/ts/src/settings/planFacts.ts";
 @source "../../../../../../libs/shared/ts/src/settings/planScreen.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
@@ -497,7 +500,12 @@
 @source "../../../../../../libs/shared/ts/src/settings/reachPlaces.ts";
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
+@source "../../../../../../libs/shared/ts/src/settings/tokenScale.ts";
 @source "../../../../../../libs/shared/ts/src/settings/usage.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageDays.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageHeatmap.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usagePace.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageTrend.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -740,7 +748,6 @@
 @source "../../../features/connected-apps/components/ConsentNotice.tsx";
 @source "../../../features/connected-apps/components/McpServerUrl.tsx";
 @source "../../../features/connected-apps/components/ProRequirement.tsx";
-@source "../../../features/connected-apps/hooks/useConnectedApps.ts";
 @source "../../../features/connected-apps/hooks/useConsentRequest.ts";
 @source "../../../features/desktop-popup/components/AssistantPopup.tsx";
 @source "../../../features/desktop-popup/components/PopupComposer.tsx";
@@ -1351,7 +1358,6 @@
 @source "../../../features/settings/components/usage/severityColor.ts";
 @source "../../../features/settings/components/usage/shareActivityCard.ts";
 @source "../../../features/settings/components/usage/shareTweet.ts";
-@source "../../../features/settings/components/usage/tokenScale.ts";
 @source "../../../features/settings/components/usage/usageChrome.tsx";
 @source "../../../features/settings/components/usage/UsageHeatmap.tsx";
 @source "../../../features/settings/components/usage/usageTabs.ts";
