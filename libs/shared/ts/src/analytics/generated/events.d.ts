@@ -102,7 +102,6 @@ export type ServerEventName =
   | "notification:push_enabled"
   | "notification:read"
   | "notification:unsubscribed"
-  | "nurture:email_sent"
   | "onboarding:completed"
   | "onboarding:phase_completed"
   | "onboarding:reset"
@@ -114,6 +113,7 @@ export type ServerEventName =
   | "payment:failed"
   | "payment:succeeded"
   | "paywall:blocked"
+  | "platform_email:sent"
   | "profile:updated"
   | "projects:created"
   | "projects:deleted"
@@ -232,6 +232,7 @@ export type WebEventName =
   | "payment:checkout_abandoned"
   | "paywall:modal_viewed"
   | "pin:viewed"
+  | "platform_email:visited"
   | "profile:link_copied"
   | "reddit:post_viewed"
   | "search:global_opened"
@@ -1208,13 +1209,6 @@ export interface EventProperties {
     "notification_id": string;
     "source": "popover";
   };
-  "nurture:email_sent": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "step": string;
-    "day_offset": number;
-  };
   "onboarding:checkout_retried": {
     "reason": "declined" | "confirmation_timeout";
   };
@@ -1322,6 +1316,17 @@ export interface EventProperties {
   "pin:viewed": {
     "conversation_id": string;
     "message_id"?: string;
+  };
+  "platform_email:sent": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "step"?: string;
+  };
+  "platform_email:visited": {
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "step"?: string;
   };
   "profile:link_copied": {
     "holo_card_id": string;

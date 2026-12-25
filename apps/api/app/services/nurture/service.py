@@ -7,7 +7,6 @@ enforces the frequency caps.
 """
 
 from datetime import UTC, datetime, timedelta
-from urllib.parse import urlencode
 
 from app.config.settings import settings
 from app.constants.email import (
@@ -25,15 +24,12 @@ from app.constants.nurture import (
     NURTURE_PAGE_SIZE,
     NURTURE_SEND_HOUR_LOCAL,
     NURTURE_STEPS,
-    NURTURE_UTM_MEDIUM,
-    NURTURE_UTM_SOURCE,
     NurtureStep,
 )
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.nurture_models import NurtureHistoryEntry, NurtureState, NurtureStepStatus
 from app.models.user_models import UserDocument
-from app.services.analytics_service import capture
 from app.services.email import (
     EmailMessage,
     can_email_users,
@@ -45,8 +41,6 @@ from app.services.notification.unsubscribe import build_unsubscribe_url
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
 from app.services.nurture.predicates import SKIP_PREDICATES
 from app.utils.timezone import as_utc, is_within_local_daytime
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.onboarding import NurtureEmailSent
 from shared.py.wide_events import log
 
 
@@ -78,14 +72,7 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
         "unsubscribe_url": build_unsubscribe_url(user.id, EmailTopic.TIPS),
     }
     if step.cta_path:
-        utm = urlencode(
-            {
-                "utm_source": NURTURE_UTM_SOURCE,
-                "utm_medium": NURTURE_UTM_MEDIUM,
-                "utm_campaign": step.key,
-            }
-        )
-        context["cta_url"] = f"{settings.FRONTEND_URL}{step.cta_path}?{utm}"
+        context["cta_url"] = f"{settings.FRONTEND_URL}{step.cta_path}"
         context["cta_label"] = step.cta_label
 
     # Last so a builder can override base keys (e.g. cta_label).
@@ -102,6 +89,7 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
         ),
         kind=EmailKind.GETTING_STARTED,
         user_id=user.id,
+        step=step.key,
     )
 
 
@@ -172,7 +160,6 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
     step = await _owe_due_step(user, now)
     if step is None:
         return False
-    capture(UserId(user.id), NurtureEmailSent(step=step.key, day_offset=step.day_offset))
     log.set(user={"id": user.id}, nurture={"step": step.key})
     log.info(f"{LogTag.MAIL} Nurture email sent", step_key=step.key)
     return True

@@ -29,8 +29,6 @@ from app.services.nurture.service import (
     _within_frequency_caps,
     run_nurture_sequence,
 )
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.onboarding import NurtureEmailSent
 from tests.factories import stable_object_id
 from tests.helpers import last_await
 
@@ -205,7 +203,7 @@ class TestSelectStep:
 
 
 class TestSendStep:
-    async def test_sends_email_with_utm_url(self) -> None:
+    async def test_the_email_names_its_step_and_links_to_the_page(self) -> None:
         user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com", name="A")
         step = replace(_STEP, cta_path="/c", cta_label="Go")
         with (
@@ -222,14 +220,13 @@ class TestSendStep:
         assert message.to == ["u@example.com"]
         assert message.subject == "Subject"
         render_kwargs = mock_render.call_args.kwargs
-        assert "utm_source" in render_kwargs["cta_url"]
-        assert "utm_campaign" in render_kwargs["cta_url"]
-        assert render_kwargs["cta_url"].startswith("https://app.example.com/c?")
+        assert render_kwargs["cta_url"] == "https://app.example.com/c"
         assert render_kwargs["cta_label"] == "Go"
         assert render_kwargs["unsubscribe_url"] == build_unsubscribe_url(user.id, EmailTopic.TIPS)
         assert last_await(mock_send).kwargs == {
             "kind": EmailKind.GETTING_STARTED,
             "user_id": user.id,
+            "step": step.key,
         }
 
     async def test_context_builder_overrides_cta_label(self) -> None:
@@ -306,7 +303,6 @@ class TestProcessUser:
             patch(
                 "app.services.nurture.service._record_step", new_callable=AsyncMock
             ) as mock_record,
-            patch("app.services.nurture.service.capture") as mock_capture,
         ):
             result = await _process_user(user, NOW)
 
@@ -316,9 +312,6 @@ class TestProcessUser:
         mock_send.assert_awaited_once_with(user, step)
         mock_record.assert_awaited_once_with(
             USER_ID, "first_win", NOW, status=NurtureStepStatus.SENT
-        )
-        mock_capture.assert_called_once_with(
-            UserId(USER_ID), NurtureEmailSent(step="first_win", day_offset=1)
         )
 
 

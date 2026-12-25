@@ -8,8 +8,9 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, ClassVar, override
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
+from app.constants.email import EmailKind
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionWorkflowSync
 from app.models.document_models import StoredDocument
@@ -120,12 +121,24 @@ class AppleEndedEmail(OutboxPayload):
     subscription_id: str
 
 
+class UserEmail(BaseModel):
+    """Which user an owed email goes to, what it is, and when it was owed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    user_id: str
+    kind: EmailKind
+    step: str | None
+    owed_at: AwareDatetime
+
+
 class OutboundEmail(OutboxPayload):
-    """Send one rendered email."""
+    """Send one rendered email; about is None when it goes to no user, or was owed before it was kept."""
 
     effect: ClassVar[OutboxEffect] = OutboxEffect.EMAIL
 
     message: EmailMessage
+    about: UserEmail | None = None
 
 
 class SupportEmails(OutboxPayload):

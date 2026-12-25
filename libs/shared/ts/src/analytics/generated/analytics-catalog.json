@@ -6004,38 +6004,6 @@
       }
     },
     {
-      "event": "nurture:email_sent",
-      "class": "NurtureEmailSent",
-      "owner": "server",
-      "domain": "nurture",
-      "description": "A lifecycle nurture email went out.",
-      "previous_names": [],
-      "budget_per_user_day": 10,
-      "at_most_once_ttl_seconds": null,
-      "base_properties": "Attribution",
-      "properties": {
-        "additionalProperties": false,
-        "description": "A lifecycle nurture email went out.",
-        "properties": {
-          "step": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Step",
-            "type": "string"
-          },
-          "day_offset": {
-            "title": "Day Offset",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "step",
-          "day_offset"
-        ],
-        "title": "NurtureEmailSent",
-        "type": "object"
-      }
-    },
-    {
       "event": "onboarding:checkout_retried",
       "class": "OnboardingCheckoutRetried",
       "owner": "web",
@@ -6836,6 +6804,108 @@
           "conversation_id"
         ],
         "title": "PinViewed",
+        "type": "object"
+      }
+    },
+    {
+      "event": "platform_email:sent",
+      "class": "PlatformEmailSent",
+      "owner": "server",
+      "domain": "platform_email",
+      "description": "The email provider took an email to a user.",
+      "previous_names": [
+        "nurture:email_sent"
+      ],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The email provider took an email to a user.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "welcome",
+              "getting_started",
+              "win_back",
+              "badge",
+              "brief",
+              "notification",
+              "billing",
+              "support",
+              "account"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PlatformEmailSent",
+        "type": "object"
+      }
+    },
+    {
+      "event": "platform_email:visited",
+      "class": "PlatformEmailVisited",
+      "owner": "web",
+      "domain": "platform_email",
+      "description": "Someone reached the web app through a link in an email, signing in on the way or not; once per tab.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "Someone reached the web app through a link in an email, signing in on the way or not; once per tab.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "welcome",
+              "getting_started",
+              "win_back",
+              "badge",
+              "brief",
+              "notification",
+              "billing",
+              "support",
+              "account"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PlatformEmailVisited",
         "type": "object"
       }
     },
