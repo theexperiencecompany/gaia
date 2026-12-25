@@ -9,7 +9,7 @@ import pytest
 
 from app.constants.nurture import NurtureAudience
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
-from app.models.user_models import UserDocument
+from app.models.user_models import AccountDeletionState, UserDocument
 from app.workers.task_envelope import RETRY_BACKOFF_BASE
 from app.workers.tasks.user_tasks import (
     _should_send_inactive_email,
@@ -43,6 +43,12 @@ def _make_db_user(
 
 class TestShouldSendInactiveEmail:
     """Throttle policy for an idle user: one email per 7 days, two per idle episode, then stop."""
+
+    def test_a_locked_account_gets_no_nudge(self):
+        user = _make_db_user().model_copy(
+            update={"deletion": AccountDeletionState(erase_after=datetime.now(UTC))}
+        )
+        assert _should_send_inactive_email(user, datetime.now(UTC)) is False
 
     def test_email_sent_recently(self):
         now = datetime.now(UTC)
@@ -158,6 +164,15 @@ class TestCheckInactiveUsers:
 
         mock_email.assert_not_awaited()
         record.assert_not_awaited()
+
+    async def test_nobody_is_looked_up_when_users_cannot_be_emailed(self, ctx) -> None:
+        with (
+            patch("app.services.email.can_email_users", new=AsyncMock(return_value=False)),
+            patch(_FIND, new_callable=AsyncMock) as find,
+        ):
+            assert await check_inactive_users(ctx) == "skipped: email not configured"
+
+        find.assert_not_awaited()
 
     async def test_no_inactive_users_sends_no_emails(self, ctx):
         with (

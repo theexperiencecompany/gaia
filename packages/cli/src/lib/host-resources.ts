@@ -105,8 +105,7 @@ export function parseDfAvailableKb(stdout: string): number | null {
   const last = stdout
     .trim()
     .split("\n")
-    .filter((line) => line.trim().length > 0)
-    .at(-1);
+    .findLast((line) => line.trim().length > 0);
   if (!last) return null;
   const kb = Number(last.trim().split(/\s+/)[3]);
   return Number.isFinite(kb) && kb >= 0 ? kb : null;

@@ -10,13 +10,14 @@ import json
 import re
 import ssl
 import time
-from typing import TypeVar, cast, override
+from typing import Final, TypeVar, cast, override
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import MetaData, event
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import AsyncAdaptedQueuePool, ConnectionPoolEntry
+from sqlalchemy.pool.base import _ConnectionRecord
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -147,16 +148,35 @@ def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
     return engine
 
 
+#: A connection used more recently than this is handed out without the pre-ping. The ping
+#: costs three round trips (BEGIN, ";", ROLLBACK): 18 of a one-row read's 34 ms on production.
+PING_AFTER_IDLE_SECONDS: Final = 5.0
+_RETURNED_AT = "returned_at"
+
+
 class TimedQueuePool(AsyncAdaptedQueuePool):
-    """The app engine's pool, reporting how long each checkout waited for a connection."""
+    """The app engine's pool: it times each checkout's wait, and pre-pings only a connection that sat idle."""
 
     @override
     def _do_get(self) -> ConnectionPoolEntry:
         started = time.perf_counter()
         try:
-            return super()._do_get()
+            entry = super()._do_get()
         finally:
             POOL_WAIT_SECONDS.observe(time.perf_counter() - started)
+        returned_at = entry.info.get(_RETURNED_AT)
+        if (
+            isinstance(entry, _ConnectionRecord)
+            and returned_at is not None
+            and time.monotonic() - returned_at < PING_AFTER_IDLE_SECONDS
+        ):
+            entry.fresh = True  # what SQLAlchemy sets on a connection it has just opened
+        return entry
+
+    @override
+    def _do_return_conn(self, record: ConnectionPoolEntry) -> None:
+        record.info[_RETURNED_AT] = time.monotonic()
+        super()._do_return_conn(record)
 
 
 @lazy_provider(

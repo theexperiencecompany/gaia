@@ -1,7 +1,7 @@
 """Email notification channel adapter.
 
-Sends through the platform email service (app/services/email). Missing
-RESEND_API_KEY / EMAIL_UNSUBSCRIBE_SECRET is an ops precondition: the adapter skips
+Sends through the platform email service (app/services/email). A deployment that
+cannot email users (can_email_users) is an ops precondition: the adapter skips
 with a structured log. A failed send raises and the orchestrator records the channel
 as failed.
 
@@ -20,12 +20,12 @@ from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.notifications import DeliveryChannelType, NotificationChannel, NotificationKind
 from app.db.repositories.users import user_repository
+from app.models.email_models import EmailMessage
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationRequest,
 )
-from app.services.email.models import EmailMessage
-from app.services.email.service import send_email
+from app.services.email.service import can_email_users, send_email
 from app.services.notification.channels.base import ChannelAdapter
 from app.services.notification.email_templates import render_plain_notification_email
 from app.services.notification.unsubscribe import (
@@ -95,9 +95,9 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
 
     @override
     async def deliver(self, content: RenderableEmail, user_id: str) -> ChannelDeliveryStatus:
-        if not settings.RESEND_API_KEY or not settings.EMAIL_UNSUBSCRIBE_SECRET:
+        if not await can_email_users():
             log.info(f"{LogTag.NOTIFICATION} Email skipped: ESP not configured")
-            return self._skipped("email: RESEND_API_KEY/EMAIL_UNSUBSCRIBE_SECRET not configured")
+            return self._skipped("email: provider or EMAIL_UNSUBSCRIBE_SECRET not configured")
 
         user = await user_repository.get(user_id)
         if user is None:
@@ -111,6 +111,7 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
                 subject=subject,
                 html=html,
                 headers=build_unsubscribe_headers(user_id),
-            )
+            ),
+            user_id=user_id,
         )
         return self._success()

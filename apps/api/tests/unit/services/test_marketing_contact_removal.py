@@ -55,9 +55,9 @@ async def test_the_owed_effect_removes_the_users_address() -> None:
         patch(
             "app.services.outbox.effects.user_repository.get", new=AsyncMock(return_value=_user())
         ),
-        patch("app.services.email.senders.get_email_provider") as provider,
+        patch("app.services.email.senders.get_marketing_contacts") as contacts,
     ):
-        provider.return_value = ResendEmailProvider()
+        contacts.return_value = ResendEmailProvider()
         with patch.object(ResendEmailProvider, "remove_contact", new_callable=AsyncMock) as remove:
             await EFFECTS[OutboxEffect.MARKETING_CONTACT_REMOVAL]({"user_id": USER_ID})
 

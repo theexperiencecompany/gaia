@@ -1,3 +1,13 @@
+export type { AccountDeletionApi } from "./accountDeletion";
+export {
+  ACCOUNT_BEING_DELETED,
+  ACCOUNT_DELETION_COPY,
+  accountDeletionOptions,
+  deletionFacts,
+  isAccountBeingDeleted,
+  lockedAccountMessage,
+  restoreFacts,
+} from "./accountDeletion";
 export type {
   BriefingScheduleApi,
   ScheduleChange,

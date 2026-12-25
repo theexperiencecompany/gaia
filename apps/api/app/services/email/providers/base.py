@@ -1,22 +1,35 @@
 """Interfaces email provider adapters implement."""
 
-from typing import Protocol, runtime_checkable
+from collections.abc import Collection
+from typing import Protocol
 
-from app.services.email.models import EmailMessage
+from app.models.email_models import EmailMessage
 
 
 class EmailProvider(Protocol):
+    async def is_configured(self) -> bool:
+        """Whether this deployment holds what the provider needs to send."""
+        ...
+
     async def send(self, message: EmailMessage) -> None:
-        """Deliver one message. Raises on failure — retry/swallow policy belongs to callers."""
+        """Hand over one message; a repeat of its idempotency key within 24 hours sends nothing.
+
+        Raises on failure, for the outbox to retry; EffectGivenUpError when asking again
+        cannot help or could mail someone twice.
+        """
+        ...
+
+    async def forget(self, address: str, sent_keys: Collection[str]) -> None:
+        """Delete what is kept of an address: its do-not-mail entry, and any claim on the emails sent under these keys.
+
+        Raises when something stays. The provider's own log of sent mail cannot be deleted; it expires.
+        """
         ...
 
 
-@runtime_checkable
 class MarketingContactsProvider(Protocol):
-    """Optional capability: providers that also manage a marketing audience."""
+    """Keeps the marketing audience, whichever provider sends the email."""
 
     async def add_contact(self, user_email: str, user_name: str | None = None) -> None: ...
 
-    async def remove_contact(self, user_email: str) -> None:
-        """Remove the address; one that is not there is already removed."""
-        ...
+    async def remove_contact(self, user_email: str) -> None: ...

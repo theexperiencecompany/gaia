@@ -26,21 +26,22 @@ from app.constants.nurture import (
     NURTURE_UTM_SOURCE,
     NurtureStep,
 )
-from app.constants.providers import CredentialProviderName
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.nurture_models import NurtureHistoryEntry, NurtureState, NurtureStepStatus
 from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
-from app.services.email import EmailMessage, render_email_template, send_email
+from app.services.email import (
+    EmailMessage,
+    can_email_users,
+    render_email_template,
+    send_email,
+)
 from app.services.notification.channel_preferences import normalize_channel_preferences
 from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
 from app.services.nurture.audience import nurture_audience
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
 from app.services.nurture.predicates import REQUIREMENTS, SKIP_PREDICATES
-from app.services.providers.provider_credentials_service import (
-    ProviderConfig,
-    resolve as resolve_resend_config,
-)
 from app.utils.timezone import Timezone, as_utc, is_within_local_daytime
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import NurtureEmailSent
@@ -110,7 +111,8 @@ async def _send_step(user: UserDocument, step: NurtureStep) -> None:
             idempotency_key=NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
                 user_id=user.id, step=step.key
             ),
-        )
+        ),
+        user_id=user.id,
     )
 
 
@@ -181,33 +183,44 @@ async def _select_step(
     return None
 
 
-async def _process_user(user: UserDocument, now: datetime) -> bool:
-    """Evaluate one user against the sequence; sends at most one email. Returns True on send."""
+@unit_of_work
+async def _owe_due_step(user: UserDocument, now: datetime) -> NurtureStep | None:
+    """Owe the user's next due step and record it in one commit; None when nothing is due."""
+    if user.deletion is not None:
+        return None
     # Send only during the user's local NURTURE_SEND_HOUR_LOCAL hour.
     if not is_within_local_daytime(
         now, user.timezone, NURTURE_SEND_HOUR_LOCAL, NURTURE_SEND_HOUR_LOCAL + 1
     ):
-        return False
+        return None
     if not normalize_channel_preferences(user.notification_channel_prefs)[
         NotificationChannel.EMAIL
     ]:
-        return False
+        return None
 
     created_at = as_utc(user.created_at)
     if not created_at:
-        return False
+        return None
 
     zone = Timezone.parse_strict(user.timezone)
     state = user.nurture or NurtureState()
     if not _within_frequency_caps(state.history, now, zone):
-        return False
+        return None
 
     step = await _select_step(user, created_at, now, zone)
     if step is None:
-        return False
+        return None
 
     await _send_step(user, step)
     await _record_step(user.id, step.key, now, status=NurtureStepStatus.SENT)
+    return step
+
+
+async def _process_user(user: UserDocument, now: datetime) -> bool:
+    """Evaluate one user against the sequence; sends at most one email. Returns True on send."""
+    step = await _owe_due_step(user, now)
+    if step is None:
+        return False
     capture(UserId(user.id), NurtureEmailSent(step=step.key, day_offset=step.day_offset))
     log.set(user={"id": user.id}, nurture={"step": step.key})
     log.info(f"{LogTag.MAIL} Nurture email sent", step_key=step.key)
@@ -216,11 +229,7 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
 
 async def run_nurture_sequence() -> str:
     """Send due nurture emails to users whose local time is the send hour."""
-    # The delivery key resolves store-first (Settings → Resend) with an env
-    # fallback, mirroring the provider's own send-time resolution.
-    config: ProviderConfig | None = await resolve_resend_config(CredentialProviderName.RESEND)
-    resend_configured = bool(config and config.api_key)
-    if not resend_configured or not settings.EMAIL_UNSUBSCRIBE_SECRET:
+    if not await can_email_users():
         log.info(f"{LogTag.MAIL} Nurture run skipped: email delivery not configured")
         return "skipped: email not configured"
 

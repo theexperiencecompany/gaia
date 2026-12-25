@@ -1,10 +1,31 @@
-"""End a linked phone's sign-in: its session and its push tokens go together, or neither does."""
+"""Start and end a linked phone's sign-in: its session and its push tokens end together, or neither does."""
 
 from app.db.repositories.device_tokens import device_token_repository
 from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.mobile_device_models import MobileDeviceDocument
-from app.utils.mobile_device_tokens import hash_mobile_device_token
+from app.models.mobile_device_models import (
+    MobileDeviceDocument,
+    MobileDeviceLink,
+    PhoneIdentity,
+)
+from app.utils.mobile_device_tokens import hash_mobile_device_token, new_mobile_device_token
+
+
+async def link_phone(user_id: str, phone: PhoneIdentity) -> str:
+    """Record the phone as the user's and return its new token; only the token's hash is kept."""
+    token = new_mobile_device_token()
+    await mobile_devices_repository.record_link(
+        MobileDeviceLink(
+            user_id=user_id,
+            device_id=phone.device_id,
+            name=phone.device_name,
+            model=phone.device_model,
+            platform=phone.platform,
+            os_version=phone.os_version,
+            token_hash=hash_mobile_device_token(token),
+        )
+    )
+    return token
 
 
 async def unlink_phone(phone_id: str, user_id: str) -> bool:

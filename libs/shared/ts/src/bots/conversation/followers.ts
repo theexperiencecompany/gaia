@@ -254,7 +254,7 @@ export class ConversationFollowers {
 
   /** Settles once every follow running now has ended. */
   async idle(): Promise<void> {
-    while (this.runs.size > 0) await Promise.allSettled([...this.runs]);
+    while (this.runs.size > 0) await Promise.allSettled(this.runs);
   }
 
   /**

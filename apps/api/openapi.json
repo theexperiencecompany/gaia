@@ -1,6 +1,77 @@
 {
   "components": {
     "schemas": {
+      "AccountDeletionStarted": {
+        "description": "The account is locked; this is when it is erased.",
+        "properties": {
+          "erase_after": {
+            "description": "When the account is erased for good",
+            "format": "date-time",
+            "title": "Erase After",
+            "type": "string"
+          }
+        },
+        "required": [
+          "erase_after"
+        ],
+        "title": "AccountDeletionStarted",
+        "type": "object"
+      },
+      "AccountDeletionState": {
+        "description": "An account its owner asked to delete: locked, and erased once erase_after passes.",
+        "properties": {
+          "erase_after": {
+            "description": "When the account is erased for good",
+            "format": "date-time",
+            "title": "Erase After",
+            "type": "string"
+          }
+        },
+        "required": [
+          "erase_after"
+        ],
+        "title": "AccountDeletionState",
+        "type": "object"
+      },
+      "AccountDeletionStatus": {
+        "description": "What Settings needs to offer deletion, and the locked screen to name the date.",
+        "properties": {
+          "available": {
+            "description": "Whether this account can be deleted from Settings",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "ends": {
+            "$ref": "#/components/schemas/DeletionEnds"
+          },
+          "erase_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the account is erased for good, once its owner deleted it",
+            "title": "Erase After"
+          },
+          "grace_days": {
+            "description": "Days between asking and the account being erased",
+            "title": "Grace Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "grace_days",
+          "ends",
+          "erase_after"
+        ],
+        "title": "AccountDeletionStatus",
+        "type": "object"
+      },
       "ActionConfig": {
         "description": "Container holding exactly one of the supported action configurations.",
         "properties": {
@@ -1728,6 +1799,17 @@
               }
             ],
             "title": "Created At"
+          },
+          "deletion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountDeletionState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the account waits to be erased; only restore is open"
           },
           "dev_bypass": {
             "anyOf": [
@@ -9368,6 +9450,22 @@
         "title": "DegradedHealthResponse",
         "type": "object"
       },
+      "DeleteAccountRequest": {
+        "description": "The deliberate word, so no stray or replayed call deletes an account.",
+        "properties": {
+          "confirm": {
+            "const": "DELETE",
+            "description": "Always DELETE",
+            "title": "Confirm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "title": "DeleteAccountRequest",
+        "type": "object"
+      },
       "DeleteAllConversationsResponse": {
         "description": "Acknowledgement for the bulk delete, which names no single conversation.",
         "properties": {
@@ -9399,6 +9497,48 @@
           "message"
         ],
         "title": "DeleteMemoryResponse",
+        "type": "object"
+      },
+      "DeletionEnds": {
+        "description": "What of this person's a deletion ends, and what of it restoring brings back.",
+        "properties": {
+          "apple_subscription": {
+            "default": false,
+            "description": "Whether Apple keeps charging until the person cancels it with Apple",
+            "title": "Apple Subscription",
+            "type": "boolean"
+          },
+          "apps": {
+            "description": "Whether it disconnects any app",
+            "title": "Apps",
+            "type": "boolean"
+          },
+          "pro_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the days already paid for run out: restoring brings Pro back until then. Null when none are left",
+            "title": "Pro Until"
+          },
+          "subscription": {
+            "description": "Whether it stops a subscription GAIA can cancel from renewing",
+            "title": "Subscription",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "subscription",
+          "pro_until",
+          "apps",
+          "apple_subscription"
+        ],
+        "title": "DeletionEnds",
         "type": "object"
       },
       "DeliveryFailureAccepted": {
@@ -15854,7 +15994,8 @@
       "LiveViewCloseCode": {
         "description": "Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.",
         "enum": [
-          4404
+          4404,
+          4410
         ],
         "title": "LiveViewCloseCode",
         "type": "integer"
@@ -37836,6 +37977,16 @@
             },
             "description": "Successful Response"
           },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid email or password"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -39456,6 +39607,16 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Edition not found"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -39692,6 +39853,16 @@
               "image/webp": {}
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Stamp not found"
           },
           "422": {
             "content": {
@@ -40060,6 +40231,62 @@
           }
         },
         "summary": "Decide Live View Handoff",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
+    "/api/v1/browser/live/{code}/reopen": {
+      "post": {
+        "description": "Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.",
+        "operationId": "browser_reopen_lapsed_live_view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Reopen Lapsed Live View",
         "tags": [
           "Browser"
         ]
@@ -51647,7 +51874,7 @@
     },
     "/api/v1/oauth/composio/callback": {
       "get": {
-        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connectedAccountId: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
+        "description": "Handle Composio OAuth callback after successful/failed connection.\n\nArgs:\n    status: Connection status from Composio ('success' or 'failed')\n    state: Secure state token for CSRF protection and redirect path\n    background_tasks: FastAPI background tasks for async operations\n    browser: The browser the provider sent back\n    connected_account_id: Unique identifier for the connected account (optional for failures)\n    error: Error code from OAuth provider (optional)\n\nReturns:\n    RedirectResponse: Redirects user to frontend with appropriate status",
         "operationId": "oauth_composio_callback",
         "parameters": [
           {
@@ -51926,6 +52153,16 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid redirect_uri"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -52003,6 +52240,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid redirect_uri"
           },
           "422": {
             "content": {
@@ -60872,6 +61119,191 @@
         ]
       }
     },
+    "/api/v1/user/deletion": {
+      "delete": {
+        "description": "Take the deletion back and unlock the account; 409 once erasing has started.",
+        "operationId": "user_restore_deleted_account",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Erasing has started, so it is too late to restore"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Restore Deleted Account",
+        "tags": [
+          "User"
+        ]
+      },
+      "get": {
+        "description": "Whether the caller may delete their account, and when it is erased if they already did.",
+        "operationId": "user_get_account_deletion",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Get Account Deletion",
+        "tags": [
+          "User"
+        ]
+      },
+      "post": {
+        "description": "Lock the caller's account and erase it in 14 days; asking again answers the same date.",
+        "operationId": "user_delete_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeletionStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Account deletion is switched off for this user"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The administrator's account can't be deleted"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Delete Account",
+        "tags": [
+          "User"
+        ]
+      }
+    },
     "/api/v1/user/first-steps": {
       "get": {
         "description": "The activation checklist; every ``done`` is derived server-side.",
@@ -61862,7 +62294,7 @@
     },
     "/api/v1/webhook/composio": {
       "post": {
-        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 immediately; workflow matching and queueing, and the connection\nexpiry transition, happen in a fire-and-forget background task.",
+        "description": "Handle incoming Composio webhooks \u2014 trigger messages and connection lifecycle.\n\nRoutes events to the appropriate handler based on event type.\nReturns 200 once the work is queued; workflow matching and queueing, and the\nconnection expiry transition, happen in the queue's own worker.",
         "operationId": "composio_webhook_webhook_composio",
         "responses": {
           "200": {

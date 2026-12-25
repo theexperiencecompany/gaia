@@ -46,7 +46,7 @@ _TEC_MARK_WEBP = _ASSETS_DIR / "brand" / "tec_mark_black.webp"
 # Matches only a top-level `EXPLORER.register({ id: "...", name: "..."` — not an
 # axis option's `id:` further down the same object literal.
 _REGISTER_PATTERN = re.compile(
-    r'EXPLORER\.register\(\{\s*\n\s*id:\s*"([a-z0-9-]+)",\s*\n\s*name:\s*"([^"]+)"'
+    r'EXPLORER\.register\(\{\s+id:\s*"([a-z0-9-]+)",\s+name:\s*"([^"]+)"'
 )
 
 # Leaves the root's backdrop (a desk family's desk) unpainted, so only the paper and

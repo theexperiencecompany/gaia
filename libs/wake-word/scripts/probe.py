@@ -13,7 +13,7 @@ import onnxruntime as ort
 def main() -> None:
     here = Path(__file__).parent
     out: dict = {}
-    rng = np.random.default_rng()
+    rng = np.random.default_rng(0)
 
     # ---- melspectrogram ----
     mel = ort.InferenceSession(str(here / "melspectrogram.onnx"))

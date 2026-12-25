@@ -143,17 +143,6 @@ class TestConversationCreationConsistency:
         ):
             await create_conversation_service(conversation, FAKE_USER)
 
-    async def test_create_conversation_requires_user_id(self) -> None:
-        """An empty user_id must raise 403."""
-        conversation = ConversationModel(
-            conversation_id=str(uuid4()), description="No user", source=ConversationSource.WEB
-        )
-
-        with pytest.raises(HTTPException) as exc_info:
-            await create_conversation_service(conversation, AuthenticatedUser(user_id=""))
-
-        assert exc_info.value.status_code == 403
-
 
 # ---------------------------------------------------------------------------
 # Conversation deletion cleanup

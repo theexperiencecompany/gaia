@@ -935,8 +935,8 @@ class TestSignInStamps:
 
 
 _GUARD = (
-    "a new user's onboarding, platform links, tool overrides, standing permissions"
-    " and nurture history are written by their own methods"
+    "a new user's onboarding, platform links, deletion, tool overrides, standing"
+    " permissions and nurture history are written by their own methods"
 )
 _EDGE_NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 
@@ -1181,6 +1181,7 @@ class TestANewUserCarriesNoChildRows:
         [
             {"onboarding": OnboardingSubdocument()},
             {"platform_links": {"telegram": {"id": "t"}}},
+            {"deletion": {"erase_after": datetime(2026, 1, 1, tzinfo=UTC)}},
             {"nurture": NurtureState(completed_steps=["welcome"])},
             {"hil_preferences": {"tool_overrides": {"send": True}}},
             {
@@ -1191,7 +1192,7 @@ class TestANewUserCarriesNoChildRows:
                 }
             },
         ],
-        ids=["onboarding", "links", "nurture", "overrides", "permissions"],
+        ids=["onboarding", "links", "deletion", "nurture", "overrides", "permissions"],
     )
     async def test_each_belongs_to_its_own_method(self, repo, new_user, fields):
         with pytest.raises(ValueError, match=f"^{re.escape(_GUARD)}$"):

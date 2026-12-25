@@ -77,14 +77,12 @@ const menuItemsConfig = [
 
 interface LogoWithContextMenuProps {
   className?: string;
-  imageClassName?: string;
   width?: number;
   height?: number;
 }
 
 export function LogoWithContextMenu({
   className = "px-2",
-  imageClassName = "object-contain",
   width = 100,
   height = 30,
 }: Readonly<LogoWithContextMenuProps>) {
@@ -202,13 +200,7 @@ export function LogoWithContextMenu({
           className={className}
         >
           <div className="transition-transform duration-200 hover:scale-102">
-            <GaiaWordmark
-              alt="GAIA Logo"
-              width={width}
-              height={height}
-              priority
-              className={imageClassName}
-            />
+            <GaiaWordmark alt="GAIA Logo" width={width} height={height} />
           </div>
         </LinkButton>
       </ContextMenuTrigger>

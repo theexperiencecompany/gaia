@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Suspense } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 
 import JsonLd from "@/components/seo/JsonLd";
 import { AuthorTooltip } from "@/features/blog/components/AuthorTooltip";
@@ -34,7 +34,36 @@ const ABOUT_DATA: { content: string; authors: Author[] } = {
   ],
 };
 
-export default async function About() {
+const ABOUT_MARKDOWN: Components = {
+  h1: ({ children }) => (
+    <h1 className="mb-6 text-center text-3xl font-bold">{children}</h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-8 mb-4 text-2xl font-semibold">{children}</h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mt-6 mb-3 text-xl font-semibold">{children}</h3>
+  ),
+  p: ({ children }) => (
+    <p className="mb-4 text-left text-lg font-light tracking-tight text-ink-body">
+      {children}
+    </p>
+  ),
+  ul: ({ children }) => (
+    <ul className="mb-4 ml-6 list-disc space-y-2">{children}</ul>
+  ),
+  li: ({ children }) => <li className="text-ink-body">{children}</li>,
+  strong: ({ children }) => (
+    <strong className="font-semibold text-foreground">{children}</strong>
+  ),
+  a: ({ href, children }) => (
+    <a className="cursor-pointer text-accent hover:underline" href={href}>
+      {children}
+    </a>
+  ),
+};
+
+export default function About() {
   const aboutPageSchema = generateAboutPageSchema();
   const logo = getImageDimensions("/images/logos/logo.webp");
 
@@ -73,51 +102,7 @@ export default async function About() {
               />
             </div>
             <div className="max-w-2xl">
-              <ReactMarkdown
-                components={{
-                  h1: ({ children }) => (
-                    <h1 className="mb-6 text-center text-3xl font-bold">
-                      {children}
-                    </h1>
-                  ),
-                  h2: ({ children }) => (
-                    <h2 className="mt-8 mb-4 text-2xl font-semibold">
-                      {children}
-                    </h2>
-                  ),
-                  h3: ({ children }) => (
-                    <h3 className="mt-6 mb-3 text-xl font-semibold">
-                      {children}
-                    </h3>
-                  ),
-                  p: ({ children }) => (
-                    <p className="mb-4 text-left text-lg font-light tracking-tight text-ink-body">
-                      {children}
-                    </p>
-                  ),
-                  ul: ({ children }) => (
-                    <ul className="mb-4 ml-6 list-disc space-y-2">
-                      {children}
-                    </ul>
-                  ),
-                  li: ({ children }) => (
-                    <li className="text-ink-body">{children}</li>
-                  ),
-                  strong: ({ children }) => (
-                    <strong className="font-semibold text-foreground">
-                      {children}
-                    </strong>
-                  ),
-                  a: ({ href, children }) => (
-                    <a
-                      className="cursor-pointer text-accent hover:underline"
-                      href={href}
-                    >
-                      {children}
-                    </a>
-                  ),
-                }}
-              >
+              <ReactMarkdown components={ABOUT_MARKDOWN}>
                 {ABOUT_DATA.content}
               </ReactMarkdown>
             </div>

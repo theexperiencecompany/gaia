@@ -26,7 +26,6 @@ from app.models.payment_models import (
 from app.models.user_models import UserDocument
 from app.services.email import EmailMessage
 from app.services.nurture.service import run_nurture_sequence
-from app.services.providers.provider_credentials_service import ProviderConfig
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 READY = "GAIA can handle your inbox"
@@ -60,6 +59,7 @@ class World:
     email_on: bool = True
     typed_message: bool = False
     access: bool = False
+    locked: bool = False
     subscriptions: list[SubscriptionStatus] = field(default_factory=list)
     created_at: datetime = SIGNUP
     history: list[NurtureHistoryEntry] = field(default_factory=list)
@@ -88,6 +88,7 @@ class World:
                 "timezone": self.timezone,
                 "created_at": self.created_at,
                 "notification_channel_prefs": {"email": self.email_on},
+                "deletion": {"erase_after": SIGNUP + timedelta(days=14)} if self.locked else None,
                 "onboarding": {
                     "completed": self.completed,
                     "preferences": self.preferences,
@@ -119,7 +120,8 @@ class World:
 def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
     world = World()
 
-    async def send(message: EmailMessage) -> None:
+    async def send(message: EmailMessage, *, user_id: str) -> None:
+        assert user_id == USER_ID  # erasing the account deletes its unsent mail
         world.sent.append(message)
 
     async def record(user_id: str, step_key: str, *, at: datetime, status: str) -> None:
@@ -154,10 +156,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
         patch("app.services.nurture.context_builders.payment_service.get_pro_plan", new=plan),
         patch(f"{service}.capture"),
         patch(f"{service}.log"),
-        patch(
-            f"{service}.resolve_resend_config",
-            new=AsyncMock(return_value=ProviderConfig(api_key="re-test")),
-        ),
+        patch(f"{service}.can_email_users", new=AsyncMock(return_value=True)),
         patch(f"{service}.user_repository.find_nurture_candidates", new=candidates),
         patch(f"{service}.user_repository.record_nurture_step", new=record),
         patch("app.services.nurture.audience.is_paid", new=paid),
@@ -256,6 +255,15 @@ class TestNeverPaid:
     async def test_a_failed_checkout_still_counts_as_never_paid(self, world: World) -> None:
         world.subscriptions = [SubscriptionStatus.FAILED, SubscriptionStatus.PENDING]
         assert await world.run_at(_morning(1)) == [READY]
+
+    async def test_a_locked_account_is_owed_nothing(self, world: World) -> None:
+        world.locked = True
+        assert await world.run_daily() == []
+
+    async def test_locking_after_the_first_email_stops_the_second(self, world: World) -> None:
+        await world.run_at(_morning(1))
+        world.locked = True
+        assert await world.run_at(_morning(3)) == []
 
     async def test_who_turned_email_off_gets_nothing(self, world: World) -> None:
         world.email_on = False

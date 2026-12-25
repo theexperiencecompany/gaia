@@ -2,6 +2,7 @@
 
 import * as m from "motion/react-m";
 import Image from "next/image";
+import { Press } from "@/components/card-kit/press";
 
 /** The sealed envelope the letter arrives in: the artwork file as it is. */
 const ENVELOPE_IMAGE = "/images/icons/sealed-envelope.webp";
@@ -72,13 +73,12 @@ export function LetterEnvelope({
         </m.span>
       </m.button>
       {hasOpened && (
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="cursor-pointer pr-1 text-2xs font-normal text-ink-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
+        <Press
+          onPress={onDismiss}
+          className="pr-1 text-2xs font-normal text-ink-muted transition-colors hover:text-ink"
         >
           Don't show again
-        </button>
+        </Press>
       )}
     </div>
   );

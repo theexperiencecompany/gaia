@@ -273,8 +273,6 @@ export default function TodoSidebar() {
       <div className="flex flex-col space-y-3">
         <TodoModal mode="add" />
 
-        {/* TODO: fix implementation on backend then integrate. */}
-
         {isInitialLoad && loading ? (
           <div className="flex h-100 w-full items-center justify-center">
             <Spinner />

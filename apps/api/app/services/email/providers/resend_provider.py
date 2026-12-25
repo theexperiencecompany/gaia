@@ -1,14 +1,18 @@
 """Resend adapter (https://resend.com)."""
 
 import asyncio
+from collections.abc import Callable, Collection
+from functools import partial
 from http import HTTPStatus
+from urllib.parse import quote_plus
 
 import resend
 from resend.exceptions import ResendError
+from resend.request import Request
 
 from app.config.settings import settings
 from app.constants.providers import CredentialProviderName
-from app.services.email.models import EmailMessage
+from app.models.email_models import EmailMessage
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_resend_config,
@@ -34,6 +38,10 @@ class ResendEmailProvider:
             )
         resend.api_key = api_key
 
+    async def is_configured(self) -> bool:
+        config: ProviderConfig | None = await resolve_resend_config(CredentialProviderName.RESEND)
+        return bool(config and config.api_key)
+
     async def send(self, message: EmailMessage) -> None:
         """Deliver one message via Resend."""
         await self._apply_api_key()
@@ -47,9 +55,7 @@ class ResendEmailProvider:
             params["reply_to"] = message.reply_to
         if message.headers:
             params["headers"] = message.headers
-        options: resend.Emails.SendOptions | None = (
-            {"idempotency_key": message.idempotency_key} if message.idempotency_key else None
-        )
+        options: resend.Emails.SendOptions = {"idempotency_key": message.idempotency_key}
         # The Resend SDK is synchronous — run it in a thread to keep the event loop free.
         response: resend.Emails.SendResponse = await asyncio.to_thread(
             resend.Emails.send, params, options
@@ -80,14 +86,28 @@ class ResendEmailProvider:
         await asyncio.to_thread(resend.Contacts.create, params)
 
     async def remove_contact(self, user_email: str) -> None:
-        """Remove a contact from the Resend audience; one already gone counts as removed."""
+        """Remove a contact from the Resend audience; one it no longer has is already gone."""
         await self._apply_api_key()
         if not settings.RESEND_AUDIENCE_ID:
             return
-        try:
-            await asyncio.to_thread(
+        await _delete(
+            partial(
                 resend.Contacts.remove, audience_id=settings.RESEND_AUDIENCE_ID, email=user_email
             )
-        except ResendError as e:
-            if str(e.code) != str(HTTPStatus.NOT_FOUND.value):
-                raise
+        )
+
+    async def forget(self, address: str, sent_keys: Collection[str]) -> None:  # noqa: ARG002 -- Resend keeps the keys itself, for a day
+        """Take the address off Resend's suppression list, which needs a key with full access."""
+        await self._apply_api_key()
+        # The pinned SDK has no call for suppressions.
+        entry: Request[object] = Request(f"/suppressions/{quote_plus(address)}", {}, "delete")
+        await _delete(entry.perform)
+
+
+async def _delete(call: Callable[[], object]) -> None:
+    """Run one of the SDK's blocking deletes; what Resend no longer has is already gone."""
+    try:
+        await asyncio.to_thread(call)
+    except ResendError as error:
+        if str(error.code) != str(HTTPStatus.NOT_FOUND.value):
+            raise
