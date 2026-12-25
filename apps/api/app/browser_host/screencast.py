@@ -142,6 +142,8 @@ class _Stream:
     page_visit: object = field(default_factory=object)
     # Set on each frame, so the page's fields are reread only when it may have changed.
     painted: asyncio.Event = field(default_factory=asyncio.Event)
+    # Set on each frame and each move of the viewer's mouse: either can change what is under it.
+    under_mouse: asyncio.Event = field(default_factory=asyncio.Event)
     #: When its last frame came, on the monotonic clock; its opening until then, so the first is streamed at once.
     painted_at: float = field(default_factory=time.monotonic)
     #: How long without a frame makes it at rest, and when that goes back to the settle time.
@@ -167,9 +169,8 @@ class _Viewer:
     viewport: Viewport | None = None
     #: How fast its link takes pictures.
     pace: LivePace = field(default_factory=LivePace)
-    #: Where its mouse is on the page, and set each time it moves or scrolls there.
-    mouse: tuple[float, float] = (0, 0)
-    pointed: asyncio.Event = field(default_factory=asyncio.Event)
+    #: Where its mouse is on the page; None until it moves, and on a phone.
+    mouse: tuple[float, float] | None = None
     #: The shape its mouse was last sent.
     shape: str = DEFAULT_SHAPE
 
@@ -309,12 +310,14 @@ async def _send_fields(client_ws: WebSocket, mux: CdpMux, stream: _Stream, viewe
 async def _send_shape(client_ws: WebSocket, mux: CdpMux, stream: _Stream, viewer: _Viewer) -> None:
     """Send a mouse the shape it takes over the page, each time that changes."""
     while True:
-        await viewer.pointed.wait()
-        viewer.pointed.clear()
+        await stream.under_mouse.wait()
+        stream.under_mouse.clear()
+        if viewer.mouse is None:
+            continue
         try:
             shape = await read_pointer_shape(mux, stream.page_session, *viewer.mouse)
         except (CDPTimeoutError, CdpCommandError) as exc:
-            # The page is between documents; the next move rereads it.
+            # The page is between documents; its next frame rereads it.
             log.warning(
                 f"{LogTag.BROWSER} Could not read the pointer's shape on the live page",
                 error_type=type(exc).__name__,
@@ -426,6 +429,7 @@ def _on_screencast_frame(
             return
         stream.echoes.add(params["data"])
     stream.painted.set()
+    stream.under_mouse.set()
     after_rest = stream.rested(now) and now >= page.answering_until
     stream.painted_at = now
     frame = _Frame(params["data"], css_width, frame_meta.get("deviceHeight"), after_rest, in_doubt)
@@ -585,6 +589,8 @@ async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | Non
         return _Frame(page.sharp[0], fitted.width, fitted.height)
     asked_at = time.monotonic()
     page.echoes_until = math.inf
+    # Given up on, by a viewer who left too, it sets off nothing the page's other viewers should doubt.
+    echoes_until = -math.inf
     try:
         still = await cdp_call(
             mux,
@@ -593,20 +599,20 @@ async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | Non
             session_id=stream.page_session,
             timeout=_STILL_TIMEOUT_SECONDS,
         )
+        echoes_until = time.monotonic() + _ECHO_SECONDS
     except (CDPTimeoutError, CdpCommandError) as exc:
         # Busy or between documents: what it streamed stands, and its next frame tries again.
         log.warning(
             f"{LogTag.BROWSER} Could not sharpen the live page", error_type=type(exc).__name__
         )
-        page.echoes_until = -math.inf
         return None
     finally:
         now = time.monotonic()
+        page.echoes_until = echoes_until
         took = now - asked_at
         quick = took <= _QUICK_STILL_SECONDS
         stream.rests_after = _SETTLE_SECONDS if quick else _REST_PER_STILL * took
         stream.hurries_from = now + _RETRY_STILL_SECONDS
-    page.echoes_until = now + _ECHO_SECONDS
     page.still = still["data"]
     # Its header alone says its size.
     with Image.open(io.BytesIO(base64.b64decode(still["data"]))) as picture:
@@ -706,7 +712,7 @@ async def _apply(
         )
         if viewer.viewport is None:
             viewer.mouse = (message.x, message.y)
-            viewer.pointed.set()
+            stream.under_mouse.set()
     elif isinstance(message, KeyMessage):
         await cdp_call(mux, "Input.dispatchKeyEvent", message.cdp_params(), session_id=page_session)
     else:

@@ -165,6 +165,10 @@ describe("useLiveBrowser", () => {
     );
 
     expect(canvas.style.cursor).toBe("pointer");
+
+    // A redialled host starts again from the arrow, and says nothing until that changes.
+    act(() => FakeSocket.opened[0].onopen?.());
+    expect(canvas.style.cursor).toBe("");
   });
 
   it("settles lapsed at once, never redialling, when the link ran out on a waiting step", () => {

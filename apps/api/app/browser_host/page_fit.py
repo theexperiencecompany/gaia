@@ -49,6 +49,8 @@ class _Held(BaseModel):
 
     by: str
     viewport: Viewport
+    #: The page took it: one that refused is asked again.
+    taken: bool = False
 
 
 class PageFit:
@@ -150,7 +152,7 @@ class PageFit:
                 await self._clear(target_id)
             return
         page_session, viewport = wanted
-        if held is None or held.viewport != viewport:
+        if held is None or held.viewport != viewport or not held.taken:
             # Through the session that holds it already: two sessions' overrides undo each other when one ends.
             await self._apply(
                 target_id, _Held(by=held.by if held else page_session, viewport=viewport)
@@ -172,6 +174,8 @@ class PageFit:
             },
             session_id=held.by,
         )
+        if self._held.get(target_id) is held:
+            self._held[target_id] = held.model_copy(update={"taken": True})
 
     async def _clear(self, target_id: str) -> None:
         page_session = self._held[target_id].by

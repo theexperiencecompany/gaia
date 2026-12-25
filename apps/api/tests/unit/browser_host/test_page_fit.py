@@ -150,6 +150,31 @@ async def test_a_page_not_given_its_size_back_is_tried_again_at_the_next_takeove
     assert (_SCROLLBARS, {"hidden": False}, "phone") in mux.calls
 
 
+@pytest.mark.parametrize("fails", [_FIT, _SCROLLBARS])
+async def test_a_size_the_page_refused_is_asked_for_again_at_the_next_handoff(fails: str) -> None:
+    mux = FakeMux()
+    fit = PageFit(cast(Any, mux))
+    await fit.ask("phone", "page", _PHONE)
+    answer = mux.send_raw
+
+    async def _failing(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == fails:
+            raise CdpCommandError({"message": "not now"})
+        return await answer(method, params, session_id)
+
+    cast(Any, mux).send_raw = _failing
+    with pytest.raises(CdpCommandError):
+        await fit.give_to_user()
+    cast(Any, mux).send_raw = answer
+    mux.calls.clear()
+
+    await fit.give_to_user()
+    await fit.give_to_user()
+
+    # Once it is taken, it is not asked for again.
+    assert _sizes(mux) == [(_PHONE.width, "phone")]
+
+
 async def test_a_page_that_closes_as_it_is_given_its_size_back_ends_quietly() -> None:
     fit, mux = await _held()
     answer = mux.send_raw

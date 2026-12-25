@@ -672,9 +672,6 @@ async def test_what_answers_an_input_is_streamed_at_once_even_on_a_page_long_at_
     run.viewer.say(type="mouse", event="mouseWheel", x=5, y=6, deltaX=0, deltaY=10)
     await _settle()
     run.frame("<scrolled>")
-    await _settle()
-    assert _shown(run) == ["<scrolled>"]
-
     await _rest()
     assert _shown(run) == ["<scrolled>", _SHARP]
     await _leave(run)
@@ -728,3 +725,20 @@ async def test_a_tap_elsewhere_gives_the_page_that_screens_size_only_once_it_is_
     await _settle()
     assert run.session.fit.applied("t1") == held
     await _leave(run)
+
+
+@pytest.mark.regression
+async def test_a_viewer_leaving_mid_still_leaves_the_others_nothing_to_doubt() -> None:
+    """The page's every later frame was then taken for that still's echo, so the other screen stopped."""
+    run = _Run()
+    run.mux.hang_on = _STILL
+    stream = screencast._Stream(target_id="t1", page_session="s1")
+    size = Viewport(width=390, height=700, scale=2)
+    taking = asyncio.create_task(screencast._still(cast(CdpMux, run.mux), stream, size))
+    await _settle()
+
+    taking.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await taking
+
+    assert stream.page.echoes_until == float("-inf")

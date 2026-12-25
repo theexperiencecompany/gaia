@@ -200,6 +200,8 @@ export function useLiveBrowser(
 
     ws.onopen = () => {
       setStatus("live");
+      // The host names only a change from the arrow, whatever the last link left here.
+      if (canvasRef.current) canvasRef.current.style.cursor = "";
       // Nothing drawn yet: from here the host sends only what this link keeps up with.
       send({ type: "drawn", seq: 0 });
       if (viewportRef.current) send(viewportRef.current);

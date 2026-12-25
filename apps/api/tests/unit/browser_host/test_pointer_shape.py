@@ -52,6 +52,23 @@ async def test_a_mouse_is_sent_the_shape_under_it_each_time_it_changes() -> None
     await run.finish()
 
 
+async def test_a_page_that_changes_under_a_still_mouse_changes_its_shape() -> None:
+    """After a link was followed, the hand stayed over the new page until the mouse moved."""
+    run = _Run()
+    _over(run, 2, 2, "pointer")
+    await run.start()
+    run.frame("<before any move>")
+    await _move(run, 2, 2)
+
+    _over(run, 2, 2, "text")
+    run.frame("<next page>")
+    await _settle()
+
+    assert _shapes(run) == ["pointer", "text"]
+    run.viewer.leave()
+    await run.finish()
+
+
 async def test_a_phone_has_no_mouse_to_shape() -> None:
     run = _Run()
     _over(run, 2, 2, "pointer")
