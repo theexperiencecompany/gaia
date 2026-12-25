@@ -40,6 +40,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionCondition,
     SubscriptionResolution,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.watch_models import WatchMemory, WatchPick
 from app.models.workflow_execution_models import (
     SKIP_END_REASONS,
@@ -562,8 +563,8 @@ class TaskAnswer(BaseModel):
     conversation_id: str | None = None
     #: What was approved, in a line its chat shows; None for any other answer.
     approved: str | None = None
-    #: What the user typed to the run that goes on; None when code wrote all of the note.
-    answered: str | None = None
+    #: The question a run asked and what they typed to it, theirs for the run that goes on with it.
+    answered: TypedAnswer | None = None
     #: The task's fixed job found it does not do this itself; note is the whole of the agent's brief.
     is_left_over: bool = False
     #: Nobody waits for what comes of it, so the user hears of it with their next brief.

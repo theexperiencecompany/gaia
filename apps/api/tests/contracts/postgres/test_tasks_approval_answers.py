@@ -15,6 +15,7 @@ from tests.contracts.postgres.task_world import ME, World
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.task_models import TaskAnswer
+from app.models.typed_answer import TypedAnswer
 from app.services.hil import resume
 from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.prompts import TASK_DENIED_NOTE, TASK_EXPIRED_NOTE
@@ -76,7 +77,7 @@ async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
     world: World, counted: MagicMock
 ) -> None:
     task = await world.make()
-    card = _card(task, answered="Aisle please")
+    card = _card(task, answered=TypedAnswer(question="Which seat?", words="Aisle please"))
 
     for _ in range(2):
         await resume_task_after_approval(card, YES)
@@ -85,7 +86,7 @@ async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
         note=approval_ticket(card, YES),
         conversation_id=CHAT,
         approved="Send Sam the quote",
-        answered="Aisle please",
+        answered=TypedAnswer(question="Which seat?", words="Aisle please"),
     )
     assert await _kept(world, task) == [("approval:ap_1", said.model_dump())]
     counted.assert_called_once_with(
@@ -115,7 +116,10 @@ async def test_a_no_is_kept_in_the_users_words_for_the_chat_that_asked(
 
     await tell_task_no(_card(task, feedback=feedback), outcome)
 
-    said = TaskAnswer(note=note, conversation_id=CHAT, answered=feedback)
+    # The words stand after the ask they were a no to, never on their own.
+    asked = "May I do this: Send Sam the quote? It was not approved, and they wrote:"
+    typed = None if feedback is None else TypedAnswer(question=asked, words=feedback)
+    said = TaskAnswer(note=note, conversation_id=CHAT, answered=typed)
     assert await _kept(world, task) == [("approval:ap_1", said.model_dump())]
 
 

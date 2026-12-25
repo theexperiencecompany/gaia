@@ -15,10 +15,9 @@ target: googlecalendar_agent
 ## Tools
 
 ### Discovery
-- **GOOGLECALENDAR_CUSTOM_LIST_CALENDARS**: List all calendars
-- **GOOGLECALENDAR_FIND_FREE_SLOTS**: Find available time slots
-- **GOOGLECALENDAR_FREE_BUSY_QUERY**: Check busy/free status
-- **GOOGLECALENDAR_CUSTOM_FETCH_EVENTS**: List events in time range
+- **GOOGLECALENDAR_CUSTOM_FETCH_EVENTS**: List events in time range, from every calendar
+- **GOOGLECALENDAR_CUSTOM_FIND_FREE_TIME**: When they are free, over every calendar
+- **GOOGLECALENDAR_CUSTOM_LIST_CALENDARS**: List all calendars, for their ids
 - **GOOGLECALENDAR_CUSTOM_FIND_EVENT**: Search events by keyword
 
 ### Creation & Modification (Custom Tools vs Standard Tools)
@@ -30,21 +29,16 @@ target: googlecalendar_agent
 - **GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE**: Add recurrence to existing event
   - frequency: DAILY, WEEKLY, MONTHLY, YEARLY
   - by_day: ["MO", "WE", "FR"] etc.
-  - count / until: Limit occurrences
+  - count / until_date: Limit occurrences
 - **GOOGLECALENDAR_CUSTOM_PATCH_EVENT**: Modify event
 - **GOOGLECALENDAR_CUSTOM_DELETE_EVENT**: Delete (gated)
 
 ## Workflow
 
-### Step 1: Identify the Right Calendar
+### Step 1: The Calendar
 
-```
-GOOGLECALENDAR_CUSTOM_LIST_CALENDARS()
-```
-
-- User may have multiple calendars (Work, Personal, Shared)
-- If ambiguous, ask: "Which calendar? You have Work and Personal."
-- Default to primary calendar if only one exists
+The primary calendar (`calendar_id="primary"`), however many they have. Another one only when they
+name it: then `GOOGLECALENDAR_CUSTOM_LIST_CALENDARS()` gives its id. Never ask which calendar to use.
 
 ### Step 2: Gain Context & Check Availability (CRITICAL for meetings)
 
@@ -61,15 +55,15 @@ GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY(
 
 2. **Find Free Slots (if needed):**
 ```
-GOOGLECALENDAR_FIND_FREE_SLOTS(
-    calendar_id="primary",
+GOOGLECALENDAR_CUSTOM_FIND_FREE_TIME(
     time_min="2026-03-01T09:00:00",
-    time_max="2026-03-01T17:00:00"
+    time_max="2026-03-01T17:00:00",
+    minutes=30
 )
 ```
 
 - Show available slots to user
-- If attendee calendars are accessible, check their availability too
+- If attendee calendars are accessible, check their availability too (`GOOGLECALENDAR_FREE_BUSY_QUERY`)
 - Suggest the first available slot that works
 - If all-day event, skip availability check
 
@@ -126,11 +120,14 @@ GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE(
 )
 ```
 
+The event itself is the first one, so create it on a day the pattern names: "every Tuesday" starts on
+the next Tuesday.
+
 **Common patterns:**
 - Daily standup: `frequency="WEEKLY", by_day=["MO","TU","WE","TH","FR"]`
 - Weekly 1:1: `frequency="WEEKLY"`
 - Monthly review: `frequency="MONTHLY"`
-- Until date: `until="2026-06-30T00:00:00"`
+- Until date: `until_date="2026-06-30"`
 - N occurrences: `count=10`
 
 ### Step 6: Confirm to User
@@ -145,8 +142,8 @@ Report:
 ## Error Recovery
 
 If creation fails:
-1. **Calendar not found** → LIST_CALENDARS → verify correct calendar_id → retry
-2. **Time conflict** → FIND_FREE_SLOTS → suggest alternative time → retry
+1. **Calendar not found** → LIST_CALENDARS → use its id → retry
+2. **Time conflict** → FIND_FREE_TIME → suggest alternative time → retry
 3. **Permission error** → Inform user, suggest checking calendar sharing settings
 
 ## Important Rules
