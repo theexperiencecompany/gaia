@@ -30,6 +30,9 @@ _HELD: Final = StructuredCallOptions(schema_held=True)
 _LISTS_SHOWN: Final = 8
 _ENTRIES_SHOWN: Final = 3
 _LINE_SHOWN_CHARS: Final = 180
+_HEADING_SHOWN_CHARS: Final = 50
+_TITLE_SHOWN_CHARS: Final = 80
+_NO_TITLE: Final = "(no title)"
 _SETUP_CHARS: Final = 9000
 _LOOK_CHARS: Final = 6000
 _LIST_CHARS: Final = 3500
@@ -144,17 +147,17 @@ async def look_again(
 ) -> Sight:
     """Have the model read a value where code is in doubt; about names lines it must be shown."""
     shown = lines_worth_showing(
-        page, watch.sentence, near=watch.source.label, limit=_LOOK_CHARS, always=about
+        page, watch.sentence, watch.source.label, limit=_LOOK_CHARS, always=about
     )
     counts = watch.condition.target
     prompt = WATCH_LOOK_PROMPT.format(
         sentence=watch.sentence,
         label=watch.source.label,
-        then=repr(pick.title or "(no title)"),
+        then=repr(pick.title or _NO_TITLE),
         was=repr(pick.spots[0].text) if pick.spots else "nothing",
         doubt=doubt,
         fence=untrusted_fence(),
-        title=page.title or "(no title)",
+        title=page.title or _NO_TITLE,
         url=page.url,
         lines=_numbered(page, shown),
         counts=f" ({counts})" if counts else "",
@@ -164,13 +167,13 @@ async def look_again(
 
 async def find_the_list(user_id: str, watch: TaskWatch, pick: WatchPick, page: Page) -> ListSight:
     """Have the model find a watched list none of whose entries are left."""
-    shown = lines_worth_showing(page, watch.sentence, near=watch.source.label, limit=_LIST_CHARS)
+    shown = lines_worth_showing(page, watch.sentence, watch.source.label, limit=_LIST_CHARS)
     prompt = WATCH_LIST_PROMPT.format(
         sentence=watch.sentence,
         label=watch.source.label,
-        then=repr(pick.title or "(no title)"),
+        then=repr(pick.title or _NO_TITLE),
         fence=untrusted_fence(),
-        title=page.title or "(no title)",
+        title=page.title or _NO_TITLE,
         url=page.url,
         lines=_numbered(page, shown),
         lists=_lettered(lists_on(page)),
@@ -234,9 +237,13 @@ def _said(now: datetime) -> str:
 def _new_line(page: Page, at: int) -> str:
     """Write a line with what it is about: the heading over it and what stands in its row."""
     line = page.lines[at]
-    under = f'under "{line.heading[:50]}": ' if line.heading else ""
+    under = f'under "{line.heading[:_HEADING_SHOWN_CHARS]}": ' if line.heading else ""
     around = page.lines[max(0, at - _ROW_WITHIN) : at + _ROW_WITHIN + 1]
-    row = [other.text[:80] for other in around if line.row >= 0 and other.row == line.row]
+    row = [
+        other.text[:_TITLE_SHOWN_CHARS]
+        for other in around
+        if line.row >= 0 and other.row == line.row
+    ]
     beside = f" (its row: {' | '.join(row)})" if len(row) > 1 else ""
     return f"{at}: {under}{line.text[:_LINE_SHOWN_CHARS]}{beside}"
 
@@ -244,34 +251,34 @@ def _new_line(page: Page, at: int) -> str:
 def _numbered(page: Page, shown: Iterable[int]) -> str:
     """Write lines with their numbers, those of one row together."""
     written: list[str] = []
-    row = -1
+    row: int | None = None
     for at in shown:
         line = page.lines[at]
         field = f"data {line.path.split(':', 1)[1]} = " if line.is_data else ""
         said = f"{at}: {field}{line.text[:_LINE_SHOWN_CHARS]}"
-        if written and line.row >= 0 and line.row == row:
+        if line.row == row:
             written[-1] += f" | {said}"
         else:
             written.append(said)
-        row = line.row
+        row = line.row if line.row >= 0 else None
     return "\n".join(written)
+
+
+def _by_letter(lists: Sequence[EntryList]) -> dict[str, EntryList]:
+    """Return the lists that are shown, each under its letter."""
+    shown = lists[:_LISTS_SHOWN]
+    return dict(zip(ascii_uppercase, shown, strict=False))  # pragma: no mutate — the default
 
 
 def _lettered(lists: Sequence[EntryList]) -> str:
     """Write each list with its letter and its first entries."""
-    return (
-        "\n".join(
-            f"{letter} ({len(each.entries)} entries): "
-            + "; ".join(repr(entry.title[:80]) for entry in each.entries[:_ENTRIES_SHOWN])
-            for letter, each in zip(ascii_uppercase, lists[:_LISTS_SHOWN], strict=False)
-        )
-        or "(none)"
-    )
+    written = []
+    for letter, each in _by_letter(lists).items():
+        titles = [repr(entry.title[:_TITLE_SHOWN_CHARS]) for entry in each.entries[:_ENTRIES_SHOWN]]
+        written.append(f"{letter} ({len(each.entries)} entries): {'; '.join(titles)}")
+    return "\n".join(written) or "(none)"
 
 
 def list_named(letter: str | None, lists: Sequence[EntryList]) -> EntryList | None:
     """Return the list an answer names by its letter; None when it names none that was shown."""
-    if not letter or letter[0].upper() not in ascii_uppercase:
-        return None
-    at = ascii_uppercase.index(letter[0].upper())
-    return lists[at] if at < min(len(lists), _LISTS_SHOWN) else None
+    return _by_letter(lists).get(letter[0].upper()) if letter else None
