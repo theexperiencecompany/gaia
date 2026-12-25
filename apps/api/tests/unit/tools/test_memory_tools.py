@@ -653,7 +653,9 @@ class TestSearchDates:
 
         assert last_await(mock_engine.recall).kwargs["scope"] == RecallScope(window=self.MARCH)
         assert last_await(mock_engine.recall_episodes).kwargs["window"] == self.MARCH
-        assert last_await(mock_engine.recall_chats).kwargs["window"] == self.MARCH
+        # Nothing found on the dates asked for is looked for on every other day after.
+        windows = [asked.kwargs["window"] for asked in mock_engine.recall_chats.await_args_list]
+        assert windows == [self.MARCH, TimeWindow()]
 
     @pytest.mark.parametrize(
         ("since", "until", "message"),
@@ -674,7 +676,8 @@ class TestSearchDates:
 
     @patch(f"{MODULE}.memory_engine")
     async def test_one_day_can_be_searched(self, mock_engine: MagicMock) -> None:
-        mock_engine.recall_chats = AsyncMock(return_value=[])
+        said = RecalledChat(datetime(2026, 3, 1, 9, 0), said=["hi"], whole=True, exchanges=[])
+        mock_engine.recall_chats = AsyncMock(return_value=[said])
         await tool_coroutine(search_conversations, str)(
             config=_make_config(), messages=[], query="q", since="2026-03-01", until="2026-03-01"
         )
