@@ -1,6 +1,6 @@
 "use client";
 
-import { Chip, Spinner } from "@heroui/react";
+import { Chip } from "@heroui/react";
 import type { ConnectedAppResponse } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import {
@@ -12,6 +12,7 @@ import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { formatDistanceToNow } from "date-fns";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { useConfirmation } from "@/hooks/useConfirmation";
@@ -53,7 +54,7 @@ export function ConnectedAppsList() {
   if (isLoading) {
     return (
       <div className="flex justify-center py-10">
-        <Spinner />
+        <MascotSpinner />
       </div>
     );
   }

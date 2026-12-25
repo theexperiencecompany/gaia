@@ -219,7 +219,6 @@
 @source "../../../components/ui/raised-button.tsx";
 @source "../../../components/ui/sheet.tsx";
 @source "../../../components/ui/shine-border.tsx";
-@source "../../../components/ui/spinner.tsx";
 @source "../../../components/ui/Toaster.tsx";
 @source "../../../config/openui/OpenUIErrorBoundary.tsx";
 @source "../../../config/openui/palette.ts";
@@ -596,6 +595,8 @@
 @source "../../../features/landing/utils/getLatestRelease.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/mascot/config/files.ts";
 @source "../../../features/onboarding/api/holoCardApi.ts";
 @source "../../../features/personas/data/featuredPersonas.ts";

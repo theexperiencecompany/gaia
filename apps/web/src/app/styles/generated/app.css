@@ -233,7 +233,6 @@
 @source "../../../components/ui/shine-border.tsx";
 @source "../../../components/ui/sidebar.tsx";
 @source "../../../components/ui/skeleton.tsx";
-@source "../../../components/ui/spinner.tsx";
 @source "../../../components/ui/Toaster.tsx";
 @source "../../../components/ui/tooltip.tsx";
 @source "../../../config/openui/genericLibrary.tsx";
@@ -867,9 +866,11 @@
 @source "../../../features/mascot/components/MascotCanvas.tsx";
 @source "../../../features/mascot/components/MascotCustomiser.tsx";
 @source "../../../features/mascot/components/MascotPreview.tsx";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
 @source "../../../features/mascot/components/MascotStill.tsx";
 @source "../../../features/mascot/components/NameTip.tsx";
 @source "../../../features/mascot/config/art.ts";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/mascot/config/files.ts";
 @source "../../../features/mascot/hooks/useLivingMascot.ts";
 @source "../../../features/mascot/hooks/useMascot.ts";

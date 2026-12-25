@@ -1,7 +1,7 @@
 "use client";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import "../../../../styles/marketing.css";
 
-import { Spinner } from "@heroui/react";
 import {
   Alert02Icon,
   CheckmarkCircle02Icon,
@@ -152,7 +152,9 @@ export default function PaymentSuccessPage() {
           <div className="rounded-3xl bg-glass p-8 text-center backdrop-blur-2xl">
             {status === "verifying" ? (
               <>
-                <Spinner size="lg" className="mb-5" />
+                <div className="mb-5 flex justify-center">
+                  <MascotSpinner />
+                </div>
                 <h1 className="mb-2 text-xl font-semibold text-ink-strong">
                   Verifying payment
                 </h1>

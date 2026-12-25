@@ -53,21 +53,16 @@ export function useLivingMascot(
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const ball = ballRef.current;
-    if (!canvas || !ball) return;
+    if (!canvas) return;
     let hasLeft = false;
-    const undo: (() => void)[] = [];
+    let awake: MascotHandle | null = null;
     wakeMascot(canvas, MASCOT_FILES)
       .then((mascot) => {
         if (hasLeft) {
           mascot.sleep();
           return;
         }
-        undo.push(
-          watchPointer(mascot, ball),
-          runWhileVisible(mascot, ball),
-          mascot.sleep,
-        );
+        awake = mascot;
         const dress = createDresser({
           // A look can still be loading when the page is left.
           wear: (...worn) => {
@@ -82,11 +77,23 @@ export function useLivingMascot(
       );
     return () => {
       hasLeft = true;
-      for (const stop of undo) stop();
+      awake?.sleep();
       setLiving(null);
       setIsReady(false);
     };
-  }, [canvasRef, ballRef]);
+  }, [canvasRef]);
+
+  const mascot = living?.mascot ?? null;
+  useEffect(() => {
+    const ball = ballRef.current;
+    if (!mascot || !ball) return;
+    return watchPointer(mascot, ball);
+  }, [mascot, ballRef]);
+  useEffect(() => {
+    const ball = ballRef.current;
+    if (!mascot || !ball) return;
+    return runWhileVisible(mascot, ball);
+  }, [mascot, ballRef]);
 
   // Keyed by the look's identity: the object itself is new on every render.
   const key = lookKey(look);
@@ -101,7 +108,7 @@ export function useLivingMascot(
       );
   }, [living, key]);
 
-  useEffect(() => living?.mascot.act(activity), [living, activity]);
+  useEffect(() => mascot?.act(activity), [mascot, activity]);
 
-  return { isReady, mascot: living?.mascot ?? null };
+  return { isReady, mascot };
 }
