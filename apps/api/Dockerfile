@@ -409,11 +409,11 @@ COPY tools/db-migration/pyproject.toml ./tools/db-migration/
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/bin/uv \
     UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/usr/local \
-    uv sync --frozen --package gaia --only-group browser-host
+    uv sync --frozen --no-build --package gaia --only-group browser-host
 COPY --from=browsers /opt/browsers /opt/browsers
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    apt-get update && playwright install-deps chromium
+    playwright install-deps chromium
 COPY --from=fortress-dist /opt/fortress /opt/fortress
 COPY libs/shared/__init__.py libs/shared/py.typed libs/shared/bot-identity.json ./libs/shared/
 COPY libs/shared/py ./libs/shared/py

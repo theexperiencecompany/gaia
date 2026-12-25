@@ -9,7 +9,7 @@
     "image": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker build --platform linux/amd64 --target browser-host -t gaia-browser-host:latest -f apps/api/Dockerfile .",
+        "command": "docker build --platform linux/amd64 --target browser-host -t gaia-browser-host:worker -f apps/api/Dockerfile .",
         "cwd": "{workspaceRoot}"
       }
     },
