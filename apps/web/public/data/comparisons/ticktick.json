@@ -5,7 +5,7 @@
   "tagline": "Capture anything, accomplish everything",
   "description": "TickTick is a polished to-do and habit tracking app with natural language input, a built-in Pomodoro timer, and calendar views. GAIA goes beyond task capture to proactively manage your email, meetings, and entire digital workflow.",
   "metaTitle": "TickTick vs GAIA: Tasks Created From Email",
-  "metaDescription": "TickTick vs GAIA: TickTick stores tasks you enter by hand; GAIA triages email, manages tasks, and runs workflows across your tools. Source-available.",
+  "metaDescription": "TickTick vs GAIA: TickTick is a to-do app with habits, focus timer and an AI Assistant; GAIA triages email, manages tasks and runs workflows across tools.",
   "keywords": [
     "GAIA vs TickTick",
     "AI task manager",
@@ -13,7 +13,7 @@
     "proactive AI productivity",
     "task management AI"
   ],
-  "intro": "TickTick has built a loyal following as one of the most well-rounded to-do apps available. With natural language task entry, a built-in Pomodoro timer, habit tracking, and multi-platform sync, it covers the core bases of personal task management beautifully. But TickTick is still fundamentally a place to store and review tasks — it does not read your email, watch your calendar, or take action on your behalf. GAIA is built around a different premise: rather than waiting for you to log a task, it monitors your digital environment, creates tasks from emails automatically, schedules work on your calendar, and executes multi-step workflows across your connected tools.",
+  "intro": "TickTick has built a loyal following as one of the most well-rounded to-do apps available. With natural language task entry, a built-in Pomodoro timer, habit tracking, and multi-platform sync, it covers the core bases of personal task management beautifully. Premium now adds an AI Assistant and voice capture too, but they work on your tasks when you ask. GAIA is built around a different premise: rather than waiting for you to log a task, it monitors your inbox and calendar, creates tasks from emails automatically, schedules work on your calendar, and executes multi-step workflows across your connected tools.",
   "rows": [
     {
       "feature": "Core approach",
@@ -23,32 +23,32 @@
     {
       "feature": "Task management",
       "gaia": "AI-powered todos with semantic search, labels, priorities, projects, and deadlines: created automatically from emails and calendar events",
-      "competitor": "Robust manual task management with subtasks, tags, priorities, due dates, and up to 299 lists on Premium"
+      "competitor": "Robust task management with subtasks, tags, priorities, due dates, and up to 299 lists on Premium"
     },
     {
       "feature": "AI capabilities",
       "gaia": "Full agentic AI: proactive monitoring, automatic task creation, multi-step workflow execution, and graph-based memory that learns your patterns",
-      "competitor": "Natural language processing for smart date and time recognition on task entry; no native autonomous AI agent"
+      "competitor": "AI Assistant on Premium creates tasks, breaks down projects and plans your day on request; AI voice capture and MCP too"
     },
     {
       "feature": "Email integration",
       "gaia": "Full Gmail management: triages inbox, drafts replies, and automatically creates tasks from emails without manual input",
-      "competitor": "No email integration or inbox management"
+      "competitor": "Turns forwarded email into tasks; inbox triage and reply drafting are not listed on its site as of December 2026"
     },
     {
       "feature": "Calendar sync",
       "gaia": "Deep Google Calendar integration for scheduling, meeting preparation, and proactive event-to-task conversion",
-      "competitor": "Calendar view for tasks and two-way sync with Google Calendar and iCalendar subscriptions on Premium"
+      "competitor": "Two-way Google Calendar sync and calendar subscriptions; multiple calendar views are on Premium"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Natural language multi-step automations with triggers, conditions, and cross-tool actions spanning email, calendar, and third-party apps",
-      "competitor": "No workflow automation; task management is manual"
+      "competitor": "Recurring tasks and reminders; wider automation goes through its MCP server, CLI or OpenClaw"
     },
     {
       "feature": "Cross-tool integrations",
-      "gaia": "MCP integrations including Gmail, Google Calendar, Slack, Notion, GitHub, Todoist, TickTick, and more",
-      "competitor": "Limited third-party integrations; connects to calendars and select productivity apps"
+      "gaia": "Gmail, Google Calendar, Slack, Notion, GitHub, Todoist and more, plus TickTick through its own MCP server",
+      "competitor": "Google Calendar, two-way Notion sync, email-to-task, and an official MCP server and CLI"
     },
     {
       "feature": "Habit and focus tools",
@@ -57,7 +57,7 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker for complete data ownership",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable with Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source application"
     },
     {
@@ -69,9 +69,9 @@
   "gaiaAdvantages": [
     "Proactively reads email and creates tasks automatically: no manual logging required",
     "Full workflow automation with natural language triggers and cross-tool actions",
-    "Deep integrations versus limited third-party connectivity in TickTick",
+    "Connects Gmail and your other work tools directly, beyond task and calendar sync",
     "Graph-based persistent memory that learns your patterns and preferences over time",
-    "Source-available and self-hostable for users who require full data sovereignty"
+    "Source-available and self-hostable for users who want it on their own server"
   ],
   "competitorAdvantages": [
     "Polished, focused to-do experience with a shallow learning curve",
@@ -79,11 +79,11 @@
     "Significantly lower price point for paid Premium",
     "Excellent natural language task entry with smart date and time recognition"
   ],
-  "verdict": "Choose TickTick if you want a clean, affordable to-do app with habit tracking and a built-in Pomodoro timer for managing tasks you enter manually. Choose GAIA if you want an AI assistant that proactively manages your email, calendar, and task list across your entire digital workflow — acting on your behalf before you even open the app.",
+  "verdict": "Choose TickTick if you want a clean, affordable to-do app with habit tracking, a built-in Pomodoro timer and an AI Assistant for your tasks. Choose GAIA if you want an AI assistant that proactively manages your email, calendar, and task list across your entire digital workflow, acting before you even open the app.",
   "faqs": [
     {
       "question": "Can GAIA replace TickTick for task management?",
-      "answer": "Yes. GAIA provides AI-powered task management with labels, priorities, projects, deadlines, and semantic search. Unlike TickTick, GAIA also creates tasks automatically from your emails and calendar events, so your to-do list stays current without manual entry."
+      "answer": "Yes. GAIA provides AI-powered task management with labels, priorities, projects, deadlines, and semantic search. TickTick can turn forwarded email into tasks; GAIA reads your inbox and calendar itself, so your to-do list stays current without you sending things in."
     },
     {
       "question": "Does GAIA have a Pomodoro timer or habit tracker like TickTick?",

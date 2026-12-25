@@ -1,12 +1,21 @@
 """Nurture email sequence definition (GAIA-523).
 
-Each step teaches exactly one thing GAIA does, with one CTA. Steps are
-declarative data; send/skip mechanics live in app/services/nurture.
+Members get steps that each teach one thing GAIA does; people who never paid get
+two recovery emails and nothing else. Steps are declarative data; send/skip
+mechanics live in app/services/nurture.
 """
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 from app.constants.platform_links import LINKED_ACCOUNTS_SETTINGS_PATH
+
+
+class NurtureAudience(StrEnum):
+    """Who a step is for; someone who paid once and lapsed is in neither."""
+
+    HAS_ACCESS = "has_access"
+    NEVER_PAID = "never_paid"
 
 
 @dataclass(frozen=True)
@@ -14,7 +23,7 @@ class NurtureStep:
     """One email in the nurture sequence, evaluated by app/services/nurture."""
 
     key: str
-    day_offset: int  # days since user signup
+    day_offset: int  # local calendar days since signup, or since the follows step was sent
     template: str
     subject: str
     skip_predicate: str | None = None  # key into app/services/nurture/predicates.py
@@ -23,9 +32,52 @@ class NurtureStep:
     cta_label: str | None = None
     requires_onboarding: bool = True  # held (not skipped) until onboarding completes
     enabled: bool = True
+    audience: NurtureAudience = NurtureAudience.HAS_ACCESS
+    requires: str | None = None  # key into predicates.REQUIREMENTS; held until it is true
+    follows: str | None = None  # the step whose send this one is timed from
+    unless_sent: str | None = None  # a step that stands in for this one; never both
 
+
+RECOVERY_READY_KEY = "recovery_ready"
+RECOVERY_STOPPED_KEY = "recovery_stopped"
 
 NURTURE_STEPS: tuple[NurtureStep, ...] = (
+    NurtureStep(
+        key=RECOVERY_READY_KEY,
+        day_offset=1,
+        template="nurture_recovery_ready.html",
+        subject="GAIA can take it off your plate",  # the builder follows their first need
+        context_builder="picked_need",
+        cta_path="/onboarding",
+        cta_label="Hand it over",
+        requires_onboarding=False,
+        audience=NurtureAudience.NEVER_PAID,
+        requires="reached_price",
+        unless_sent=RECOVERY_STOPPED_KEY,
+    ),
+    NurtureStep(
+        key=RECOVERY_STOPPED_KEY,
+        day_offset=1,
+        template="nurture_recovery_stopped.html",
+        subject="finish setting up GAIA, one question left",  # the builder counts what is left
+        context_builder="questions_left",
+        cta_path="/onboarding",
+        cta_label="Finish setting up, 30 seconds",
+        requires_onboarding=False,
+        audience=NurtureAudience.NEVER_PAID,
+        requires="stopped_in_questions",
+    ),
+    NurtureStep(
+        key="recovery_why_left",
+        day_offset=2,
+        template="nurture_recovery_why_left.html",
+        subject="what stopped you from trying GAIA?",
+        context_builder="why_left_links",
+        requires_onboarding=False,
+        audience=NurtureAudience.NEVER_PAID,
+        requires="reached_price",
+        follows=RECOVERY_READY_KEY,
+    ),
     NurtureStep(
         key="first_win",
         day_offset=1,
@@ -102,10 +154,11 @@ NURTURE_STEPS: tuple[NurtureStep, ...] = (
         template="nurture_checkin.html",
         subject="How is GAIA actually working for you?",
         requires_onboarding=False,
+        requires="used_gaia",
     ),
 )
 
-# Send window: a step only fires while days-since-signup is within
+# Send window: a step only fires while its days elapsed are within
 # [day_offset, day_offset + grace]. Prevents back-filling old accounts.
 NURTURE_BACKFILL_GRACE_DAYS = 2
 
@@ -115,8 +168,14 @@ NURTURE_PAGE_SIZE = 500
 # Local hour (user timezone) at which nurture emails go out.
 NURTURE_SEND_HOUR_LOCAL = 9
 
-# Frequency guardrails: step day_offsets run 1,2,3,5,8,11,14,21 (earliest three
+# One key per person and step, so a run repeated after a crash cannot mail twice.
+NURTURE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "nurture-email:{user_id}:{step}"
+
+# Frequency guardrails: member step day_offsets run 1,2,3,5,8,11,14,21 (earliest three
 # consecutive), so a 2/week cap would starve the day-3/day-14 steps. 3/week with
-# 2-day minimum spacing fits the schedule and guarantees at most one email/2 days.
+# 2-day minimum spacing (in local calendar days) fits the schedule.
 NURTURE_MAX_EMAILS_PER_WEEK = 3
 NURTURE_MIN_DAYS_BETWEEN_EMAILS = 2
+
+# The public "What stopped you?" pages, one path for the emailed link and the route.
+WHY_LEFT_PATH = "/api/v1/nurture/why-left"
