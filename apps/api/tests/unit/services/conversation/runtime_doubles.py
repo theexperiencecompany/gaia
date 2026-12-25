@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from app.agents.core.comms_ledger import Closing, attach_files, close, still_open
+from app.agents.core.comms_ledger import Closing, attach_files, close, keep_silent, still_open
 from app.constants.hil import (
     DECISION_OUTCOME,
     ApprovalDecision,
@@ -561,6 +561,7 @@ class ScriptedRun:
                 self._close(Closing.SILENT, owing[:-1])
             case Silent():
                 self._close(Closing.SILENT, None)
+                keep_silent({"configurable": {"comms_run": self._ledger}})
             case _:
                 self._close(Closing.ANSWERED, None)
 

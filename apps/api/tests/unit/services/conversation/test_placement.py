@@ -3,8 +3,8 @@
 from hypothesis import given, strategies as st
 
 from app.models.chat_models import ReactionBy
-from app.models.conversation_log_models import LoggedEntry, Reaction
-from app.services.conversation.placement import owed, watermark
+from app.models.conversation_log_models import LoggedEntry, Reaction, WorkOutcome
+from app.services.conversation.placement import owed, results_owed, watermark
 from tests.unit.services.conversation.log_helpers import finished, logged, user
 
 
@@ -24,6 +24,15 @@ def test_every_user_message_is_owed_but_one_an_instant_reaction_answered_and_oth
         logged(4, finished("f", "t1")),
     ]
     assert owed(entries) == {1: "u1", 3: "u3"}
+
+
+def test_only_finished_work_the_model_is_shown_owes_the_user_words() -> None:
+    delivered = finished("d", "t2").model_copy(
+        update={"report": "", "note": "", "nothing_for_user": True}
+    )
+    stopped = finished("s", "t3").model_copy(update={"outcome": WorkOutcome.CANCELLED})
+    entries = [user("u1"), finished("f", "t1"), delivered, stopped]
+    assert results_owed([logged(seq, e) for seq, e in enumerate(entries, start=1)]) == {2}
 
 
 def test_a_later_message_answered_first_holds_the_mark_below_the_open_one() -> None:
