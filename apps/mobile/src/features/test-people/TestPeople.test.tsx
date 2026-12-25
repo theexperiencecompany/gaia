@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { keychain } from "../../../test/phone";
 
 const TEST_SERVER = "https://test.gaia.test";
@@ -10,6 +10,11 @@ vi.mock("sonner-native", () => ({ toast: { error: said } }));
 
 const answer = vi.fn<typeof fetch>();
 
+// The first load compiles all of it, which is no part of what a test waits for.
+beforeAll(async () => {
+  await import("./TestPeople");
+  await import("./ServerMark");
+}, 120_000);
 beforeEach(async () => {
   keychain.clear();
   answer.mockReset();
