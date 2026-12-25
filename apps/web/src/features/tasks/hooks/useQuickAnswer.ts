@@ -1,37 +1,25 @@
 "use client";
 
-import { useState } from "react";
-
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
+import { useTicks } from "@/features/tasks/hooks/useTicks";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** The short replies read and sent together; one left out waits on a line of its own. */
 export function useQuickAnswer(replies: AskingTask[], onAnswered?: () => void) {
   const { isBusy, give, refresh, offerUndo } = useGiveAnswer(onAnswered);
-  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
-  const ticked = replies.filter((reply) => !leftOut.has(reply.id));
+  const ticks = useTicks(replies.map((reply) => reply.id));
 
   /** Answers every ticked one and returns those the server took; a refused one stays, with its reason. */
   const each = async (answer: (id: string) => Promise<unknown>) => {
-    const answers = await Promise.allSettled(
-      ticked.map((reply) => answer(reply.id)),
-    );
+    const answers = await Promise.allSettled(ticks.ticked.map(answer));
     await refresh();
-    return ticked
-      .filter((_, at) => answers[at].status === "fulfilled")
-      .map((reply) => reply.id);
+    return ticks.ticked.filter((_, at) => answers[at].status === "fulfilled");
   };
 
   return {
     isBusy,
-    ticked,
-    isTicked: (id: string) => !leftOut.has(id),
-    toggle: (id: string) => {
-      const next = new Set(leftOut);
-      if (!next.delete(id)) next.add(id);
-      setLeftOut(next);
-    },
+    ...ticks,
     send: () =>
       give(async () => {
         const sent = await each((id) => tasksApi.sendDraft(id));

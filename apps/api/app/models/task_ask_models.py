@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
+from app.models.hil_models import ApprovalDetail
 from app.schemas.common import ResponseModel
 
 
@@ -36,6 +37,18 @@ class AskMail(ResponseModel):
     at: datetime | None = None
 
 
+class AskAction(ResponseModel):
+    """One thing GAIA does only once the user allows it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The approval a yes or a no decides.
+    id: str
+    #: As one line, like "Email dana@northwind.io about the renewal".
+    headline: str
+    details: list[ApprovalDetail] = Field(default_factory=list)
+
+
 class AskDraft(ResponseModel):
     """A mail GAIA wrote that goes out when the user says so."""
 
@@ -64,6 +77,8 @@ class KeptAsk(OwnedDocument):
     mail: AskMail | None = None
     #: None when the question itself is what is asked.
     draft: AskDraft | None = None
+    #: What GAIA made, as it told them, when all that is asked is to read it.
+    result: str | None = None
     #: A yes agrees to or promises something in the user's name, so it is theirs to weigh by itself.
     commits: bool = False
     #: Put off by the user until then.

@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime, time
 
 from app.config.settings import settings
 from app.constants.tasks import (
+    READ_WITHIN,
     TASK_DONE_PAGE_SIZE,
     TASK_OPEN_MAX,
     TASK_RUNS_PAGE_SIZE,
@@ -66,7 +67,7 @@ async def list_tasks(
     done_before: datetime | None = None,
     include_done: bool = False,
 ) -> TaskListResponse:
-    """Return the open tasks and those finished today; every finished one too when asked.
+    """Return the open tasks, those finished today and those whose result is unread; every finished one when asked.
 
     done_before pages back through finished tasks alone. A search covers finished ones as well.
     """
@@ -83,8 +84,12 @@ async def list_tasks(
         if done_before is not None
         else await task_repository.list_open(user_id, limit=TASK_OPEN_MAX + 1)
     )
+    has_more = len(opened) > TASK_OPEN_MAX or len(done) > TASK_DONE_PAGE_SIZE
     tasks = [*opened[:TASK_OPEN_MAX], *done[:TASK_DONE_PAGE_SIZE]]
-    has_more = len(opened) + len(done) > len(tasks)
+    if done_before is None:
+        listed = {task.id for task in tasks}
+        unread = await task_repository.list_unread(user_id, now - READ_WITHIN)
+        tasks += [task for task in unread if task.id not in listed]
     if search is not None and (words := search.strip().lower()):
         in_checklist = await task_repository.whose_checklist_says([t.id for t in tasks], words)
         tasks = [t for t in tasks if words in t.title.lower() or t.id in in_checklist]
@@ -170,7 +175,8 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     ask = parts.asks.get(task.id)
     run = parts.runs.get(task.id)
     state = state_of(task, triggers, run, ask, now)
-    needs = None if state is TaskState.DONE else need_of(task, triggers, apps, ask, now)
+    is_put_off = state is TaskState.DONE and task.completed_at is None
+    needs = None if is_put_off else need_of(task, triggers, apps, ask, now)
     return TaskResponse(
         **task.model_dump(
             include={

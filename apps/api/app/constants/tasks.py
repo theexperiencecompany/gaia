@@ -73,6 +73,8 @@ class TaskNeed(StrEnum):
     QUESTION = "question"
     #: A mail GAIA wrote goes out when the user says so.
     DRAFT = "draft"
+    #: What GAIA made for the user is there to read. The task itself is done.
+    READ = "read"
     CONNECT = "connect"
     RECONNECT = "reconnect"
     #: A watch cannot read its source.
@@ -92,7 +94,26 @@ class AskGroup(StrEnum):
     FIX = "fix"
     #: Write again to somebody who went quiet.
     FOLLOW_UP = "follow_up"
+    #: Read what GAIA made for them.
+    LOOK = "look"
 
+
+class ResultKind(StrEnum):
+    """What a finished task leaves the user with."""
+
+    #: Something they asked to read or open. It waits for them under Needs you.
+    READING = "reading"
+    #: Something done for them.
+    DEED = "deed"
+    #: It was not needed any more, or there was nothing to find.
+    NOTHING = "nothing"
+
+
+#: What the user is asked of finished work, and how long it waits to be read before it is only a done task.
+READ_QUESTION: Final[str] = "Take a look?"
+READ_WITHIN: Final[timedelta] = timedelta(days=3)
+#: The one line on what is ready; the run is asked for less, so a word over does not go back.
+READY_MAX_CHARS: Final[int] = 110
 
 #: How long a mail the user said yes to is held back, for them to take it back.
 SEND_HOLD: Final[timedelta] = timedelta(seconds=8)

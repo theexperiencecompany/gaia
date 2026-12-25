@@ -83,7 +83,7 @@ def need_of(
 ) -> TaskNeed | None:
     """Say what a task needs from the user, if anything. One they switched off or finished asks for nothing."""
     if task.completed_at is not None:
-        return None
+        return ask.kind if ask is not None and ask.kind is TaskNeed.READ else None
     if task.paused_at is not None and task.pause_reason is None:
         return None
     if ask is not None:

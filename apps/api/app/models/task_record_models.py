@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, tzinfo
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, WithJsonSchema
 
 from app.constants.task_work import (
     FUTURE_TIME_FORMAT_HINT,
@@ -12,6 +12,7 @@ from app.constants.task_work import (
     NEXT_CHECK_DURATION_UNITS,
     WaitingOn,
 )
+from app.constants.tasks import READY_MAX_CHARS, ResultKind
 from app.models.field_types import NonBlankStr
 
 
@@ -76,6 +77,23 @@ class RunRecord(TaskRecord):
     done: _MaybeSaid = Field(
         default=None,
         description="Finishes the task: the proof that Done when is met, or why it is not worth doing",
+    )
+    leaves: Annotated[
+        ResultKind,
+        WithJsonSchema({"type": "string", "enum": [each.value for each in ResultKind]}),
+    ] = Field(
+        default=ResultKind.NOTHING,
+        description="With done. reading: they asked for something to read or open, and it is there: "
+        "an answer, a comparison, a document, slides. deed: you did something for them: sent, "
+        "booked, paid, saved, changed. nothing: it was no longer needed, or there was nothing to find",
+    )
+    ready: Annotated[
+        Annotated[NonBlankStr, StringConstraints(max_length=READY_MAX_CHARS)] | None,
+        WithJsonSchema({"type": "string", "maxLength": READY_MAX_CHARS}),
+    ] = Field(
+        default=None,
+        description="With leaves reading: what you found or made, said to them in one plain sentence "
+        "of at most 90 characters: 'Riverside is the cheapest of your five venues.'",
     )
     check_again: Annotated[
         Annotated[str, AfterValidator(_is_a_moment)] | None, WithJsonSchema({"type": "string"})

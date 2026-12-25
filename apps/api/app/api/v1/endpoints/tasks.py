@@ -200,6 +200,15 @@ async def put_task_ask_off(
     return await reading.get_task(user_id, task_id)
 
 
+@router.post("/{task_id}/ask/read")
+@tiered_rate_limit(_WRITES)
+async def mark_task_result_read(task_id: str, user_id: UserId) -> TaskDetailResponse:
+    """Say that what a finished task made was read, so it no longer waits."""
+    log.set(user={"id": user_id}, user_task={"operation": "mark_read", "id": task_id})
+    await writing.mark_read(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
 @router.post("/{task_id}/conversation")
 @tiered_rate_limit(_WRITES)
 async def open_task_conversation(task_id: str, user_id: UserId) -> TaskConversationResponse:

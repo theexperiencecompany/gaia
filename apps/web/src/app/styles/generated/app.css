@@ -1139,6 +1139,7 @@
 @source "../../../features/tasks/hooks/useTaskEdits.ts";
 @source "../../../features/tasks/hooks/useTasks.ts";
 @source "../../../features/tasks/hooks/useTasksWebSocket.ts";
+@source "../../../features/tasks/hooks/useTicks.ts";
 @source "../../../features/tasks/hooks/useWatchReading.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.data.ts";
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
@@ -1367,6 +1368,9 @@
 @source "../../../features/setup-wizard/components/steps/FeatureStep.tsx";
 @source "../../../features/setup-wizard/components/steps/IntegrationsStep.tsx";
 @source "../../../features/setup-wizard/components/steps/StepSectionHeader.tsx";
+@source "../../../features/tasks/components/asks/ActionDetails.tsx";
+@source "../../../features/tasks/components/asks/ActionList.tsx";
+@source "../../../features/tasks/components/asks/ActionRow.tsx";
 @source "../../../features/tasks/components/asks/AppMark.tsx";
 @source "../../../features/tasks/components/asks/AskCard.tsx";
 @source "../../../features/tasks/components/asks/AskContent.tsx";

@@ -21,7 +21,13 @@ export function mainButton(
         onPress: () => void answer.send(words),
       };
     case "approval":
-      return { label: "Yes", onPress: () => void answer.decide("approve") };
+      if (answer.ticks.ticked.length === 0) return undefined;
+      return {
+        label: decideLabel("Yes", task, answer),
+        onPress: () => void answer.decide("approve"),
+      };
+    case "read":
+      return { label: "Mark as read", onPress: () => void answer.markRead() };
     case "connect":
     case "reconnect":
       if (!ask.connects) return undefined;
@@ -32,6 +38,31 @@ export function mainButton(
     default:
       return undefined;
   }
+}
+
+/** "Yes" to one thing, "Yes to all 10", "Yes to 8" once two are unticked. */
+const decideLabel = (
+  word: "Yes" | "No",
+  { ask: { actions } }: AskingTask,
+  { ticks: { ticked } }: AskAnswer,
+) => {
+  if (actions.length < 2) return word;
+  return ticked.length === actions.length
+    ? `${word} to all ${actions.length}`
+    : `${word} to ${ticked.length}`;
+};
+
+/** The no beside that yes; unset when there is nothing to refuse. */
+export function denyButton(
+  task: AskingTask,
+  answer: AskAnswer,
+): AskButton | undefined {
+  if (task.ask.kind !== "approval" || answer.ticks.ticked.length === 0)
+    return undefined;
+  return {
+    label: decideLabel("No", task, answer),
+    onPress: () => void answer.decide("deny"),
+  };
 }
 
 /** Whether an ask can wait for tomorrow: a yes or no to a call GAIA is stopped at cannot. */

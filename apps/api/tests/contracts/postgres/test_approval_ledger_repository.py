@@ -730,7 +730,7 @@ class TestWhatATaskWaitsOn:
 
         return make
 
-    async def test_each_task_waits_on_the_oldest_card_in_its_chat(
+    async def test_each_task_waits_on_every_card_in_its_chat_oldest_first(
         self,
         user_id: str,
         conversation_id: str,
@@ -741,13 +741,16 @@ class TestWhatATaskWaitsOn:
         other = await make_user(new_object_id())
         about_rent, about_trip = await of_task(user_id, rent), await of_task(user_id, trip)
         first = await _register(about_rent, user_id, "first")
-        await _register(about_rent, user_id, "second")
+        second = await _register(about_rent, user_id, "second")
         booked = await _register(about_trip, user_id, "book")
         await _register(conversation_id, user_id, "in a plain chat")
         await _register(await of_task(other, stranger), other, "someone else's")
 
         waits = await ledger.pending_by_task(user_id)
-        assert {task: row.approval_id for task, row in waits.items()} == {rent: first, trip: booked}
+        assert {task: [row.approval_id for row in rows] for task, rows in waits.items()} == {
+            rent: [first, second],
+            trip: [booked],
+        }
 
         assert await ledger.settle(booked, ApprovalOutcome.DENIED)
         assert set(await ledger.pending_by_task(user_id)) == {rent}

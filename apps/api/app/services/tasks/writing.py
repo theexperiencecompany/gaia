@@ -24,6 +24,7 @@ from app.constants.trigger_gates import GateAuthor
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import new_task_id, task_repository
 from app.db.unit_of_work import unit_of_work
@@ -72,6 +73,7 @@ from shared.py.analytics.catalog.tasks import (
     TaskCreated,
     TaskDeleted,
     TaskFinished,
+    TaskResultRead,
     TaskUpdated,
 )
 from shared.py.ids import new_object_id
@@ -315,6 +317,15 @@ async def delete_task(user_id: str, task_id: str) -> None:
         raise task_not_found(task_id)
     count(user_id, TaskDeleted())
     state_changed(user_id)
+
+
+@unit_of_work
+async def mark_read(user_id: str, task_id: str) -> None:
+    """Put away what a finished task made, now that the user has read it; saying so twice is fine."""
+    await require_task(user_id, task_id)
+    if await task_ask_repository.was_read(user_id, task_id):
+        count(user_id, TaskResultRead())
+        state_changed(user_id)
 
 
 @unit_of_work

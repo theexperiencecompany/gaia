@@ -1699,6 +1699,33 @@
         "title": "ArtifactStatus",
         "type": "string"
       },
+      "AskAction": {
+        "description": "One thing GAIA does only once the user allows it.",
+        "properties": {
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDetail"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "headline",
+          "details"
+        ],
+        "title": "AskAction",
+        "type": "object"
+      },
       "AskDraft": {
         "description": "A mail GAIA wrote that goes out when the user says so.",
         "properties": {
@@ -1806,7 +1833,8 @@
           "decide",
           "reply",
           "fix",
-          "follow_up"
+          "follow_up",
+          "look"
         ],
         "title": "AskGroup",
         "type": "string"
@@ -28471,6 +28499,14 @@
       "TaskAskResponse": {
         "description": "What waits for the user on a task, in the words the list, the page and a message all show.",
         "properties": {
+          "actions": {
+            "description": "What a yes allows, each to be allowed or refused by itself",
+            "items": {
+              "$ref": "#/components/schemas/AskAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
           "after": {
             "anyOf": [
               {
@@ -28519,14 +28555,6 @@
             ],
             "description": "The id of the app they have to sign in to",
             "title": "Connects"
-          },
-          "details": {
-            "description": "What a yes allows, in labelled lines",
-            "items": {
-              "$ref": "#/components/schemas/ApprovalDetail"
-            },
-            "title": "Details",
-            "type": "array"
           },
           "draft": {
             "anyOf": [
@@ -28597,6 +28625,18 @@
             "description": "The question they are asked",
             "title": "Prompt",
             "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What GAIA made for them to read, as markdown",
+            "title": "Result"
           }
         },
         "required": [
@@ -28609,11 +28649,12 @@
           "mail",
           "facts",
           "draft",
+          "result",
           "commits",
           "connects",
           "after",
           "problem",
-          "details",
+          "actions",
           "choices"
         ],
         "title": "TaskAskResponse",
@@ -29400,6 +29441,7 @@
           "approval",
           "question",
           "draft",
+          "read",
           "connect",
           "reconnect",
           "blind",
@@ -57255,6 +57297,69 @@
           }
         },
         "summary": "Answer Task",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/read": {
+      "post": {
+        "description": "Say that what a finished task made was read, so it no longer waits.",
+        "operationId": "tasks_mark_task_result_read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Mark Task Result Read",
         "tags": [
           "Tasks"
         ]

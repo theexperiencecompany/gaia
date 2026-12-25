@@ -298,11 +298,19 @@ async def logged_request(
     conversation_id: str, user_id: str, approval_id: str
 ) -> ApprovalRequested | None:
     """Return the approval's request as the log asked it; None when the log never did."""
+    asked = await logged_requests(conversation_id, user_id, [approval_id])
+    return asked.get(approval_id)
+
+
+async def logged_requests(
+    conversation_id: str, user_id: str, approval_ids: Sequence[str]
+) -> dict[str, ApprovalRequested]:
+    """Return each approval's request as the log asked it, by its id; one the log never asked is left out."""
     logged = await conversation_log_repository.read_log(
-        conversation_id, user_id=user_id, ids=[f"approval:{approval_id}"]
+        conversation_id, user_id=user_id, ids=[f"approval:{id_}" for id_ in approval_ids]
     )
-    requests = [item.entry for item in logged or () if isinstance(item.entry, ApprovalRequested)]
-    return requests[0] if requests else None
+    requests = (item.entry for item in logged or () if isinstance(item.entry, ApprovalRequested))
+    return {request.approval_id: request for request in requests}
 
 
 async def logged_status(

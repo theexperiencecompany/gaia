@@ -1,8 +1,11 @@
-"""Repository for the task_asks table: what each task has ready for the user to say yes to."""
+"""Repository for the task_asks table: what each task has ready for the user to say yes to, or to read."""
+
+from datetime import datetime
 
 from sqlalchemy import exists, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.constants.task_work import TaskCompleter
 from app.constants.tasks import SEND_HOLD
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.tasks import TaskAskRow, TaskRow
@@ -21,6 +24,27 @@ class TaskAskRepository(UserScopedPostgresRepository[KeptAsk, KeptAskUpdate]):
         is_open = exists().where(TaskRow.id == TaskAskRow.task_id, TaskRow.completed_at.is_(None))
         found = await self._find(TaskAskRow.user_id == user_id, is_open)
         return {ask.task_id: ask for ask in found}
+
+    async def to_read(self, user_id: str, finished_since: datetime) -> dict[str, KeptAsk]:
+        """Return what GAIA made and the user has not read yet, by the task it finished."""
+        gaia_finished = exists().where(
+            TaskRow.id == TaskAskRow.task_id,
+            TaskRow.completed_by == TaskCompleter.GAIA.value,
+            TaskRow.completed_at >= finished_since,
+        )
+        found = await self._find(
+            TaskAskRow.user_id == user_id, TaskAskRow.result.is_not(None), gaia_finished
+        )
+        return {ask.task_id: ask for ask in found}
+
+    async def was_read(self, user_id: str, task_id: str) -> bool:
+        """Put away what GAIA made once it was read; False when nothing was there to read."""
+        gone = await self._delete_where(
+            TaskAskRow.user_id == user_id,
+            TaskAskRow.task_id == task_id,
+            TaskAskRow.result.is_not(None),
+        )
+        return gone > 0
 
     async def keep(self, ask: KeptAsk) -> None:
         """Keep a task's ask in place of the one it had."""

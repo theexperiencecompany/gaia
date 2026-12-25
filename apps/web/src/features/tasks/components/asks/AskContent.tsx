@@ -1,13 +1,16 @@
 "use client";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
+import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
+import { ActionList } from "@/features/tasks/components/asks/ActionList";
 import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
 import { DraftField } from "@/features/tasks/components/asks/DraftField";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
-/** What you say yes to, pick from or answer: the mail, the choices, or a line of your own. */
+/** What you say yes to, pick from, answer or read: the mail, the choices, a line of your own, what GAIA made. */
 export function AskContent({
   task: { ask },
   answer,
@@ -31,6 +34,7 @@ export function AskContent({
     ) : (
       <DraftField words={words} onChange={onWords} />
     );
+  if (ask.result) return <RichContentRenderer content={ask.result} />;
   if (ask.kind === "question")
     return (
       <div className="space-y-3">
@@ -55,20 +59,11 @@ export function AskContent({
         />
       </div>
     );
-  if (ask.details.length === 0) return null;
-  return (
-    <dl className="grid max-h-96 grid-cols-[auto_1fr] gap-x-4 gap-y-1 overflow-y-auto">
-      {ask.details.map((detail) => (
-        <div key={detail.label} className="contents">
-          <dt className="text-ink-muted">{detail.label}</dt>
-          <dd
-            dir="auto"
-            className="whitespace-pre-line text-ink [overflow-wrap:anywhere]"
-          >
-            {detail.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+  const [first, ...more] = ask.actions;
+  if (!first) return null;
+  return more.length > 0 ? (
+    <ActionList actions={ask.actions} ticks={answer.ticks} />
+  ) : (
+    <ActionDetails details={first.details} />
   );
 }

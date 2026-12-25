@@ -252,8 +252,8 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             limit=_LIST_LIMIT,
         )
 
-    async def pending_by_task(self, user_id: str) -> dict[str, ApprovalLedgerDocument]:
-        """Return the oldest approval each of the user's tasks waits on, by the task its chat belongs to."""
+    async def pending_by_task(self, user_id: str) -> dict[str, list[ApprovalLedgerDocument]]:
+        """Return the approvals each of the user's tasks waits on, oldest first, by the task their chat belongs to."""
         rows = await self._rows(
             self._document_select()
             .add_columns(ConversationRow.task_id)
@@ -269,10 +269,10 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             .order_by(ApprovalLedgerRow.created_at)
             .limit(_LIST_LIMIT)
         )
-        oldest: dict[str, ApprovalLedgerDocument] = {}
+        pending: dict[str, list[ApprovalLedgerDocument]] = {}
         for row in rows:
-            oldest.setdefault(str(row[_CHAT.task_id]), self._to_model(row))
-        return oldest
+            pending.setdefault(str(row[_CHAT.task_id]), []).append(self._to_model(row))
+        return pending
 
     async def list_for_user(self, user_id: str) -> list[ApprovalLedgerDocument]:
         """Every approval the user was asked, oldest first, whatever they answered."""

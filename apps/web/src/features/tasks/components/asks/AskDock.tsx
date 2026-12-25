@@ -17,7 +17,7 @@ import { usePlatform } from "@/hooks/ui/usePlatform";
 export function AskDock({
   main,
   isBusy,
-  onDeny,
+  deny,
   onEdit,
   isEditing,
   onTomorrow,
@@ -27,7 +27,7 @@ export function AskDock({
   /** Unset when it is answered in words or by picking. */
   main?: AskButton;
   isBusy: boolean;
-  onDeny?: () => void;
+  deny?: AskButton;
   onEdit?: () => void;
   isEditing: boolean;
   onTomorrow?: () => void;
@@ -35,7 +35,7 @@ export function AskDock({
   onNext?: () => void;
 }) {
   const { modifierKeyName } = usePlatform();
-  const hasAnswers = main || onDeny || onEdit || onTomorrow;
+  const hasAnswers = main || deny || onEdit || onTomorrow;
   return (
     <div className="flex items-center justify-center gap-3">
       <StepButton label="Previous" onStep={onBack} className="@max-md:hidden">
@@ -58,15 +58,15 @@ export function AskDock({
               </Kbd>
             </GaiaButton>
           )}
-          {onDeny && (
+          {deny && (
             <GaiaButton
               shape="pill"
               variant="default-solid"
               isDisabled={isBusy}
-              onPress={onDeny}
+              onPress={deny.onPress}
               className="h-10"
             >
-              No
+              {deny.label}
             </GaiaButton>
           )}
           {onEdit && (

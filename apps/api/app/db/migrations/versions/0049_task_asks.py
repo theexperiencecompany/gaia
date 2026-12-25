@@ -85,6 +85,12 @@ def upgrade() -> None:
             "that is asked",
         ),
         sa.Column(
+            "result",
+            sa.Text(),
+            nullable=True,
+            comment="What GAIA made, as it told the user; NULL unless all that is asked is to read it",
+        ),
+        sa.Column(
             "commits",
             sa.Boolean(),
             server_default="false",
@@ -119,6 +125,9 @@ def upgrade() -> None:
         sa.CheckConstraint("question <> ''", name=op.f("task_asks_question_nonblank_check")),
         sa.CheckConstraint(
             "send_at IS NULL OR draft IS NOT NULL", name=op.f("task_asks_sends_a_draft_check")
+        ),
+        sa.CheckConstraint(
+            "result IS NULL OR draft IS NULL", name=op.f("task_asks_reads_or_sends_check")
         ),
         sa.ForeignKeyConstraint(
             ["task_id", "user_id"],

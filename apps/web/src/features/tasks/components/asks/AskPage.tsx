@@ -14,7 +14,11 @@ import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
-import { canWait, mainButton } from "@/features/tasks/model/askButtons";
+import {
+  canWait,
+  denyButton,
+  mainButton,
+} from "@/features/tasks/model/askButtons";
 import { dueWords } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
@@ -56,11 +60,7 @@ export function AskPage({
         <AskDock
           main={main}
           isBusy={answer.isBusy}
-          onDeny={
-            ask.kind === "approval"
-              ? () => void answer.decide("deny")
-              : undefined
-          }
+          deny={denyButton(task, answer)}
           onEdit={ask.draft ? startOrStopEditing : undefined}
           isEditing={words !== undefined}
           onTomorrow={canWait(task) ? () => void answer.tomorrow() : undefined}

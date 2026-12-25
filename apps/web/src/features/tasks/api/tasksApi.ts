@@ -77,6 +77,12 @@ export const tasksApi = {
       path: { task_id: taskId },
     }),
 
+  /** Says that what a finished task made was read. */
+  markRead: (taskId: string) =>
+    api.post(`${TASK}/ask/read`, {
+      path: { task_id: taskId },
+    }),
+
   askTomorrow: (taskId: string) =>
     api.post(`${TASK}/ask/tomorrow`, {
       path: { task_id: taskId },
@@ -86,6 +92,17 @@ export const tasksApi = {
     api.post("/api/v1/approvals/{approval_id}/decision", {
       path: { approval_id: approvalId },
       body: { decision },
+    }),
+
+  /** Gives one answer to several approvals; says for each whether it was taken. */
+  decideMany: (
+    approvalIds: string[],
+    decision: ApprovalDecisionRequest["decision"],
+  ) =>
+    api.post("/api/v1/approvals/batch-decision", {
+      body: {
+        decisions: approvalIds.map((id) => ({ approval_id: id, decision })),
+      },
     }),
 
   openChat: (taskId: string) =>

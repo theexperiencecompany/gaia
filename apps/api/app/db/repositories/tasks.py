@@ -39,6 +39,7 @@ from app.db.tables.integrations import IntegrationRow, UserIntegrationRow
 from app.db.tables.tasks import (
     TaskAppRow,
     TaskAskedOnceRow,
+    TaskAskRow,
     TaskChecklistItemRow,
     TaskDocumentRow,
     TaskLinkRow,
@@ -138,6 +139,20 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             window.append(TaskRow.completed_at < before)
         return await self._find(
             TaskRow.user_id == user_id, IS_SHOWN, *window, sort=_DONE_LAST_FIRST, limit=limit
+        )
+
+    async def list_unread(self, user_id: str, finished_since: datetime) -> list[TaskDocument]:
+        """Return the tasks GAIA finished whose result the user has not read yet, last finished first."""
+        has_result = exists().where(
+            TaskAskRow.task_id == TaskRow.id, TaskAskRow.result.is_not(None)
+        )
+        return await self._find(
+            TaskRow.user_id == user_id,
+            IS_SHOWN,
+            TaskRow.completed_by == TaskCompleter.GAIA.value,
+            TaskRow.completed_at >= finished_since,
+            has_result,
+            sort=_DONE_LAST_FIRST,
         )
 
     async def due_to_ring(self, now: datetime, *, limit: int) -> list[TaskDocument]:

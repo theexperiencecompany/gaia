@@ -5358,6 +5358,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Task Result Read
+         * @description Say that what a finished task made was read, so it no longer waits.
+         */
+        post: operations["tasks_mark_task_result_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/send": {
         parameters: {
             query?: never;
@@ -6978,6 +6998,18 @@ export interface components {
          */
         ArtifactStatus: "streaming" | "ready" | "failed" | "stopped";
         /**
+         * AskAction
+         * @description One thing GAIA does only once the user allows it.
+         */
+        AskAction: {
+            /** Details */
+            details: components["schemas"]["ApprovalDetail"][];
+            /** Headline */
+            headline: string;
+            /** Id */
+            id: string;
+        };
+        /**
          * AskDraft
          * @description A mail GAIA wrote that goes out when the user says so.
          */
@@ -7024,7 +7056,7 @@ export interface components {
          * @description What the user has to do about something that waits for them, as the page sorts it.
          * @enum {string}
          */
-        AskGroup: "decide" | "reply" | "fix" | "follow_up";
+        AskGroup: "decide" | "reply" | "fix" | "follow_up" | "look";
         /**
          * AskMail
          * @description The mail an ask is about, as it came in.
@@ -18928,6 +18960,11 @@ export interface components {
          */
         TaskAskResponse: {
             /**
+             * Actions
+             * @description What a yes allows, each to be allowed or refused by itself
+             */
+            actions: components["schemas"]["AskAction"][];
+            /**
              * After
              * @description What GAIA does once they did
              */
@@ -18950,11 +18987,6 @@ export interface components {
              * @description The id of the app they have to sign in to
              */
             connects: string | null;
-            /**
-             * Details
-             * @description What a yes allows, in labelled lines
-             */
-            details: components["schemas"]["ApprovalDetail"][];
             /** @description The mail that goes out when they say yes */
             draft: components["schemas"]["AskDraft"] | null;
             /**
@@ -18984,6 +19016,11 @@ export interface components {
              * @description The question they are asked
              */
             prompt: string;
+            /**
+             * Result
+             * @description What GAIA made for them to read, as markdown
+             */
+            result: string | null;
         };
         /**
          * TaskAssignee
@@ -19241,7 +19278,7 @@ export interface components {
          * @description What a task needs from the user before it can go on.
          * @enum {string}
          */
-        TaskNeed: "approval" | "question" | "draft" | "connect" | "reconnect" | "blind" | "broken_link";
+        TaskNeed: "approval" | "question" | "draft" | "read" | "connect" | "reconnect" | "blind" | "broken_link";
         /**
          * TaskNote
          * @description A file GAIA keeps about a task.
@@ -22108,6 +22145,7 @@ export type ArtifactKind = components['schemas']['ArtifactKind'];
 export type ArtifactRegistryEntry = components['schemas']['ArtifactRegistryEntry'];
 export type ArtifactRemoveEvent = components['schemas']['ArtifactRemoveEvent'];
 export type ArtifactStatus = components['schemas']['ArtifactStatus'];
+export type AskAction = components['schemas']['AskAction'];
 export type AskDraft = components['schemas']['AskDraft'];
 export type AskFact = components['schemas']['AskFact'];
 export type AskGroup = components['schemas']['AskGroup'];
@@ -38887,6 +38925,55 @@ export interface operations {
                 "application/json": components["schemas"]["TaskAnswerRequest"];
             };
         };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_mark_task_result_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Client Error */
             "4XX": {

@@ -524,6 +524,10 @@ class TaskAskRow(Base):
         comment="The mail that goes out on a yes, as it is shown; NULL when the question is all "
         "that is asked",
     )
+    result: Mapped[str | None] = mapped_column(
+        Text,
+        comment="What GAIA made, as it told the user; NULL unless all that is asked is to read it",
+    )
     commits: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -547,6 +551,7 @@ class TaskAskRow(Base):
         not_blank("happened"),
         not_blank("question"),
         CheckConstraint("send_at IS NULL OR draft IS NOT NULL", name="sends_a_draft"),
+        CheckConstraint("result IS NULL OR draft IS NULL", name="reads_or_sends"),
         Index("ix_task_asks_user_id_task_id", "user_id", "task_id"),
     )
 

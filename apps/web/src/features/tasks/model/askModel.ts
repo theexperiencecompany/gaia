@@ -20,6 +20,7 @@ const GROUPS: { key: AskGroup; title: string }[] = [
   { key: "reply", title: "Reply" },
   { key: "fix", title: "Fix" },
   { key: "follow_up", title: "Follow up" },
+  { key: "look", title: "Have a look" },
 ];
 
 /** The date a task must be done by, whichever of its Whens says so. */

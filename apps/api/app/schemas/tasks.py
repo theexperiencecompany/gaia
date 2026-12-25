@@ -27,9 +27,8 @@ from app.constants.tasks import (
     WatchTemplate,
     WebhookSigning,
 )
-from app.models.hil_models import ApprovalDetail
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_ask_models import AskDraft, AskFact, AskMail
+from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail
 from app.models.task_models import (
     ChecklistItem,
     TaskApp,
@@ -351,6 +350,9 @@ class TaskAskResponse(ResponseModel):
     draft: AskDraft | None = Field(
         default=None, description="The mail that goes out when they say yes"
     )
+    result: str | None = Field(
+        default=None, description="What GAIA made for them to read, as markdown"
+    )
     commits: bool = Field(
         default=False, description="Whether a yes agrees to or promises something in their name"
     )
@@ -359,8 +361,9 @@ class TaskAskResponse(ResponseModel):
     )
     after: str | None = Field(default=None, description="What GAIA does once they did")
     problem: str | None = Field(default=None, description="Why their last yes did not go out")
-    details: list[ApprovalDetail] = Field(
-        default_factory=list, description="What a yes allows, in labelled lines"
+    actions: list[AskAction] = Field(
+        default_factory=list,
+        description="What a yes allows, each to be allowed or refused by itself",
     )
     choices: list[str]
 
