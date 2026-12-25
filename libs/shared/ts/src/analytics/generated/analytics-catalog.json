@@ -63,6 +63,60 @@
   },
   "events": [
     {
+      "event": "account:deletion_requested",
+      "class": "AccountDeletionRequested",
+      "owner": "server",
+      "domain": "account",
+      "description": "A user deleted their account: it is locked now and erased after the grace period.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user deleted their account: it is locked now and erased after the grace period.",
+        "properties": {
+          "asked_on": {
+            "enum": [
+              "web",
+              "phone"
+            ],
+            "title": "Asked On",
+            "type": "string"
+          },
+          "plan": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Plan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asked_on",
+          "plan"
+        ],
+        "title": "AccountDeletionRequested",
+        "type": "object"
+      }
+    },
+    {
+      "event": "account:restored",
+      "class": "AccountRestored",
+      "owner": "server",
+      "domain": "account",
+      "description": "A user took back their deletion before the account was erased.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user took back their deletion before the account was erased.",
+        "properties": {},
+        "title": "AccountRestored",
+        "type": "object"
+      }
+    },
+    {
       "event": "account:setting_changed",
       "class": "AccountSettingChanged",
       "owner": "server",

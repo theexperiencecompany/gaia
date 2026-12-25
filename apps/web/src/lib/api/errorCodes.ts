@@ -1,4 +1,5 @@
 import { INSTRUCTIONS_CONFLICT_CODE } from "@shared/constants/instructions";
+import { ACCOUNT_BEING_DELETED } from "@shared/settings/accountDeletion";
 
 // API error codes shared with the backend (apps/api/app/constants/error_codes.py).
 export const API_ERROR_CODES = {
@@ -11,6 +12,7 @@ export const API_ERROR_CODES = {
   INSTRUCTIONS_CONFLICT: INSTRUCTIONS_CONFLICT_CODE,
   BRIEF_DELIVERY_TASKS_EXIST: "brief_delivery_tasks_exist",
   MAINTENANCE: "MAINTENANCE",
+  ACCOUNT_BEING_DELETED,
 } as const;
 
 const HTTP_SERVICE_UNAVAILABLE = 503;

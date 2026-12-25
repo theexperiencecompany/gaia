@@ -1,5 +1,6 @@
 """Cloudflare Email Sending adapter (https://developers.cloudflare.com/email-service/)."""
 
+from collections.abc import Collection
 from email.utils import parseaddr
 from http import HTTPStatus
 
@@ -11,6 +12,7 @@ from app.agents.tools.execute.effect_claims import (
     EffectInterrupted,
     StoredEffect,
     call_digest,
+    forget_claims,
 )
 from app.config.settings import settings
 from app.models.email_models import EmailMessage
@@ -18,7 +20,8 @@ from app.services.outbox.errors import EffectGivenUpError
 from app.utils.configured import configured
 from shared.py.wide_events import log
 
-_SEND_URL = "https://api.cloudflare.com/client/v4/accounts/{account_id}/email/sending/send"
+_SENDING_URL = "https://api.cloudflare.com/client/v4/accounts/{account_id}/email/sending"
+_SUPPRESSIONS = "/suppressions"
 _TIMEOUT_SECONDS = 30.0
 _EFFECT = "cloudflare_email"
 #: Every recipient bounced or complained before, so Cloudflare will not mail them again.
@@ -49,6 +52,33 @@ class _Reply(BaseModel):
 
     result: _Accepted | None
     errors: list[_Refusal]
+
+
+class _Suppression(BaseModel):
+    """An address Cloudflare will not mail; it lets nobody delete a read-only one."""
+
+    id: str
+    read_only: bool
+
+
+class _Page(BaseModel):
+    next_cursor: str | None = None
+
+
+class _Suppressions(BaseModel):
+    result: list[_Suppression]
+    result_info: _Page
+
+
+def _client() -> httpx.AsyncClient:
+    """Return a client for the account's Email Sending API."""
+    account_id = configured(settings.CLOUDFLARE_EMAIL_ACCOUNT_ID, "CLOUDFLARE_EMAIL_ACCOUNT_ID")
+    token = configured(settings.CLOUDFLARE_EMAIL_API_TOKEN, "CLOUDFLARE_EMAIL_API_TOKEN")
+    return httpx.AsyncClient(
+        base_url=_SENDING_URL.format(account_id=account_id),
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=_TIMEOUT_SECONDS,
+    )
 
 
 def _address(value: str) -> str | dict[str, str]:
@@ -105,16 +135,35 @@ class CloudflareEmailProvider:
             ) from lost
         await claim.keep(StoredEffect.of(_EFFECT, reply, None))
 
+    async def forget(self, address: str, sent_keys: Collection[str]) -> None:
+        """Drop the claims of the emails sent, and take the address off the suppression list."""
+        await forget_claims(_EFFECT, sent_keys)
+        async with _client() as client:
+            for suppression in await self._suppressions(client, address):
+                if suppression.read_only:
+                    log.warning("email.suppression_read_only", suppression_id=suppression.id)
+                    continue
+                response = await client.delete(f"{_SUPPRESSIONS}/{suppression.id}")
+                if response.status_code != HTTPStatus.NOT_FOUND:
+                    response.raise_for_status()
+
+    async def _suppressions(self, client: httpx.AsyncClient, address: str) -> list[_Suppression]:
+        """Return every entry that blocks the address: one for the account, and one per sending domain."""
+        found: list[_Suppression] = []
+        query = {"email": address}
+        while True:
+            response = await client.get(_SUPPRESSIONS, params=query)
+            response.raise_for_status()
+            page = _Suppressions.model_validate_json(response.content)
+            found += page.result
+            if page.result_info.next_cursor is None:
+                return found
+            query = {"email": address, "cursor": page.result_info.next_cursor}
+
     async def _ask(self, message: EmailMessage) -> str | None:
         """Return the id Cloudflare gave the email, or None when it will not mail this recipient."""
-        account_id = configured(settings.CLOUDFLARE_EMAIL_ACCOUNT_ID, "CLOUDFLARE_EMAIL_ACCOUNT_ID")
-        token = configured(settings.CLOUDFLARE_EMAIL_API_TOKEN, "CLOUDFLARE_EMAIL_API_TOKEN")
-        async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
-            response = await client.post(
-                _SEND_URL.format(account_id=account_id),
-                json=_body(message),
-                headers={"Authorization": f"Bearer {token}"},
-            )
+        async with _client() as client:
+            response = await client.post("/send", json=_body(message))
         reply = _Reply.model_validate_json(response.content)
         if reply.result is not None:
             log.set(cloudflare_message_id=reply.result.message_id)

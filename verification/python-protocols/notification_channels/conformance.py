@@ -153,6 +153,8 @@ async def replay(behaviour: Behaviour) -> None:
         }.items():
             stack.enter_context(patch(f"{MODULE}.notification_repository.{name}", stub))
         stack.enter_context(patch(f"{MODULE}.websocket_manager.broadcast_to_user", world.broadcast))
+        # The account lock is a read of its own, before the protocol starts: this owner is staying.
+        stack.enter_context(patch(f"{MODULE}.is_being_deleted", AsyncMock(return_value=False)))
         try:
             await follow(behaviour, take, check)
         finally:

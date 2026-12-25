@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -19,16 +17,12 @@ from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
+from app.db.repositories.users import user_repository
 from app.models.brief_document_models import BriefingModel, EditionRender
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.briefing_state_models import BriefingStateUpdate, ShuffleBag
 from app.models.scout_models import ScoutDocument, ScoutRecipeDocument, ScoutStatus
-from app.scripts.delete_user_account import (
-    _delete_postgres_data,
-    _failures,
-    _Footprint,
-    _pg_inventory,
-)
+from app.scripts.delete_user_account import rows_to_delete
 
 GONE = "6812f0b3c9a14e2b7d5a9401"
 KEPT = "6812f0b3c9a14e2b7d5a9402"
@@ -41,26 +35,6 @@ _BRIEF_TABLES = {
     "scouts",
     "scout_recipes",
 }
-
-
-def _footprint(uid: str) -> _Footprint:
-    return _Footprint(
-        pg=MagicMock(),
-        redis_client=MagicMock(),
-        composio=MagicMock(),
-        workos=MagicMock(),
-        uid=uid,
-        email=f"{uid}@example.com",
-        platform_links={},
-        conversation_ids=[],
-        composio_accounts=[],
-        sandbox_ids=[],
-        workos_users=[],
-        redis_keys=[],
-        jfs_path=Path("/nonexistent"),
-        link_snapshots=[],
-        edition_keys=[],
-    )
 
 
 async def _brief_rows(user_id: str) -> None:
@@ -107,7 +81,6 @@ async def _brief_rows(user_id: str) -> None:
 async def test_erasure_takes_every_brief_row_of_the_user_and_spares_the_rest(
     make_user: MakeUser, pg_engine: AsyncEngine
 ) -> None:
-    _failures.clear()
     for user_id in (GONE, KEPT):
         await make_user(user_id)
         await ensure_postgres_conversation(pg_engine, f"conv-{user_id}", user_id)
@@ -115,17 +88,15 @@ async def test_erasure_takes_every_brief_row_of_the_user_and_spares_the_rest(
     shared = await scout_recipes_repository.store(
         ScoutRecipeDocument(integration_id="linear", tool_fingerprint="fp", learned_at=AT)
     )
-    kept_before = await _pg_inventory(KEPT)
+    kept_before = await rows_to_delete(KEPT)
 
-    assert set(await _pg_inventory(GONE)) >= _BRIEF_TABLES
-    assert await briefing_repository.edition_keys_of(GONE) == [f"edition-{GONE}"]
-    await _delete_postgres_data(_footprint(GONE))
+    assert set(await rows_to_delete(GONE)) >= _BRIEF_TABLES
+    assert await user_repository.delete(GONE)
 
-    assert _failures == []
-    assert await _pg_inventory(GONE) == {}
+    assert await rows_to_delete(GONE) == {}
     assert await briefing_state_repository.get(GONE) is None
-    assert await briefing_repository.edition_keys_of(GONE) == []
-    assert await _pg_inventory(KEPT) == kept_before
+    assert await briefing_repository.owner_of_edition(f"edition-{GONE}") is None
+    assert await rows_to_delete(KEPT) == kept_before
     assert (await briefing_state_repository.state_for(KEPT)).shuffle_bags != {}
     still_shared = await scout_recipes_repository.get(shared.id)
     assert still_shared is not None

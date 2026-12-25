@@ -3,8 +3,8 @@
 A playbook whose workflow did not become a task, or was edited since it was written, is dropped:
 the next run writes a new one. The hash is worked out again, over what a task asks for.
 
-Revision ID: 0037_playbooks_of_tasks
-Revises: 0036_fill_tasks
+Revision ID: 0042_playbooks_of_tasks
+Revises: 0041_fill_tasks
 Create Date: 2026-12-22
 """
 
@@ -15,8 +15,8 @@ import json
 from alembic import context, op
 import sqlalchemy as sa
 
-revision: str = "0037_playbooks_of_tasks"
-down_revision: str | Sequence[str] | None = "0036_fill_tasks"
+revision: str = "0042_playbooks_of_tasks"
+down_revision: str | Sequence[str] | None = "0041_fill_tasks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

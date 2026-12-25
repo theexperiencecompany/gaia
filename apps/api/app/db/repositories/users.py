@@ -51,6 +51,7 @@ from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.tables import metadata
+from app.db.tables.account_deletions import AccountDeletionRow
 from app.db.tables.identity import (
     UserHilToolOverrideRow,
     UserNurtureEventRow,
@@ -95,6 +96,7 @@ _PLATFORM_LINKS = "platform_links"
 _HIL_TOOL_OVERRIDES = "hil_tool_overrides"
 _STANDING_PERMISSIONS = "standing_permissions"
 _NURTURE_HISTORY = "nurture_history"
+_DELETION = "deletion"
 _STANDING_PERMISSION_REACH = "user_standing_permissions_reach_key"
 #: Onboarding columns that are not OnboardingSubdocument fields of the same name.
 _ONBOARDING_KEYS_ONLY = ("user_id", "updated_at")
@@ -194,6 +196,15 @@ def _nurture_history_subquery() -> ColumnElement[object]:
         .where(UserNurtureEventRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_NURTURE_HISTORY)
+    )
+
+
+def _deletion_subquery() -> ColumnElement[object]:
+    return typed_sql(
+        select(func.jsonb_build_object("erase_after", AccountDeletionRow.erase_after))
+        .where(AccountDeletionRow.user_id == _OUTER_USER_ID)
+        .scalar_subquery()
+        .label(_DELETION)
     )
 
 
@@ -342,6 +353,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             _ONBOARDING,
             _PLATFORM_LINKS,
             "platform_links_connected_at",
+            _DELETION,
         }
     )
 
@@ -358,6 +370,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             _onboarding_subquery(),
             _steps_subquery(),
             _links_subquery(),
+            _deletion_subquery(),
         ]
 
     @override
@@ -386,6 +399,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         links, connected_at = _link_records(row[_PLATFORM_LINKS])
         fields[_PLATFORM_LINKS] = links
         fields["platform_links_connected_at"] = connected_at
+        fields[_DELETION] = row[_DELETION]
         return UserDocument.model_validate(fields)
 
     @override
@@ -394,6 +408,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         if (
             doc.onboarding is not None
             or doc.platform_links
+            or doc.deletion is not None
             or doc.nurture is not None
             or (
                 preferences is not None
@@ -401,8 +416,8 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
         ):
             raise ValueError(
-                "a new user's onboarding, platform links, tool overrides, standing permissions"
-                " and nurture history are written by their own methods"
+                "a new user's onboarding, platform links, deletion, tool overrides, standing"
+                " permissions and nurture history are written by their own methods"
             )
         values = super()._row_values(doc)
         values["hil_mode"] = None if preferences is None else preferences.mode
@@ -434,18 +449,17 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             await self._after_write([stored])
         return stored
 
+    @unit_of_work
+    async def refresh(self, user_id: str) -> UserDocument | None:
+        """Refresh the user's cache on commit, after account_deletions changed what it composes."""
+        return await self._refresh(user_id)
+
     async def _refresh(self, user_id: str) -> UserDocument | None:
         """Read the user as this unit left it and refresh its cache on commit: a child write's tail."""
         stored = await self._fetch(user_id)
         if stored is not None:
             await self._after_write([stored])
         return stored
-
-    async def _lock_user(self, user_id: str) -> None:
-        """Lock the user's row for this unit, so child writes take turns and each caches the whole user."""
-        # pragma: no mutate start — the row lock is the point; the selected column is not read
-        await self._scalars(select(UserRow.id).where(UserRow.id == user_id).with_for_update())
-        # pragma: no mutate end
 
     async def _ensure_onboarding(self, user_id: str) -> bool:
         """Create the user's onboarding row unless it exists; False when there is no such user."""
@@ -543,6 +557,15 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                         str(counted[0])
                     )  # pragma: no mutate — no table has two cascading keys to users yet
         return counts
+
+    async def lock(self, user_id: str) -> bool:
+        """Hold the user's row until the caller's unit of work ends; False when there is no such user."""
+        # pragma: no mutate start — the row lock is the point; which column is selected is not read
+        held = await self._scalars(
+            select(UserRow.id).where(UserRow.id == user_id).with_for_update()
+        )
+        # pragma: no mutate end
+        return bool(held)
 
     async def find_named_with_email(self) -> list[NamedEmailRow]:
         """Return every user holding a name, with their email: the derived-name cleanup scan."""
@@ -870,7 +893,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             columns["hil_mode"] = mode
         if never_auto_tools is not None:
             columns["hil_never_auto_tools"] = never_auto_tools
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         if columns:
             await self._set(user_id, columns)
         if tool_overrides is not None:
@@ -927,7 +950,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         statement = grant.on_conflict_do_update(
             constraint=_STANDING_PERMISSION_REACH, set_={"grant": grant.excluded.grant}
         ).returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         rows = await self._rows(statement)
         if not rows:
             raise LookupError(f"no user {user_id} to hold a standing permission")
@@ -947,7 +970,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
             .returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
         )
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         rows = await self._rows(revoke)
         if rows:
             await self._refresh(user_id)
@@ -956,7 +979,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     @unit_of_work
     async def set_hil_tool_override(self, user_id: str, tool_name: str, ask: bool | None) -> None:
         """Set (ask = True/False) or clear (ask = None) one HIL tool override, touching only its row."""
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         if ask is None:
             await self._rowcount(
                 delete(UserHilToolOverrideRow).where(
@@ -1054,7 +1077,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 UserRow.id == user_id
             ),
         )
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         await self._rowcount(event)
         await self._refresh(user_id)
 

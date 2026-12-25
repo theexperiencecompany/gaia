@@ -6,6 +6,9 @@ Each case is what a person receives: once, late, or not at all, with the row tha
 import asyncio
 from collections import Counter
 from collections.abc import AsyncIterator
+from datetime import timedelta
+import json
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
@@ -13,15 +16,28 @@ import respx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.test_account_erasure_stores import person_to_erase
+from tests.helpers import present
 
 from app.config.settings import settings
+from app.constants.account_deletion import DeletionSurface
 from app.constants.email import EmailProviderName
 from app.constants.outbox import OutboxOutcome
+from app.db.repositories.account_deletions import account_deletion_repository
+from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.email_models import EmailMessage
-from app.services.email import send_email
+from app.models.notification.notification_models import NotificationStatus
+from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork, OutboxDocument
+from app.models.user_models import UserDocument
+from app.services.account_deletion import lifecycle
+from app.services.account_deletion.effects import run_deletion_work
+from app.services.email import send_email, send_pro_subscription_email
 from app.services.email.providers import get_email_provider
+from app.services.notification.channels.email import EmailChannelAdapter, PlainEmail
 from app.services.outbox.drain import drain_outbox
+from app.utils.auth_utils import build_user_context
 from shared.py.ids import new_object_id
 
 SEND_URL = "https://api.cloudflare.com/client/v4/accounts/account-1/email/sending/send"
@@ -38,6 +54,8 @@ async def cloudflare(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[respx.Rou
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", EmailProviderName.CLOUDFLARE)
     monkeypatch.setattr(settings, "CLOUDFLARE_EMAIL_ACCOUNT_ID", "account-1")
     monkeypatch.setattr(settings, "CLOUDFLARE_EMAIL_API_TOKEN", "cf-token")
+    # The marketing list is Resend's whoever sends, and its SDK is not behind respx.
+    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", None)
     get_email_provider.cache_clear()
     with respx.mock:
         yield respx.post(SEND_URL).mock(return_value=ACCEPTED)
@@ -143,3 +161,106 @@ async def test_a_deleted_account_takes_its_unsent_email_with_it(
 
     assert cloudflare.call_count == 0
     assert await _statuses(pg_engine) == []
+
+
+DELETION_SUBJECT = "Your GAIA account will be deleted"
+
+
+async def _lock(user: UserDocument) -> None:
+    """Have the person ask for their account to be deleted."""
+    holder = build_user_context(present(await user_repository.get(user.id)), auth_provider="workos")
+    with patch.object(lifecycle, "is_enabled", AsyncMock(return_value=True)):
+        await lifecycle.request_deletion(holder, DeletionSurface.WEB)
+
+
+async def _drain_all(engine: AsyncEngine) -> None:
+    """Run the outbox until nothing is owed, each retry's wait passed at once."""
+    await _wait_out_the_backoff(engine)
+    while await drain_outbox():
+        await _wait_out_the_backoff(engine)
+
+
+def _subjects(cloudflare: respx.Route) -> list[str]:
+    """Return the subject of every email Cloudflare accepted; one it throttled was not sent."""
+    return [
+        json.loads(call.request.content)["subject"]
+        for call in cloudflare.calls
+        if call.response.status_code == ACCEPTED.status_code
+    ]
+
+
+async def test_a_locked_account_gets_only_the_deletions_own_email_and_gets_it_once(
+    pg_engine: AsyncEngine, cloudflare: respx.Route
+) -> None:
+    user = await person_to_erase(pg_engine, subscribed=False)
+    cloudflare.side_effect = [THROTTLED]
+    await send_email(_email("still-retrying"), user_id=user.id)
+    assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}
+    cloudflare.side_effect = None
+    await send_email(_email("owed-just-before"), user_id=user.id)
+
+    await _lock(user)
+    await send_email(_email("owed-while-locked"), user_id=user.id)
+    await _drain_all(pg_engine)
+
+    assert _subjects(cloudflare) == [DELETION_SUBJECT]
+    # The task runs again after a drainer dies before recording it.
+    waiting = present(await account_deletion_repository.get(user.id))
+    await run_deletion_work(
+        AccountDeletionWork(
+            user_id=user.id,
+            requested_at=waiting.requested_at,
+            task=AccountDeletionTask.TELL_OWNER,
+        )
+    )
+    await _drain_all(pg_engine)
+    assert _subjects(cloudflare) == [DELETION_SUBJECT]
+    assert set(await _statuses(pg_engine)) == {"done"}
+
+
+async def test_an_email_already_picked_up_when_the_account_is_locked_is_not_sent(
+    pg_engine: AsyncEngine, cloudflare: respx.Route
+) -> None:
+    user = await person_to_erase(pg_engine, subscribed=False)
+    await send_email(_email(), user_id=user.id)
+    claim = outbox_repository.claim_due
+
+    async def claimed_then_locked(limit: int, lease: timedelta) -> list[OutboxDocument]:
+        rows = await claim(limit, lease)
+        await _lock(user)
+        return rows
+
+    with patch.object(outbox_repository, "claim_due", claimed_then_locked):
+        assert await drain_outbox() == {OutboxOutcome.DONE: 1}
+
+    assert cloudflare.call_count == 0
+
+
+async def test_a_restored_person_hears_no_more_of_the_deletion_and_gets_their_usual_email(
+    pg_engine: AsyncEngine, cloudflare: respx.Route, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "s" * 32)
+    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", "aud")
+    monkeypatch.setattr(settings, "RESEND_API_KEY", "resend")
+    user = await person_to_erase(pg_engine, subscribed=False)
+    cloudflare.side_effect = [THROTTLED]
+    with patch("app.services.email.providers.resend_provider.resend.Contacts") as contacts:
+        await _lock(user)
+        await drain_outbox()
+        assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}
+        cloudflare.side_effect = None
+        await lifecycle.restore_account(user.id)
+
+        await send_pro_subscription_email(
+            "Gone", user.email, user_id=user.id, idempotency_key="receipt"
+        )
+        reminded = await EmailChannelAdapter({}).deliver(
+            PlainEmail(title="Reminder: call Mira", body="At 5pm"), user.id
+        )
+        await _drain_all(pg_engine)
+
+    assert reminded.status is NotificationStatus.DELIVERED
+    assert sorted(_subjects(cloudflare)) == ["Reminder: call Mira", "Welcome to GAIA Pro! 🚀"]
+    # Off the marketing list since the lock, and only that: a restore does not undo an opt-out.
+    contacts.remove.assert_called_once_with(audience_id="aud", email=user.email)
+    contacts.create.assert_not_called()
