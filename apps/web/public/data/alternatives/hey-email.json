@@ -3,12 +3,12 @@
   "name": "HEY Email",
   "domain": "hey.com",
   "category": "email",
-  "tagline": "Opinionated email that still makes you sort everything by hand",
+  "tagline": "Opinionated email where you set the sorting rules yourself",
   "painPoints": [
-    "HEY's Screener, Imbox, The Feed, and Paper Trail are manual sorting rituals, every new sender requires a human decision, every time",
-    "No task creation from emails: action items in HEY stay as emails, not tasks connected to your calendar or to-do list",
-    "No calendar integration, HEY doesn't know about your meetings or help schedule based on your availability",
-    "As a paid plan for personal use, HEY is expensive compared to AI-first alternatives that automate what HEY requires you to do manually",
+    "HEY's Screener, Imbox, The Feed, and Paper Trail rely on you: each new sender needs a decision, from you or from an AI agent you connect",
+    "No automatic task creation from email: action items become HEY to-dos only when you or a connected AI assistant add them",
+    "HEY Calendar imports from Google and Outlook, but HEY does not schedule meetings around your availability on its own",
+    "As a paid plan for personal use, HEY costs money yet leaves AI triage to an assistant you connect and manage yourself",
     "HEY's opinionated structure makes it hard to use alongside existing Gmail or Outlook workflows; it's all-or-nothing"
   ],
   "metaTitle": "Best HEY Email Alternative in {{CURRENT_YEAR}}",
@@ -22,20 +22,20 @@
     "source-available hey email alternative",
     "hey email alternative {{CURRENT_YEAR}}"
   ],
-  "whyPeopleLook": "HEY attracted users frustrated with Gmail's clutter, but its answer: the Imbox, Screener, and Paper Trail replaces Gmail chaos with manual rituals that still require your attention for every decision. Users who expected AI automation discover HEY is opinionated workflow design, not intelligence. The paid price tag becomes hard to justify when AI-native tools can automate the triage HEY asks you to do by hand.",
+  "whyPeopleLook": "HEY attracted users frustrated with Gmail's clutter, but its answer: the Imbox, Screener, and Paper Trail asks you to move mailboxes and decide on every new sender. HEY can connect to AI assistants, yet its own sorting is not AI. People who want to stay on Gmail, or want triage that runs without setup, look elsewhere.",
   "gaiaFitScore": 4,
   "gaiaReplaces": [
     "Manual Screener decisions for every new sender",
     "Manually sorting newsletters into The Feed vs Imbox",
     "Copying email action items into a separate task manager",
-    "Switching between HEY and a calendar to schedule email-related meetings"
+    "Juggling HEY Calendar and Google Calendar to schedule email-related meetings"
   ],
   "gaiaAdvantages": [
     "GAIA automatically triages email with AI: no manual Screener workflow required",
     "Tasks and calendar events created directly from email threads without copy-paste",
     "Email context connects to calendar and tasks in one unified workspace",
     "Source-available and self-hostable; HEY is a closed SaaS product",
-    "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month flat and includes task, calendar, and workflow features HEY lacks"
+    "GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month flat and includes built-in AI triage, task, and workflow features"
   ],
   "migrationSteps": [
     "Export your HEY contacts and set up email forwarding or connect your existing Gmail/Outlook account to GAIA",
@@ -54,11 +54,11 @@
     },
     {
       "question": "Can GAIA work with my existing Gmail account?",
-      "answer": "Yes. Unlike HEY which requires migrating to a @hey.com address, GAIA connects directly to your existing Gmail (or other email) account. You keep your current email address and gain AI capabilities on top of it."
+      "answer": "Yes. Unlike HEY, which means moving to a HEY mailbox, GAIA connects directly to your existing Gmail (or other email) account. You keep your current email address and gain AI capabilities on top of it."
     },
     {
       "question": "Why do people leave HEY Email?",
-      "answer": "The most common reasons are the paid cost, the all-or-nothing migration to a new email address, and the realization that HEY's 'opinionated' approach still requires significant manual effort. Users who wanted AI automation find HEY offers designed workflows instead."
+      "answer": "Common reasons to look elsewhere are the paid cost, the move to a new mailbox, and wanting triage that runs by itself. HEY works with AI assistants and agents, but you connect them and ask; its built-in approach is still sorting by your own choices."
     }
   ],
   "comparisonRows": [
@@ -70,51 +70,51 @@
     {
       "feature": "Email management",
       "gaia": "Urgency triage, context-aware drafts, auto-labels, and email-to-task running around the clock",
-      "competitor": "Unique screening workflow (Screener) lets you approve new senders before they reach your Imbox; manual sorting into Imbox, The Feed, and Paper Trail with no AI triage"
+      "competitor": "The Screener lets you approve new senders before they reach your Imbox; you choose Imbox, The Feed or Paper Trail per sender. A connected AI assistant can also screen and sort when asked"
     },
     {
       "feature": "AI features",
       "gaia": "An inbox that works while you sleep: monitoring, urgency detection, summaries, drafts, and routing",
-      "competitor": "Very limited AI: basic AI writing assistance added recently; no AI triage, no urgency detection, no autonomous inbox actions: the product is philosophically manual"
+      "competitor": "No built-in AI triage listed, but HEY connects to ChatGPT, Claude, Grok and Muse and has a CLI and MCP tools, so your own agent can summarise, sort and draft"
     },
     {
       "feature": "Task creation from email",
       "gaia": "Action items become structured tasks with priorities and deadlines the moment emails arrive",
-      "competitor": "No native task management and no automatic task creation from email; users must manually forward or copy content to an external task tool"
+      "competitor": "No automatic task creation from email listed. HEY Calendar has to-dos, which you or a connected AI assistant can add"
     },
     {
       "feature": "Gmail support",
       "gaia": "No migration: GAIA plugs into your existing Gmail over API with full read-write access",
-      "competitor": "No Gmail support whatsoever; requires a @hey.com address on the personal plan or migration to HEY for Domains on the business plan; existing email stays in Gmail"
+      "competitor": "Not a Gmail client: you use a @hey.com address or your own domain on HEY for Domains. New Gmail can be forwarded in, but old mail is not imported"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Email-triggered automations across inbox, calendar, Slack, Notion, GitHub, Linear, and the rest of your tools",
-      "competitor": "No general-purpose workflow automation; no public API, no Zapier support, no CRM integrations: the product explicitly operates as a closed ecosystem"
+      "competitor": "No built-in automation builder listed; agents can work in HEY through its CLI, MCP tools or AI connectors, including routines you set up in the agent"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Events created and edited, slots found, meetings scheduled and briefed, all linked to email and tasks",
-      "competitor": "HEY Calendar is a separate product; it does not integrate with Google Calendar or any third-party calendar service, and supports no external apps"
+      "competitor": "HEY Calendar is included with the account and can import from Google, Outlook and Apple calendars"
     },
     {
       "feature": "Memory and context",
       "gaia": "Every email linked to its tasks, people, meetings, and projects in persistent graph memory",
-      "competitor": "No persistent memory or cross-tool context; contact history is visible per thread, but there is no relational model connecting emails to tasks, projects, or other tools"
+      "competitor": "Contact notes and private notes on threads; no AI memory linking emails to tasks, projects or other tools is listed on its site as of December 2026"
     },
     {
       "feature": "Integrations",
       "gaia": "Deep bi-directional actions across Gmail, Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, ClickUp, and Jira",
-      "competitor": "No public API, no Zapier support, no third-party integrations; intentionally closed ecosystem: what you see is what you get"
+      "competitor": "Connects to ChatGPT, Claude, Grok and Muse and offers a CLI and MCP tools. Direct links to apps like Slack or Notion are not listed on its site"
     },
     {
       "feature": "Platforms",
-      "gaia": "Reach the assistant from web, desktop, CLI, Discord, Slack, and Telegram bots",
-      "competitor": "Web app, macOS, Windows, Linux desktop apps, iOS, Android, and iPad; no CLI or bot interfaces"
+      "gaia": "Reach the assistant from web, desktop, iMessage, WhatsApp, Telegram, Slack, and Discord",
+      "competitor": "Web, macOS, Windows, Linux, iOS, iPad and Android apps, plus a CLI and terminal app; no chat app bots listed"
     },
     {
       "feature": "Source-available",
-      "gaia": "Self-host via Docker so email data never passes through GAIA servers at all",
+      "gaia": "Self-host via Docker so your email stays off GAIA servers; you choose the AI model",
       "competitor": "Proprietary closed-source SaaS service; no self-hosting option; all data processed through 37signals infrastructure"
     },
     {
@@ -122,5 +122,6 @@
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
       "competitor": "Paid plans only, no free tier; trial available; per-seat pricing."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

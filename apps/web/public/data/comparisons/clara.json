@@ -41,8 +41,8 @@
     },
     {
       "feature": "Privacy and data",
-      "gaia": "Self-hosted data stays in your own Docker volumes; hosted or not, you can view, edit and delete each memory",
-      "competitor": "No human at Clara reads your emails; Clara does not sell your data or train models on it, and AI providers process email content under agreements that bar training"
+      "gaia": "Self-hosted, it runs on your own server with the AI model you choose; hosted or not, you can view, edit and delete each memory",
+      "competitor": "Clara says no human reads your emails, though its privacy policy lets engineers review them to debug; it does not sell data or train its own models on it"
     },
     {
       "feature": "Memory",
@@ -51,7 +51,7 @@
     },
     {
       "feature": "Integrations",
-      "gaia": "37 integrations including Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom and Google Meet, plus any MCP server",
+      "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Jira, Todoist, HubSpot, Calendly, Zoom, Google Meet and more, plus any MCP server",
       "competitor": "Google Workspace, Outlook and Exchange, Zoom and Microsoft Teams, with multiple calendar connections"
     },
     {
@@ -62,7 +62,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: one paid Pro plan at ${{PRO_MONTHLY_PRICE}}/month, plus Enterprise for teams, with no free hosted plan. Self-hosting is free for personal and other noncommercial use only (plus your own model costs); a business needs an enterprise license",
-      "competitor": "Free: 8 credits a month per person (up to 20 per organization). Pro $50/month for 30 shared credits and up to 3 members; Team $100/month for 60 credits and up to 10 members; Pro Custom $80 and Team Custom $150 add your own domain; Enterprise is custom. One credit is one meeting coordinated, moved or cancelled. Checked 2026-12-19"
+      "competitor": "Clara has a free plan with monthly meeting credits; paid Pro and Team plans share a larger pool, and Enterprise is custom. One credit is one meeting handled"
     }
   ],
   "gaiaAdvantages": [
@@ -88,7 +88,7 @@
     },
     {
       "question": "How does Clara's credit pricing compare with GAIA?",
-      "answer": "As of 2026-12-19, claralabs.com lists a free plan with 8 credits a month per person, Pro at $50/month for 30 shared credits and Team at $100/month for 60, where one credit is one meeting coordinated, moved or cancelled. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no per-meeting credits, and self-hosting is free for personal and other noncommercial use only."
+      "answer": "Clara has a free plan with a few meeting credits a month, and its Pro and Team plans share a larger pool per organization; one credit is one meeting coordinated, moved or cancelled. GAIA's hosted Pro plan is ${{PRO_MONTHLY_PRICE}}/month with no free hosted plan and no per-meeting credits. Self-hosting is free for noncommercial use only."
     },
     {
       "question": "Is Clara still operating?",

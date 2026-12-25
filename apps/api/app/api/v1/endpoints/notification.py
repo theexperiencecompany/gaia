@@ -51,7 +51,7 @@ from app.services.notification.channel_preferences import (
     fetch_channel_preferences,
     fetch_email_topics,
 )
-from app.services.notification.opt_out import stop_email
+from app.services.notification.opt_out import report_unsubscribed, stop_email
 from app.services.notification.unsubscribe import read_unsubscribe_token
 from app.services.notification.unsubscribe_page import Stop, ask_page, done_page, invalid_page
 from app.services.notification_service import notification_service
@@ -60,7 +60,6 @@ from shared.py.analytics.catalog.notifications import (
     NotificationActionExecuted,
     NotificationBulkAction,
     NotificationRead,
-    NotificationUnsubscribed,
 )
 from shared.py.analytics.catalog.settings import (
     SettingsEmailTopicsToggled,
@@ -110,11 +109,11 @@ async def unsubscribe_from_emails(
     topic = None if stop is Stop.ALL else link.topic
     log.set(user={"id": link.user_id}, operation="unsubscribe_email_one_click", topic=topic)
     # Built before the write, so a token signed for a non-user id fails before it unsubscribes anyone.
-    user = UserId(link.user_id)
+    UserId(link.user_id)
     await stop_email(link.user_id, topic)
     schedule_account_sync(link.user_id)
     log.set(outcome="success")
-    capture(user, NotificationUnsubscribed(topic=topic.value if topic else "all"))
+    report_unsubscribed(link.user_id, topic)
     return HTMLResponse(content=done_page(token, topic))
 
 

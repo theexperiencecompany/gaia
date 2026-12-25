@@ -17,7 +17,7 @@
     "whimsical replacement",
     "whimsical flowchart alternative"
   ],
-  "intro": "Whimsical carved out a strong niche by offering a visually polished, fast, and pleasantly simple canvas for the kinds of diagrams that product teams produce constantly: wireframes for new features, flowcharts for process documentation, mind maps for brainstorming sessions, and sticky-note grids for retrospectives. Where tools like Miro and FigJam can feel overwhelming with their open-ended infinite canvases, Whimsical constrains its feature set deliberately — each mode (wireframes, flowcharts, mind maps, docs) has a focused interface that makes it fast to produce something clean without fighting the tool.\n\nThat focus is Whimsical's strength. Teams use it for sprint planning artifacts, user flow documentation, and early-stage product sketches — the kind of visuals that help a team align quickly before committing to implementation. Its AI features can generate mind maps and flowcharts from text prompts, making the blank canvas problem considerably less daunting. For visual thinkers who need to communicate structure, process, or product ideas rapidly, Whimsical is a genuinely good choice.\n\nBut Whimsical is a visualization tool, not a productivity system. Once a planning session ends and its wireframes are archived, Whimsical has no awareness of the emails arriving about the project, the tasks being created in Jira or Todoist, the calendar events for the sprint review, or the Slack threads where decisions are made. The gap between the planning artifact and the actual work is left entirely to other tools and human coordination.\n\nGAIA is designed to close that gap. As a proactive AI assistant, GAIA reads your Gmail inbox and creates tasks automatically, manages your Google Calendar and prepares meeting briefings, integrates with GitHub, Jira, Linear, Notion, Slack, and other tools, and orchestrates multi-step workflows through natural language. GAIA's strength is not visual representation — it does not generate diagrams or wireframes — but it manages the entire text-and-task layer of your work with autonomous intelligence. For professionals who already have a visual collaboration tool and need their AI to handle the action layer, GAIA provides everything Whimsical deliberately omits.",
+  "intro": "Whimsical carved out a strong niche by offering a visually polished, fast, and pleasantly simple canvas for the kinds of diagrams that product teams produce constantly: wireframes for new features, flowcharts for process documentation, mind maps for brainstorming sessions, and sticky-note grids for retrospectives. Where tools like Miro and FigJam can feel overwhelming with their open-ended infinite canvases, Whimsical constrains its feature set deliberately, each mode (wireframes, flowcharts, mind maps, docs) has a focused interface that makes it fast to produce something clean without fighting the tool.\n\nThat focus is Whimsical's strength. Teams use it for sprint planning artifacts, user flow documentation, and early-stage product sketches, the kind of visuals that help a team align quickly before committing to implementation. You can connect Claude, ChatGPT or Cursor through its MCP server to draw mind maps and flowcharts from a prompt, making the blank canvas problem considerably less daunting. For visual thinkers who need to communicate structure, process, or product ideas rapidly, Whimsical is a genuinely good choice.\n\nBut Whimsical is a visualization tool, not a productivity system. Once a planning session ends and its wireframes are archived, Whimsical can be linked from Jira or previewed in Slack, but it lists no view of the emails arriving about the project or the calendar events for the sprint review. The gap between the planning artifact and the actual work is left entirely to other tools and human coordination.\n\nGAIA is designed to close that gap. As a proactive AI assistant, GAIA reads your Gmail inbox and creates tasks automatically, manages your Google Calendar and prepares meeting briefings, integrates with GitHub, Jira, Linear, Notion, Slack, and other tools, and orchestrates multi-step workflows through natural language. GAIA's strength is not visual representation, it does not generate diagrams or wireframes, but it manages the entire text-and-task layer of your work with autonomous intelligence. For professionals who already have a visual collaboration tool and need their AI to handle the action layer, GAIA provides everything Whimsical deliberately omits.",
   "rows": [
     {
       "feature": "Core approach",
@@ -27,7 +27,7 @@
     {
       "feature": "AI capabilities",
       "gaia": "Proactive AI reads email, prepares meeting briefs, drafts content, creates tasks, and orchestrates cross-tool workflows automatically",
-      "competitor": "AI generates mind maps and flowcharts from text prompts; no workflow automation or external tool orchestration"
+      "competitor": "Your own AI agent, such as Claude or ChatGPT, creates and edits diagrams, wireframes and docs over MCP"
     },
     {
       "feature": "Email integration",
@@ -37,7 +37,7 @@
     {
       "feature": "Task management",
       "gaia": "AI-powered task management with priorities, deadlines, and tasks auto-created from emails and conversations",
-      "competitor": "No task management system; visual artifacts are static deliverables rather than actionable items"
+      "competitor": "No task manager listed on its site; boards and docs can be linked from Jira and Linear"
     },
     {
       "feature": "Calendar integration",
@@ -52,12 +52,12 @@
     {
       "feature": "Integrations",
       "gaia": "Deep integrations including Gmail, Slack, GitHub, Notion, Todoist, Linear, Jira, and more via MCP",
-      "competitor": "Embeds into Notion pages and Confluence; Slack notifications; limited external workflow connections"
+      "competitor": "Slack, GitHub, Linear, Jira, Notion and Google Docs integrations, embeds in Confluence, and an MCP server"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors email, calendar, and connected tools to surface insights and act before you ask",
-      "competitor": "Passive tool: displays visual content you create; no autonomous monitoring or workflow actions"
+      "competitor": "Boards and docs change when you or your AI agent work on them; no email or calendar monitoring is listed"
     },
     {
       "feature": "Collaboration",
@@ -66,31 +66,31 @@
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: data stays in your own infrastructure",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable via Docker: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source SaaS; no self-hosting option"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing."
+      "competitor": "Whimsical has a Free plan; paid plans available; per-seat pricing."
     },
     {
       "feature": "Platform availability",
-      "gaia": "Web, desktop (Electron), and mobile: works on Windows, macOS, Linux, iOS, and Android",
-      "competitor": "Web-based with mobile companion apps; no desktop-native app"
+      "gaia": "Web and phone browsers, desktop apps for Windows, macOS and Linux, and chat apps like WhatsApp and Slack",
+      "competitor": "Web plus desktop apps for macOS, Windows and Linux; no dedicated mobile app yet"
     }
   ],
   "gaiaAdvantages": [
     "Manages the full action layer after planning: email, tasks, calendar, and tool updates: that Whimsical leaves to other tools",
     "Proactively creates tasks and reminders from emails about the projects being planned",
     "Deep integrations connect project context across Gmail, Jira, Slack, and more without manual coordination",
-    "Source-available and self-hostable: complete data ownership with no per-seat pricing when self-hosted",
+    "Source-available and self-hostable on your own server, with the AI model you choose",
     "Natural language workflow automation that replaces multi-tool manual handoffs",
     "Self-hosting covers workflow automation free for non-commercial use (plus your own model API costs)"
   ],
   "competitorAdvantages": [
     "Best-in-class visual design for wireframes, flowcharts, and mind maps: fast to produce polished artifacts",
-    "AI-generated diagrams from text prompts remove the blank canvas barrier for visual planning",
+    "Your own AI agent can turn prompts into diagrams, removing the blank canvas barrier for visual planning",
     "Focused, constrained interface makes visual collaboration accessible without a learning curve"
   ],
   "verdict": "Choose Whimsical if your team needs a fast, polished tool for creating wireframes, flowcharts, and mind maps during planning and ideation sessions. Choose GAIA if you need an AI assistant that manages the execution layer — email, tasks, calendar events, and cross-tool workflows — that planning diagrams don't cover.",
@@ -101,15 +101,15 @@
     },
     {
       "question": "Does GAIA integrate with Whimsical?",
-      "answer": "GAIA does not have a native Whimsical integration. Its integrations focus on tools like Gmail, Slack, Notion, Jira, GitHub, Linear, and Todoist. Teams using both tools would coordinate between them manually rather than through an automated connection."
+      "answer": "GAIA has no built-in Whimsical connection, but you can connect Whimsical's MCP server so GAIA can search and edit your boards and docs. Its built-in connections include Gmail, Slack, Notion, Jira, GitHub, Linear, Todoist and more."
     },
     {
       "question": "Is GAIA a good alternative to Whimsical?",
-      "answer": "Only if your primary need is workflow automation rather than visual collaboration. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month built for workflow automation, and self-hosting is free for non-commercial use (plus your own model API costs). Whimsical's free tier provides limited boards for visual work. They serve different needs, so the right choice depends on whether your priority is visualization or workflow automation."
+      "answer": "Only if your primary need is workflow automation rather than visual collaboration. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month built for workflow automation, and self-hosting is free for non-commercial use (plus your own model API costs). Whimsical's Free plan has unlimited boards, with a monthly cap on new objects and doc blocks. They serve different needs, so the right choice depends on whether your priority is visualization or workflow automation."
     },
     {
       "question": "What does GAIA offer that Whimsical doesn't?",
-      "answer": "GAIA offers proactive email management, automatic task creation from conversations, Google Calendar integration, meeting briefings, and multi-step workflow automation across your tools. Whimsical offers none of these capabilities — it is a visualization tool, not a workflow management system."
+      "answer": "GAIA offers proactive email management, automatic task creation from conversations, Google Calendar integration, meeting briefings, and multi-step workflow automation across your tools. Whimsical's site lists none of these capabilities, it is a visualization tool, not a workflow management system."
     },
     {
       "question": "How does GAIA's pricing compare with Whimsical's for teams?",
