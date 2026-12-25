@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 20,
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: 12,
     paddingHorizontal: layout.gutter,
   },
