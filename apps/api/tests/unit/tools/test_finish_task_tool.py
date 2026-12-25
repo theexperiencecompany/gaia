@@ -1,5 +1,7 @@
 """Behavior tests for app.agents.tools.finish_task_tool: the two ways a run hands its result over."""
 
+from typing import Any
+
 from langchain_core.tools import BaseTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ValidationError
@@ -10,7 +12,7 @@ from app.constants.agents import OutcomeState
 from app.constants.general import FINISH_TASK_NAME
 
 
-def _parameters(tool: BaseTool) -> dict[str, object]:
+def _parameters(tool: BaseTool) -> dict[str, Any]:
     return convert_to_openai_tool(tool)["function"]["parameters"]
 
 
@@ -33,7 +35,7 @@ def test_the_executor_is_required_to_say_how_its_run_left_the_request() -> None:
     schema = _parameters(finish_run)
 
     assert schema["required"] == ["result", "outcome"]
-    assert finish_run.args["outcome"]["enum"] == [state.value for state in OutcomeState]
+    assert schema["properties"]["outcome"]["enum"] == [state.value for state in OutcomeState]
 
 
 def test_the_executor_is_told_a_run_has_something_for_the_user_unless_it_says_not() -> None:
