@@ -8,9 +8,15 @@ import { GET as getLlms } from "@/app/llms.txt/route";
 import { GET as getLlmsFull } from "@/app/llms-full.txt/route";
 import { GET as getMarkdown } from "@/app/md/[...path]/route";
 import { getAlternative } from "@/features/alternatives/data/alternativesData";
-import { getComparison } from "@/features/comparisons/data/comparisonsData";
+import {
+  getAllComparisonSlugs,
+  getComparison,
+} from "@/features/comparisons/data/comparisonsData";
 import { GITHUB_RELEASES_BASE } from "@/features/download/constants";
-import { getGlossaryTerm } from "@/features/glossary/data/glossaryData";
+import {
+  getAllGlossaryTermSlugs,
+  getGlossaryTerm,
+} from "@/features/glossary/data/glossaryData";
 import { getGuide } from "@/features/guides/data/guidesData";
 import { getCombo } from "@/features/integrations/data/combosData";
 import {
@@ -183,6 +189,21 @@ describe("GET /<path>.md", () => {
     expect(body).toContain(data.definition);
     expect(body).toContain(`## Understanding ${data.term}`);
     expect(body).toContain(`## How GAIA Uses ${data.term}`);
+  });
+
+  it("never says GAIA uses a product it is compared with", async () => {
+    const compared = new Set(await getAllComparisonSlugs());
+    // The inbox-zero term is the method, not the app of that name.
+    const products = (await getAllGlossaryTermSlugs()).filter(
+      (slug) => compared.has(slug) && slug !== "inbox-zero",
+    );
+    expect(products).toContain("openai-dots");
+    for (const slug of products) {
+      const data = await getGlossaryTerm(slug);
+      const body = await (await fetchMarkdown(`learn/${slug}`)).text();
+      expect(body, slug).not.toContain("## How GAIA Uses");
+      expect(body, slug).toContain(`## GAIA vs ${data?.term}`);
+    }
   });
 
   it("links a glossary term to the guide that targets the same query", async () => {

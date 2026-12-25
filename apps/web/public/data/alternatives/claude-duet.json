@@ -1,0 +1,91 @@
+{
+  "slug": "claude-duet",
+  "name": "Claude Duet",
+  "domain": "claude.com",
+  "category": "ai-assistant",
+  "tagline": "The same head start on your day, in the chat apps you already have.",
+  "metaTitle": "Claude Duet Alternative for Work and Everyday Life",
+  "metaDescription": "Want a Claude Duet alternative? GAIA starts work before you ask, answers in iMessage, WhatsApp, Telegram and Slack, and runs on Windows, Linux and macOS.",
+  "keywords": [
+    "claude duet alternative",
+    "claude duet alternatives",
+    "claude duet open source alternative",
+    "claude duet for windows",
+    "apps like claude duet",
+    "proactive ai assistant"
+  ],
+  "whyPeopleLook": "Claude Duet is good at the part of the day nobody enjoys: catching up, preparing for meetings, following up. People look for something else for practical reasons. It isn't available in the EEA, the UK or Switzerland yet. It needs a paid Claude plan, and its background work uses up the same limits as your chats. It lives in one more app. And it's built for work, while half of what's on your mind is the rest of your life.",
+  "painPoints": [
+    "Not available yet if your plan is billed in the EEA, the UK or Switzerland",
+    "Background work counts toward your weekly Claude limit, and the brief and check-ins pause when you hit it",
+    "It checks your apps every few hours, so something urgent can wait",
+    "You can't text it on iMessage, WhatsApp or Telegram yet",
+    "There's no Windows or Linux app, only the web, and the Mac app needs Apple silicon"
+  ],
+  "gaiaFitScore": 4,
+  "gaiaReplaces": [
+    "The morning brief of what needs you today",
+    "Follow-ups, meeting prep and replies drafted for your approval",
+    "Research, decks, spreadsheets and documents made while you're away",
+    "Weekly jobs you'd otherwise set up as scheduled tasks"
+  ],
+  "gaiaAdvantages": [
+    "Answers in iMessage, WhatsApp, Telegram, Slack and Discord",
+    "Starts as soon as something happens in a connected app",
+    "Handles life too: a refund, a trip, a present for Saturday",
+    "Desktop apps for macOS, Windows and Linux",
+    "Public code, and you can run it on your own server with the AI model you choose"
+  ],
+  "migrationSteps": [
+    "List the check-ins and routines you rely on in Duet",
+    "Connect the same email, calendar and work apps to GAIA",
+    "Tell GAIA each routine in one sentence, with the day and time",
+    "Link your favourite chat app so the brief lands where you'll read it"
+  ],
+  "faqs": [
+    {
+      "question": "What can I use instead of Claude Duet in Europe or the UK?",
+      "answer": "Anthropic says it's working on the EEA, the UK and Switzerland, with a waitlist for now. In the meantime GAIA gives you a daily brief, follow-ups and work done in the background, and you can also host it on your own server."
+    },
+    {
+      "question": "Is there an open source alternative to Claude Duet?",
+      "answer": "GAIA's code is public under the PolyForm Noncommercial license, so you can read it and self-host it free for personal, noncommercial use. It runs on OpenAI, OpenRouter, Gemini, any compatible gateway or a local model through Ollama."
+    },
+    {
+      "question": "Does GAIA have usage limits?",
+      "answer": "Yes. The hosted plan is ${{PRO_MONTHLY_PRICE}}/month with a monthly allowance. If you host GAIA yourself, your limits are whatever your AI provider gives you."
+    },
+    {
+      "question": "Does GAIA work on Windows?",
+      "answer": "Yes. GAIA has desktop apps for Windows, macOS and Linux, and it works in any browser. Claude Duet has a Mac app; on Windows you use it in the browser."
+    }
+  ],
+  "comparisonRows": [
+    {
+      "feature": "Chat apps",
+      "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord",
+      "competitor": "None yet; you message it in its own app"
+    },
+    {
+      "feature": "Computers",
+      "gaia": "Web, plus desktop apps for macOS, Windows and Linux",
+      "competitor": "Web, plus a Mac app for Apple silicon"
+    },
+    {
+      "feature": "How fast it notices",
+      "gaia": "When the event happens in a connected app, or on a schedule",
+      "competitor": "Every few hours, or on a schedule"
+    },
+    {
+      "feature": "Best at",
+      "gaia": "Work and life in one place",
+      "competitor": "Office work: documents, models, decks and meeting prep"
+    },
+    {
+      "feature": "Run it yourself",
+      "gaia": "Yes, with Docker",
+      "competitor": "No, it runs on Anthropic's cloud"
+    }
+  ],
+  "updated": "2026-12-25"
+}

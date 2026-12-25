@@ -21,7 +21,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from arq.connections import ArqRedis
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 import pytest
 
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
@@ -155,6 +155,18 @@ async def _questions(user_id: str) -> list[WaitDocument]:
     return await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED)
 
 
+async def _asked(stack: Stack, user_id: str) -> list[WaitDocument]:
+    """Return the questions the run just left open, failing with what its tools told it when it left none."""
+    questions = await _questions(user_id)
+    told = [
+        f"{m.name}: {m.content}"
+        for m in (stack.executor_model.last_chat_messages or [])
+        if isinstance(m, ToolMessage)
+    ]
+    assert questions, f"the run left no question open; its tools said {told}"
+    return questions
+
+
 async def _last_work(chat: str, user_id: str) -> tuple[WorkOutcome, str]:
     finished = entries_of(await replayed(chat, user_id), WorkFinished)[-1]
     return finished.outcome, finished.report
@@ -187,11 +199,13 @@ async def test_your_reply_continues_the_run_that_asked_and_it_finishes(
     task_id = await _daily_task(owner)
     comms = [ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED]
 
-    async with open_stack(executor=[_ask(), *task_run(SYNCED)], comms=comms) as stack:
+    async with open_stack(
+        executor=[_ask(), *task_run(SYNCED)], comms=comms, replays=False
+    ) as stack:
         chat = await run_task(owner, task_id)
         told = await _tell_the_asks(owner)
         asked = entries_of(await replayed(chat, owner.user_id), WorkFinished)
-        (question,) = await _questions(owner.user_id)
+        (question,) = await _asked(stack, owner.user_id)
         threads = await stack.threads_of(chat)
         calls = len(stack.executor_model.chat_messages_log)
 
@@ -232,8 +246,10 @@ async def test_connecting_the_app_it_named_answers_the_question(
     async with open_stack(
         executor=[_ask(resume_when_connected="notion"), *task_run(SYNCED)],
         comms=[ASKED_ALOUD, NARRATED],
+        replays=False,
     ) as stack:
         chat = await run_task(owner, task_id)
+        await _asked(stack, owner.user_id)
         # Connecting Notion reports the wait met, as the integration status writer does.
         await report_wait_met(owner.user_id, WaitCondition.INTEGRATION_CONNECTED, "notion")
         (resume,) = [
@@ -257,11 +273,12 @@ async def test_a_reply_in_telegram_reaches_the_run_that_asked(
     async with open_stack(
         executor=[_ask(), *task_run(SYNCED)],
         comms=[ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED],
+        replays=False,
     ) as stack:
         with _told_in_telegram():
             chat = await run_task(owner, task_id)
             await _tell_the_asks(owner)
-        (question,) = await _questions(owner.user_id)
+        (question,) = await _asked(stack, owner.user_id)
         _aim_answer(stack, 1, question.id)
         telegram = await _reply_in_telegram(owner, ANSWER)
         ended = await run_what_is_due(task_id)

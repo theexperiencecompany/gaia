@@ -60,6 +60,7 @@ UNCOVERED: dict[str, Gap] = {
     "memory:item_deleted": Gap.NOT_WRITTEN,
     "memory:updated": Gap.NOT_WRITTEN,
     "notes:created": Gap.NOT_WRITTEN,
+    "nurture:reason_given": Gap.NOT_WRITTEN,
     "notes:deleted": Gap.NOT_WRITTEN,
     "notes:updated": Gap.NOT_WRITTEN,
     "notification:action_executed": Gap.NOT_WRITTEN,
