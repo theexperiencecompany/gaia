@@ -3,7 +3,13 @@ import { useSettling } from "@shared/mascot/useSettling";
 import { useWriting } from "@shared/mascot/useWriting";
 import { firstNameOf } from "@shared/utils/firstName";
 import { useQuery } from "@tanstack/react-query";
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import {
+  type RefObject,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
 import { useInputText } from "@/stores/composerStore";
@@ -44,7 +50,8 @@ export function useGreetingAct(
   { activity }: Opening,
   inputRef: RefObject<HTMLTextAreaElement | null>,
 ): SlotAct {
-  const draft = useInputText();
+  // GAIA may lag behind the letters; they never wait for it.
+  const draft = useDeferredValue(useInputText());
   const [caret, setCaret] = useState(0);
   useEffect(() => {
     // Read again with every letter.

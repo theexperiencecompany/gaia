@@ -18,7 +18,7 @@ export default function StarterText({
   return (
     <div className="flex flex-col items-center text-center">
       <GaiaSlot name="hero" act={act} />
-      <h1 className="mt-6 text-4xl font-medium">{opening.greeting}</h1>
+      <h1 className="mt-8 text-4xl font-medium">{opening.greeting}</h1>
       {opening.line && (
         <p className="mt-2 text-base text-ink-muted">{opening.line}</p>
       )}
