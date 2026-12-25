@@ -8,22 +8,18 @@ from app.constants.tasks import (
     TASK_DONE_PAGE_SIZE,
     TASK_OPEN_MAX,
     TASK_RUNS_PAGE_SIZE,
-    TaskNeed,
     TaskState,
 )
-from app.constants.waits import WaitCondition, WaiterKind
-from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_templates import task_template_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
-from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
+from app.memory.user_time import resolve_user_timezone
 from app.models.external_ref_models import ExternalRefSource
 from app.models.task_models import (
     LatestRun,
-    TaskAsk,
     TaskDocument,
     TaskParts,
     TaskProgress,
@@ -31,7 +27,6 @@ from app.models.task_models import (
     TaskTriggerDocument,
 )
 from app.schemas.tasks import (
-    TaskAskResponse,
     TaskDetailResponse,
     TaskLatestRun,
     TaskListResponse,
@@ -40,6 +35,7 @@ from app.schemas.tasks import (
     TaskRunResponse,
     TaskTriggerResponse,
 )
+from app.services.tasks.asks import asks_of, shown_ask
 from app.services.tasks.errors import task_not_found
 from app.services.tasks.run_steps import steps_of
 from app.services.tasks.state import delivery_of, is_repeating, need_of, state_of
@@ -101,9 +97,8 @@ async def get_task(user_id: str, task_id: str) -> TaskDetailResponse:
     task = await require_task(user_id, task_id)
     now = datetime.now(UTC)
     children = await task_repository.list_children(user_id, task_id)
-    parts = await _parts(user_id, [task, *children])
+    parts = await _parts(user_id, [task, *children], now)
     row, *subtasks = [_row(each, parts, now) for each in (task, *children)]
-    ask = parts.asks.get(task_id)
     return TaskDetailResponse(
         **row.model_dump(),
         body=task.body,
@@ -111,9 +106,6 @@ async def get_task(user_id: str, task_id: str) -> TaskDetailResponse:
         subtasks=subtasks,
         related=await task_repository.related(user_id, task_id),
         notes=await task_repository.notes(task_id),
-        ask=None
-        if ask is None
-        else TaskAskResponse(**ask.model_dump(exclude={"task_id", "asked_at"})),
         suggestion=task.suggestion,
         reads_only_from_apps=task.reads_only_from_apps,
         origin=task.origin,
@@ -151,17 +143,19 @@ async def rows_of(
 ) -> list[TaskResponse]:
     """Return tasks as the page lists them, where each stands now."""
     now = now or datetime.now(UTC)
-    parts = await _parts(user_id, tasks)
+    parts = await _parts(user_id, tasks, now)
     return [_row(task, parts, now) for task in tasks]
 
 
-async def _parts(user_id: str, tasks: Sequence[TaskDocument]) -> TaskParts:
+async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> TaskParts:
     """Read what every one of these tasks needs, one statement a kind however many there are."""
     ids = [task.id for task in tasks]
+    asks = await asks_of(user_id, now)
     return TaskParts(
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         apps=await task_repository.apps(user_id, ids, with_heard=True),
-        asks=await asks_of(user_id),
+        asks=asks,
+        zone=(await resolve_user_timezone(user_id)).tzinfo if asks else UTC,
         progress=await task_repository.progress(ids),
         runs=await task_run_repository.latest(user_id, ids),
         parents=await task_repository.titles(
@@ -170,38 +164,13 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument]) -> TaskParts:
     )
 
 
-async def asks_of(user_id: str) -> dict[str, TaskAsk]:
-    """Return what each task is asking: an approval before a question, since it is one press away."""
-    asks = {
-        wait.waiter_id: TaskAsk(
-            task_id=wait.waiter_id,
-            kind=TaskNeed.QUESTION,
-            id=wait.id,
-            prompt=wait.subject_name,
-            choices=wait.choices,
-            asked_at=wait.created_at,
-        )
-        for wait in await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED)
-        if wait.waiter is not WaiterKind.CHAT
-    }
-    for task_id, approval in (await approval_ledger_repository.pending_by_task(user_id)).items():
-        asks[task_id] = TaskAsk(
-            task_id=task_id,
-            kind=TaskNeed.APPROVAL,
-            id=approval.approval_id,
-            prompt=approval.summary,
-            preview=approval.preview or None,
-            asked_at=approval.created_at,
-        )
-    return asks
-
-
 def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     triggers = parts.triggers.get(task.id, [])
     apps = parts.apps.get(task.id, [])
     ask = parts.asks.get(task.id)
     run = parts.runs.get(task.id)
     state = state_of(task, triggers, run, ask, now)
+    needs = None if state is TaskState.DONE else need_of(task, triggers, apps, ask, now)
     return TaskResponse(
         **task.model_dump(
             include={
@@ -225,7 +194,8 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
             }
         ),
         state=state,
-        needs=None if state is TaskState.DONE else need_of(task, triggers, apps, ask, now),
+        needs=needs,
+        ask=shown_ask(task, needs, ask, apps, parts.zone, now),
         is_repeating=is_repeating(triggers),
         parent_title=parts.parents.get(task.parent_id) if task.parent_id else None,
         delivery=delivery_of(task, triggers),

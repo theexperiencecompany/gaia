@@ -9,12 +9,14 @@ from app.constants.task_work import TaskCompleter, WaitingOn
 from app.constants.tasks import TaskDelivery
 from app.constants.waits import WaiterKind
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.mail_thread_models import MailDecision, MailThread, ThreadState
 from app.models.outbox_models import Owed
+from app.models.task_ask_models import AskDraft, KeptAsk
 from app.models.task_models import TaskAnswer, TaskDocument, TaskUpdate
 from app.models.task_record_models import TaskRecord
 from app.services.hil.utils import untrusted_fence
@@ -22,12 +24,22 @@ from app.services.question_service import close_question, open_question_of
 from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.next_look import gaias_check, look_at, stop_looking
 from app.services.tasks.jobs.mail_thread.asking import ask
-from app.services.tasks.jobs.mail_thread.drafts import DraftResult, change_draft
+from app.services.tasks.jobs.mail_thread.drafts import (
+    DraftResult,
+    change_draft,
+    draft_as_read,
+)
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, thread_of, written_out
 from app.services.tasks.jobs.mail_thread.new_mail import follow_new_mail, listen_for_new_mail
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.services.tasks.jobs.mail_thread.states import FLAGS
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
+from app.services.tasks.jobs.mail_thread.wording import (
+    choices_of,
+    mail_that_came_in,
+    proven_facts,
+    still_fits,
+)
 from app.services.tasks.jobs.shape import JobRun, Writer
 from app.services.tasks.record import keep_record
 from app.utils.general_utils import clip_text
@@ -107,6 +119,7 @@ async def _settle(wake: JobRun, look: _Look) -> None:
             asked_for=newest if asked else look.asked_for,
         ),
     )
+    await _keep_ask(task, look, asked)
     await listen_for_new_mail(task, look.draft.saved)
     await keep_record(
         task, TaskRecord(now_true=look.decision.now_true, log=look.decision.log), wake.now
@@ -131,11 +144,52 @@ async def _ask(task: TaskDocument, look: _Look, *, is_told_now: bool) -> str:
     asked = decision.question.strip()
     was_asked = look.asked_for == facts.newest.id and not facts.answers
     if asked and not was_asked and decision.state is not ThreadState.DONE:
-        await ask(task, asked, is_told_now=is_told_now)
+        await ask(task, asked, is_told_now=is_told_now, choices=choices_of(decision))
         return asked
     if still_open is not None and decision.state in _NOTHING_OWED:
         await close_question(still_open, "new_run")
     return ""
+
+
+@unit_of_work
+async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
+    """Keep what the user is shown of the thread while something on it waits for them, and drop it once nothing does."""
+    decision = look.decision
+    before = await task_ask_repository.get(task.id, user_id=task.user_id)
+    mail = _mail_that_waits(look, before)
+    is_still_asked = look.facts.open_question is not None and decision.state not in _NOTHING_OWED
+    is_over = mail is None and before is not None and before.draft is not None
+    if is_over or not (mail or asked or is_still_asked):
+        await task_ask_repository.delete(task.id, user_id=task.user_id)
+    happened = decision.happened.strip()
+    question = (decision.send_question if mail else decision.question).strip()
+    if not (mail or asked or is_still_asked) or not (happened and question):
+        # A question that stays open and is not put again keeps the words it had.
+        return
+    await task_ask_repository.keep(
+        KeptAsk(
+            user_id=task.user_id,
+            task_id=task.id,
+            happened=happened,
+            question=question,
+            because=decision.because.strip() or None,
+            mail=mail_that_came_in(decision, look.facts),
+            facts=proven_facts(decision, look.facts, mail=mail.body if mail else ""),
+            draft=mail,
+            # Put off until tomorrow, it comes back sooner when the thread moved.
+            remind_at=before.remind_at if before and not look.facts.is_news else None,
+        )
+    )
+
+
+def _mail_that_waits(look: _Look, before: KeptAsk | None) -> AskDraft | None:
+    """Return the mail of GAIA's that goes out on the user's yes: the one just written, or one that still fits."""
+    if look.draft.written is not None:
+        return look.draft.written
+    if look.draft.saved is None or not still_fits(look.decision, look.facts):
+        return None
+    shown_before = before.draft if before is not None else None
+    return shown_before or draft_as_read(look.facts)
 
 
 async def _leave_to_agent(task: TaskDocument, wake: JobRun, look: _Look) -> None:

@@ -8838,6 +8838,50 @@
       }
     },
     {
+      "event": "task:ask_answered",
+      "class": "TaskAskAnswered",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user said yes to a mail GAIA had ready on a task.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user said yes to a mail GAIA had ready on a task.",
+        "properties": {
+          "is_reworded": {
+            "title": "Is Reworded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_reworded"
+        ],
+        "title": "TaskAskAnswered",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:ask_put_off",
+      "class": "TaskAskPutOff",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user left something a task asks of them for tomorrow.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user left something a task asks of them for tomorrow.",
+        "properties": {},
+        "title": "TaskAskPutOff",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:created",
       "class": "TaskCreated",
       "owner": "server",

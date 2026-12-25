@@ -18,6 +18,7 @@ from app.constants.task_work import (
 )
 from app.constants.tasks import RunCause, TaskDocumentKind
 from app.constants.waits import WaiterKind
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.tasks import task_repository
 from app.models.composio_schemas.gmail import GmailAttachmentMetadata, GmailMessageView
 from app.models.mail_thread_models import MailThread
@@ -38,6 +39,7 @@ from app.services.user_instructions_service import get_all_instructions
 from app.utils.general_utils import clip_text
 
 GONE = "Gmail no longer has this thread"
+GOING_OUT = "The user's reply is on its way"
 OWN_MAIL = "This is mail GAIA sent itself"
 QUIET = "Nothing new on the thread"
 
@@ -87,6 +89,9 @@ async def gather(wake: JobRun) -> MailFacts | Nothing:
         return Nothing(GONE, is_over=True)
     if head.is_only_gaias:
         return Nothing(OWN_MAIL, is_over=True)
+    if (ask := await task_ask_repository.get(task.id, user_id=task.user_id)) and ask.send_at:
+        # The mail they just said yes to stays as they read it; its own message starts the next look.
+        return Nothing(GOING_OUT)
     kept = await task_repository.mail_thread(task.id)
     is_news = _is_news(wake, head.newest, kept)
     nudge_due = _is_nudge_due(wake, head.newest, kept)
@@ -215,7 +220,7 @@ def _message(message: GmailMessageView) -> str:
         f"Cc: {message.cc}" if message.cc else "",
         f"Date: {message.time}",
         f"Subject: {message.subject}",
-        f"Attachments: {', '.join(map(_file_name, message.attachments))}"
+        f"Attachments: {', '.join(map(file_name, message.attachments))}"
         if message.attachments
         else "",
     ]
@@ -223,7 +228,7 @@ def _message(message: GmailMessageView) -> str:
     return "\n".join([*(line for line in head if line), "", words])
 
 
-def _file_name(attachment: GmailAttachmentMetadata) -> str:
+def file_name(attachment: GmailAttachmentMetadata) -> str:
     return attachment["filename"] or "unnamed"
 
 

@@ -147,6 +147,8 @@ export type ServerEventName =
   | "subscription:renewed"
   | "support:form_submitted"
   | "task:app_learner_provisioned"
+  | "task:ask_answered"
+  | "task:ask_put_off"
   | "task:created"
   | "task:deleted"
   | "task:finished"
@@ -1602,6 +1604,17 @@ export interface EventProperties {
     "attachment_count": number;
   };
   "task:app_learner_provisioned": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "task:ask_answered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "is_reworded": boolean;
+  };
+  "task:ask_put_off": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";

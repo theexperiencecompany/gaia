@@ -19,6 +19,11 @@ class SavedDraft(BaseModel):
     #: The thread a new mail opens; None for a reply.
     draft_thread_id: str | None = None
 
+    @property
+    def is_new_mail(self) -> bool:
+        """Whether it goes to somebody the thread sent the user on to, and answers nobody on it."""
+        return self.draft_thread_id is not None
+
 
 class MailThread(BaseModel):
     """Where a thread's task stands with its thread; each *_for names the message a thing was done for."""
@@ -58,6 +63,15 @@ class ReplyNeeds(StrEnum):
     THEIR_ANSWER = "their_answer"
 
 
+class StatedFact(BaseModel):
+    """Something GAIA states to the user, and the words it was read in."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(description="The fact, letter for letter as you wrote it")
+    said: str = Field(description="The words it comes from, copied letter for letter")
+
+
 class MailDecision(BaseModel):
     """One look at a thread: where it stands, its draft, and what the user is told or asked."""
 
@@ -85,6 +99,29 @@ class MailDecision(BaseModel):
     )
     question: str = Field(
         description="The one thing only the user can answer, as a question to them; empty when none"
+    )
+    choices: list[str] = Field(
+        description="The 2 to 4 answers question can have, a few words each, when picking one "
+        "answers it; empty otherwise"
+    )
+    happened: str = Field(
+        description="What happened, as one plain sentence in a list; empty when nothing waits for "
+        "the user"
+    )
+    send_question: str = Field(
+        description="What sending your draft comes to, as a question of a few words; empty when no "
+        "draft of yours waits"
+    )
+    because: str = Field(
+        description="Why you wrote or ask it this way, as one short sentence; empty when that is plain"
+    )
+    their_words: str = Field(
+        description="The few words of their newest mail that ask for it, copied letter for letter; "
+        "empty when nothing waits for the user"
+    )
+    facts: list[StatedFact] = Field(
+        description="Where the numbers, days and names in happened, because, the questions and "
+        "draft_text come from"
     )
     tell_now: bool
     message: str = Field(description="What to tell the user when tell_now; empty otherwise")

@@ -5338,6 +5338,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Task Draft
+         * @description Say yes to the mail a task has ready; it goes out in a few seconds unless taken back.
+         */
+        post: operations["tasks_send_task_draft"];
+        /**
+         * Take Back Task Draft
+         * @description Undo a yes while the mail is still held.
+         */
+        delete: operations["tasks_take_back_task_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/ask/tomorrow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put Task Ask Off
+         * @description Leave what a task asks for tomorrow morning; news on it brings it back sooner.
+         */
+        post: operations["tasks_put_task_ask_off"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/checklist": {
         parameters: {
             query?: never;
@@ -6839,6 +6883,68 @@ export interface components {
          * @enum {string}
          */
         ArtifactStatus: "streaming" | "ready" | "failed" | "stopped";
+        /**
+         * AskDraft
+         * @description A mail GAIA wrote that goes out when the user says so.
+         */
+        AskDraft: {
+            /** Body */
+            body: string;
+            /** Call Name */
+            call_name: string;
+            /** Cc */
+            cc: string[];
+            /**
+             * Is Reworded
+             * @default false
+             */
+            is_reworded: boolean;
+            /** Subject */
+            subject: string;
+            /** To */
+            to: string[];
+            /** To Name */
+            to_name: string;
+        };
+        /**
+         * AskFact
+         * @description A few words of an ask the user can check, and where GAIA read them.
+         */
+        AskFact: {
+            /**
+             * Is Own
+             * @default false
+             */
+            is_own: boolean;
+            /** Said */
+            said: string;
+            /** Said At */
+            said_at: string | null;
+            /** Said By */
+            said_by: string | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * AskGroup
+         * @description What the user has to do about something that waits for them, as the page sorts it.
+         * @enum {string}
+         */
+        AskGroup: "decide" | "reply" | "fix" | "follow_up";
+        /**
+         * AskMail
+         * @description The mail an ask is about, as it came in.
+         */
+        AskMail: {
+            /** At */
+            at: string | null;
+            /** Body */
+            body: string;
+            /** From Name */
+            from_name: string;
+            /** Said */
+            said: string;
+        };
         /**
          * AsksNotification
          * @description Several things GAIA's work waits on the user for, told as one message.
@@ -18677,17 +18783,51 @@ export interface components {
         };
         /**
          * TaskAskResponse
-         * @description What GAIA is asking before it goes on.
+         * @description What waits for the user on a task, in the words the list, the page and a message all show.
          */
         TaskAskResponse: {
+            /**
+             * After
+             * @description What GAIA does once they did
+             */
+            after: string | null;
+            /**
+             * Because
+             * @description Why GAIA wrote or asks it this way
+             */
+            because: string | null;
             /** Choices */
             choices: string[];
+            /** @description The mail that goes out when they say yes */
+            draft: components["schemas"]["AskDraft"] | null;
+            /**
+             * Facts
+             * @description What in it they can check, with where it was read
+             */
+            facts: components["schemas"]["AskFact"][];
+            /** @description What they have to do about it */
+            group: components["schemas"]["AskGroup"];
+            /**
+             * Happened
+             * @description One sentence on what it is about; null when only prompt is known
+             */
+            happened: string | null;
             /** Id */
             id: string;
             kind: components["schemas"]["TaskNeed"];
+            /** @description The mail it is about, as it came in */
+            mail: components["schemas"]["AskMail"] | null;
             /** Preview */
             preview: string | null;
-            /** Prompt */
+            /**
+             * Problem
+             * @description Why their last yes did not go out
+             */
+            problem: string | null;
+            /**
+             * Prompt
+             * @description The question they are asked
+             */
             prompt: string;
         };
         /**
@@ -18805,6 +18945,7 @@ export interface components {
         TaskDetailResponse: {
             /** Apps */
             apps: components["schemas"]["TaskApp"][];
+            /** @description What waits for the user on it; null when nothing does */
             ask: components["schemas"]["TaskAskResponse"] | null;
             assignee: components["schemas"]["TaskAssignee"];
             /** Body */
@@ -18945,7 +19086,7 @@ export interface components {
          * @description What a task needs from the user before it can go on.
          * @enum {string}
          */
-        TaskNeed: "approval" | "question" | "connect" | "reconnect" | "blind" | "broken_link";
+        TaskNeed: "approval" | "question" | "draft" | "connect" | "reconnect" | "blind" | "broken_link";
         /**
          * TaskNote
          * @description A file GAIA keeps about a task.
@@ -19002,6 +19143,8 @@ export interface components {
         TaskResponse: {
             /** Apps */
             apps: components["schemas"]["TaskApp"][];
+            /** @description What waits for the user on it; null when nothing does */
+            ask: components["schemas"]["TaskAskResponse"] | null;
             assignee: components["schemas"]["TaskAssignee"];
             /** Completed At */
             completed_at: string | null;
@@ -19106,6 +19249,17 @@ export interface components {
             status: string;
             /** Summary */
             summary: string | null;
+        };
+        /**
+         * TaskSendRequest
+         * @description The user's yes to a mail a task has ready.
+         */
+        TaskSendRequest: {
+            /**
+             * Words
+             * @description The mail in their own words; null sends it as shown
+             */
+            words?: string | null;
         };
         /**
          * TaskSnoozeRequest
@@ -21796,6 +21950,10 @@ export type ArtifactKind = components['schemas']['ArtifactKind'];
 export type ArtifactRegistryEntry = components['schemas']['ArtifactRegistryEntry'];
 export type ArtifactRemoveEvent = components['schemas']['ArtifactRemoveEvent'];
 export type ArtifactStatus = components['schemas']['ArtifactStatus'];
+export type AskDraft = components['schemas']['AskDraft'];
+export type AskFact = components['schemas']['AskFact'];
+export type AskGroup = components['schemas']['AskGroup'];
+export type AskMail = components['schemas']['AskMail'];
 export type AsksNotification = components['schemas']['AsksNotification'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
 export type AtTriggerInput = components['schemas']['AtTriggerInput'];
@@ -22508,6 +22666,7 @@ export type TaskResponse = components['schemas']['TaskResponse'];
 export type TaskRunCall = components['schemas']['TaskRunCall'];
 export type TaskRunListResponse = components['schemas']['TaskRunListResponse'];
 export type TaskRunResponse = components['schemas']['TaskRunResponse'];
+export type TaskSendRequest = components['schemas']['TaskSendRequest'];
 export type TaskSnoozeRequest = components['schemas']['TaskSnoozeRequest'];
 export type TaskState = components['schemas']['TaskState'];
 export type TaskTemplateListResponse = components['schemas']['TaskTemplateListResponse'];
@@ -38521,6 +38680,160 @@ export interface operations {
                 "application/json": components["schemas"]["TaskAnswerRequest"];
             };
         };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_send_task_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_take_back_task_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_put_task_ask_off: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Client Error */
             "4XX": {

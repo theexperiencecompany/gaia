@@ -18,6 +18,7 @@ _HEADING = (
 )
 _NEEDS = {
     TaskNeed.APPROVAL: "waits for the user's approval",
+    TaskNeed.DRAFT: "waits for the user to send the mail you drafted",
     TaskNeed.CONNECT: "waits for the user to connect an app",
     TaskNeed.RECONNECT: "waits for the user to sign in to an app again",
     TaskNeed.BLIND: "can't see what it watches",

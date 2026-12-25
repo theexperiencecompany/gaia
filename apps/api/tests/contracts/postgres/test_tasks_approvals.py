@@ -31,7 +31,7 @@ from app.services.hil import ledger_decide
 from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.resume import resume_task_after_approval
 from app.services.question_service import ask_question, open_question_of, resume_with_answer
-from app.services.tasks import reading
+from app.services.tasks.asks import asks_of
 from app.services.tasks.engine.starting import run_now
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
@@ -259,7 +259,7 @@ async def test_ticking_a_task_off_takes_its_card_back(world: World) -> None:
     """You sent the quote yourself and ticked it off: the card stayed, and a yes to it did nothing."""
     task = await _one_off(world)
     approval = await _asks(world, task)
-    assert (await reading.asks_of(ME))[task].id == approval
+    assert (await asks_of(ME, datetime.now(UTC)))[task].id == approval
     await world.change(task, is_done=True)
     await _carry_out_what_is_owed(world)
     assert (await _row(approval)).outcome is ApprovalOutcome.WITHDRAWN

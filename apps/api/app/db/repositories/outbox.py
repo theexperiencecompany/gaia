@@ -40,7 +40,7 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
             await self._scalars(
                 select(func.pg_advisory_xact_lock(OUTBOX_ORDERING_LOCK_CLASS, func.hashtext(key)))
             )
-        rows = [
+        rows: list[dict[str, object]] = [
             self._insert_values(
                 OutboxDocument(
                     effect=item.payload.effect,
@@ -50,6 +50,7 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
                     user_id=user_id,
                 )
             )
+            | {"run_after": func.now() + item.wait}
             for item in owed
         ]
         return await self._rowcount(pg_insert(OutboxRow).values(rows).on_conflict_do_nothing())

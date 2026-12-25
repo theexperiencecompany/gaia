@@ -1,7 +1,7 @@
 """Tasks as stored, and the parts of one the service reads together."""
 
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, tzinfo
 from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -32,6 +32,7 @@ from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
 from app.models.scheduler_models import DeactivationReason
+from app.models.task_ask_models import AskDraft, AskFact, AskMail
 from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import TriggerGate
@@ -635,6 +636,14 @@ class TaskAsk(BaseModel):
     preview: str | None = None
     choices: list[str] = Field(default_factory=list)
     asked_at: datetime
+    #: One sentence on what it is about; None when only the question is known.
+    happened: str | None = None
+    because: str | None = None
+    mail: AskMail | None = None
+    facts: list[AskFact] = Field(default_factory=list)
+    draft: AskDraft | None = None
+    #: Why the last yes did not go out.
+    problem: str | None = None
 
 
 class TaskProgress(ResponseModel):
@@ -671,9 +680,13 @@ class TaskSearchText(BaseModel):
 class TaskParts(BaseModel):
     """What a list needs about each of its tasks, keyed by task id."""
 
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
     triggers: dict[str, list[TaskTriggerDocument]]
     apps: dict[str, list[TaskApp]]
     asks: dict[str, TaskAsk]
+    #: Where the user is, for the days an ask names.
+    zone: tzinfo
     progress: dict[str, TaskProgress]
     runs: dict[str, LatestRun]
     parents: dict[str, str]

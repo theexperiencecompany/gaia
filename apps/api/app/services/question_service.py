@@ -62,7 +62,12 @@ async def ask_question(
 
 
 async def ask_for_task(
-    task: TaskDocument, conversation_id: str, question: str, *, about: str
+    task: TaskDocument,
+    conversation_id: str,
+    question: str,
+    *,
+    about: str,
+    choices: Sequence[str] = (),
 ) -> WaitDocument:
     """Keep a task waiting on a question its own code asks; no agent's thread goes on with the answer."""
     return await _keep(
@@ -73,7 +78,7 @@ async def ask_for_task(
             waiter=WaiterKind.TASK,
             waiter_id=task.id,
         ),
-        WaitUpdate(subject_name=question, stream_id=None, about=about),
+        WaitUpdate(subject_name=question, stream_id=None, about=about, choices=list(choices)),
     )
 
 
