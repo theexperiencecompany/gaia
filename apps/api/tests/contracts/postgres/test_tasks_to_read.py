@@ -14,7 +14,7 @@ from app.constants.tasks import AskGroup, TaskNeed, TaskState
 from app.models.task_models import RunResult
 from app.models.task_record_models import RunRecord
 from app.schemas.tasks import TaskResponse
-from app.services.tasks import reading, writing
+from app.services.tasks import asks, reading, writing
 from app.utils.errors import AppError
 
 NINE = datetime(2027, 1, 4, 9, 0, tzinfo=UTC)
@@ -85,6 +85,11 @@ async def test_it_waits_three_days_and_is_listed_that_long(world: World) -> None
     still = await _listed(world, later=3 * DAY - HOUR)
     assert still[task_id].needs is TaskNeed.READ
     assert await _listed(world, later=3 * DAY + HOUR) == {}
+    done_at = (await reading.require_task(ME, task_id)).completed_at
+    assert done_at is not None
+    (last,) = (await asks.asks_of(ME, done_at + 3 * DAY)).values()
+    assert (last.task_id, last.id, last.kind) == (task_id, task_id, TaskNeed.READ)
+    assert await asks.asks_of(ME, done_at + 3 * DAY + timedelta(microseconds=1)) == {}
 
 
 @pytest.mark.parametrize(

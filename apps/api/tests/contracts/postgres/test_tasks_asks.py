@@ -26,17 +26,18 @@ from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
 from app.models.execute_models import DispatchErrorKind
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
+from app.models.outbox_models import TaskDraftSend
 from app.models.task_ask_models import KeptAsk, KeptAskUpdate
 from app.models.task_models import TaskExtras, TaskUpdate
 from app.schemas.tasks import TaskCreateRequest
 from app.services.mail import thread_reader
 from app.services.outbox.drain import drain_outbox
-from app.services.tasks import writing
+from app.services.tasks import asks, writing
 from app.services.tasks.engine import checks
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import run_now
-from app.services.tasks.jobs.mail_thread import acting, facts as mail_facts
+from app.services.tasks.jobs.mail_thread import acting, facts as mail_facts, sending
 from app.services.tasks.jobs.mail_thread.drafts import DraftResult
 
 ME = FAKE_USER.user_id
@@ -253,6 +254,23 @@ async def test_a_yes_taken_back_sends_nothing_and_shows_the_ask_again(
     assert gmail.tools_used.count(SEND) == 1
 
 
+async def test_an_earlier_yes_that_was_taken_back_never_sends(gmail: Mailbox, page: Page) -> None:
+    """Its work is still owed, and may run while a later yes is held."""
+    await page.send()
+    first = await task_ask_repository.get(page.task_id, user_id=ME)
+    assert first is not None and first.send_at is not None
+    owed = TaskDraftSend(user_id=ME, task_id=page.task_id, send_at=first.send_at)
+    await page.undo()
+    await sending.send_held(owed)
+    await page.send()
+    await sending.send_held(owed)
+    assert _sent(gmail) == []
+    again = await task_ask_repository.get(page.task_id, user_id=ME)
+    assert again is not None and again.send_at is not None
+    await sending.send_held(owed.model_copy(update={"send_at": again.send_at}))
+    assert _sent(gmail) == [OFFER]
+
+
 async def test_it_is_too_late_to_undo_once_the_hold_is_over(
     pg_engine: AsyncEngine, page: Page
 ) -> None:
@@ -425,6 +443,8 @@ async def test_left_for_tomorrow_it_is_back_in_the_morning(page: Page) -> None:
     back_at = kept.remind_at.astimezone(here)
     tomorrow = datetime.now(here).date() + timedelta(days=1)
     assert (back_at.date(), back_at.time()) == (tomorrow, time(8))
+    assert await asks.asks_of(ME, kept.remind_at - timedelta(microseconds=1)) == {}
+    assert (await asks.asks_of(ME, kept.remind_at)).keys() == {page.task_id}
     it_is_morning = KeptAskUpdate(remind_at=datetime.now(UTC) - timedelta(minutes=1))
     await task_ask_repository.update(page.task_id, user_id=ME, update=it_is_morning)
     assert await page.ask() is not None
