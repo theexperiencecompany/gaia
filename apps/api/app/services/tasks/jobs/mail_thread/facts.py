@@ -89,7 +89,7 @@ async def gather(wake: JobRun) -> MailFacts | Nothing:
         return Nothing(GONE, is_over=True)
     if head.is_only_gaias:
         return Nothing(OWN_MAIL, is_over=True)
-    if (ask := await task_ask_repository.get(task.id, user_id=task.user_id)) and ask.send_at:
+    if await task_ask_repository.is_going_out(task.user_id, task.id):
         # The mail they just said yes to stays as they read it; its own message starts the next look.
         return Nothing(GOING_OUT)
     kept = await task_repository.mail_thread(task.id)

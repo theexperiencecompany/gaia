@@ -26,7 +26,7 @@ from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
 from app.models.execute_models import DispatchErrorKind
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
-from app.models.task_ask_models import KeptAskUpdate
+from app.models.task_ask_models import KeptAsk, KeptAskUpdate
 from app.models.task_models import TaskExtras, TaskUpdate
 from app.schemas.tasks import TaskCreateRequest
 from app.services.mail import thread_reader
@@ -36,7 +36,8 @@ from app.services.tasks.engine import checks
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import run_now
-from app.services.tasks.jobs.mail_thread import facts as mail_facts
+from app.services.tasks.jobs.mail_thread import acting, facts as mail_facts
+from app.services.tasks.jobs.mail_thread.drafts import DraftResult
 
 ME = FAKE_USER.user_id
 KOLKATA = "Asia/Kolkata"
@@ -161,6 +162,11 @@ async def _the_hold_is_over(db: AsyncEngine) -> dict[OutboxOutcome, int]:
     return dict(await drain_outbox())
 
 
+def _sent(gmail: Mailbox) -> list[object]:
+    """Return the words of each mail that left, never those of a draft."""
+    return [mail["snippet"] for mail in gmail.threads[THREAD] if mail["labelIds"] == ["SENT"]]
+
+
 async def test_an_email_that_wants_an_answer_is_shown_as_one_line_with_its_proof(
     page: Page,
 ) -> None:
@@ -211,7 +217,7 @@ async def test_a_yes_is_held_and_then_sends_exactly_what_was_shown(
     assert await _the_hold_is_over(pg_engine) == {OutboxOutcome.DONE: 1}
 
     assert gmail.tools_used.count(SEND) == 1
-    assert gmail.threads[THREAD][-1]["snippet"] == OFFER
+    assert _sent(gmail) == [OFFER]
     assert gmail.drafts(THREAD) == []
     assert await page.ask() is None
     task = await task_repository.get(page.task_id, user_id=ME)
@@ -268,7 +274,7 @@ async def test_the_users_own_words_go_out_in_place_of_gaias(
         "Re: Floor plan",
         THREAD,
     )
-    assert gmail.threads[THREAD][-1]["snippet"] == "Hi Dana, $80,000 and we sign today."
+    assert _sent(gmail) == ["Hi Dana, $80,000 and we sign today."]
 
 
 async def test_words_put_in_before_a_try_broke_off_are_not_taken_for_a_change_in_gmail(
@@ -284,7 +290,7 @@ async def test_words_put_in_before_a_try_broke_off_are_not_taken_for_a_change_in
     assert gmail.tools_used[-2:] == [UPDATE, SEND]
     gmail.after_write, gmail.fails_with = None, None
     assert await _the_hold_is_over(pg_engine) == {OutboxOutcome.DONE: 1}
-    assert gmail.threads[THREAD][-1]["snippet"] == "Hi Dana, $80,000 and we sign today."
+    assert _sent(gmail) == ["Hi Dana, $80,000 and we sign today."]
     assert gmail.tools_used.count(UPDATE) == 1
 
 
@@ -344,7 +350,71 @@ async def test_new_mail_during_the_hold_never_changes_what_goes_out(
     gmail.says = [decision(draft="write", draft_text="Fine, $90,000.")]
     await page.look()
     await _the_hold_is_over(pg_engine)
-    assert gmail.threads[THREAD][-1]["snippet"] == OFFER
+    assert _sent(gmail) == [OFFER]
+
+
+async def test_a_yes_given_while_gaia_reads_newer_mail_still_sends_what_was_shown(
+    pg_engine: AsyncEngine, gmail: Mailbox, page: Page
+) -> None:
+    async def _press_send() -> None:
+        await page.send()
+
+    gmail.receive(THREAD, datetime.now(UTC), sender=DANA, body="Any news?")
+    gmail.says = [decision(draft="write", draft_text="Not yet.")]
+    gmail.while_it_thinks = _press_send
+    await page.look()
+    assert await _the_hold_is_over(pg_engine) == {OutboxOutcome.DONE: 1}
+    assert _sent(gmail) == [OFFER]
+
+
+def _press_send_as_it_acts(page: Page, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have the user say yes in the instant between GAIA's last check and its own change."""
+    change = acting.change_draft
+
+    async def _after_a_yes(*args: Any, **kwargs: Any) -> DraftResult:
+        await page.send()
+        return await change(*args, **kwargs)
+
+    monkeypatch.setattr(acting, "change_draft", _after_a_yes)
+
+
+async def test_a_yes_overtaken_by_a_rewrite_comes_back_to_be_read_again(
+    pg_engine: AsyncEngine, gmail: Mailbox, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _press_send_as_it_acts(page, monkeypatch)
+    gmail.receive(THREAD, datetime.now(UTC), sender=DANA, body="Any news?")
+    gmail.says = [decision(draft="write", draft_text="Not yet.")]
+    await page.look()
+    await _the_hold_is_over(pg_engine)
+    assert _sent(gmail) == []
+    ask = await page.ask()
+    assert ask is not None
+    assert (ask["draft"]["body"], ask["problem"]) == (
+        "Not yet.",
+        "GAIA rewrote this before it went out. Read it again first.",
+    )
+
+
+async def test_a_yes_to_a_draft_gaia_leaves_as_it_is_sends_it(
+    pg_engine: AsyncEngine, gmail: Mailbox, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _press_send_as_it_acts(page, monkeypatch)
+    gmail.receive(THREAD, datetime.now(UTC), sender=DANA, body="Any news?")
+    gmail.says = [STILL_FITS]
+    await page.look()
+    assert await _the_hold_is_over(pg_engine) == {OutboxOutcome.DONE: 1}
+    assert _sent(gmail) == [OFFER]
+
+
+async def test_nothing_else_a_task_asks_takes_a_yes_away(
+    pg_engine: AsyncEngine, gmail: Mailbox, page: Page
+) -> None:
+    await page.send()
+    await task_ask_repository.keep(
+        KeptAsk(user_id=ME, task_id=page.task_id, happened="It is done.", question="Take a look?")
+    )
+    assert await _the_hold_is_over(pg_engine) == {OutboxOutcome.DONE: 1}
+    assert _sent(gmail) == [OFFER]
 
 
 async def test_left_for_tomorrow_it_is_back_in_the_morning(page: Page) -> None:

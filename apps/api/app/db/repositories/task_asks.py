@@ -47,14 +47,23 @@ class TaskAskRepository(UserScopedPostgresRepository[KeptAsk, KeptAskUpdate]):
         return gone > 0
 
     async def keep(self, ask: KeptAsk) -> None:
-        """Keep a task's ask in place of the one it had."""
+        """Keep a task's ask in place of the one it had, unless that is a mail on its way out."""
         row = self._insert_values(ask)
         kept = pg_insert(TaskAskRow).values(row)
         await self._execute(
             kept.on_conflict_do_update(
                 index_elements=[TaskAskRow.task_id],
                 set_={name: kept.excluded[name] for name in row if name != self.identity_field},
+                where=TaskAskRow.send_at.is_(None),
             )
+        )
+
+    async def is_going_out(self, user_id: str, task_id: str) -> bool:
+        """Whether the user said yes to a task's mail and it has not left yet."""
+        return await self._exists(
+            TaskAskRow.user_id == user_id,
+            TaskAskRow.task_id == task_id,
+            TaskAskRow.send_at.is_not(None),
         )
 
     async def hold_to_send(self, ask: KeptAsk, draft: AskDraft) -> KeptAsk | None:

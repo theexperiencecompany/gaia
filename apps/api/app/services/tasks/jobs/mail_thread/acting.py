@@ -29,7 +29,12 @@ from app.services.tasks.jobs.mail_thread.drafts import (
     change_draft,
     draft_as_read,
 )
-from app.services.tasks.jobs.mail_thread.facts import MailFacts, thread_of, written_out
+from app.services.tasks.jobs.mail_thread.facts import (
+    GOING_OUT,
+    MailFacts,
+    thread_of,
+    written_out,
+)
 from app.services.tasks.jobs.mail_thread.new_mail import follow_new_mail, listen_for_new_mail
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
 from app.services.tasks.jobs.mail_thread.states import FLAGS
@@ -46,12 +51,19 @@ from app.utils.general_utils import clip_text
 
 #: How much of the thread the agent is given beside its work.
 _THREAD_LEFT_OVER_MAX_CHARS = 12_000
+_REWRITTEN = "GAIA rewrote this before it went out. Read it again first."
 #: States in which the user owes nothing, so what GAIA asked them no longer matters.
 _NOTHING_OWED = frozenset({ThreadState.DONE, ThreadState.WAITING_FOR_REPLY})
 
 
 async def act(wake: JobRun, facts: MailFacts, decision: MailDecision, writer: Writer) -> str:
-    """Change the draft, then keep, plan, ask and tell all together."""
+    """Change the draft, then keep, plan, ask and tell all together.
+
+    Nothing of it is done once the user said yes to the mail they were shown: it goes out as they
+    read it, and its own message starts the next look.
+    """
+    if await task_ask_repository.is_going_out(wake.task.user_id, wake.task.id):
+        return GOING_OUT
     if facts.standing is DraftStanding.SENT:
         await follow_new_mail(wake.task, facts.kept, wake.zone_name)
     draft = await change_draft(facts, decision, writer, thread_id=thread_of(wake.task))
@@ -85,6 +97,13 @@ class _Look:
         return self.facts.kept.nudged_for if self.facts.kept is not None else None
 
     @property
+    def changed_the_draft(self) -> bool:
+        """Whether Gmail holds another draft of GAIA's than when the look began, or none."""
+        before = self.facts.kept.draft if self.facts.kept is not None else None
+        now = self.draft.saved
+        return (before and before.draft_message_id) != (now and now.draft_message_id)
+
+    @property
     def asked_for(self) -> str | None:
         """Return the message the user was last asked something about, before this look."""
         return self.facts.kept.asked_for if self.facts.kept is not None else None
@@ -103,9 +122,11 @@ class _Look:
 
 @unit_of_work
 async def _settle(wake: JobRun, look: _Look) -> None:
-    """Store the look whole; a task closed while it went on keeps nothing of it."""
+    """Store the look whole; a task closed, or a draft said yes to, while it went on keeps nothing of it."""
     task = await task_repository.lock(wake.task.id, user_id=wake.task.user_id)
     if task is None or task.completed_at is not None:
+        return
+    if not look.changed_the_draft and await task_ask_repository.is_going_out(task.user_id, task.id):
         return
     newest = look.facts.newest.id
     is_told = look.is_told_now and task.delivery is not TaskDelivery.SILENT
@@ -156,10 +177,12 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
     """Keep what the user is shown of the thread while something on it waits for them, and drop it once nothing does."""
     decision = look.decision
     before = await task_ask_repository.get(task.id, user_id=task.user_id)
+    # The yes was to a draft this look changed in the meantime, so it no longer counts.
+    is_overtaken = before is not None and before.send_at is not None
     mail = _mail_that_waits(look, before)
     is_still_asked = look.facts.open_question is not None and decision.state not in _NOTHING_OWED
     is_over = mail is None and before is not None and before.draft is not None
-    if is_over or not (mail or asked or is_still_asked):
+    if is_over or is_overtaken or not (mail or asked or is_still_asked):
         await task_ask_repository.delete(task.id, user_id=task.user_id)
     happened = decision.happened.strip()
     question = (decision.send_question if mail else decision.question).strip()
@@ -177,6 +200,7 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
             facts=proven_facts(decision, look.facts, mail=mail.body if mail else ""),
             draft=mail,
             commits=mail is not None and decision.commits,
+            problem=_REWRITTEN if mail and is_overtaken else None,
             # Put off until tomorrow, it comes back sooner when the thread moved.
             remind_at=before.remind_at if before and not look.facts.is_news else None,
         )
