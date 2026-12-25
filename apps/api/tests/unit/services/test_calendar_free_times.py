@@ -17,9 +17,11 @@ ZONE = Timezone.parse_strict("Asia/Kolkata").tzinfo
 FRIDAY = datetime(2027, 1, 8, 9, 40, tzinfo=UTC)
 
 
-def _event(start: str, end: str) -> GoogleCalendarEventResource:
+def _event(start: str, end: str, transparency: str = "opaque") -> GoogleCalendarEventResource:
     key = "dateTime" if "T" in start else "date"
-    return GoogleCalendarEventResource.model_validate({"start": {key: start}, "end": {key: end}})
+    return GoogleCalendarEventResource.model_validate(
+        {"start": {key: start}, "end": {key: end}, "transparency": transparency}
+    )
 
 
 def _said(events: list[GoogleCalendarEventResource], now: datetime = FRIDAY) -> list[str]:
@@ -82,10 +84,12 @@ def test_a_meeting_over_the_whole_day_leaves_nothing_and_a_note_on_the_day_takes
     free = _said(
         [
             _event("2027-01-11T08:00:00+05:30", "2027-01-11T20:00:00+05:30"),
-            _event("2027-01-12", "2027-01-13"),
+            _event("2027-01-12", "2027-01-13", transparency="transparent"),
+            # A day off, which their calendar shows as busy.
+            _event("2027-01-13", "2027-01-14"),
         ]
     )
-    assert free[1] == "Tue 09:00-19:00"
+    assert free[1:3] == ["Tue 09:00-19:00", "Thu 09:00-19:00"]
 
 
 def test_meetings_end_to_end_leave_what_lies_around_them() -> None:
