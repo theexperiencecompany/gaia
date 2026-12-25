@@ -671,3 +671,17 @@ async def test_the_emails_naming_a_person_are_theirs_and_every_one_about_them(
     assert await outbox_repository.delete_emails_naming(gone, address) == len(naming)
     left = set(await _rows(pg_engine, "SELECT key FROM outbox"))
     assert left == {("T-kept",), ("a-longer-address",), ("someone-elses",)}
+
+
+async def test_work_owed_for_later_is_left_alone_until_then(
+    pg_engine: AsyncEngine, ran: AsyncMock
+) -> None:
+    (now,), (later,) = _support_emails("T-now"), _support_emails("T-later")
+    waits = later.model_copy(update={"wait": timedelta(minutes=5)})
+    await outbox_repository.add([now, waits], user_id=None)
+    assert await drain_outbox() == {OutboxOutcome.DONE: 1}
+    assert last_await(ran).args[0]["ticket_id"] == "T-now"
+    ((wait,),) = await _rows(
+        pg_engine, "SELECT run_after - created_at FROM outbox WHERE key = 'T-later'"
+    )
+    assert wait == timedelta(minutes=5)

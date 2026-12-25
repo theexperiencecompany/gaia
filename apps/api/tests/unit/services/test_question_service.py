@@ -99,7 +99,9 @@ class TestAsking:
             patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=kept)) as keep,
             patch(f"{MODULE}.capture") as capture,
         ):
-            asked = await ask_for_task(task, "task-chat", "Which day?", about="Priya")
+            asked = await ask_for_task(
+                task, "task-chat", "Which day?", about="Priya", choices=("Monday", "Friday")
+            )
 
         assert asked is kept
         keep.assert_awaited_once_with(
@@ -110,7 +112,12 @@ class TestAsking:
                 waiter=WaiterKind.TASK,
                 waiter_id=task.id,
             ),
-            WaitUpdate(subject_name="Which day?", stream_id=None, about="Priya"),
+            WaitUpdate(
+                subject_name="Which day?",
+                stream_id=None,
+                about="Priya",
+                choices=["Monday", "Friday"],
+            ),
         )
         capture.assert_called_once_with(UserId(USER), QuestionAsked(waiter="task"))
 
