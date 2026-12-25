@@ -240,6 +240,26 @@ async def test_a_price_already_past_its_limit_is_shown_as_it_is(web: Web) -> Non
     assert (read.reading, read.question) == ("$80", None)
 
 
+async def test_what_the_model_leaves_blank_is_left_out(web: Web) -> None:
+    """A model sends "" for the parts it has no use for, and a blank question asks nothing."""
+    blank = dict.fromkeys(("question", "counts", "which_list", "by"), " ")
+    _set_up(web, **blank)
+    read = await _read()
+    assert (read.question, read.reading) == (None, "$120")
+    web.model.says["task_watch_plan"] = {
+        "urls": [SHOP],
+        "question": "",
+        "reply_from": "",
+        "reply_by": "",
+    }
+    read = await _read(None)
+    assert (read.question, read.reading) == (None, "$120")
+    _set_up(web, kind="state", value="", counts="", question="", direction="", limit="")
+    read = await _read(said="open")
+    assert read.watch is not None
+    assert read.watch.condition.target == "tell me when it is open"
+
+
 @pytest.mark.parametrize("url", ["the desk page", "", "http://127.0.0.1/admin"])
 async def test_an_address_that_is_none_is_a_no(web: Web, url: str) -> None:
     web.says[url] = ValueError("not a public address")

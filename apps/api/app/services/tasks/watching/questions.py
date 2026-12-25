@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from string import ascii_uppercase
-from typing import Final, Literal, TypeVar
+from typing import Annotated, Final, Literal, TypeVar
 
 from pydantic import AwareDatetime, BaseModel
 
@@ -18,6 +18,7 @@ from app.agents.prompts.watch_prompts import (
     WATCH_PLAN_PROMPT,
     WATCH_SETUP_PROMPT,
 )
+from app.models.field_types import LEFT_OUT_IF_BLANK
 from app.models.task_models import TaskWatch
 from app.models.watch_models import WatchPick
 from app.services.hil.utils import untrusted_fence
@@ -48,6 +49,11 @@ ENTRIES_ASKED: Final = 60
 NEWS_ASKED: Final = 40
 
 
+#: Parts of an answer a model has no use for come back blank as often as left out.
+_MaybeText = Annotated[str | None, LEFT_OUT_IF_BLANK]
+_MaybeTime = Annotated[AwareDatetime | None, LEFT_OUT_IF_BLANK]
+
+
 class Plan(BaseModel):
     """Where a sentence without a page may be seen."""
 
@@ -55,9 +61,9 @@ class Plan(BaseModel):
     search: str
     is_everywhere: bool
     needs_sign_in: bool
-    reply_from: str | None
-    reply_by: AwareDatetime | None
-    question: str | None
+    reply_from: _MaybeText
+    reply_by: _MaybeTime
+    question: _MaybeText
 
 
 class SetUp(BaseModel):
@@ -66,19 +72,19 @@ class SetUp(BaseModel):
     kind: Literal["number", "state", "list", "uptime", "elsewhere"]
     label: str
     lines: list[int]
-    which_list: str | None
-    value: str | None
-    direction: Literal["below", "above"] | None
-    limit: float | None
-    counts: str | None
+    which_list: _MaybeText
+    value: _MaybeText
+    direction: Annotated[Literal["below", "above"] | None, LEFT_OUT_IF_BLANK]
+    limit: Annotated[float | None, LEFT_OUT_IF_BLANK]
+    counts: _MaybeText
     every_change: bool
     states: list[str]
     final_states: list[str]
     is_true_now: bool
     shows_new: bool
-    by: AwareDatetime | None
+    by: _MaybeTime
     every_minutes: int
-    question: str | None
+    question: _MaybeText
 
 
 class Sight(BaseModel):
@@ -87,7 +93,7 @@ class Sight(BaseModel):
     page_is_about: str
     same_thing: bool
     lines: list[int]
-    value: str | None
+    value: _MaybeText
     happened: Literal["yes", "mixed", "no", "cannot_tell"]
     is_over: bool
     why: str
@@ -98,8 +104,8 @@ class ListSight(BaseModel):
 
     page_is_about: str
     same_thing: bool
-    which_list: str | None
-    empty_line: int | None
+    which_list: _MaybeText
+    empty_line: Annotated[int | None, LEFT_OUT_IF_BLANK]
     why: str
 
 
@@ -113,7 +119,7 @@ class Counted(BaseModel):
 class News(BaseModel):
     """Whether lines new elsewhere on a page say it happened."""
 
-    line: int | None
+    line: Annotated[int | None, LEFT_OUT_IF_BLANK]
     happened: bool
     why: str
 
