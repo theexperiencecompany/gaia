@@ -45,6 +45,7 @@ from app.models.workflow_models import TriggerType
 from app.services.hil.their_words import TheirWords
 from app.services.tasks.engine import agent
 from app.services.tasks.engine.agent import do_with_agent, go_on_with_agent
+from app.utils.general_utils import clip_text
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
 from shared.py.conversation_wire import ReplyOutcome
@@ -265,7 +266,7 @@ async def test_a_run_whose_task_was_deleted_meanwhile_tells_nobody(world: Simple
 
     assert ended is not None
     assert (ended.delivery, ended.is_waiting) == (None, True)
-    assert ended.summary is not None and len(ended.summary) <= TASK_RUN_SUMMARY_MAX_CHARS
+    assert ended.summary == clip_text("x" * 3000, TASK_RUN_SUMMARY_MAX_CHARS)
     world.deliver.assert_not_awaited()
 
 
