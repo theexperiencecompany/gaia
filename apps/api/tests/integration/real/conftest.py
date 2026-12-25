@@ -8,9 +8,9 @@ The repository layer reaches Postgres through one seam, get_postgresql_engine, w
 pg_engine points at a per-test engine. Redis gets a real connection patched into
 redis_cache the same way.
 
-The shared DB connection fixtures (redis_url, postgres_url, pg_engine, real_redis)
-live in tests/integration/real/db_fixtures.py — the e2e suite's
-real-infra tests (tests/e2e/test_hil_*_e2e.py) import the same fixtures.
+The shared store fixtures (redis_url, postgres_url, pg_engine, real_redis, checkpointer_manager)
+live in tests/integration/real/db_fixtures.py; tests/integration/conftest.py registers them
+for every integration suite, tests/e2e/conftest.py for the e2e one.
 """
 
 from __future__ import annotations
@@ -45,7 +45,6 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncEngine
 import uvicorn
 
-from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware
 from app.constants.cache import (
     SUBSCRIPTION_PLAN_CACHE_PREFIX,
@@ -73,13 +72,6 @@ from tests.helpers import (
     ensure_postgres_user,
     log_history,
     pick_free_port,
-    worker_redis_url,
-)
-from tests.integration.real.db_fixtures import (
-    pg_engine,
-    postgres_url,
-    real_redis,
-    redis_url,
 )
 from tests.integration.real.ledger_fixtures import edges
 from tests.real_services import mark_real_services
@@ -92,13 +84,7 @@ from tests.unit.services.conversation.runtime_doubles import (
     TickGate,
 )
 
-__all__ = [
-    "edges",
-    "pg_engine",
-    "postgres_url",
-    "real_redis",
-    "redis_url",
-]
+__all__ = ["edges"]
 
 
 @pytest.fixture(autouse=True)
@@ -145,7 +131,7 @@ def conversation_runtime(
 @pytest.fixture
 async def arq_pool(redis_url: str, real_redis: Redis) -> AsyncIterator[ArqRedis]:
     """Give each test's loop its own ARQ pool: linking a chat platform queues the day-zero hello."""
-    pool = ArqRedis.from_url(worker_redis_url(redis_url))
+    pool = ArqRedis.from_url(redis_url)
     with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
         yield pool
     await pool.aclose()
@@ -417,15 +403,6 @@ async def make_user(real_redis: Redis) -> AsyncIterator[Callable[[], Awaitable[s
 async def user_id(make_user: Callable[[], Awaitable[str]]) -> str:
     """Seed a todo owner as a real users row, as require_owner demands; deleting it cascades to its todos."""
     return await make_user()
-
-
-@pytest.fixture
-async def manager(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
-    """Yield a real Postgres checkpointer for a comms graph built in the test."""
-    mgr = CheckpointerManager(conninfo=postgres_url)
-    await mgr.setup()
-    yield mgr
-    await mgr.close()
 
 
 @pytest.fixture

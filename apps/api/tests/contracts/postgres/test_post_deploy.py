@@ -17,7 +17,6 @@ from tests.factories import make_user_id
 from tests.helpers import (
     ensure_postgres_user,
     worker_database_url,
-    worker_redis_url,
 )
 
 from app.config.settings import settings
@@ -204,7 +203,7 @@ async def test_a_workflow_a_release_step_arms_is_queued_in_arq_at_once(
     pg_engine: AsyncEngine,
 ) -> None:
     """Regression: the release job had no ARQ pool, so every workflow it activated went unqueued."""
-    monkeypatch.setattr(settings, "REDIS_URL", worker_redis_url(redis_url))
+    monkeypatch.setattr(settings, "REDIS_URL", redis_url)
     owner = make_user_id()
     await ensure_postgres_user(pg_engine, owner)
     workflow = await workflow_repository.create(

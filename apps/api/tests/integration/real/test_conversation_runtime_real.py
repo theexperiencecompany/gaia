@@ -482,7 +482,7 @@ def _now() -> datetime:
 
 @pytest.fixture
 async def rig_for(
-    manager: CheckpointerManager,
+    checkpointer_manager: CheckpointerManager,
     make_conversation: Callable[..., Awaitable[str]],
     user_id: str,
     real_redis: Redis,
@@ -522,7 +522,7 @@ async def rig_for(
             holder.append(ports)
             install_runtime_ports(ports)
             graph = await stack.enter_async_context(
-                comms_graph([], model=model, checkpointer_manager=manager)
+                comms_graph([], model=model, checkpointer_manager=checkpointer_manager)
             )
             stack.enter_context(patched_graph(graph))
             # The harness swaps in a fake Redis; this suite runs on the real one.
