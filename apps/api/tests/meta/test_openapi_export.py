@@ -145,6 +145,11 @@ def test_a_unions_discriminator_follows_the_rename_and_is_checked() -> None:
     assert mapping == {"note": "#/components/schemas/NoteInput"}
 
 
+def test_a_model_with_a_field_named_mapping_is_no_union() -> None:
+    fields = {"propertyName": {"type": "string"}, "mapping": {"type": "object", "title": "Mapping"}}
+    assert_refs_resolve(_document({"Column": {"type": "object", "properties": fields}}))
+
+
 def test_importing_the_guards_leaves_the_environment_alone() -> None:
     """Regression: the export selected self-host in os.environ at import, flipping later tests to it."""
     probe = subprocess.run(
