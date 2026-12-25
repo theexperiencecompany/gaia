@@ -1,8 +1,8 @@
 """Redis caching decorators with type-safe model support.
 
 Cacheable: key_pattern/key_generator/smart_hash pick how the key is built;
-model gives typed serialization via Pydantic; a result that reports itself
-degraded is returned but never stored. ServeStale: the last result stands in
+the function's return annotation is the type a hit is read back as; a result that
+reports itself degraded is returned but never stored. ServeStale: the last result stands in
 when a refresh raises. CacheInvalidator:
 key_patterns/key_generator/key clear related entries once a write succeeds.
 """
@@ -49,26 +49,19 @@ class DegradableResult(Protocol):
 
 
 class Cacheable:
-    """Caching decorator with three key-generation strategies: smart_hash, key_pattern, or key_generator.
-
-    model swaps TypeAdapter(Any) for TypeAdapter(model), validating and
-    typing cached data (works with List[Model], Optional[Model], etc.).
-    """
+    """Caching decorator with three key-generation strategies: smart_hash, key_pattern, or key_generator."""
 
     def __init__(
         self,
         key_pattern: str | None = None,
         key_generator: _KeyGenerator | None = None,
         ttl: int = ONE_YEAR_TTL,
-        model: type[object] | None = None,
         smart_hash: bool = False,
         namespace: str = "api",
     ) -> None:
         """Initialize the cache decorator.
 
         key_pattern: a literal without placeholders acts as a static key.
-        model: uses TypeAdapter(model) instead of TypeAdapter(Any) for typed
-        (de)serialization.
         """
         if not key_pattern and not key_generator and not smart_hash:
             raise ValueError("Either key_pattern, key_generator, or smart_hash must be provided.")
@@ -77,7 +70,6 @@ class Cacheable:
         self.smart_hash = smart_hash
         self.namespace = namespace
         self.ttl = ttl
-        self.model = model
 
     async def _cache_key(
         self,
@@ -104,16 +96,16 @@ class Cacheable:
         self, func: Callable[P, Coroutine[object, object, R]]
     ) -> Callable[P, Coroutine[object, object, R]]:
         """Wrap func with caching."""
+        model = _result_type(func)
 
         @functools.wraps(func)
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             cache_key = await self._cache_key(callable_name(func), func, args, kwargs)
 
-            cached_value = await get_cache(cache_key, self.model)
+            cached_value = await get_cache(cache_key, model)
             if cached_value is not None:
                 log.debug(f"{LogTag.API} Cache hit for key", cache_key=cache_key)
-                # What went into the cache came out of this same `func`.
-                return cast(R, cached_value)
+                return cached_value
 
             result = await func(*args, **kwargs)
 
@@ -123,7 +115,7 @@ class Cacheable:
                 return result
             log.debug(f"{LogTag.API} Setting cache for key", cache_key=cache_key)
 
-            await set_cache(key=cache_key, value=result, ttl=self.ttl, model=self.model)
+            await set_cache(key=cache_key, value=result, ttl=self.ttl, model=model)
 
             return result
 
@@ -141,25 +133,24 @@ class ServeStale:
         self,
         key: str,
         errors: tuple[type[Exception], ...],
-        model: type[object],
         ttl: int = ONE_YEAR_TTL,
     ) -> None:
         self.key = key
         self.errors = errors
-        self.model = model
         self.ttl = ttl
 
     def __call__(
         self, func: Callable[P, Coroutine[object, object, R]]
     ) -> Callable[P, Coroutine[object, object, R]]:
         """Wrap func with the stale fallback; still a coroutine function, so Cacheable can wrap it."""
+        model = _result_type(func)
 
         @functools.wraps(func)
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             try:
                 result = await func(*args, **kwargs)
             except self.errors as exc:
-                stale = await get_cache(self.key, self.model)
+                stale = await get_cache(self.key, model)
                 if stale is None:
                     raise
                 log.warning(
@@ -168,8 +159,8 @@ class ServeStale:
                     error_type=type(exc).__name__,
                     error=str(exc),
                 )
-                return cast(R, stale)
-            await set_cache(key=self.key, value=result, ttl=self.ttl, model=self.model)
+                return stale
+            await set_cache(key=self.key, value=result, ttl=self.ttl, model=model)
             return result
 
         return wrapper
@@ -249,6 +240,14 @@ class CacheInvalidator:
             return result
 
         return wrapper
+
+
+def _result_type(func: Callable[P, Coroutine[object, object, R]]) -> type[R]:
+    """Return the type func is annotated to return, which a stored result is read back as."""
+    annotation = inspect.signature(func, eval_str=True).return_annotation
+    if annotation is inspect.Signature.empty:
+        raise TypeError(f"{callable_name(func)} must annotate its return type to be cached")
+    return cast("type[R]", annotation)
 
 
 def _pattern_to_key(pattern: str, arguments: Mapping[str, object]) -> str:

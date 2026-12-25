@@ -18,7 +18,7 @@ import type { MyIntegrationItem } from "@shared/api/generated";
 import shuffle from "lodash/shuffle";
 import type React from "react";
 import { useMemo } from "react";
-
+import { Press } from "@/components/card-kit/press";
 import { ChevronRight } from "@/components/shared/icons";
 import { useFittingIconCount } from "@/features/chat/hooks/useFittingIconCount";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -63,10 +63,9 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
         >
           <div className="h-20.5 rounded-full bg-panel transition-colors duration-200 group-hover:bg-card-hover" />
         </div>
-        <button
-          type="button"
+        <Press
           className="relative flex w-full items-center gap-3 rounded-full px-8 py-2 text-xs text-ink-ghost transition-colors hover:text-ink-muted pointer-events-auto cursor-pointer"
-          onClick={onToggleSlashCommand}
+          onPress={onToggleSlashCommand}
         >
           <span className="text-xs whitespace-nowrap shrink-0">
             Connect your tools to GAIA
@@ -94,7 +93,7 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
             )}
           </div>
           <ChevronRight width={18} height={18} className="shrink-0" />
-        </button>
+        </Press>
       </div>
     </div>
   );

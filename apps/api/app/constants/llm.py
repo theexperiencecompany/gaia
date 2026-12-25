@@ -287,6 +287,8 @@ TOOL_TIMEOUT_BACKSTOP_BUFFER_SECONDS = 15
 # sample: one turn's callback list is shared by the comms call and its title,
 # follow-up and memory side calls, which the run-level agent name cannot separate.
 LLM_LABEL_METADATA_KEY: Final = "llm_label"
+#: The llm_calls agent_name of a history summary, so its spend and duration can be read apart.
+HISTORY_FOLD_LABEL: Final = "history_fold"
 
 # Attempts for the model-level transient-error retry before the caller falls back
 # to the default model (see with_llm_retry in app/agents/llm/client.py).

@@ -177,6 +177,8 @@ export const inputVariants = tv({
       sunken: "gaia-input-sunken",
       // a block of writing on a card: 16px corners, 14px inset, no ring
       filled: "gaia-input-filled",
+      /** The chat message box: bare, with room round the words. */
+      composer: "gaia-input-bare px-3 py-2 shadow-none focus:ring-0",
       transparent: "gaia-input-transparent",
       underlined: "gaia-input-underlined",
       translucent: "gaia-input-translucent",
@@ -196,7 +198,11 @@ export const inputVariants = tv({
 /** A Table root's surface: card is v2's default wrapper (16px padded inset card), plain v2's removeWrapper; gaia.css. */
 export const tableVariants = tv({
   variants: {
-    surface: { card: "gaia-table-card", plain: "gaia-table-plain" },
+    surface: {
+      card: "gaia-table-card",
+      flush: "gaia-table-flush bg-card",
+      plain: "gaia-table-plain",
+    },
     /** Pins the first column while the rest scroll sideways, on the page background. */
     stickyFirstColumn: { true: "gaia-table-sticky-first" },
   },
@@ -242,6 +248,14 @@ export const overlayVariants = tv({
       bare: "gaia-overlay-bare",
     },
     backdrop: { none: "", opaque: "gaia-overlay-opaque" },
+    /** none: content that runs to the edge, such as a link's picture. */
+    inset: { default: "", none: "p-0" },
   },
-  defaultVariants: { surface: "default", backdrop: "none" },
+  defaultVariants: { surface: "default", backdrop: "none", inset: "default" },
+});
+
+/** A radio laid out as a selectable row, filled when picked. */
+export const radioVariants = tv({
+  variants: { look: { default: "", row: "rounded-xl p-2.5" } },
+  defaultVariants: { look: "default" },
 });

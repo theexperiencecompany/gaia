@@ -9,7 +9,6 @@ import pytest
 
 from app.api.v1.endpoints.mobile_auth import (
     QR_TTL_SECONDS,
-    PhoneIdentity,
     QrClaimRequest,
     claim_qr_login,
     create_qr_login,
@@ -19,7 +18,7 @@ from app.api.v1.endpoints.mobile_auth import (
 from app.api.v1.middleware.entitlement_allowlist import is_free_path
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.models.device_token_models import PlatformType
-from app.models.mobile_device_models import MobileDeviceLink
+from app.models.mobile_device_models import MobileDeviceLink, PhoneIdentity
 from app.utils.mobile_device_tokens import hash_mobile_device_token, is_mobile_device_token
 from tests.conftest import FAKE_USER
 from tests.helpers import captured_wide_event, last_await
@@ -28,7 +27,7 @@ pytestmark = pytest.mark.unit
 
 _QR_URL = "/api/v1/mobile-auth/qr"
 _CLAIM_URL = "/api/v1/mobile-auth/qr/claim"
-_RECORD_LINK = "app.api.v1.endpoints.mobile_auth.mobile_devices_repository.record_link"
+_RECORD_LINK = "app.services.mobile_device_service.mobile_devices_repository.record_link"
 _LINK_URL = "/api/v1/mobile-auth/link"
 _AUDIT = "app.api.v1.endpoints.mobile_auth.log.audit"
 _UNLINK = "app.api.v1.endpoints.mobile_auth.unlink_phone"

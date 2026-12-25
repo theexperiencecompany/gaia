@@ -8,6 +8,7 @@
 
 import { Input, ListBox, Select } from "@heroui/react";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
@@ -142,13 +143,12 @@ export function LinearSettings({
             </ListBox>
           </Select.Popover>
         </Select>
-        <button
-          type="button"
-          onClick={() => setUseManualInput(true)}
+        <Press
+          onPress={() => setUseManualInput(true)}
           className="text-xs text-accent hover:underline"
         >
           Or enter manually
-        </button>
+        </Press>
       </div>
     );
   } else {
@@ -162,13 +162,12 @@ export function LinearSettings({
           className="w-full"
         />
         {teamOptions.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setUseManualInput(false)}
+          <Press
+            onPress={() => setUseManualInput(false)}
             className="text-xs text-accent hover:underline"
           >
             Or select from list
-          </button>
+          </Press>
         ) : null}
       </div>
     );

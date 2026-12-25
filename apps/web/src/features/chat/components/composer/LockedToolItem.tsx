@@ -1,6 +1,7 @@
 import { SquareLock01Icon } from "@icons";
 import { formatToolName } from "@shared/utils";
 import type React from "react";
+import { Press } from "@/components/card-kit/press";
 import type { ToolInfo } from "@/features/chat/api/toolsApi";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 
@@ -14,11 +15,10 @@ export const LockedToolItem: React.FC<LockedToolItemProps> = ({
   onConnect,
 }) => {
   return (
-    <button
-      type="button"
+    <Press
       aria-label={`Connect ${tool.display_name} to use ${formatToolName(tool.name)}`}
       className="group relative mx-2 mb-1 block w-[calc(100%_-_1rem)] cursor-pointer text-left"
-      onClick={onConnect}
+      onPress={onConnect}
     >
       {/* Overlay */}
       <div className="absolute inset-0 z-10" />
@@ -57,6 +57,6 @@ export const LockedToolItem: React.FC<LockedToolItemProps> = ({
           </div>
         </div>
       </div>
-    </button>
+    </Press>
   );
 };

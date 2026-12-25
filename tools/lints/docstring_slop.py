@@ -46,7 +46,7 @@ from pathlib import Path
 import re
 from typing import NamedTuple, TypedDict, TypeGuard, cast
 
-from _common import Violation, find_repo_root, parse_module, ruff_exempt_files
+from _common import Violation, find_repo_root, parse_module, read_module, ruff_exempt_files
 
 Documented = ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -201,11 +201,11 @@ def _module_name(path: Path) -> str:
     return ".".join(parts[start:])
 
 
-def _scan(path: Path) -> _Module:
+def _scan(tree: ast.Module) -> _Module:
     classes: dict[str, list[str]] = {}
     imports: dict[str, tuple[str, str]] = {}
     module_aliases: dict[str, str] = {}
-    for node in ast.walk(parse_module(path)):
+    for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
             classes[node.name] = [_base_ref(base) for base in node.bases]
         elif isinstance(node, ast.ImportFrom) and node.module:
@@ -223,14 +223,13 @@ def _app_modules(app_root: Path) -> dict[str, _Module]:
     return {module: entry.module for module, entry in _app_index(app_root).items()}
 
 
-def _runtime_base_resolver(files: list[Path], app_root: Path) -> RuntimeBase:
+def _runtime_base_resolver(files: dict[str, _Module], app_root: Path) -> RuntimeBase:
     """Resolve each base through its own module's classes and imports, then walk its chain.
 
     A bare name falls back to the one repo class of that name, and to nothing when two share it.
-    Built once per run and queried against different target-base sets (see ``RuntimeBase``), so
-    the (often large) ``files`` scan happens only once regardless of how many sets are checked.
+    Built once per run and queried against different target-base sets (see ``RuntimeBase``).
     """
-    modules = {**_app_modules(app_root), **{_module_name(path): _scan(path) for path in files}}
+    modules = {**_app_modules(app_root), **files}
     owners: dict[str, list[str]] = {}
     for module, scanned in modules.items():
         for name in scanned.classes:
@@ -414,15 +413,14 @@ def _app_index(app_root: Path) -> dict[str, _AppFile]:
         stamp = [stat.st_mtime_ns, stat.st_size]
         entry: _CachedFile | None = stored.get(key)
         if entry is None or entry["stamp"] != stamp:
-            scanned = _scan(path)
+            tree = parse_module(path)
+            scanned = _scan(tree)
             entry = {
                 "stamp": stamp,
                 "classes": scanned.classes,
                 "imports": {name: list(source) for name, source in scanned.imports.items()},
                 "module_aliases": scanned.module_aliases,
-                "structured_refs": sorted(
-                    _module_signals(parse_module(path)).structured_output_refs
-                ),
+                "structured_refs": sorted(_module_signals(tree).structured_output_refs),
             }
         current[key] = entry
         module = _Module(
@@ -551,21 +549,18 @@ def _restatement_findings(doc: str, name: str) -> list[Finding]:
     return findings
 
 
-class _TreeContext(NamedTuple):
-    """Resolvers shared across every file in one ``check()`` invocation."""
+class _Suspect(NamedTuple):
+    """A docstring that breaks a rule, unless the runtime turns out to read it."""
 
-    runtime_base: RuntimeBase
-    structured_names: frozenset[str]
+    path: Path
+    node: Documented
+    reads_own_doc: bool
+    findings: list[Violation]
 
 
-def _check_node(
-    path: Path, node: Documented, is_test_file: bool, ctx: _TreeContext, reads_own_doc: bool
-) -> list[Violation]:
+def _node_findings(path: Path, node: Documented, is_test_file: bool) -> list[Violation]:
     doc = ast.get_docstring(node, clean=True)
-    module = _module_name(path)
-    if not doc or _is_runtime_docstring(
-        node, module, ctx.runtime_base, ctx.structured_names, reads_own_doc
-    ):
+    if not doc:
         return []
     line = 1 if isinstance(node, ast.Module) else node.body[0].lineno
     name = getattr(node, "name", path.stem)
@@ -581,25 +576,33 @@ def check(files: list[Path]) -> list[Violation]:
     repo_root = _repo_root_for(files)
     app_root = _app_root_for(files)
     pyproject_exempt = ruff_exempt_files(files, "D", repo_root)
-    # Each file is parsed and walked for its runtime signals once, then reused
-    # for the node walk below — the base resolver still re-scans ``files``
-    # itself (it also needs each class's bases/imports, not just its tree).
-    trees = {path: parse_module(path) for path in files}
-    signals: dict[Path, _ModuleSignals] = {}
-    documents: dict[Path, list[Documented]] = {}
-    for path, tree in trees.items():
-        signals[path], documents[path] = _module_signals_and_docs(tree)
-    ctx = _TreeContext(
-        runtime_base=_runtime_base_resolver(files, app_root),
-        structured_names=_app_structured_output_names(app_root)
-        | frozenset().union(*(s.structured_output_refs for s in signals.values())),
-    )
-    violations: list[Violation] = []
-    for path in trees:
+    # Only a docstring with findings is kept, never its file's tree. Whether the runtime
+    # reads it is settled last, once every file's classes and references are known.
+    modules: dict[str, _Module] = {}
+    structured_refs: set[str] = set()
+    suspects: list[_Suspect] = []
+    for path in files:
+        tree = read_module(path)
+        signals, documents = _module_signals_and_docs(tree)
+        modules[_module_name(path)] = _scan(tree)
+        structured_refs |= signals.structured_output_refs
         if path in pyproject_exempt:
             continue
         is_test_file = "tests" in path.parts or path.name.startswith("test_")
-        reads_own_doc = signals[path].reads_own_doc
-        for node in documents[path]:
-            violations.extend(_check_node(path, node, is_test_file, ctx, reads_own_doc))
-    return violations
+        for node in documents:
+            if findings := _node_findings(path, node, is_test_file):
+                suspects.append(_Suspect(path, node, signals.reads_own_doc, findings))
+    runtime_base = _runtime_base_resolver(modules, app_root)
+    structured_names = _app_structured_output_names(app_root) | structured_refs
+    return [
+        violation
+        for suspect in suspects
+        if not _is_runtime_docstring(
+            suspect.node,
+            _module_name(suspect.path),
+            runtime_base,
+            structured_names,
+            suspect.reads_own_doc,
+        )
+        for violation in suspect.findings
+    ]
