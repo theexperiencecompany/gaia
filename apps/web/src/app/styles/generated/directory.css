@@ -292,6 +292,8 @@
 @source "../../../features/integrations/lib/serverMarketplaceApi.ts";
 @source "../../../features/landing/components/LazyMotionProvider.tsx";
 @source "../../../features/landing/components/motionFeatures.ts";
+@source "../../../features/mascot/components/MascotSpinner.tsx";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/pricing/api/pricingApi.ts";
 @source "../../../features/pricing/api/queries.ts";
 @source "../../../features/pricing/hooks/useCheckoutResume.ts";
