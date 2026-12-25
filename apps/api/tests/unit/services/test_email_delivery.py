@@ -20,11 +20,12 @@ from app.config.settings import settings
 from app.constants.email import EMAIL_TOPICS, EmailKind, EmailTopic
 from app.constants.log_tags import LogTag
 from app.models.email_models import EmailMessage
-from app.models.outbox_models import OutboundEmail, Owed
+from app.models.outbox_models import AccountDeletionEmail, OutboundEmail, Owed, UserEmail
 from app.models.support_models import SupportEmailNotification, SupportRequestType
 from app.models.user_models import UserDocument
 from app.services.email.providers.resend_provider import ResendEmailProvider
 from app.services.email.service import can_email_users, render_email_template, send_email
+from app.services.email.visit_tags import tag_visits
 from app.services.notification.unsubscribe import build_unsubscribe_url
 from app.services.providers.provider_credentials_service import ProviderConfig
 from tests.helpers import InMemoryCredentialStore, captured_wide_event, last_await
@@ -147,7 +148,8 @@ class TestResendProviderSend:
         m_settings, m_send, m_contact = mock_resend
         provider = ResendEmailProvider()
 
-        await provider.send(EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"))
+        plain = EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
+        assert await provider.send(plain) is True
 
         params = m_send.call_args[0][0]
         assert "reply_to" not in params
@@ -241,12 +243,61 @@ class TestSendEmail:
         )
 
         async with captured_wide_event() as event:
-            await send_email(message, kind=EmailKind.SUPPORT, user_id=PRO_USER_ID)
+            before = datetime.now(UTC)
+            await send_email(message, kind=EmailKind.SUPPORT, user_id=PRO_USER_ID, step="reply")
 
+        [[email]] = last_await(owed).args
+        about = email.payload.about
+        assert before <= about.owed_at <= datetime.now(UTC)
         owed.assert_awaited_once_with(
-            [Owed(payload=OutboundEmail(message=message), key="k-1")], user_id=PRO_USER_ID
+            [
+                Owed(
+                    payload=OutboundEmail(
+                        message=message,
+                        about=UserEmail(
+                            user_id=PRO_USER_ID,
+                            kind=EmailKind.SUPPORT,
+                            step="reply",
+                            owed_at=about.owed_at,
+                        ),
+                    ),
+                    key="k-1",
+                )
+            ],
+            user_id=PRO_USER_ID,
         )
         assert "warnings" not in event
+
+    async def test_its_links_to_gaia_say_which_email_they_are_in(self, owed: AsyncMock) -> None:
+        html = f'<a href="{settings.FRONTEND_URL}/c">Open</a>'
+        message = EmailMessage(sender="s", to=["a@example.com"], subject="t", html=html)
+
+        await send_email(message, kind=EmailKind.BILLING, user_id=None, step="renewed")
+
+        [[email]] = last_await(owed).args
+        assert email.payload.message.html == tag_visits(html, EmailKind.BILLING, "renewed") != html
+
+    async def test_a_deletions_own_email_is_owed_as_that_deletion(self, owed: AsyncMock) -> None:
+        asked = datetime(2026, 12, 25, 9, tzinfo=UTC)
+        html = f'<a href="{settings.FRONTEND_URL}/login">Restore</a>'
+        message = EmailMessage(sender="s", to=["a@example.com"], subject="t", html=html)
+
+        await send_email(
+            message,
+            kind=EmailKind.ACCOUNT,
+            user_id=PRO_USER_ID,
+            owed_as=lambda finished: AccountDeletionEmail(
+                user_id=PRO_USER_ID, requested_at=asked, message=finished
+            ),
+        )
+
+        [[email]] = last_await(owed).args
+        tagged = tag_visits(html, EmailKind.ACCOUNT, None)
+        assert email.payload == AccountDeletionEmail(
+            user_id=PRO_USER_ID,
+            requested_at=asked,
+            message=message.model_copy(update={"html": tagged}),
+        )
 
     async def test_an_email_that_could_not_be_owed_is_the_callers_to_handle(
         self, owed: AsyncMock
@@ -294,6 +345,7 @@ class TestSendEmail:
 
         [[owed_email]] = last_await(owed).args
         assert owed_email.payload.message.to == ["real@local.com"]
+        assert owed_email.payload.about is None
         [warning] = event["warnings"]
         assert (warning["msg"], warning["dropped"]) == ("email.unmailable_recipient", 1)
 
