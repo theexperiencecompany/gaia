@@ -29,7 +29,6 @@ _Answer = TypeVar("_Answer", bound=BaseModel)
 _HELD: Final = StructuredCallOptions(schema_held=True)
 _LISTS_SHOWN: Final = 8
 _ENTRIES_SHOWN: Final = 3
-_LINE_SHOWN_CHARS: Final = 180
 _HEADING_SHOWN_CHARS: Final = 50
 _TITLE_SHOWN_CHARS: Final = 80
 _NO_TITLE: Final = "(no title)"
@@ -217,7 +216,7 @@ async def is_it_news(
         sentence=watch.sentence,
         label=watch.source.label,
         title=page.title,
-        value=repr(reads[:_LINE_SHOWN_CHARS]),
+        value=repr(reads),
         fence=untrusted_fence(),
         lines="\n".join(_new_line(page, at) for at in lines[:NEWS_ASKED]),
     )
@@ -245,7 +244,7 @@ def _new_line(page: Page, at: int) -> str:
         if line.row >= 0 and other.row == line.row
     ]
     beside = f" (its row: {' | '.join(row)})" if len(row) > 1 else ""
-    return f"{at}: {under}{line.text[:_LINE_SHOWN_CHARS]}{beside}"
+    return f"{at}: {under}{line.text}{beside}"
 
 
 def _numbered(page: Page, shown: Iterable[int]) -> str:
@@ -255,7 +254,7 @@ def _numbered(page: Page, shown: Iterable[int]) -> str:
     for at in shown:
         line = page.lines[at]
         field = f"data {line.path.split(':', 1)[1]} = " if line.is_data else ""
-        said = f"{at}: {field}{line.text[:_LINE_SHOWN_CHARS]}"
+        said = f"{at}: {field}{line.text}"
         if line.row == row:
             written[-1] += f" | {said}"
         else:

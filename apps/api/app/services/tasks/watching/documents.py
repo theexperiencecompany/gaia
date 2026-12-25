@@ -1,6 +1,6 @@
 """Reading whatever a source sends, a JSON answer, a feed or a web page, into one kind of page."""
 
-from html import unescape
+from html import escape, unescape
 import json
 import re
 from typing import Final
@@ -25,6 +25,8 @@ _HEAD_CHARS: Final = 300
 #: What may stand before an answer: a byte order mark and empty lines.
 _BLANKS: Final = "\ufeff \n\r\t"
 _ENTRIES: Final = frozenset({"item", "entry"})
+#: A page some servers call a text.
+_IS_MARKUP: Final = ("<!doctype", "<html")
 _FEED_ROOTS: Final = frozenset({"rss", "feed", "RDF"})
 _LINK, _HREF = "link", "href"
 _SUMMARIES: Final = ("description", "summary", "content")
@@ -35,7 +37,7 @@ _TAGS = re.compile(r"<[^>]+>")
 FEED_PATH: Final = "feed:entry"
 
 
-def read_page(text: str, url: str) -> Page:
+def read_page(text: str, url: str, *, is_plain: bool = False) -> Page:
     """Read what a source sent; the words themselves say what it is, since servers often get the type wrong."""
     text = text.strip(_BLANKS)
     head = text[:_HEAD_CHARS].lower()
@@ -50,6 +52,8 @@ def read_page(text: str, url: str) -> Page:
         feed = _feed(text, url)
         if feed is not None:
             return feed
+    if is_plain and not head.startswith(_IS_MARKUP):
+        text = f"<pre>{escape(text)}</pre>"
     return read_markup(text, url)
 
 

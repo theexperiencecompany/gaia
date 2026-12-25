@@ -68,7 +68,6 @@ _VALUE = re.compile(r"[$£€₹¥]|\bprice|cost|usd|inr|per month|/mo", re.IGNO
 _TELLING_FIELD = re.compile(r"price|avail|status|state|name|version")
 #: A fact of the whole answer, not of one entry of a list in it.
 _FACTS_DEEP: Final = 2
-_LINE_COST_MAX: Final = 180
 _LINE_OVERHEAD: Final = 8
 #: The lines right after a page's main heading are usually what it is about.
 _AFTER_HEADING: Final = range(26)
@@ -107,7 +106,7 @@ def lines_worth_showing(
 
 
 def _cost(line: Line) -> int:
-    return min(len(line.text), _LINE_COST_MAX) + _LINE_OVERHEAD
+    return len(line.text) + _LINE_OVERHEAD
 
 
 def worth_of_lines(page: Page, sentence: str, *near: str) -> list[float]:

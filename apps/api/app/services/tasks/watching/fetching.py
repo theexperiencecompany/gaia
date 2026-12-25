@@ -47,6 +47,9 @@ _WALLS = re.compile(
     re.IGNORECASE,
 )
 _WALL_MAX_CHARS: Final = 3000
+#: A file of text and not a page: a changelog, a table, notes.
+_IS_PLAIN = re.compile(r"text/(?!html|xml)", re.IGNORECASE)
+_CONTENT_TYPE: Final = "content-type"
 _UTF8, _WHAT_IT_CAN = "utf-8", "replace"
 #: What of a source says where it is read from.
 _WHERE: Final[set[str]] = {"rung", "url", "query", "tool", "arguments"}
@@ -134,11 +137,12 @@ async def _served(url: str) -> Fetched:
                 return refused
             body = await _body(response)
             encoding, final = response.encoding, str(response.url)
+            is_plain = _IS_PLAIN.match(response.headers.get(_CONTENT_TYPE, "")) is not None
     except (httpx.HTTPError, TimeoutError, ValueError):
         return Unseen(BlindReason.UNREACHABLE, "it didn't answer")
     if body is None:
         return _TOO_LARGE
-    return await _read(_decoded(body, encoding), final)
+    return await _read(_decoded(body, encoding), final, is_plain=is_plain)
 
 
 async def _drawn(url: str) -> Fetched:
@@ -150,9 +154,9 @@ async def _drawn(url: str) -> Fetched:
     return await _read(markup, final)
 
 
-async def _read(text: str, url: str) -> Fetched:
+async def _read(text: str, url: str, *, is_plain: bool = False) -> Fetched:
     try:
-        page = await asyncio.to_thread(read_page, text, url)
+        page = await asyncio.to_thread(read_page, text, url, is_plain=is_plain)
     except TooLongError:
         return _TOO_LARGE
     return _behind_a_wall(page) or page

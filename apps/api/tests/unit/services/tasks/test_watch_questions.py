@@ -215,15 +215,15 @@ async def test_every_entry_may_count_and_every_one_may_be_it(web: Web) -> None:
 
 @pytest.mark.usefixtures("fence")
 async def test_news_is_asked_about_with_what_the_usual_place_reads(web: Web) -> None:
-    page = read_page(OAK.replace("$120", "x" * 300), URL)
-    await questions.is_it_news("u1", WATCH, page, "y" * 300, [1, 3])
+    page = read_page(OAK.replace("$120", "x" * 240), URL)
+    await questions.is_it_news("u1", WATCH, page, "y" * 240, [1, 3])
     assert web.model.asked[-1][1] == WATCH_NEWS_PROMPT.format(
         sentence=WATCH.sentence,
         label="Oak desk",
         title="Oak desk",
-        value=repr("y" * 180),
+        value=repr("y" * 240),
         fence=FENCE,
-        lines=f'1: under "Oak desk": {"x" * 180}\n3: under "Oak desk": Chair (its row: Lamp | Chair)',
+        lines=f'1: under "Oak desk": {"x" * 240}\n3: under "Oak desk": Chair (its row: Lamp | Chair)',
     )
 
 

@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import replace
 from html import unescape
+from itertools import islice
 import json
 import re
 from typing import Final
@@ -12,7 +13,14 @@ from lxml import etree, html
 from lxml.html import HtmlElement
 
 from app.services.tasks.watching.numbers import tidy, whole_prices
-from app.services.tasks.watching.page import LINE_MAX_CHARS, Line, Page, data_lines, words_of
+from app.services.tasks.watching.page import (
+    LINE_MAX_CHARS,
+    Line,
+    Page,
+    data_lines,
+    in_lines,
+    words_of,
+)
 from app.utils.url_safety import HTTP_SCHEMES
 
 _NOT_READ: Final = frozenset(
@@ -90,6 +98,10 @@ _TRACKING = re.compile(
 #: A decimal that ends right where the next tag begins.
 _CUT_DECIMAL = re.compile(r"\d[.,]\d{2,}$")
 _SEPARATES: Final = " |·•,/\n\t\r"
+#: A text laid out in lines, like a file or a directory's listing, and its words between tags.
+_LAID_OUT = re.compile(r"<pre\b.*?</pre>", re.IGNORECASE | re.DOTALL)
+_BETWEEN_TAGS = re.compile(r">[^<]*")
+_NEXT_LINE: Final = "</pre><pre>"
 _META = re.compile(r"price|avail|stock|og:title|currency")
 _LD_TYPE: Final = "application/ld+json"
 _LD_ROOT: Final = "ld:"
@@ -112,21 +124,56 @@ _HEADING_MAX_CHARS: Final = 80
 #: A box this small holds one thing: a name with its state, or one row of a table.
 _ROW_LINES: Final = range(2, 9)
 _ROW_MAX_CHARS: Final = 160
-_DEEPEST: Final = 200
+#: What lies deeper is brought up to here, far past where any page puts things on purpose.
+_DEEPEST: Final = 120
+_UTF8, _WHAT_IT_CAN = "utf-8", "replace"
+_ROOT, _HERE = "/", "#"
 
 
 def read_markup(text: str, url: str) -> Page:
     """Read a page as served or as drawn; one with nothing to read comes back without lines."""
-    parser = html.HTMLParser(encoding="utf-8", huge_tree=True)
+    text = _LAID_OUT.sub(_line_by_line, text)
+    parser = html.HTMLParser(encoding=_UTF8, huge_tree=True)
     try:
-        root = html.document_fromstring(text.encode("utf-8", "replace"), parser=parser)
+        root = html.document_fromstring(text.encode(_UTF8, _WHAT_IT_CAN), parser=parser)
     except (etree.ParserError, ValueError):
         return Page(url, "", ())
+    _bring_up(root)
     title = tidy(root.findtext(".//title") or "")
     shown = _Reader(url)
     shown.read(root)
     data = [*_meta(root, title), *_described(root)][:_DATA_LINES_MAX]
     return Page(url, title, (*data, *shown.lines), feeds=tuple(_feeds(root, url)))
+
+
+def _line_by_line(laid_out: re.Match[str]) -> str:
+    """Give each line of a text that is laid out in lines a block of its own."""
+    return _BETWEEN_TAGS.sub(lambda said: said[0].replace("\n", _NEXT_LINE), laid_out[0])
+
+
+def _bring_up(root: HtmlElement) -> None:
+    """Put what lies too deep beside what it lies in, in the order it is read.
+
+    A tag left open all through a page has each thing inside the one before, thousands deep.
+    """
+    deepest = [root]
+    for _ in range(_DEEPEST):
+        deepest = [child for tag in deepest for child in tag]
+    for tag in deepest:
+        parent, inside = tag.getparent(), list(tag)
+        if parent is None or not inside:
+            continue
+        place = parent.index(tag) + 1
+        inside[-1].tail = f"{inside[-1].tail or ''} {tag.tail or ''}"
+        tag.tail = None
+        for further, child in enumerate(inside):
+            parent.insert(place + further, child)
+        # They lie as deep as it now, and may hold more themselves.
+        deepest.extend(inside)
+
+
+def _said_in(tag: HtmlElement, attribute: str) -> str:
+    return str(tag.get(attribute, ""))
 
 
 def same_address(href: str | None, base: str) -> str | None:
@@ -138,10 +185,10 @@ def same_address(href: str | None, base: str) -> str | None:
         query = urlencode(sorted((k, v) for k, v in parse_qsl(parts.query) if not _tracks(k)))
     except ValueError:
         return None
-    if parts.scheme not in HTTP_SCHEMES or href.startswith("#"):
+    if parts.scheme not in HTTP_SCHEMES or href.startswith(_HERE):
         return None
     host = parts.netloc.lower().removeprefix("www.")
-    return urlunsplit(("https", host, parts.path.rstrip("/") or "/", query, ""))
+    return urlunsplit(("https", host, parts.path.rstrip(_ROOT) or _ROOT, query, ""))
 
 
 def _tracks(name: str) -> bool:
@@ -149,18 +196,18 @@ def _tracks(name: str) -> bool:
 
 
 def _feeds(root: HtmlElement, url: str) -> Iterator[str]:
-    found = (
-        urljoin(url, link.get(_HREF, ""))
+    found = dict.fromkeys(
+        urljoin(url, _said_in(link, _HREF))
         for link in root.iter("link")
-        if link.get(_TYPE, "").lower() in _FEED_TYPES and link.get(_HREF)
+        if _said_in(link, _TYPE).lower() in _FEED_TYPES and _said_in(link, _HREF)
     )
-    yield from list(dict.fromkeys(found))[:_FEEDS_MAX]
+    yield from list(found)[:_FEEDS_MAX]
 
 
 def _meta(root: HtmlElement, title: str) -> Iterator[Line]:
     for tag in root.iter("meta"):
-        named = next((name for each in _META_NAMED_BY if (name := tag.get(each))), "").lower()
-        said = tidy(tag.get(_CONTENT) or "")
+        named = next(filter(None, (tag.get(each) for each in _META_NAMED_BY)), "").lower()
+        said = tidy(_said_in(tag, _CONTENT))
         if said and _META.search(named):
             yield Line(
                 said[:LINE_MAX_CHARS],
@@ -173,47 +220,46 @@ def _meta(root: HtmlElement, title: str) -> Iterator[Line]:
 def _described(root: HtmlElement) -> Iterator[Line]:
     """Yield what a page's JSON-LD says about the thing it shows."""
     for script in root.iter("script"):
-        if script.get(_TYPE, "").lower() != _LD_TYPE:
-            continue
-        said = script.text or ""
-        for written in (said, unescape(said)):
-            try:
-                described = json.loads(written)
-            except ValueError:
-                continue
-            lines = data_lines(described, _LD_ROOT, limit=_LD_LINES_MAX)
+        if _said_in(script, _TYPE).lower() == _LD_TYPE and script.text:
+            lines = data_lines(_json_in(script.text), _LD_ROOT, limit=_LD_LINES_MAX)
             # One page describes one thing: its variants are told apart by their names, not by rows.
             yield from (replace(line, row=-1) for line in lines if not _LD_NOISE.search(line.path))
-            break
+
+
+def _json_in(text: str) -> object:
+    """Read what a script holds as JSON, though some sites escape it as if it were shown; None when it is none."""
+    for written in (text, unescape(text)):
+        try:
+            return json.loads(written)
+        except ValueError:
+            continue
+    return None
 
 
 def _is_hidden(tag: HtmlElement) -> bool:
-    if tag.get(_ID, "").startswith(_STREAMED):
+    if _said_in(tag, _ID).startswith(_STREAMED):
         return False
-    style = tag.get(_STYLE, "").replace(" ", "").lower()
+    style = _said_in(tag, _STYLE).replace(" ", "").lower()
     return tag.get(_HIDDEN) is not None or "display:none" in style or "visibility:hidden" in style
 
 
 def _names(tag: HtmlElement) -> frozenset[str]:
     """Return the plain words that name a tag and the two around it."""
-    words: set[str] = set()
-    here: HtmlElement | None = tag
-    for _ in range(_NAMES_FROM):
-        if here is None or not isinstance(here.tag, str):
-            break
-        for attribute in _NAMED_IN:
-            words |= words_of(here.get(attribute, ""))
-        here = here.getparent()
+    around = islice(_up_from(tag), _NAMES_FROM)
+    words = {
+        word for here in around for each in _NAMED_IN for word in words_of(_said_in(here, each))
+    }
     return frozenset(sorted(w for w in words if len(w) <= _NAME_MAX_CHARS)[:_NAMES_MAX])
 
 
 def _path(tag: HtmlElement) -> str:
-    tags: list[str] = []
-    here: HtmlElement | None = tag
-    while here is not None and isinstance(here.tag, str) and here.tag not in _WHOLE_PAGE:
-        tags.append(here.tag)
-        here = here.getparent()
+    tags = [str(here.tag) for here in _up_from(tag) if here.tag not in _WHOLE_PAGE]
     return "/".join(reversed(tags))
+
+
+def _up_from(tag: HtmlElement) -> Iterator[HtmlElement]:
+    yield tag
+    yield from tag.iterancestors()
 
 
 class _Reader:
@@ -226,14 +272,12 @@ class _Reader:
         self._rows = 0
         self._inline: dict[HtmlElement, bool] = {}
 
-    def read(self, tag: HtmlElement, link: str | None = None, depth: int = 0) -> None:
+    def read(self, tag: HtmlElement, link: str | None = None) -> None:
         """Read a block and all in it; a small block's lines become one row."""
-        if not isinstance(tag.tag, str) or tag.tag in _NOT_READ or _is_hidden(tag):
-            return
-        if depth > _DEEPEST:
+        if _is_hidden(tag):
             return
         start = len(self.lines)
-        self._read_children(tag, link, depth)
+        self._read_children(tag, link)
         if tag.tag in _HEADINGS and len(self.lines) > start:
             said = " ".join(line.text for line in self.lines[start:])
             self._heading = said[:_HEADING_MAX_CHARS]
@@ -246,7 +290,7 @@ class _Reader:
             self.lines[start:] = [replace(line, row=self._rows) for line in own]
             self._rows += 1
 
-    def _read_children(self, tag: HtmlElement, link: str | None, depth: int) -> None:
+    def _read_children(self, tag: HtmlElement, link: str | None) -> None:
         if tag.tag == "a":
             link = same_address(tag.get(_HREF), self._url) or link
         text = _Text(self, tag, link)
@@ -255,7 +299,7 @@ class _Reader:
         for child in tag:
             if isinstance(child.tag, str) and not self._is_inline(child):
                 text.end()
-                self.read(child, link, depth + 1)
+                self.read(child, link)
             elif are_apart and child.tag == "a":
                 text.end()
                 text.add(child)
@@ -267,7 +311,7 @@ class _Reader:
 
     def _is_inline(self, tag: HtmlElement) -> bool:
         """Whether a tag and all in it read as part of a line."""
-        known = self._inline.get(tag)
+        known = self._inline.get(tag)  # pragma: no mutate — only saves working it out again
         if known is None:
             known = (
                 not isinstance(tag.tag, str)
@@ -277,7 +321,7 @@ class _Reader:
                     and all(self._is_inline(child) for child in tag)
                 )
             )
-            self._inline[tag] = known
+            self._inline[tag] = known  # pragma: no mutate — only saves working it out again
         return known
 
     def link_in(self, tag: HtmlElement) -> str | None:
@@ -286,13 +330,12 @@ class _Reader:
         )
 
     def add(self, said: str, owner: HtmlElement, link: str | None) -> None:
-        words = whole_prices(tidy(said))
-        if any(char.isalnum() for char in words):
-            self.lines.append(
-                Line(
-                    words[:LINE_MAX_CHARS], _path(owner), link, _names(owner), heading=self._heading
-                )
-            )
+        path, names = _path(owner), _names(owner)
+        self.lines.extend(
+            Line(words, path, link, names, heading=self._heading)
+            for words in in_lines(whole_prices(tidy(said)))
+            if any(map(str.isalnum, words))
+        )
 
 
 class _Text:
@@ -302,7 +345,7 @@ class _Text:
         self._reader, self._tag, self._link = reader, tag, link
         self._pieces: list[str] = []
         self._owner = tag
-        self._own_link: str | None = None
+        self._own_link: str | None = None  # pragma: no mutate — no link either way
 
     def say(self, words: str | None) -> None:
         if words and words.strip():
@@ -341,8 +384,8 @@ def _inline_words(tag: HtmlElement) -> str:
 
 def _is_rest_of(number: str, tag: HtmlElement) -> bool:
     """Whether a tag holds only the last digits of a rate, drawn smaller: 92.87 and then 2069."""
-    is_whole = len(tag) == 0 and str(tag.text or "").isdigit()
-    return is_whole and _CUT_DECIMAL.search(number) is not None
+    is_digits = len(tag) == 0 and str(tag.text).isdigit()
+    return is_digits and _CUT_DECIMAL.search(number) is not None
 
 
 def _are_links_apart(tag: HtmlElement) -> bool:

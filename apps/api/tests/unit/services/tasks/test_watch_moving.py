@@ -125,6 +125,9 @@ async def test_a_thing_that_moved_and_passed_its_limit_at_once_is_told_with_the_
     [
         ("iPhone 15 price", "Apple iPhone 15 (128 GB) | Croma", True),
         ("iPhone 15 price", "Apple iPhone 16 (128 GB) | Croma", False),
+        # The number alone names nothing, and a number is all some things have.
+        ("iPhone 15 price", "Clip Reading 15 (Lamp, 128 GB)", False),
+        ("7741 status", "Order 7741", True),
         ("Stardew Valley Steam price", "Stardew Valley on GOG", True),
         ("Stardew Valley Steam price", "Valley of Gods", False),
         ("Walnut desk price", "Desk by Ikea", True),

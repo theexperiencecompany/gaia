@@ -146,7 +146,7 @@ class Web:
             said = self.says[url]
             if isinstance(said, Exception):
                 raise said
-            yield httpx.Response(said[0], text=said[1], request=httpx.Request("GET", url))
+            yield httpx.Response(said[0], html=said[1], request=httpx.Request("GET", url))
 
         self._opened += 1
         if self._opened == 1:

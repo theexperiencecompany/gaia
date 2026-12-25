@@ -83,8 +83,9 @@ def _is_named_there(label: str, page: Page, looked: Proven) -> bool:
     if not any(said):
         said = [f"{spot.heading} {spot.text}" for spot in looked.memory.pick.spots]
     named = wanted & {*_WORDS.findall(" ".join(said).casefold())}
-    has_its_numbers = all(word in named for word in wanted if not word.isalpha())
-    return has_its_numbers and len(named) * 2 >= len(wanted) > 0
+    words = {word for word in wanted if word.isalpha()}
+    has_its_numbers = wanted - words <= named
+    return bool(wanted) and has_its_numbers and len(words & named) * 2 >= len(words)
 
 
 def _says_as_before(watch: TaskWatch, looked: Proven) -> bool:

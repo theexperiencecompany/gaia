@@ -14,8 +14,12 @@ from typing import Final
 from app.services.tasks.watching.numbers import tidy
 from app.utils.narrowing import is_json_object
 
-#: The longest line kept.
-LINE_MAX_CHARS: Final = 400
+#: The longest line; a longer text is several, each shown and compared whole.
+LINE_MAX_CHARS: Final = 240
+#: As much as fits up to the end of a sentence, else of a word, else what fits.
+_PART = re.compile(
+    rf".{{1,{LINE_MAX_CHARS}}}(?:(?<=[.!?;])\s|$)|.{{1,{LINE_MAX_CHARS}}}\s|.{{1,{LINE_MAX_CHARS}}}"
+)
 #: Where the paths of a JSON answer begin, so they are never taken for a page's.
 JSON_ROOT: Final = "json:"
 #: What stands for a list of a JSON answer that has nothing in it, so that it can be seen to be there.
@@ -76,6 +80,11 @@ def is_field(path: str) -> bool:
     return ":" in path
 
 
+def in_lines(words: str) -> list[str]:
+    """Cut a text into lines, so that nothing of a long one goes unread."""
+    return [part.strip() for part in _PART.findall(words)]
+
+
 def words_of(path: str) -> frozenset[str]:
     """Return the plain words in an id, a class or a path: what a new build of a site keeps."""
     return frozenset(_WORD.findall(path.lower()))
@@ -100,8 +109,9 @@ def data_lines(value: object, root: str, *, limit: int) -> list[Line]:
                 starts_row = row < 0 and isinstance(entry, dict)
                 _add(entry, f"{path}[]", named, next(rows) if starts_row else row)
         elif here is not None and (words := _worded(here)):
-            lines.append(
-                Line(words[:LINE_MAX_CHARS], path, names=words_of(path), heading=named, row=row)
+            names = words_of(path)
+            lines.extend(
+                Line(x, path, names=names, heading=named, row=row) for x in in_lines(words)
             )
 
     _add(value, root, "", -1)

@@ -6,6 +6,7 @@ import pytest
 
 from app.services.tasks.watching import documents
 from app.services.tasks.watching.documents import FEED_PATH, TooLongError, json_page, read_page
+from app.services.tasks.watching.lists import lists_on
 from app.services.tasks.watching.numbers import (
     currency_in,
     currency_of,
@@ -14,7 +15,7 @@ from app.services.tasks.watching.numbers import (
     shape,
     whole_prices,
 )
-from app.services.tasks.watching.page import Line, Page, data_lines
+from app.services.tasks.watching.page import LINE_MAX_CHARS, Line, Page, data_lines
 
 URL = "https://shop.example/desk"
 
@@ -147,9 +148,206 @@ def test_a_page_that_leaves_out_its_body_tag_is_read_all_the_same() -> None:
     assert _texts(page) == ["Shop", "$90"]
 
 
+@pytest.mark.parametrize(
+    "opened", ["<div><p>Row</p>", "<b>Row", "<font><p>Row</p>", "<span><a href='/x'>Row</a>"]
+)
+def test_a_tag_left_open_all_through_a_page_hides_nothing_after_it(opened: str) -> None:
+    """Each thing then lies inside the one before, a thousand deep, and what is new comes last."""
+    page = _html(f"<h1>Desk</h1>{opened * 1000}<p>Now $49</p><p>In stock</p>")
+    texts = _texts(page)
+    assert (texts[0], texts[-2:]) == ("Desk", ["Now $49", "In stock"])
+    assert " ".join(texts).count("Row") == 1000 or max(map(len, texts)) == LINE_MAX_CHARS
+
+
+def test_what_lies_very_deep_keeps_its_order() -> None:
+    page = _html("<div>" * 400 + "One<p>Two</p>Three<p>Four</p>" + "</div>Five" * 400)
+    assert " ".join(_texts(page)) == " ".join(["One", "Two", "Three", "Four", *["Five"] * 400])
+
+
+TERMS = "Your use of the shop is subject to these terms, which may change. " * 40
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (f"<p>{TERMS}</p>", f"<p>{TERMS} Disputes go to arbitration.</p>"),
+        (json.dumps({"body": TERMS}), json.dumps({"body": f"{TERMS} Disputes go to arbitration."})),
+    ],
+    ids=["a page", "an answer"],
+)
+def test_what_is_added_at_the_end_of_a_long_text_is_seen(before: str, after: str) -> None:
+    was, now = set(_texts(read_page(before, URL))), _texts(read_page(after, URL))
+    assert " ".join(now) == f"{TERMS} Disputes go to arbitration.".replace("  ", " ")
+    [new] = [text for text in now if text not in was]
+    assert new.endswith("which may change. Disputes go to arbitration.")
+    assert max(map(len, now)) <= LINE_MAX_CHARS
+
+
+def test_a_text_without_ends_is_cut_between_words_and_one_without_words_anywhere() -> None:
+    words, letters = _texts(_html(f"<p>{'word ' * 100}</p>")), _texts(_html(f"<p>{'x' * 500}</p>"))
+    assert [len(text.split()) for text in words] == [48, 48, 4]
+    assert [len(text) for text in letters] == [240, 240, 20]
+
+
+def test_a_file_of_text_is_read_line_by_line() -> None:
+    sent = "# Changes\n\n## 2.1.0\n- <b> is kept & new\n\t- deeper\r\n## 2.0.0\n"
+    page = read_page(sent, URL, is_plain=True)
+    assert _texts(page) == ["# Changes", "## 2.1.0", "- <b> is kept & new", "- deeper", "## 2.0.0"]
+    assert read_page('{"a": 1}', URL, is_plain=True).is_json
+    assert _texts(read_page("<!DOCTYPE html><p>Hi</p>", URL, is_plain=True)) == ["Hi"]
+
+
+def test_a_directorys_listing_is_a_list_of_its_files() -> None:
+    rows = "\n".join(f'<a\nhref="v{n}.iso">v{n}.iso</a>  2027-01-0{n}  5M' for n in range(1, 4))
+    page = _html(f"<h1>Index of /iso</h1><pre>Name  Size\n{rows}</pre><p>nginx</p>")
+    assert _texts(page) == [
+        "Index of /iso",
+        "Name Size",
+        "v1.iso 2027-01-01 5M",
+        "v2.iso 2027-01-02 5M",
+        "v3.iso 2027-01-03 5M",
+        "nginx",
+    ]
+    [found] = [each for each in lists_on(page) if each.entries[0].link]
+    assert [entry.link for entry in found.entries] == [
+        f"https://shop.example/v{n}.iso" for n in range(1, 4)
+    ]
+
+
 def test_what_react_sends_late_is_read_though_it_comes_hidden() -> None:
     page = _html("<p>Rates</p><div hidden id='S:0'><b>92.87</b></div><div hidden id='menu'>x</div>")
     assert _texts(page) == ["Rates", "92.87"]
+
+
+def test_a_line_knows_its_place_its_link_and_the_words_that_name_it() -> None:
+    names = f"{'n' * 23} {'m' * 24} x2"
+    page = _html(
+        "<section id='outer'><main id='Shop'><div class='card buyBox'>"
+        f"<p data-testid='price-now' class='{names}'>$49 <b>a month</b> <a href='/d'>Terms</a></p>"
+        "</div></main></section><p>Oak</p><span><i class='tag'>New</i></span>"
+    )
+    assert page.lines == (
+        Line(
+            "$49 a month Terms",
+            "section/main/div/p",
+            "https://shop.example/d",
+            frozenset({"price", "now", "n" * 23, "card", "buybox", "shop"}),
+            row=0,
+        ),
+        Line("Oak", "p", row=0),
+        Line("New", "span", row=0),
+    )
+
+
+def test_an_inline_thing_of_its_own_is_called_by_its_own_tag() -> None:
+    page = _html("<p><b class='price'>$49</b></p><my-card>In <my-price>stock</my-price></my-card>")
+    assert [(line.text, line.path) for line in page.lines] == [
+        ("$49", "p/b"),
+        ("In stock", "my-card"),
+    ]
+
+
+def test_the_words_of_nested_tags_are_one_line_and_its_first_link_counts() -> None:
+    page = _html(
+        "<p><b>Oak <i>desk</i> by <u hidden>nobody</u><x-by href='/no'>Ann</x-by>"
+        "<a>, </a><a href='/yes'>new</a> <a href='/later'>here</a></b></p>"
+    )
+    [line] = page.lines
+    assert (line.text, line.link) == ("Oak desk by Ann , new here", "https://shop.example/yes")
+
+
+@pytest.mark.parametrize(
+    ("row", "texts"),
+    [
+        ("<a href='/1'>One</a> | <a href='/2'>Two</a>", ["One", "Two"]),
+        ("<a href='/1'>One</a><b>and</b><a href='/2'>Two</a>", ["One", "and", "Two"]),
+        ("See <a href='/1'>One</a> and <a href='/2'>Two</a>", ["See One and Two"]),
+        ("<a href='/1'>One</a> or", ["One or"]),
+        ("<b>One</b> | <b>Two</b>", ["One | Two"]),
+    ],
+)
+def test_a_row_of_links_is_several_lines_and_a_sentence_with_links_is_one(
+    row: str, texts: list[str]
+) -> None:
+    assert _texts(_html(f"<p>{row}</p>")) == texts
+
+
+def test_a_line_stands_under_the_last_heading_that_said_something() -> None:
+    page = _html(
+        "<h1><div>Oak</div><div>desk</div></h1><p>One</p><h2></h2><p>Two</p>"
+        f"<h3>{'x' * 90}</h3><p>Three</p>"
+    )
+    assert [line.heading for line in page.lines if line.path == "p"] == [
+        "Oak desk",
+        "Oak desk",
+        "x" * 80,
+    ]
+
+
+def test_a_small_box_is_one_row_and_a_row_is_never_taken_into_another() -> None:
+    def rows(body: str) -> list[int]:
+        return [line.row for line in _html(body).lines]
+
+    item = "<li><p>{}</p><p>Up</p></li>"
+    assert rows(f"<ul>{item.format('API')}{item.format('Mail')}</ul><p>End</p>") == [0, 0, 1, 1, -1]
+    assert rows(f"<ul>{item.format('API')}</ul><p>End</p>") == [0, 0, -1]
+    assert rows(f"<div><p>{'x' * 158}</p><p>Up</p></div>") == [0, 0]
+    assert rows(f"<div><p>{'x' * 159}</p><p>Up</p></div>") == [-1, -1]
+    assert rows("<div>" + "<p>x</p>" * 9 + "</div>") == [-1] * 9
+
+
+@pytest.mark.parametrize("style", ["display: none", "DISPLAY:NONE", "visibility: hidden"])
+def test_what_is_hidden_by_its_style_is_not_read(style: str) -> None:
+    page = _html(f"<div style='{style}'><p>$1</p></div><p>Now <b style='{style}'>$2</b>$3</p>")
+    assert _texts(page) == ["Now $3"]
+
+
+def test_what_a_page_says_of_itself_in_its_head_is_read_as_fields() -> None:
+    head = (
+        "<title> Oak   desk </title><meta charset='utf-8'><link rel='price' content='1'>"
+        "<meta property='product:price:amount' name='x' content=' 49.00 '>"
+        "<meta itemprop='priceCurrency' content='USD'><meta name='Availability' content='in stock'>"
+        "<meta property='og:title' content=''><meta name='author' content='Ann'>"
+        "<meta content='price'>"
+    )
+    page = _html("<p property='price' content='5'>Hi</p>", head)
+    assert page.title == "Oak desk"
+    assert page.lines[:-1] == (
+        Line(
+            "49.00",
+            "meta:product:price:amount",
+            None,
+            frozenset({"product", "price", "amount"}),
+            "Oak desk",
+        ),
+        Line("USD", "meta:pricecurrency", None, frozenset({"pricecurrency"}), "Oak desk"),
+        Line("in stock", "meta:availability", None, frozenset({"availability"}), "Oak desk"),
+    )
+
+
+def test_all_that_a_page_describes_is_read_though_some_of_it_is_broken_or_escaped() -> None:
+    kind = "type='Application/LD+json'"
+    page = _html(
+        f'<div {kind}>{{"price": 1}}</div>',
+        f"<script>var price = 2</script><script {kind}></script><script {kind}>{{no}}</script>"
+        f"<script {kind}>{{&quot;price&quot;: 3, &quot;image&quot;: &quot;x.png&quot;}}</script>"
+        f'<script {kind}>{{"name": "Oak", "offers": [{{"price": 4}}]}}</script>',
+    )
+    fields = [(line.text, line.path, line.heading, line.row) for line in page.lines if line.is_data]
+    assert fields == [
+        ("3", "ld:price", "", -1),
+        ("Oak", "ld:name", "Oak", -1),
+        ("4", "ld:offers[].price", "Oak", -1),
+    ]
+
+
+def test_a_page_with_nothing_in_it_is_a_page_without_lines() -> None:
+    assert read_page("", URL) == Page(URL, "", ())
+    assert _html("<p>Hi</p>", "").title == ""
+
+
+def test_half_a_character_does_not_stop_a_page_from_being_read() -> None:
+    assert _texts(_html("<p>Now \ud83d $49</p>")) == ["Now ? $49"]
 
 
 def test_what_a_page_crosses_out_is_marked() -> None:
@@ -170,11 +368,15 @@ def test_a_link_leads_to_one_address_whatever_tracking_hangs_on_it() -> None:
     page = _html(
         "<p><a href='/a?utm_source=x&id=7'>One</a></p>"
         "<p><a href='https://www.shop.example/a/?id=7&ref=home#top'>Two</a></p>"
-        "<p><a href='javascript:void(0)'>Three</a></p>"
+        "<p><a href='javascript:void(0)'>Three</a></p><p><a href='#top'>Four</a></p>"
+        "<p><a href='https://WWW.oak.example'>Five</a></p><p><a href='http://[bad'>Six</a></p>"
     )
     assert [line.link for line in page.lines] == [
         "https://shop.example/a?id=7",
         "https://shop.example/a?id=7",
+        None,
+        None,
+        "https://oak.example/",
         None,
     ]
 
@@ -199,8 +401,13 @@ def test_a_price_is_found_however_a_shop_describes_it(described: object) -> None
 
 
 def test_a_page_names_its_feeds() -> None:
-    page = _html("<p>x</p>", "<link rel='alternate' type='application/rss+xml' href='/feed'>")
-    assert page.feeds == ("https://shop.example/feed",)
+    kind = "type='application/rss+xml'"
+    head = (
+        f"<link rel='stylesheet' href='/style'><link {kind}><link {kind.upper()} href='/feed'>"
+        f"<link {kind} href='/feed'>" + "".join(f"<link {kind} href='/{n}'>" for n in range(9))
+    )
+    page = _html(f"<a {kind} href='/not'>x</a>", head)
+    assert page.feeds == tuple(f"https://shop.example/{x}" for x in ("feed", 0, 1, 2, 3))
 
 
 @pytest.mark.parametrize("sent", ["", "   ", "<!-- nothing -->", "\x00"])

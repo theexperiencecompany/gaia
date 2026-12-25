@@ -112,6 +112,28 @@ async def test_a_page_is_read_in_the_letters_it_is_written_in(
     assert [line.text for line in looked.lines] == [said]
 
 
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        ("text/plain; charset=utf-8", ["# Changes", "## 2.1.0"]),
+        ("text/markdown", ["# Changes", "## 2.1.0"]),
+        ("TEXT/PLAIN", ["# Changes", "## 2.1.0"]),
+        ("text/html", ["# Changes ## 2.1.0"]),
+        ("application/xhtml+xml", ["# Changes ## 2.1.0"]),
+        (None, ["# Changes ## 2.1.0"]),
+    ],
+)
+async def test_a_file_is_told_from_a_page_by_what_its_server_calls_it(
+    kind: str | None, said: list[str]
+) -> None:
+    headers = {} if kind is None else {"content-type": kind}
+    sent = httpx.Response(200, content=b"# Changes\n## 2.1.0", headers=headers)
+    with public_web({SHOP: sent}):
+        looked = await fetch("u1", _page())
+    assert isinstance(looked, Page)
+    assert [line.text for line in looked.lines] == said
+
+
 async def test_a_site_that_does_not_answer_is_out_of_reach(web: Web) -> None:
     web.cut(SHOP)
     assert await fetch("u1", _page()) == Unseen(BlindReason.UNREACHABLE, "it didn't answer")
