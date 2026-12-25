@@ -91,7 +91,8 @@ NEVER = {
                           AND r.payload ->> 'rang_at' = o.payload ->> 'rang_at'
                           AND NOT (r.payload ->> 'is_follow_up')::boolean)""",
     "a run with no worker owed": """
-        SELECT r.id FROM task_runs r WHERE r.status <> 'skipped' AND r.run_mode <> 'system'
+        SELECT r.id FROM task_runs r WHERE r.status <> 'skipped'
+          AND NOT (r.cause = 'watch' AND r.run_mode = 'system')
           AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.payload ->> 'run_id' = r.id)""",
     "something a watch saw that nobody is told": """
         SELECT r.id FROM task_runs r WHERE r.cause = 'watch' AND r.run_mode = 'system'
