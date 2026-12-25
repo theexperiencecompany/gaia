@@ -1,5 +1,6 @@
 export {
   Alignment,
+  decodeImage,
   Fit,
   Layout,
   Rive,

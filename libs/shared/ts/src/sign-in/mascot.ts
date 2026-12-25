@@ -1,41 +1,8 @@
-/** GAIA's animated file on a canvas, in its everyday look. */
+/** GAIA's animated file on a canvas: in its everyday look until it is dressed. */
 
 import type { Rive } from "@rive-app/webgl2";
-
-/** The animated file and what plays it. */
-export interface MascotFiles {
-  /** Packed with `gzip -9n`: hosts send a .riv as it is, at nearly three times the size. */
-  animation: string;
-  /** Rive's player: its code, and where its wasm is served from. The two must be of one build. */
-  player: {
-    code: Pick<
-      typeof import("@rive-app/webgl2"),
-      "Alignment" | "Fit" | "Layout" | "Rive" | "RuntimeLoader"
-    >;
-    wasm: string;
-  };
-}
-
-/** What GAIA acts out and how it feels, by the animated file's own names. */
-export interface Activity {
-  state: "idle" | "email" | "scheduling" | "checklist" | "creating" | "places";
-  mood?: "neutral" | "shut" | "beam" | "surprised" | "squint" | "content";
-  /** The date a calendar lands on. */
-  date?: { day: number; month: string };
-}
-
-export interface MascotHandle {
-  act: (activity: Activity) => void;
-  /** Where to look, each way from -1 to 1. */
-  lookTowards: (x: number, y: number) => void;
-  touch: (
-    type: "mousedown" | "mouseup",
-    at: { clientX: number; clientY: number },
-  ) => void;
-  /** Match the drawing to the canvas's size on the page. */
-  resize: () => void;
-  sleep: () => void;
-}
+import { colourSettings } from "../mascot/colourSettings";
+import type { MascotFiles, MascotHandle } from "./mascot.types";
 
 async function unpack(url: string): Promise<ArrayBuffer> {
   const file = await fetch(url);
@@ -86,18 +53,40 @@ export async function wakeMascot(
     const setting = settings.string(name);
     if (setting) setting.value = value;
   };
+  const setChoice = (name: string, value: string) => {
+    const setting = settings.enum(name);
+    if (setting) setting.value = value;
+  };
 
   return {
-    act: ({ state, mood, date }) => {
+    act: ({ state, sky, mood, date, pixels }) => {
+      if (sky) setChoice("weather", sky);
       setNumber("day", date?.day ?? 0);
       setText("month", date?.month ?? "");
-      const setting = settings.enum("state");
-      if (setting) setting.value = state;
+      setChoice("state", state);
       setText("mood", mood ?? "");
+      setText("face", pixels ?? "");
     },
     lookTowards: (x, y) => {
       setNumber("lookX", x);
       setNumber("lookY", y);
+    },
+    wear: (look, pictures) => {
+      for (const [slot, picture] of pictures) {
+        const setting = settings.image(slot);
+        if (setting) setting.value = picture;
+      }
+      for (const [name, colour] of colourSettings(look)) {
+        const setting = settings.color(name);
+        if (setting) setting.value = colour;
+      }
+      setNumber("bodySize", look.size);
+      setNumber("hat", look.hasHat ? 1 : 0);
+      setChoice("eyes", look.eyeStyle);
+    },
+    run: (isRunning) => {
+      if (isRunning) rive.startRendering();
+      else rive.stopRendering();
     },
     touch: (type, at) => {
       canvas.dispatchEvent(new MouseEvent(type, at));

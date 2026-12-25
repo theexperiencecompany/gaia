@@ -1,21 +1,13 @@
 "use client";
 
-import * as code from "@gaia/mascot-player";
 import type { ServerHost, SignInHost } from "@shared/sign-in/host.types";
 import { mountSignIn } from "@shared/sign-in/mount";
 import { OFFLINE } from "@shared/sign-in/refusals";
 import { type Ways, wayInHtml } from "@shared/sign-in/way-in";
 import { useEffect, useRef } from "react";
 import { preload } from "react-dom";
+import { MASCOT_FILES } from "@/features/mascot/config/files";
 import { StillCard } from "./StillCard";
-
-const FILES = {
-  animation: new URL("@shared/sign-in/gaia.riv.gz", import.meta.url).href,
-  player: {
-    code,
-    wasm: new URL("@gaia/mascot-player/player.wasm", import.meta.url).href,
-  },
-};
 
 // Most people take Google, which is a link: what the emailed code needs is asked for only here.
 const loadHost = () => import("../api/signInHost");
@@ -47,7 +39,7 @@ export function GaiaCard({
 }: Readonly<GaiaCardProps>) {
   const card = useRef<HTMLDivElement>(null);
   // The animation is most of the page's weight: it starts with the page, behind what the card needs.
-  for (const file of [FILES.animation, FILES.player.wasm])
+  for (const file of [MASCOT_FILES.animation, MASCOT_FILES.player.wasm])
     preload(file, {
       as: "fetch",
       crossOrigin: "anonymous",
@@ -60,7 +52,7 @@ export function GaiaCard({
     const leaving = new AbortController();
     mountSignIn({
       root,
-      files: FILES,
+      files: MASCOT_FILES,
       host: HOST,
       ways,
       server,
