@@ -27,6 +27,8 @@
   --color-sweep: light-dark(rgb(255 255 255 / 0.3), rgb(17 17 17 / 0.5));
   --color-tint-strong: light-dark(rgb(130 110 78 / 0.16), rgb(255 255 255 / 0.1));
   --color-hairline: light-dark(#e6e3de, rgb(255 255 255 / 0.1));
+  /* Round an app icon, whose own white corner would be lost on a white page. */
+  --color-icon-edge: light-dark(#dad6d0, rgb(0 0 0 / 0));
   --color-accent-line: rgb(0 187 255 / 0.35);
   --color-accent-track: rgb(0 187 255 / 0.42);
   --color-code: light-dark(#1d4ed8, #dbe7ff);

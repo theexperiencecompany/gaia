@@ -23,6 +23,7 @@ const ROLES = {
   surfaceStrong: "--color-tint-strong",
   hairline: "--color-hairline",
   hairlineStrong: "--color-line-strong",
+  iconEdge: "--color-icon-edge",
   text: "--color-ink-strong",
   textSecondary: "--color-ink-muted",
   textMuted: "--color-ink-faint",

@@ -27,6 +27,9 @@ const PAGE_SIDE = 16;
 /** A home screen icon's own corner, as a share of its width. */
 const CORNER = 0.225;
 const SHOWN_PT = 104;
+/** What is round the picture in a tile, on each side. */
+const TILE = { padding: 4, ring: 2, ringPadding: 4 };
+const TILE_ROOM = TILE.padding + TILE.ring + TILE.ringPadding;
 
 /** Kept decoded, so one that is on the page already shows large at once. */
 const KEPT = "memory-disk";
@@ -36,6 +39,22 @@ interface IconTileProps {
   isPicked: boolean;
   isDisabled: boolean;
   onPick: (id: string) => void;
+}
+
+/** An app icon as it looks on a home screen. */
+function IconPicture({ icon, size }: { icon: AppIcon; size: number }) {
+  const styles = useStyles();
+  const corner = { borderRadius: size * CORNER };
+  return (
+    <View style={{ width: size, height: size }}>
+      <Image
+        source={icon.picture}
+        cachePolicy={KEPT}
+        style={[styles.picture, corner]}
+      />
+      <View pointerEvents="none" style={[styles.edge, corner]} />
+    </View>
+  );
 }
 
 const IconTile = memo(function IconTile({
@@ -65,11 +84,7 @@ const IconTile = memo(function IconTile({
       ]}
     >
       <View style={[styles.ring, isPicked && styles.ringPicked]}>
-        <Image
-          source={icon.picture}
-          cachePolicy={KEPT}
-          style={styles.picture}
-        />
+        <IconPicture icon={icon} size={side - 2 * TILE_ROOM} />
       </View>
     </Pressable>
   );
@@ -121,13 +136,7 @@ export function AppIconScreen({ look }: { look: MascotLook }) {
     <View style={styles.page}>
       <SettingsScreen title="App icon" testID="app-icon-screen">
         <View style={styles.shown}>
-          {shown ? (
-            <Image
-              source={shown.picture}
-              cachePolicy={KEPT}
-              style={styles.shownPicture}
-            />
-          ) : null}
+          {shown ? <IconPicture icon={shown} size={SHOWN_PT} /> : null}
           <Text testID="app-icon-name" style={styles.name}>
             {shown?.label}
           </Text>
@@ -189,12 +198,6 @@ export function AppIconScreen({ look }: { look: MascotLook }) {
 const useStyles = themedStyles((colors) => ({
   page: { flex: 1 },
   shown: { alignItems: "center", gap: 12, paddingTop: 4 },
-  shownPicture: {
-    width: SHOWN_PT,
-    height: SHOWN_PT,
-    borderRadius: SHOWN_PT * CORNER,
-    borderCurve: "continuous",
-  },
   name: { color: colors.text, fontFamily: fonts.semibold, fontSize: 19 },
   needsUpdate: {
     maxWidth: 300,
@@ -212,16 +215,23 @@ const useStyles = themedStyles((colors) => ({
     fontSize: 14,
   },
   grid: { flexDirection: "row", flexWrap: "wrap" },
-  tile: { padding: 4 },
+  tile: { padding: TILE.padding },
   pressed: { transform: [{ scale: 0.95 }] },
   ring: {
     flex: 1,
-    padding: 4,
+    padding: TILE.ringPadding,
     borderRadius: 22,
     borderCurve: "continuous",
-    borderWidth: 2,
+    borderWidth: TILE.ring,
     borderColor: "transparent",
   },
   ringPicked: { borderColor: colors.contrast },
-  picture: { flex: 1 },
+  picture: { flex: 1, borderCurve: "continuous" },
+  edge: {
+    position: "absolute",
+    inset: 0,
+    borderCurve: "continuous",
+    borderWidth: 1,
+    borderColor: colors.iconEdge,
+  },
 }));
