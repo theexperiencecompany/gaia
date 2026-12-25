@@ -104,13 +104,11 @@ async def test_a_failure_is_told_with_what_failed_and_where_to_look(world: World
         (["success"], True),
         (["failed"], False),
         (["failed", "skipped"], False),
-        (["failed", *["skipped"] * 25], False),
+        pytest.param(["failed", *["skipped"] * 25], False, id="failed then skipped 25 times"),
         (["failed", "success"], True),
         (["success", "failed"], False),
     ],
-    ids=lambda case: f"{len(case)} {' '.join(dict.fromkeys(case))}"
-    if isinstance(case, list)
-    else None,
+    ids=lambda case: " then ".join(case) if isinstance(case, list) else None,
 )
 async def test_a_task_that_keeps_failing_says_so_once(
     world: World, before: list[str], is_told: bool
