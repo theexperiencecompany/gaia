@@ -3751,6 +3751,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/oauth/login/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Email Code
+         * @description Email a six-digit sign-in code. The answer never says whether the address has an account.
+         */
+        post: operations["oauth_send_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/login/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Web Email Code
+         * @description Sign a browser in with an emailed code, creating the account of a new address.
+         */
+        post: operations["oauth_verify_web_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/login/email/verify/desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Desktop Email Code
+         * @description Sign the desktop app in with an emailed code. It stores the session itself.
+         */
+        post: operations["oauth_verify_desktop_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oauth/login/workos": {
         parameters: {
             query?: never;
@@ -3765,6 +3825,7 @@ export interface paths {
          *     Args:
          *         return_url: Optional URL to redirect to after authentication.
          *         screen_hint: The AuthKit screen to open on; /signup asks for sign-up.
+         *         provider: Go straight to Google's own page, or show the full login page
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -3792,6 +3853,7 @@ export interface paths {
          *
          *     Args:
          *         nonce: Handed back beside the token, so the app takes only a sign-in it started
+         *         provider: Go straight to Google's own page, or show the full login page
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -11252,6 +11314,16 @@ export interface components {
          */
         DesktopReleaseUnavailableReason: "github_unreachable" | "not_published";
         /**
+         * DesktopSignInResponse
+         * @description A finished sign-in the desktop app stores as its session cookie.
+         */
+        DesktopSignInResponse: {
+            /** Is New User */
+            is_new_user: boolean;
+            /** Token */
+            token: string;
+        };
+        /**
          * DesktopToolResultRequest
          * @description Result of a desktop-executed action, POSTed back by the Electron app.
          */
@@ -11716,6 +11788,30 @@ export interface components {
          * @enum {string}
          */
         EditionVariant: "png" | "jpg";
+        /**
+         * EmailCodeRequest
+         * @description The address a sign-in code goes to.
+         */
+        EmailCodeRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /**
+         * EmailCodeSignInRequest
+         * @description A sign-in code, with the address it was mailed to.
+         */
+        EmailCodeSignInRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
         /**
          * EmailComposeCard
          * @description One Gmail compose call as its card renders it; draft_id only on a draft that must be sent as stored.
@@ -14127,6 +14223,12 @@ export interface components {
             /** User Id */
             user_id: string;
         };
+        /**
+         * LoginProvider
+         * @description Where a sign-in in the browser lands: WorkOS's full login page, or Google's own.
+         * @enum {string}
+         */
+        LoginProvider: "authkit" | "google";
         /**
          * LoginRequest
          * @description Body of ``POST /api/v1/auth/login``.
@@ -22727,6 +22829,14 @@ export interface components {
             web?: components["schemas"]["SearchResultItem"][];
         };
         /**
+         * WebSignInResponse
+         * @description A finished sign-in on the web, whose session is in the response's cookie.
+         */
+        WebSignInResponse: {
+            /** Is New User */
+            is_new_user: boolean;
+        };
+        /**
          * WeeklyBriefSettings
          * @description The Sunday weekly digest: whether it runs and its channels.
          */
@@ -23828,6 +23938,7 @@ export type DesktopReleaseAsset = components['schemas']['DesktopReleaseAsset'];
 export type DesktopReleaseResponse = components['schemas']['DesktopReleaseResponse'];
 export type DesktopReleaseUnavailable = components['schemas']['DesktopReleaseUnavailable'];
 export type DesktopReleaseUnavailableReason = components['schemas']['DesktopReleaseUnavailableReason'];
+export type DesktopSignInResponse = components['schemas']['DesktopSignInResponse'];
 export type DesktopToolResultRequest = components['schemas']['DesktopToolResultRequest'];
 export type DesktopToolResultResponse = components['schemas']['DesktopToolResultResponse'];
 export type DeviceApprovalCard = components['schemas']['DeviceApprovalCard'];
@@ -23856,6 +23967,8 @@ export type EditionFamily = components['schemas']['EditionFamily'];
 export type EditionImage = components['schemas']['EditionImage'];
 export type EditionLeftOut = components['schemas']['EditionLeftOut'];
 export type EditionVariant = components['schemas']['EditionVariant'];
+export type EmailCodeRequest = components['schemas']['EmailCodeRequest'];
+export type EmailCodeSignInRequest = components['schemas']['EmailCodeSignInRequest'];
 export type EmailComposeCard = components['schemas']['EmailComposeCard'];
 export type EmailComposeDataCard = components['schemas']['EmailComposeDataCard'];
 export type EmailComposeDataGroupCard = components['schemas']['EmailComposeDataGroupCard'];
@@ -23996,6 +24109,7 @@ export type LiveTask = components['schemas']['LiveTask'];
 export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
 export type LiveViewTokenResponse = components['schemas']['LiveViewTokenResponse'];
 export type LoadedConversation = components['schemas']['LoadedConversation'];
+export type LoginProvider = components['schemas']['LoginProvider'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type LogoutResponse = components['schemas']['LogoutResponse'];
 export type ManagedAt = components['schemas']['ManagedAt'];
@@ -24461,6 +24575,7 @@ export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
+export type WebSignInResponse = components['schemas']['WebSignInResponse'];
 export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
 export type WhyLeftReason = components['schemas']['WhyLeftReason'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
@@ -35983,9 +36098,206 @@ export interface operations {
             };
         };
     };
+    oauth_send_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many codes sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_verify_web_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebSignInResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many tries */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_verify_desktop_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopSignInResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many tries */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     oauth_login_workos: {
         parameters: {
             query?: {
+                provider?: components["schemas"]["LoginProvider"];
                 return_url?: string | null;
                 screen_hint?: ("sign-up" | "sign-in") | null;
             };
@@ -36044,6 +36356,7 @@ export interface operations {
         parameters: {
             query?: {
                 nonce?: string;
+                provider?: components["schemas"]["LoginProvider"];
             };
             header?: never;
             path?: never;

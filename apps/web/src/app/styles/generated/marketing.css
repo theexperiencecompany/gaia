@@ -366,6 +366,19 @@
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
 @source "../../../../../../libs/shared/ts/src/settings/usage.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/door.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/gaia.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/line.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/mascot.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/mount.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/opening.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/refusals.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/room.frag.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/room.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/spring.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/stage.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/title.ts";
+@source "../../../../../../libs/shared/ts/src/sign-in/wallpaper.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -447,6 +460,7 @@
 @source "../../../features/auth/components/LoginForm.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
+@source "../../../features/auth/components/SignInCard.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
 @source "../../../features/auth/hooks/handleAuthLogin.ts";
 @source "../../../features/auth/hooks/useAuth.ts";
@@ -693,6 +707,7 @@
 @source "../../[locale]/(landing)/use-cases/client.tsx";
 @source "../../[locale]/(landing)/use-cases/layout.tsx";
 @source "../../[locale]/(landing)/use-cases/page.tsx";
+@source "../../[locale]/(unindexed)/desktop-login/desktop-login-card.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/desktop-login-client.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/layout.tsx";
 @source "../../[locale]/(unindexed)/desktop-login/page.tsx";
