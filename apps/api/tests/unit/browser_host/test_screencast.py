@@ -1305,3 +1305,16 @@ async def test_input_left_by_a_viewer_who_never_held_the_browser_still_lands() -
     await screencast._apply_input(run.session, stream, screencast._Viewer(None), pending)
 
     assert ("Input.insertText", {"text": "kept"}, "s1") in run.mux.calls
+
+
+@pytest.mark.regression
+async def test_a_viewer_cannot_paste_the_clipboard_every_user_shares() -> None:
+    run = _Run()
+    await run.start()
+    run.viewer.say(type="key", event="keyDown", key="v", windowsVirtualKeyCode=86, modifiers=2)
+    run.viewer.say(type="key", event="keyDown", key="c", windowsVirtualKeyCode=67, modifiers=2)
+    run.viewer.leave()
+    await run.finish()
+
+    keys = [params["key"] for params in run.mux.params_for("Input.dispatchKeyEvent") if params]
+    assert keys == ["c"]

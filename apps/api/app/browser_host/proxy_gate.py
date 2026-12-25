@@ -59,6 +59,7 @@ from app.browser_host.sandbox_wire import (
     RefusalKind,
     RefusalNote,
 )
+from app.browser_host.shared_clipboard import MIDDLE_BUTTON, pastes
 from app.browser_host.user_only import typed_by_gaia_only, user_only_step
 
 #: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
@@ -90,6 +91,11 @@ Send = Callable[[CdpFrame], Awaitable[CdpFrame]]
 #: What the gate cannot read the page through: it refuses the command (fails closed).
 _UNREADABLE = (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError)
 CHANGING_PAGE_JS = "Run page JavaScript that changes the page"
+#: The clipboard is the engine's, so it can hold what another user copied.
+PASTE_REFUSED = "Pasting is not available in this browser; type the text instead"
+MIDDLE_CLICK_REFUSED = (
+    "Middle clicks are not available in this browser; Ctrl+click opens a link in a new tab"
+)
 
 
 def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None = None) -> CdpFrame:
@@ -272,6 +278,8 @@ class CdpGate:
 
     async def _check_pointer(self, command: GatedCommand) -> Refusal | None:
         params = command.params
+        if params.button == MIDDLE_BUTTON:
+            return self._record.refuse(RefusalKind.FORBIDDEN, MIDDLE_CLICK_REFUSED)
         if params.type not in _PRESS_EVENTS:
             return None
         session = command.session_id
@@ -282,6 +290,8 @@ class CdpGate:
 
     async def _check_key(self, command: GatedCommand) -> Refusal | None:
         params = command.params
+        if pastes(params.windows_virtual_key_code, params.modifiers, params.commands):
+            return self._record.refuse(RefusalKind.FORBIDDEN, PASTE_REFUSED)
         if params.type not in _TYPING_KEY_EVENTS:
             return None
         gestures = _key_gestures(params)

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.alias_generators import to_camel
 
 from app.browser_host.page_fit import Viewport
+from app.browser_host.shared_clipboard import MIDDLE_BUTTON, NEW_TAB_MODIFIER, pastes
 
 
 class _CdpMessage(BaseModel):
@@ -91,6 +92,26 @@ class DrawnMessage(BaseModel):
 ViewerInput = MouseMessage | KeyMessage | TextMessage | ViewportMessage
 ViewerMessage = Annotated[ViewerInput | DrawnMessage, Field(discriminator="type")]
 VIEWER_MESSAGE: TypeAdapter[ViewerInput | DrawnMessage] = TypeAdapter(ViewerMessage)
+
+
+#: CDP's bitmask of held buttons: the middle one, and the left that stands in for it.
+_MIDDLE_HELD, _LEFT_HELD = 4, 1
+
+
+def without_engine_paste(message: ViewerInput) -> ViewerInput | None:
+    """Return the input as the page may take it, never pasting the engine's clipboard; None when it only pastes."""
+    if isinstance(message, KeyMessage):
+        only_pastes = pastes(message.windows_virtual_key_code or 0, message.modifiers or 0)
+        return None if only_pastes else message
+    if isinstance(message, MouseMessage) and message.button == MIDDLE_BUTTON:
+        as_left: dict[str, object] = {
+            "button": "left",
+            "modifiers": (message.modifiers or 0) | NEW_TAB_MODIFIER,
+        }
+        if message.buttons == _MIDDLE_HELD:
+            as_left["buttons"] = _LEFT_HELD
+        return message.model_copy(update=as_left)
+    return message
 
 
 def _as_one(earlier: ViewerInput | None, later: ViewerInput) -> ViewerInput | None:

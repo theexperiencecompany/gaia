@@ -49,6 +49,7 @@ from app.browser_host.viewer_input import (
     PendingInput,
     TextMessage,
     ViewerInput,
+    without_engine_paste,
 )
 from app.constants.browser import (
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
@@ -656,8 +657,8 @@ async def _read_viewer(client_ws: WebSocket, viewer: _Viewer, pending: PendingIn
             viewer.drawn = message.seq
             viewer.paces = True
             viewer.drew.set()
-        else:
-            pending.add(message)
+        elif (allowed := without_engine_paste(message)) is not None:
+            pending.add(allowed)
 
 
 async def _apply_input(
