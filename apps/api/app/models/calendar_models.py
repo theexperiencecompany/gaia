@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 import re
-from typing import Literal, cast, override
+from typing import Literal, NotRequired, TypedDict, cast, override
 
 from pydantic import (
     BaseModel,
@@ -117,6 +117,11 @@ class GoogleCalendarPerson(GooglePassthroughModel):
     responseStatus: str | None = None
     resource: bool = False
 
+    @property
+    def answer(self) -> CalendarResponse | None:
+        """Return how they answered the invitation; None for a status Google never documented."""
+        return _GOOGLE_RESPONSES.get(self.responseStatus or "")
+
 
 class GoogleCalendarEventResource(GooglePassthroughModel):
     """A single Google Calendar ``events`` resource, forwarded to the client verbatim.
@@ -137,6 +142,11 @@ class GoogleCalendarEventResource(GooglePassthroughModel):
     end: GoogleCalendarEventDateTime | None = None
     recurrence: list[str] | None = None
     htmlLink: str | None = None
+    hangoutLink: str | None = None
+    #: The series an event is one day of.
+    recurringEventId: str | None = None
+    #: "transparent" leaves the owner's time free.
+    transparency: str | None = None
     # Injected by GAIA when events are merged across several calendars; absent from
     # a raw single-event response.
     calendarId: str | None = None
@@ -150,15 +160,17 @@ class GoogleCalendarEventResource(GooglePassthroughModel):
         return self.response is CalendarResponse.DECLINED
 
     @property
+    def takes_time(self) -> bool:
+        """Whether the owner's time is taken by it: neither declined nor shown as free."""
+        return not self.declined_by_user and self.transparency != "transparent"
+
+    @property
     def response(self) -> CalendarResponse:
         """Return how the owner answered: their attendee row's status; their own event when they organize it or none is theirs."""
         if self.organizer is not None and self.organizer.is_self:
             return CalendarResponse.OWN
         mine = next((a for a in self.attendees or [] if a.is_self), None)
-        status = mine.responseStatus if mine is not None else None
-        return (
-            _GOOGLE_RESPONSES.get(status, CalendarResponse.OWN) if status else CalendarResponse.OWN
-        )
+        return (mine.answer if mine is not None else None) or CalendarResponse.OWN
 
     @property
     def organizer_name(self) -> str | None:
@@ -286,6 +298,37 @@ class CalendarEventDisplay(BaseModel):
     end_time: str
     calendar_name: str
     background_color: str
+
+
+class CalendarEventRead(TypedDict):
+    """One event as a calendar read tells the agent of it: enough to answer about it and to act on it.
+
+    What an event has nothing to say about is left out, so a plain block of time costs a few words.
+    """
+
+    id: str
+    calendar_id: str
+    calendar_name: str
+    summary: str
+    start_time: str
+    end_time: str
+    location: NotRequired[str]
+    #: How the user answered an invitation; an event of their own has none.
+    your_answer: NotRequired[CalendarResponse]
+    organizer: NotRequired[str]
+    #: Each guest but the user, as "Name <email>: answer".
+    guests: NotRequired[list[str]]
+    video_link: NotRequired[str]
+    notes: NotRequired[str]
+    repeats: NotRequired[bool]
+    leaves_time_free: NotRequired[bool]
+
+
+class FreeTime(TypedDict):
+    """One stretch of time nothing in the user's calendars takes."""
+
+    start: str
+    end: str
 
 
 class CalendarListCard(ResponseModel):
@@ -803,7 +846,10 @@ class FetchEventsInput(BaseModel):
 
     calendar_ids: list[str] | None = Field(
         default=None,
-        description="Calendar IDs to fetch from. None or an empty list fetches from all the user's selected calendars. Use ['primary'] for just the primary calendar.",
+        description=(
+            "Leave out to read all the user's selected calendars. Name calendar IDs only when the "
+            "user asked for one calendar: the event they mean may be on any of them."
+        ),
     )
     time_min: str | None = Field(
         default=None,
@@ -813,6 +859,14 @@ class FetchEventsInput(BaseModel):
     max_results: int = Field(
         default=30, description="Maximum events to return (1-250)", ge=1, le=250
     )
+
+
+class FindFreeTimeInput(BaseModel):
+    """Input for finding when the user is free."""
+
+    time_min: str = Field(..., description="Start of the time to look in (ISO format)")
+    time_max: str = Field(..., description="End of the time to look in (ISO format)")
+    minutes: int = Field(default=30, description="The shortest free stretch to return", ge=1)
 
 
 class GetDaySummaryInput(BaseModel):
@@ -828,7 +882,6 @@ class FindEventInput(BaseModel):
     """Input for the find-event text-search tool."""
 
     query: str = Field(..., description="Search query text")
-    calendar_id: str = Field(default="primary", description="Calendar ID to search")
     time_min: str | None = Field(default=None, description="Start time filter (ISO format)")
     time_max: str | None = Field(default=None, description="End time filter (ISO format)")
 
@@ -869,10 +922,25 @@ class PatchEventInput(BaseModel):
     calendar_id: str = Field(default="primary", description=CALENDAR_ID_DESCRIPTION)
     summary: str | None = Field(default=None, description="New title")
     description: str | None = Field(default=None, description="New description")
-    start_datetime: str | None = Field(default=None, description="New start time (ISO format)")
-    end_datetime: str | None = Field(default=None, description="New end time (ISO format)")
+    start_datetime: str | None = Field(
+        default=None,
+        description=(
+            "New start time (ISO format), or a date for an all-day event. Alone, it moves the "
+            "event and keeps its length; an all-day event given a time becomes 30 minutes."
+        ),
+    )
+    end_datetime: str | None = Field(
+        default=None,
+        description="New end time (ISO format), or the last day (inclusive) of an all-day event",
+    )
     location: str | None = Field(default=None, description="New location")
-    attendees: list[str] | None = Field(default=None, description="New attendees list")
+    attendees: list[str] | None = Field(
+        default=None,
+        description=(
+            "Every guest's email after the change, the ones already invited included: a guest "
+            "left out is uninvited, and one who stays keeps their answer."
+        ),
+    )
     send_updates: str = Field(default="all", description="Notify attendees")
 
 

@@ -28,6 +28,7 @@ from app.db.repositories.waits import wait_repository
 from app.models.chat_models import ConversationSource
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.task_models import TaskAnswer, TaskExtras
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
 from app.services.hil import ledger_decide
@@ -212,11 +213,15 @@ async def test_an_answer_they_type_lasts_through_an_approval_and_ends_with_its_r
         (question,) = await wait_repository.find_open(
             owner.user_id, WaitCondition.QUESTION_ANSWERED
         )
-        assert await resume_with_answer(question, f"Email {OFFICE}", "reply")
+        assert await resume_with_answer(
+            question, f"Email {OFFICE}", "reply", typed=f"Email {OFFICE}"
+        )
         await run_what_is_due(task_id)
         assert sent == []
         (asked,) = await approval_ledger_repository.list_pending_for_user(owner.user_id)
-        assert asked.answered == f"Email {OFFICE}"
+        assert asked.answered == TypedAnswer(
+            question="Whom do I ask for the key?", words=f"Email {OFFICE}"
+        )
         await ledger_decide.decide_ledger(
             asked.approval_id, user_id=owner.user_id, kind="approve", via="chat"
         )

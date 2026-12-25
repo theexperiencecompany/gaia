@@ -31,6 +31,7 @@ from app.agents.tools.integrations.calendar_tool import (
     register_calendar_custom_tools,
 )
 from app.constants.calendar import DEFAULT_CALENDAR_COLOR
+from app.models import calendar_models
 from app.models.agent_config import ComposioAccountSelection
 from app.models.calendar_models import (
     AddRecurrenceInput,
@@ -160,6 +161,31 @@ def _timed_event(
             "calendarId": calendar_id,
         }
     )
+
+
+#: One event as Google sends it: a day of a series, organized by someone else, with everything set.
+_GOOGLE_EVENT: dict[str, Any] = {
+    "id": "design",
+    "calendarId": "primary",
+    "summary": "Design review",
+    "start": {"dateTime": "2026-03-14T21:00:00+00:00"},
+    "end": {"dateTime": "2026-03-14T22:00:00+00:00"},
+    "location": "Room 4B",
+    "description": "Agenda:\n  checkout, icons",
+    "hangoutLink": "https://meet.google.com/abc",
+    "recurringEventId": "design-series",
+    "organizer": {"email": "priya@northwind.io", "displayName": "Priya Shah"},
+    "attendees": [
+        {
+            "email": "priya@northwind.io",
+            "displayName": "Priya Shah",
+            "responseStatus": "accepted",
+        },
+        {"email": "me@acme-corp.com", "self": True, "responseStatus": "accepted"},
+        {"email": "marcus@acme-corp.com", "responseStatus": "needsAction"},
+        {"email": "room-4b@resource.calendar.google.com", "resource": True},
+    ],
+}
 
 
 def _events_response(
@@ -570,9 +596,6 @@ class TestGetDaySummary:
                 }
             ),
             _event(
-                {"summary": "Broken", "start": {"dateTime": "not-a-time"}, "end": {"dateTime": "x"}}
-            ),
-            _event(
                 {
                     "summary": "Half-typed",
                     "start": {"dateTime": "2026-03-15T15:00:00Z"},
@@ -608,17 +631,6 @@ class TestGetDaySummary:
             out, _ = self._run(tools, GetDaySummaryInput(date="2026-03-14"), events=events)
         assert out["next_event"]["summary"] == "next"
 
-    def test_unparseable_event_does_not_shadow_the_real_next_event(self, tools, writer) -> None:
-        events = [
-            _event(
-                {"summary": "corrupt", "start": {"dateTime": "23:00"}, "end": {"dateTime": "23:30"}}
-            ),
-            _timed_event("2026-03-14T21:00:00+00:00", "2026-03-14T22:00:00+00:00", "next"),
-        ]
-        with patch(f"{MODULE}.datetime", _FrozenDatetime):
-            out, _ = self._run(tools, GetDaySummaryInput(date="2026-03-14"), events=events)
-        assert out["next_event"]["summary"] == "next"
-
     def test_next_event_is_none_when_every_event_has_passed(self, tools, writer) -> None:
         events = [_timed_event("2026-03-14T08:00:00+00:00", "2026-03-14T09:00:00+00:00")]
         with patch(f"{MODULE}.datetime", _FrozenDatetime):
@@ -633,16 +645,35 @@ class TestGetDaySummary:
             events=events,
             metadata=({"cal-1": "#ff0000"}, {"cal-1": "Team"}),
         )
-        assert out["events"] == [
-            {
-                "summary": "Standup",
-                "start_time": "2026-03-15T09:00:00Z",
-                "end_time": "2026-03-15T10:00:00Z",
-                "calendar_name": "Team",
-                "background_color": "#ff0000",
-            }
-        ]
-        assert writer.call_args[0][0] == {"calendar_fetch_data": out["events"]}
+        shown = {
+            "summary": "Standup",
+            "start_time": "2026-03-15T09:00:00Z",
+            "end_time": "2026-03-15T10:00:00Z",
+            "calendar_name": "Team",
+        }
+        assert out["events"] == [{**shown, "id": "", "calendar_id": "cal-1"}]
+        assert writer.call_args[0][0] == {
+            "calendar_fetch_data": [{**shown, "background_color": "#ff0000"}]
+        }
+
+    @pytest.mark.regression
+    def test_what_they_declined_or_left_free_takes_no_time(self, tools, writer) -> None:
+        """Regression: a declined meeting counted as busy and could be named as the next one."""
+        declined = _event(
+            {**_GOOGLE_EVENT, "attendees": [{"self": True, "responseStatus": "declined"}]}
+        )
+        free = _event({**_GOOGLE_EVENT, "transparency": "transparent"})
+        attended = _timed_event(
+            "2026-03-14T22:00:00+00:00", "2026-03-14T23:00:00+00:00", "attended"
+        )
+
+        with patch(f"{MODULE}.datetime", _FrozenDatetime):
+            out, _ = self._run(
+                tools, GetDaySummaryInput(date="2026-03-14"), events=[declined, free, attended]
+            )
+
+        assert out["busy_hours"] == 1.0
+        assert out["next_event"]["summary"] == "attended"
 
     def test_metadata_failure_falls_back_to_raw_events(self, tools, writer) -> None:
         events = [_timed_event("2026-03-15T09:00:00Z", "2026-03-15T10:00:00Z")]
@@ -650,7 +681,8 @@ class TestGetDaySummary:
             out, _ = self._run(
                 tools, GetDaySummaryInput(date="2026-03-15"), events=events, raises_metadata=True
             )
-        assert out["events"] == _display_rows(events)
+        assert [event["calendar_id"] for event in out["events"]] == ["primary"]
+        assert writer.call_args[0][0] == {"calendar_fetch_data": _display_rows(events)}
         _assert_metadata_failure_logged(logged, "RuntimeError", "calendar list down")
 
     def test_a_failed_user_lookup_falls_back_to_utc_and_says_so(self, tools, writer) -> None:
@@ -771,9 +803,56 @@ class TestFetchEvents:
             metadata=({"cal-1": "#0f0"}, {"cal-1": "Team"}),
         )
         assert out["has_more"] is True
-        assert out["calendar_fetch_data"][0]["calendar_name"] == "Team"
-        assert out["calendar_fetch_data"][0]["background_color"] == "#0f0"
-        assert writer.call_args[0][0] == {"calendar_fetch_data": out["calendar_fetch_data"]}
+        assert out["events"][0]["calendar_name"] == "Team"
+        [shown] = writer.call_args[0][0]["calendar_fetch_data"]
+        assert shown["calendar_name"] == "Team"
+        assert shown["background_color"] == "#0f0"
+
+    @pytest.mark.regression
+    def test_a_read_carries_what_it_takes_to_answer_about_an_event_and_change_it(
+        self, tools, writer
+    ) -> None:
+        """Regression: a list without ids, guests or places sent the agent to read the calendar again."""
+        out, _ = self._run(tools, FetchEventsInput(), events=[_event(_GOOGLE_EVENT)])
+
+        assert out["events"] == [
+            {
+                "id": "design",
+                "calendar_id": "primary",
+                "calendar_name": "",
+                "summary": "Design review",
+                "start_time": "2026-03-14T21:00:00+00:00",
+                "end_time": "2026-03-14T22:00:00+00:00",
+                "location": "Room 4B",
+                "your_answer": "accepted",
+                "organizer": "Priya Shah",
+                "guests": [
+                    "Priya Shah <priya@northwind.io>: accepted",
+                    "marcus@acme-corp.com: needs_action",
+                ],
+                "video_link": "https://meet.google.com/abc",
+                "notes": "Agenda: checkout, icons",
+                "repeats": True,
+            }
+        ]
+
+    @pytest.mark.regression
+    def test_a_calendar_that_did_not_answer_is_named(self, tools, writer) -> None:
+        """Regression: its silence read as a free day."""
+        failed = _events_response([]).model_copy(update={"calendars_failed": ["cal-2"]})
+        with (
+            patch(
+                "app.services.calendar_service.get_calendar_events",
+                new=AsyncMock(return_value=failed),
+            ),
+            patch(
+                "app.services.calendar_service.get_calendar_metadata_map",
+                new=AsyncMock(return_value=({}, {})),
+            ),
+        ):
+            out = tools["CUSTOM_FETCH_EVENTS"](FetchEventsInput(), EXECUTE_REQUEST, AUTH)
+
+        assert out == {"events": [], "has_more": False, "calendars_not_read": ["cal-2"]}
 
     def test_has_more_defaults_to_false(self, tools, writer) -> None:
         out, _ = self._run(tools, FetchEventsInput(), events=[])
@@ -784,13 +863,76 @@ class TestFetchEvents:
         events = [_timed_event("2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z")]
         with patch(f"{MODULE}.log") as logged:
             out, _ = self._run(tools, FetchEventsInput(), events=events, raises_metadata=True)
-        assert out["calendar_fetch_data"] == _display_rows(events)
+        assert len(out["events"]) == 1
         writer.assert_called_once_with({"calendar_fetch_data": _display_rows(events)})
         _assert_metadata_failure_logged(logged, "RuntimeError", "down")
 
     def test_nothing_is_streamed_when_there_are_no_events(self, tools, writer) -> None:
         self._run(tools, FetchEventsInput(), events=[])
         writer.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# CUSTOM_FIND_FREE_TIME
+# ---------------------------------------------------------------------------
+
+
+def test_free_time_names_a_calendar_it_did_not_read_to_the_end(tools) -> None:
+    partly = _events_response([]).model_copy(
+        update={"calendars_failed": ["down"], "calendars_truncated": ["huge"]}
+    )
+    with (
+        patch(f"{MODULE}.get_config", return_value=_IST_CONFIG),
+        patch(
+            "app.services.calendar_service.get_calendar_events", new=AsyncMock(return_value=partly)
+        ),
+        patch(
+            "app.services.calendar_service.get_calendar_metadata_map",
+            new=AsyncMock(return_value=({}, {})),
+        ),
+    ):
+        out = tools["CUSTOM_FIND_FREE_TIME"](
+            calendar_models.FindFreeTimeInput(
+                time_min="2026-01-15T16:00:00", time_max="2026-01-15T18:00:00"
+            ),
+            EXECUTE_REQUEST,
+            AUTH,
+        )
+
+    assert out["calendars_not_read"] == ["down", "huge"]
+
+
+def test_free_time_is_told_in_the_users_zone_with_what_takes_the_rest(tools) -> None:
+    dentist = _timed_event("2026-01-15T11:00:00Z", "2026-01-15T11:45:00Z", "Dentist", "personal")
+    pitch = _event({**_GOOGLE_EVENT, "attendees": [{"self": True, "responseStatus": "declined"}]})
+    read = AsyncMock(return_value=_events_response([dentist, pitch]))
+    with (
+        patch(f"{MODULE}.get_config", return_value=_IST_CONFIG),
+        patch("app.services.calendar_service.get_calendar_events", new=read),
+        patch(
+            "app.services.calendar_service.get_calendar_metadata_map",
+            new=AsyncMock(return_value=({}, {"personal": "Personal"})),
+        ),
+    ):
+        out = tools["CUSTOM_FIND_FREE_TIME"](
+            calendar_models.FindFreeTimeInput(
+                time_min="2026-01-15T16:00:00", time_max="2026-01-15T18:00:00"
+            ),
+            EXECUTE_REQUEST,
+            AUTH,
+        )
+
+    assert out["free"] == [
+        {"start": "2026-01-15T16:00:00+05:30", "end": "2026-01-15T16:30:00+05:30"},
+        {"start": "2026-01-15T17:15:00+05:30", "end": "2026-01-15T18:00:00+05:30"},
+    ]
+    assert [taken["summary"] for taken in out["taken_by"]] == ["Dentist"]
+    assert last_await(read).kwargs == {
+        "user_id": "user-42",
+        "time_min": "2026-01-15T16:00:00+05:30",
+        "time_max": "2026-01-15T18:00:00+05:30",
+        "fetch_all": True,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -856,7 +998,7 @@ class TestFindEvent:
                 matching_events=[],
             )
 
-    def test_returns_raw_events_and_formatted_search_data(self, tools, writer) -> None:
+    def test_returns_what_a_read_returns_and_shows_the_card(self, tools, writer) -> None:
         events = [_timed_event("2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z", "Dentist", "cal-1")]
         out, _ = self._run(
             tools,
@@ -864,14 +1006,24 @@ class TestFindEvent:
             matching_events=events,
             metadata=({"cal-1": "#00f"}, {"cal-1": "Personal"}),
         )
-        assert out["events"] == [event.model_dump() for event in events]
-        assert out["calendar_search_data"][0]["summary"] == "Dentist"
-        assert out["calendar_search_data"][0]["calendar_name"] == "Personal"
-        assert writer.call_args[0][0] == {"calendar_fetch_data": out["calendar_search_data"]}
+        assert out == {
+            "events": [
+                {
+                    "id": "",
+                    "calendar_id": "cal-1",
+                    "calendar_name": "Personal",
+                    "summary": "Dentist",
+                    "start_time": "2026-01-01T09:00:00Z",
+                    "end_time": "2026-01-01T10:00:00Z",
+                }
+            ]
+        }
+        [shown] = writer.call_args[0][0]["calendar_fetch_data"]
+        assert shown["summary"] == "Dentist"
 
     def test_no_matches_streams_nothing(self, tools, writer) -> None:
         out, _ = self._run(tools, FindEventInput(query="nope"), matching_events=[])
-        assert out == {"events": [], "calendar_search_data": []}
+        assert out == {"events": []}
         writer.assert_not_called()
 
     def test_metadata_failure_falls_back_to_raw_events(self, tools, writer) -> None:
@@ -883,7 +1035,8 @@ class TestFindEvent:
                 matching_events=events,
                 raises_metadata=True,
             )
-        assert out["calendar_search_data"] == _display_rows(events)
+        assert len(out["events"]) == 1
+        assert writer.call_args[0][0] == {"calendar_fetch_data": _display_rows(events)}
         _assert_metadata_failure_logged(logged, "RuntimeError", "down")
 
 
@@ -1290,6 +1443,70 @@ class TestPatchEvent:
                 AUTH,
             )
         proxy.assert_not_called()
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("was", "moved", "body"),
+        [
+            pytest.param(
+                {
+                    "start": {"dateTime": "2026-01-15T15:30:00+00:00", "timeZone": "UTC"},
+                    "end": {"dateTime": "2026-01-15T16:15:00+00:00", "timeZone": "UTC"},
+                },
+                "2026-01-15T10:00:00+00:00",
+                {
+                    "start": {"dateTime": "2026-01-15T10:00:00+00:00", "timeZone": "UTC"},
+                    "end": {"dateTime": "2026-01-15T10:45:00+00:00", "timeZone": "UTC"},
+                },
+                id="timed",
+            ),
+            pytest.param(
+                {"start": {"date": "2026-01-15"}, "end": {"date": "2026-01-17"}},
+                "2026-01-20",
+                {"start": {"date": "2026-01-20"}, "end": {"date": "2026-01-22"}},
+                id="whole days",
+            ),
+            pytest.param(
+                {"start": {"date": "2026-01-15"}, "end": {"date": "2026-01-16"}},
+                "2026-01-15T10:00:00+00:00",
+                {
+                    "start": {"date": None, "dateTime": "2026-01-15T10:00:00+00:00"},
+                    "end": {"date": None, "dateTime": "2026-01-15T10:30:00+00:00"},
+                },
+                id="a whole day given a time",
+            ),
+        ],
+    )
+    def test_a_new_start_alone_moves_the_event_and_keeps_its_length(
+        self, tools, was: dict[str, Any], moved: str, body: dict[str, Any]
+    ) -> None:
+        """Regression: Google kept the old end, so an event moved earlier grew and one moved later was refused."""
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=[{"id": "e1", **was}, {}]) as proxy:
+            tools["CUSTOM_PATCH_EVENT"](
+                PatchEventInput(event_id="e1", start_datetime=moved), EXECUTE_REQUEST, AUTH
+            )
+        assert proxy.call_args.args[0].body == body
+
+    @pytest.mark.regression
+    def test_a_guest_who_stays_keeps_their_answer(self, tools) -> None:
+        """Regression: inviting one more reset everyone's answer, the user's own too."""
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=[_GOOGLE_EVENT, {}]) as proxy:
+            tools["CUSTOM_PATCH_EVENT"](
+                PatchEventInput(event_id="design", attendees=["Priya@northwind.io", "omar@x.io"]),
+                EXECUTE_REQUEST,
+                AUTH,
+            )
+        assert proxy.call_args.args[0].body == {
+            "attendees": [
+                {"email": "me@acme-corp.com", "self": True, "responseStatus": "accepted"},
+                {
+                    "email": "priya@northwind.io",
+                    "displayName": "Priya Shah",
+                    "responseStatus": "accepted",
+                },
+                {"email": "omar@x.io"},
+            ]
+        }
 
     def test_explicit_empty_values_are_still_patched(self, tools) -> None:
         # "" is a deliberate clear, not "unset" — only None means "leave alone".

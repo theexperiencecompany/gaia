@@ -15,6 +15,7 @@ from tests.contracts.postgres.task_world import ME, World
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.task_models import TaskAnswer
+from app.models.typed_answer import TypedAnswer
 from app.services.hil import resume
 from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.prompts import TASK_DENIED_NOTE, TASK_EXPIRED_NOTE
@@ -76,7 +77,7 @@ async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
     world: World, counted: MagicMock
 ) -> None:
     task = await world.make()
-    card = _card(task, answered="Aisle please")
+    card = _card(task, answered=TypedAnswer(question="Which seat?", words="Aisle please"))
 
     for _ in range(2):
         await resume_task_after_approval(card, YES)
@@ -85,7 +86,7 @@ async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
         note=approval_ticket(card, YES),
         conversation_id=CHAT,
         approved="Send Sam the quote",
-        answered="Aisle please",
+        answered=TypedAnswer(question="Which seat?", words="Aisle please"),
     )
     assert await _kept(world, task) == [("approval:ap_1", said.model_dump())]
     counted.assert_called_once_with(

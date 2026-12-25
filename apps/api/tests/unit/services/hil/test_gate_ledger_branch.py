@@ -31,6 +31,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.typed_answer import TypedAnswer
 from app.services.hil import draft_send, gate, intent, prompts
 from app.services.hil.describe import describe_call
 from app.services.hil.fingerprint import approval_fingerprint
@@ -71,6 +72,8 @@ from .conftest import (
 
 MODULE = "app.services.hil.gate"
 DRAFT_SEND = "app.services.hil.draft_send"
+
+_ANSWER = TypedAnswer(question="Which flat?", words="The one on Hill Road")
 
 
 @pytest.fixture(autouse=True)
@@ -232,7 +235,7 @@ class TestLedgerBranch:
         """The resume driver needs to know what parked: a task's run stamps its owner on the row; nothing else does."""
         ledger = _ledger()
         request = _gated_request(
-            execution_mode="background", active_task_id="task-9", answered="The one on Hill Road"
+            execution_mode="background", active_task_id="task-9", answered=_ANSWER
         )
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
@@ -245,12 +248,12 @@ class TestLedgerBranch:
         assert last_await(ledger.register).args[0].owner_run_type == "task"
         assert last_await(ledger.register).args[0].owner_id == "task-9"
         # The run its approval resumes goes on with what the user had answered this one.
-        assert last_await(ledger.register).args[0].answered == "The one on Hill Road"
+        assert last_await(ledger.register).args[0].answered == _ANSWER
 
     async def test_live_run_with_ids_tags_no_owner(self) -> None:
         """Owner tagging is resume-scoped: a live run resumes through the executor inbox and must never re-enqueue, even carrying the keys."""
         ledger = _ledger()
-        request = _gated_request(task_run_id="wf-1", active_task_id="task-9", answered="Yes")
+        request = _gated_request(task_run_id="run-1", active_task_id="task-9", answered=_ANSWER)
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
