@@ -676,3 +676,27 @@ async def test_a_run_that_forgets_a_message_and_a_result_is_told_both() -> None:
     message, result = again.note.split("\n[")
     assert '"text of u5"' in message
     assert f"[{result}" == UNTOLD_RESULT_NOTE
+
+
+async def test_a_result_absorbed_by_a_running_turn_is_owed_words_too() -> None:
+    rt = Runtime()
+    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("u0",))
+    rt.runner.script([Do(arrive(rt, work)), text("on it"), Finished(Replied("on it"))])
+    await send(rt, user("u0"))
+    await run(rt)
+    rt.runner.script(
+        [
+            ModelOutput(has_tool_calls=True),
+            Do(arrive(rt, finished("f", "t1"))),
+            ModelOutput(has_tool_calls=True),
+            Finished(Reacted("👍")),
+        ],
+        [text("3 flights"), Finished(Replied("3 flights"))],
+    )
+    await send(rt, user("u5"))
+    await run(rt)
+    assert (await outcomes(rt))[-2:] == [
+        (ReplyOutcome.SILENT, ("u5",)),
+        (ReplyOutcome.ANSWERED, ("f", "u0")),
+    ]
+    assert (await replies(rt))[-1].text == "3 flights"
