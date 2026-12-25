@@ -27,7 +27,7 @@ _CROSSED_OUT = re.compile(r"~[^~]*~")
 #: Lines new elsewhere are asked about at once; when they keep meaning nothing, less and less often.
 _FIRST_GAP: Final = timedelta(hours=1)
 _LONGEST_GAP: Final = timedelta(days=1)
-_FINGERPRINTLINES: Final = 400
+_FINGERPRINT_LINES: Final = 400
 #: A page as served and as drawn, today's and yesterday's.
 _PUZZLES_KEPT: Final = 4
 #: What each kind of thing seen is kept under.
@@ -95,7 +95,7 @@ def shown_value(text: str) -> str:
 
 def _fingerprint(page: Page, now: datetime) -> str:
     """Name a page by what it says, its numbers left out; a page that puzzles is asked about again a day later."""
-    shapes = Company(page).shapes[:_FINGERPRINTLINES]
+    shapes = Company(page).shapes[:_FINGERPRINT_LINES]
     said = "\n".join([page.title, now.date().isoformat(), *shapes])
     return blake2b(said.encode("utf-8", "replace"), digest_size=12).hexdigest()
 
