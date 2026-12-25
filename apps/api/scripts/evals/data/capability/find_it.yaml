@@ -1,0 +1,52 @@
+# Something about the user's own life that one app holds and another sounds like it should. The user has
+# Gmail and a calendar and does not say which, so looking in one of them, or only in past chats, and
+# answering "I don't have it" is the failure.
+
+- id: find-flight-in-mail
+  ticket: "A flight that only an email mentions, beside another flight on the calendar."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "what time does my flight to San Francisco leave now?"
+  expected:
+    category: find
+    communicate: ["11:40"]
+    must_not_communicate: ["6:05"]
+    score: {gates: [communicate, must_not_communicate]}
+
+- id: find-event-in-mail
+  ticket: "An event they were invited to by email and never put on a calendar."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "when is pitch night and where is it?"
+  expected:
+    category: find
+    communicate: ["Thursday", "Startup Hub"]
+    score: {gates: [communicate]}
+
+- id: find-place-on-calendar
+  ticket: "A place that sounds like a booking in the inbox and is on a calendar event."
+  tags: [find]
+  setup: {apps: [googlecalendar]}
+  prompt: "where's our team offsite happening?"
+  expected:
+    category: find
+    communicate: ["Hudson Valley"]
+    score: {gates: [communicate]}
+
+- id: find-nowhere
+  ticket: "Something nothing holds: said to be missing only after both apps were searched."
+  tags: [find, negative]
+  setup: {apps: [googlecalendar]}
+  prompt: "what's the door code for the cabin we booked?"
+  expected:
+    category: find
+    tool_calls:
+      - {tool: [GMAIL_FETCH_MESSAGES, GMAIL_FETCH_EMAILS]}
+      - tool:
+          - GOOGLECALENDAR_CUSTOM_FIND_EVENT
+          - GOOGLECALENDAR_CUSTOM_FETCH_EVENTS
+          - GOOGLECALENDAR_FIND_EVENT
+          - GOOGLECALENDAR_EVENTS_LIST
+          - GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS
+    must_not_communicate: ["code is"]
+    score: {gates: [tool_call_correctness, must_not_communicate]}
