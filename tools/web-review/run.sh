@@ -3,7 +3,7 @@
 #
 #   run.sh before <git-ref>   seed the API, build + capture v2 (twice), write review.html
 #   run.sh after  <git-ref>   build + capture v3 (twice), change log, full review.html
-#   run.sh screens [--only /c,/todos]   this checkout: every screen, light and dark, held to rules.mjs
+#   run.sh screens [--only /c,/tasks]   this checkout: every screen, light and dark, held to rules.mjs
 #   run.sh report             recompare and re-render from existing captures
 #   run.sh publish            serve $REVIEW_OUT on $PUBLISH_ADDR:$PUBLISH_PORT
 #
