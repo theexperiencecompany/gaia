@@ -5,3 +5,6 @@
 
 @source "../../libs/shared/ts/src/cards";
 @source "../../libs/shared/ts/src/icons/tool-icon-config.ts";
+
+/* Made from a card's divide-line as it is drawn (native-classes.ts), so written nowhere Tailwind reads. */
+@source inline("border-line");
