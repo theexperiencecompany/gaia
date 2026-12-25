@@ -8,6 +8,7 @@
 
 import { Input, ListBox, Select } from "@heroui/react";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -100,13 +101,12 @@ export function TriggerSelectToggle({
           <div className="flex justify-between items-center">
             {description || <span className="text-xs text-ink-faint" />}
             {allowManualInput && (
-              <button
-                type="button"
-                onClick={() => setUseManualInput(true)}
+              <Press
+                onPress={() => setUseManualInput(true)}
                 className="text-xs text-accent hover:underline cursor-pointer"
               >
                 Or enter manually
-              </button>
+              </Press>
             )}
           </div>
         )}
@@ -123,13 +123,12 @@ export function TriggerSelectToggle({
       validate={tagInputProps.validate}
       formatTag={tagInputProps.formatTag}
       description={
-        <button
-          type="button"
-          onClick={() => setUseManualInput(false)}
+        <Press
+          onPress={() => setUseManualInput(false)}
           className="text-accent font-medium hover:underline cursor-pointer transition-colors"
         >
           Back to list
-        </button>
+        </Press>
       }
     />
   );

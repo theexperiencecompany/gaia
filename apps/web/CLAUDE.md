@@ -167,6 +167,7 @@ Always use HeroUI over raw HTML or custom implementations. HeroUI handles access
 | Need | HeroUI component (`@heroui/react`) | Never use |
 |---|---|---|
 | Button / icon button | `<GaiaButton variant=… onPress={…} isPending={…}>`, `<GaiaButton isIconOnly>` (`@/components/shared/GaiaButton`) | `<button>`, bare HeroUI `<Button>` |
+| Clickable row or card | `<Press onPress={…}>` (`@/components/card-kit/press`), styled by its caller | `<button>` |
 | Button that navigates | `<LinkButton href=… variant=…>` (`@/components/shared/LinkButton`) | `<a>` styled as a button |
 | Link | `<Link>` (or Next.js `Link`) | `<a>` |
 | Dropdown menu | `<Dropdown>` + `<Dropdown.Trigger>` + `<Dropdown.Popover>` + `<Menu>` / `<Menu.Item id textValue>` | Manual state + click-outside handler |
@@ -196,7 +197,7 @@ v3 has no `color` on Button (colour folds into `variant`), no `radius`, no `clas
 
 Two lint checks hold this, and each names the fix when it fails:
 
-- `node scripts/ci/checks.mjs heroui-style-overrides` rejects a `className`/`style` on a HeroUI component or GAIA wrapper that sets colour, background, border colour, `rounded-*` or padding, written inline or held in a constant (same file or imported). Overrides that predate it are in `scripts/ci/baselines/heroui-style-overrides.txt`, each group with its reason; the file only shrinks.
+- `node scripts/ci/checks.mjs heroui-style-overrides` rejects a `className`/`style` on a HeroUI component or GAIA wrapper that sets colour, background, border colour, `rounded-*` or padding, written inline or held in a constant (same file or imported). There is no exception list.
 - `node scripts/ci/checks.mjs heroui-usage` rejects v2 HeroUI APIs (`@heroui/<component>` imports, `isLoading`/`onClick`/`startContent`/`endContent`/`radius`/`color` on Button, `classNames`, `labelPlacement` as a prop, the v2 variant names, `useDisclosure`/`HeroUIProvider`), a self-closing `Switch` or `Checkbox`, and a bare `Button`, `Select.Value` or `ListBox.Item` where a GAIA wrapper replaces it.
 
 `src/__tests__/css-token-completeness.test.ts` compiles `base.css` plus each area sheet and fails on any fallback-less `var(--x)` with no definition in both light and dark: a new token goes in `app/styles/tokens.css`; one HeroUI's react-aria layer sets inline is listed, with its source, in `HEROUI_RUNTIME_TOKENS`. `src/__tests__/tailwind-source-globs.test.ts` fails when `styles/generated/*.css` is stale (run `pnpm area-css`; the `area-css` commit hook (which also regenerates the logo tones) regenerates and stages them on every web or `libs/shared/ts` source change) or a page imports no area stylesheet or two. `base.css` takes its sources the same way, from what the root `not-found`, `global-error` and `layout` reach (`generated/base.css`), so no stylesheet holds a hand-written `@source` file list. The built worker is checked for the result, whatever built the lists: `tests/worker` (via `e2e.worker.config.ts`) loads the key pages and a URL no page answers, and fails on a rendered class that Tailwind compiles to a utility and no stylesheet on the page defines.

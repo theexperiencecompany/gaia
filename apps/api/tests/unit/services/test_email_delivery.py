@@ -5,6 +5,7 @@ Covers what test_email_senders.py does not: the Resend adapter itself
 and the support/pro senders (per-recipient isolation).
 """
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -14,10 +15,11 @@ import resend
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.models.email_models import EmailMessage
+from app.models.outbox_models import OutboundEmail, Owed
 from app.models.support_models import SupportEmailNotification, SupportRequestType
-from app.services.email.models import EmailMessage
 from app.services.email.providers.resend_provider import ResendEmailProvider
-from app.services.email.service import render_email_template, send_email
+from app.services.email.service import can_email_users, render_email_template, send_email
 from app.services.providers.provider_credentials_service import ProviderConfig
 from tests.helpers import InMemoryCredentialStore, captured_wide_event, last_await
 
@@ -86,6 +88,16 @@ class TestResendCredential:
 
         assert resend.api_key == "re-stored"  # pragma: allowlist secret
 
+    async def test_a_key_saved_in_settings_alone_makes_email_ready(
+        self, selfhost_credential_store: InMemoryCredentialStore
+    ) -> None:
+        selfhost_credential_store.save("resend", api_key="re-stored")  # pragma: allowlist secret
+        assert await ResendEmailProvider().is_configured() is True
+
+    @pytest.mark.usefixtures("selfhost_credential_store")
+    async def test_email_is_not_ready_without_a_key(self) -> None:
+        assert await ResendEmailProvider().is_configured() is False
+
     @pytest.mark.usefixtures("selfhost_credential_store")
     async def test_no_key_anywhere_refuses_to_send_naming_both_fixes(self) -> None:
         with (
@@ -148,13 +160,17 @@ class TestResendProviderSend:
 
         assert m_send.call_args[0][1] == {"idempotency_key": "k-1"}
 
-    async def test_sends_no_options_without_a_key(self, mock_resend):
+    async def test_two_emails_that_name_no_key_never_share_one(self, mock_resend):
         m_settings, m_send, m_contact = mock_resend
         provider = ResendEmailProvider()
 
-        await provider.send(EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"))
+        for _ in range(2):
+            await provider.send(
+                EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
+            )
 
-        assert m_send.call_args[0][1] is None
+        first, second = (call.args[1]["idempotency_key"] for call in m_send.call_args_list)
+        assert first and second and first != second
 
     async def test_records_the_resend_message_id(self, mock_resend):
         """The wide event carries Resend's id, so a delivery can be traced in Resend."""
@@ -202,24 +218,84 @@ class TestResendProviderSend:
         m_contact.assert_not_called()
 
 
+@pytest.fixture
+def owed() -> Iterator[AsyncMock]:
+    """Every email handed to the outbox, instead of its table."""
+    with patch(f"{SERVICE_MOD}.outbox_repository") as repository:
+        repository.add = AsyncMock(return_value=1)
+        yield repository.add
+
+
+class TestSendEmail:
+    async def test_the_email_is_owed_once_under_its_key_for_the_account_it_goes_to(
+        self, owed: AsyncMock
+    ) -> None:
+        message = EmailMessage(
+            sender="s", to=["a@example.com"], subject="t", html="h", idempotency_key="k-1"
+        )
+
+        async with captured_wide_event() as event:
+            await send_email(message, user_id=PRO_USER_ID)
+
+        owed.assert_awaited_once_with(
+            [Owed(payload=OutboundEmail(message=message), key="k-1")], user_id=PRO_USER_ID
+        )
+        assert "warnings" not in event
+
+    async def test_an_email_that_could_not_be_owed_is_the_callers_to_handle(
+        self, owed: AsyncMock
+    ) -> None:
+        owed.side_effect = RuntimeError("database down")
+
+        with pytest.raises(RuntimeError, match="database down"):
+            await send_email(
+                EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"), user_id=None
+            )
+
+    @pytest.mark.parametrize(
+        "address",
+        [
+            "user@gaia.local",
+            "user@eval.gaia.local",
+            "a@example.test",
+            "root@localhost",
+            '"a@b"@localhost',
+        ],
+    )
+    async def test_a_test_address_is_never_mailed(self, owed: AsyncMock, address: str) -> None:
+        """Regression: 173 emails to eval users bounced off the production domain in December 2026."""
+        await send_email(
+            EmailMessage(sender="s", to=[address], subject="t", html="h"), user_id=None
+        )
+
+        owed.assert_not_awaited()
+
+    async def test_a_test_address_does_not_cost_the_real_recipient_their_email(
+        self, owed: AsyncMock
+    ) -> None:
+        to = ["user@gaia.local", "real@local.com"]
+        async with captured_wide_event() as event:
+            await send_email(EmailMessage(sender="s", to=to, subject="t", html="h"), user_id=None)
+
+        [[owed_email]] = last_await(owed).args
+        assert owed_email.payload.message.to == ["real@local.com"]
+        [warning] = event["warnings"]
+        assert (warning["msg"], warning["dropped"]) == ("email.unmailable_recipient", 1)
+
+
 class TestServiceDelegation:
-    async def test_send_email_delegates_to_provider(self):
+    @pytest.mark.parametrize(
+        ("ready", "secret", "expected"),
+        [(True, "s", True), (False, "s", False), (True, None, False), (True, "", False)],
+    )
+    async def test_users_are_mailed_only_with_a_ready_provider_and_a_signing_secret(
+        self, ready: bool, secret: str | None, expected: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", secret)
         provider = AsyncMock()
+        provider.is_configured.return_value = ready
         with patch(f"{SERVICE_MOD}.get_email_provider", return_value=provider):
-            await send_email(EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"))
-
-        message = last_await(provider.send).args[0]
-        assert message.to == ["a@example.com"]
-        assert message.subject == "t"
-
-    async def test_send_email_failure_propagates(self):
-        provider = AsyncMock()
-        provider.send.side_effect = RuntimeError("provider down")
-        with patch(f"{SERVICE_MOD}.get_email_provider", return_value=provider):
-            with pytest.raises(RuntimeError, match="provider down"):
-                await send_email(
-                    EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
-                )
+            assert await can_email_users() is expected
 
     def test_renders_real_template(self):
         html = render_email_template(
@@ -342,7 +418,7 @@ class TestSendSupportToUserEmail:
         ):
             from app.services.email.senders import send_support_to_user_email
 
-            await send_support_to_user_email(_support_notification())
+            await send_support_to_user_email(_support_notification(), user_id=None)
 
         message: EmailMessage = last_await(m_send).args[0]
         assert message.to == ["alice@example.com"]
@@ -362,7 +438,7 @@ class TestSendSupportToUserEmail:
             from app.services.email.senders import send_support_to_user_email
 
             with pytest.raises(RuntimeError, match="down"):
-                await send_support_to_user_email(_support_notification())
+                await send_support_to_user_email(_support_notification(), user_id=None)
 
     async def test_rendered_body_carries_every_ticket_field(self):
         notification = _support_notification(
@@ -375,7 +451,7 @@ class TestSendSupportToUserEmail:
         with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
             from app.services.email.senders import send_support_to_user_email
 
-            await send_support_to_user_email(notification)
+            await send_support_to_user_email(notification, user_id=None)
 
         html = last_await(m_send).args[0].html
         for expected in (
@@ -391,7 +467,7 @@ class TestSendSupportToUserEmail:
         with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
             from app.services.email.senders import send_support_to_user_email
 
-            await send_support_to_user_email(_support_notification())
+            await send_support_to_user_email(_support_notification(), user_id=None)
 
         html = last_await(m_send).args[0].html
         assert "Support Request #TKT-1" in html

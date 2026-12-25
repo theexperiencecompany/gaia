@@ -1,41 +1,31 @@
-"""Enqueue side of a support request's emails.
+"""Emails a stored support request: to each support address, then the requester's confirmation."""
 
-The jobs live in app/workers/tasks/support_email_tasks.py; this is the one place their names
-and job ids are derived. It sits on the service side for the same reason signup_delivery does:
-importing app.workers.tasks from a service closes an import cycle.
-"""
-
-from app.constants.email import (
-    SUPPORT_TEAM_EMAIL_JOB_ID_TEMPLATE,
-    SUPPORT_TEAM_EMAIL_TASK,
-    SUPPORT_USER_EMAIL_JOB_ID_TEMPLATE,
-    SUPPORT_USER_EMAIL_TASK,
-)
+from app.db.repositories.support_requests import support_request_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import SupportEmails
-from app.utils.redis_utils import RedisPoolManager
-from app.workers.queue import enqueue_worker_job
+from app.models.support_models import SupportEmailNotification
+from app.services.email.senders import send_support_team_notification, send_support_to_user_email
 
 
-async def enqueue_support_emails(request: SupportEmails) -> None:
-    """Queue one job per email of a stored request: each support address, then the user's confirmation.
+@unit_of_work
+async def send_support_emails(owed: SupportEmails) -> None:
+    """Send the request's emails; each is keyed by ticket and recipient, so running twice sends once.
 
-    Only the request id is queued; the job reads the stored row, attachments included. The job
-    ids are the ticket's, so the outbox running this twice queues each email once.
+    The row is read here, so the emails carry what was stored, attachments included.
     """
-    pool = await RedisPoolManager.get_pool()
-    for support_email in request.support_emails:
-        await enqueue_worker_job(
-            pool,
-            SUPPORT_TEAM_EMAIL_TASK,
-            request.request_id,
-            support_email,
-            _job_id=SUPPORT_TEAM_EMAIL_JOB_ID_TEMPLATE.format(
-                ticket_id=request.ticket_id, support_email=support_email
-            ),
-        )
-    await enqueue_worker_job(
-        pool,
-        SUPPORT_USER_EMAIL_TASK,
-        request.request_id,
-        _job_id=SUPPORT_USER_EMAIL_JOB_ID_TEMPLATE.format(ticket_id=request.ticket_id),
+    request = await support_request_repository.get(owed.request_id)
+    if request is None:
+        raise LookupError(f"support request {owed.request_id} is not stored")
+    notification = SupportEmailNotification(
+        user_name=request.user_name or "User",
+        user_email=request.user_email,
+        ticket_id=request.ticket_id,
+        type=request.type,
+        title=request.title,
+        description=request.description,
+        created_at=request.created_at,
+        attachments=request.attachments,
     )
+    for support_email in owed.support_emails:
+        await send_support_team_notification(notification, support_email)
+    await send_support_to_user_email(notification, user_id=request.user_id)

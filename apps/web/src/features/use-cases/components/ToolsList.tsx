@@ -5,6 +5,7 @@ import { formatToolName } from "@shared/utils";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { iconTilt } from "@/utils/iconTilt";
 
@@ -32,7 +33,7 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
 
   const displayIcons = uniqueTools.slice(0, 3);
   return (
-    <button type="button" className="inline-block" onClick={toggleExpanded}>
+    <Press className="inline-block" onPress={toggleExpanded}>
       <AnimatePresence mode="wait">
         {!isExpanded ? (
           // Collapsed state - single card showing count and icons
@@ -117,6 +118,6 @@ export default function ToolsList({ tools }: Readonly<ToolsListProps>) {
           </m.div>
         )}
       </AnimatePresence>
-    </button>
+    </Press>
   );
 }

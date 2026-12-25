@@ -16,12 +16,12 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.config import ensure_config
 from pydantic import BaseModel, ConfigDict
 
-from app.agents.context.slots import SUMMARY_SOURCE
 from app.constants.briefing import BRIEF_HEADING_CHECK_LABEL
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.chat import ConversationSource
 from app.constants.llm import (
     AUDIO_TRANSCRIPTION_LABEL,
+    HISTORY_FOLD_LABEL,
     IMAGE_GENERATION_LABEL,
     BackgroundCostChannel,
     CostChannel,
@@ -31,7 +31,6 @@ from app.constants.llm_ledger import (
     DIGEST_LABEL,
     EMAIL_VERDICT_LABEL,
     EMBEDDING_LABEL,
-    FOLD_LABEL,
     HIL_INTENT_LABEL,
     REACTION_ACK_LABEL,
     TRIGGER_GATE_LABEL,
@@ -54,7 +53,7 @@ _TOOL_NODE = "tools"
 
 #: Labels whose call does something other than write or extract; every other known label is a ONE_SHOT.
 _STEP_BY_LABEL: Final[dict[str, LlmStep]] = {
-    FOLD_LABEL: LlmStep.FOLD,
+    HISTORY_FOLD_LABEL: LlmStep.FOLD,
     DIGEST_LABEL: LlmStep.DIGEST,
     EMBEDDING_LABEL: LlmStep.EMBEDDING,
     ARTIFACT_LABEL: LlmStep.ARTIFACT,
@@ -101,6 +100,7 @@ _JOB_OUTSIDE_A_RUN: Final[dict[AIFeature, LlmJob]] = {
             AIFeature.FILE_EXTRACTION,
             AIFeature.FOLLOW_UPS,
             AIFeature.HIL,
+            AIFeature.HISTORY_FOLD,
             AIFeature.IMAGE_GENERATION,
             AIFeature.RESEARCH,
             AIFeature.TELL,
@@ -123,14 +123,13 @@ class CallSubject:
 
 
 class _RunMetadata(BaseModel):
-    """The run-metadata keys that say which call this is, stamped by ainvoke_llm, GAIA's summarizer or LangGraph."""
+    """The run-metadata keys that say which call this is, stamped by ainvoke_llm or LangGraph."""
 
     model_config = ConfigDict(extra="ignore")
 
     llm_label: str | None = None
     #: Present only when ainvoke_llm made the call; absent on a call made on a bare client.
     llm_agent_step: bool | None = None
-    lc_source: str | None = None
     langgraph_node: str | None = None
     langgraph_step: int | None = None
 
@@ -253,14 +252,11 @@ def ambient_worker() -> AmbientWorker:
 def subject_of(run: EnclosingRun) -> CallSubject | None:
     """Return what the run says a chat-model call made in it is; None when nothing does.
 
-    A call made on a bare client carries no stamp of ours: a fold names itself in its metadata,
-    and a digest is the one such call the tool node makes.
+    A call made on a bare client carries no stamp of ours; a digest is the one the tool node makes.
     """
     metadata = run.metadata
     if metadata.llm_agent_step is not None and metadata.llm_label:
         return CallSubject(metadata.llm_label, agent_step=metadata.llm_agent_step)
-    if metadata.lc_source == SUMMARY_SOURCE:
-        return CallSubject(FOLD_LABEL)
     if metadata.langgraph_node == _TOOL_NODE:
         return CallSubject(DIGEST_LABEL)
     return None

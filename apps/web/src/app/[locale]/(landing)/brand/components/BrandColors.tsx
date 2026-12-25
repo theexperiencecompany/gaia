@@ -2,6 +2,7 @@
 
 import { Tick01Icon } from "@icons";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { BRAND_COLORS } from "@/features/landing/data/brandContent";
 import type { BrandColor } from "@/features/landing/data/brandContent.types";
 import { copyWithFeedback } from "@/lib/clipboard";
@@ -20,9 +21,8 @@ function ColorCard({ name, hex }: ColorCardProps) {
   };
 
   return (
-    <button
-      type="button"
-      onClick={() => copyToClipboard(hex)}
+    <Press
+      onPress={() => copyToClipboard(hex)}
       className={`group relative overflow-hidden rounded-3xl text-left h-50 flex flex-col justify-end bg-picked ${hex === "#000000" ? "on-media outline-1 outline-line-strong text-ink-strong" : "text-on-bright"}`}
       style={{ "--picked": hex }}
     >
@@ -45,7 +45,7 @@ function ColorCard({ name, hex }: ColorCardProps) {
           </div>
         </div>
       </div>
-    </button>
+    </Press>
   );
 }
 

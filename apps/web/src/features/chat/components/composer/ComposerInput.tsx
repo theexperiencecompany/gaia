@@ -89,10 +89,10 @@ const ComposerInput: React.FC<SearchbarInputProps> = ({
           ref={inputRef}
           autoFocus
           className={inputVariants({
-            variant: "bare",
+            variant: "composer",
             placeholder: "muted",
             className:
-              "max-h-82 w-full resize-none px-3 py-2 text-base leading-6 font-light shadow-none focus:ring-0",
+              "max-h-82 w-full resize-none text-base leading-6 font-light",
           })}
           rows={1}
           placeholder="What can I do for you today? (Type '/' for tools)"

@@ -3,6 +3,7 @@
 import { Chip, Switch } from "@heroui/react";
 import { Delete02Icon, Link04Icon, PencilEdit02Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import type { Skill, SkillTarget } from "../api/types";
@@ -36,19 +37,14 @@ export function SkillRow({
 
   return (
     <div className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-tint">
-      <button
-        type="button"
-        onClick={() => onView(skill)}
+      <Press
+        onPress={() => onView(skill)}
         className="min-w-0 flex-1 cursor-pointer text-left"
       >
         <div className="flex items-center gap-2">
           <p className="truncate text-sm text-ink">{skill.name}</p>
           {showTarget && isScoped && targetMeta && (
-            <Chip
-              size="sm"
-              variant="secondary"
-              className="h-5 shrink-0 gap-1 pl-1.5"
-            >
+            <Chip size="sm" variant="secondary" className="h-5 shrink-0 gap-1">
               <SkillTargetIcon
                 value={targetMeta.value}
                 icon={targetMeta.icon}
@@ -57,7 +53,7 @@ export function SkillRow({
               <Chip.Label
                 className={toneVariants({
                   tone: "muted",
-                  className: "px-1 text-xs",
+                  className: "text-xs",
                 })}
               >
                 {targetMeta.label}
@@ -70,7 +66,7 @@ export function SkillRow({
             {skill.description}
           </p>
         )}
-      </button>
+      </Press>
 
       {skill.source_url &&
         (skill.source === "github" || skill.source === "url") && (
@@ -78,7 +74,7 @@ export function SkillRow({
             <Chip
               size="sm"
               variant="secondary"
-              className="h-6 shrink-0 cursor-pointer gap-1 pl-2"
+              className="h-6 shrink-0 cursor-pointer gap-1"
             >
               {skill.source === "github" ? (
                 getToolCategoryIcon("github", {
@@ -93,7 +89,7 @@ export function SkillRow({
               <Chip.Label
                 className={toneVariants({
                   tone: "muted",
-                  className: "px-1 text-xs",
+                  className: "text-xs",
                 })}
               >
                 {skill.source === "github" ? "GitHub" : "Source"}

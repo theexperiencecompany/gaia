@@ -20,7 +20,7 @@ from app.constants.briefing import (
 )
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import DEFAULT_MODEL_NAME
-from app.constants.llm_ledger import DIGEST_LABEL, FOLD_LABEL, LlmJob, LlmStep
+from app.constants.llm_ledger import DIGEST_LABEL, LlmJob, LlmStep
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
 from app.models.llm_call_models import LLMCallDocument
@@ -173,8 +173,8 @@ def test_every_label_the_codebase_passes_has_a_feature() -> None:
         and (getattr(node.func, "id", "") or getattr(node.func, "attr", "")) in targets
     ]
     labels = {label for call in calls if (label := _label_of(call, constants)) is not None}
-    # A fold or a digest is booked as its agent's work, so its label needs no feature of its own.
-    labels -= {FOLD_LABEL, DIGEST_LABEL}
+    # A digest is booked as its agent's work, so its label needs no feature of its own.
+    labels -= {DIGEST_LABEL}
     unmapped = {label for label in labels if feature_for_label(label) is AIFeature.UNATTRIBUTED}
 
     assert not unmapped, f"labels no AIFeature member claims: {sorted(unmapped)}"
@@ -363,11 +363,11 @@ def test_an_unmapped_label_raises_an_error_line_naming_itself(posthog: Any) -> N
     assert _captured(posthog)["properties"]["feature"] == "unattributed"
 
 
-def test_a_fold_is_its_runs_spend_not_an_unmapped_label(posthog: Any) -> None:
-    """A fold is auxiliary, but its row names the agent it folded for."""
+def test_a_digest_is_its_runs_spend_not_an_unmapped_label(posthog: Any) -> None:
+    """A digest is auxiliary, but its row names the agent it was made for."""
     with patch("app.services.llm_usage_analytics.log") as mock_log:
         capture_llm_call(
-            _row(agent_name="executor_agent", step=LlmStep.FOLD, job=LlmJob.EMAIL_THREAD)
+            _row(agent_name="executor_agent", step=LlmStep.DIGEST, job=LlmJob.EMAIL_THREAD)
         )
 
     mock_log.error.assert_not_called()
@@ -375,7 +375,7 @@ def test_a_fold_is_its_runs_spend_not_an_unmapped_label(posthog: Any) -> None:
     assert (properties["feature"], properties["job"], properties["step"]) == (
         "chat",
         "email_thread",
-        "fold",
+        "digest",
     )
 
 

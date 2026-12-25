@@ -3,9 +3,9 @@ language js(typescript, jsx)
 
 // A hand-picked z-index starts a race with the next one.
 or {
-  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" },
-  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" },
-  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" }
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^A-Za-z0-9_-])?z-(?:\[|[5-9][0-9]|[0-9]{3})[\s\S]*" }
 } where {
   register_diagnostic(
     span = $value,
