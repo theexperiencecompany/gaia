@@ -165,7 +165,7 @@ def test_a_new_card_folds_into_the_reply_and_is_sent_with_its_timeline() -> None
 
     assert folded.tool_data == (CARD,)
     assert reply_deltas(before, folded, payload, (), ()) == [
-        CardsDelta(tool_data=(CARD,), timeline=tool_timeline((CARD,)))
+        CardsDelta(timeline=tool_timeline((CARD,)))
     ]
 
 

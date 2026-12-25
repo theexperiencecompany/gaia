@@ -11,7 +11,7 @@ import type React from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { RaisedButton } from "@/components/ui/raised-button";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { BOT_LINKS } from "@/features/bots/constants";
 import { cn } from "@/lib/utils";
 import { vanityTarget } from "../../../../../vanity-redirects.mjs";
@@ -82,7 +82,7 @@ const DEMO_CTA: Record<
 > = {
   imessage: {
     label: "Chat with GAIA",
-    href: signupCtaHref(),
+    href: SIGNUP_PATH,
     accent: "#0A84FF",
   },
   whatsapp: {

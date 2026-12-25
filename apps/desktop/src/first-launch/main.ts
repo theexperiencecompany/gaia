@@ -1,17 +1,16 @@
 import "@gaia/shared/sign-in/style.css";
 import {
-  clearWords,
   type Door,
   type Greeting,
   openDoor,
-  say,
   waitForGoogle,
 } from "@gaia/shared/sign-in/door";
-import animation from "@gaia/shared/sign-in/gaia.riv?url";
+import animation from "@gaia/shared/sign-in/gaia.riv.gz?url";
 import { GREETING_MS } from "@gaia/shared/sign-in/mount";
 import { Opening, SKIP_TO_MS } from "@gaia/shared/sign-in/opening";
 import { setStage } from "@gaia/shared/sign-in/stage";
 import { hangWallpaper } from "@gaia/shared/sign-in/wallpaper";
+import { clearWords, say } from "@gaia/shared/sign-in/words";
 import player from "@rive-app/webgl2/rive.wasm?url";
 import type { FirstLaunchApi } from "../first-launch-api";
 import { Sound } from "./sound";
@@ -130,8 +129,16 @@ async function start(): Promise<void> {
   const door: Door = {
     stage,
     host,
-    isGoogleElsewhere: true,
-    aside: { label: "Use my own server", act: () => host.useOwnServer() },
+    ways: {
+      google: { act: () => host.signInWithGoogle() },
+      terms: { act: () => host.openPage("terms") },
+      privacy: { act: () => host.openPage("privacy") },
+      aside: {
+        label: "Use my own server",
+        // The window only opens on GAIA Cloud: a chosen server has its own sign-in.
+        server: { current: null, connect: host.connectServer },
+      },
+    },
     onWait: (isOn) => opening.wait(isOn),
     onIn: enter,
   };
