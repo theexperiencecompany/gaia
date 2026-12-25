@@ -370,3 +370,25 @@ class TestDeliverSignupEmails:
         await deliver_signup_emails({}, USER_ID)
 
         assert delivered == ["marketing_contact"]
+
+
+@pytest.mark.parametrize(
+    "said_no",
+    [
+        {"email_topic_prefs": {"news": False}},
+        {"notification_channel_prefs": {"email": False}},
+    ],
+)
+async def test_a_retry_never_adds_someone_who_already_said_no_to_news(
+    stored_user: AsyncMock,
+    mock_stamp: AsyncMock,
+    mock_send_welcome_email: AsyncMock,
+    mock_add_marketing_contact: AsyncMock,
+    said_no: dict[str, dict[str, bool]],
+) -> None:
+    stored_user.return_value = _user(welcome_email_sent_at=datetime.now(UTC), **said_no)
+
+    await deliver_signup_emails({}, USER_ID)
+
+    mock_add_marketing_contact.assert_not_awaited()
+    assert _stamps(mock_stamp) == [(USER_ID, SignupDelivery.MARKETING_CONTACT)]

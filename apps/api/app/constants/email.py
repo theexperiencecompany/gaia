@@ -170,6 +170,8 @@ class EmailTopic(StrEnum):
     UPDATES = "updates"
     #: Getting started, badges, and the nudge after being away.
     TIPS = "tips"
+    #: What is new in GAIA, and offers: broadcasts to many people.
+    NEWS = "news"
 
 
 class EmailKind(StrEnum):
@@ -184,6 +186,7 @@ class EmailKind(StrEnum):
     BILLING = "billing"
     SUPPORT = "support"
     ACCOUNT = "account"
+    NEWS = "news"
 
 
 #: The topic that turns each kind off; None is always sent.
@@ -197,6 +200,7 @@ EMAIL_TOPICS: Final[Mapping[EmailKind, EmailTopic | None]] = {
     EmailKind.BILLING: None,
     EmailKind.SUPPORT: None,
     EmailKind.ACCOUNT: None,
+    EmailKind.NEWS: EmailTopic.NEWS,
 }
 
 
