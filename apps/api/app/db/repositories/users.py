@@ -12,7 +12,7 @@ is read through get_activity_dates instead.
 
 hil_preferences and nurture are composed too: standing permissions, tool overrides and nurture
 events are child-table rows, each change one set-based statement, so concurrent changes land.
-notification_channel_prefs and feature_flags stay JSONB, merged in place by one UPDATE.
+notification_channel_prefs, email_topic_prefs and feature_flags stay JSONB, merged in place by one UPDATE.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -43,7 +43,7 @@ from sqlalchemy.engine import RowMapping
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.cache import USER_CACHE_PREFIX
-from app.constants.email import SignupDelivery
+from app.constants.email import EmailTopic, SignupDelivery
 from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES, NotificationChannel
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy, cached_query
@@ -1023,6 +1023,19 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 {
                     "notification_channel_prefs": _jsonb_merge(
                         _USER_COLUMNS.notification_channel_prefs, preferences
+                    )
+                },
+            )
+
+    async def set_email_topics(self, user_id: str, topics: Mapping[EmailTopic, bool]) -> None:
+        """Turn the given email topics on or off; unlisted topics are left untouched."""
+        if topics:
+            await self._set(
+                user_id,
+                {
+                    "email_topic_prefs": _jsonb_merge(
+                        _USER_COLUMNS.email_topic_prefs,
+                        {topic.value: on for topic, on in topics.items()},
                     )
                 },
             )

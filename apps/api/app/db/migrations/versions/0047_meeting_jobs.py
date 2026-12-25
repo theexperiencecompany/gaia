@@ -3,8 +3,8 @@
 Code writes the reminder that ships; one the user reworded is done by GAIA's agent. The words it
 shipped with before were nearly the same, so they count as shipped, not as the user's.
 
-Revision ID: 0046_meeting_jobs
-Revises: 0045_mail_senders
+Revision ID: 0047_meeting_jobs
+Revises: 0046_mail_senders
 Create Date: 2026-12-23
 """
 
@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0046_meeting_jobs"
-down_revision: str | Sequence[str] | None = "0045_mail_senders"
+revision: str = "0047_meeting_jobs"
+down_revision: str | Sequence[str] | None = "0046_mail_senders"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

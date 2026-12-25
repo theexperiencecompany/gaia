@@ -1,16 +1,27 @@
 """The outbox effects: each runs its stored payload through the real handler."""
 
 from collections.abc import Iterator
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from typing import get_args
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
+from app.config.deployment import DeploymentKind, baseline_profile
+from app.constants.email import EmailKind
 from app.constants.outbox import OutboxEffect
 from app.models.email_models import EmailMessage
-from app.models.outbox_models import AccountDeletionEmail, OutboundEmail, ProviderAccountRevoke
+from app.models.outbox_models import (
+    AccountDeletionEmail,
+    OutboundEmail,
+    ProviderAccountRevoke,
+    UserEmail,
+)
 from app.services.outbox.effects import EFFECTS, _effect
+from shared.py.analytics import Dedupe, UserId
+from shared.py.analytics.catalog.platform_emails import PlatformEmailKind, PlatformEmailSent
 from tests.helpers import last_await
 
 EFFECTS_MODULE = "app.services.outbox.effects"
@@ -118,16 +129,102 @@ async def test_an_owed_email_reaches_the_provider_as_it_was_written() -> None:
     )
     stored = OutboundEmail(message=message).model_dump(mode="json")
 
-    with patch(f"{EFFECTS_MODULE}.get_email_provider") as provider:
+    with (
+        patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
+        patch(f"{EFFECTS_MODULE}.settings", deployment=SimpleNamespace(emails_anyone=True)),
+        patch(f"{EFFECTS_MODULE}.capture") as captured,
+    ):
         provider.return_value.send = AsyncMock()
         await EFFECTS[OutboxEffect.EMAIL](stored)
 
     provider.return_value.send.assert_awaited_once_with(message)
+    captured.assert_not_called()
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize(("stands", "sent"), [(True, 1), (False, 0)])
-async def test_a_restored_account_is_not_told_it_will_be_erased(stands: bool, sent: int) -> None:
+@pytest.mark.parametrize("taken", [True, False, RuntimeError("busy")])
+async def test_an_email_to_a_user_is_counted_only_when_the_provider_took_it(
+    taken: bool | RuntimeError,
+) -> None:
+    owed_at = datetime(2026, 12, 25, 9, tzinfo=UTC)
+    email = OutboundEmail(
+        message=EmailMessage(
+            sender="s", to=["a@gmail.com"], subject="t", html="h", idempotency_key="k-1"
+        ),
+        about=UserEmail(
+            user_id=USER_ID, kind=EmailKind.GETTING_STARTED, step="first_win", owed_at=owed_at
+        ),
+    )
+
+    with (
+        patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
+        patch(f"{EFFECTS_MODULE}.settings", deployment=SimpleNamespace(emails_anyone=True)),
+        patch(f"{EFFECTS_MODULE}.capture") as captured,
+    ):
+        provider.return_value.send = AsyncMock(side_effect=[taken])
+        failed = isinstance(taken, RuntimeError)
+        with pytest.raises(RuntimeError, match="busy") if failed else nullcontext():
+            await EFFECTS[OutboxEffect.EMAIL](email.model_dump(mode="json"))
+
+    assert captured.call_args_list == (
+        [
+            call(
+                UserId(USER_ID),
+                PlatformEmailSent(kind="getting_started", step="first_win"),
+                Dedupe(key="k-1", occurred_at=owed_at),
+            )
+        ]
+        if taken is True
+        else []
+    )
+
+
+def test_the_event_names_every_kind_of_email() -> None:
+    assert set(get_args(PlatformEmailKind)) == {kind.value for kind in EmailKind}
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("to", "sent"),
+    [
+        (["me@gmail.com"], True),
+        (["me@gmail.com", "colleague@gmail.com"], True),
+        (["stranger@gmail.com"], False),
+        (["me@gmail.com", "stranger@gmail.com"], False),
+    ],
+)
+async def test_a_development_instance_emails_only_the_addresses_it_was_given(
+    to: list[str], sent: bool
+) -> None:
+    """Regression: test runs holding the real key mailed 173 made-up people in December 2026."""
+    message = EmailMessage(sender="s", to=to, subject="Hello", html="<p>hi</p>")
+    development = SimpleNamespace(
+        deployment=baseline_profile(DeploymentKind.DEVELOPMENT),
+        EMAIL_TEST_RECIPIENTS=frozenset({"me@gmail.com", "colleague@gmail.com"}),
+    )
+
+    with (
+        patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
+        patch(f"{EFFECTS_MODULE}.settings", development),
+    ):
+        provider.return_value.send = AsyncMock()
+        await EFFECTS[OutboxEffect.EMAIL](OutboundEmail(message=message).model_dump(mode="json"))
+
+    assert provider.return_value.send.await_count == int(sent)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("kind", "stands", "sent"),
+    [
+        (DeploymentKind.PRODUCTION, True, 1),
+        (DeploymentKind.PRODUCTION, False, 0),
+        (DeploymentKind.DEVELOPMENT, True, 0),
+    ],
+)
+async def test_only_a_real_account_still_to_be_erased_is_told_so(
+    kind: DeploymentKind, stands: bool, sent: int
+) -> None:
     asked = datetime(2026, 12, 25, 9, tzinfo=UTC)
     message = EmailMessage(sender="s@heygaia.io", to=["a@example.com"], subject="Bye", html="h")
     owed = AccountDeletionEmail(user_id=USER_ID, requested_at=asked, message=message)
@@ -135,10 +232,22 @@ async def test_a_restored_account_is_not_told_it_will_be_erased(stands: bool, se
     with (
         patch(f"{EFFECTS_MODULE}.get_email_provider") as provider,
         patch(f"{EFFECTS_MODULE}.account_deletion_repository") as deletions,
+        patch(
+            f"{EFFECTS_MODULE}.settings",
+            deployment=baseline_profile(kind),
+            EMAIL_TEST_RECIPIENTS=frozenset(),
+        ),
+        patch(f"{EFFECTS_MODULE}.capture") as captured,
     ):
         provider.return_value.send = AsyncMock()
         deletions.is_request = AsyncMock(return_value=stands)
         await EFFECTS[OutboxEffect.ACCOUNT_DELETION_EMAIL](owed.model_dump(mode="json"))
 
     deletions.is_request.assert_awaited_once_with(USER_ID, asked)
-    assert [call.args for call in provider.return_value.send.await_args_list] == [(message,)] * sent
+    assert provider.return_value.send.await_args_list == [call(message)] * sent
+    counted = call(
+        UserId(USER_ID),
+        PlatformEmailSent(kind="account"),
+        Dedupe(key=message.idempotency_key, occurred_at=asked),
+    )
+    assert captured.call_args_list == [counted] * sent

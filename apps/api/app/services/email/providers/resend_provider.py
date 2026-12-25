@@ -42,8 +42,8 @@ class ResendEmailProvider:
         config: ProviderConfig | None = await resolve_resend_config(CredentialProviderName.RESEND)
         return bool(config and config.api_key)
 
-    async def send(self, message: EmailMessage) -> None:
-        """Deliver one message via Resend."""
+    async def send(self, message: EmailMessage) -> bool:
+        """Deliver one message via Resend, which reports a suppressed recipient only afterwards."""
         await self._apply_api_key()
         params: resend.Emails.SendParams = {
             "from": message.sender,
@@ -62,6 +62,7 @@ class ResendEmailProvider:
         )
         # Resend's id is the only handle for tracing a delivery in its dashboard.
         log.set(resend_message_id=response["id"])
+        return True
 
     async def add_contact(self, user_email: str, user_name: str | None = None) -> None:
         """Add a contact to the Resend audience. No-op when RESEND_AUDIENCE_ID is unset."""

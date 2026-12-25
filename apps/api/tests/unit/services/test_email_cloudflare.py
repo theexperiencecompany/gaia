@@ -107,8 +107,7 @@ async def test_a_plain_email_carries_no_empty_fields(cloudflare: respx.Route) ->
 
 
 async def test_an_email_already_sent_is_not_sent_again(cloudflare: respx.Route) -> None:
-    for _ in range(3):
-        await CloudflareEmailProvider().send(MESSAGE)
+    assert [await CloudflareEmailProvider().send(MESSAGE) for _ in range(3)] == [True, True, True]
 
     assert cloudflare.call_count == 1
 
@@ -242,21 +241,23 @@ async def test_a_suppressed_recipient_is_left_alone_without_an_error(
     cloudflare.mock(return_value=_refused(400, 10205, suppressed))
 
     async with captured_wide_event() as event:
-        await CloudflareEmailProvider().send(MESSAGE)
-        await CloudflareEmailProvider().send(MESSAGE)
+        taken = [await CloudflareEmailProvider().send(MESSAGE) for _ in range(2)]
 
+    assert taken == [False, False]
     assert cloudflare.call_count == 1
     assert [warning["msg"] for warning in event["warnings"]] == ["email.recipient_suppressed"]
 
 
-@pytest.mark.parametrize("field", ["permanent_bounces", "suppressed_recipients"])
-async def test_a_recipient_that_bounced_at_once_is_logged(
-    cloudflare: respx.Route, field: str
+@pytest.mark.parametrize(
+    ("field", "taken"), [("permanent_bounces", True), ("suppressed_recipients", False)]
+)
+async def test_a_recipient_that_bounced_at_once_was_sent_to_and_a_suppressed_one_was_not(
+    cloudflare: respx.Route, field: str, taken: bool
 ) -> None:
     cloudflare.mock(return_value=_accepted(**{field: MESSAGE.to}))
 
     async with captured_wide_event() as event:
-        await CloudflareEmailProvider().send(MESSAGE)
+        assert await CloudflareEmailProvider().send(MESSAGE) is taken
 
     assert [warning["msg"] for warning in event["warnings"]] == ["email.recipient_unreachable"]
 

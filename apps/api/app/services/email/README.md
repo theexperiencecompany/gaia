@@ -48,6 +48,8 @@ Sender identities (`FOUNDER_SENDER`, `SUPPORT_SENDER`) and brand URLs live in `a
 2. Add a sender function to `senders.py`: render via `render_email_template()`, build an `EmailMessage` with a sender constant from `app/constants/email.py`, and `await send_email(...)`.
 3. Export it from `__init__.py` and import it from `app.services.email` at the call site.
 
+`send_email()` tags every link to the web app and heygaia.link with the email's kind (`visit_tags.py`). PostHog then has `platform_email:sent` and `platform_email:visited` for each kind.
+
 ## Error semantics
 
 - `send_email()` raises only when the email could not be stored. What the provider says afterwards is on the outbox row.
