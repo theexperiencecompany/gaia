@@ -10,7 +10,6 @@ __all__ = [
     "FirstStepsCollapsed",
     "FirstStepsStepClicked",
     "HeardFrom",
-    "NurtureEmailSent",
     "OnboardingCheckoutRetried",
     "OnboardingCompleted",
     "OnboardingPhaseCompleted",
@@ -176,13 +175,3 @@ class FirstStepsStepClicked(WebEvent):
     step: Identifier
     done: bool
     surface: Literal["dashboard", "widget"]
-
-
-class NurtureEmailSent(ServerEvent):
-    """A lifecycle nurture email went out."""
-
-    event: ClassVar[str] = "nurture:email_sent"
-    budget_per_user_day: ClassVar[int] = 10
-
-    step: Identifier
-    day_offset: int

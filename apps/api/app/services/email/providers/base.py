@@ -11,9 +11,10 @@ class EmailProvider(Protocol):
         """Whether this deployment holds what the provider needs to send."""
         ...
 
-    async def send(self, message: EmailMessage) -> None:
+    async def send(self, message: EmailMessage) -> bool:
         """Hand over one message; a repeat of its idempotency key within 24 hours sends nothing.
 
+        False when the provider will not mail this recipient, which asking again cannot change.
         Raises on failure, for the outbox to retry; EffectGivenUpError when asking again
         cannot help or could mail someone twice.
         """

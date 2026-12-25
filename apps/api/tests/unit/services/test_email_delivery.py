@@ -17,13 +17,16 @@ import resend
 from resend.exceptions import ResendError
 
 from app.config.settings import settings
-from app.constants.email import GAIA_MAIL_HEADER
+from app.constants.email import EMAIL_TOPICS, GAIA_MAIL_HEADER, EmailKind, EmailTopic
 from app.constants.log_tags import LogTag
 from app.models.email_models import EmailMessage
-from app.models.outbox_models import OutboundEmail, Owed
+from app.models.outbox_models import AccountDeletionEmail, OutboundEmail, Owed, UserEmail
 from app.models.support_models import SupportEmailNotification, SupportRequestType
+from app.models.user_models import UserDocument
 from app.services.email.providers.resend_provider import ResendEmailProvider
 from app.services.email.service import can_email_users, render_email_template, send_email
+from app.services.email.visit_tags import tag_visits
+from app.services.notification.unsubscribe import build_unsubscribe_url
 from app.services.providers.provider_credentials_service import ProviderConfig
 from tests.helpers import InMemoryCredentialStore, captured_wide_event, last_await
 
@@ -145,7 +148,8 @@ class TestResendProviderSend:
         m_settings, m_send, m_contact = mock_resend
         provider = ResendEmailProvider()
 
-        await provider.send(EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"))
+        plain = EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
+        assert await provider.send(plain) is True
 
         params = m_send.call_args[0][0]
         assert "reply_to" not in params
@@ -244,14 +248,63 @@ class TestSendEmail:
         )
 
         async with captured_wide_event() as event:
-            await send_email(message, user_id=PRO_USER_ID)
+            before = datetime.now(UTC)
+            await send_email(message, kind=EmailKind.SUPPORT, user_id=PRO_USER_ID, step="reply")
 
+        [[email]] = last_await(owed).args
+        about = email.payload.about
+        assert before <= about.owed_at <= datetime.now(UTC)
         # Stamped, so a mail job reading the inbox knows it for GAIA's own.
         stamped = message.model_copy(update={"headers": {"X-Own": "kept", GAIA_MAIL_HEADER: "1"}})
         owed.assert_awaited_once_with(
-            [Owed(payload=OutboundEmail(message=stamped), key="k-1")], user_id=PRO_USER_ID
+            [
+                Owed(
+                    payload=OutboundEmail(
+                        message=stamped,
+                        about=UserEmail(
+                            user_id=PRO_USER_ID,
+                            kind=EmailKind.SUPPORT,
+                            step="reply",
+                            owed_at=about.owed_at,
+                        ),
+                    ),
+                    key="k-1",
+                )
+            ],
+            user_id=PRO_USER_ID,
         )
         assert "warnings" not in event
+
+    async def test_its_links_to_gaia_say_which_email_they_are_in(self, owed: AsyncMock) -> None:
+        html = f'<a href="{settings.FRONTEND_URL}/c">Open</a>'
+        message = EmailMessage(sender="s", to=["a@example.com"], subject="t", html=html)
+
+        await send_email(message, kind=EmailKind.BILLING, user_id=None, step="renewed")
+
+        [[email]] = last_await(owed).args
+        assert email.payload.message.html == tag_visits(html, EmailKind.BILLING, "renewed") != html
+
+    async def test_a_deletions_own_email_is_owed_as_that_deletion(self, owed: AsyncMock) -> None:
+        asked = datetime(2026, 12, 25, 9, tzinfo=UTC)
+        html = f'<a href="{settings.FRONTEND_URL}/login">Restore</a>'
+        message = EmailMessage(sender="s", to=["a@example.com"], subject="t", html=html)
+
+        await send_email(
+            message,
+            kind=EmailKind.ACCOUNT,
+            user_id=PRO_USER_ID,
+            owed_as=lambda finished: AccountDeletionEmail(
+                user_id=PRO_USER_ID, requested_at=asked, message=finished
+            ),
+        )
+
+        [[email]] = last_await(owed).args
+        tagged = tag_visits(html, EmailKind.ACCOUNT, None)
+        assert email.payload == AccountDeletionEmail(
+            user_id=PRO_USER_ID,
+            requested_at=asked,
+            message=message.model_copy(update={"html": tagged, "headers": {GAIA_MAIL_HEADER: "1"}}),
+        )
 
     async def test_an_email_that_could_not_be_owed_is_the_callers_to_handle(
         self, owed: AsyncMock
@@ -260,7 +313,9 @@ class TestSendEmail:
 
         with pytest.raises(RuntimeError, match="database down"):
             await send_email(
-                EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"), user_id=None
+                EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"),
+                kind=EmailKind.SUPPORT,
+                user_id=None,
             )
 
     @pytest.mark.parametrize(
@@ -275,10 +330,13 @@ class TestSendEmail:
     )
     async def test_a_test_address_is_never_mailed(self, owed: AsyncMock, address: str) -> None:
         """Regression: 173 emails to eval users bounced off the production domain in December 2026."""
-        await send_email(
-            EmailMessage(sender="s", to=[address], subject="t", html="h"), user_id=None
+        sent = await send_email(
+            EmailMessage(sender="s", to=[address], subject="t", html="h"),
+            kind=EmailKind.SUPPORT,
+            user_id=None,
         )
 
+        assert sent is False
         owed.assert_not_awaited()
 
     async def test_a_test_address_does_not_cost_the_real_recipient_their_email(
@@ -286,12 +344,134 @@ class TestSendEmail:
     ) -> None:
         to = ["user@gaia.local", "real@local.com"]
         async with captured_wide_event() as event:
-            await send_email(EmailMessage(sender="s", to=to, subject="t", html="h"), user_id=None)
+            await send_email(
+                EmailMessage(sender="s", to=to, subject="t", html="h"),
+                kind=EmailKind.SUPPORT,
+                user_id=None,
+            )
 
         [[owed_email]] = last_await(owed).args
         assert owed_email.payload.message.to == ["real@local.com"]
+        assert owed_email.payload.about is None
         [warning] = event["warnings"]
         assert (warning["msg"], warning["dropped"]) == ("email.unmailable_recipient", 1)
+
+
+READER = UserDocument(id=PRO_USER_ID, email="a@example.com")
+OPTIONAL_KINDS = [(kind, topic) for kind, topic in EMAIL_TOPICS.items() if topic is not None]
+
+
+@pytest.fixture
+def reader(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Store the account every optional email here goes to."""
+    monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "unit-test-secret")
+    get = AsyncMock(return_value=READER)
+    monkeypatch.setattr(f"{SERVICE_MOD}.user_repository.get", get)
+    return get
+
+
+def _optional(topic: EmailTopic, headers: dict[str, str] | None = None) -> EmailMessage:
+    html = f'<a href="{build_unsubscribe_url(PRO_USER_ID, topic)}">Unsubscribe</a>'
+    return EmailMessage(sender="s", to=["a@example.com"], subject="t", html=html, headers=headers)
+
+
+class TestOptionalEmail:
+    def test_every_kind_says_what_turns_it_off(self) -> None:
+        assert set(EMAIL_TOPICS) == set(EmailKind)
+        assert {topic for _, topic in OPTIONAL_KINDS} == set(EmailTopic)
+
+    @pytest.mark.parametrize(("kind", "topic"), OPTIONAL_KINDS)
+    async def test_it_goes_out_with_the_mail_apps_own_unsubscribe_button(
+        self, owed: AsyncMock, reader: AsyncMock, kind: EmailKind, topic: EmailTopic
+    ) -> None:
+        message = _optional(topic, headers={"X-Other": "kept"})
+
+        assert await send_email(message, kind=kind, user_id=PRO_USER_ID) is True
+
+        reader.assert_awaited_once_with(PRO_USER_ID)
+        [[sent]] = last_await(owed).args
+        assert sent.payload.message.headers == {
+            GAIA_MAIL_HEADER: "1",
+            "X-Other": "kept",
+            "List-Unsubscribe": f"<{build_unsubscribe_url(PRO_USER_ID, topic)}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+
+    @pytest.mark.parametrize(("kind", "topic"), OPTIONAL_KINDS)
+    @pytest.mark.parametrize("off", ["email", "topic"])
+    async def test_it_never_reaches_someone_who_turned_it_off(
+        self, owed: AsyncMock, reader: AsyncMock, kind: EmailKind, topic: EmailTopic, off: str
+    ) -> None:
+        """Regression: badge emails ignored the opt-out and carried no way to give one."""
+        choice = (
+            {"notification_channel_prefs": {"email": False}}
+            if off == "email"
+            else {"email_topic_prefs": {topic: False}}
+        )
+        reader.return_value = READER.model_copy(update=choice)
+
+        assert await send_email(_optional(topic), kind=kind, user_id=PRO_USER_ID) is False
+
+        owed.assert_not_awaited()
+
+    async def test_turning_tips_off_leaves_results_on(
+        self, owed: AsyncMock, reader: AsyncMock
+    ) -> None:
+        reader.return_value = READER.model_copy(
+            update={"email_topic_prefs": {EmailTopic.TIPS: False}}
+        )
+
+        await send_email(
+            _optional(EmailTopic.UPDATES), kind=EmailKind.NOTIFICATION, user_id=PRO_USER_ID
+        )
+
+        owed.assert_awaited_once()
+
+    async def test_a_deleted_account_gets_nothing(self, owed: AsyncMock, reader: AsyncMock) -> None:
+        reader.return_value = None
+
+        sent = await send_email(
+            _optional(EmailTopic.TIPS), kind=EmailKind.BADGE, user_id=PRO_USER_ID
+        )
+
+        assert sent is False
+        owed.assert_not_awaited()
+
+    async def test_one_without_its_unsubscribe_link_is_refused(
+        self, owed: AsyncMock, reader: AsyncMock
+    ) -> None:
+        with pytest.raises(
+            ValueError, match="^an email about tips must show its unsubscribe link$"
+        ):
+            await send_email(
+                _optional(EmailTopic.UPDATES), kind=EmailKind.BADGE, user_id=PRO_USER_ID
+            )
+        owed.assert_not_awaited()
+
+    async def test_one_with_no_account_to_turn_it_off_is_refused(self, owed: AsyncMock) -> None:
+        message = EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
+
+        with pytest.raises(
+            ValueError, match="^an email about tips needs the account that can turn"
+        ):
+            await send_email(message, kind=EmailKind.BADGE, user_id=None)
+        owed.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "kind", [kind for kind, topic in EMAIL_TOPICS.items() if topic is None]
+    )
+    async def test_what_the_account_needs_is_sent_to_someone_who_turned_email_off(
+        self, owed: AsyncMock, reader: AsyncMock, kind: EmailKind
+    ) -> None:
+        reader.return_value = READER.model_copy(
+            update={"notification_channel_prefs": {"email": False}}
+        )
+        message = EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h")
+
+        assert await send_email(message, kind=kind, user_id=PRO_USER_ID) is True
+
+        [[sent]] = last_await(owed).args
+        assert sent.payload.message.headers == {GAIA_MAIL_HEADER: "1"}
 
 
 class TestServiceDelegation:

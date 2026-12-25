@@ -213,6 +213,7 @@ OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are
 | `EMAIL_PROVIDER`          | Who sends email: `resend` (default) or `cloudflare` |
 | `CLOUDFLARE_EMAIL_ACCOUNT_ID` | With `EMAIL_PROVIDER=cloudflare`: the account your sending domain is on |
 | `CLOUDFLARE_EMAIL_API_TOKEN` | With `EMAIL_PROVIDER=cloudflare`: an API token that may send email. Mailing anyone but your own verified addresses needs Cloudflare's Workers Paid plan |
+| `EMAIL_TEST_RECIPIENTS`   | Development only: the addresses that may get real email, as a JSON list. Email to anyone else is dropped |
 | `EMAIL_FROM`              | Sender of notification and brief email, on a domain your email provider verifies. Defaults to `brief@` your `FRONTEND_URL` host on a self-host |
 
 ---

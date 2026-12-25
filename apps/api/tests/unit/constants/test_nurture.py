@@ -20,8 +20,6 @@ from app.constants.nurture import (
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
     NURTURE_SEND_HOUR_LOCAL,
     NURTURE_STEPS,
-    NURTURE_UTM_MEDIUM,
-    NURTURE_UTM_SOURCE,
 )
 from app.models.nurture_models import NurtureHistoryEntry, NurtureStepStatus
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
@@ -92,10 +90,6 @@ class TestGuardrailValues:
     def test_frequency_cap_values(self) -> None:
         assert NURTURE_MAX_EMAILS_PER_WEEK == 3
         assert NURTURE_MIN_DAYS_BETWEEN_EMAILS == 2
-
-    def test_utm_tags(self) -> None:
-        assert NURTURE_UTM_SOURCE == "nurture"
-        assert NURTURE_UTM_MEDIUM == "email"
 
 
 class TestScheduleFitsTheCaps:

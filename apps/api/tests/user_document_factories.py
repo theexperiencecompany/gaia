@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
+from app.constants.email import EmailTopic
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences
 from app.models.nurture_models import NurtureState
@@ -23,6 +24,7 @@ _USER_SAMPLE_BY_TYPE: tuple[tuple[str, object], ...] = (
     ("AccountDeletionState", AccountDeletionState(erase_after=_USER_SAMPLE_STAMP)),
     ("QuietHours", QuietHours(enabled=True, start_hour=1, end_hour=6)),
     ("FeatureFlag", {FeatureFlag.AGENT_LAB: True}),
+    ("EmailTopic", {EmailTopic.TIPS: False}),
     ("PlatformLinkRecord", {"telegram": {"id": "tg-1"}}),
     ("dict[str, datetime.datetime]", {"telegram": _USER_SAMPLE_STAMP}),
     ("dict[str, bool]", {"telegram": True}),
