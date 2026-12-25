@@ -296,8 +296,8 @@ class TestMiddlewareExecutorInit:
 
 
 class TestExecuteBeforeModel:
-    async def test_a_middleware_is_handed_the_runs_config_store_and_model(self) -> None:
-        """A fold archives by the config's user, and asks the run's own model for the summary."""
+    async def test_a_middleware_is_handed_the_runs_config_and_store(self) -> None:
+        """A fold archives by the config's user."""
         seen: list[BigtoolRuntime] = []
 
         class _Keeps(AgentMiddleware[Any, Any]):
@@ -305,16 +305,13 @@ class TestExecuteBeforeModel:
                 seen.append(runtime)
 
         config = _make_config(user_id="u1")
-        store, model_at = InMemoryStore(), MagicMock()
+        store = InMemoryStore()
 
-        await MiddlewareExecutor([_Keeps()]).execute_before_model(
-            _make_state(), config, store, model_at
-        )
+        await MiddlewareExecutor([_Keeps()]).execute_before_model(_make_state(), config, store)
 
         (runtime,) = seen
         assert runtime.config == config
         assert runtime.store is store
-        assert runtime.model_at is model_at
 
     @patch(
         "app.agents.middleware.executor.BigtoolRuntime.from_graph_context",
