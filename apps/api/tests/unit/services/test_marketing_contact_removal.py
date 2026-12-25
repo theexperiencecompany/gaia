@@ -1,16 +1,16 @@
 """Stopping all emails reaches the Resend marketing list too, and survives Resend being down."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 import pytest
 from resend.exceptions import ResendError
 
 from app.constants.email import EmailTopic
 from app.constants.outbox import OutboxEffect
-from app.models.outbox_models import MarketingContactRemoval
+from app.models.outbox_models import MarketingContactRemoval, Owed
 from app.models.user_models import UserDocument
 from app.services.email.providers.resend_provider import ResendEmailProvider
-from app.services.notification.opt_out import stop_email
+from app.services.notification.opt_out import set_email_topics, stop_email
 from app.services.outbox.effects import EFFECTS
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -53,6 +53,28 @@ async def test_stopping_one_topic_leaves_the_marketing_list_alone() -> None:
 
     users.set_email_topics.assert_awaited_once_with(USER_ID, {EmailTopic.TIPS: False})
     outbox.add.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("on", "found", "owed"), [(False, True, 1), (True, True, 0), (False, False, 0)]
+)
+async def test_only_turning_news_off_takes_someone_off_the_marketing_list(
+    on: bool, found: bool, owed: int
+) -> None:
+    with (
+        patch(f"{_OPT_OUT}.user_repository") as users,
+        patch(f"{_OPT_OUT}.outbox_repository") as outbox,
+    ):
+        users.set_email_topics = AsyncMock()
+        users.get = AsyncMock(return_value=_user() if found else None)
+        outbox.add = AsyncMock()
+        await set_email_topics(USER_ID, {EmailTopic.NEWS: on})
+
+    users.set_email_topics.assert_awaited_once_with(USER_ID, {EmailTopic.NEWS: on})
+    removal = call(
+        [Owed(payload=MarketingContactRemoval(user_id=USER_ID), key=USER_ID)], user_id=USER_ID
+    )
+    assert outbox.add.await_args_list == [removal] * owed
 
 
 async def test_a_deleted_account_owes_nothing() -> None:
