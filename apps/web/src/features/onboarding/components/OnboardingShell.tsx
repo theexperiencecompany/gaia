@@ -22,6 +22,7 @@ import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { useIsMobile } from "@/hooks/ui/useMobile";
+import { cn } from "@/lib/utils";
 import { DevSkipOnboarding } from "./DevSkipOnboarding";
 import { OnboardingProgress } from "./OnboardingProgress";
 
@@ -95,8 +96,13 @@ export function OnboardingShell({
   // phone that same scroll yanks the page every time a bubble lands, so the
   // user scrolls themselves there.
   const isMobile = useIsMobile();
+  // GAIA being made over fills the screen by itself: nothing arrives below it.
+  const fillsScreen = stage === "customise";
   useEffect(() => {
-    if (isMobile) return;
+    if (fillsScreen) scrollRef.current?.scrollTo({ top: 0 });
+  }, [fillsScreen]);
+  useEffect(() => {
+    if (isMobile || fillsScreen) return;
     const scroller = scrollRef.current;
     const content = contentRef.current;
     if (!scroller || !content) return;
@@ -106,7 +112,7 @@ export function OnboardingShell({
     const obs = new ResizeObserver(toBottom);
     obs.observe(content);
     return () => obs.disconnect();
-  }, [fingerprint, composerHeight, isMobile]);
+  }, [fingerprint, composerHeight, isMobile, fillsScreen]);
 
   return (
     <div className="fixed inset-0 z-nav flex flex-col bg-sky backdrop-blur-2xl">
@@ -127,15 +133,22 @@ export function OnboardingShell({
 
       <div
         ref={scrollRef}
-        className="relative z-10 flex-1 overflow-y-auto px-4 pt-20 sm:pt-36"
+        className={cn(
+          "relative z-10 flex-1 overflow-y-auto px-4",
+          fillsScreen ? "z-30 pt-14" : "pt-20 sm:pt-36",
+        )}
       >
         <div
           ref={contentRef}
-          className="relative mx-auto w-full max-w-3xl"
+          className={cn(
+            "relative mx-auto w-full",
+            fillsScreen ? "max-w-6xl" : "max-w-3xl",
+          )}
           style={{
-            paddingBottom:
-              Math.max(composer ? composerHeight : 0, BOTTOM_BLUR_PX) +
-              COMPOSER_GUTTER_PX,
+            paddingBottom: fillsScreen
+              ? COMPOSER_GUTTER_PX
+              : Math.max(composer ? composerHeight : 0, BOTTOM_BLUR_PX) +
+                COMPOSER_GUTTER_PX,
           }}
         >
           {children}

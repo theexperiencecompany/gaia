@@ -16,51 +16,19 @@ export function lookAt(x: number, y: number) {
   frame ||= requestAnimationFrame(tell);
 }
 
-// A browser sends no pointer moves while a file is dragged, only these.
-function onMove(event: PointerEvent | DragEvent) {
+function onMove(event: PointerEvent) {
   lookAt(event.clientX, event.clientY);
 }
 
-let ruler: CanvasRenderingContext2D | null = null;
-
-/** Follow the text being typed: about where its last line ends is close enough. */
-function onType(event: Event) {
-  const field = event.target;
-  if (
-    !(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement)
-  )
-    return;
-  ruler ??= document.createElement("canvas").getContext("2d");
-  if (!ruler) return;
-  const style = getComputedStyle(field);
-  ruler.font = style.font;
-  const box = field.getBoundingClientRect();
-  const left = Number.parseFloat(style.paddingLeft) || 0;
-  const room = Math.max(1, box.width - left * 2);
-  const line = field.value.slice(field.value.lastIndexOf("\n") + 1);
-  const typed = ruler.measureText(line).width;
-  const x =
-    field instanceof HTMLInputElement ? Math.min(typed, room) : typed % room;
-  lookAt(box.left + left + x, box.bottom - Math.min(box.height / 2, 20));
-}
-
-/** Hear where the pointer, a dragged file or the typing is, once a frame. One set of listeners serves every GAIA. */
+/** Hear where the pointer is, once a frame. One listener serves every GAIA. */
 export function followPointer(follow: Follower): () => void {
-  if (followers.size === 0) {
+  if (followers.size === 0)
     window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("dragover", onMove, {
-      passive: true,
-      capture: true,
-    });
-    window.addEventListener("input", onType, { passive: true, capture: true });
-  }
   followers.add(follow);
   return () => {
     followers.delete(follow);
     if (followers.size > 0) return;
     window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("dragover", onMove, { capture: true });
-    window.removeEventListener("input", onType, { capture: true });
     cancelAnimationFrame(frame);
     frame = 0;
   };

@@ -64,7 +64,8 @@ export function useOnboardingFlow(ports: OnboardingPorts) {
     planStore !== undefined &&
     planStore.status !== "not-sold";
   useStepReports(
-    getStage(state, isPaid),
+    // The phone keeps its own record of who is past the wardrobe.
+    getStage(state, isPaid, passed.includes("customise")),
     isReady,
     isSelling && planStore.status === "ready",
     false,

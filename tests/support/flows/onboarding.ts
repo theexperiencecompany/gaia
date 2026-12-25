@@ -1,3 +1,4 @@
+import type { Screen } from "@e2e-dev/core";
 import type { Agent } from "@e2e-dev/core/agent";
 
 /** The answers every onboarding flow gives, as the wizard labels them. */
@@ -13,4 +14,11 @@ export async function completeOnboardingWizard(agent: Agent): Promise<void> {
     "Answer the onboarding questions: pick {profession} as the profession, {need} as what you need help with, and {source} as how you heard about GAIA. Press Continue after each answer.",
     { params: WIZARD_ANSWERS },
   );
+}
+
+/** Leave GAIA as it is: the step between the questions and the plans. */
+export async function keepPlainGaia(screen: Screen): Promise<void> {
+  const skip = screen.getByRole("button", "Skip for now");
+  await skip.waitFor({ timeout: 60_000 });
+  await skip.tap();
 }

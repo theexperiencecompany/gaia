@@ -1,67 +1,59 @@
-import { decodeImage } from "@rive-app/webgl2";
-import type { PictureSlot } from "@shared/mascot/composeLook";
+import {
+  type ComposedLook,
+  PICTURE_PX,
+  type PictureSlot,
+  pictureKey,
+} from "@shared/mascot/composeLook";
+import type { BadgeText } from "@shared/mascot/nameBadge";
+import type { MascotPicture } from "@shared/sign-in/mascot.types";
+import { artUrl } from "@/features/mascot/config/art";
+import { drawPicture, loadImage } from "./drawPicture";
 
-/** A picture as the animated file takes it; the player does not export the type. */
-type ImageWrapper = Awaited<ReturnType<typeof decodeImage>>;
-
-/** The pixels the animated file lays its pictures out for: the shell covers the ball, the rest the whole figure. */
-const PICTURE_PX: Record<PictureSlot, number> = {
-  skin: 880,
-  lookBack: 1000,
-  lookBody: 1000,
-  lookFace: 1000,
-  lookTop: 1000,
-};
 /** Enough to flick through the customiser without fetching a look twice. */
 const KEPT = 80;
 
-const decoded = new Map<string, Promise<ImageWrapper>>();
+const decoded = new Map<string, Promise<MascotPicture>>();
 
-/** Only the shells the website shows are here; the whole set is in libs/shared/assets/mascot. */
-const PICTURES = "/images/mascot";
-
-async function loadBitmap(path: string): Promise<HTMLImageElement> {
-  const image = new Image();
-  image.src = `${PICTURES}/${path}`;
-  await image.decode();
-  return image;
+/** The player cannot write, so the name goes into the picture. */
+function writeBadge(
+  context: CanvasRenderingContext2D,
+  { text, size, x, y, degrees, colour }: BadgeText,
+  px: number,
+) {
+  context.translate(x * px, y * px);
+  context.rotate((degrees * Math.PI) / 180);
+  context.font = `800 ${size * px}px ui-rounded, system-ui, sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = colour;
+  context.fillText(text, 0, 0);
 }
 
-/** Stack pictures into one, bottom first. */
-async function flatten(urls: readonly string[], px: number): Promise<Blob> {
-  const bitmaps = await Promise.all(urls.map(loadBitmap));
-  const canvas = document.createElement("canvas");
-  canvas.width = px;
-  canvas.height = px;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("No 2D canvas to draw GAIA's look on");
-  for (const bitmap of bitmaps) context.drawImage(bitmap, 0, 0, px, px);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("GAIA's look could not be drawn"));
-    }, "image/png");
+/** Stack pictures into one, bottom first, with the name on top if there is one. */
+async function flatten(
+  urls: readonly string[],
+  badge: BadgeText | null,
+  px: number,
+): Promise<MascotPicture> {
+  const images = await Promise.all(urls.map(loadImage));
+  return drawPicture(px, px, (context) => {
+    for (const image of images) context.drawImage(image, 0, 0, px, px);
+    if (badge) writeBadge(context, badge, px);
   });
 }
 
-async function decode(
-  slot: PictureSlot,
-  urls: readonly string[],
-): Promise<ImageWrapper> {
-  const blob = await flatten(urls, PICTURE_PX[slot]);
-  return decodeImage(new Uint8Array(await blob.arrayBuffer()));
-}
-
-/** The one picture a setting takes for a stack of them; null when nothing goes there. */
+/** The one picture a setting takes for a look; null when nothing goes there. */
 export async function pictureFor(
+  look: ComposedLook,
   slot: PictureSlot,
-  urls: readonly string[],
-): Promise<ImageWrapper | null> {
-  if (urls.length === 0) return null;
-  const key = `${slot} ${urls.join(" ")}`;
+): Promise<MascotPicture | null> {
+  const paths = look.pictures[slot];
+  if (paths.length === 0) return null;
+  const key = pictureKey(look, slot);
   const known = decoded.get(key);
   if (known) return known;
-  const picture = decode(slot, urls);
+  const badge = slot === "lookTop" ? look.badge : null;
+  const picture = flatten(paths.map(artUrl), badge, PICTURE_PX[slot]);
   decoded.set(key, picture);
   // A failed fetch must not be what the next try gets.
   picture.catch(() => decoded.delete(key));

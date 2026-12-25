@@ -1,6 +1,5 @@
 "use client";
 
-import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { SIGNUP_PATH } from "@/features/auth/constants";
 import { PhoneStage } from "@/features/landing/components/home/chat/PhoneStage";
@@ -8,7 +7,7 @@ import {
   Scatter,
   type Scattered,
 } from "@/features/landing/components/home/gaias/Scatter";
-import { Mascot } from "@/features/mascot/components/Mascot";
+import { HomeGaia } from "@/features/landing/components/home/HomeGaia";
 import { track } from "@/lib/analytics";
 
 const icon = (name: string) => `/images/icons/macos/${name}.webp`;
@@ -30,12 +29,7 @@ export function HomeHero() {
     <section className="relative overflow-x-clip px-3 pt-26 sm:px-5 sm:pt-28">
       <Scatter items={AROUND} firstSkin={0} />
       <div className="relative mx-auto flex max-w-4xl flex-col items-center text-center">
-        <Mascot
-          look={DEFAULT_MASCOT}
-          size={148}
-          isAlive
-          pokeLabel="Say hi to GAIA"
-        />
+        <HomeGaia size={148} />
         <h1 className="mt-6 text-balance font-serif text-5xl leading-none font-semibold tracking-tight text-ink-strong sm:text-6xl lg:text-7xl">
           Get a workday back every week
         </h1>

@@ -30,9 +30,6 @@ export const SKINS: readonly Skin[] = [
 export const nextSkin = (skin: Skin): Skin =>
   SKINS[(SKINS.indexOf(skin) + 1) % SKINS.length];
 
-export const skinPicture = (skin: Skin) =>
-  `/images/mascot/skin/${skin}/thumb.webp`;
-
 function shuffled<T>(items: readonly T[]): readonly T[] {
   const deck = [...items];
   for (let last = deck.length - 1; last > 0; last--) {

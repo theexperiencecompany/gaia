@@ -1,31 +1,36 @@
 "use client";
 
-import * as code from "@gaia/mascot-player";
+import { ApiError } from "@shared/api";
 import type { ServerHost, SignInHost } from "@shared/sign-in/host.types";
 import { mountSignIn } from "@shared/sign-in/mount";
-import { OFFLINE } from "@shared/sign-in/refusals";
+import { explainRefusal, OFFLINE } from "@shared/sign-in/refusals";
 import { type Ways, wayInHtml } from "@shared/sign-in/way-in";
 import { useEffect, useRef } from "react";
-import { preload } from "react-dom";
+import { authApi } from "@/features/auth/api/authApi";
+import { MASCOT_FILES } from "@/features/mascot/config/files";
+import { preloadMascot } from "@/features/mascot/lib/preloadMascot";
+import { TRANSPORT_FAILURE_STATUS } from "@/lib/api/outcome";
 import { StillCard } from "./StillCard";
 
-const FILES = {
-  animation: new URL("@shared/sign-in/gaia.riv.gz", import.meta.url).href,
-  player: {
-    code,
-    wasm: new URL("@gaia/mascot-player/player.wasm", import.meta.url).href,
-  },
-};
-
-// Most people take Google, which is a link: what the emailed code needs is asked for only here.
-const loadHost = () => import("../api/signInHost");
-const unreachable = () => ({ ok: false as const, message: OFFLINE });
+function explain(error: unknown): { ok: false; message: string } {
+  const isAnswer =
+    error instanceof ApiError && error.status !== TRANSPORT_FAILURE_STATUS;
+  const message = isAnswer
+    ? explainRefusal(error.status, error.envelope ?? undefined)
+    : OFFLINE;
+  return { ok: false, message };
+}
 
 const HOST: SignInHost = {
   sendCode: (email) =>
-    loadHost().then(({ sendCode }) => sendCode(email), unreachable),
+    authApi.sendEmailCode(email).then(() => ({ ok: true }), explain),
   checkCode: (email, code) =>
-    loadHost().then(({ checkCode }) => checkCode(email, code), unreachable),
+    authApi
+      .signInWithEmailCode(email, code)
+      .then(
+        ({ is_new_user }) => ({ ok: true, isNewUser: is_new_user }),
+        explain,
+      ),
 };
 
 interface GaiaCardProps {
@@ -46,13 +51,7 @@ export function GaiaCard({
   next,
 }: Readonly<GaiaCardProps>) {
   const card = useRef<HTMLDivElement>(null);
-  // The animation is most of the page's weight: it starts with the page, behind what the card needs.
-  for (const file of [FILES.animation, FILES.player.wasm])
-    preload(file, {
-      as: "fetch",
-      crossOrigin: "anonymous",
-      fetchPriority: "low",
-    });
+  preloadMascot();
 
   useEffect(() => {
     const root = card.current;
@@ -60,21 +59,17 @@ export function GaiaCard({
     const leaving = new AbortController();
     mountSignIn({
       root,
-      files: FILES,
+      files: MASCOT_FILES,
       host: HOST,
       ways,
       server,
       // A full load: everything the page holds was fetched for somebody signed out.
       onDone: () => window.location.assign(next),
       signal: leaving.signal,
-    })
-      .catch((error: unknown) => {
-        // The card works without its animation, which is all that can fail here.
-        console.error("[GaiaCard] The card stays still:", error);
-      })
-      // Ready before anybody has typed an address. Asked for again if this does not arrive.
-      .then(loadHost)
-      .catch(console.error);
+    }).catch((error: unknown) => {
+      // The card works without its animation, which is all that can fail here.
+      console.error("[GaiaCard] The card stays still:", error);
+    });
     return () => leaving.abort();
   }, [ways, server, next]);
 

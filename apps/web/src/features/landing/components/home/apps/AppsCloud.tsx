@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowRight02Icon } from "@icons";
-import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import type { MascotActivity } from "@shared/mascot/state";
 import * as m from "motion/react-m";
 import Image from "next/image";
@@ -14,8 +13,8 @@ import {
 } from "@/features/landing/components/home/apps/apps";
 import { OwnComputer } from "@/features/landing/components/home/apps/OwnComputer";
 import { AppTile } from "@/features/landing/components/home/gaias/AppTile";
+import { HomeGaia } from "@/features/landing/components/home/HomeGaia";
 import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
-import { Mascot } from "@/features/mascot/components/Mascot";
 import { cn } from "@/lib/utils";
 
 const RESTING: MascotActivity = { state: "idle" };
@@ -88,13 +87,7 @@ export function AppsCloud() {
           ref={middleRef}
           className="absolute top-1/2 left-1/2 -translate-1/2"
         >
-          <Mascot
-            look={DEFAULT_MASCOT}
-            size={160}
-            isAlive
-            activity={activity}
-            pokeLabel="Say hi to GAIA"
-          />
+          <HomeGaia size={160} activity={activity} />
         </div>
         {APP_SPOTS.map((app, index) => {
           const { name, src, isLogo, x, y, size, tilt, isFar } = app;

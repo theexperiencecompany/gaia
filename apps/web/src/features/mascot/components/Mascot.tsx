@@ -2,26 +2,23 @@
 
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
-import type { MascotActivity } from "@shared/mascot/state";
-import { useReducedMotion } from "motion/react";
+import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
+import { useInView, useReducedMotion } from "motion/react";
 import nextDynamic from "next/dynamic";
-import Image from "next/image";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { preload } from "react-dom";
-import { MASCOT_FILE_URL, RIVE_WASM_URL } from "@/features/mascot/config/files";
-import { useMascotStill } from "@/features/mascot/hooks/useMascotStill";
+import { MascotStill } from "@/features/mascot/components/MascotStill";
 import type { BallPlace } from "@/features/mascot/hooks/useThrow";
 import { cn } from "@/lib/utils";
 
 const MascotCanvas = nextDynamic(
   () =>
-    import("@/features/mascot/components/MascotCanvas").then((m) => ({
-      default: m.MascotCanvas,
-    })),
+    import("@/features/mascot/components/MascotCanvas").then(
+      ({ MascotCanvas: Canvas }) => Canvas,
+    ),
   { ssr: false },
 );
 
-const RESTING: MascotActivity = { state: "idle" };
+const RESTING: HandsFullActivity = { state: "idle" };
 
 interface MascotProps {
   look: MascotLook;
@@ -29,7 +26,8 @@ interface MascotProps {
   size: number;
   /** Whether it moves, or is a picture of itself: a page has one or two alive at a time. */
   isAlive?: boolean;
-  activity?: MascotActivity;
+  /** What it does; keep its identity between renders. */
+  activity?: HandsFullActivity;
   /** Names a click on it for a screen reader, and lets it be clicked. */
   pokeLabel?: string;
   /** Hears a click on it, though not the end of a throw. */
@@ -38,18 +36,11 @@ interface MascotProps {
   canThrow?: boolean;
   /** Where it is while it is carried or flying, for what goes along with it. */
   onMove?: (place: BallPlace) => void;
-  className?: string;
-  /** Over the ball, inside what is picked up: pressing it also picks GAIA up. */
+  /** Over the ball, inside what is picked up. */
   children?: ReactNode;
 }
 
-/** Start on the animation's files with the page, not once its code has arrived. */
-function preloadMascot() {
-  for (const url of [RIVE_WASM_URL, MASCOT_FILE_URL])
-    preload(url, { as: "fetch", crossOrigin: "anonymous" });
-}
-
-/** A GAIA in a look: a still first, then alive in the same place. */
+/** A GAIA in a look: a still first, then alive in the same place. It stays still for people who ask for less motion. */
 export function Mascot({
   look,
   size,
@@ -59,48 +50,26 @@ export function Mascot({
   onPoke,
   canThrow = false,
   onMove,
-  className,
   children,
-}: MascotProps) {
-  const [isAwake, setIsAwake] = useState(false);
-  if (isAlive) preloadMascot();
-  const still = useMascotStill(look, !(isAlive && isAwake));
+}: Readonly<MascotProps>) {
   const isCalm = useReducedMotion() ?? false;
+  const [isAwake, setIsAwake] = useState(false);
   const ballRef = useRef<HTMLDivElement>(null);
+  // One further down the page is only woken when it is nearly reached.
+  const isNear = useInView(ballRef, { once: true, margin: "50%" });
+  const moves = isAlive && !isCalm && isNear;
   const box = useMemo(() => figureBox(size), [size]);
-
   return (
     <div
       ref={ballRef}
       className={cn(
         "relative shrink-0 select-none",
         canThrow && "z-10 touch-none",
-        className,
       )}
       style={{ width: size, height: size }}
     >
-      {still && (
-        // A still can be a data URL drawn in the browser, already its final size.
-        <Image
-          src={still}
-          alt=""
-          width={Math.round(box.width)}
-          height={Math.round(box.height)}
-          unoptimized
-          // The first thing seen of a living one, so it must not wait its turn.
-          loading={isAlive ? "eager" : "lazy"}
-          fetchPriority={isAlive ? "high" : "auto"}
-          draggable={false}
-          className="pointer-events-none absolute max-w-none"
-          style={{
-            left: box.left,
-            top: box.top,
-            width: box.width,
-            height: box.height,
-          }}
-        />
-      )}
-      {isAlive && !isCalm && (
+      {!(moves && isAwake) && <MascotStill look={look} size={size} />}
+      {moves && (
         <MascotCanvas
           look={look}
           activity={activity}

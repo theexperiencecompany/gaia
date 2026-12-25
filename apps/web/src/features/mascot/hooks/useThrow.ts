@@ -1,5 +1,5 @@
+import type { MascotHandle } from "@shared/sign-in/mascot.types";
 import { type RefObject, useEffect, useRef } from "react";
-import type { MascotPlayer } from "@/features/mascot/lib/player";
 
 const GRAB_PX = 7;
 const GRAVITY = 2600;
@@ -23,11 +23,11 @@ export interface BallPlace {
  */
 export function useThrow(
   ballRef: RefObject<HTMLElement | null>,
-  player: MascotPlayer | null,
+  mascot: MascotHandle | null,
   size: number,
   enabled: boolean,
   /** Hears every step of a flight, the last one home. */
-  onMove?: (place: BallPlace) => void,
+  onMove?: ((place: BallPlace) => void) | undefined,
 ) {
   const onMoveRef = useRef(onMove);
   useEffect(() => {
@@ -36,7 +36,7 @@ export function useThrow(
 
   useEffect(() => {
     const ball = ballRef.current;
-    if (!enabled || !ball || !player) return;
+    if (!enabled || !ball || !mascot) return;
     const r = size / 2;
     let x = 0;
     let y = 0;
@@ -60,7 +60,7 @@ export function useThrow(
     const place = () => {
       ball.style.transform = x || y ? `translate(${x}px, ${y}px)` : "";
       const speed = Math.hypot(vx, vy);
-      player.carry({
+      mascot.carry({
         isHeld: mode === "held",
         rush:
           mode === "loose" || mode === "held"
@@ -190,7 +190,7 @@ export function useThrow(
         hand = { ...to, vx: 0, vy: 0, seen: event.timeStamp };
         mode = "held";
         ball.setPointerCapture(event.pointerId);
-        player.touch("mouseup", event);
+        mascot.touch("mouseup", event);
         run();
         return;
       }
@@ -227,7 +227,7 @@ export function useThrow(
       ball.removeEventListener("pointercancel", onUp);
       cancelAnimationFrame(frame);
       ball.style.transform = "";
-      player.carry({ isHeld: false, rush: 0, tumble: 0 });
+      mascot.carry({ isHeld: false, rush: 0, tumble: 0 });
     };
-  }, [ballRef, player, size, enabled]);
+  }, [ballRef, mascot, size, enabled]);
 }

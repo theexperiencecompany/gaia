@@ -7,14 +7,13 @@ import {
   SourceCodeIcon,
 } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
-import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import Image from "next/image";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { appConfig } from "@/config/appConfig";
+import { HomeGaia } from "@/features/landing/components/home/HomeGaia";
 import { HomeHeading } from "@/features/landing/components/home/HomeHeading";
 import { StoreButton } from "@/features/landing/components/home/StoreButton";
 import { Phone, SAFE_TOP } from "@/features/landing/components/phone/Phone";
-import { Mascot } from "@/features/mascot/components/Mascot";
 
 const SUGGESTIONS = [
   { icon: InboxIcon, text: "Go through my unread emails" },
@@ -28,12 +27,7 @@ function PhoneApp() {
     <div className="flex h-full flex-col bg-page px-3.5 pb-7">
       <div style={{ height: SAFE_TOP }} />
       <div className="mt-10 flex flex-col items-center gap-5">
-        <Mascot
-          look={DEFAULT_MASCOT}
-          size={128}
-          isAlive
-          pokeLabel="Say hi to GAIA"
-        />
+        <HomeGaia size={128} />
         <p className="text-2xl font-semibold text-ink-strong">
           Good morning, Ada
         </p>

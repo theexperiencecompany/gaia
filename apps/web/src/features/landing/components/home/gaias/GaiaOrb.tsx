@@ -3,16 +3,15 @@
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotActivity } from "@shared/mascot/state";
 import dynamic from "next/dynamic";
-import Image from "next/image";
 import { useMemo, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
 import {
   nextSkin,
   type Skin,
-  skinPicture,
   useDealtSkins,
 } from "@/features/landing/components/home/gaias/skins";
 import { useOnlyOneAwake } from "@/features/landing/components/home/gaias/useOnlyOneAwake";
+import { MascotStill } from "@/features/mascot/components/MascotStill";
 
 // Only a pointer brings one to life, so the page never pays for a crowd.
 const MascotCanvas = dynamic(
@@ -25,8 +24,6 @@ const MascotCanvas = dynamic(
 
 const RESTING: MascotActivity = { state: "idle" };
 const LABEL = "Give this GAIA another look";
-/** How much of a skin's picture its ball fills. */
-const BALL_SHARE = 262 / 320;
 const BOUNCE: Keyframe[] = [
   { transform: "none", easing: "ease-out" },
   { transform: "translateY(4%) scale(1.1, 0.88)", offset: 0.14 },
@@ -68,7 +65,6 @@ function Orb({
   const [isShown, setIsShown] = useState(false);
   const look = useMemo(() => ({ skin, eye_style: "smooth" as const }), [skin]);
   const box = useMemo(() => figureBox(size), [size]);
-  const picture = size / BALL_SHARE;
 
   const change = () => {
     setSkin(nextSkin(skin));
@@ -87,22 +83,7 @@ function Orb({
       className="pointer-events-auto relative shrink-0 select-none"
       style={{ width: size, height: size }}
     >
-      {!(isAwake && isShown) && (
-        <Image
-          src={skinPicture(skin)}
-          alt=""
-          width={320}
-          height={320}
-          draggable={false}
-          className="absolute max-w-none"
-          style={{
-            width: picture,
-            height: picture,
-            left: (size - picture) / 2,
-            top: (size - picture) / 2,
-          }}
-        />
-      )}
+      {!(isAwake && isShown) && <MascotStill look={look} size={size} />}
       {isAwake ? (
         <MascotCanvas
           look={look}
@@ -113,7 +94,6 @@ function Orb({
           onShown={() => setIsShown(true)}
           ballRef={ballRef}
           size={size}
-          canThrow={false}
         />
       ) : (
         <Press

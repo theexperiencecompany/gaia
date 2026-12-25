@@ -4,7 +4,7 @@
  * usage must take its asset with it. Integration logos are resolved through
  * the shared registry, which builds their paths at runtime. A template such as
  * `/images/x/${name}.webp` references the files it can name: one segment in that
- * directory with that extension. The website's GAIAs stack their pictures at runtime. The generated dimensions file lists every image
+ * directory with that extension. The generated dimensions file lists every image
  * on disk, so it is no reference.
  */
 import { execFileSync } from "node:child_process";
@@ -13,9 +13,7 @@ import {
   getWebIntegrationLogoPath,
   INTEGRATION_LOGO_FILES,
 } from "@shared/icons";
-import { composeLook } from "@shared/mascot/composeLook";
 import { describe, expect, it } from "vitest";
-import { SKINS } from "@/features/landing/components/home/gaias/skins";
 
 const REPO_ROOT = path.resolve(process.cwd(), "../..");
 const PUBLIC_IMAGES_DIR = "apps/web/public/images/";
@@ -81,11 +79,6 @@ function referencedImageUrls(): Set<string> {
   for (const key of Object.keys(INTEGRATION_LOGO_FILES)) {
     const logo = getWebIntegrationLogoPath(key);
     if (logo) urls.add(logo);
-  }
-  for (const skin of ["gaia", ...SKINS] as const) {
-    const { pictures } = composeLook({ skin, eye_style: "smooth" });
-    for (const picture of Object.values(pictures).flat())
-      urls.add(`/images/mascot/${picture}`);
   }
   return urls;
 }
