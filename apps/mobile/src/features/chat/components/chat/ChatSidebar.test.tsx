@@ -14,7 +14,7 @@ vi.mock("@/lib/api", async (actual) => ({
 vi.mock("@/features/chat/conversation-sync", () => ({
   useConversationListSync: () => ({
     isRefused: true,
-    hasFailed: true,
+    error: new Error("no Pro"),
     refresh,
   }),
 }));
@@ -39,10 +39,13 @@ it("says the chats could not be loaded when the plan that closes them cannot be 
         onSelectChat={() => undefined}
         onNewChat={() => undefined}
         onClose={() => undefined}
+        isOpen
+        onAskGaia={() => undefined}
       />
     </QueryClientProvider>,
   );
-  const retry = await screen.findByText(/Couldn't load your chats/);
+  expect(await screen.findByTestId("sidebar-failed")).toBeTruthy();
+  const retry = screen.getByTestId("note-action");
 
   get.mockImplementation(async (path: string) =>
     path.includes("subscription") ? { user_id: "ada", plan_type: "free" } : [],

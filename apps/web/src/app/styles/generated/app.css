@@ -393,6 +393,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/safeUrl.ts";
 @source "../../../../../../libs/shared/ts/src/cards/ScreenshotCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/SearchResultsCard.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/sendDecision.ts";
 @source "../../../../../../libs/shared/ts/src/cards/SentNotificationCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/SupportTicketCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";
@@ -430,6 +431,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/billing.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
+@source "../../../../../../libs/shared/ts/src/constants/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/preferences.ts";
@@ -468,6 +470,14 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/catalog.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/categories.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/index.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/readIssue.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/removalCopy.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/toolEntries.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/useIntegrationCatalog.ts";
+@source "../../../../../../libs/shared/ts/src/integrations/useIntegrationSearch.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/math.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/plugins.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/remarkBareListMarker.ts";
@@ -478,10 +488,12 @@
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/settings/houses.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
+@source "../../../../../../libs/shared/ts/src/settings/planFacts.ts";
 @source "../../../../../../libs/shared/ts/src/settings/planScreen.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
@@ -489,7 +501,12 @@
 @source "../../../../../../libs/shared/ts/src/settings/reachPlaces.ts";
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
+@source "../../../../../../libs/shared/ts/src/settings/tokenScale.ts";
 @source "../../../../../../libs/shared/ts/src/settings/usage.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageDays.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageHeatmap.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usagePace.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usageTrend.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -737,7 +754,6 @@
 @source "../../../features/connected-apps/components/ConsentNotice.tsx";
 @source "../../../features/connected-apps/components/McpServerUrl.tsx";
 @source "../../../features/connected-apps/components/ProRequirement.tsx";
-@source "../../../features/connected-apps/hooks/useConnectedApps.ts";
 @source "../../../features/connected-apps/hooks/useConsentRequest.ts";
 @source "../../../features/desktop-popup/components/AssistantPopup.tsx";
 @source "../../../features/desktop-popup/components/PopupComposer.tsx";
@@ -803,9 +819,7 @@
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
-@source "../../../features/integrations/constants/categories.ts";
 @source "../../../features/integrations/constants/connect.ts";
-@source "../../../features/integrations/constants/readIssue.ts";
 @source "../../../features/integrations/hooks/useBearerTokenModal.ts";
 @source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
@@ -814,14 +828,12 @@
 @source "../../../features/integrations/hooks/useIntegrationOwnership.ts";
 @source "../../../features/integrations/hooks/useIntegrationPermissions.ts";
 @source "../../../features/integrations/hooks/useIntegrations.ts";
-@source "../../../features/integrations/hooks/useIntegrationSearch.ts";
 @source "../../../features/integrations/hooks/useIntegrationsList.ts";
 @source "../../../features/integrations/hooks/useIntegrationStatusWebSocket.ts";
 @source "../../../features/integrations/hooks/useIntegrationTools.ts";
 @source "../../../features/integrations/hooks/usePendingDeepLink.ts";
 @source "../../../features/integrations/lib/marketplaceDirectoryPages.ts";
 @source "../../../features/integrations/lib/marketplaceSlug.ts";
-@source "../../../features/integrations/utils/catalog.ts";
 @source "../../../features/integrations/utils/instructionsPreview.ts";
 @source "../../../features/integrations/utils/mentionDoc.ts";
 @source "../../../features/integrations/utils/permissionCopy.ts";
@@ -1352,7 +1364,6 @@
 @source "../../../features/settings/components/usage/severityColor.ts";
 @source "../../../features/settings/components/usage/shareActivityCard.ts";
 @source "../../../features/settings/components/usage/shareTweet.ts";
-@source "../../../features/settings/components/usage/tokenScale.ts";
 @source "../../../features/settings/components/usage/usageChrome.tsx";
 @source "../../../features/settings/components/usage/UsageHeatmap.tsx";
 @source "../../../features/settings/components/usage/usageTabs.ts";

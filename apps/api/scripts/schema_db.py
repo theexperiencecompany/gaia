@@ -80,6 +80,8 @@ NATIVE_TABLES = frozenset(
         "memory_forgotten_exchanges",
         "memory_passages",
         "mobile_devices",
+        # What someone's GAIA wears, added after the move to Postgres.
+        "user_mascots",
         AccountDeletionRow.__tablename__,
         DeletedAccountSummaryRow.__tablename__,
         DailyProductTotalRow.__tablename__,

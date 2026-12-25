@@ -27,6 +27,7 @@ function openThread() {
   const props = () => result.current.scrollProps;
   return {
     result,
+    scrollToEnd,
     distance: () => thread.length - VIEW - thread.y,
     /** A line of the reply arrives: the text, then the room it takes. */
     grow: (by = 40) =>
@@ -80,6 +81,16 @@ describe("following a reply as it is written", () => {
     thread.untouch();
     expect(thread.distance()).toBe(0);
     expect(thread.result.current.hasLeft).toBe(false);
+  });
+
+  // iOS says a jump finished too. Answering it with another jump never ended, and React Native
+  // gives a tap to a list that has just moved, so no button in an open chat worked.
+  it("leaves its own jump to the end at that", () => {
+    const thread = openThread();
+    thread.grow();
+    const jumps = thread.scrollToEnd.mock.calls.length;
+    thread.stop();
+    expect(thread.scrollToEnd).toHaveBeenCalledTimes(jumps);
   });
 
   it("does not pull back someone who scrolled up a little", () => {

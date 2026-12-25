@@ -72,6 +72,7 @@ from shared.py.analytics.catalog.settings import (
     SettingsBriefsOffBlocked,
     SettingsBriefsOffResolved,
     SettingsEmailTopicsToggled,
+    SettingsMascotUpdated,
 )
 from shared.py.analytics.catalog.short_links import (
     ShortLinkAccessChanged,
@@ -255,6 +256,23 @@ def build_journeys(transcript: Path) -> list[Journey]:
                     True,
                     (*browser_surface, ("is_system_generated", True), NO_SYSTEM_PURPOSE),
                 ),
+            ),
+        ),
+        # Before the paywall: on the phone people dress their GAIA before they see the plans.
+        Journey(
+            "own GAIA",
+            journeys.own_gaia,
+            tuple(
+                Expect(
+                    SettingsMascotUpdated.event,
+                    PHONE,
+                    False,
+                    (("is_first", is_first), ("accessory_count", mascot.accessory_count)),
+                )
+                for is_first, mascot in (
+                    (True, journeys.OWN_GAIA),
+                    (False, journeys.DRESSED_GAIA),
+                )
             ),
         ),
         Journey("paywall", journeys.paywall, (Expect(PaywallBlocked.event, BROWSER, True),)),
