@@ -5,10 +5,7 @@ import NumberFlow from "@number-flow/react";
 import Link from "next/link";
 import { Github, StarFilledIcon } from "@/components/shared/icons";
 import { Button } from "@/components/ui/button";
-import {
-  signupCtaDestination,
-  signupCtaHref,
-} from "@/features/auth/utils/signupCta";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { track } from "@/lib/analytics";
 import { RaisedButton } from "../ui/raised-button";
 
@@ -57,13 +54,13 @@ export function NavbarActions({
           </div>
         </Button>
       </a>
-      <Link href={isAuthenticated ? "/c" : signupCtaHref()}>
+      <Link href={isAuthenticated ? "/c" : SIGNUP_PATH}>
         <RaisedButton
           size={"sm"}
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: isAuthenticated,
-              destination: isAuthenticated ? "/c" : signupCtaDestination(),
+              destination: isAuthenticated ? "/c" : SIGNUP_PATH,
             });
           }}
         >

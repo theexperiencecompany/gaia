@@ -11,7 +11,17 @@ export const SESSION_COOKIES = [
   LOCAL_SESSION_COOKIE,
 ] as const;
 
-const AUTH_PAGES = ["/login", "/signup"];
+/** Said on the card to somebody back from a sign-in elsewhere that did not work. */
+export const SIGN_IN_FAILED =
+  "That didn’t go through. Try again, or use your email.";
+
+/** Signs in or signs up: both pages show the same card, which finds out which it is. */
+export const LOGIN_PATH = "/login";
+export const SIGNUP_PATH = "/signup";
+/** The same card inside the desktop app, where Google has to open in a browser. */
+export const DESKTOP_LOGIN_PATH = "/desktop-login";
+
+const AUTH_PAGES = [LOGIN_PATH, SIGNUP_PATH];
 export const PUBLIC_PAGES = [...AUTH_PAGES, "/terms", "/privacy", "/contact"];
 
 /**

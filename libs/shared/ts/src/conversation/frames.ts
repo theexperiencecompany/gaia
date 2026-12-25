@@ -20,9 +20,6 @@ import { DISPLAY_STATE, FRAME_KIND } from "./kinds";
  * changed in the timeline the server folded the reply's cards to.
  */
 
-/** The frame shapes this build reads, sent as the events route's wire parameter. */
-export const EVENTS_WIRE = 2;
-
 const index = z.number().int().min(0);
 
 const ItemChangeSchema = z.object({
