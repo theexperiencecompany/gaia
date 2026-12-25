@@ -1,4 +1,7 @@
-import type { MyIntegrationItem } from "@gaia/shared/api/generated";
+import type {
+  AddIntegrationResponse,
+  MyIntegrationItem,
+} from "@gaia/shared/api/generated";
 import {
   readConnectHandback,
   readConnectReturn,
@@ -26,23 +29,19 @@ export interface ConnectOptions {
   accountId?: string;
 }
 
-interface ConnectOutcome {
+/** Its error is why the server refused, in its own words; NEEDS_KEY when it wants an API key. */
+type ConnectOutcome = Pick<AddIntegrationResponse, "toolsCount" | "error"> & {
   /** "dismissed" when the service's sign-in closed before it finished. */
   status: "connected" | "dismissed" | "error";
-  toolsCount: number | null;
-  /** Why the server refused, in its own words; NEEDS_KEY when it wants an API key. */
-  error: string | null;
-}
+};
 
 /** The server's answer to connecting an integration that takes an API key without one. */
 export const NEEDS_KEY = "bearer_required";
 
-interface StartedConnect {
-  status: string;
-  redirectUrl: string | null;
-  toolsCount: number | null;
-  error: string | null;
-}
+type StartedConnect = Pick<
+  AddIntegrationResponse,
+  "status" | "redirectUrl" | "toolsCount" | "error"
+>;
 
 /** One sign-in at a time: the system shows only one, whichever button started it. */
 let isSigningIn = false;
