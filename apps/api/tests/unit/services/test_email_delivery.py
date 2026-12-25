@@ -391,6 +391,7 @@ class TestOptionalEmail:
         reader.assert_awaited_once_with(PRO_USER_ID)
         [[sent]] = last_await(owed).args
         assert sent.payload.message.headers == {
+            GAIA_MAIL_HEADER: "1",
             "X-Other": "kept",
             "List-Unsubscribe": f"<{build_unsubscribe_url(PRO_USER_ID, topic)}>",
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -470,7 +471,7 @@ class TestOptionalEmail:
         assert await send_email(message, kind=kind, user_id=PRO_USER_ID) is True
 
         [[sent]] = last_await(owed).args
-        assert sent.payload.message.headers is None
+        assert sent.payload.message.headers == {GAIA_MAIL_HEADER: "1"}
 
 
 class TestServiceDelegation:
