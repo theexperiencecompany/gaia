@@ -15,7 +15,7 @@ interface MeOnboarding {
 }
 
 test.describe("onboarding", () => {
-  test("saves the answers and the GAIA a fresh account makes", async ({
+  test("saves the answers a fresh account gives", async ({
     agent,
     app,
     freshAccount,

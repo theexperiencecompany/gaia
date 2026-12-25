@@ -22,16 +22,12 @@ const watchPointer = (mascot: MascotHandle, ball: HTMLElement) =>
   });
 
 /** Animate it only while it is on screen. */
-function runWhileVisible(
-  mascot: MascotHandle,
-  ball: HTMLElement,
-  signal: AbortSignal,
-) {
+function runWhileVisible(mascot: MascotHandle, ball: HTMLElement) {
   const observer = new IntersectionObserver(([entry]) =>
     mascot.run(entry.isIntersecting),
   );
   observer.observe(ball);
-  signal.addEventListener("abort", () => observer.disconnect());
+  return () => observer.disconnect();
 }
 
 interface Living {
@@ -59,25 +55,34 @@ export function useLivingMascot(
     const canvas = canvasRef.current;
     const ball = ballRef.current;
     if (!canvas || !ball) return;
-    const leaving = new AbortController();
-    const { signal } = leaving;
+    let hasLeft = false;
+    const undo: (() => void)[] = [];
     wakeMascot(canvas, MASCOT_FILES)
       .then((mascot) => {
-        if (signal.aborted) {
+        if (hasLeft) {
           mascot.sleep();
           return;
         }
-        signal.addEventListener("abort", mascot.sleep);
-        signal.addEventListener("abort", watchPointer(mascot, ball));
-        runWhileVisible(mascot, ball, signal);
-        setLiving({ mascot, dress: createDresser(mascot) });
+        undo.push(
+          watchPointer(mascot, ball),
+          runWhileVisible(mascot, ball),
+          mascot.sleep,
+        );
+        const dress = createDresser({
+          // A look can still be loading when the page is left.
+          wear: (...worn) => {
+            if (!hasLeft) mascot.wear(...worn);
+          },
+        });
+        setLiving({ mascot, dress });
       })
       // The still stays up in its place.
       .catch((error: unknown) =>
         console.error("[mascot] GAIA did not come to life", error),
       );
     return () => {
-      leaving.abort();
+      hasLeft = true;
+      for (const stop of undo) stop();
       setLiving(null);
       setIsReady(false);
     };
