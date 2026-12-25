@@ -5295,6 +5295,18 @@ class TestResumeTrackedTodo:
         run.forgotten.assert_awaited_once_with("ap_1")
         run.pool.delete.assert_awaited_once()
 
+    @pytest.mark.parametrize("lock_acquired", [True, False], ids=["executor-busy", "lock-held"])
+    async def test_a_resume_that_cannot_be_queued_again_forgets_its_answer(
+        self, lock_acquired: bool
+    ) -> None:
+        busy = AsyncMock(side_effect=ExecutorBusyError("the executor is already running"))
+        run = self._build(agent=busy, lock_acquired=lock_acquired)
+        run.enqueue.side_effect = ConnectionError("redis down")
+        with self._patched(run), pytest.raises(ConnectionError):
+            await resume_tracked_todo({}, "d7071d09ca908f903e13d1b4", "conv-x", "ap_1", "r")
+
+        run.forgotten.assert_awaited_once_with("ap_1")
+
     async def test_a_held_lock_defers_the_resume_one_backoff_step_later(self) -> None:
         before = datetime.now(UTC)
         run = await self._resume(_ResumeJob("conv-x", "r"), lock_acquired=False)
@@ -5757,6 +5769,16 @@ def _paused_run() -> PausedTodoRun:
         root_request_id="root-1",
         answered=TypedAnswer(question=QUESTION_TEXT, words="Use Tasks."),
     )
+
+
+def test_a_run_paused_before_the_deploy_that_keeps_answers_has_none() -> None:
+    state = _paused_run().__getstate__()
+    state["__dict__"] = {k: v for k, v in state["__dict__"].items() if k != "answered"}
+    restored = PausedTodoRun.__new__(PausedTodoRun)
+    restored.__setstate__(state)
+
+    assert restored.answered is None
+    assert restored.todo_id == _paused_run().todo_id
 
 
 class TestContinueTrackedTodo:
