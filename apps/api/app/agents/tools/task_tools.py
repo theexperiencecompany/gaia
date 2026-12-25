@@ -11,6 +11,7 @@ from langchain_core.tools import tool
 from pydantic import WithJsonSchema
 
 from app.agents.tools.task_inputs import (
+    ClearableText,
     MaybeText,
     MaybeTexts,
     StartInput,
@@ -339,8 +340,8 @@ async def create_task(
     await refuse_a_missing_brief(user_id, request.delivery)
     if email_thread is not None:
         ref = await owned_gmail_thread_ref(user_id, email_thread, email_account)
-        if isinstance(ref, str) or ref is None:
-            raise rule_broken(ref or "Name the thread")
+        if isinstance(ref, str):
+            raise rule_broken(ref)
         opened = await open_thread(user_id, ref, request, zone, Opening(extras, step))
         task, said = (
             opened.task,
@@ -452,9 +453,9 @@ async def update_task(
     config: RunnableConfig,
     task_id: str,
     title: MaybeText = None,
-    details: Annotated[MaybeText, "Replaces it; '' clears it"] = None,
+    details: Annotated[ClearableText, "Replaces it; '' clears it"] = None,
     who: Annotated[MaybeWho, "Hand it over"] = None,
-    due: Annotated[MaybeText, "As in create_task; '' clears it"] = None,
+    due: Annotated[ClearableText, "As in create_task; '' clears it"] = None,
     remind: bool | None = None,
     check_again: CheckAgain = None,
     waits_on: WaitsOn = None,
@@ -471,7 +472,7 @@ async def update_task(
     part_of: Annotated[MaybeText, "Id of its new parent"] = None,
     builds_on: Annotated[MaybeTexts, "Ids of earlier tasks to add"] = None,
     flags: Annotated[Flags, "Replaces them all"] = None,
-    worth_until: Annotated[MaybeText, "When it stops mattering; '' clears it"] = None,
+    worth_until: Annotated[ClearableText, "When it stops mattering; '' clears it"] = None,
     reads_only: bool | None = None,
     record: Annotated[
         TaskRecord | None, "For a task of GAIA's; its own run gives one in finish_task"
@@ -622,9 +623,7 @@ async def complete_task(
             "This one repeats, and one finished run doesn't end it: leave it. If the user asked to "
             "stop it for good, set stop_repeating"
         )
-    await _finish(
-        user_id, task, zone, TaskRecord(log=f"Finished: {outcome}", learned=learned or None)
-    )
+    await _finish(user_id, task, zone, TaskRecord(log=f"Finished: {outcome}", learned=learned))
     await _show(user_id, TaskCardAction.FINISHED, [task_id])
     if not is_gaias:
         return {"result": "Ticked."}

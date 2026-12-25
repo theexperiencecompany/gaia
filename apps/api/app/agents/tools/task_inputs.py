@@ -5,7 +5,7 @@ from enum import StrEnum
 import re
 from typing import Annotated, Final
 
-from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema
 
 from app.agents.tools.trigger_fields import render_catalog
 from app.constants.task_work import (
@@ -47,8 +47,17 @@ def words_of(kind: type[StrEnum]) -> WithJsonSchema:
     return WithJsonSchema({"type": "string", "enum": [each.value for each in kind]})
 
 
+def _left_out_when_blank(value: object) -> object:
+    """Read '' as an argument left out: a model that fills in every filter sends it for each it has no use for."""
+    return None if isinstance(value, str) and not value.strip() else value
+
+
 #: Arguments that may be left out. That is how a call says nothing, so the model sees no null.
-MaybeText = Annotated[str | None, WithJsonSchema({"type": "string"})]
+MaybeText = Annotated[
+    str | None, BeforeValidator(_left_out_when_blank), WithJsonSchema({"type": "string"})
+]
+#: The same, where '' takes away what is there.
+ClearableText = Annotated[str | None, WithJsonSchema({"type": "string"})]
 MaybeTexts = Annotated[
     list[str] | None, WithJsonSchema({"type": "array", "items": {"type": "string"}})
 ]
