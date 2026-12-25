@@ -75,8 +75,10 @@ async def test_a_page_that_closes_takes_its_question_with_it_and_is_watched_afre
     await asyncio.sleep(0)
 
     gone = {"method": "Target.detachedFromTarget", "params": {"sessionId": session}}
+    mux.emit(gone)
+    assert questions.on("t1") is None
     # Heard twice, and after its dialog closed, it is still only gone.
-    mux.emit(gone, gone, _closes(session))
+    mux.emit(gone, _closes(session))
 
     await asyncio.wait_for(answered, 1)
     assert await questions.watch("t1") != session

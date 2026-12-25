@@ -1516,6 +1516,8 @@ async def test_a_view_opened_on_a_waiting_page_asks_first_and_shows_it_once_answ
     assert [q["question"]["number"] for q in _told(run, "question")] == [1]
     assert run.streams == []
 
+    # What every viewer says first, before there is any picture.
+    run.viewer.say(type="drawn", seq=0)
     run.viewer.say(type="viewport", width=390, height=700)
     run.viewer.say(type="text", text="unseen")
     run.viewer.say(type="answer", number=1, accept=True, text="Ada")
@@ -1651,3 +1653,22 @@ async def test_a_question_gaia_met_is_put_to_the_user_once_they_hold_the_browser
     assert [q["question"]["number"] for q in _told(run, "question")] == [1]
     await run.mux.close()
     await run.finish()
+
+
+async def test_a_session_that_ends_while_its_page_waits_ends_the_view() -> None:
+    run = await _opened_on_a_question()
+
+    await run.mux.close()
+
+    await run.finish()
+    assert run.streams == []
+
+
+async def test_a_socket_that_closes_under_a_question_ends_the_view_cleanly() -> None:
+    run = await _opened_on_a_question()
+    run.viewer.closed_under_read = True
+
+    run.viewer.leave()
+
+    await run.finish()
+    assert run.streams == []
