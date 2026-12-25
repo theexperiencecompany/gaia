@@ -1,6 +1,6 @@
 """A user can pay GAIA through two sellers at once: automation runs exactly while either is paid.
 
-Rules: (1) once every change has been worked off, the user's workflows are on when at least one
+Rules: (1) once every change has been worked off, the user's tasks are on when at least one
 subscription is active; (2) and off when none is.
 
 Why: someone who bought on the web and again in the app is still a customer when one of the two
@@ -16,9 +16,9 @@ they were written (outbox.py claim_due, one drainer per claim):
   commit       COMMIT: the subscription's status and the owed effect become visible together, and
                a waiting report writes its row
   claim        claim_due: an effect waits while an earlier one it can see is unfinished
-  look         deactivate_workflows_for_lapsed_subscription: does any subscription still pay?
-  switch_off   lapsable_workflows, then WorkflowService.deactivate_workflow for each
-  switch_on    reactivate_workflows_for_restored_subscription: the same, for those a lapse switched off
+  look         plan_lapsed: does any subscription still pay?
+  switch_off   live_of_gaia, then pause_for each task
+  switch_on    plan_restored: paused_for, then resume_one for each task a lapse switched off
   settle       outbox_repository.complete
 A crash is the drainer dying where it is: its effect is claimed again once its lease ends. Reports are numbered as they are written. Not modelled: reports of one subscription arriving out of order
 (payments_subscription_order), a report dying (its transaction rolls back whole, which that model covers), and an effect given up on after its last attempt.
@@ -31,7 +31,7 @@ Change = Literal[1, 2, 3]
 
 seeded = False
 paying: dict[str, bool] = {"dodo": False, "apple": False}
-workflow = "on"
+tasks = "on"
 written = 0
 crashes_left = 1
 
@@ -113,18 +113,18 @@ def look(change: Change) -> None:
 
 
 def switch_off(change: Change) -> None:
-    global workflow
+    global tasks
     if phase[change] != "switch_off":
         return
-    workflow = "off"
+    tasks = "off"
     phase[change] = "settle"
 
 
 def switch_on(change: Change) -> None:
-    global workflow
+    global tasks
     if phase[change] != "switch_on":
         return
-    workflow = "on"
+    tasks = "on"
     phase[change] = "settle"
 
 
@@ -152,8 +152,8 @@ def _worked_off() -> bool:
 
 
 def whoever_pays_keeps_their_automation() -> bool:
-    return not _worked_off() or not _paid() or workflow == "on"
+    return not _worked_off() or not _paid() or tasks == "on"
 
 
 def nobody_who_stopped_paying_keeps_it() -> bool:
-    return not _worked_off() or _paid() or workflow == "off"
+    return not _worked_off() or _paid() or tasks == "off"
