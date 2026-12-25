@@ -98,7 +98,8 @@ export function useConversationListSync() {
 
   return {
     isLoading: pages.isLoading,
-    hasFailed: pages.isError,
+    error: pages.error,
+    /** Their plan does not open the chats: not a failure. */
     isRefused:
       pages.error instanceof ApiError &&
       pages.error.status === HTTP_PAYMENT_REQUIRED,
