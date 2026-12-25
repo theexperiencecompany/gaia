@@ -21,12 +21,16 @@ from app.constants.tasks import (
     TaskFlag,
     TriggerSetter,
 )
+from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import (
     NextStep,
+    TaskDocument,
     TaskExtrasUpdate,
     TaskTriggerDocument,
+    TaskUpdate,
 )
 from app.schemas.tasks import (
     ChecklistItemUpdateRequest,
@@ -35,6 +39,7 @@ from app.schemas.tasks import (
     TaskUpdateRequest,
     TriggerInput,
 )
+from app.services.conversation_service import get_or_create_task_conversation
 from app.services.tasks import keeping_up, reading, writing
 from app.utils.errors import AppError
 
@@ -175,9 +180,28 @@ async def _another_kind_of_trigger() -> object:
     return await writing.replace_trigger(ME, task.id, task.triggers[0].id, trigger, KOLKATA)
 
 
-async def _builds_on_itself_and_a_strangers() -> object:
-    task = await _make()
-    return await writing.build_on(ME, task.id, [task.id, "gone"])
+async def _another_watch() -> object:
+    task = await _gaias()
+    given = {"user_id": ME, "task_id": task.id, "set_by": TriggerSetter.USER}
+    await task_trigger_repository.create(
+        TaskTriggerDocument.model_validate({"id": "watch", "kind": "watch", **given})
+    )
+    watch = {
+        "kind": "watch",
+        "sentence": "tell me when it is sold",
+        "template": "state",
+        "source": {"rung": "page", "label": "Desk", "url": "https://shop.example"},
+        "condition": {"target": "Sold"},
+        "every_minutes": 15,
+    }
+    return await writing.replace_trigger(ME, task.id, "watch", _trigger(watch), KOLKATA)
+
+
+async def _follows_itself() -> object:
+    first = await _gaias()
+    task = await _gaias({"kind": "task", "after_task_id": first.id})
+    itself = _trigger({"kind": "task", "after_task_id": task.id})
+    return await writing.replace_trigger(ME, task.id, task.triggers[0].id, itself, KOLKATA)
 
 
 REFUSED: dict[str, Attempt] = {
@@ -191,6 +215,8 @@ REFUSED: dict[str, Attempt] = {
     f"A checklist can have {TASK_CHECKLIST_MAX} lines at most": _too_long_a_list,
     f"A task can have {TASK_TRIGGERS_MAX} triggers at most": _too_many_triggers,
     "That line isn't on this checklist": _edits_a_line_that_is_gone,
+    "These tasks would wait for each other forever": _follows_itself,
+    "Remove this one and add a new one instead": _another_watch,
     "That trigger isn't on this task": _removes_anothers_trigger,
     "GAIA set this one to finish its work": _removes_what_gaia_set,
     "A reminder needs a time": _takes_the_time_off_a_reminder,
@@ -215,10 +241,18 @@ async def test_what_a_task_cannot_be_is_refused_in_words_for_the_page(
     assert (refused.value.message, refused.value.status_code) == (why, 422)
 
 
-@pytest.mark.parametrize("attempt", [_removes_a_line_that_is_gone, _removes_a_trigger_that_is_gone])
-async def test_taking_off_what_is_not_there_is_refused(attempt: Attempt) -> None:
-    with pytest.raises(AppError, match="isn't on this"):
+@pytest.mark.parametrize(
+    ("attempt", "why"),
+    [
+        (_removes_a_line_that_is_gone, "That line isn't on this checklist"),
+        (_removes_a_trigger_that_is_gone, "That trigger isn't on this task"),
+    ],
+    ids=["a line", "a trigger"],
+)
+async def test_taking_off_what_is_not_there_is_refused(attempt: Attempt, why: str) -> None:
+    with pytest.raises(AppError) as refused:
         await attempt()
+    assert refused.value.message == why
 
 
 async def test_a_task_cannot_build_on_itself_or_on_one_that_is_gone() -> None:
@@ -315,6 +349,109 @@ async def test_every_change_shows_on_the_pages_they_have_open(
     told.assert_awaited_with(ME, {"type": TASKS_CHANGED_EVENT})
 
 
+async def _stored(task_id: str) -> TaskDocument:
+    task = await task_repository.get(task_id, user_id=ME)
+    assert task is not None
+    return task
+
+
+async def test_a_new_time_rings_anew_and_a_suggestion_can_be_waved_away() -> None:
+    task = await _make(is_reminder=True, due={"on": "2027-01-05", "time": "09:00"})
+    rang = TaskUpdate(reminded_at=NOW, reminder_count=2, suggestion="GAIA can book it")
+    await task_repository.update(task.id, user_id=ME, update=rang)
+
+    await _edit(task.id, title="Call the dentist")
+    left = await _stored(task.id)
+    assert (left.reminded_at, left.reminder_count, left.suggestion) == (NOW, 2, "GAIA can book it")
+    await _edit(task.id, due={"on": "2027-01-06"}, dismisses_suggestion=True)
+    anew = await _stored(task.id)
+    assert (anew.reminded_at, anew.reminder_count, anew.suggestion) == (None, 0, None)
+
+
+async def test_the_app_they_chose_stays_until_the_task_no_longer_tells_at_once() -> None:
+    task = await _gaias(delivery_channel="telegram")
+    for edit in ({"title": "New"}, {"delivery": "now"}):
+        assert (await _edit(task.id, **edit)).delivery_channel == "telegram"
+    assert (await _edit(task.id, delivery="silent")).delivery_channel is None
+
+
+async def test_gaia_switches_off_only_what_is_open_and_once_for_a_reason() -> None:
+    lapsed = DeactivationReason.SUBSCRIPTION_LAPSED
+    done, going = await _gaias(), await _gaias()
+    await _edit(done.id, is_done=True)
+    for moment in (NOW, NOW + timedelta(days=1)):
+        with time_machine.travel(moment, tick=False):
+            for task in (done, going):
+                await writing.switch_off_for(ME, task.id, lapsed)
+    assert (await _stored(done.id)).paused_at is None
+    off = await _stored(going.id)
+    assert (off.paused_at, off.pause_reason) == (NOW, lapsed)
+
+
+async def test_a_deleted_task_takes_its_chat_and_those_of_its_subtasks() -> None:
+    parent = await _gaias()
+    child = await _gaias(parent_id=parent.id)
+    chats = [await get_or_create_task_conversation(ME, task.id, "Chat") for task in (parent, child)]
+    kept = await get_or_create_task_conversation(ME, (await _gaias()).id, "Chat")
+
+    await writing.delete_task(ME, parent.id)
+
+    still_there = [await conversation_repository.exists(chat, user_id=ME) for chat in chats]
+    assert still_there == [False, False]
+    assert await conversation_repository.exists(kept, user_id=ME)
+
+
+async def test_a_reminder_keeps_ringing_while_one_of_its_times_is_left() -> None:
+    task = await _make(is_reminder=True, triggers=[DAILY])
+    evening = await _add(task.id, {**DAILY, "cron": "0 18 * * *"})
+    await writing.remove_trigger(ME, task.id, task.triggers[0].id)
+    assert [each.id for each in (await reading.get_task(ME, task.id)).triggers] == [evening.id]
+
+
+async def test_a_start_moved_to_another_time_starts_then() -> None:
+    task = await _gaias(LATER)
+    sooner = _trigger({"kind": "at", "run_at": "2027-05-01T00:00:00Z"})
+    await writing.replace_trigger(ME, task.id, task.triggers[0].id, sooner, KOLKATA)
+    [moved] = (await reading.get_task(ME, task.id)).triggers
+    assert (moved.id, moved.next_fire_at) == (
+        task.triggers[0].id,
+        datetime(2027, 5, 1, tzinfo=UTC),
+    )
+
+
+async def test_new_starts_take_the_place_of_all_the_user_had_even_of_none() -> None:
+    task = await _gaias()
+    for starts in ([LATER, DAILY], [LATER]):
+        await writing.replace_all_triggers(
+            ME, task.id, [_trigger(each) for each in starts], KOLKATA
+        )
+        kinds = [each.kind.value for each in (await reading.get_task(ME, task.id)).triggers]
+        assert kinds == [start["kind"] for start in starts]
+
+
+async def test_an_app_that_agreed_to_a_start_that_was_not_saved_is_told_so() -> None:
+    task, starts, agreed = await _gaias(), [_trigger(LATER)], {}
+    listen, forget = AsyncMock(return_value=agreed), AsyncMock()
+    down = AsyncMock(side_effect=ConnectionError("down"))
+    with (
+        patch.object(writing, "listen_for", listen),
+        patch.object(writing, "forget", forget),
+        patch.object(writing, "_swap_triggers", down),
+        pytest.raises(ConnectionError),
+    ):
+        await writing.replace_all_triggers(ME, task.id, starts, KOLKATA)
+    listen.assert_awaited_once_with(ME, task.id, starts)
+    forget.assert_awaited_once_with(ME, starts, agreed)
+
+
+async def test_a_task_builds_on_those_named_after_those_it_had() -> None:
+    task, one, two, three = [await _make(title=name) for name in ("Task", "1", "2", "3")]
+    await writing.build_on(ME, task.id, [two.id, one.id])
+    await writing.build_on(ME, task.id, [three.id, two.id])
+    related = (await reading.get_task(ME, task.id)).related
+    assert [each.title for each in related] == ["2", "1", "3"]
+
+
 async def test_waiting_says_for_what_and_when_gaia_looks_again() -> None:
     task = await _gaias()
     await writing.wait_until(ME, task.id, _look())
@@ -333,13 +470,15 @@ async def test_a_change_of_gaias_leaves_the_rest_as_it_was() -> None:
         ME, task.id, TaskExtrasUpdate(flags=[TaskFlag.ACTION_NEEDED], expires_at=last_day)
     )
     await writing.update_extras(ME, task.id, TaskExtrasUpdate(parent_id=parent.id))
-    stored = await task_repository.get(task.id, user_id=ME)
-    assert stored is not None
+    stored = await _stored(task.id)
     assert (stored.parent_id, stored.flags, stored.expires_at) == (
         parent.id,
         [TaskFlag.ACTION_NEEDED],
         last_day,
     )
+    await writing.update_extras(ME, task.id, TaskExtrasUpdate(flags=[]))
+    stored = await _stored(task.id)
+    assert (stored.parent_id, stored.flags, stored.expires_at) == (parent.id, [], last_day)
 
 
 async def test_a_link_cannot_be_guessed_and_its_secret_is_kept_sealed() -> None:
