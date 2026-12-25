@@ -1037,7 +1037,7 @@ def cmd_check(args: list[str]) -> int:
     client = client_from_env(READ_SCOPES)
     if client is None:
         return 1
-    catalog = Catalog.load()
+    catalog = Catalog.load(CATALOG_JSON)
     live_catalog = Catalog.load(opts.live_catalog or CATALOG_JSON)
     tag, expected = _read_actions(opts.live_actions or ACTIONS_JSON)
 
@@ -1059,7 +1059,8 @@ def cmd_check(args: list[str]) -> int:
     _report("the test-account filter keeps real events", probe_failures)
 
     action_failures = action_diff(expected, client.actions(), tag)
-    action_failures += coverage_gaps(live_catalog, expected)
+    # The branch's own files: held to master's, the PR that forgets a rename passes and its fix fails.
+    action_failures += coverage_gaps(catalog, _read_actions(ACTIONS_JSON)[1])
     _report(
         "canonical actions match config/posthog/actions.json and cover every rename",
         action_failures,
