@@ -1,6 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { gunzipSync } from "node:zlib";
 import { DEFAULT_MASCOT } from "@gaia/shared/mascot/options";
 import type { RiveImage, ViewModelInstance } from "@rive-app/react-native";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -107,13 +104,4 @@ it("hides the shine dots of a skin that has none, and lets the glow through", as
   await worn;
   expect(values.shineDots).toBe(0);
   expect((values.eyeGlow as number) >>> 24).toBe(140);
-});
-
-it("plays the same animation as the sign-in card, unpacked", async () => {
-  const app = path.resolve(import.meta.dirname, "../../../..");
-  const packed = await readFile(
-    path.join(app, "../../libs/shared/ts/src/sign-in/gaia.riv.gz"),
-  );
-  const own = await readFile(path.join(app, "assets/mascot/gaia.riv"));
-  expect(own.equals(gunzipSync(packed))).toBe(true);
 });
