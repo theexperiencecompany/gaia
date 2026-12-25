@@ -81,6 +81,7 @@ from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument
 from app.models.workflow_models import TriggerType
+from app.services.account_deletion.lock import is_being_deleted
 from app.services.analytics_service import capture
 from app.services.conversation.tell_queue import tell_user
 from app.services.conversation.work_log import logged_decision
@@ -607,7 +608,7 @@ async def _owner_ready_to_run(
             "tracked_todo.owner_not_a_user", todo_id=doc.id, user_id=doc.user_id, error=str(missing)
         )
         return await _retire_ownerless_todo(doc)
-    if withheld := await _withheld_result(doc, origin, coalesced):
+    if withheld := await _withheld_result(doc, user_tz, origin, coalesced):
         return withheld
     if paused := await _paused_result(doc, user_tz, origin, coalesced):
         return paused
@@ -619,13 +620,23 @@ async def _owner_ready_to_run(
 
 
 async def _withheld_result(
-    doc: TodoDocument, origin: TriggerOrigin | None, coalesced: Sequence[TriggerOrigin]
+    doc: TodoDocument,
+    user_tz: Timezone,
+    origin: TriggerOrigin | None,
+    coalesced: Sequence[TriggerOrigin],
 ) -> str | None:
-    """Return the result of a fire the todo's pause, its owner's lapsed plan or absence withholds, or None."""
+    """Return the result of a fire the todo's pause, or its owner's deletion, lapsed plan or absence withholds, or None."""
     if doc.pause_reason is not None:
         log.info("tracked_todo.execute_paused", todo_id=doc.id, pause_reason=doc.pause_reason)
         await _hold_events_while_paused(doc.id, origin, coalesced)
         return f"paused:{doc.id}"
+    if await is_being_deleted(doc.user_id):
+        # Not paused: a restore touches no schedule, so the next occurrence just runs again.
+        if origin is None:
+            await _advance_schedule(
+                doc, user_tz.value, one_time_rerun_at=datetime.now(UTC) + PAUSED_RUN_RECHECK
+            )
+        return f"skipped:{doc.id} (account being deleted)"
     if not await is_paid(doc.user_id):
         log.warning(
             "tracked_todo.paused_subscription_required", todo_id=doc.id, user_id=doc.user_id
@@ -1149,6 +1160,8 @@ async def _resume_holding_lock(
         return f"not_found:{todo_id}"
     if doc.completed:
         return f"completed:{todo_id}"
+    if await is_being_deleted(doc.user_id):
+        return f"skipped:{todo_id} (account being deleted)"
     try:
         user_data, _ = await _load_user_with_tz(doc.user_id)
     except OwnerNotFoundError as missing:
@@ -1227,6 +1240,8 @@ async def continue_tracked_todo(
         doc = await todo_repository.get_by_id(paused.todo_id)
         if doc is None:
             return f"not_found:{paused.todo_id}"
+        if await is_being_deleted(doc.user_id):
+            return f"skipped:{paused.todo_id} (account being deleted)"
         user_data, _ = await _load_user_with_tz(doc.user_id)
         await run_todo_on_executor(
             TodoRunRequest(
