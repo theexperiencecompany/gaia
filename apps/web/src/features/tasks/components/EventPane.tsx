@@ -73,7 +73,7 @@ function Chosen({
         <span title={name} className="truncate">
           {name}
         </span>
-        <ChevronDown className="ml-auto size-4 shrink-0 opacity-60" />
+        <ChevronDown className="ml-auto size-4 shrink-0 text-ink-faint" />
       </GaiaButton>
     </Field>
   );
