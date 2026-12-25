@@ -525,3 +525,58 @@ async def test_nothing_waits_on_a_task_that_asked_nothing(page: Page) -> None:
     await page.ask("POST", f"{path}/ask/send", 409, json={})
     await page.ask("DELETE", f"{path}/ask/send", 409)
     await page.ask("POST", f"{path}/ask/tomorrow", 409)
+
+
+async def test_nobody_answers_what_somebody_elses_task_asks(page: Page) -> None:
+    theirs = await writing.create_task(
+        OTHER, TaskCreateRequest.model_validate({"title": "x", "assignee": "gaia"}), "UTC"
+    )
+    said = {"user_id": OTHER, "task_id": theirs.id, "happened": "Dana wrote.", "question": "Yes?"}
+    path = f"/tasks/{theirs.id}/ask"
+    for ready in (
+        {"draft": MAIL, "send_at": datetime.now(UTC) + timedelta(hours=1)},
+        {"result": "$19"},
+    ):
+        await task_ask_repository.delete(theirs.id, user_id=OTHER)
+        await task_ask_repository.keep(KeptAsk.model_validate({**said, **ready}))
+        before = await task_ask_repository.get(theirs.id, user_id=OTHER)
+        with patch.object(sending, "_standing_of", AsyncMock(return_value=DraftStanding.OURS)):
+            await page.ask("POST", f"{path}/send", 404, json={})
+        await page.ask("DELETE", f"{path}/send", 409)
+        await page.ask("POST", f"{path}/tomorrow", 409)
+        await page.ask("POST", f"{path}/read", 404)
+        assert await task_ask_repository.get(theirs.id, user_id=OTHER) == before
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "acts", "sent", "logged"),
+    [
+        (
+            "POST",
+            "send",
+            (sending, "say_yes"),
+            {"words": "Hi"},
+            {"operation": "send", "is_reworded": True},
+        ),
+        ("POST", "send", (sending, "say_yes"), {}, {"operation": "send", "is_reworded": False}),
+        ("DELETE", "send", (sending, "take_back"), None, {"operation": "take_back"}),
+        ("POST", "tomorrow", (sending, "put_off"), None, {"operation": "put_off"}),
+        ("POST", "read", (writing, "mark_read"), None, {"operation": "mark_read"}),
+    ],
+)
+async def test_an_answer_is_given_for_whoever_is_signed_in_and_logged_by_name(
+    page: Page, method: str, path: str, acts: tuple[Any, str], sent: Json | None, logged: Json
+) -> None:
+    task_id = (await page.make(assignee="gaia"))["id"]
+    with (
+        patch.object(*acts, AsyncMock()) as act,
+        patch.object(tasks.reading, "get_task", wraps=tasks.reading.get_task) as get,
+        patch.object(tasks, "log") as log,
+    ):
+        await page.ask(method, f"/tasks/{task_id}/ask/{path}", json=sent)
+    assert act.await_args is not None
+    assert act.await_args.args[:2] == (ME, task_id)
+    get.assert_called_once_with(ME, task_id)
+    log.set.assert_called_once_with(user={"id": ME}, user_task={"id": task_id, **logged})
+    if path == "tomorrow":
+        assert act.await_args.args[3].tzinfo is UTC

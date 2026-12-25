@@ -4,7 +4,7 @@ A yes is held for a moment, so it can be taken back. What goes out is only ever 
 changed since, by the user in Gmail or by GAIA for newer mail, stays where it is.
 """
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
@@ -60,7 +60,8 @@ async def _hold(seen: TaskDocument, words: str | None) -> None:
     ask = await task_ask_repository.get(seen.id, user_id=seen.user_id)
     if task is None or task.completed_at is not None or ask is None or ask.draft is None:
         raise nothing_asked()
-    held = await task_ask_repository.hold_to_send(ask, _in_their_words(ask.draft, words))
+    draft = _in_their_words(ask.draft, words)
+    held = await task_ask_repository.hold_to_send(ask, draft)
     if held is None or held.send_at is None:
         # A second press of the same button is the same yes.
         return
@@ -74,10 +75,7 @@ async def _hold(seen: TaskDocument, words: str | None) -> None:
         ],
         user_id=task.user_id,
     )
-    count(
-        task.user_id,
-        TaskAskAnswered(is_reworded=held.draft is not None and held.draft.is_reworded),
-    )
+    count(task.user_id, TaskAskAnswered(is_reworded=draft.is_reworded))
     state_changed(task.user_id)
 
 
@@ -106,7 +104,7 @@ async def put_off(user_id: str, task_id: str, timezone: str, now: datetime) -> N
         update=KeptAskUpdate(
             remind_at=datetime.combine(
                 tomorrow.date(), time(ASK_AGAIN_HOUR), tzinfo=tomorrow.tzinfo
-            ).astimezone(UTC)
+            )
         ),
     )
     if kept is None:

@@ -1,7 +1,8 @@
 """What waits for the user on their tasks: one ask a task, in the words the list, the page and a message all show."""
 
 from collections.abc import Sequence
-from datetime import UTC, datetime, tzinfo
+from datetime import datetime, tzinfo
+from operator import itemgetter
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import GMAIL_SENDING_TOOLS
@@ -188,17 +189,21 @@ def shown_fix(
 
 def _out_of_sight(triggers: Sequence[TaskTriggerDocument]) -> str:
     """Say which source a task's watch can't see, and why; the one out of sight longest when several are."""
-    blind = [t.watch for t in triggers if t.watch is not None and t.watch.blind_since is not None]
-    watch = min(blind, key=lambda each: each.blind_since or datetime.max.replace(tzinfo=UTC))
+    blind = [
+        (t.watch.blind_since, t.watch)
+        for t in triggers
+        if t.watch is not None and t.watch.blind_since is not None
+    ]
+    _, watch = min(blind, key=itemgetter(0))
     if watch.blind_why is None:
         return _BLIND.format(label=watch.source.label)
-    return _BLIND_BECAUSE.format(label=watch.source.label, why=watch.blind_why.rstrip("."))
+    return _BLIND_BECAUSE.format(label=watch.source.label, why=watch.blind_why.removesuffix("."))
 
 
 def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> TaskAskResponse:
     """Return what a task asks of the user as it is shown."""
     return TaskAskResponse(
-        **ask.model_dump(exclude={"task_id", "asked_at", "because"}),
+        **ask.model_dump(exclude={"because"}),
         because=_WHAT_FOR.format(title=task.title) if len(ask.actions) > 1 else ask.because,
         group=_group_of(task, ask),
         after=_after(ask.draft, zone, now) if ask.draft is not None else None,

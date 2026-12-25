@@ -121,9 +121,9 @@ def _mail_that_says(words: str, facts: MailFacts) -> GmailMessageView | None:
     )
 
 
-def proven_facts(decision: MailDecision, facts: MailFacts, *, mail: str) -> list[AskFact]:
+def proven_facts(decision: MailDecision, facts: MailFacts, *, mail: str | None) -> list[AskFact]:
     """Return the facts the user can check in the lines they read, or in the mail that waits with them."""
-    shown = [_plain(line) for line in (*_lines_of(decision), mail)]
+    shown = [_plain(line) for line in (*_lines_of(decision), mail) if line is not None]
     return [
         source
         for fact in decision.facts

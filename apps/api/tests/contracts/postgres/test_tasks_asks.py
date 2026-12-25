@@ -28,7 +28,7 @@ from app.models.execute_models import DispatchErrorKind
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.outbox_models import TaskDraftSend
 from app.models.task_ask_models import KeptAsk, KeptAskUpdate
-from app.models.task_models import TaskExtras, TaskUpdate
+from app.models.task_models import TaskExtras, TaskRunDocument, TaskUpdate
 from app.schemas.tasks import TaskCreateRequest
 from app.services.mail import thread_reader
 from app.services.outbox.drain import drain_outbox
@@ -134,11 +134,12 @@ class Page:
     async def tomorrow(self, status: int = 200) -> Json:
         return await self._call("POST", f"/{self.task_id}/ask/tomorrow", status)
 
-    async def look(self) -> None:
+    async def look(self) -> TaskRunDocument:
         run = await run_now(ME, self.task_id, datetime.now(UTC))
         await carry_out(run.id, do_the_work)
         ended = await task_run_repository.get(run.id, user_id=ME)
         assert ended is not None and ended.status == "success", ended
+        return ended
 
 
 @pytest.fixture
@@ -366,7 +367,10 @@ async def test_new_mail_during_the_hold_never_changes_what_goes_out(
     await page.send()
     gmail.receive(THREAD, datetime.now(UTC), sender=DANA, body="Forget it, $90,000 now.")
     gmail.says = [decision(draft="write", draft_text="Fine, $90,000.")]
-    await page.look()
+    asked = len(gmail.prompts)
+    run = await page.look()
+    # The look sees the yes before it asks the model anything.
+    assert (run.summary, len(gmail.prompts)) == (mail_facts.GOING_OUT, asked)
     await _the_hold_is_over(pg_engine)
     assert _sent(gmail) == [OFFER]
 

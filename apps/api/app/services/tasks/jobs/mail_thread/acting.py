@@ -197,7 +197,7 @@ async def _keep_ask(task: TaskDocument, look: _Look, asked: str) -> None:
             question=question,
             because=decision.because.strip() or None,
             mail=mail_that_came_in(decision, look.facts),
-            facts=proven_facts(decision, look.facts, mail=mail.body if mail else ""),
+            facts=proven_facts(decision, look.facts, mail=mail.body if mail else None),
             draft=mail,
             commits=mail is not None and decision.commits,
             problem=_REWRITTEN if mail and is_overtaken else None,
