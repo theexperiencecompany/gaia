@@ -9672,7 +9672,7 @@
       "domain": "todos",
       "description": "A trigger subscription was stored on a tracked todo.",
       "previous_names": [],
-      "budget_per_user_day": 10,
+      "budget_per_user_day": 100,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {

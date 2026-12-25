@@ -14,18 +14,15 @@ import pytest
 import pytest_asyncio
 from redis.asyncio import Redis
 
-from app.config.settings import settings
 from app.db.redis import redis_cache
-from tests.helpers import worker_redis_url
+from tests._harness.worker_redis import worker_redis
 
 pytestmark = pytest.mark.asyncio(loop_scope="module")
 
 
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def module_redis() -> AsyncIterator[Redis]:
-    client = Redis.from_url(
-        worker_redis_url(settings.REDIS_URL or "redis://localhost:6379/0"), decode_responses=True
-    )
+    client = worker_redis()
     patches = pytest.MonkeyPatch()
     patches.setattr(redis_cache, "redis", client)
     yield client
