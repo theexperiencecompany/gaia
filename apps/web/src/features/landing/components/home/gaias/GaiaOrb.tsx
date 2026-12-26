@@ -5,6 +5,7 @@ import type { MascotActivity } from "@shared/mascot/state";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
+import { DealtTo } from "@/features/landing/components/home/gaias/DealSkins";
 import {
   nextSkin,
   type Skin,
@@ -45,29 +46,24 @@ export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
   const skins = useDealtSkins();
   return (
     <div style={{ width: size, height: size }}>
-      {skins && (
-        <div className="animate-in transition-none duration-500 fade-in zoom-in-75 motion-reduce:animate-none">
-          <Orb initialSkin={skins[turn % skins.length]} size={size} />
-        </div>
-      )}
+      <Orb dealt={skins[turn % skins.length]} size={size} />
+      <DealtTo turn={turn} />
     </div>
   );
 }
 
 /** It wakes up when pointed at, and a click makes it bounce into another skin. */
-function Orb({
-  initialSkin,
-  size,
-}: Readonly<{ initialSkin: Skin; size: number }>) {
+function Orb({ dealt, size }: Readonly<{ dealt: Skin; size: number }>) {
   const ballRef = useRef<HTMLDivElement>(null);
-  const [skin, setSkin] = useState(initialSkin);
+  const [picked, setPicked] = useState<Skin | null>(null);
+  const skin = picked ?? dealt;
   const [isAwake, wake] = useOnlyOneAwake();
   const [isShown, setIsShown] = useState(false);
   const look = useMemo(() => ({ skin, eye_style: "smooth" as const }), [skin]);
   const box = useMemo(() => figureBox(size), [size]);
 
   const change = () => {
-    setSkin(nextSkin(skin));
+    setPicked(nextSkin(skin));
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       ballRef.current?.animate(BOUNCE, { duration: 620 });
   };
@@ -83,7 +79,9 @@ function Orb({
       className="pointer-events-auto relative shrink-0 select-none"
       style={{ width: size, height: size }}
     >
-      {!(isAwake && isShown) && <MascotStill look={look} size={size} />}
+      {!(isAwake && isShown) && (
+        <MascotStill look={look} size={size} loading="lazy" />
+      )}
       {isAwake ? (
         <MascotCanvas
           look={look}
