@@ -16,9 +16,15 @@ import { cn } from "@/lib/utils";
 
 /** Back to front. Size, blur and light all say the same thing about how far away something is. */
 const DEPTHS: readonly Depth[] = ["far", "mid", "near"];
+const DIM: Record<Depth, string> = {
+  far: "opacity-50",
+  mid: "opacity-80",
+  near: "",
+};
+/** For the one or two GAIAs back there; an app's own picture is soft already. */
 const HAZE: Record<Depth, string> = {
-  far: "opacity-50 blur-far",
-  mid: "opacity-80 blur-mid",
+  far: "blur-far",
+  mid: "blur-mid",
   near: "",
 };
 /** How far a layer slides, in pixels, as the pointer goes from one side of the window to the other. */
@@ -66,12 +72,18 @@ function InPlace({
       <div
         className={cn(
           "pointer-events-auto transition-[filter,opacity] duration-200 hover:opacity-100 hover:blur-none has-focus-visible:opacity-100 has-focus-visible:blur-none",
-          HAZE[depth],
+          DIM[depth],
+          !app && HAZE[depth],
         )}
         style={{ rotate: `${tilt}deg` }}
       >
         {app ? (
-          <AppIcon app={app} size={size} turn={turn} />
+          <AppIcon
+            app={app}
+            size={size}
+            turn={turn}
+            softness={depth === "near" ? undefined : depth}
+          />
         ) : (
           <GaiaOrb turn={turn} size={size} />
         )}
