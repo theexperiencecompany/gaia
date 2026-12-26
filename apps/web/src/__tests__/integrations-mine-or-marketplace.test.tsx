@@ -63,6 +63,12 @@ it("lists only what is connected or needs reconnecting on the integrations page"
   expect(screen.getByText("Gmail")).toBeTruthy();
   expect(screen.getByText("Notion")).toBeTruthy();
   expect(screen.queryByText("Instagram")).toBeNull();
+  // What needs the user comes first.
+  expect(
+    screen
+      .getByText("Notion")
+      .compareDocumentPosition(screen.getByText("Gmail")),
+  ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(screen.queryByText("Social media")).toBeNull();
 });
 

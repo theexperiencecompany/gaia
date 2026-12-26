@@ -1,5 +1,8 @@
 import { Skeleton } from "@heroui/react";
-import { getCategoryLabel } from "@shared/integrations";
+import {
+  byConnectionStateThenName,
+  getCategoryLabel,
+} from "@shared/integrations";
 import type React from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -67,9 +70,11 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
   clearFilters,
 }) => {
   const { openIntegrationModal } = useIntegrationModalActions();
+  const isMine = view === "mine";
   const {
     isPending,
     handleConnect,
+    filteredIntegrations,
     availableCategories,
     createdByYouIntegrations,
     featuredIntegrations,
@@ -97,13 +102,15 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
               onAddMcpServer={openIntegrationModal}
             />
           </div>
-          <div className="mb-6">
-            <CategoryFilter
-              categories={availableCategories}
-              selectedCategory={selectedCategory}
-              onCategoryChange={setSelectedCategory}
-            />
-          </div>
+          {!isMine && (
+            <div className="mb-6">
+              <CategoryFilter
+                categories={availableCategories}
+                selectedCategory={selectedCategory}
+                onCategoryChange={setSelectedCategory}
+              />
+            </div>
+          )}
         </>
       )}
 
@@ -154,7 +161,20 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {showCreatedByYou && (
+      {isMine && (
+        <IntegrationSection
+          title="Your apps"
+          integrations={
+            searchQuery.trim()
+              ? filteredIntegrations
+              : filteredIntegrations.toSorted(byConnectionStateThenName)
+          }
+          onConnect={handleConnect}
+          onIntegrationClick={onIntegrationClick}
+        />
+      )}
+
+      {!isMine && showCreatedByYou && (
         <IntegrationSection
           title="Created by You"
           integrations={createdByYouIntegrations}
@@ -163,27 +183,28 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
         />
       )}
 
-      {isAllCategories ? (
-        // Excludes "created_by_you" (shown above) and "custom" (shown there when
-        // createdBy is set). Assumes every user-created integration has createdBy —
-        // if missing, it would appear in both sections.
-        searchOrderedCategories.map((category) => (
+      {!isMine &&
+        (isAllCategories ? (
+          // Excludes "created_by_you" (shown above) and "custom" (shown there when
+          // createdBy is set). Assumes every user-created integration has createdBy —
+          // if missing, it would appear in both sections.
+          searchOrderedCategories.map((category) => (
+            <IntegrationSection
+              key={category}
+              title={getCategoryLabel(category)}
+              integrations={integrationsByCategory[category] ?? []}
+              onConnect={handleConnect}
+              onIntegrationClick={onIntegrationClick}
+            />
+          ))
+        ) : (
           <IntegrationSection
-            key={category}
-            title={getCategoryLabel(category)}
-            integrations={integrationsByCategory[category] ?? []}
+            title={getCategoryLabel(selectedCategory)}
+            integrations={integrationsInSelectedCategory}
             onConnect={handleConnect}
             onIntegrationClick={onIntegrationClick}
           />
-        ))
-      ) : (
-        <IntegrationSection
-          title={getCategoryLabel(selectedCategory)}
-          integrations={integrationsInSelectedCategory}
-          onConnect={handleConnect}
-          onIntegrationClick={onIntegrationClick}
-        />
-      )}
+        ))}
     </div>
   );
 };

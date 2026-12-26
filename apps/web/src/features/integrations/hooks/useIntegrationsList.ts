@@ -1,4 +1,4 @@
-import { useIntegrationCatalog } from "@shared/integrations";
+import { isInUse, useIntegrationCatalog } from "@shared/integrations";
 import { useMemo } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import type { IntegrationsView } from "../components/IntegrationsList";
@@ -18,13 +18,7 @@ export function useIntegrationsList({
   const { integrations, isPending, connectIntegration } = useIntegrations();
   const userId = useCurrentUser()?.user_id;
   const listed = useMemo(
-    () =>
-      view === "mine"
-        ? integrations.filter(
-            ({ connectionState, source }) =>
-              connectionState !== "disconnected" || source === "custom",
-          )
-        : integrations,
+    () => (view === "mine" ? integrations.filter(isInUse) : integrations),
     [view, integrations],
   );
   const catalog = useIntegrationCatalog({

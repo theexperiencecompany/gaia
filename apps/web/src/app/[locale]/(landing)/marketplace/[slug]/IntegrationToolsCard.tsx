@@ -31,7 +31,7 @@ export function IntegrationToolsCard({
     <Card
       className={fillVariants({
         fill: "panel",
-        className: "rounded-5xl border-none p-6 outline-0 sm:p-9",
+        className: "rounded-5xl border-none outline-0",
       })}
     >
       {hasTools && (
