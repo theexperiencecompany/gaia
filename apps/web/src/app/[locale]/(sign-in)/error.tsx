@@ -21,7 +21,15 @@ export default function SignInError({ error }: Readonly<{ error: Error }>) {
         <h1>That didn’t work</h1>
         <p role="alert">Something went wrong on my side.</p>
         <div className="door">
-          <a className="main" href={LOGIN_PATH}>
+          <a
+            className="main"
+            href={LOGIN_PATH}
+            // This same page again, with the invite or return address it carries.
+            onClick={(event) => {
+              event.preventDefault();
+              window.location.reload();
+            }}
+          >
             Try again
           </a>
         </div>

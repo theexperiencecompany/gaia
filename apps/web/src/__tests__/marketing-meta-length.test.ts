@@ -53,9 +53,11 @@ type PageModule = {
 };
 type Range = { min: number; max: number };
 
-const PAGES = import.meta.glob<PageModule>(
+/** Every public page. Sign-up is one too, though it is built like the sign-in pages. */
+const PAGES = import.meta.glob<PageModule>([
   "../app/\\[locale\\]/\\(landing\\)/**/page.tsx",
-);
+  "../app/\\[locale\\]/\\(sign-in\\)/signup/page.tsx",
+]);
 
 function readJson<T>(file: string): T {
   return JSON.parse(readFileSync(file, "utf8")) as T;
@@ -115,7 +117,9 @@ function titlesOverLimit(): string[] {
 
 /** The route a page module serves, relative to the landing group: "learn/[term]". */
 function routeOf(modulePath: string): string {
-  return path.dirname(modulePath.split("(landing)/")[1] ?? "") || "/";
+  return (
+    path.dirname(modulePath.split(/\((?:landing|sign-in)\)\//)[1] ?? "") || "/"
+  );
 }
 
 function isIndexable(metadata: Metadata): boolean {
