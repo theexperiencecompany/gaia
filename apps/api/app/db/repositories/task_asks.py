@@ -1,5 +1,6 @@
 """Repository for the task_asks table: what each task has ready for the user to say yes to, or to read."""
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from sqlalchemy import exists, func
@@ -24,6 +25,10 @@ class TaskAskRepository(UserScopedPostgresRepository[KeptAsk, KeptAskUpdate]):
         found = await self._find(TaskAskRow.user_id == user_id, is_open)
         return {ask.task_id: ask for ask in found}
 
+    async def of_tasks(self, user_id: str, task_ids: Sequence[str]) -> list[KeptAsk]:
+        """Return what these tasks have ready, or had when the user last answered them."""
+        return await self._find(TaskAskRow.user_id == user_id, TaskAskRow.task_id.in_(task_ids))
+
     async def to_read(self, user_id: str, finished_since: datetime) -> dict[str, KeptAsk]:
         """Return what GAIA made and the user has not read yet, by the task it finished."""
         gaia_finished = exists().where(
@@ -46,13 +51,21 @@ class TaskAskRepository(UserScopedPostgresRepository[KeptAsk, KeptAskUpdate]):
         return gone > 0
 
     async def keep(self, ask: KeptAsk) -> None:
-        """Keep a task's ask in place of the one it had, unless that is a mail on its way out."""
+        """Keep a task's ask in place of the one it had, unless that is a mail on its way out.
+
+        What the user answered before stays with it, and the message that began it unless this one has its own.
+        """
         row = self._insert_values(ask)
         kept = pg_insert(TaskAskRow).values(row)
+        stays = {
+            "answered": TaskAskRow.answered,
+            "mail": func.coalesce(kept.excluded.mail, TaskAskRow.mail),
+        }
         await self._execute(
             kept.on_conflict_do_update(
                 index_elements=[TaskAskRow.task_id],
-                set_={name: kept.excluded[name] for name in row if name != self.identity_field},
+                set_={name: kept.excluded[name] for name in row if name != self.identity_field}
+                | stays,
                 where=TaskAskRow.send_at.is_(None),
             )
         )

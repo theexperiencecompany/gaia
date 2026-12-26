@@ -91,6 +91,26 @@ def upgrade() -> None:
             comment="What GAIA made, as it told the user; NULL unless all that is asked is to read it",
         ),
         sa.Column(
+            "found",
+            sa.Text(),
+            nullable=True,
+            comment="What GAIA has or did before it stopped to ask, as markdown",
+        ),
+        sa.Column(
+            "options",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+            comment="The answers to pick from with what tells each apart, read whole",
+        ),
+        sa.Column(
+            "answered",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default="[]",
+            nullable=False,
+            comment="What the user answered to earlier questions of the task, as steps, oldest first",
+        ),
+        sa.Column(
             "commits",
             sa.Boolean(),
             server_default="false",

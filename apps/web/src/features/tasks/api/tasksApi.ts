@@ -2,6 +2,7 @@ import type {
   ChecklistItemUpdateRequest,
   TaskCreateRequest,
   TaskDecideRequest,
+  TaskRewriteRequest,
   TaskUpdateRequest,
 } from "@shared/api/generated";
 
@@ -94,6 +95,26 @@ export const tasksApi = {
       path: { task_id: taskId },
       body,
     }),
+
+  /** Changes one text GAIA wrote the way you say; nothing is sent. Whoever asked says when it fails. */
+  rewrite: (taskId: string, body: TaskRewriteRequest) =>
+    api.post(`${TASK}/ask/rewrite`, {
+      path: { task_id: taskId },
+      body,
+      silent: true,
+    }),
+
+  /** Says yes to one action with a change, which GAIA makes before it does it. */
+  allowWithChange: async (approvalId: string, change: string) => {
+    const { success } = await api.post(
+      "/api/v1/approvals/{approval_id}/decision",
+      {
+        path: { approval_id: approvalId },
+        body: { decision: "approve", feedback: change },
+      },
+    );
+    if (!success) throw new Error("This was answered already");
+  },
 
   /** Takes that answer back while it is still held. */
   takeBackDecision: (taskId: string) =>

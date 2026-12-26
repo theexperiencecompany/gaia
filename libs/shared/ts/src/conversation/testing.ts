@@ -245,6 +245,8 @@ export const approvalAsked = (
   description: {
     action: headline,
     headline,
+    to: null,
+    about: null,
     details: [],
     changes: [],
     ...described,

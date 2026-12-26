@@ -47,6 +47,7 @@ async def answer_soon(user_id: str, task_id: str, request: TaskDecideRequest) ->
                     approval_ids=asked,
                     decision=request.decision,
                     words=request.words,
+                    words_for=request.words_for,
                     answer_at=answer_at,
                     given_in=current_analytics_context(),
                 ),
@@ -86,7 +87,15 @@ async def give_held_answer(owed: ApprovalAnswer) -> None:
         outcomes = await decide_ledger_batch(
             owed.user_id,
             [
-                BatchDecisionItem(approval_id=row.approval_id, decision=owed.decision)
+                BatchDecisionItem(
+                    approval_id=row.approval_id,
+                    decision=owed.decision,
+                    feedback=(
+                        await _put_in_their_words(row, own)
+                        if (own := owed.words_for.get(row.approval_id)) is not None
+                        else None
+                    ),
+                )
                 for row in rows
             ],
         )

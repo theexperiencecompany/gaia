@@ -6,10 +6,11 @@ the task and its runs are real.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
+from pydantic import ValidationError
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -32,19 +33,22 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
-from app.models.outbox_models import TaskAsksWithdrawal
+from app.models.outbox_models import ApprovalAnswer, TaskAsksWithdrawal
 from app.models.task_ask_models import AskAction
 from app.models.task_models import RunResult, TaskAnswer, TaskRunUpdate
 from app.models.typed_answer import TypedAnswer
+from app.schemas.tasks import LinkAnswer, LinkAnswerRequest, TaskDecideRequest
 from app.services.conversation.work_log import DecisionTaken
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
 from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.resume import resume_task_after_approval
 from app.services.question_service import ask_question, open_question_of, resume_with_answer
-from app.services.tasks import asks, reading
+from app.services.tasks import allowing, ask_cards, asks, reading
 from app.services.tasks.engine import agent
 from app.services.tasks.engine.starting import run_now
+from shared.py.analytics.catalog.attribution import Trigger
+from shared.py.analytics.context import analytics_context, worker_context
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
 
 WAITING = RunResult(status="success", summary="Waiting for your approval", is_waiting=True)
@@ -395,7 +399,7 @@ async def test_a_call_that_waits_for_a_yes_is_asked_in_its_cards_own_words(
 
     headline = "Email sam@acme.com about “Quote”"
     assert (ask.kind, ask.happened, ask.prompt) == (TaskNeed.APPROVAL, None, f"{headline}?")
-    assert ask.actions == [AskAction(id=approval, headline=headline, details=[detail])]
+    assert ask.actions == [AskAction(id=approval, headline=headline, app="gmail", details=[detail])]
     row = await _row(approval)
     requests.assert_awaited_once_with(row.conversation_id, ME, [approval])
 
@@ -419,7 +423,7 @@ async def test_several_calls_a_task_stopped_at_are_one_ask_and_each_is_answered_
     assert (ask.happened, ask.prompt, ask.because) == (
         happened,
         "Check them?",
-        f"For “{row.title}”.",
+        None,
     )
     assert [(each.id, each.headline) for each in ask.actions] == [
         (first, "Email Dana"),
@@ -525,3 +529,67 @@ async def test_a_yes_for_something_that_is_no_task_fails_loud(
     )
     with pytest.raises(UnknownResumeOwnerError):
         await resume_task_after_approval(row, yes)
+
+
+async def _in_the_app(task_id: str, ids: list[str], words_for: dict[str, str]) -> None:
+    request = TaskDecideRequest(approval_ids=ids, decision="approve", words_for=words_for)
+    await allowing.answer_soon(ME, task_id, request)
+
+
+async def _from_the_phone(task_id: str, ids: list[str], words_for: dict[str, str]) -> None:
+    request = LinkAnswerRequest(answer=LinkAnswer.YES, approval_ids=ids, words_for=words_for)
+    await ask_cards.answer_card(ME, task_id, request, "UTC")
+
+
+@pytest.mark.parametrize("say_yes", [_in_the_app, _from_the_phone])
+async def test_each_of_several_goes_out_in_the_words_the_user_gave_it(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    say_yes: Callable[[str, list[str], dict[str, str]], Awaitable[None]],
+) -> None:
+    task = await _one_off(world)
+    first = await _asks(world, task, "Email Dana")
+    second = await _card(task, "Email Raj")
+    reworded: dict[str, str] = {}
+
+    async def _put(row: ApprovalLedgerDocument, words: str) -> None:
+        reworded[row.approval_id] = words
+
+    monkeypatch.setattr(allowing, "_put_in_their_words", _put)
+    with analytics_context(worker_context(Trigger.INTERACTIVE)):
+        await say_yes(task, [first, second], {second: "Hi Raj!"})
+    async with world.db.begin() as connection:
+        (payload,) = await connection.scalars(
+            text("DELETE FROM outbox WHERE effect = 'approval_answer' RETURNING payload")
+        )
+    await allowing.give_held_answer(ApprovalAnswer.model_validate(payload))
+    assert reworded == {second: "Hi Raj!"}
+    assert [(await _row(each)).outcome for each in (first, second)] == ["approved", "approved"]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"approval_ids": ["a", "b"], "words": "Hi"},
+        {"approval_ids": ["a"], "decision": "deny", "words": "Hi"},
+        {"approval_ids": ["a"], "decision": "deny", "words_for": {"a": "Hi"}},
+        {"approval_ids": ["a"], "words_for": {"b": "Hi"}},
+    ],
+)
+def test_own_words_go_only_with_a_yes_to_what_they_are_for(fields: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        TaskDecideRequest.model_validate({"decision": "approve", **fields})
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"answer": "say"},
+        {"answer": "yes", "approval_ids": ["a", "b"], "words": "Hi"},
+        {"answer": "no", "approval_ids": ["a"], "words_for": {"a": "Hi"}},
+        {"answer": "yes", "approval_ids": ["a"], "words_for": {"b": "Hi"}},
+    ],
+)
+def test_words_from_the_phone_go_only_with_what_they_are_for(fields: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        LinkAnswerRequest.model_validate(fields)

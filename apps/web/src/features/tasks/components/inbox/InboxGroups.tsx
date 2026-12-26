@@ -2,6 +2,7 @@
 
 import { Skeleton, Spinner } from "@heroui/react";
 import type { MailGroup } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 
 import { InboxGroupRow } from "@/features/tasks/components/inbox/InboxGroupRow";
@@ -15,7 +16,7 @@ export function InboxGroups() {
   return (
     <section>
       <header className="flex items-center gap-2">
-        <SectionTitle>Rest of your mail</SectionTitle>
+        <SectionTitle>Sorted for you</SectionTitle>
         {isSorting && (
           <Spinner
             size="sm"
@@ -26,11 +27,16 @@ export function InboxGroups() {
       </header>
       {isLoading && <Skeleton className="mt-2 h-8 rounded-lg" />}
       {!isLoading && groups.length === 0 && (
-        <p className="py-1.5 text-sm text-ink-faint">
+        <p className="py-1.5 text-sm text-ink-muted">
           {isSorting ? "Reading the last three days" : "Nothing new"}
         </p>
       )}
-      <ul>
+      <ul
+        className={surfaceVariants({
+          pad: "none",
+          className: "mt-2 divide-y divide-line px-4 empty:hidden",
+        })}
+      >
         {groups.map((group) => (
           <InboxGroupRow
             key={group.group}

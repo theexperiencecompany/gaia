@@ -1,6 +1,16 @@
+import {
+  ChatQuestion01Icon,
+  CheckListIcon,
+  File02Icon,
+  Unlink01Icon,
+  ViewOffSlashIcon,
+} from "@icons";
+import type { TaskNeed } from "@shared/api/generated";
 import Image from "next/image";
+import type { ComponentType } from "react";
 
 import { AppIcon } from "@/features/tasks/components/AppIcon";
+import { MarkTile } from "@/features/tasks/components/asks/MarkTile";
 import { TaskGlyph } from "@/features/tasks/components/TaskGlyph";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
@@ -17,25 +27,47 @@ const MAC_ICONS: Record<string, string> = {
   figma: "figma",
 };
 
+/** What an ask is, for one that comes from no single app. */
+const KIND_ICONS: Record<TaskNeed, ComponentType> = {
+  approval: CheckListIcon,
+  question: ChatQuestion01Icon,
+  draft: File02Icon,
+  read: File02Icon,
+  blind: ViewOffSlashIcon,
+  broken_link: Unlink01Icon,
+  connect: Unlink01Icon,
+  reconnect: Unlink01Icon,
+};
+
+/** Room a logo keeps round it, so it stands no bigger than a Mac icon of the same size. */
+const LOGO_SHARE = 0.8;
+
 /** An app as its Mac icon, or its logo when it has none. */
 export function AppMark({ id, size }: { id: string; size: number }) {
-  if (!(id in MAC_ICONS)) return <AppIcon id={id} size={size} />;
+  if (!(id in MAC_ICONS))
+    return <AppIcon id={id} size={Math.round(size * LOGO_SHARE)} />;
   return (
     <Image
       src={`/images/icons/macos/${MAC_ICONS[id]}.webp`}
       alt=""
       width={size}
       height={size}
-      className="shrink-0 self-start select-none"
+      className="shrink-0 select-none"
       draggable={false}
     />
   );
 }
 
-/** What an ask leads with: the app it came from, or the task's own mark. */
+/** What an ask leads with: the icon you gave its task, the app it came from, or what it is. */
 export function AskMark({ task, size }: { task: AskingTask; size: number }) {
   const { ask } = task;
-  const app = ask.mail || ask.draft ? "gmail" : task.apps[0]?.id;
-  if (!app || task.icon?.name) return <TaskGlyph task={task} />;
-  return <AppMark id={app} size={size} />;
+  if (task.icon?.name) return <TaskGlyph task={task} />;
+  const app = ask.app ?? ask.connects;
+  if (app) return <AppMark id={app} size={size} />;
+  const Icon = KIND_ICONS[ask.kind];
+  return (
+    <MarkTile size={size}>
+      <Icon />
+    </MarkTile>
+  );
 }

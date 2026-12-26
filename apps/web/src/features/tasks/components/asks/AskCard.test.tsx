@@ -12,13 +12,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskCard } from "@/features/tasks/components/asks/AskCard";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { NO_WHEN } from "@/features/tasks/model/whenModel";
+import { useAskEditsStore } from "@/features/tasks/stores/askEditsStore";
 
 const { api, toast } = vi.hoisted(() => ({
-  api: { decide: vi.fn(), markRead: vi.fn() },
+  api: { decide: vi.fn(), markRead: vi.fn(), rewrite: vi.fn() },
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 vi.mock("@/features/tasks/api/tasksApi", () => ({ tasksApi: api }));
 vi.mock("@/lib/toast", () => ({ toast }));
+vi.mock("@/features/tasks/hooks/useTaskChat", () => ({
+  useTaskChat: () => vi.fn(),
+}));
 vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
   useIntegrations: () => ({ connectIntegration: vi.fn() }),
 }));
@@ -27,6 +31,8 @@ const emails = (count: number) =>
   Array.from({ length: count }, (_, at) => ({
     id: `apr_${at + 1}`,
     headline: `Email person ${at + 1}`,
+    to: null,
+    about: null,
     details: [{ label: "Message", value: `Words for ${at + 1}` }],
   }));
 
@@ -58,20 +64,21 @@ function open(task: AskingTask) {
   return onOpenPage;
 }
 
-const press = (name: string) =>
+const press = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
 const answered = (approval_ids: string[], decision: "approve" | "deny") =>
   waitFor(() =>
     expect(api.decide).toHaveBeenCalledExactlyOnceWith("t1", {
       approval_ids,
       decision,
-      words: undefined,
+      ...(approval_ids.length === 1 ? {} : { words_for: {} }),
     }),
   );
 
 afterEach(cleanup);
 
 beforeEach(() => {
+  useAskEditsStore.setState({ byAsk: {} });
   vi.clearAllMocks();
   api.decide.mockResolvedValue({});
 });
@@ -105,12 +112,58 @@ describe("several actions under one ask", () => {
     expect(screen.queryByText("Words for 1")).toBeNull();
   });
 
-  it("has nothing to open on one whose line says it all", () => {
+  it("takes a change even to one whose line says it all", () => {
     const task = asking(2);
     task.ask.actions[0].details = [];
     open(task);
-    expect(screen.queryByRole("button", { name: "Email person 1" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Email person 2" })).toBeTruthy();
+    press("Email person 1");
+    expect(
+      screen.getByRole("textbox", { name: "Yes, but change something" }),
+    ).toBeTruthy();
+  });
+
+  it("makes a change to one of several messages in the others too, and sends them all changed", async () => {
+    const task = asking(3);
+    task.ask.actions.forEach((action, at) => {
+      action.to = `${at + 1}@x.example`;
+      action.details = [
+        {
+          label: "Message",
+          value: "",
+          expandable: true,
+          written: `Hi ${at + 1}, one two three four five.`,
+        },
+      ];
+    });
+    api.rewrite.mockImplementation((_id: string, { text }: { text: string }) =>
+      Promise.resolve({ text: `${text} Thanks!` }),
+    );
+    open(task);
+    press(/^1@x\.example/);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Tell GAIA what to change" }),
+      { target: { value: "say thanks" } },
+    );
+    press("Send");
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Change the other 2 the same way",
+      }),
+    );
+    await waitFor(() => expect(screen.getAllByText("Changed")).toHaveLength(3));
+    press("Send all 3");
+    await waitFor(() =>
+      expect(api.decide).toHaveBeenCalledExactlyOnceWith("t1", {
+        approval_ids: ["apr_1", "apr_2", "apr_3"],
+        decision: "approve",
+        words_for: Object.fromEntries(
+          [1, 2, 3].map((at) => [
+            `apr_${at}`,
+            `Hi ${at}, one two three four five. Thanks!`,
+          ]),
+        ),
+      }),
+    );
   });
 });
 
@@ -122,11 +175,33 @@ it("answers a lone action by itself, with what it does in sight", async () => {
   await answered(["apr_1"], "approve");
 });
 
+it("sends a lone message in your words, and keeps them while you look elsewhere", async () => {
+  const task = asking(1);
+  task.ask.actions[0].details = [
+    { label: "Message", value: "", expandable: true, written: "Hi all." },
+  ];
+  open(task);
+  press("Edit");
+  fireEvent.change(screen.getByRole("textbox", { name: "The text" }), {
+    target: { value: "Hi team." },
+  });
+  cleanup();
+  open(task);
+  press("Yes");
+  await waitFor(() =>
+    expect(api.decide).toHaveBeenCalledExactlyOnceWith("t1", {
+      approval_ids: ["apr_1"],
+      decision: "approve",
+      words: "Hi team.",
+    }),
+  );
+});
+
 it("sends you to the settings for what no button on the card can put right", () => {
   const task = asking(0);
   task.ask.kind = "blind";
   const onOpenPage = open(task);
   expect(screen.queryByRole("button", { name: "Full page" })).toBeNull();
-  press("Fix it");
+  press("Change where it looks");
   expect(onOpenPage).toHaveBeenCalledOnce();
 });

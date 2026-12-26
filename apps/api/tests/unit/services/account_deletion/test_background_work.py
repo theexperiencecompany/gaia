@@ -51,6 +51,7 @@ WITHOUT_A_USER_ID = {
     "hear_app_event": ENGINE,
     "check_watches": ENGINE,
     "close_what_ended": ENGINE,
+    "tell_what_is_unseen": ENGINE,
     "look_after_mail_threads": ENGINE,
     "learn_playbook": SKIPS,
     "tell_user_job": SKIPS,

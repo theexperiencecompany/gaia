@@ -17,6 +17,7 @@ from pydantic import (
 from app.constants.hil import ApprovalDecision
 from app.constants.notifications import NotificationChannel
 from app.constants.tasks import (
+    EVERY_WEEKS_MAX,
     TASK_APPROVALS_AT_ONCE,
     TASK_BODY_MAX_CHARS,
     TASK_CHECKLIST_MAX,
@@ -39,7 +40,14 @@ from app.constants.tasks import (
     WebhookSigning,
 )
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail
+from app.models.task_ask_models import (
+    AskAction,
+    AskDraft,
+    AskFact,
+    AskMail,
+    AskOption,
+    AskStep,
+)
 from app.models.task_models import (
     ChecklistItem,
     TaskApp,
@@ -60,7 +68,7 @@ from app.models.trigger_subscription_models import (
 )
 from app.models.workflow_execution_models import RunEndReason
 from app.schemas.common import ResponseModel
-from app.utils.schedule import RecurringSchedule
+from app.utils.schedule import RecurringSchedule, names_only_weekdays
 from app.utils.timezone import ValidTimezone
 
 _Title = Annotated[
@@ -107,6 +115,22 @@ class ScheduleTriggerInput(_TriggerInput):
     kind: Literal[TriggerKind.SCHEDULE] = TriggerKind.SCHEDULE
     cron: RecurringSchedule
     timezone: ValidTimezone | None = None
+    every_weeks: int = Field(
+        default=1,
+        ge=1,
+        le=EVERY_WEEKS_MAX,
+        description="2 starts it every other week; more than 1 needs a cron of weekdays alone",
+    )
+    weeks_from: date | None = Field(
+        default=None,
+        description="A day of a week that counts, or the first day it may start; null counts from its next time",
+    )
+
+    @model_validator(mode="after")
+    def _weeks_are_skipped_between_weekdays(self) -> Self:
+        if self.every_weeks > 1 and not names_only_weekdays(self.cron):
+            raise ValueError("every_weeks needs a cron that names weekdays alone")
+        return self
 
 
 class FollowTriggerInput(_TriggerInput):
@@ -278,12 +302,36 @@ class TaskDecideRequest(BaseModel):
         default=None,
         description="What the one approval says, in their own words; null leaves it as shown",
     )
+    words_for: dict[str, _OwnWords] = Field(
+        default_factory=dict,
+        description="The same for several: the words of each approval they changed, by its id",
+    )
 
     @model_validator(mode="after")
-    def _words_are_for_one_yes(self) -> Self:
-        if self.words is not None and (self.decision == "deny" or len(self.approval_ids) > 1):
-            raise ValueError("own words go with a yes to one approval")
+    def _words_are_for_a_yes(self) -> Self:
+        if self.words is not None and len(self.approval_ids) > 1:
+            raise ValueError("words are for one approval; words_for says which of several")
+        if self.decision == "deny" and (self.words is not None or self.words_for):
+            raise ValueError("own words go with a yes")
+        if not self.words_for.keys() <= set(self.approval_ids):
+            raise ValueError("words_for names an approval that is not decided here")
         return self
+
+
+class TaskRewriteRequest(BaseModel):
+    """What to change in a text GAIA wrote, before the user says yes to it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: _OwnWords = Field(description="The text as it stands now")
+    change: _OwnWords = Field(description="What to change, as they would say it")
+    to: str | None = Field(default=None, max_length=300, description="Who it goes to")
+
+
+class TaskRewriteResponse(ResponseModel):
+    """The text with the change made."""
+
+    text: str
 
 
 class LinkAnswer(StrEnum):
@@ -314,11 +362,21 @@ class LinkAnswerRequest(BaseModel):
         default=None,
         description="With a yes, the text in their own words; with say, what they tell GAIA",
     )
+    words_for: dict[str, _OwnWords] = Field(
+        default_factory=dict,
+        description="With a yes to several, the words of each approval they changed, by its id",
+    )
 
     @model_validator(mode="after")
-    def _saying_takes_words(self) -> Self:
+    def _words_fit_the_answer(self) -> Self:
         if self.answer is LinkAnswer.SAY and self.words is None:
             raise ValueError("say needs words")
+        if self.answer is not LinkAnswer.YES and self.words_for:
+            raise ValueError("own words go with a yes")
+        if self.answer is LinkAnswer.YES and self.words and len(self.approval_ids) > 1:
+            raise ValueError("words are for one approval; words_for says which of several")
+        if not self.words_for.keys() <= set(self.approval_ids):
+            raise ValueError("words_for names an approval that is not answered here")
         return self
 
 
@@ -365,6 +423,10 @@ class TaskTriggerResponse(ResponseModel):
     run_at: datetime | None = None
     cron: str | None = None
     timezone: ValidTimezone | None = None
+    every_weeks: int = Field(default=1, description="2 when it comes every other week")
+    weeks_from: date | None = Field(
+        default=None, description="The Monday of a week that counts, when some are skipped"
+    )
     next_fire_at: datetime | None = None
     trigger_name: str | None = None
     integration_id: str | None = Field(default=None, description="The app its event comes from")
@@ -410,6 +472,18 @@ class TaskAskResponse(ResponseModel):
     prompt: str = Field(description="The question they are asked")
     because: str | None = Field(default=None, description="Why GAIA wrote or asks it this way")
     mail: AskMail | None = Field(default=None, description="The mail it is about, as it came in")
+    app: str | None = Field(
+        default=None, description="The id of the app it came from or acts in, for its mark"
+    )
+    story: list[AskStep] = Field(
+        default_factory=list, description="What led to it, oldest first, each step a line"
+    )
+    found: str | None = Field(
+        default=None, description="What GAIA has or did before it asked, as markdown"
+    )
+    options: list[AskOption] = Field(
+        default_factory=list, description="The choices side by side, when facts tell them apart"
+    )
     facts: list[AskFact] = Field(
         default_factory=list, description="What in it they can check, with where it was read"
     )

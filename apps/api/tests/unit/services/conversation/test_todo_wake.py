@@ -21,13 +21,16 @@ CONVERSATION = "conv-todo"
 USER = "user-1"
 
 
-def _work_finished(entry_id: str, task_id: str, *, nothing_for_user: bool) -> WorkFinished:
+def _work_finished(
+    entry_id: str, task_id: str, *, nothing_for_user: bool, awaits_decision: bool = False
+) -> WorkFinished:
     return WorkFinished(
         id=entry_id,
         task_id=task_id,
         outcome=WorkOutcome.DONE,
         report="report",
         nothing_for_user=nothing_for_user,
+        awaits_decision=awaits_decision,
     )
 
 
@@ -66,6 +69,26 @@ async def test_a_todo_run_that_found_nothing_has_nothing_to_report() -> None:
     )
 
     assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is True
+
+
+async def test_a_todo_run_that_ended_on_a_question_needs_no_reply_beside_it() -> None:
+    log, [_, _, done] = await _log(
+        TodoWoke(id="tw1", run=todo_run()),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("tw1",)),
+        _work_finished("f1", "t1", nothing_for_user=False, awaits_decision=True),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is True
+
+
+async def test_a_question_asked_in_a_chat_still_gets_its_reply() -> None:
+    log, [_, _, done] = await _log(
+        user("u0"),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u0",)),
+        _work_finished("f1", "t1", nothing_for_user=False, awaits_decision=True),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
 
 
 async def test_a_batch_holding_a_message_beside_the_todo_run_needs_a_reply() -> None:

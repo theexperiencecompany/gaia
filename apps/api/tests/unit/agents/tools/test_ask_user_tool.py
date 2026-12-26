@@ -145,8 +145,43 @@ class TestAskUser:
         assert asked.content == worded
         assert last_await(seams.ask).args[2] == worded
         seams.short.assert_awaited_once_with(
-            KEPT, happened="Notion has two workspaces called Acme.", question="Which one?"
+            KEPT,
+            happened="Notion has two workspaces called Acme.",
+            question="Which one?",
+            found=None,
+            heard=None,
+            options=(),
         )
+
+    async def test_what_it_has_who_asked_and_what_tells_the_choices_apart_are_kept_for_its_page(
+        self, seams: SimpleNamespace
+    ) -> None:
+        heard = {
+            "app": "slack",
+            "from_name": "Priya",
+            "said": "Which one should I order?",
+            "body": "Mina has no laptop. Which one should I order?",
+        }
+        compare = [
+            {"name": "Air", "facts": [{"label": "Price", "value": "$1,099"}]},
+            {"name": "X1", "facts": [{"label": "Price", "value": "$1,420"}]},
+        ]
+        await _ask(
+            so_far=" I'd take the Air. ",
+            question="Which laptop?",
+            about="Mina's laptop",
+            choices=["Air", "X1"],
+            compare=compare,
+            heard=heard,
+        )
+
+        kept = last_await(seams.short).kwargs
+        assert (kept["happened"], kept["found"]) == (
+            "This is about Mina's laptop.",
+            "I'd take the Air.",
+        )
+        assert kept["heard"].model_dump(exclude={"at"}) == heard
+        assert [option.model_dump() for option in kept["options"]] == compare
 
     async def test_what_the_run_already_has_reaches_the_user_before_the_question(
         self, seams: SimpleNamespace

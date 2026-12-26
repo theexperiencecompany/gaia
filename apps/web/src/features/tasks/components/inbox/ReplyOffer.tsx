@@ -1,5 +1,7 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
+
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useReplyHabits } from "@/features/tasks/hooks/useReplyHabits";
 import { habitWords } from "@/features/tasks/model/inboxModel";
@@ -11,8 +13,14 @@ export function ReplyOffer() {
   const words = offered && habitWords(offered.kind);
   if (!offered || !words) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-2 text-sm">
-      <p className="min-w-0 flex-1 text-ink-body">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className:
+          "flex flex-wrap items-center gap-x-4 gap-y-3 text-sm leading-5",
+      })}
+    >
+      <p className="min-w-60 flex-1 text-ink-body">
         You sent my last {offered.streak} {words.title.toLowerCase()} as I wrote
         them. Send these without asking?
       </p>

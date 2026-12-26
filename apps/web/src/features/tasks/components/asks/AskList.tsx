@@ -23,10 +23,10 @@ export function AskList({
         <section key={group.key} aria-labelledby={`asks-${group.key}`}>
           <h3
             id={`asks-${group.key}`}
-            className="flex items-baseline gap-2 px-2 pb-1 text-base leading-6 font-medium text-ink"
+            className="flex items-baseline gap-2 px-2 pb-1 text-sm leading-6 font-medium text-ink-muted"
           >
             {group.title}
-            <span className="text-sm font-normal tabular-nums text-ink-faint">
+            <span className="font-normal tabular-nums text-ink-faint">
               {group.items.length}
             </span>
           </h3>

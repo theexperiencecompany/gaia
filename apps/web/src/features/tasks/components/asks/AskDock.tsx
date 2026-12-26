@@ -1,12 +1,7 @@
 "use client";
 
 import { Kbd } from "@heroui/react";
-import {
-  ArrowLeft02Icon,
-  ArrowRight02Icon,
-  Clock01Icon,
-  PencilEdit02Icon,
-} from "@icons";
+import { ArrowLeft02Icon, ArrowRight02Icon, Clock01Icon } from "@icons";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { StepButton } from "@/features/tasks/components/asks/StepButton";
@@ -18,24 +13,20 @@ export function AskDock({
   main,
   isBusy,
   deny,
-  onEdit,
-  isEditing,
   onTomorrow,
   onBack,
   onNext,
 }: {
-  /** Unset when it is answered in words or by picking. */
+  /** Unset when it is answered in words. */
   main?: AskButton;
   isBusy: boolean;
   deny?: AskButton;
-  onEdit?: () => void;
-  isEditing: boolean;
   onTomorrow?: () => void;
   onBack?: () => void;
   onNext?: () => void;
 }) {
   const { modifierKeyName } = usePlatform();
-  const hasAnswers = main || deny || onEdit || onTomorrow;
+  const hasAnswers = main || deny || onTomorrow;
   return (
     <div className="flex items-center justify-center gap-3">
       <StepButton label="Previous" onStep={onBack} className="@max-md:hidden">
@@ -47,10 +38,13 @@ export function AskDock({
             <GaiaButton
               variant="primary"
               isPending={isBusy}
+              isDisabled={main.isDisabled}
               onPress={main.onPress}
               className="h-10 min-w-0"
             >
-              <span className="truncate">{main.label}</span>
+              <span title={main.label} className="max-w-64 truncate">
+                {main.label}
+              </span>
               <Kbd className="@max-md:hidden">
                 <Kbd.Abbr keyValue={modifierKeyName} />
                 <Kbd.Abbr keyValue="enter" />
@@ -65,16 +59,6 @@ export function AskDock({
               className="h-10"
             >
               {deny.label}
-            </GaiaButton>
-          )}
-          {onEdit && (
-            <GaiaButton
-              variant="default-soft"
-              onPress={onEdit}
-              className="h-10"
-            >
-              <PencilEdit02Icon className="size-4.5 @max-md:hidden" />
-              {isEditing ? "Keep GAIA's words" : "Edit"}
             </GaiaButton>
           )}
           {onTomorrow && (

@@ -58,6 +58,8 @@ export function triggerOf(
         kind: "schedule",
         cron: when.cron ?? "",
         timezone: when.timezone ?? null,
+        every_weeks: when.everyWeeks,
+        weeks_from: when.weeksFrom,
         ...limits,
       };
     case "event":

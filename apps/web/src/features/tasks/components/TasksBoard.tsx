@@ -1,29 +1,26 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
-import { PlusSignIcon } from "@icons";
 import type { TaskCreateRequest } from "@shared/api/generated";
 import { useDeferredValue, useEffect, useState } from "react";
 
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { LinkButton } from "@/components/shared/LinkButton";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { AskList } from "@/features/tasks/components/asks/AskList";
 import { AskPage } from "@/features/tasks/components/asks/AskPage";
 import { QuickRepliesPage } from "@/features/tasks/components/asks/QuickRepliesPage";
+import { BoardHeader } from "@/features/tasks/components/BoardHeader";
 import { GoingOut } from "@/features/tasks/components/inbox/GoingOut";
 import { ReplyOffer } from "@/features/tasks/components/inbox/ReplyOffer";
 import { NewTodoRow } from "@/features/tasks/components/NewTask";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
 import OwnerSection from "@/features/tasks/components/OwnerSection";
 import { PanelFocus } from "@/features/tasks/components/PanelFocus";
-import { SectionHeading } from "@/features/tasks/components/SectionHeading";
 import { SelectedTask } from "@/features/tasks/components/selectedTask";
 import TaskPanel from "@/features/tasks/components/TaskPanel";
 import TasksMovedBanner from "@/features/tasks/components/TasksMovedBanner";
-import ViewMenu from "@/features/tasks/components/ViewMenu";
-import { EXPLORE_PATH, TASKS_PATH } from "@/features/tasks/constants";
+import { TASKS_PATH } from "@/features/tasks/constants";
 import {
   useTask,
   useTaskActions,
@@ -86,6 +83,11 @@ function OpenedTask({
     </RightSidebarPanel>
   );
 }
+
+/** Whether a task is this one, or one of the short replies this one holds. */
+const isIn = (item: AskItem, taskId: string) =>
+  item.id === taskId ||
+  (isQuickReplies(item) && item.replies.some(({ id }) => id === taskId));
 
 const LOADING_ROWS = ["w-1/2", "w-2/3", "w-2/5", "w-3/5", "w-1/3"];
 
@@ -169,7 +171,9 @@ export default function TasksBoard({
   const topLevel = shown.filter(isListed);
   const mine = topLevel.filter((task) => isYours(task) && !isAsking(task));
   const gaias = topLevel.filter((task) => !isYours(task) && !isAsking(task));
-  const at = isDetails ? -1 : needsYou.findIndex((item) => item.id === openId);
+  const at = isDetails
+    ? -1
+    : needsYou.findIndex((item) => openId && isIn(item, openId));
   const asked = needsYou[at];
   const onStepTo = (item?: AskItem) => item && (() => open(item));
   const place = {
@@ -200,54 +204,23 @@ export default function TasksBoard({
           asked && "hidden",
         )}
       >
-        <div className="mx-auto w-full max-w-[46rem] space-y-11 px-5 pb-32 pt-16">
+        <div className="mx-auto w-full max-w-4xl space-y-11 px-5 pb-32 pt-16">
           <h1 className="sr-only">Tasks</h1>
           <TasksMovedBanner tasks={tasks} />
-          <div className="flex items-center justify-between gap-3 px-2">
+          <section className="space-y-4">
+            <BoardHeader
+              waiting={needsYou.length}
+              isSettled={!isPending && !isError && view === DEFAULT_VIEW}
+              view={view}
+              apps={appsIn(tasks)}
+              onView={setView}
+              onNew={() => compose()}
+              onStart={() => open(needsYou[0])}
+            />
             {needsYou.length > 0 && (
-              <SectionHeading
-                id="needs-you"
-                title="Needs you"
-                count={needsYou.length}
-              />
+              <AskList groups={askGroups} onOpenPage={openAsk} />
             )}
-            <div className="ml-auto flex items-center gap-1">
-              <span className="max-sm:hidden">
-                <ViewMenu view={view} apps={appsIn(tasks)} onChange={setView} />
-              </span>
-              <LinkButton
-                href={EXPLORE_PATH}
-                size="sm"
-                variant="quiet"
-                tone="muted"
-                hoverTone="ink"
-                className="text-sm max-sm:hidden"
-              >
-                Explore
-              </LinkButton>
-              <GaiaButton
-                size="sm"
-                variant="default-soft"
-                tone="ink"
-                onPress={() => compose()}
-                data-keyboard-shortcut="create-task"
-                className="text-sm"
-              >
-                <PlusSignIcon className="size-4" />
-                <span className="max-sm:sr-only">New task</span>
-              </GaiaButton>
-              {needsYou.length > 1 && (
-                <GaiaButton
-                  size="sm"
-                  variant="primary"
-                  onPress={() => open(needsYou[0])}
-                  className="ml-1 text-sm"
-                >
-                  Go one by one
-                </GaiaButton>
-              )}
-            </div>
-          </div>
+          </section>
 
           {isPending && <LoadingRows />}
 
@@ -264,12 +237,6 @@ export default function TasksBoard({
                 Try again
               </GaiaButton>
             </div>
-          )}
-
-          {needsYou.length > 0 && (
-            <section aria-labelledby="section-needs-you">
-              <AskList groups={askGroups} onOpenPage={openAsk} />
-            </section>
           )}
 
           {goingOut.length > 0 && <ul className="space-y-2">{goingOut}</ul>}

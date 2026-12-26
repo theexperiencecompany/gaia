@@ -12,6 +12,8 @@ export const STORED_TRIGGER: TaskTriggerResponse = {
   status: "active",
   run_at: null,
   cron: null,
+  every_weeks: 1,
+  weeks_from: null,
   timezone: null,
   next_fire_at: null,
   trigger_name: null,

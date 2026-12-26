@@ -7,8 +7,13 @@ from fastapi import APIRouter, Depends, Header, status
 from app.decorators.entitlements import require_active_subscription
 from app.decorators.rate_limiting import enforce_tiered_limit
 from app.memory.user_time import resolve_user_timezone
-from app.schemas.tasks import LinkAnswerRequest, LinkAsksResponse
-from app.services.tasks import ask_cards
+from app.schemas.tasks import (
+    LinkAnswerRequest,
+    LinkAsksResponse,
+    TaskRewriteRequest,
+    TaskRewriteResponse,
+)
+from app.services.tasks import ask_cards, rewriting
 from app.services.tasks.ask_link import asked_of
 from shared.py.wide_events import log
 
@@ -47,3 +52,13 @@ async def answer_link_ask(task_id: str, request: LinkAnswerRequest, user_id: Lin
     await enforce_tiered_limit(user_id, _FEATURE)
     zone = await resolve_user_timezone(user_id)
     await ask_cards.answer_card(user_id, task_id, request, zone.value)
+
+
+@router.post("/{task_id}/rewrite")
+async def rewrite_link_text(
+    task_id: str, request: TaskRewriteRequest, user_id: LinkOwner
+) -> TaskRewriteResponse:
+    """Change one text on a card the way they say; nothing is sent, and nothing is kept until they say yes."""
+    log.set(user_task={"operation": "rewrite_by_link", "id": task_id})
+    await enforce_tiered_limit(user_id, _FEATURE)
+    return TaskRewriteResponse(text=await rewriting.rewrite(user_id, task_id, request))

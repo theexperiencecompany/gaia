@@ -80,6 +80,30 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
             limit=limit,
         )
 
+    async def recent_of(
+        self, user_id: str, task_ids: Collection[str], *, each: int
+    ) -> list[TaskRunDocument]:
+        """Return the newest runs that did or tried the work of every one of these tasks, each of them each."""
+        nth = (
+            func.row_number()
+            .over(partition_by=TaskRunRow.task_id, order_by=TaskRunRow.started_at.desc())
+            .label("nth")
+        )
+        ranked = (
+            select(TaskRunRow.id, nth)
+            .where(
+                TaskRunRow.user_id == user_id,
+                TaskRunRow.task_id.in_(sorted(task_ids)),
+                TaskRunRow.status.in_(("failed", "stopped", "success")),
+            )
+            .subquery()
+        )
+        return await self._find(
+            TaskRunRow.user_id == user_id,
+            TaskRunRow.id.in_(select(ranked.c.id).where(ranked.c.nth <= each)),
+            sort=[("started_at", DESCENDING), ("id", DESCENDING)],
+        )
+
     async def latest(self, user_id: str, task_ids: Collection[str]) -> dict[str, LatestRun]:
         """Return each task's newest run and how many it has had, one index lookup a task."""
         if not task_ids:

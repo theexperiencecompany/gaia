@@ -8,26 +8,42 @@ on the thread that asked.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Final, Literal
 
-from app.agents.prompts.wait_prompts import question_answered_brief
+from app.agents.prompts.wait_prompts import (
+    SHOWN_MESSAGE,
+    SHOWN_WITH_THE_QUESTION,
+    question_answered_brief,
+)
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
-from app.models.task_ask_models import KeptAsk
+from app.models.task_ask_models import (
+    AskMail,
+    AskOption,
+    AskStep,
+    KeptAsk,
+    KeptAskUpdate,
+    StepBy,
+)
 from app.models.task_models import TaskAnswer, TaskDocument
 from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
+from app.services.hil.utils import untrusted_fence
 from app.services.wait_service import waiter_of
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import QuestionAnswered, QuestionAsked
 
 QUESTION = WaitCondition.QUESTION_ANSWERED
+#: An answer up to this long is read in its step's own line.
+_ANSWER_LINE_MAX_CHARS: Final = 60
+#: The newest answers of a task that its next questions show; one asked every day has hundreds.
+_ANSWERS_KEPT: Final = 3
 #: What closed an open question: the user's reply, the event it waited on, or a new run of its owner.
 ClosedBy = Literal["reply", "event", "new_run", "task_over"]
 
@@ -64,8 +80,16 @@ async def ask_question(
     )
 
 
-async def list_in_short(asked: WaitDocument, *, happened: str, question: str) -> None:
-    """Have a task's list show an open question as what came up, then what is asked; a chat has no list."""
+async def list_in_short(
+    asked: WaitDocument,
+    *,
+    happened: str,
+    question: str,
+    found: str | None = None,
+    heard: AskMail | None = None,
+    options: Sequence[AskOption] = (),
+) -> None:
+    """Have a task's page show an open question with what came up and what GAIA has; a chat has no such page."""
     if asked.waiter is WaiterKind.TASK:
         await task_ask_repository.keep(
             KeptAsk(
@@ -73,6 +97,9 @@ async def list_in_short(asked: WaitDocument, *, happened: str, question: str) ->
                 task_id=asked.waiter_id,
                 happened=happened,
                 question=question,
+                found=found,
+                mail=heard,
+                options=list(options),
             )
         )
 
@@ -174,26 +201,66 @@ async def resume_with_answer(
     return True
 
 
+def _answered(question: str, answer: str, at: datetime) -> AskStep:
+    """Return an answer as a step of its task's story: in the line when it is short, else behind it."""
+    is_short = len(answer) <= _ANSWER_LINE_MAX_CHARS and "\n" not in answer
+    return AskStep(
+        by=StepBy.YOU,
+        did=f"answered “{answer}”" if is_short else "answered",
+        text=question if is_short else f"{question}\n\n{answer}",
+        at=at,
+    )
+
+
+def _shown_with(kept: KeptAsk) -> str:
+    """Return what a task's page showed with its question, whole."""
+    parts = [SHOWN_WITH_THE_QUESTION, kept.happened, kept.because]
+    if (mail := kept.mail) is not None:
+        parts.append(
+            SHOWN_MESSAGE.format(
+                name=mail.from_name, app=mail.app, body=mail.body, fence=untrusted_fence()
+            )
+        )
+    parts.append(kept.found)
+    parts.extend(
+        f"{option.name}: {', '.join(f'{fact.label} {fact.value}' for fact in option.facts)}"
+        for option in kept.options
+    )
+    return "\n\n".join(part for part in parts if part)
+
+
 @unit_of_work
 async def _answer_task(
     question: WaitDocument, answer: str, via: ClosedBy, typed: str | None
 ) -> bool:
     """Close a task's question and keep its answer for the run that goes on, both or neither."""
+    # A question no agent asked has no thread to go on with, so its background goes along.
+    has_thread = question.stream_id is not None
+    kept = await task_ask_repository.get(question.waiter_id, user_id=question.user_id)
     if not await close_question(question, via):
         return False
+    now = datetime.now(UTC)
+    if kept is not None:
+        step = _answered(question.subject_name, typed or answer, now)
+        await task_ask_repository.update(
+            question.waiter_id,
+            user_id=question.user_id,
+            update=KeptAskUpdate(answered=[*kept.answered, step][-_ANSWERS_KEPT:]),
+        )
+    is_about_it = kept is not None and kept.question in question.subject_name
     return await task_event_repository.answer(
         question.user_id,
         question.waiter_id,
         f"question:{question.id}:{question.created_at.isoformat()}",
         TaskAnswer(
             note=question_answered_brief(question.subject_name, answer),
-            # A question no agent asked has no thread to go on with.
-            conversation_id=question.subject_id if question.stream_id is not None else None,
+            conversation_id=question.subject_id if has_thread else None,
+            shown=_shown_with(kept) if kept and is_about_it and not has_thread else None,
             answered=(
                 TypedAnswer(question=question.subject_name, words=typed)
                 if typed is not None
                 else None
             ),
         ),
-        datetime.now(UTC),
+        now,
     )

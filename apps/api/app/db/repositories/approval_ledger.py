@@ -277,6 +277,29 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             pending.setdefault(str(row[_CHAT.task_id]), []).append(self._to_model(row))
         return pending
 
+    async def decided_by_task(
+        self, user_id: str, task_ids: Collection[str]
+    ) -> dict[str, list[ApprovalLedgerDocument]]:
+        """Return what the user allowed or refused of each task, newest first."""
+        rows = await self._rows(
+            self._document_select()
+            .add_columns(ConversationRow.task_id)
+            .join(ConversationRow)
+            .where(
+                ApprovalLedgerRow.user_id == user_id,
+                ApprovalLedgerRow.outcome.in_(
+                    (ApprovalOutcome.APPROVED.value, ApprovalOutcome.DENIED.value)
+                ),
+                ConversationRow.task_id.in_(sorted(task_ids)),
+            )
+            .order_by(ApprovalLedgerRow.decided_at.desc())
+            .limit(_LIST_LIMIT)
+        )
+        decided: dict[str, list[ApprovalLedgerDocument]] = {}
+        for row in rows:
+            decided.setdefault(str(row[_CHAT.task_id]), []).append(self._to_model(row))
+        return decided
+
     async def hold_answer(self, approval_ids: Collection[str]) -> datetime | None:
         """Have the user's answer to these count once the hold is over; return when, None when none still wait."""
         held = await self._all(

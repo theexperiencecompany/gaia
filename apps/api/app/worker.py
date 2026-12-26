@@ -38,6 +38,7 @@ from app.constants.tasks import (
     HEAR_APP_EVENT,
     LEARN_PLAYBOOK,
     RESUME_PAUSED_WORK_TASK,
+    SORT_INBOX,
 )
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
@@ -85,6 +86,7 @@ from app.workers.tasks.executor_tasks import continue_executor_run
 from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
+from app.workers.tasks.inbox_sort_tasks import sort_inbox_task
 from app.workers.tasks.mcp_grant_tasks import renew_mcp_grant, renew_mcp_grants
 from app.workers.tasks.outbox_tasks import outbox_drain_cron
 from app.workers.tasks.paused_work_tasks import resume_paused_work_task
@@ -145,6 +147,7 @@ _prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
 # Named from the constant its per-occurrence job ids are built from.
 _execute_task_run = func(arq_task(execute_task_run), name=EXECUTE_TASK_RUN)
 _hear_app_event = func(arq_task(hear_app_event), name=HEAR_APP_EVENT)
+_sort_inbox = func(arq_task(sort_inbox_task), name=SORT_INBOX)
 _learn_playbook = func(arq_task(learn_playbook), name=LEARN_PLAYBOOK)
 _continue_task_run = func(arq_task(continue_task_run), name=CONTINUE_TASK_RUN)
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
@@ -230,6 +233,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _continue_task_run,
     _learn_playbook,
     _hear_app_event,
+    _sort_inbox,
     _continue_executor_run,
     _tell_user,
     _deliver_deferred_chat_message,

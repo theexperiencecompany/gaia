@@ -2,13 +2,28 @@
 
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
-import { useTicks } from "@/features/tasks/hooks/useTicks";
+import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
+import {
+  during,
+  keyOf,
+  ownWordsOf,
+  ticksOf,
+} from "@/features/tasks/model/askEdits";
+import { QUICK_REPLIES_ID } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 
 /** The short replies read and sent together; one left out waits on a line of its own. */
 export function useQuickAnswer(replies: AskingTask[], onAnswered?: () => void) {
   const { isBusy, give, refresh, offerUndo } = useGiveAnswer(onAnswered);
-  const ticks = useTicks(replies.map((reply) => reply.id));
+  const ids = replies.map((reply) => reply.id);
+  const kept = useKeptEdits(QUICK_REPLIES_ID);
+  const ticks = ticksOf(ids, kept);
+  const own = ownWordsOf(kept);
+  /** By the answer it changes: the next one to the same person starts as GAIA wrote it. */
+  const wordsFor = (task: AskingTask) => ({
+    words: own.of(keyOf(task)),
+    onWords: (words?: string) => own.set(keyOf(task), words),
+  });
 
   /** Answers every ticked one and returns those the server took; a refused one stays, with its reason. */
   const each = async (answer: (id: string) => Promise<unknown>) => {
@@ -19,10 +34,24 @@ export function useQuickAnswer(replies: AskingTask[], onAnswered?: () => void) {
 
   return {
     isBusy,
-    ...ticks,
+    /** GAIA is changing one of them, so they don't go out yet. */
+    isChanging: kept.edits.underWay > 0,
+    ticks,
+    wordsFor,
+    rewrite: async (task: AskingTask, now: string, change: string) => {
+      const to = task.ask.draft?.to_name ?? null;
+      const { text } = await during(
+        kept,
+        tasksApi.rewrite(task.id, { text: now, change, to }),
+      );
+      return text;
+    },
     send: () =>
       give(async () => {
-        const sent = await each((id) => tasksApi.sendDraft(id));
+        const words = new Map(
+          replies.map((task) => [task.id, wordsFor(task).words]),
+        );
+        const sent = await each((id) => tasksApi.sendDraft(id, words.get(id)));
         if (sent.length > 0)
           offerUndo(`Sending ${sent.length} replies`, () =>
             Promise.all(sent.map(tasksApi.takeBack)),

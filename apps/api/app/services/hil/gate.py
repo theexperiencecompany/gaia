@@ -96,6 +96,7 @@ from app.services.hil.policy import (
 )
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
+    APPROVED_WITH_CHANGE_ASK,
     APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
@@ -466,6 +467,28 @@ def _conversation_of(raw: object) -> tuple[ConversationLine, ...]:
         return ()
 
 
+async def _with_their_change(context: GateContext, call: GatedCall) -> GateContext:
+    """Return the run with what the user typed when they allowed this very call with a change.
+
+    For that call alone: their words were about it, and let nothing else of the run go unasked.
+    """
+    if call.amends is None:
+        return context
+    allowed = await approval_ledger_repository.find_amended(call.amends, context.conversation_id)
+    if allowed is None or allowed.feedback is None or allowed.tool_name != call.name:
+        return context
+    asked = APPROVED_WITH_CHANGE_ASK.format(action=allowed.summary)
+    return replace(
+        context,
+        user_messages=[*context.user_messages, allowed.feedback],
+        conversation=(
+            *context.conversation,
+            ConversationLine(speaker="assistant", text=asked),
+            ConversationLine(speaker="user", text=allowed.feedback),
+        ),
+    )
+
+
 async def _judge(
     request: ToolCallRequest,
     context: GateContext,
@@ -650,6 +673,7 @@ async def _auto_ledger_verdict(
         call.account,
         clock=run_clock(configurable_of(request)),
     ).headline
+    context = await _with_their_change(context, call)
     decision = await _judge(request, context, call, summary, sent)
     if decision.outcome == "accept":
         log.info(

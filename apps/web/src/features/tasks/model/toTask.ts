@@ -81,6 +81,10 @@ function whenOf(
         const when = onSchedule(
           trigger.cron ?? "",
           trigger.timezone ?? undefined,
+          {
+            everyWeeks: trigger.every_weeks,
+            weeksFrom: trigger.weeks_from ?? undefined,
+          },
         );
         return trigger.next_fire_at
           ? {

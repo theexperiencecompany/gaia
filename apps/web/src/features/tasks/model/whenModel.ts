@@ -2,11 +2,14 @@ import { describeCron } from "@shared/utils/cron";
 import { getTriggerDisplayInfoBySlug } from "@shared/workflows";
 import {
   addDays,
+  addWeeks,
   differenceInCalendarDays,
+  differenceInCalendarISOWeeks,
   format,
   getDate,
   getDay,
   parseISO,
+  startOfISOWeek,
 } from "date-fns";
 import type {
   EventExtras,
@@ -63,6 +66,12 @@ export interface Repeat {
   minute: number;
 }
 
+/** The most weeks a schedule can leave between its times: a year. */
+export const MAX_WEEKS = 52;
+
+/** Which weeks a schedule runs in: 2 for every other one, counted from a Monday. */
+export type WeekCount = Pick<TaskWhen, "everyWeeks" | "weeksFrom">;
+
 export const DEFAULT_REPEAT: Repeat = {
   every: "day",
   days: [1],
@@ -107,6 +116,29 @@ export const everyFew = (
 ): string =>
   unit === "hour" ? `0 */${step} * * *` : `${minute} ${hour} */${step} * *`;
 
+/** "every 3 months" on the 1st, from next month; null for a count the year does not divide into. */
+export function everyFewMonths(
+  step: number,
+  { hour, minute }: Pick<Repeat, "hour" | "minute">,
+  now: Date,
+): string | null {
+  if (step === 1)
+    return toCron({ ...DEFAULT_REPEAT, every: "month", hour, minute });
+  if (step < 1 || 12 % step !== 0) return null;
+  const first = (now.getMonth() + 1) % step;
+  const months = Array.from(
+    { length: 12 / step },
+    (_, index) => first + index * step + 1,
+  );
+  return `${minute} ${hour} 1 ${months.join(",")} *`;
+}
+
+/** Whether a cron names days of the week alone, which is what weeks can be skipped from. */
+const namesOnlyWeekdays = (cron: string): boolean => {
+  const [, , dayOfMonth, month, dayOfWeek = "*"] = cron.trim().split(/\s+/);
+  return dayOfMonth === "*" && month === "*" && dayOfWeek !== "*";
+};
+
 export function fromCron(cron: string): Repeat | null {
   const [minute, hour, dayOfMonth, month, dayOfWeek, ...rest] = cron
     .trim()
@@ -132,6 +164,12 @@ export function fromCron(cron: string): Repeat | null {
   return null;
 }
 
+/** "every other week", "every 3 weeks". */
+export const weeksLabel = (count: number): string => {
+  if (count === 1) return "Every week";
+  return count === 2 ? "Every other week" : `Every ${count} weeks`;
+};
+
 const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAYS = [
   "Sundays",
@@ -152,8 +190,24 @@ function weekLabel(days: number[]): string {
   return days.map((day) => SHORT_DAYS[day]).join(", ");
 }
 
-function repeatLabel(repeat: Repeat): string {
+/** "Every other Friday", "Every 3 weeks on Tue, Thu", "Every other week on weekdays". */
+function skippedWeeksLabel(days: number[], everyWeeks: number): string {
+  if (days.length === 7) return `${weeksLabel(everyWeeks)}, every day`;
+  if (days.length === 1) {
+    const day = DAYS[days[0]].slice(0, -1);
+    return everyWeeks === 2
+      ? `Every other ${day}`
+      : `${weeksLabel(everyWeeks)} on ${day}`;
+  }
+  const named = weekLabel(days);
+  const on = named.includes(",") ? named : named.toLowerCase();
+  return `${weeksLabel(everyWeeks)} on ${on}`;
+}
+
+function repeatLabel(repeat: Repeat, everyWeeks: number): string {
   const at = clock(repeat.hour, repeat.minute);
+  if (everyWeeks > 1)
+    return `${skippedWeeksLabel(repeat.days, everyWeeks)}, ${at}`;
   if (repeat.every === "week") return `${weekLabel(repeat.days)}, ${at}`;
   if (repeat.every === "month") {
     const day = format(new Date(2024, 0, repeat.dayOfMonth), "do");
@@ -189,6 +243,25 @@ function fewDaysLabel(cron: string): string | null {
   const few = /^(\d+) (\d+) \*\/(\d+) \* \*$/.exec(cron.trim());
   if (!few) return null;
   return `Every ${few[3]} days, ${clock(Number(few[2]), Number(few[1]))}`;
+}
+
+/** "Every 3 months on the 1st, 9 AM", "Every year on Mar 14, 9 AM", or null for months that are not evenly apart. */
+function fewMonthsLabel(cron: string): string | null {
+  const few = /^(\d+) (\d+) (\d+) ([\d,]+) \*$/.exec(cron.trim());
+  if (!few) return null;
+  const at = clock(Number(few[2]), Number(few[1]));
+  const months = few[4].split(",").map(Number);
+  if (months.length === 1) {
+    const day = new Date(2024, months[0] - 1, Number(few[3]));
+    return `Every year on ${format(day, "MMM d")}, ${at}`;
+  }
+  const step = 12 / months.length;
+  const isEven = months.every(
+    (month, index) => month === months[0] + index * step,
+  );
+  if (!isEven) return null;
+  const day = format(new Date(2024, 0, Number(few[3])), "do");
+  return `Every ${step} months on the ${day}, ${at}`;
 }
 
 /** Short labels for the common crons the picker cannot hold: steps and several times a day. */
@@ -246,19 +319,79 @@ function daysUntilNext(repeat: Repeat): number | undefined {
   return undefined;
 }
 
-/** On repeat: the cron, in the timezone it runs in. */
-export function onSchedule(cron: string, timezone?: string): TaskWhen {
+/** The next time a weekly repeat could come, in each of the weeks its count chooses between. */
+export function firstTimes(repeat: Repeat, everyWeeks: number): Date[] {
+  const now = new Date();
+  const monday = startOfISOWeek(now);
+  const minutes = repeat.hour * 60 + repeat.minute;
+  // The week runs Monday to Sunday, so a Sunday is its last day.
+  const inWeek = repeat.days
+    .map((day) => (day + 6) % 7)
+    .sort((a, b) => a - b)
+    .map((day) => addDays(monday, day));
+  const ahead = inWeek.find((day) => {
+    const away = differenceInCalendarDays(day, now);
+    return (
+      away > 0 ||
+      (away === 0 && minutes > now.getHours() * 60 + now.getMinutes())
+    );
+  });
+  const weeks = Array.from({ length: everyWeeks }, (_, index) => index + 1);
+  const later = weeks.map((week) => addWeeks(inWeek[0], week));
+  return ahead ? [ahead, ...later.slice(0, -1)] : later;
+}
+
+/** The Monday a week is counted from. */
+export const weekOf = (date: Date): string =>
+  format(startOfISOWeek(date), "yyyy-MM-dd");
+
+/** When a repeat that skips weeks next comes: in the first week its count lands on. */
+export function nextOf(
+  repeat: Repeat,
+  everyWeeks: number,
+  weeksFrom?: string,
+): Date {
+  const times = firstTimes(repeat, everyWeeks);
+  if (!weeksFrom) return times[0];
+  const from = parseISO(weeksFrom);
+  return (
+    times.find(
+      (time) => differenceInCalendarISOWeeks(time, from) % everyWeeks === 0,
+    ) ?? times[0]
+  );
+}
+
+/** On repeat: the cron, in the timezone it runs in, and the weeks it skips when it names only weekdays. */
+export function onSchedule(
+  cron: string,
+  timezone?: string,
+  count: WeekCount = {},
+): TaskWhen {
   const repeat = fromCron(cron);
-  const named = repeat
-    ? repeatLabel(repeat)
-    : (fewDaysLabel(cron) ?? patternLabel(cron));
+  const everyWeeks = namesOnlyWeekdays(cron) ? (count.everyWeeks ?? 1) : 1;
+  const skips = everyWeeks > 1;
+  const pattern =
+    fewDaysLabel(cron) ?? fewMonthsLabel(cron) ?? patternLabel(cron);
+  const spelled =
+    pattern && skips
+      ? `${pattern}, ${weeksLabel(everyWeeks).toLowerCase()}`
+      : pattern;
+  const named = repeat ? repeatLabel(repeat, everyWeeks) : spelled;
+  const daysAway = (from: Repeat) =>
+    skips
+      ? differenceInCalendarDays(
+          nextOf(from, everyWeeks, count.weeksFrom),
+          new Date(),
+        )
+      : daysUntilNext(from);
   return {
     kind: "schedule",
     cron,
     timezone,
+    ...(skips && { everyWeeks, weeksFrom: count.weeksFrom }),
     label: named ?? CUSTOM_SCHEDULE_LABEL,
     detail: named ? undefined : (describeCron(cron) ?? cron),
-    order: repeat ? daysUntilNext(repeat) : undefined,
+    order: repeat ? daysAway(repeat) : undefined,
   };
 }
 

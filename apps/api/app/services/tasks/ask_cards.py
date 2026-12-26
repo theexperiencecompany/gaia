@@ -2,11 +2,9 @@
 
 from datetime import UTC, datetime
 
-from app.constants.mail_threads import DRAFT_CHANGE_ASKED
 from app.constants.tasks import TaskNeed
 from app.db.repositories.task_asks import task_ask_repository
-from app.db.repositories.task_events import task_event_repository
-from app.models.task_models import TaskAnswer, TaskAsk
+from app.models.task_models import TaskAsk
 from app.schemas.hil_schemas import BatchDecisionItem
 from app.schemas.tasks import (
     LinkAnswer,
@@ -46,7 +44,7 @@ async def answer_card(
         case LinkAnswer.LATER:
             await sending.put_off(user_id, task_id, timezone, now)
         case LinkAnswer.SAY:
-            await _hear(user_id, ask, request, now)
+            await _hear(user_id, ask, request)
 
 
 async def _undo(user_id: str, task_id: str) -> None:
@@ -79,24 +77,17 @@ async def _decide(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> Non
             approval_ids=request.approval_ids or [action.id for action in ask.actions],
             decision="approve" if is_yes else "deny",
             words=request.words if is_yes else None,
+            words_for=request.words_for,
         ),
     )
 
 
-async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest, now: datetime) -> None:
-    """Take the user's words as the answer to what the card asks, or as a change to what it shows."""
+async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> None:
+    """Take the user's words as the answer to what the card asks, or as a yes with a change."""
     words = request.words or ""
     match ask.kind:
         case TaskNeed.QUESTION:
             await talking.answer(user_id, ask.task_id, words)
-        case TaskNeed.DRAFT:
-            await task_event_repository.answer(
-                user_id,
-                ask.task_id,
-                f"draft_change:{now.isoformat()}",
-                TaskAnswer(note=DRAFT_CHANGE_ASKED.format(words=words)),
-                now,
-            )
         case TaskNeed.APPROVAL:
             await _change_each(user_id, ask, request.approval_ids, words)
         case _:

@@ -1,26 +1,26 @@
 "use client";
 
 import { surfaceVariants } from "@shared/cards/surface";
-import { useState } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
-import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
 import { FullPageButton } from "@/features/tasks/components/asks/FullPageButton";
+import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
+import { Story } from "@/features/tasks/components/asks/Story";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
+import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
+import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
 import {
   canWait,
   denyButton,
   isFixedInSettings,
   mainButton,
 } from "@/features/tasks/model/askButtons";
-import { writtenText } from "@/features/tasks/model/askModel";
+import { keyOf } from "@/features/tasks/model/askEdits";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import { storyOf } from "@/features/tasks/model/askStory";
 
-/** A question up to this long is read whole in the list. */
-const LISTED_WHOLE_CHARS = 70;
-
-/** An ask opened in the list: why, what goes out, what happens then, and the ways to answer. */
+/** An ask opened in the list: its page a size smaller, with only what began it, and the ways to answer. */
 export function AskCard({
   task,
   onOpenPage,
@@ -29,46 +29,42 @@ export function AskCard({
   onOpenPage: () => void;
 }) {
   const { ask } = task;
-  const written = writtenText(task);
-  const [words, setWords] = useState<string>();
-  const answer = useAskAnswer(task);
-  const main = mainButton(task, answer, words, onOpenPage);
+  const kept = useKeptEdits(keyOf(task));
+  const answer = useAskAnswer(task, kept);
+  const edits = useAskEdits(kept, answer.rewrite);
+  const main = mainButton(task, answer, edits.made, onOpenPage);
   const deny = denyButton(task, answer);
+  const { before, now } = storyOf(task);
 
   return (
     <div
-      className={surfaceVariants({ className: "space-y-2 text-sm leading-6" })}
+      className={surfaceVariants({
+        tone: "panel",
+        className: "@container space-y-4 text-sm leading-6",
+      })}
     >
-      {/* Asked in one long line, which the list cuts short. */}
-      {!ask.happened && ask.prompt.length > LISTED_WHOLE_CHARS && (
-        <p dir="auto" className="whitespace-pre-line text-ink wrap-anywhere">
-          {ask.prompt}
-        </p>
-      )}
-      {ask.because && (
-        <p dir="auto" className="text-ink-body">
-          <CheckedText text={ask.because} facts={ask.facts} />
-        </p>
-      )}
-      <AskContent
-        task={task}
-        answer={answer}
-        words={words}
-        onWords={setWords}
-      />
-      {ask.problem && (
-        <p role="alert" className="text-warning">
-          {ask.problem}
-        </p>
-      )}
-      {ask.after && <p className="text-ink-faint">{ask.after}</p>}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <Story steps={before.slice(0, 1)} isCompact>
+        <GaiaSays part={now} facts={ask.facts} after={ask.after} isCompact>
+          <AskContent
+            size="card"
+            task={task}
+            ticks={answer.ticks}
+            found={now.found}
+            onReply={answer.reply}
+            onAskGaia={answer.talk}
+            onChange={answer.allowWithChange}
+            {...edits.fields}
+          />
+        </GaiaSays>
+      </Story>
+      <div className="flex flex-wrap items-center gap-2">
         {main && (
           <GaiaButton
             size="sm"
             className="text-sm"
             variant="primary"
             isPending={answer.isBusy}
+            isDisabled={main.isDisabled}
             onPress={main.onPress}
           >
             {main.label}
@@ -83,16 +79,6 @@ export function AskCard({
             onPress={deny.onPress}
           >
             {deny.label}
-          </GaiaButton>
-        )}
-        {written && (
-          <GaiaButton
-            size="sm"
-            className="text-sm"
-            variant="default-soft"
-            onPress={() => setWords(words === undefined ? written : undefined)}
-          >
-            {words === undefined ? "Edit" : "Keep GAIA's words"}
           </GaiaButton>
         )}
         {canWait(task) && (

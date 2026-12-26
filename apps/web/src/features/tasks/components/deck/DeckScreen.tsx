@@ -15,29 +15,14 @@ import { DeckControls } from "@/features/tasks/components/deck/DeckControls";
 import { DeckMessage } from "@/features/tasks/components/deck/DeckMessage";
 import { UndoLine } from "@/features/tasks/components/deck/UndoLine";
 import { useDeck } from "@/features/tasks/hooks/useDeck";
-import type { AskingTask } from "@/features/tasks/model/askModel.types";
-import {
-  type CardEdits,
-  laterOf,
-  noOf,
-  sayingOf,
-  type Throw,
-  type Way,
-  yesOf,
-} from "@/features/tasks/model/deckModel";
+import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 
 /** The cards you can see at once: the one in front and what waits behind it. */
 const IN_SIGHT = 3;
 
-const editsOf = (task: AskingTask): CardEdits => ({
-  ticked: task.ask.actions.map(({ id }) => id),
-});
-
 /** The stack, the two ways to throw its front card, and a line to GAIA under it. */
 export function DeckScreen({ token }: { token: string }) {
   const deck = useDeck(token);
-  const [edits, setEdits] = useState<Record<string, CardEdits>>({});
-  const [way, setWay] = useState<Way>("yes");
   const [lean, setLean] = useState<Way>();
   const pull = useMotionValue(0);
   const front = deck.waiting.at(0);
@@ -63,24 +48,16 @@ export function DeckScreen({ token }: { token: string }) {
       />
     );
 
-  const editsFor = (task: AskingTask) => edits[task.id] ?? editsOf(task);
-  const now = front && editsFor(front);
-  const yes = front && now && yesOf(front, now);
-  const no = front && now && noOf(front, now);
-
-  const go = (toward: Way, what?: Throw) => {
-    if (!front || !what || deck.isRewriting(front)) return false;
+  const onThrow = (toward: Way, what?: Throw) => {
+    if (!front || !what) return false;
     if (what.opens) {
       window.location.assign(what.opens);
       return false;
     }
-    setWay(toward);
     setLean(undefined);
-    deck.answer(front, what);
+    deck.answer(front, toward, what);
     return true;
   };
-  const onThrow = (toward: Way) =>
-    go(toward, toward === "yes" ? yes : front && laterOf(front));
 
   return (
     <LazyMotion features={domMax}>
@@ -104,28 +81,15 @@ export function DeckScreen({ token }: { token: string }) {
           )}
         </header>
         <div className="relative mb-7 min-h-0 flex-1">
-          <AnimatePresence custom={way} initial={false}>
+          <AnimatePresence custom={deck.way} initial={false}>
             {deck.waiting.slice(0, IN_SIGHT).map((task, place) => (
               <DeckCard
                 key={task.id}
                 task={task}
                 place={place}
                 layer={deck.waiting.length - place}
-                way={way}
                 pull={pull}
-                edits={editsFor(task)}
-                onEdits={(change) =>
-                  setEdits((all) => ({
-                    ...all,
-                    [task.id]: {
-                      ...(all[task.id] ?? editsOf(task)),
-                      ...change,
-                    },
-                  }))
-                }
-                no={place === 0 && no ? no.label : undefined}
-                onNo={() => go("later", no)}
-                isRewriting={deck.isRewriting(task)}
+                deck={deck}
                 onThrow={onThrow}
                 onLean={setLean}
               />
@@ -135,19 +99,10 @@ export function DeckScreen({ token }: { token: string }) {
         {front && (
           <DeckControls
             key={front.id}
-            yes={yes}
-            later={laterOf(front)}
+            task={front}
+            deck={deck}
             lean={lean}
-            saying={sayingOf(front, editsFor(front))}
-            isRewriting={deck.isRewriting(front)}
             onThrow={onThrow}
-            onSay={(words) => {
-              setWay("yes");
-              const { ticked } = editsFor(front);
-              // GAIA's new words replace the user's half-made ones.
-              setEdits((all) => ({ ...all, [front.id]: editsOf(front) }));
-              void deck.say(front, words, ticked);
-            }}
           />
         )}
       </main>

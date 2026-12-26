@@ -101,7 +101,7 @@ async def brief_run(
     notes = await _notes(task.id)
     last = await _last_run(task, run)
     parts = [
-        opens_with.note if opens_with is not None else "",
+        *((opens_with.note, opens_with.shown) if opens_with is not None else ()),
         # What a fixed job leaves is all there is to do, never the whole task again.
         *([] if opens_with and opens_with.is_left_over else _opening(task, triggers, events)),
         TASK_ID_LINE.format(task_id=task.id),

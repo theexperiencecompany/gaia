@@ -7,12 +7,11 @@ import { QuickRepliesCard } from "@/features/tasks/components/asks/QuickRepliesC
 import {
   dueWords,
   isQuickReplies,
-  QUICK_REPLIES_QUESTION,
-  quickRepliesLine,
+  wordsOf,
 } from "@/features/tasks/model/askModel";
 import type { AskItem } from "@/features/tasks/model/askModel.types";
 
-const MARK_SIZE = 24;
+const MARK_SIZE = 28;
 
 /** One thing that waits for you, wherever it is listed: its line, and the card it opens. */
 export function AskItemLine({
@@ -30,8 +29,7 @@ export function AskItemLine({
       <AskLine
         {...line}
         mark={<AppMark id="gmail" size={MARK_SIZE} />}
-        happened={quickRepliesLine(item)}
-        question={QUICK_REPLIES_QUESTION}
+        words={wordsOf(item)}
       >
         <QuickRepliesCard item={item} onOpenPage={onOpenPage} />
       </AskLine>
@@ -40,8 +38,7 @@ export function AskItemLine({
     <AskLine
       {...line}
       mark={<AskMark task={item} size={MARK_SIZE} />}
-      happened={item.ask.happened}
-      question={item.ask.prompt}
+      words={wordsOf(item)}
       due={dueWords(item)}
     >
       <AskCard task={item} onOpenPage={onOpenPage} />

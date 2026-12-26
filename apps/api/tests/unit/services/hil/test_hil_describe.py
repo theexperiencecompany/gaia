@@ -66,8 +66,16 @@ class TestEmail:
                 label="Message",
                 value=quoted("Hi both, attaching the Q3 numbers before Friday's review."),
                 expandable=True,
+                written="Hi both, attaching the Q3 numbers before Friday's review.",
             )
         ]
+
+    def test_who_it_goes_to_and_what_about_are_said_apart_for_a_card(self) -> None:
+        said = describe("GMAIL_SEND_EMAIL", {**EMAIL_ARGS, "subject": "Q3 numbers"}, "Gmail")
+        assert said.to is not None and "@" in said.to
+        assert said.about == "Q3 numbers"
+        bare = describe("GMAIL_SEND_EMAIL", {"body": "Hi"}, "Gmail")
+        assert (bare.to, bare.about) == (None, None)
 
     def test_a_body_that_looks_like_a_date_is_shown_as_written(self) -> None:
         [detail] = describe("GMAIL_SEND_EMAIL", {"body": "2026-11-17"}, "Gmail").details
@@ -78,7 +86,10 @@ class TestEmail:
         details = describe("GMAIL_SEND_EMAIL", {"body": "word " * 100}, "Gmail").details
 
         assert details[0] == ApprovalDetail(
-            label=details[0].label, value=quoted(("word " * 100).strip()), expandable=True
+            label=details[0].label,
+            value=quoted(("word " * 100).strip()),
+            expandable=True,
+            written=details[0].written,
         )
 
     def test_a_long_recipient_list_is_capped_with_a_count(self) -> None:
@@ -428,3 +439,19 @@ class TestCallTitles:
 
     def test_a_call_with_no_title_names_nothing(self) -> None:
         assert call_titles("GOOGLECALENDAR_DELETE_EVENT", {"event_id": "e1"}) == ()
+
+
+@pytest.mark.parametrize(
+    ("channel", "headline", "to"),
+    [
+        ("#team", "Send a Slack message to #team", "#team"),
+        ("Jo Lindqvist", "Send a Slack message to Jo Lindqvist", "Jo Lindqvist"),
+        ("C08ABCDEF12", "Send a Slack message", None),
+    ],
+)
+def test_a_slack_message_names_who_gets_it_unless_slack_only_numbers_them(
+    channel: str, headline: str, to: str | None
+) -> None:
+    said = describe("SLACK_SEND_MESSAGE", {"channel": channel, "text": "Hi"}, "Slack")
+    assert (said.headline, said.to) == (headline, to)
+    assert (channel in {detail.value for detail in said.details}) == (to is None)

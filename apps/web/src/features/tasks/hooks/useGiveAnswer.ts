@@ -13,15 +13,21 @@ export function useGiveAnswer(onAnswered?: () => void) {
   const { refresh } = useTaskActions();
   const [isBusy, setIsBusy] = useState(false);
 
-  /** The API client says why an answer is refused, and the page then shows what is true. */
-  const give = async (answer: () => Promise<unknown>) => {
-    if (isBusy) return;
+  /** Whether the server took it. The API client says why one is refused, and the page then shows what is true. */
+  const give = async (
+    answer: () => Promise<unknown>,
+    /** False when the ask still wants something after it. */
+    { isAll } = { isAll: true },
+  ): Promise<boolean> => {
+    if (isBusy) return false;
     setIsBusy(true);
     try {
       await answer();
-      onAnswered?.();
+      if (isAll) onAnswered?.();
+      return true;
     } catch {
       await refresh();
+      return false;
     } finally {
       setIsBusy(false);
     }

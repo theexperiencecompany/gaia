@@ -36,6 +36,7 @@ def _task(**fields: object) -> TaskDetailResponse:
         "notes": [],
         "reads_only_from_apps": False,
         "is_published": False,
+        "is_inbox": False,
     }
     return TaskDetailResponse.model_validate({**given, **fields})
 

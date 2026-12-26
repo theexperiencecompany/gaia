@@ -1,6 +1,7 @@
 "use client";
 
 import { Switch } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 
 import { SectionTitle } from "@/features/tasks/components/SectionTitle";
 import { useReplyHabits } from "@/features/tasks/hooks/useReplyHabits";
@@ -13,15 +14,20 @@ export function ReplySwitches() {
   return (
     <section>
       <SectionTitle>Send without asking me</SectionTitle>
-      <ul className="pt-1">
+      <ul
+        className={surfaceVariants({
+          pad: "none",
+          className: "mt-2 divide-y divide-line px-4",
+        })}
+      >
         {habits.map(({ kind, is_auto, auto_sent }) => {
           const words = habitWords(kind);
           if (!words) return null;
           return (
-            <li key={kind} className="flex items-center gap-3 py-1.5 text-sm">
+            <li key={kind} className="flex items-center gap-3 py-3 text-sm">
               <span className="min-w-0 flex-1">
                 <span className="block text-ink">{words.title}</span>
-                <span className="block text-ink-faint">
+                <span className="block text-ink-muted">
                   {auto_sent > 0
                     ? `${words.about}. ${auto_sent} sent`
                     : words.about}

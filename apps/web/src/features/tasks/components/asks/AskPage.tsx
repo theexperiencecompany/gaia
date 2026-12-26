@@ -1,28 +1,29 @@
 "use client";
 
-import { surfaceVariants } from "@shared/cards/surface";
-import { useState } from "react";
-
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { AskDock } from "@/features/tasks/components/asks/AskDock";
 import {
   AskFrame,
   type AskPlace,
 } from "@/features/tasks/components/asks/AskFrame";
-import { CameIn } from "@/features/tasks/components/asks/CameIn";
-import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
+import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
+import { Story } from "@/features/tasks/components/asks/Story";
 import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
+import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
+import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
 import {
   canWait,
   denyButton,
   mainButton,
 } from "@/features/tasks/model/askButtons";
-import { dueWords, writtenText } from "@/features/tasks/model/askModel";
+import { keyOf } from "@/features/tasks/model/askEdits";
+import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import { storyOf } from "@/features/tasks/model/askStory";
 
-/** One ask on a page of its own, to go through them all without going back to the list. */
+/** One ask on a page of its own: what led to it, what GAIA prepared, what a yes sets off, and the answers. */
 export function AskPage({
   task,
   place,
@@ -35,25 +36,25 @@ export function AskPage({
   onDetails: () => void;
 }) {
   const { ask } = task;
-  const written = writtenText(task);
-  const [words, setWords] = useState<string>();
-  const answer = useAskAnswer(task, place.onNext ?? place.onBack ?? onClose);
-  const main = mainButton(task, answer, words, onDetails);
+  const kept = useKeptEdits(keyOf(task));
+  const answer = useAskAnswer(
+    task,
+    kept,
+    place.onNext ?? place.onBack ?? onClose,
+  );
+  const edits = useAskEdits(kept, answer.rewrite);
+  const main = mainButton(task, answer, edits.made, onDetails);
+  const { before, now } = storyOf(task);
   useAskKeys({
-    onYes: main?.onPress,
+    onYes: main?.isDisabled ? undefined : main?.onPress,
     onBack: place.onBack,
     onNext: place.onNext,
   });
-  const startOrStopEditing = () =>
-    setWords(words === undefined ? written : undefined);
 
   return (
     <AskFrame
       place={place}
-      happened={
-        ask.happened && <CheckedText text={ask.happened} facts={ask.facts} />
-      }
-      question={ask.prompt}
+      heading={<AskHeading words={wordsOf(task)} facts={ask.facts} />}
       due={dueWords(task)}
       onClose={onClose}
       onDetails={onDetails}
@@ -62,41 +63,25 @@ export function AskPage({
           main={main}
           isBusy={answer.isBusy}
           deny={denyButton(task, answer)}
-          onEdit={written ? startOrStopEditing : undefined}
-          isEditing={words !== undefined}
           onTomorrow={canWait(task) ? () => void answer.tomorrow() : undefined}
           onBack={place.onBack}
           onNext={place.onNext}
         />
       }
     >
-      {ask.mail && <CameIn mail={ask.mail} app="gmail" />}
-      <GaiaSays
-        line={
-          ask.because && <CheckedText text={ask.because} facts={ask.facts} />
-        }
-      >
-        <div
-          className={surfaceVariants({
-            className: "text-base leading-6 empty:hidden",
-          })}
-        >
+      <Story steps={before}>
+        <GaiaSays part={now} facts={ask.facts} after={ask.after}>
           <AskContent
             task={task}
-            answer={answer}
-            words={words}
-            onWords={setWords}
+            ticks={answer.ticks}
+            found={now.found}
+            onReply={answer.reply}
+            onAskGaia={answer.talk}
+            onChange={answer.allowWithChange}
+            {...edits.fields}
           />
-        </div>
-        {ask.problem && (
-          <p role="alert" className="text-sm leading-5 text-warning">
-            {ask.problem}
-          </p>
-        )}
-        {ask.after && (
-          <p className="text-sm leading-5 text-ink-faint">{ask.after}</p>
-        )}
-      </GaiaSays>
+        </GaiaSays>
+      </Story>
     </AskFrame>
   );
 }

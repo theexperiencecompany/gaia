@@ -76,11 +76,18 @@ def describe_call(
     return ApprovalDescription(
         action=spec.action,
         headline=_capitalise(phrase),
+        to=_said_as(DetailRole.RECIPIENTS, facts),
+        about=_said_as(DetailRole.TITLE, facts),
         details=(
             details if tool_name in HIL_TOOL_DESCRIPTIONS else details[:HIL_DESCRIPTION_MAX_DETAILS]
         ),
         changes=[] if amended_args is None else _changed(facts, _facts(spec, amended_args, clock)),
     )
+
+
+def _said_as(role: DetailRole, facts: list[_Fact]) -> str | None:
+    """Return what the call has in a role, as a reader would say it; None when it has nothing there."""
+    return next((_join(fact.items) for fact in facts if fact.role is role and fact.items), None)
 
 
 def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
@@ -146,8 +153,10 @@ def _facts(spec: ToolDescription, args: Mapping[str, object], clock: UserClock) 
             for key in field.keys
             for item in _values(args, key)
         ]
+        is_coded = field.code is not None and any(map(field.code.fullmatch, items))
         if items:
-            facts.append(_Fact(field.label, field.role, tuple(items)))
+            role = DetailRole.OTHER if is_coded else field.role
+            facts.append(_Fact(field.label, role, tuple(items)))
     return facts
 
 

@@ -20,6 +20,7 @@ from app.models.conversation_frame_models import EntryFrame, StateFrame
 from app.models.conversation_log_models import DisplayState, Entry
 from app.models.conversation_models import StoredConversation
 from app.models.oauth_models import OAuthIntegration
+from app.models.task_ask_models import AskReply
 from app.models.task_models import TaskRunDocument, TaskTriggerDocument
 from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.user_models import AuthenticatedUser
@@ -385,3 +386,17 @@ def make_task_run(**fields: object) -> TaskRunDocument:
             **fields,
         }
     )
+
+
+def make_ask_replies(count: int) -> list[AskReply]:
+    """People one answer goes to, each on their own thread."""
+    return [
+        AskReply(
+            name=f"Person {n}",
+            call_name=f"Person {n}",
+            address=f"p{n}@example.com",
+            thread_id=f"{n:016x}",
+            said="Is it broken?",
+        )
+        for n in range(count)
+    ]

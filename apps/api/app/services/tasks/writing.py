@@ -32,6 +32,7 @@ from app.models.outbox_models import Owed, TaskOffer
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import (
     ChecklistItem,
+    EveryWeeks,
     NextStep,
     TaskDocument,
     TaskExtras,
@@ -58,7 +59,7 @@ from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.conversation_service import delete_task_conversations
 from app.services.hil.their_words import ByGaia, words_end_at, words_once_reworded
 from app.services.runtime.secrets_store import seal
-from app.services.tasks.clocks import next_time
+from app.services.tasks.clocks import monday_of, next_time
 from app.services.tasks.engine.arriving import tell_followers
 from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.next_look import look_at
@@ -68,6 +69,7 @@ from app.services.tasks.keeping_up import count, state_changed, told_at_once, wo
 from app.services.tasks.listeners import Agreed, Listening, forget, let_go, listen_for
 from app.services.tasks.reading import require_task, start_of, user_today
 from app.services.tasks.watching.beginning import Watching
+from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.tasks import (
     TaskCreated,
     TaskDeleted,
@@ -522,6 +524,17 @@ async def _lock(user_id: str, task_id: str) -> TaskDocument:
     return task
 
 
+def _weeks_of(trigger: ScheduleTriggerInput, zone: str, now: datetime) -> EveryWeeks | None:
+    """Return the weeks a schedule counts, from the one it first comes in; None when it is every week."""
+    if trigger.every_weeks == 1:
+        return None
+    first = trigger.weeks_from
+    if first is None:
+        clock = Timezone.parse_strict(zone).tzinfo
+        first = next_time(trigger.cron, zone, now).astimezone(clock).date()
+    return EveryWeeks(trigger.every_weeks, monday_of(first))
+
+
 def _next_time_after_today(triggers: list[TaskTriggerDocument], timezone: str) -> datetime | None:
     """Return when a repeating to-do ticked today comes round again, or None after its last time.
 
@@ -538,7 +551,7 @@ def _time_left_at(trigger: TaskTriggerDocument, timezone: str, start: datetime) 
         return None
     zone = trigger.timezone or timezone
     # A cron names whole minutes, and the time looked for may be start itself.
-    at = next_time(trigger.cron, zone, start - timedelta(minutes=1))
+    at = next_time(trigger.cron, zone, start - timedelta(minutes=1), trigger.weeks)
     if trigger.expires_at is not None and at >= trigger.expires_at:
         return None
     is_due_before = trigger.next_fire_at is not None and trigger.next_fire_at < start
@@ -650,10 +663,17 @@ def _trigger_columns(
                 "next_fire_at": trigger.run_at if is_live else None,
             }
         case ScheduleTriggerInput():
-            due = next_time(trigger.cron, trigger.timezone or timezone, now)
+            zone = trigger.timezone or timezone
+            weeks = _weeks_of(trigger, zone, now)
+            begins = now
+            if trigger.weeks_from is not None:
+                begins = max(now, start_of(trigger.weeks_from, zone) - timedelta(minutes=1))
+            due = next_time(trigger.cron, zone, begins, weeks)
             return columns | {
                 "cron": trigger.cron,
                 "timezone": trigger.timezone,
+                "every_weeks": trigger.every_weeks,
+                "weeks_from": weeks.since if weeks is not None else None,
                 "next_fire_at": due if is_live else None,
             }
         case FollowTriggerInput():

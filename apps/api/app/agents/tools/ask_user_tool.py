@@ -21,10 +21,14 @@ from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.agent_config import get_user_id, read_agent_configurable
+from app.models.task_ask_models import AskMail, AskOption
 from app.models.wait_models import WaitDocument
 from app.services.hil.notify import notify_question_pending
 from app.services.question_service import ask_question, list_in_short
 from app.services.wait_service import wait_for_user
+
+#: What an ask is about, when GAIA did not say what came up.
+_ABOUT = "This is about {about}."
 
 
 class AskUserArgs(BaseModel):
@@ -87,6 +91,18 @@ async def ask_user(
     choices: Annotated[
         list[str] | None, "The options to pick from, when the answer is one of a few."
     ] = None,
+    compare: Annotated[
+        list[AskOption] | None,
+        "The same choices side by side, when facts tell them apart: each with the 2 to 4 facts that "
+        "decide it, the same ones in the same order for every choice, a few words each: name "
+        "'Riverside', facts Price: $2,100 and From the hotel: 6 min walk.",
+    ] = None,
+    heard: Annotated[
+        AskMail | None,
+        "When somebody's message raised this: who wrote it (from_name), in which app (app, its "
+        "integration id, like 'slack'), the few words that ask (said) and the whole message (body), "
+        "both copied letter for letter. The user reads it before the question.",
+    ] = None,
     resume_when_connected: Annotated[
         str | None,
         "The integration id (e.g. 'notion') whose connection answers the question, so "
@@ -136,8 +152,15 @@ async def ask_user(
                 "This run has nobody to ask. Finish with finish_task and say in the result what "
                 "is missing."
             )
-        if args.happened:
-            await list_in_short(asked, happened=args.happened, question=args.question)
+        if args.happened or so_far.strip() or heard is not None or compare:
+            await list_in_short(
+                asked,
+                happened=args.happened or _ABOUT.format(about=args.about),
+                question=args.question,
+                found=so_far.strip() or None,
+                heard=heard,
+                options=compare or (),
+            )
         connection = None
         if integration is not None:
             connection = await wait_for_user(

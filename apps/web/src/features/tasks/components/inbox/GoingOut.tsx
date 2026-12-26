@@ -18,8 +18,8 @@ export function GoingOut({
   const { isBusy, give, keep } = useGiveAnswer();
   return (
     <li className="flex items-center gap-3 px-2 text-sm">
-      <p title={reply.body} className="min-w-0 flex-1 truncate text-ink-faint">
-        <span className="text-ink-body">
+      <p title={reply.body} className="min-w-0 flex-1 truncate text-ink-muted">
+        <span className="text-ink">
           Sending to {reply.to} at {format(parseISO(reply.at), "h:mm a")}
         </span>{" "}
         {reply.body}

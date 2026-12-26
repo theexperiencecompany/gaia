@@ -1,17 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { askLinkApi } from "@/features/tasks/api/askLinkApi";
 import { taskKeys } from "@/features/tasks/api/queryKeys";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
-import { cardsOf, type Throw } from "@/features/tasks/model/deckModel";
+import { cardsOf } from "@/features/tasks/model/deckModel";
+import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { toTask } from "@/features/tasks/model/toTask";
-
-/** How often a card GAIA is writing again is looked at, and for how long. */
-const REWRITE_LOOK_MS = 3_000;
-const REWRITE_GIVE_UP_MS = 90_000;
 
 /** An answer that can still be taken back. */
 export interface Undoable {
@@ -21,23 +18,16 @@ export interface Undoable {
   taken: Promise<boolean>;
 }
 
-/** The mail GAIA was asked to write again, and how it read before. */
-interface Rewrite {
-  taskId: string;
-  before?: string;
-}
-
 /** What waits for the user as a stack of cards, and every answer to the one in front. */
 export function useDeck(token: string) {
   const [gone, setGone] = useState<string[]>([]);
+  const [way, setWay] = useState<Way>("yes");
   const [undoable, setUndoable] = useState<Undoable>();
-  const [rewrite, setRewrite] = useState<Rewrite>();
   const loaded = useQuery({
     queryKey: taskKeys.askLink(token),
     queryFn: () => askLinkApi.list(token),
     retry: false,
     refetchOnWindowFocus: false,
-    refetchInterval: rewrite ? REWRITE_LOOK_MS : false,
   });
   const now = useMemo(
     () => cardsOf(loaded.data?.tasks.map((row) => toTask(row)) ?? []),
@@ -50,18 +40,6 @@ export function useDeck(token: string) {
     (card) => now.find(({ id }) => id === card.id) ?? card,
   );
   const waiting = cards.filter(({ id }) => !gone.includes(id));
-
-  const rewritten = cards.find(({ id }) => id === rewrite?.taskId)?.ask.draft;
-  const isRewritten = Boolean(rewrite && rewritten?.body !== rewrite.before);
-  if (isRewritten) setRewrite(undefined);
-  useEffect(() => {
-    if (!rewrite) return;
-    const givingUp = setTimeout(
-      () => setRewrite(undefined),
-      REWRITE_GIVE_UP_MS,
-    );
-    return () => clearTimeout(givingUp);
-  }, [rewrite]);
 
   const putBack = (taskId: string) =>
     setGone((ids) => ids.filter((id) => id !== taskId));
@@ -86,10 +64,31 @@ export function useDeck(token: string) {
     waiting,
     total: cards.length,
     undoable,
-    isRewriting: (task: AskingTask) => rewrite?.taskId === task.id,
+    /** Where the last card went. */
+    way,
+
+    /** Has GAIA change one text the way you say; it stays on its card until you say yes. */
+    rewrite: async (
+      taskId: string,
+      now: string,
+      change: string,
+      to?: string,
+    ): Promise<string> => {
+      const { text } = await askLinkApi.rewrite(token, taskId, {
+        text: now,
+        change,
+        to: to ?? null,
+      });
+      return text;
+    },
 
     /** Puts a card aside and tells GAIA what that means. */
-    answer: (task: AskingTask, { body, undoable: message }: Throw) => {
+    answer: (
+      task: AskingTask,
+      toward: Way,
+      { body, undoable: message }: Throw,
+    ) => {
+      setWay(toward);
       setGone((ids) => [...ids, task.id]);
       if (!body) return;
       const taken = tell(task.id, body);
@@ -103,17 +102,17 @@ export function useDeck(token: string) {
     },
     forgetUndo: () => setUndoable(undefined),
 
-    /** Words for GAIA: a draft stays while it is written again, anything else is answered with them. */
-    say: async (task: AskingTask, words: string, ticked: string[]) => {
-      const { draft } = task.ask;
-      if (!draft) setGone((ids) => [...ids, task.id]);
-      const wasTaken = await tell(task.id, {
-        answer: "say",
-        words,
-        approval_ids: ticked,
-      });
-      if (draft && wasTaken)
-        setRewrite({ taskId: task.id, before: draft.body });
+    /** Answers a card with words: what GAIA asked, or a yes with a change it makes first. */
+    say: (
+      task: AskingTask,
+      words: string,
+      ticked: string[],
+    ): Promise<boolean> => {
+      setWay("yes");
+      setGone((ids) => [...ids, task.id]);
+      return tell(task.id, { answer: "say", words, approval_ids: ticked });
     },
   };
 }
+
+export type Deck = ReturnType<typeof useDeck>;

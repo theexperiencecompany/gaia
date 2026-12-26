@@ -84,11 +84,51 @@ describe("a repeat", () => {
     expect(read(sentence)).toEqual(["you", ...expected]);
   });
 
+  it.each([
+    [
+      "Send the newsletter every 2 weeks",
+      "0 9 * * 1",
+      2,
+      "Send the newsletter",
+    ],
+    [
+      "Every other Friday at 5pm, send Sam the payroll numbers",
+      "0 17 * * 5",
+      2,
+      "Send Sam the payroll numbers",
+    ],
+    [
+      "Every three weeks on Tuesday and Thursday morning, summarize my inbox",
+      "0 8 * * 2,4",
+      3,
+      "Summarize my inbox",
+    ],
+  ])("%s: skips the weeks between", (sentence, cron, weeks, title) => {
+    const { when, title: said } = readSentence(sentence, { now: NOW });
+    expect([when.cron, when.everyWeeks, said]).toEqual([cron, weeks, title]);
+  });
+
+  it("keeps months that come evenly, from the next one", () => {
+    expect(read("Every 3 months, send the board the numbers")).toEqual([
+      "gaia",
+      "0 9 1 1,4,7,10 *",
+      "Send the board the numbers",
+    ]);
+  });
+
+  it("comes back every year on its date", () => {
+    expect(read("Every year on March 14, send mom flowers")).toEqual([
+      "gaia",
+      "0 9 14 3 *",
+      "Send mom flowers",
+    ]);
+  });
+
   it("leaves a rhythm no schedule can hold in the words", () => {
-    expect(read("Send the newsletter every 2 weeks")).toEqual([
+    expect(read("Send the newsletter every 5 months")).toEqual([
       "gaia",
       "anytime",
-      "Send the newsletter every 2 weeks",
+      "Send the newsletter every 5 months",
     ]);
   });
 });

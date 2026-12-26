@@ -229,6 +229,8 @@ class ApprovalAnswer(OutboxPayload):
     decision: ApprovalDecision
     #: The one thing it says, in the user's own words; None leaves it as GAIA wrote it.
     words: str | None = None
+    #: The same for several: the words of each one they changed, by its approval.
+    words_for: dict[str, str] = Field(default_factory=dict)
     #: The answer it is, by the time it was held back to.
     answer_at: AwareDatetime
     #: Who gave it and where, so it is counted as theirs.

@@ -7,6 +7,7 @@ from arq import Retry
 
 from app.agents.core.background.todo_run import PausedTodoRun
 from app.constants.tasks import HEAR_APP_EVENT_RETRY, HEAR_APP_EVENT_TRIES, RunCause
+from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.db.repositories.task_runs import task_run_repository
 from app.models.app_event_models import AppEvent
 from app.models.task_models import TaskRunDocument
@@ -19,6 +20,7 @@ from app.services.tasks.engine.running import carry_on, carry_out
 from app.services.workflow.playbook.learner import learn_from
 from app.services.workflow.playbook.lifecycle import shows_how
 from app.workers.task_envelope import ArqJobContext
+from app.workers.tasks.inbox_sort_tasks import sort_next_hour
 from shared.py.analytics.catalog.attribution import Actor, Trigger
 from shared.py.analytics.context import analytics_context, worker_context
 from shared.py.wide_events import log
@@ -79,6 +81,8 @@ async def learn_playbook(_ctx: ArqJobContext, run_id: str) -> str:
 async def hear_app_event(ctx: ArqJobContext, event: AppEvent) -> str:
     """Offer an app's event to every task that listens for it, again if any of them broke."""
     job_try = ctx.get("job_try", 1)
+    if event.trigger_name == GMAIL_NEW_MESSAGE_TRIGGER_NAME and event.user_id is not None:
+        await sort_next_hour(event.user_id, datetime.now(UTC))
     try:
         return f"heard by {await hear(event, datetime.now(UTC))}"
     except ExceptionGroup as broken:

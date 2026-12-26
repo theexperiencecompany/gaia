@@ -9144,6 +9144,24 @@
       }
     },
     {
+      "event": "task:ask_rewritten",
+      "class": "TaskAskRewritten",
+      "owner": "server",
+      "domain": "task",
+      "description": "GAIA made the change a user asked for in a text it has ready to send.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "GAIA made the change a user asked for in a text it has ready to send.",
+        "properties": {},
+        "title": "TaskAskRewritten",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:created",
       "class": "TaskCreated",
       "owner": "server",

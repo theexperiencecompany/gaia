@@ -11,6 +11,8 @@ import type {
 import {
   DEFAULT_REPEAT,
   everyFew,
+  everyFewMonths,
+  MAX_WEEKS,
   NO_WHEN,
   onDate,
   onEvent,
@@ -176,13 +178,15 @@ const ON_DAYS = new RegExp(
   String.raw`\b(?:(?:(?:every|each)\s+week|weekly)\s+on\s+(${listOf(DAY)})|(?:every|each)\s+(${listOf(DAY)})|on\s+(${listOf(PLURAL_DAY)}))\b${PART}\b`,
   "i",
 );
+/** Said beside a date, which it then repeats: "every year on March 14". */
+const YEARLY = /\b(?:(?:every|each)\s+year|yearly|annually)\b/i;
 const EVERY_UNIT = new RegExp(
   String.raw`\b(?:every|each)\s+(hour|day|weekday|weekend|week|month|morning|afternoon|evening|night)\b${PART}\b|\b(hourly|daily|weekly|monthly)\b`,
   "i",
 );
-/** "every 3 days", "every other week". */
+/** "every 3 days", "every other week on Friday", "every other Friday morning". */
 const EVERY_FEW = new RegExp(
-  String.raw`\b(?:every|each)\s+(other|\d+|two|three|four|five|six)\s+(hour|day|week|month|${DAY})s?\b${PART}\b`,
+  String.raw`\b(?:every|each)\s+(other|\d+|two|three|four|five|six)\s+(?:(hour|day|month)s?|weeks?(?:\s+on\s+(${listOf(DAY)}))?|(${listOf(DAY)}))\b${PART}\b`,
   "i",
 );
 const COUNTS: Record<string, number> = {
@@ -267,23 +271,53 @@ function readDaysOfRepeat(text: string): {
   return { phrase, repeat: { every: "day" }, part };
 }
 
-/** The repeat a sentence names and its spans; null when it names none, and no `when` for one no schedule can hold. */
-function readRepeat(text: string): { when: TaskWhen; marks: Mark[] } | null {
-  const few = EVERY_FEW.exec(text);
-  const hourly = /\b(?:(?:every|each)\s+hour|hourly)\b/i.exec(text);
-  if (few || hourly) {
-    const step = few ? (COUNTS[few[1].toLowerCase()] ?? Number(few[1])) : 1;
-    const unit = few ? few[2].toLowerCase() : "hour";
-    if (unit !== "hour" && unit !== "day") return { when: NO_WHEN, marks: [] };
-    const { hour, minute, mark } = readClock(text, few?.[3] ?? "");
+/** "every 3 days", "every other Friday": how often, on what, and in which part of the day. */
+function readEveryFew(
+  few: RegExpExecArray,
+  text: string,
+  now: Date,
+): { when: TaskWhen; marks: Mark[] } | null {
+  const step = COUNTS[few[1].toLowerCase()] ?? Number(few[1]);
+  const unit = few[2]?.toLowerCase();
+  const onDays = few[3] ?? few[4];
+  const { mark, ...at } = readClock(text, few[5]?.toLowerCase() ?? "");
+  const timed = [spanOf(few, "when"), mark].filter((span) => span !== null);
+  if (unit === "hour")
     return {
-      when: onSchedule(everyFew(step, unit, { hour, minute })),
-      marks: [
-        spanOf(few ?? hourly, "when"),
-        unit === "day" ? mark : null,
-      ].filter((span) => span !== null),
+      when: onSchedule(everyFew(step, unit, at)),
+      marks: timed.slice(0, 1),
     };
+  if (unit === "day")
+    return { when: onSchedule(everyFew(step, unit, at)), marks: timed };
+  if (unit === "month") {
+    const cron = everyFewMonths(step, at, now);
+    return cron ? { when: onSchedule(cron), marks: timed } : null;
   }
+  if (step < 1 || step > MAX_WEEKS) return null;
+  const days = onDays ? daysIn(onDays) : DEFAULT_REPEAT.days;
+  const cron = toCron({ ...DEFAULT_REPEAT, ...at, every: "week", days });
+  return {
+    when: onSchedule(cron, undefined, { everyWeeks: step }),
+    marks: timed,
+  };
+}
+
+/** The repeat a sentence names and its spans; null when it names none, and no `when` for one no schedule can hold. */
+function readRepeat(
+  text: string,
+  now: Date,
+): { when: TaskWhen; marks: Mark[] } | null {
+  const few = EVERY_FEW.exec(text);
+  if (few) return readEveryFew(few, text, now) ?? { when: NO_WHEN, marks: [] };
+  const hourly = spanOf(
+    /\b(?:(?:every|each)\s+hour|hourly)\b/i.exec(text),
+    "when",
+  );
+  if (hourly)
+    return {
+      when: onSchedule(everyFew(1, "hour", DEFAULT_REPEAT)),
+      marks: [hourly],
+    };
   const read = readDaysOfRepeat(text);
   if (!read) return null;
   const { hour, minute, mark } = readClock(
@@ -380,7 +414,7 @@ function readWhen(
       ],
     };
   }
-  const repeat = readRepeat(text);
+  const repeat = readRepeat(text, now);
   if (repeat) return repeat;
   const [date] = parseDates(text, now, { forwardDate: true });
   if (!date) return { when: NO_WHEN, marks: [] };
@@ -394,6 +428,14 @@ function readWhen(
   const time = known.isCertain("hour")
     ? `${String(known.get("hour")).padStart(2, "0")}:${String(known.get("minute") ?? 0).padStart(2, "0")}`
     : undefined;
+  const yearly = spanOf(YEARLY.exec(text), "when");
+  if (yearly) {
+    const { hour, minute } = time
+      ? { hour: known.get("hour"), minute: known.get("minute") ?? 0 }
+      : DEFAULT_REPEAT;
+    const cron = `${minute} ${hour} ${known.get("day")} ${known.get("month")} *`;
+    return { when: onSchedule(cron), marks: [yearly, mark] };
+  }
   return { when: onDate(known.date(), time), marks: [mark], role };
 }
 

@@ -19,7 +19,12 @@ from scripts.evals.suites.jobs import (
 )
 import yaml
 
-_WORKER = "app.workers.tasks.tracked_todo_tasks"
+from app.db.repositories.task_runs import task_run_repository
+from app.services.outbox import drain
+from app.services.tasks import reading
+from app.services.tasks.engine import starting
+from app.workers.tasks import task_run_tasks
+
 NOW = datetime(2026, 12, 23, 12, 0, tzinfo=UTC)
 
 
@@ -100,20 +105,29 @@ class TestTheRun:
         monkeypatch.setattr(
             capability, "mint_paying_user", AsyncMock(return_value=SimpleNamespace(id="u"))
         )
-        monkeypatch.setattr(_ThreadRun, "_follow", AsyncMock(return_value="t"))
+        followed = SimpleNamespace(id="t", user_id="u")
+        monkeypatch.setattr(_ThreadRun, "_follow", AsyncMock(return_value=followed))
+        monkeypatch.setattr(_ThreadRun, "_wake", AsyncMock())
+        monkeypatch.setattr(_ThreadRun, "_first_due", AsyncMock(return_value=NOW))
         monkeypatch.setattr(_ThreadRun, "_read_back", AsyncMock(return_value=_result()))
+        monkeypatch.setattr(reading, "require_task", AsyncMock(return_value=followed))
+        monkeypatch.setattr(starting, "start_due", AsyncMock())
+        monkeypatch.setattr(drain, "drain_outbox", AsyncMock(return_value=0))
+        monkeypatch.setattr(
+            task_run_repository, "live", AsyncMock(side_effect=[SimpleNamespace(id="r"), None])
+        )
 
-    @pytest.mark.parametrize("outcome", ["retry:t (attempt 1)", "failed:t (max retries reached)"])
-    async def test_a_run_the_worker_gave_up_on_is_an_error_not_a_result(self, outcome: str) -> None:
+    @pytest.mark.parametrize("outcome", ["failed", "skipped", "goes on in a later job"])
+    async def test_a_run_that_did_not_finish_is_an_error_not_a_result(self, outcome: str) -> None:
         """Regression: a crash left the task as it was, which is what the quiet cases ask for."""
         with (
-            patch(f"{_WORKER}.execute_tracked_todo", AsyncMock(return_value=outcome)),
-            pytest.raises(RuntimeError, match=outcome.partition(":")[0]),
+            patch.object(task_run_tasks, "execute_task_run", AsyncMock(return_value=outcome)),
+            pytest.raises(RuntimeError, match=outcome),
         ):
             await _ThreadRun(_case()).run()
 
     async def test_a_run_that_reached_its_end_is_read_back(self) -> None:
-        with patch(f"{_WORKER}.execute_tracked_todo", AsyncMock(return_value="success:t")):
+        with patch.object(task_run_tasks, "execute_task_run", AsyncMock(return_value="success")):
             assert await _ThreadRun(_case()).run() == _result()
 
 

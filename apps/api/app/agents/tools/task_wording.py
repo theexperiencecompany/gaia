@@ -33,6 +33,8 @@ _TRIGGER = (
     "status",
     "run_at",
     "cron",
+    "every_weeks",
+    "weeks_from",
     "timezone",
     "next_fire_at",
     "trigger_name",
@@ -114,6 +116,8 @@ def _file(note: TaskNote) -> str:
 
 def _show_trigger(trigger: TaskTriggerResponse, zone: tzinfo) -> Shown:
     shown = _only_said({name: getattr(trigger, name) for name in _TRIGGER}, zone)
+    if trigger.every_weeks == 1:
+        del shown["every_weeks"]
     if trigger.watch is not None:
         shown["watch"] = trigger.watch.sentence
     return shown

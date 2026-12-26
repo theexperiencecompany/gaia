@@ -64,6 +64,20 @@ _TOLD_BY: Final = {
 }
 
 
+async def _keep_the_question(task: TaskDocument, finished: FinishedTodoRun) -> None:
+    """Put what the run found and asked in the task's chat, where the user reads on and can answer."""
+    await accept(
+        runtime_ports(),
+        finished.conversation_id,
+        task.user_id,
+        Notice(
+            id=f"asked:{finished.run_id}",
+            text=await resolve_link_placeholders(task.user_id, finished.result_text),
+            origin=f'task "{task.title}" (id {task.id}), which waits on the answer',
+        ),
+    )
+
+
 async def deliver(
     task: TaskDocument, finished: FinishedTodoRun, *, is_repeating: bool
 ) -> TaskDelivery | None:
@@ -71,7 +85,10 @@ async def deliver(
 
     The alert's id comes from the run, so delivering it again after a crash sends nothing twice.
     """
-    if finished.asked or finished.nothing_for_user or finished.reply is not ReplyOutcome.ANSWERED:
+    if finished.asked:
+        await _keep_the_question(task, finished)
+        return None
+    if finished.nothing_for_user or finished.reply is not ReplyOutcome.ANSWERED:
         return None
     can_wait = await task_event_repository.can_wait(finished.run_id)
     is_in_brief = (

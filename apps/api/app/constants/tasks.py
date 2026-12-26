@@ -297,6 +297,12 @@ TASK_RUN_LONGEST: Final = timedelta(hours=6)
 HEAR_APP_EVENT: Final = "hear_app_event"
 HEAR_APP_EVENT_TRIES: Final = 4
 HEAR_APP_EVENT_RETRY: Final = timedelta(seconds=30)
+#: Sorts the mail that came to a user within the last hour.
+SORT_INBOX: Final = "sort_inbox"
+#: The longest a weekly repeat may skip: once a year.
+EVERY_WEEKS_MAX: Final = 52
+#: Books what a change the user asks for in one text costs.
+REWRITE_LABEL: Final = "task_rewrite"
 #: The largest request a task's own link accepts, and how many a minute.
 WEBHOOK_BODY_MAX_BYTES: Final = 256 * 1024
 WEBHOOK_RATE_LIMIT: Final = "120/minute"

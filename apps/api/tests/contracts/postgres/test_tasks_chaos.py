@@ -276,7 +276,7 @@ class Life:
             [
                 OK, OK, OK, HARMLESS, HARMLESS, HARMFUL,
                 RunResult(status="success", is_waiting=True),
-                RunResult(status="failed", end_reason=RunEndReason.STOPPED_BY_USER),
+                RunResult(status="stopped", end_reason=RunEndReason.STOPPED_BY_USER),
                 RunResult(status="skipped", end_reason=RunEndReason.OVERLAPPED, again_at=again),
                 RunResult(status="skipped", end_reason=RunEndReason.COST_BUDGET, again_at=again),
             ]

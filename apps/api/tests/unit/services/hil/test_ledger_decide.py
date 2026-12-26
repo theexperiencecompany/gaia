@@ -3,6 +3,7 @@
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+import json
 from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 from uuid import UUID
@@ -2989,3 +2990,5 @@ def test_a_yes_with_a_change_hands_the_redo_its_amendment_id() -> None:
     assert "Do not run the stored call" in ticket
     assert f'execute(tool_name="{row.tool_name}", ' in ticket
     assert 'amends="ap_abc")' in ticket
+    # The run that goes on may never have seen the call it is to change.
+    assert json.dumps(row.args) in ticket

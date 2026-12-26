@@ -1,78 +1,77 @@
 "use client";
 
+import { Calendar03Icon } from "@icons";
 import type { ReactNode } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { Unfold } from "@/components/shared/Unfold";
 import { titleWhenClipped } from "@/features/tasks/components/clippedTitle";
-import type { DueWords } from "@/features/tasks/model/askModel.types";
+import { MetaChip } from "@/features/tasks/components/MetaChip";
+import type { AskWords, DueWords } from "@/features/tasks/model/askModel.types";
 import { cn } from "@/lib/utils";
 
-/** One line of the list: what happened, then the question. Pressing it opens the rest underneath. */
+/** One ask in the list: what it is about, and under it what is asked. Pressing it opens the rest underneath. */
 export function AskLine({
   mark,
-  happened,
-  question,
+  words: { about, happened, question },
   due,
   isOpen,
   onToggle,
   children,
 }: {
   mark: ReactNode;
-  happened?: string | null;
-  question: string;
+  words: AskWords;
   due?: DueWords;
   isOpen: boolean;
   onToggle: () => void;
   /** The card it opens. */
   children: ReactNode;
 }) {
+  const asked = [happened, question].filter(Boolean).join(" ");
   return (
     <li>
       <div className="relative" onPointerEnter={titleWhenClipped}>
         <GaiaButton
           aria-expanded={isOpen}
-          aria-label={[happened, question].filter(Boolean).join(" ")}
+          aria-label={[about, asked, due?.text].filter(Boolean).join(" ")}
           variant="row"
           inset="none"
           onPress={onToggle}
           className="absolute inset-0 h-full w-full min-w-0"
         />
-        <div className="pointer-events-none relative flex min-h-11 items-center gap-3 px-2 py-2">
+        <div className="pointer-events-none relative flex items-center gap-3 px-2 py-2.5">
           <span className="flex size-7 shrink-0 items-center justify-center">
             {mark}
           </span>
-          <p
-            dir="auto"
-            className="flex min-w-0 flex-1 gap-x-1 text-sm leading-5 rtl:justify-end @max-xl:flex-wrap"
-          >
-            {happened && (
-              <span
-                data-full={happened}
-                className="truncate text-ink-muted @max-xl:line-clamp-2 @max-xl:whitespace-normal"
+          <div className="flex min-w-0 flex-1 items-center gap-3 text-sm leading-5 @max-md:flex-col @max-md:items-start @max-md:gap-1.5">
+            <div className="min-w-0 flex-1">
+              <p
+                dir="auto"
+                data-full={about}
+                className="truncate text-left font-medium text-ink @max-xl:line-clamp-2 @max-xl:whitespace-normal"
               >
-                {happened}
+                {about}
+              </p>
+              <p
+                dir="auto"
+                data-full={asked}
+                className="truncate text-left text-ink-muted @max-xl:line-clamp-2 @max-xl:whitespace-normal"
+              >
+                {asked}
+              </p>
+            </div>
+            {due && (
+              <span className="shrink-0">
+                <MetaChip
+                  tone={due.isPressing ? "warning" : "default"}
+                  icon={<Calendar03Icon className="size-3.5" />}
+                >
+                  {due.text}
+                </MetaChip>
               </span>
             )}
-            {/* A long sentence gives way before the question does. */}
-            <span
-              data-full={question}
-              className="max-w-full shrink-0 truncate text-ink @max-xl:line-clamp-3 @max-xl:whitespace-normal"
-            >
-              {question}
-            </span>
-          </p>
-          {due && (
-            <span
-              className={cn(
-                "shrink-0 text-xs tabular-nums",
-                due.isPressing ? "text-warning" : "text-ink-muted",
-              )}
-            >
-              {due.text}
-            </span>
-          )}
+          </div>
           <ChevronDown
             className={cn(
               "size-4 shrink-0 text-ink-faint transition-transform",

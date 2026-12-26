@@ -1,10 +1,12 @@
 """What a task asks of the user, in the words every surface shows: the page, a message and the brief."""
 
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_groups import ReplyKind
 from app.models.document_models import OwnedDocument
 from app.models.field_types import NonBlankStr
@@ -28,15 +30,65 @@ class AskFact(ResponseModel):
 
 
 class AskMail(ResponseModel):
-    """The mail an ask is about, as it came in."""
+    """What somebody wrote that an ask is about, as it came in: a mail, or a message in another app."""
 
     model_config = ConfigDict(frozen=True)
+
+    #: The app it came in, by its integration id.
+    app: str = GMAIL_INTEGRATION_ID
 
     from_name: str
     #: The few words of it that ask.
     said: str
     body: str
     at: datetime | None = None
+
+
+class StepBy(StrEnum):
+    """Who did a step of an ask's story."""
+
+    THEM = "them"
+    YOU = "you"
+    GAIA = "gaia"
+
+
+class AskStep(ResponseModel):
+    """One thing that led to an ask, as a line that opens to all of it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    by: StepBy
+    #: Who it was, when it was neither the user nor GAIA.
+    name: str | None = None
+    #: The app it happened in, by its integration id.
+    app: str | None = None
+    #: What they did, read after who: "emailed you", "said yes to 8 emails".
+    did: str
+    #: The few words of theirs that ask for something.
+    said: str | None = None
+    #: The whole of it, when there is more than the line says.
+    text: str | None = None
+    at: datetime | None = None
+
+
+class OptionFact(ResponseModel):
+    """One thing that tells an option from the others."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: What it is: "Price".
+    label: NonBlankStr
+    value: NonBlankStr
+
+
+class AskOption(ResponseModel):
+    """One answer to a question, with what tells it from the others."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: NonBlankStr
+    #: The same few facts for every option, in the same order.
+    facts: list[OptionFact] = Field(default_factory=list)
 
 
 class AskAction(ResponseModel):
@@ -48,6 +100,11 @@ class AskAction(ResponseModel):
     id: str
     #: As one line, like "Email dana@northwind.io about the renewal".
     headline: str
+    #: The app it acts in, by its integration id; None for one of GAIA's own.
+    app: str | None = None
+    #: Who it goes to, and what it is called or about; None where the call has no such thing.
+    to: str | None = None
+    about: str | None = None
     details: list[ApprovalDetail] = Field(default_factory=list)
 
 
@@ -98,6 +155,12 @@ class KeptAsk(OwnedDocument):
     draft: AskDraft | None = None
     #: What GAIA made, as it told them, when all that is asked is to read it.
     result: str | None = None
+    #: What GAIA has or did so far, whole, as markdown, when it stopped to ask.
+    found: str | None = None
+    #: The answers to pick from side by side, when facts tell them apart.
+    options: list[AskOption] = Field(default_factory=list)
+    #: What the user answered to earlier questions of the task; the next ask of it takes them over.
+    answered: list[AskStep] = Field(default_factory=list)
     #: A yes agrees to or promises something in the user's name, so it is theirs to weigh by itself.
     commits: bool = False
     #: What a reply does, so yeses to the same kind can be counted; None for what is no reply.
@@ -129,3 +192,4 @@ class KeptAskUpdate(BaseModel):
     remind_at: datetime | None = None
     send_at: datetime | None = None
     problem: str | None = None
+    answered: list[AskStep] | None = None

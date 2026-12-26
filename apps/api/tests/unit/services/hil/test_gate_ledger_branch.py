@@ -42,7 +42,7 @@ from app.services.hil.intent import (
     summarize_history,
 )
 from app.services.hil.jev_judge import JevIntentJudge
-from app.services.hil.prompts import GATE_ERROR_TEMPLATE
+from app.services.hil.prompts import APPROVED_WITH_CHANGE_ASK, GATE_ERROR_TEMPLATE
 from app.services.hil.utils import GatedApproval, GatedCall, unpack_tool_call
 from app.services.hil.when import UserClock
 from app.utils.general_utils import ELLIPSIS
@@ -395,6 +395,47 @@ class TestLedgerAutoParity:
         assert "PENDING ap_abc1234567" in str(result.content)
         ledger.register.assert_awaited_once()
         judge.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("allowed_tool", "names_it", "counts"),
+        [(GATED_TOOL, True, True), (GATED_TOOL, False, False), ("OTHER_TOOL", True, False)],
+    )
+    async def test_a_change_typed_with_a_yes_speaks_for_the_changed_call_alone(
+        self, allowed_tool: str, names_it: bool, counts: bool
+    ) -> None:
+        """Regression: "yes, but at 8 PM" was followed by a second ask for the same event at 8 PM."""
+        ledger = _ledger()
+        ledger.find_amended = AsyncMock(
+            return_value=_row(
+                outcome=ApprovalOutcome.APPROVED,
+                tool_name=allowed_tool,
+                approval_id="ap_before",
+                summary="Add the dinner at 7 PM",
+                feedback="Make it 8 PM",
+            )
+        )
+        judge = AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked"))
+        redo = {"task_description": "Send it", "tool_name": GATED_TOOL, "data": GATED_ARGS}
+        with (
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="auto")),
+            patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}._judge", new=judge),
+        ):
+            args = {**redo, "amends": "ap_before"} if names_it else redo
+            assert (
+                await gate.decide_tool_call(
+                    gated_request(name=EXECUTE_TOOL_NAME, args=args, user_messages=["plan it"])
+                )
+                is None
+            )
+
+        judged = last_await(judge).args[1]
+        typed = ["plan it", "Make it 8 PM"] if counts else ["plan it"]
+        assert judged.user_messages == typed
+        asked = APPROVED_WITH_CHANGE_ASK.format(action="Add the dinner at 7 PM")
+        lines = [(line["speaker"], line["text"]) for line in judged.conversation]
+        assert lines == ([("assistant", asked), ("user", "Make it 8 PM")] if counts else [])
 
     async def test_auto_misaligned_call_still_registers(self) -> None:
         ledger = _ledger()

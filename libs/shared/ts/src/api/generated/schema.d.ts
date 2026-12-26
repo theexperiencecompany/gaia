@@ -198,6 +198,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/asks/link/{task_id}/rewrite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite Link Text
+         * @description Change one text on a card the way they say; nothing is sent, and nothing is kept until they say yes.
+         */
+        post: operations["tasks_rewrite_link_text"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -5649,6 +5669,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/rewrite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite Task Text
+         * @description Change one text GAIA wrote the way the user says; nothing is sent, and nothing is kept until they say yes.
+         */
+        post: operations["tasks_rewrite_task_text"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/send": {
         parameters: {
             query?: never;
@@ -6918,6 +6958,8 @@ export interface components {
          * @description A gated call in plain words, rendered the same by web and bot cards.
          */
         ApprovalDescription: {
+            /** About */
+            about?: string | null;
             /** Action */
             action: string;
             /** Changes */
@@ -6926,6 +6968,8 @@ export interface components {
             details: components["schemas"]["ApprovalDetail"][];
             /** Headline */
             headline: string;
+            /** To */
+            to?: string | null;
         };
         /**
          * ApprovalDetail
@@ -7346,12 +7390,18 @@ export interface components {
          * @description One thing GAIA does only once the user allows it.
          */
         AskAction: {
+            /** About */
+            about: string | null;
+            /** App */
+            app: string | null;
             /** Details */
             details: components["schemas"]["ApprovalDetail"][];
             /** Headline */
             headline: string;
             /** Id */
             id: string;
+            /** To */
+            to: string | null;
         };
         /**
          * AskDraft
@@ -7405,9 +7455,14 @@ export interface components {
         AskGroup: "decide" | "reply" | "fix" | "follow_up" | "look";
         /**
          * AskMail
-         * @description The mail an ask is about, as it came in.
+         * @description What somebody wrote that an ask is about, as it came in: a mail, or a message in another app.
          */
         AskMail: {
+            /**
+             * App
+             * @default gmail
+             */
+            app: string;
             /** At */
             at: string | null;
             /** Body */
@@ -7416,6 +7471,16 @@ export interface components {
             from_name: string;
             /** Said */
             said: string;
+        };
+        /**
+         * AskOption
+         * @description One answer to a question, with what tells it from the others.
+         */
+        AskOption: {
+            /** Facts */
+            facts: components["schemas"]["OptionFact"][];
+            /** Name */
+            name: string;
         };
         /**
          * AskReply
@@ -7445,6 +7510,25 @@ export interface components {
              * @enum {string}
              */
             kind: "asks";
+        };
+        /**
+         * AskStep
+         * @description One thing that led to an ask, as a line that opens to all of it.
+         */
+        AskStep: {
+            /** App */
+            app: string | null;
+            /** At */
+            at: string | null;
+            by: components["schemas"]["StepBy"];
+            /** Did */
+            did: string;
+            /** Name */
+            name: string | null;
+            /** Said */
+            said: string | null;
+            /** Text */
+            text: string | null;
         };
         /**
          * AttachmentDisplay
@@ -13387,6 +13471,13 @@ export interface components {
              * @description With a yes, the text in their own words; with say, what they tell GAIA
              */
             words?: string | null;
+            /**
+             * Words For
+             * @description With a yes to several, the words of each approval they changed, by its id
+             */
+            words_for?: {
+                [key: string]: string;
+            };
         };
         /**
          * LinkAsksResponse
@@ -15896,6 +15987,16 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * OptionFact
+         * @description One thing that tells an option from the others.
+         */
+        OptionFact: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /**
          * OwnOnboardingStatus
          * @description GET /onboarding/status: the same, and whether the user has ever used GAIA.
          */
@@ -18063,6 +18164,12 @@ export interface components {
         ScheduleTriggerInput: {
             /** Cron */
             cron: string;
+            /**
+             * Every Weeks
+             * @description 2 starts it every other week; more than 1 needs a cron of weekdays alone
+             * @default 1
+             */
+            every_weeks?: number;
             /** Expires At */
             expires_at?: string | null;
             /**
@@ -18074,6 +18181,11 @@ export interface components {
             max_fires?: number | null;
             /** Timezone */
             timezone?: string | null;
+            /**
+             * Weeks From
+             * @description A day of a week that counts, or the first day it may start; null counts from its next time
+             */
+            weeks_from?: string | null;
         };
         /**
          * ScreenFrame
@@ -19083,6 +19195,12 @@ export interface components {
             work: components["schemas"]["LiveTask"][];
         };
         /**
+         * StepBy
+         * @description Who did a step of an ask's story.
+         * @enum {string}
+         */
+        StepBy: "them" | "you" | "gaia";
+        /**
          * Stop
          * @description Which button was pressed; a mail app's one-click names neither and means TOPIC.
          * @enum {string}
@@ -19725,6 +19843,11 @@ export interface components {
              */
             after: string | null;
             /**
+             * App
+             * @description The id of the app it came from or acts in, for its mark
+             */
+            app: string | null;
+            /**
              * Because
              * @description Why GAIA wrote or asks it this way
              */
@@ -19749,6 +19872,11 @@ export interface components {
              * @description What in it they can check, with where it was read
              */
             facts: components["schemas"]["AskFact"][];
+            /**
+             * Found
+             * @description What GAIA has or did before it asked, as markdown
+             */
+            found: string | null;
             /** @description What they have to do about it */
             group: components["schemas"]["AskGroup"];
             /**
@@ -19761,6 +19889,11 @@ export interface components {
             kind: components["schemas"]["TaskNeed"];
             /** @description The mail it is about, as it came in */
             mail: components["schemas"]["AskMail"] | null;
+            /**
+             * Options
+             * @description The choices side by side, when facts tell them apart
+             */
+            options: components["schemas"]["AskOption"][];
             /**
              * Problem
              * @description Why their last yes did not go out
@@ -19776,6 +19909,11 @@ export interface components {
              * @description What GAIA made for them to read, as markdown
              */
             result: string | null;
+            /**
+             * Story
+             * @description What led to it, oldest first, each step a line
+             */
+            story: components["schemas"]["AskStep"][];
         };
         /**
          * TaskAssignee
@@ -19896,6 +20034,13 @@ export interface components {
              * @description What the one approval says, in their own words; null leaves it as shown
              */
             words?: string | null;
+            /**
+             * Words For
+             * @description The same for several: the words of each approval they changed, by its id
+             */
+            words_for?: {
+                [key: string]: string;
+            };
         };
         /**
          * TaskDelivery
@@ -20189,6 +20334,35 @@ export interface components {
             waiting_for: string | null;
         };
         /**
+         * TaskRewriteRequest
+         * @description What to change in a text GAIA wrote, before the user says yes to it.
+         */
+        TaskRewriteRequest: {
+            /**
+             * Change
+             * @description What to change, as they would say it
+             */
+            change: string;
+            /**
+             * Text
+             * @description The text as it stands now
+             */
+            text: string;
+            /**
+             * To
+             * @description Who it goes to
+             */
+            to?: string | null;
+        };
+        /**
+         * TaskRewriteResponse
+         * @description The text with the change made.
+         */
+        TaskRewriteResponse: {
+            /** Text */
+            text: string;
+        };
+        /**
          * TaskRunCall
          * @description One thing a run did.
          */
@@ -20345,6 +20519,12 @@ export interface components {
             cooldown_seconds: number;
             /** Cron */
             cron: string | null;
+            /**
+             * Every Weeks
+             * @description 2 when it comes every other week
+             * @default 1
+             */
+            every_weeks: number;
             /** Expires At */
             expires_at: string | null;
             /**
@@ -20385,6 +20565,11 @@ export interface components {
              * @description The address another service calls to start the task
              */
             webhook_url: string | null;
+            /**
+             * Weeks From
+             * @description The Monday of a week that counts, when some are skipped
+             */
+            weeks_from: string | null;
         };
         /**
          * TaskUpdateRequest
@@ -23002,8 +23187,10 @@ export type AskDraft = components['schemas']['AskDraft'];
 export type AskFact = components['schemas']['AskFact'];
 export type AskGroup = components['schemas']['AskGroup'];
 export type AskMail = components['schemas']['AskMail'];
+export type AskOption = components['schemas']['AskOption'];
 export type AskReply = components['schemas']['AskReply'];
 export type AsksNotification = components['schemas']['AsksNotification'];
+export type AskStep = components['schemas']['AskStep'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
 export type AtTriggerInput = components['schemas']['AtTriggerInput'];
 export type AuthenticatedUserResponse = components['schemas']['AuthenticatedUserResponse'];
@@ -23507,6 +23694,7 @@ export type OpenWeatherCurrentCondition = components['schemas']['OpenWeatherCurr
 export type OpenWeatherMain = components['schemas']['OpenWeatherMain'];
 export type OpenWeatherSys = components['schemas']['OpenWeatherSys'];
 export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
+export type OptionFact = components['schemas']['OptionFact'];
 export type OwnOnboardingStatus = components['schemas']['OwnOnboardingStatus'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PartialReply = components['schemas']['PartialReply'];
@@ -23697,6 +23885,7 @@ export type StartPairingRequest = components['schemas']['StartPairingRequest'];
 export type StartPairingResponse = components['schemas']['StartPairingResponse'];
 export type StarVoiceRequest = components['schemas']['StarVoiceRequest'];
 export type StateFrame = components['schemas']['StateFrame'];
+export type StepBy = components['schemas']['StepBy'];
 export type Stop = components['schemas']['Stop'];
 export type StopSharingResult = components['schemas']['StopSharingResult'];
 export type StoredIntegrationTool = components['schemas']['StoredIntegrationTool'];
@@ -23752,6 +23941,8 @@ export type TaskNotification = components['schemas']['TaskNotification'];
 export type TaskOrigin = components['schemas']['TaskOrigin'];
 export type TaskProgress = components['schemas']['TaskProgress'];
 export type TaskResponse = components['schemas']['TaskResponse'];
+export type TaskRewriteRequest = components['schemas']['TaskRewriteRequest'];
+export type TaskRewriteResponse = components['schemas']['TaskRewriteResponse'];
 export type TaskRunCall = components['schemas']['TaskRunCall'];
 export type TaskRunListResponse = components['schemas']['TaskRunListResponse'];
 export type TaskRunResponse = components['schemas']['TaskRunResponse'];
@@ -24436,6 +24627,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_rewrite_link_text: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The token after the # of the link */
+                "x-gaia-ask-link": string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskRewriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskRewriteResponse"];
+                };
             };
             /** @description Unprocessable Entity */
             422: {
@@ -40781,6 +41028,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_rewrite_task_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskRewriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskRewriteResponse"];
                 };
             };
             /** @description Unprocessable Entity */

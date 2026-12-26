@@ -1,13 +1,13 @@
 "use client";
 
-import { Calendar03Icon, MoreHorizontalIcon } from "@icons";
-import type { ReactNode } from "react";
+import { Settings01Icon } from "@icons";
+import { type ReactNode, useEffect, useRef } from "react";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
+import { AskDue } from "@/features/tasks/components/asks/AskDue";
 import { StepButton } from "@/features/tasks/components/asks/StepButton";
 import type { DueWords } from "@/features/tasks/model/askModel.types";
-import { cn } from "@/lib/utils";
 
 /** Where this ask stands among all that wait for you. */
 export interface AskPlace {
@@ -20,8 +20,7 @@ export interface AskPlace {
 /** The page every ask is read on: where you are, the question as its title, the rest, and the answers at its foot. */
 export function AskFrame({
   place,
-  happened,
-  question,
+  heading,
   due,
   onClose,
   onDetails,
@@ -29,15 +28,17 @@ export function AskFrame({
   children,
 }: {
   place: AskPlace;
-  happened?: ReactNode;
-  question: string;
+  heading: ReactNode;
   due?: DueWords;
   onClose: () => void;
-  /** Opens the task's own settings. */
+  /** Opens the task's own settings; unset for several tasks at once. */
   onDetails?: () => void;
   dock: ReactNode;
   children: ReactNode;
 }) {
+  // The keys that scroll a page work at once, and a screen reader starts at the top.
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => page.current?.focus({ preventScroll: true }), []);
   return (
     <main className="@container flex h-full w-full flex-col text-ink">
       <div className="flex h-13 shrink-0 items-center justify-between px-4">
@@ -47,12 +48,13 @@ export function AskFrame({
           tone="body"
           hoverTone="ink"
           onPress={onClose}
+          className="text-sm"
         >
           <ChevronLeft className="size-4" />
           Tasks
         </GaiaButton>
         <div className="flex items-center gap-1">
-          <span className="px-2 text-sm tabular-nums text-ink-faint">
+          <span className="px-2 text-sm tabular-nums text-ink-muted">
             {place.at} of {place.of}
           </span>
           {/* A phone has no room for these beside the answers. */}
@@ -72,53 +74,42 @@ export function AskFrame({
           >
             <ChevronRight className="size-4" />
           </StepButton>
+          {onDetails && (
+            <GaiaButton
+              isIconOnly
+              size="sm"
+              variant="quiet"
+              tone="muted"
+              hoverTone="ink"
+              aria-label="Task settings"
+              onPress={onDetails}
+            >
+              <Settings01Icon className="size-4" />
+            </GaiaButton>
+          )}
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <article className="mx-auto w-full max-w-3xl space-y-8 px-5 pt-6 pb-10">
-          <header className="flex items-start justify-between gap-4">
-            <div className="space-y-3">
-              <h1
-                dir="auto"
-                className="text-2xl leading-8 font-medium text-ink-strong wrap-anywhere"
-              >
-                {happened && (
-                  <span className="block text-ink-muted">{happened}</span>
-                )}
-                {question}
-              </h1>
-              {due && (
-                <p
-                  className={cn(
-                    "flex items-center gap-2 text-sm",
-                    due.isPressing ? "text-warning" : "text-ink-muted",
-                  )}
-                >
-                  <Calendar03Icon className="size-4" />
-                  {due.text}
-                </p>
-              )}
-            </div>
-            {onDetails && (
-              <GaiaButton
-                isIconOnly
-                size="sm"
-                variant="quiet"
-                tone="muted"
-                hoverTone="ink"
-                aria-label="Task settings"
-                onPress={onDetails}
-              >
-                <MoreHorizontalIcon className="size-4" />
-              </GaiaButton>
-            )}
+      <div
+        ref={page}
+        tabIndex={-1}
+        className="min-h-0 flex-1 overflow-y-auto mask-b-from-95% outline-none"
+      >
+        <article className="mx-auto w-full max-w-3xl space-y-8 px-5 pt-6 pb-16 text-base leading-6">
+          <header className="space-y-3">
+            <h1
+              dir="auto"
+              className="text-2xl leading-8 font-medium text-pretty text-ink-strong wrap-anywhere"
+            >
+              {heading}
+            </h1>
+            {due && <AskDue due={due} />}
           </header>
-          <div className="space-y-4">{children}</div>
+          {children}
         </article>
       </div>
 
-      <div className="shrink-0 px-4 pt-2 pb-6">{dock}</div>
+      <div className="shrink-0 px-4 pb-6">{dock}</div>
     </main>
   );
 }

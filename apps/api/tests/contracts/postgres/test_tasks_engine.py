@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
@@ -15,17 +15,22 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import resume_paused_for
 
 from app.api.v1.middleware.tiered_rate_limiter import CostBudgetExceededException
+from app.constants.tasks import TaskNeed
 from app.constants.user_activity import ActivityStatus
+from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
+from app.db.repositories.tasks import task_repository
 from app.db.tables.tasks import TaskTriggerRow
 from app.models.agent_config import AgentConfigurableView
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.scheduler_models import DeactivationReason
+from app.models.task_ask_models import AskMail, AskOption, KeptAsk, OptionFact
 from app.models.task_models import (
     RunResult,
     TaskAnswer,
+    TaskAsk,
     TaskDocument,
     TaskEventDocument,
     TaskExtras,
@@ -36,15 +41,17 @@ from app.models.wait_models import WaitDocument
 from app.models.workflow_execution_models import RunEndReason
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
 from app.services.conversation_service import get_or_create_task_conversation
-from app.services.question_service import ask_question, resume_with_answer
+from app.services.question_service import ask_for_task, ask_question, resume_with_answer
 from app.services.tasks import writing
 from app.services.tasks.engine import checks, running
 from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.finishing import begin, close_lost, finish, stay_alive
 from app.services.tasks.engine.pausing import pause_for
+from app.services.tasks.engine.prompt import brief_run
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import run_now, start_due
 from app.services.tasks.reading import require_task
+from app.services.tasks.story import pasts_of, story_of
 from app.utils.errors import AppError
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
@@ -701,6 +708,81 @@ async def test_new_mail_on_a_followed_thread_is_read_while_a_question_is_open(
     assert await resume_with_answer(question, "The work one", "reply")
 
 
+async def test_a_run_that_never_asked_is_told_what_stood_beside_the_question(
+    db: AsyncEngine,
+) -> None:
+    """Regression: after a plain yes to a question code had asked, GAIA asked what the yes was about."""
+    task = await _make()
+    found = await task_repository.get(task, user_id=ME)
+    assert found is not None
+    chat = await get_or_create_task_conversation(ME, task, found.title)
+    question = await ask_for_task(found, chat, "Say yes?", about="Jo")
+    message = AskMail(
+        app="slack", from_name="Jo", said="Friday off?", body="Can I take Friday off?"
+    )
+    fact = OptionFact(label="Price", value="$2,100")
+    await task_ask_repository.keep(
+        KeptAsk(
+            user_id=ME,
+            task_id=task,
+            happened="Jo wants Friday off",
+            question="Say yes?",
+            because="Nobody else is away",
+            mail=message,
+            options=[AskOption(name="Riverside", facts=[fact])],
+        )
+    )
+
+    assert await resume_with_answer(question, "Yes", "reply", typed="Yes")
+    assert await start_due(datetime.now(UTC)) == 1
+    (event,) = await task_event_repository.of_run((await _live(task)).id)
+    answer = TaskAnswer.model_validate(event.payload)
+    assert answer.conversation_id is None
+    assert answer.shown is not None
+    for seen in (
+        "Jo wants Friday off",
+        "Nobody else is away",
+        message.body,
+        "Riverside: Price $2,100",
+    ):
+        assert seen in answer.shown
+    prompt = await brief_run(found, await _live(task), [], opens_with=answer)
+    assert prompt.startswith(f"{answer.note}\n\n{answer.shown}")
+
+
+async def test_the_next_question_still_shows_the_message_and_what_was_answered(
+    db: AsyncEngine,
+) -> None:
+    task = await _make()
+    found = await require_task(ME, task)
+    chat = await get_or_create_task_conversation(ME, task, found.title)
+    message = AskMail(
+        app="slack", from_name="Jo", said="Friday off?", body="Can I take Friday off?"
+    )
+    first = KeptAsk(user_id=ME, task_id=task, happened="Jo asks", question="Say yes?", mail=message)
+    await task_ask_repository.keep(first)
+    for n in range(5):
+        question = await ask_for_task(found, chat, "Say yes?", about="Jo")
+        assert await resume_with_answer(question, f"Yes {n}", "reply")
+    await task_ask_repository.keep(
+        first.model_copy(update={"mail": None, "question": "Send this?"})
+    )
+
+    past = (await pasts_of(ME, [task]))[task]
+    assert past.mail == message
+    assert [step.did for step in past.answered] == [f"answered “Yes {n}”" for n in (2, 3, 4)]
+    ask = TaskAsk(
+        task_id=task,
+        kind=TaskNeed.APPROVAL,
+        id="a",
+        prompt="Send this?",
+        asked_at=datetime.now(UTC),
+    )
+    began, *since = story_of(found, ask, past)
+    assert (began.name, began.did) == ("Jo", "messaged you on Slack")
+    assert since == past.answered
+
+
 async def test_answering_on_two_devices_goes_on_once(db: AsyncEngine) -> None:
     task = await _make()
     question = await _ask(task)
@@ -865,3 +947,25 @@ async def test_a_repeat_that_has_run_its_course_is_done(db: AsyncEngine) -> None
     assert done.completed_at is not None
     assert done.completed_by is not None
     assert done.completed_by.value == "gaia"
+
+
+async def test_every_other_week_starts_in_the_weeks_that_count_and_keeps_to_them(
+    db: AsyncEngine,
+) -> None:
+    monday = (NOW + timedelta(days=14 - NOW.weekday())).date()
+    task = await _make(
+        {
+            "kind": "schedule",
+            "cron": "0 9 * * 1",
+            "timezone": "UTC",
+            "every_weeks": 2,
+            "weeks_from": (monday + timedelta(days=2)).isoformat(),
+        }
+    )
+    trigger = await _trigger(task)
+    # The Wednesday they named is past that week's Monday, so its first time is two weeks on.
+    first = datetime.combine(monday + timedelta(weeks=2), time(9), tzinfo=UTC)
+    assert (trigger.every_weeks, trigger.weeks_from, trigger.next_fire_at) == (2, monday, first)
+
+    assert await start_due(first) == 1
+    assert (await _trigger(task)).next_fire_at == first + timedelta(weeks=2)

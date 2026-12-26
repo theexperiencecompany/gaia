@@ -12,12 +12,14 @@ from arq.connections import ArqRedis
 from fakeredis.aioredis import FakeRedis
 import pytest
 
+from app.config.settings import settings
 from app.constants.briefing import BriefItemSource
 from app.constants.browser import HandoffMode
 from app.constants.chat import ConversationSource
 from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_RETRY_DELAY,
+    TASKS_PATH,
     LinkPurpose,
     NotificationChannel,
     NotificationKind,
@@ -54,6 +56,8 @@ CTX: ArqJobContext = {"job_id": "batch-1"}
 LAST_TRY: ArqJobContext = {"job_id": "batch-1", "job_try": ASK_BATCH_MAX_TRIES}
 CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
 BROWSER_LINK = TellLink(purpose=LinkPurpose.LIVE_BROWSER, url="https://live.test/u")
+#: Under anything a task asks in a chat app: the page that goes through all of it.
+GO_THROUGH = TellLink(purpose=LinkPurpose.OPEN_TASKS, url=f"{settings.FRONTEND_URL}{TASKS_PATH}")
 CHAT_LINK = TellLink(purpose=LinkPurpose.OPEN_CHAT, url="https://gaia.test/c/chat-1")
 
 
@@ -243,7 +247,7 @@ async def test_five_asks_inside_one_window_are_one_tell_with_every_question_in_o
         f"Question {n}?" for n in range(1, 6)
     ]
     assert {f.answered for f in tell.facts if isinstance(f, QuestionAsk)} == {AskedWhere.REPLY_HERE}
-    assert tell.links == ()
+    assert tell.links == (GO_THROUGH,)
     assert sorted(world.announced) == sorted(wid(n) for n in range(1, 6))
 
 
@@ -547,6 +551,7 @@ async def test_three_runs_hitting_the_same_signed_out_integration_are_one_sign_i
         TellLink(
             purpose=LinkPurpose.RECONNECT, url="/integrations?connect=posthog", name="PostHog"
         ),
+        GO_THROUGH,
     )
     assert sorted(world.announced) == sorted(sid(n) for n in (1, 2, 3))
 
@@ -811,7 +816,7 @@ async def test_a_reply_ask_with_its_question_is_answered_by_a_reply_in_the_chat_
     [step] = tell.facts
     assert isinstance(step, BrowserAsk)
     assert step.answered is AskedWhere.REPLY_HERE
-    assert tell.links == ()
+    assert tell.links == (GO_THROUGH,)
 
 
 def _reply_step(mode: HandoffMode = HandoffMode.REPLY) -> PendingHandoffAsk:

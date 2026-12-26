@@ -42,14 +42,15 @@ async def todo_runs_reported(
 async def nothing_to_report(
     log: ConversationLog, conversation_id: str, user_id: str, batch: Batch
 ) -> bool:
-    """Return whether batch is only work with nothing for the user yet.
+    """Return whether batch is only work that needs no reply written.
 
-    That is a task run that declared it found nothing; any other input needs a reply.
+    That is a task run that declared it found nothing, or one that ended on a question, which
+    reaches the user in the run's own words; any other input needs a reply.
     """
     silent_todos = {
         work.id
         for work, _run in await todo_runs_reported(log, conversation_id, user_id, batch)
-        if work.nothing_for_user
+        if work.nothing_for_user or work.awaits_decision
     }
     return all(
         isinstance(logged.entry, WorkFinished) and logged.entry.id in silent_todos

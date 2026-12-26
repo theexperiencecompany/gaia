@@ -5,6 +5,7 @@ import { FilterHorizontalIcon, WebhookIcon } from "@icons";
 import { getLocalTimeZone, parseDate, Time } from "@internationalized/date";
 import { toneVariants } from "@shared/cards/tone";
 import { describeCron } from "@shared/utils/cron";
+import { format } from "date-fns";
 import { useLocale } from "next-intl";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { I18nProvider } from "react-aria-components";
@@ -18,6 +19,7 @@ import { shapeVariants } from "@/components/shared/shape";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import EventPane from "@/features/tasks/components/EventPane";
 import { EDITOR_FIELD } from "@/features/tasks/components/editorField";
+import PickMenu from "@/features/tasks/components/PickMenu";
 import { PropertyRow } from "@/features/tasks/components/PropertyRow";
 import Segmented from "@/features/tasks/components/Segmented";
 import { TimezoneAutocomplete } from "@/features/tasks/components/TimezoneAutocomplete";
@@ -34,13 +36,18 @@ import { watchEndsLabel } from "@/features/tasks/model/watchModel";
 import {
   DEFAULT_REPEAT,
   endsLabel,
+  firstTimes,
   fromCron,
   inDays,
   NO_WHEN,
+  nextOf,
   onDate,
   onSchedule,
   type Repeat,
   toCron,
+  type WeekCount,
+  weekOf,
+  weeksLabel,
 } from "@/features/tasks/model/whenModel";
 import { getUserHomeTimezone } from "@/lib/timezone";
 import { cn } from "@/lib/utils";
@@ -280,6 +287,64 @@ const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 /** The last day every month has; a later one is skipped in shorter months. */
 const LAST_COMMON_DAY = 28;
 
+/** How far apart the weeks a repeat runs in are offered; one GAIA set to another number is listed too. */
+const WEEK_COUNTS = [1, 2, 3, 4, 6, 8, 12];
+
+/** Which weeks a weekly repeat runs in, and which of them comes first. */
+function WeeksField({
+  repeat,
+  count,
+  onChange,
+}: {
+  repeat: Repeat;
+  count: WeekCount;
+  onChange: (count: WeekCount) => void;
+}) {
+  const everyWeeks = count.everyWeeks ?? 1;
+  const offered = [...new Set([...WEEK_COUNTS, everyWeeks])].sort(
+    (a, b) => a - b,
+  );
+  const next = nextOf(repeat, everyWeeks, count.weeksFrom);
+  const dayOf = (date: Date) => format(date, "EEE, MMM d");
+  return (
+    <>
+      <Field label="Weeks">
+        <PickMenu
+          label="Weeks"
+          summary={weeksLabel(everyWeeks)}
+          options={offered.map((weeks) => ({
+            id: String(weeks),
+            label: weeksLabel(weeks),
+          }))}
+          selected={[String(everyWeeks)]}
+          isMultiple={false}
+          onPick={(id) =>
+            onChange({
+              everyWeeks: Number(id),
+              weeksFrom: weekOf(firstTimes(repeat, 1)[0]),
+            })
+          }
+        />
+      </Field>
+      {everyWeeks > 1 && (
+        <Field label="Next one">
+          <PickMenu
+            label="Next one"
+            summary={dayOf(next)}
+            options={firstTimes(repeat, everyWeeks).map((time) => ({
+              id: weekOf(time),
+              label: dayOf(time),
+            }))}
+            selected={[weekOf(next)]}
+            isMultiple={false}
+            onPick={(weeksFrom) => onChange({ everyWeeks, weeksFrom })}
+          />
+        </Field>
+      )}
+    </>
+  );
+}
+
 type Zone = { value: string; label: string; offset: string };
 
 /** Every zone, worked out once: about 400 of them, each formatted for its offset. */
@@ -340,13 +405,13 @@ function RepeatPane({
   const parsed = fromCron(cron);
   const [isCustom, setIsCustom] = useState(parsed === null);
   const repeat = parsed ?? DEFAULT_REPEAT;
-  const set = (patch: Partial<Repeat>) =>
-    onChange(onSchedule(toCron({ ...repeat, ...patch }), timezone));
+  const set = (patch: Partial<Repeat>, count: WeekCount = when) =>
+    onChange(onSchedule(toCron({ ...repeat, ...patch }), timezone, count));
   const zone = forGaia && (
     <Field label="Timezone">
       <TimezoneField
         timezone={timezone}
-        onChange={(next) => onChange(onSchedule(cron, next))}
+        onChange={(next) => onChange(onSchedule(cron, next, when))}
       />
     </Field>
   );
@@ -358,7 +423,7 @@ function RepeatPane({
           aria-label="Cron expression"
           value={cron}
           onChange={(event) =>
-            onChange(onSchedule(event.target.value, timezone))
+            onChange(onSchedule(event.target.value, timezone, when))
           }
           placeholder="0 9 * * 1-5"
           className={inputVariants({
@@ -442,6 +507,13 @@ function RepeatPane({
       )}
 
       <div className="space-y-2">
+        {repeat.every === "week" && (
+          <WeeksField
+            repeat={repeat}
+            count={when}
+            onChange={(count) => set({}, count)}
+          />
+        )}
         <Field label="Time">
           <ClockField
             hour={repeat.hour}

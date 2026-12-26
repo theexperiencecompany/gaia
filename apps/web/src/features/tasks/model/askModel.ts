@@ -1,10 +1,11 @@
-import type { AskFact, AskGroup } from "@shared/api/generated";
+import type { AskFact, AskGroup, AskOption } from "@shared/api/generated";
 import { format, parseISO } from "date-fns";
 
 import type {
   AskGroupView,
   AskItem,
   AskingTask,
+  AskWords,
   DueWords,
   QuickReplies,
   TextPart,
@@ -32,14 +33,6 @@ const dueOf = (task: Task): TaskWhen | undefined =>
 const nearestFirst = (a: Task, b: Task) =>
   (dueOf(a)?.order ?? Number.POSITIVE_INFINITY) -
     (dueOf(b)?.order ?? Number.POSITIVE_INFINITY) || 0;
-
-/** The one text a yes puts in front of somebody, as GAIA wrote it: yours to change first. */
-export const writtenText = ({ ask }: AskingTask): string | undefined => {
-  if (ask.draft) return ask.draft.body;
-  if (ask.actions.length !== 1) return undefined;
-  const texts = ask.actions[0].details.flatMap(({ written }) => written ?? []);
-  return texts.length === 1 ? texts[0] : undefined;
-};
 
 export const isQuickReplies = (item: AskItem): item is QuickReplies =>
   "replies" in item;
@@ -71,12 +64,53 @@ export function groupsOf(tasks: AskingTask[]): AskGroupView[] {
   }).filter((group) => group.items.length > 0);
 }
 
-export const quickRepliesLine = ({ replies }: QuickReplies) =>
-  `${replies.length} people need a short answer.`;
-export const QUICK_REPLIES_QUESTION = "Read what I wrote?";
+/** A sentence as a heading: without its full stop, unless that ends an abbreviation such as p.m. */
+const asHeading = (sentence: string) =>
+  sentence.replace(/(?<![\s.]\p{L})\.$/u, "");
 
-export const sendLabel = (ticked: number, all: number) =>
-  ticked === all ? `Send all ${all}` : `Send ${ticked}`;
+/**
+ * An ask in the order it is read: what it is about, then what is asked. What somebody else wants is
+ * what it is about; of a task you gave GAIA, that is the name you know it by.
+ */
+export function wordsOf(item: AskItem): AskWords {
+  if (isQuickReplies(item)) return quickWords(item);
+  const { title, ask } = item;
+  const { happened, prompt: question } = ask;
+  if (happened && (ask.mail || ask.draft))
+    return { about: asHeading(happened), question };
+  return { about: title, happened: happened ?? undefined, question };
+}
+
+/** Names said out before the rest become a count. */
+const NAMES_SAID = 3;
+
+function quickWords({ replies }: QuickReplies): AskWords {
+  const names = replies.map(({ ask }) => ask.draft?.call_name ?? "");
+  const said = names.slice(0, NAMES_SAID);
+  const left = names.length - said.length;
+  return {
+    about: `${replies.length} people need a short answer`,
+    happened: `${said.join(", ")}${left > 0 ? ` and ${left} more` : ""}.`,
+    question: "Read what I wrote?",
+  };
+}
+
+/** What there is to pick from; facts are there only when GAIA compared them. */
+export const optionsOf = ({ ask }: AskingTask): AskOption[] =>
+  ask.options && ask.options.length > 0
+    ? ask.options
+    : ask.choices.map((name) => ({ name, facts: [] }));
+
+const YES_NO = ["yes", "no"];
+
+/** A question a yes or a no answers, which are buttons and not something to pick from. */
+export const isYesNo = (task: AskingTask) => {
+  const answers = optionsOf(task).map(({ name }) => name.toLowerCase());
+  return (
+    answers.length === YES_NO.length &&
+    YES_NO.every((answer) => answers.includes(answer))
+  );
+};
 
 /** "Today by 12 PM", "By Friday", "By January 5"; unset when nothing is due. */
 export function dueWords(task: Task): DueWords | undefined {

@@ -1,9 +1,23 @@
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
+import type { QuickAnswer } from "@/features/tasks/hooks/useQuickAnswer";
+import { areMessages } from "@/features/tasks/model/actionModel";
+import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+
+/** What you did to an ask on its page before you say yes. */
+export interface AskEdits {
+  words?: string;
+  own?: Readonly<Record<string, string>>;
+  picked?: string;
+  /** GAIA is changing a text of it, so what would go out is not what you asked for yet. */
+  isChanging?: boolean;
+}
 
 export interface AskButton {
   label: string;
   onPress: () => void;
+  /** It needs something of you first, which its label says. */
+  isDisabled?: boolean;
 }
 
 /** Nothing on its card can put it right: a page GAIA can't see, a start that is gone, an app nobody named. */
@@ -12,28 +26,63 @@ export const isFixedInSettings = ({ ask }: AskingTask) =>
   ask.kind === "broken_link" ||
   ((ask.kind === "connect" || ask.kind === "reconnect") && !ask.connects);
 
-/** The one thing an ask wants from you; unset when it is answered in words or by picking. */
+/** What opens the settings that put it right. */
+function fixLabel({ ask: { kind } }: AskingTask) {
+  if (kind === "blind") return "Change where it looks";
+  return kind === "broken_link" ? "Choose when it starts" : "Fix it";
+}
+
+/** "Send it", "Send all 10", "Yes to 3": a yes or no to what is still ticked, by what it does. */
+export function decideLabel(
+  word: "yes" | "no",
+  { ask: { actions } }: AskingTask,
+  ticked: number,
+): string {
+  const areSent = areMessages(actions);
+  if (ticked === 0) return areSent ? "Tick what to send" : "Tick what to do";
+  const isAll = ticked === actions.length;
+  if (areSent && word === "no")
+    return isAll ? "Don't send" : `Don't send ${ticked}`;
+  const isOne = actions.length === 1;
+  const count = isAll ? `all ${ticked}` : `${ticked}`;
+  if (areSent) return isOne ? "Send it" : `Send ${count}`;
+  const said = word === "yes" ? "Yes" : "No";
+  return isOne ? said : `${said} to ${count}`;
+}
+
+/** The one thing an ask wants from you; unset when it is answered in words. */
 export function mainButton(
   task: AskingTask,
   answer: AskAnswer,
-  /** What it says in your own words, while you are changing it. */
-  words: string | undefined,
+  { words, own, picked, isChanging }: AskEdits,
   /** Opens the task's settings, where some things are put right. */
   onFix: () => void,
 ): AskButton | undefined {
   const { ask } = task;
-  if (isFixedInSettings(task)) return { label: "Fix it", onPress: onFix };
+  if (isFixedInSettings(task)) return { label: fixLabel(task), onPress: onFix };
   switch (ask.kind) {
     case "draft":
       return {
         label: `Send to ${ask.draft?.call_name ?? "them"}`,
         onPress: () => void answer.send(words),
+        isDisabled: isChanging,
       };
-    case "approval":
-      if (answer.ticks.ticked.length === 0) return undefined;
+    case "approval": {
+      const ticked = answer.ticks.ticked.length;
       return {
-        label: decideLabel("Yes", task, answer),
-        onPress: () => void answer.decide("approve", words),
+        label: decideLabel("yes", task, ticked),
+        onPress: () => void answer.decide("approve", own),
+        isDisabled: isChanging || ticked === 0,
+      };
+    }
+    case "question":
+      if (isYesNo(task))
+        return { label: "Yes", onPress: () => void answer.reply("Yes") };
+      if (optionsOf(task).length === 0) return undefined;
+      return {
+        label: picked ? `Answer: ${picked}` : "Choose one",
+        onPress: () => picked && void answer.reply(picked),
+        isDisabled: !picked,
       };
     case "read":
       return { label: "Mark as read", onPress: () => void answer.markRead() };
@@ -48,27 +97,17 @@ export function mainButton(
   }
 }
 
-/** "Yes" to one thing, "Yes to all 10", "Yes to 8" once two are unticked. */
-const decideLabel = (
-  word: "Yes" | "No",
-  { ask: { actions } }: AskingTask,
-  { ticks: { ticked } }: AskAnswer,
-) => {
-  if (actions.length < 2) return word;
-  return ticked.length === actions.length
-    ? `${word} to all ${actions.length}`
-    : `${word} to ${ticked.length}`;
-};
-
 /** The no beside that yes; unset when there is nothing to refuse. */
 export function denyButton(
   task: AskingTask,
   answer: AskAnswer,
 ): AskButton | undefined {
-  if (task.ask.kind !== "approval" || answer.ticks.ticked.length === 0)
-    return undefined;
+  if (task.ask.kind === "question" && isYesNo(task))
+    return { label: "No", onPress: () => void answer.reply("No") };
+  const ticked = answer.ticks.ticked.length;
+  if (task.ask.kind !== "approval" || ticked === 0) return undefined;
   return {
-    label: decideLabel("No", task, answer),
+    label: decideLabel("no", task, ticked),
     onPress: () => void answer.decide("deny"),
   };
 }
@@ -76,3 +115,17 @@ export function denyButton(
 /** Whether an ask can wait for tomorrow: a yes or no to a call GAIA is stopped at cannot. */
 export const canWait = ({ ask }: AskingTask) =>
   ask.kind === "draft" || (ask.kind === "question" && ask.happened !== null);
+
+/** The one press that sends the short replies still ticked. */
+export function quickButton(
+  { ticks: { ticked }, isChanging, send }: QuickAnswer,
+  all: number,
+): AskButton {
+  const count = ticked.length;
+  const label = count === all ? `Send all ${all}` : `Send ${count}`;
+  return {
+    label: count === 0 ? "Tick what to send" : label,
+    onPress: () => void send(),
+    isDisabled: isChanging || count === 0,
+  };
+}

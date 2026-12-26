@@ -266,7 +266,9 @@ def _moved_on(
 ) -> TaskTriggerUpdate:
     """Return where a trigger stands once it has fired: its next time, or its end."""
     fires = trigger.fire_count + (not is_missed)
-    upcoming = next_time(trigger.cron, timezone, now) if trigger.cron is not None else None
+    upcoming = (
+        next_time(trigger.cron, timezone, now, trigger.weeks) if trigger.cron is not None else None
+    )
     is_spent = (
         trigger.kind is TriggerKind.AT
         or (trigger.max_fires is not None and fires >= trigger.max_fires)

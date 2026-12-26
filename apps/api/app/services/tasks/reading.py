@@ -26,6 +26,7 @@ from app.models.task_models import (
     LatestRun,
     TaskDocument,
     TaskParts,
+    TaskPast,
     TaskProgress,
     TaskRunDocument,
     TaskTriggerDocument,
@@ -44,6 +45,7 @@ from app.services.tasks.asks import asks_of, shown_ask, shown_fix
 from app.services.tasks.errors import task_not_found
 from app.services.tasks.run_steps import steps_of
 from app.services.tasks.state import delivery_of, is_repeating, need_of, state_of
+from app.services.tasks.story import pasts_of, story_of
 from app.utils.timezone import Timezone
 
 _FAILED = "failed"
@@ -165,6 +167,7 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
         triggers=await task_trigger_repository.for_tasks(user_id, ids),
         apps=await task_repository.apps(user_id, ids, with_heard=True),
         asks=asks,
+        pasts=await pasts_of(user_id, [task.id for task in tasks if task.id in asks]),
         # A yes is held for less than this and has an undo of its own, so these are GAIA's alone.
         going_out=await task_ask_repository.going_out(user_id, now + SEND_HOLD),
         zone=(await resolve_user_timezone(user_id)).tzinfo if asks else UTC,
@@ -186,7 +189,9 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     needs = None if is_put_off else need_of(task, triggers, apps, ask, now)
     shown = None
     if ask is not None and ask.kind is needs:
-        shown = shown_ask(task, ask, parts.zone, now)
+        shown = shown_ask(task, ask, parts.zone, now).model_copy(
+            update={"story": story_of(task, ask, parts.pasts.get(task.id, TaskPast()))}
+        )
     elif needs is not None:
         shown = shown_fix(task, needs, apps, triggers)
     return TaskResponse(

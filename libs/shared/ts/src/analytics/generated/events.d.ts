@@ -155,6 +155,7 @@ export type ServerEventName =
   | "task:app_learner_provisioned"
   | "task:ask_answered"
   | "task:ask_put_off"
+  | "task:ask_rewritten"
   | "task:created"
   | "task:deleted"
   | "task:finished"
@@ -1664,6 +1665,11 @@ export interface EventProperties {
     "is_reworded": boolean;
   };
   "task:ask_put_off": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "task:ask_rewritten": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";

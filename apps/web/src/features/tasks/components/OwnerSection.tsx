@@ -92,7 +92,7 @@ export default function OwnerSection({
       }
     >
       {isEmpty && (
-        <p className="px-2 py-2 text-sm leading-5 text-ink-faint">
+        <p className="px-2 py-2 text-sm leading-5 text-ink-muted">
           {view.app === "all"
             ? emptyLine
             : `Nothing here uses ${appName(view.app)}.`}

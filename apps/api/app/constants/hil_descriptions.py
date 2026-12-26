@@ -8,6 +8,7 @@ falls back to its humanised name, a title-like argument and its short arguments
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+import re
 
 from app.constants.browser import (
     SUBMIT_KIND_ARGUMENT,
@@ -18,6 +19,8 @@ from app.constants.browser import (
 
 _TO_RECIPIENTS = " to {recipients}"
 _TITLE = " {title}"
+#: "C08ABCDEF12": a channel or a person as Slack numbers them.
+_SLACK_ID = re.compile(r"[CDGUW][A-Z0-9]+")
 
 
 class DetailRole(StrEnum):
@@ -46,6 +49,8 @@ class DetailField:
     role: DetailRole = DetailRole.OTHER
     #: What a value is called to the person deciding, where the argument's own word is a code.
     words: Mapping[str, str] = field(default_factory=dict)
+    #: A value like this is an app's own id: it stays a detail, for no sentence can name it.
+    code: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -114,9 +119,9 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "GMAIL_DELETE_DRAFT": ToolDescription("Delete an email draft", ("delete an email draft",)),
     "SLACK_SEND_MESSAGE": ToolDescription(
         "Send a Slack message",
-        ("send a Slack message",),
+        ("send a Slack message", " to {recipients}"),
         (
-            DetailField("Channel", ("channel",)),
+            DetailField("Channel", ("channel",), DetailRole.RECIPIENTS, code=_SLACK_ID),
             DetailField(
                 "Message", ("markdown_text", "text", "blocks[].text.text"), DetailRole.CONTENT
             ),

@@ -1,4 +1,7 @@
-import type { LinkAnswerRequest } from "@shared/api/generated";
+import type {
+  LinkAnswerRequest,
+  TaskRewriteRequest,
+} from "@shared/api/generated";
 
 import { api } from "@/lib/api/typed";
 
@@ -14,5 +17,14 @@ export const askLinkApi = {
       header: { "x-gaia-ask-link": token },
       path: { task_id: taskId },
       body,
+    }),
+
+  /** Changes one text on a card the way they say; nothing is sent. Whoever asked says when it fails. */
+  rewrite: (token: string, taskId: string, body: TaskRewriteRequest) =>
+    api.post(`${LINK}/{task_id}/rewrite`, {
+      header: { "x-gaia-ask-link": token },
+      path: { task_id: taskId },
+      body,
+      silent: true,
     }),
 };

@@ -675,6 +675,17 @@
       "ApprovalDescription": {
         "description": "A gated call in plain words, rendered the same by web and bot cards.",
         "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
           "action": {
             "title": "Action",
             "type": "string"
@@ -696,6 +707,17 @@
           "headline": {
             "title": "Headline",
             "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
           }
         },
         "required": [
@@ -1726,6 +1748,28 @@
       "AskAction": {
         "description": "One thing GAIA does only once the user allows it.",
         "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
+          "app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App"
+          },
           "details": {
             "items": {
               "$ref": "#/components/schemas/ApprovalDetail"
@@ -1740,11 +1784,25 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
           }
         },
         "required": [
           "id",
           "headline",
+          "app",
+          "to",
+          "about",
           "details"
         ],
         "title": "AskAction",
@@ -1872,8 +1930,13 @@
         "type": "string"
       },
       "AskMail": {
-        "description": "The mail an ask is about, as it came in.",
+        "description": "What somebody wrote that an ask is about, as it came in: a mail, or a message in another app.",
         "properties": {
+          "app": {
+            "default": "gmail",
+            "title": "App",
+            "type": "string"
+          },
           "at": {
             "anyOf": [
               {
@@ -1900,12 +1963,36 @@
           }
         },
         "required": [
+          "app",
           "from_name",
           "said",
           "body",
           "at"
         ],
         "title": "AskMail",
+        "type": "object"
+      },
+      "AskOption": {
+        "description": "One answer to a question, with what tells it from the others.",
+        "properties": {
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/OptionFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "facts"
+        ],
+        "title": "AskOption",
         "type": "object"
       },
       "AskReply": {
@@ -1952,6 +2039,85 @@
           "said"
         ],
         "title": "AskReply",
+        "type": "object"
+      },
+      "AskStep": {
+        "description": "One thing that led to an ask, as a line that opens to all of it.",
+        "properties": {
+          "app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "by": {
+            "$ref": "#/components/schemas/StepBy"
+          },
+          "did": {
+            "title": "Did",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Said"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "by",
+          "name",
+          "app",
+          "did",
+          "said",
+          "text",
+          "at"
+        ],
+        "title": "AskStep",
         "type": "object"
       },
       "AsksNotification": {
@@ -15347,6 +15513,16 @@
             ],
             "description": "With a yes, the text in their own words; with say, what they tell GAIA",
             "title": "Words"
+          },
+          "words_for": {
+            "additionalProperties": {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "description": "With a yes to several, the words of each approval they changed, by its id",
+            "title": "Words For",
+            "type": "object"
           }
         },
         "required": [
@@ -21167,6 +21343,27 @@
         "title": "OpenWeatherWind",
         "type": "object"
       },
+      "OptionFact": {
+        "description": "One thing that tells an option from the others.",
+        "properties": {
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "OptionFact",
+        "type": "object"
+      },
       "OwnOnboardingStatus": {
         "description": "GET /onboarding/status: the same, and whether the user has ever used GAIA.",
         "properties": {
@@ -25869,6 +26066,14 @@
             "title": "Cron",
             "type": "string"
           },
+          "every_weeks": {
+            "default": 1,
+            "description": "2 starts it every other week; more than 1 needs a cron of weekdays alone",
+            "maximum": 52.0,
+            "minimum": 1.0,
+            "title": "Every Weeks",
+            "type": "integer"
+          },
           "expires_at": {
             "anyOf": [
               {
@@ -25909,6 +26114,19 @@
               }
             ],
             "title": "Timezone"
+          },
+          "weeks_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A day of a week that counts, or the first day it may start; null counts from its next time",
+            "title": "Weeks From"
           }
         },
         "required": [
@@ -28178,6 +28396,16 @@
         "title": "StateFrame",
         "type": "object"
       },
+      "StepBy": {
+        "description": "Who did a step of an ask's story.",
+        "enum": [
+          "them",
+          "you",
+          "gaia"
+        ],
+        "title": "StepBy",
+        "type": "string"
+      },
       "Stop": {
         "description": "Which button was pressed; a mail app's one-click names neither and means TOPIC.",
         "enum": [
@@ -29541,6 +29769,18 @@
             "description": "What GAIA does once they did",
             "title": "After"
           },
+          "app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id of the app it came from or acts in, for its mark",
+            "title": "App"
+          },
           "because": {
             "anyOf": [
               {
@@ -29597,6 +29837,18 @@
             "title": "Facts",
             "type": "array"
           },
+          "found": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What GAIA has or did before it asked, as markdown",
+            "title": "Found"
+          },
           "group": {
             "$ref": "#/components/schemas/AskGroup",
             "description": "What they have to do about it"
@@ -29631,6 +29883,14 @@
             ],
             "description": "The mail it is about, as it came in"
           },
+          "options": {
+            "description": "The choices side by side, when facts tell them apart",
+            "items": {
+              "$ref": "#/components/schemas/AskOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
           "problem": {
             "anyOf": [
               {
@@ -29659,6 +29919,14 @@
             ],
             "description": "What GAIA made for them to read, as markdown",
             "title": "Result"
+          },
+          "story": {
+            "description": "What led to it, oldest first, each step a line",
+            "items": {
+              "$ref": "#/components/schemas/AskStep"
+            },
+            "title": "Story",
+            "type": "array"
           }
         },
         "required": [
@@ -29669,6 +29937,10 @@
           "prompt",
           "because",
           "mail",
+          "app",
+          "story",
+          "found",
+          "options",
           "facts",
           "draft",
           "result",
@@ -30001,6 +30273,16 @@
             ],
             "description": "What the one approval says, in their own words; null leaves it as shown",
             "title": "Words"
+          },
+          "words_for": {
+            "additionalProperties": {
+              "maxLength": 20000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "description": "The same for several: the words of each approval they changed, by its id",
+            "title": "Words For",
+            "type": "object"
           }
         },
         "required": [
@@ -30919,6 +31201,59 @@
         "title": "TaskResponse",
         "type": "object"
       },
+      "TaskRewriteRequest": {
+        "additionalProperties": false,
+        "description": "What to change in a text GAIA wrote, before the user says yes to it.",
+        "properties": {
+          "change": {
+            "description": "What to change, as they would say it",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Change",
+            "type": "string"
+          },
+          "text": {
+            "description": "The text as it stands now",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it goes to",
+            "title": "To"
+          }
+        },
+        "required": [
+          "text",
+          "change"
+        ],
+        "title": "TaskRewriteRequest",
+        "type": "object"
+      },
+      "TaskRewriteResponse": {
+        "description": "The text with the change made.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TaskRewriteResponse",
+        "type": "object"
+      },
       "TaskRunCall": {
         "description": "One thing a run did.",
         "properties": {
@@ -31346,6 +31681,12 @@
             ],
             "title": "Cron"
           },
+          "every_weeks": {
+            "default": 1,
+            "description": "2 when it comes every other week",
+            "title": "Every Weeks",
+            "type": "integer"
+          },
           "expires_at": {
             "anyOf": [
               {
@@ -31502,6 +31843,19 @@
             ],
             "description": "The address another service calls to start the task",
             "title": "Webhook Url"
+          },
+          "weeks_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Monday of a week that counts, when some are skipped",
+            "title": "Weeks From"
           }
         },
         "required": [
@@ -31512,6 +31866,8 @@
           "run_at",
           "cron",
           "timezone",
+          "every_weeks",
+          "weeks_from",
           "next_fire_at",
           "trigger_name",
           "integration_id",
@@ -38426,6 +38782,90 @@
           }
         },
         "summary": "Answer Link Ask",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/asks/link/{task_id}/rewrite": {
+      "post": {
+        "description": "Change one text on a card the way they say; nothing is sent, and nothing is kept until they say yes.",
+        "operationId": "tasks_rewrite_link_text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The token after the # of the link",
+            "in": "header",
+            "name": "x-gaia-ask-link",
+            "required": true,
+            "schema": {
+              "description": "The token after the # of the link",
+              "title": "X-Gaia-Ask-Link",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskRewriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRewriteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Rewrite Link Text",
         "tags": [
           "Tasks"
         ]
@@ -59686,6 +60126,79 @@
           }
         },
         "summary": "Mark Task Result Read",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/rewrite": {
+      "post": {
+        "description": "Change one text GAIA wrote the way the user says; nothing is sent, and nothing is kept until they say yes.",
+        "operationId": "tasks_rewrite_task_text",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskRewriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskRewriteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Rewrite Task Text",
         "tags": [
           "Tasks"
         ]

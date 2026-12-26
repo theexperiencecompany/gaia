@@ -41,6 +41,15 @@ describe("what starts a task", () => {
       },
     ],
     [
+      "a repeat that skips weeks, with the week it counts from",
+      {
+        cron: "0 17 * * 5",
+        every_weeks: 2,
+        weeks_from: "2027-01-11",
+      },
+      { cron: "0 17 * * 5", every_weeks: 2, weeks_from: "2027-01-11" },
+    ],
+    [
       "a repeat's last day",
       { cron: "0 8 * * *", expires_at: "2027-03-31T18:29:59.999Z" },
       { cron: "0 8 * * *", expires_at: "2027-03-31T18:29:59.999Z" },

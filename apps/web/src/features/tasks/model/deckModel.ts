@@ -1,38 +1,23 @@
 import type { LinkAnswerRequest } from "@shared/api/generated";
 
 import { taskPath } from "@/features/tasks/constants";
-import { canWait } from "@/features/tasks/model/askButtons";
+import { writtenOf } from "@/features/tasks/model/actionModel";
+import { canWait, decideLabel } from "@/features/tasks/model/askButtons";
 import {
   groupsOf,
   isAsking,
   isQuickReplies,
+  isYesNo,
+  optionsOf,
 } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import type {
+  CardEdits,
+  Saying,
+  Throw,
+} from "@/features/tasks/model/deckModel.types";
 import type { Task } from "@/features/tasks/model/taskModel.types";
-
-/** Right does it, left leaves it for later. */
-export type Way = "yes" | "later";
-
-/** What throwing a card one way comes to. */
-export interface Throw {
-  label: string;
-  /** What GAIA is told; unset when nothing is, and the card only steps aside. */
-  body?: LinkAnswerRequest;
-  /** Said with an Undo beside it, for what can be taken back. */
-  undoable?: string;
-  /** Put right in GAIA itself, on this page of it. */
-  opens?: string;
-}
-
-/** What the user did to a card before they threw it. */
-export interface CardEdits {
-  /** The mail or message in their own words. */
-  words?: string;
-  /** The offered answer they picked. */
-  picked?: string;
-  /** The approvals still ticked. */
-  ticked: string[];
-}
+import type { Changeable } from "@/features/tasks/stores/askEditsStore";
 
 /** Everything that waits, one card each, in the order the list shows it. */
 export const cardsOf = (tasks: Task[]): AskingTask[] =>
@@ -40,16 +25,28 @@ export const cardsOf = (tasks: Task[]): AskingTask[] =>
     .flatMap((group) => group.items)
     .flatMap((item) => (isQuickReplies(item) ? item.replies : [item]));
 
-const howMany = (word: string, ticked: number, all: number) => {
-  if (all < 2) return word;
-  return ticked === all ? `${word} to all ${all}` : `${word} to ${ticked}`;
-};
+/** An answer in words, as a button of its own. */
+const saying = (words: string): Throw => ({
+  label: words,
+  body: { answer: "say", words },
+});
+
+/** What the user changed in what they say yes to: one text by itself, several by what each is for. */
+function ownWords(
+  ticked: string[],
+  own: CardEdits["own"],
+): Pick<LinkAnswerRequest, "words" | "words_for"> {
+  if (ticked.length === 1) return { words: own[ticked[0]] };
+  const changed = ticked.filter((id) => own[id] !== undefined);
+  return { words_for: Object.fromEntries(changed.map((id) => [id, own[id]])) };
+}
 
 /** What a throw to the right does; unset while the card still needs words or a pick. */
 export function yesOf(
-  { id, ask }: AskingTask,
-  { words, picked, ticked }: CardEdits,
+  task: AskingTask,
+  { words, own, picked, ticked }: CardEdits,
 ): Throw | undefined {
+  const { id, ask } = task;
   switch (ask.kind) {
     case "draft": {
       const them = ask.draft?.call_name ?? "them";
@@ -62,14 +59,17 @@ export function yesOf(
     case "approval":
       if (ticked.length === 0) return undefined;
       return {
-        label: howMany("Yes", ticked.length, ask.actions.length),
-        body: { answer: "yes", approval_ids: ticked, words },
+        label: decideLabel("yes", task, ticked.length),
+        body: {
+          answer: "yes",
+          approval_ids: ticked,
+          ...ownWords(ticked, own),
+        },
         undoable: "Going ahead",
       };
     case "question":
-      return picked === undefined
-        ? undefined
-        : { label: picked, body: { answer: "say", words: picked } };
+      if (isYesNo(task)) return saying("Yes");
+      return picked === undefined ? undefined : saying(picked);
     case "read":
       return { label: "Got it", body: { answer: "yes" } };
     case "connect":
@@ -85,18 +85,32 @@ export function yesOf(
   }
 }
 
-/** The no to what GAIA wants to do; unset when there is nothing to refuse. */
-export const noOf = (
-  { ask }: AskingTask,
+/** What a card still needs before it can go to the right; unset when only words will do, or nothing is missing. */
+export function neededOf(
+  task: AskingTask,
+  { picked, ticked }: CardEdits,
+): string | undefined {
+  const { ask } = task;
+  if (ask.kind === "approval" && ticked.length === 0)
+    return decideLabel("yes", task, 0);
+  const isUnpicked =
+    ask.kind === "question" && !isYesNo(task) && picked === undefined;
+  return isUnpicked && optionsOf(task).length > 0 ? "Choose one" : undefined;
+}
+
+/** The no to what GAIA wants to do or was asked; unset when there is nothing to refuse. */
+export function noOf(
+  task: AskingTask,
   { ticked }: CardEdits,
-): Throw | undefined =>
-  ask.kind === "approval" && ticked.length > 0
-    ? {
-        label: howMany("No", ticked.length, ask.actions.length),
-        body: { answer: "no", approval_ids: ticked },
-        undoable: "Left undone",
-      }
-    : undefined;
+): Throw | undefined {
+  if (task.ask.kind === "question" && isYesNo(task)) return saying("No");
+  if (task.ask.kind !== "approval" || ticked.length === 0) return undefined;
+  return {
+    label: decideLabel("no", task, ticked.length),
+    body: { answer: "no", approval_ids: ticked },
+    undoable: "Left undone",
+  };
+}
 
 /** A throw to the left: put off until tomorrow, or simply left where it was. */
 export const laterOf = (task: AskingTask): Throw =>
@@ -104,13 +118,39 @@ export const laterOf = (task: AskingTask): Throw =>
     ? { label: "Tomorrow", body: { answer: "later" } }
     : { label: "Later" };
 
+/** What a yes would send, as it reads now; unset when some of it has no text to change. */
+function textsOf(
+  { id, ask: { draft, actions } }: AskingTask,
+  { words, own, ticked }: CardEdits,
+): Changeable[] | undefined {
+  if (draft) return [{ id, now: words ?? draft.body, to: draft.to_name }];
+  const chosen = actions.filter((action) => ticked.includes(action.id));
+  const texts = chosen.flatMap((action) => {
+    const written = writtenOf(action);
+    if (!written) return [];
+    const to = action.to ?? undefined;
+    return [{ id: action.id, now: own[action.id] ?? written, to }];
+  });
+  return texts.length === chosen.length ? texts : undefined;
+}
+
 /** What words to GAIA are for on this card; unset where it has nothing to do with them. */
-export const sayingOf = (
-  { ask }: AskingTask,
-  { ticked }: CardEdits,
-): string | undefined => {
-  if (ask.kind === "question") return "Your answer";
-  const isChangeable =
-    ask.kind === "draft" || (ask.kind === "approval" && ticked.length > 0);
-  return isChangeable ? "What should change?" : undefined;
-};
+export function sayingOf(
+  task: AskingTask,
+  edits: CardEdits,
+): Saying | undefined {
+  const { kind } = task.ask;
+  if (kind === "question") return { label: "Answer in your own words" };
+  if (kind !== "draft" && (kind !== "approval" || edits.ticked.length === 0))
+    return undefined;
+  const texts = textsOf(task, edits);
+  // GAIA goes ahead with these once it has made the change, so the line says yes too.
+  if (!texts) return { label: "Yes, but change something" };
+  return {
+    label:
+      texts.length === 1
+        ? "Tell GAIA what to change"
+        : `Change all ${texts.length} the same way`,
+    texts,
+  };
+}

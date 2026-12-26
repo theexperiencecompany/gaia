@@ -1087,13 +1087,13 @@ def _handed_off(task_id: str, cause: int) -> WorkStarted:
     [
         ([], None),
         ([user("u1"), *replied("r", ["u1"], 1)], None),
-        ([notice("n"), fired("f")], 2),
+        ([notice("n"), user("u1")], 2),
         ([notice("n"), fired("f"), _handed_off("t1", 2)], 2),
         # Its result waits to be told: the run goes by its cause still, not by its own end.
         ([notice("n"), fired("f"), _handed_off("t1", 2), finished("w", "t1")], 2),
         ([_handed_off("t1", 0)], 1),
     ],
-    ids=["empty", "answered", "fired", "working", "reporting", "work-opens-the-log"],
+    ids=["empty", "answered", "unanswered", "working", "reporting", "work-opens-the-log"],
 )
 def test_a_conversation_goes_by_the_entry_behind_its_oldest_unfinished_work(
     entries: list[Entry], since: int | None

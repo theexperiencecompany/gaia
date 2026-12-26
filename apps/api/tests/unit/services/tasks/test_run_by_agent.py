@@ -142,9 +142,9 @@ PLAYBOOK = PlaybookDocument(
     updated_at=AT,
 )
 STOPPED = RunResult(
-    status="failed",
+    status="stopped",
     end_reason=RunEndReason.STOPPED_BY_USER,
-    changed_something=True,
+    changed_something=False,
     error_message="You stopped it",
     trace=[READ],
     conversation_id="c1",

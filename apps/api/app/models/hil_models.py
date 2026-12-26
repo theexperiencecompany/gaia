@@ -140,6 +140,9 @@ class ApprovalDescription(BaseModel):
     action: str
     # The action as one line, for the card, lists and the model: Email bob@x.com about “Q3”.
     headline: str
+    # Who it goes to and what it is called, as the headline says them, for a card headed by them.
+    to: str | None = None
+    about: str | None = None
     # Facts the headline does not already say.
     details: list[ApprovalDetail]
     # On a re-ask after "yes, but change X": the facts that differ from the call the user changed.

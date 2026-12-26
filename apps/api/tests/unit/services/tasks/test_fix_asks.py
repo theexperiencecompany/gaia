@@ -13,6 +13,7 @@ from app.models.task_models import TaskApp, TaskAsk, TaskDocument, TaskTriggerDo
 from app.models.wait_models import WaitDocument
 from app.services.tasks import asks
 from app.services.tasks.asks import shown_ask, shown_fix
+from tests.factories import make_ask_replies
 
 pytestmark = pytest.mark.unit
 
@@ -150,6 +151,7 @@ def test_a_question_is_shown_in_the_short_words_kept_for_it() -> None:
         happened="Dana can only do Thursday.",
         because="You are free then.",
         mail=IN_SHORT.mail,
+        app="gmail",
         facts=IN_SHORT.facts,
     )
 
@@ -191,7 +193,12 @@ async def test_calls_stopped_in_two_chats_each_keep_their_own_details() -> None:
     with patch.object(asks, "logged_requests", logged):
         ask = await asks._of_approvals("t", [_stopped("a1", "c1"), _stopped("a2", "c2")])
     assert ask.actions == [
-        AskAction(id=id_, headline=f"Do {id_}", details=[ApprovalDetail(label="To", value=id_)])
+        AskAction(
+            id=id_,
+            headline=f"Do {id_}",
+            app="gmail",
+            details=[ApprovalDetail(label="To", value=id_)],
+        )
         for id_ in ("a1", "a2")
     ]
     assert [call.args for call in logged.await_args_list] == [
@@ -200,11 +207,8 @@ async def test_calls_stopped_in_two_chats_each_keep_their_own_details() -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    ("actions", "because"),
-    [([], "It is late."), (["a1"], "It is late."), (["a1", "a2"], "For “Camera”.")],
-)
-def test_several_actions_say_which_task_they_are_for(actions: list[str], because: str) -> None:
+@pytest.mark.parametrize("actions", [[], ["a1"], ["a1", "a2"]])
+def test_why_it_is_asked_is_said_however_many_actions_there_are(actions: list[str]) -> None:
     ask = TaskAsk(
         task_id="t",
         kind=TaskNeed.APPROVAL,
@@ -214,7 +218,7 @@ def test_several_actions_say_which_task_they_are_for(actions: list[str], because
         asked_at=NOW,
         actions=[AskAction(id=id_, headline="Do it") for id_ in actions],
     )
-    assert shown_ask(TASK, ask, UTC, NOW).because == because
+    assert shown_ask(TASK, ask, UTC, NOW).because == "It is late."
 
 
 def test_a_mail_says_when_the_user_hears_of_it_again() -> None:
@@ -226,3 +230,7 @@ def test_a_mail_says_when_the_user_hears_of_it_again() -> None:
     assert shown_ask(TASK, ask, UTC, NOW).after == (
         "If Dana hasn't answered by Thursday, I'll remind you."
     )
+    to_many = ask.model_copy(
+        update={"draft": mail.model_copy(update={"replies": make_ask_replies(2)})}
+    )
+    assert shown_ask(TASK, to_many, UTC, NOW).after is None

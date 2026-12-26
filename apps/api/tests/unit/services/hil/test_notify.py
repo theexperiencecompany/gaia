@@ -120,6 +120,7 @@ def _user_reached_on(
             new=AsyncMock(return_value=MagicMock() if followed else None),
         ),
         patch(f"{MODULE}.tell_user", new=AsyncMock()) as tell,
+        patch(f"{MODULE}.conversation_repository.get_task_id", new=AsyncMock(return_value=None)),
         patch(f"{MODULE}.approval_ledger_repository.address", new=AsyncMock()) as address,
     ):
         tell.address = address

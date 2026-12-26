@@ -1,84 +1,89 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
-import { Cancel01Icon, Tick02Icon } from "@icons";
+import { Clock01Icon, Tick02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { MessageField } from "@/features/tasks/components/MessageField";
-import type { Throw, Way } from "@/features/tasks/model/deckModel";
+import type { Deck } from "@/features/tasks/hooks/useDeck";
+import { useDeckCard } from "@/features/tasks/hooks/useDeckCard";
+import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { cn } from "@/lib/utils";
 
-const ROUND = "size-14 min-w-14 shrink-0 transition-transform duration-200";
+const SWELLS = "h-12 transition-transform duration-200";
 
-/** The two ways a card can go, as buttons that swell when you lean it their way, and a line to GAIA. */
+/** The ways the front card can go, left to right as it is thrown, swelling when you lean it their way; and a line to GAIA. */
 export function DeckControls({
-  yes,
-  later,
+  task,
+  deck,
   lean,
-  saying,
-  isRewriting,
   onThrow,
-  onSay,
 }: {
-  /** Unset while the card still needs words or a pick. */
-  yes?: Throw;
-  later: Throw;
+  task: AskingTask;
+  deck: Deck;
   lean?: Way;
-  /** What words to GAIA are for; unset where the card takes none. */
-  saying?: string;
-  isRewriting: boolean;
-  onThrow: (way: Way) => void;
-  onSay: (words: string) => void;
+  onThrow: (way: Way, what?: Throw) => void;
 }) {
+  const { yes, needed, no, later, saying, isChanging, onSay } = useDeckCard(
+    task,
+    deck,
+  );
+  const main = yes?.label ?? needed;
   return (
-    <div className="shrink-0 space-y-4">
-      <div className="flex items-center gap-3">
+    <div className="shrink-0 space-y-3">
+      <div className="flex items-center gap-2">
         <GaiaButton
-          isIconOnly
           variant="default-soft"
-          aria-label={later.label}
-          isDisabled={isRewriting}
-          onPress={() => onThrow("later")}
-          className={cn(ROUND, lean === "later" && "scale-115")}
+          isDisabled={isChanging}
+          onPress={() => onThrow("later", later)}
+          className={cn(
+            SWELLS,
+            "shrink-0",
+            !main && "flex-1",
+            lean === "later" && "scale-108",
+          )}
         >
-          <Cancel01Icon className="size-6" />
+          <Clock01Icon className="size-5" />
+          {later.label}
         </GaiaButton>
-        <p className="flex min-w-0 flex-1 items-center justify-between gap-6 text-base leading-5">
-          <span
+        {no && (
+          <GaiaButton
+            variant="default-soft"
+            isDisabled={isChanging}
+            onPress={() => onThrow("later", no)}
+            className="h-12 shrink-0"
+          >
+            {no.label}
+          </GaiaButton>
+        )}
+        {main && (
+          <GaiaButton
+            variant="primary"
+            isDisabled={isChanging || !yes}
+            onPress={() => onThrow("yes", yes)}
             className={cn(
-              "shrink-0 transition-colors duration-200",
-              lean === "later" ? "text-ink" : "text-ink-faint",
+              SWELLS,
+              "min-w-0 flex-1",
+              lean === "yes" && yes && "scale-108",
             )}
           >
-            {later.label}
-          </span>
-          <span
-            className={cn(
-              "text-right text-balance transition-colors duration-200",
-              lean === "later" ? "text-ink-faint" : "text-ink",
-            )}
-          >
-            {yes?.label}
-          </span>
-        </p>
-        <GaiaButton
-          isIconOnly
-          variant="primary"
-          aria-label={yes?.label ?? "Yes"}
-          isDisabled={isRewriting || !yes}
-          onPress={() => onThrow("yes")}
-          className={cn(ROUND, lean === "yes" && yes && "scale-115")}
-        >
-          <Tick02Icon className="size-6" />
-        </GaiaButton>
+            <Tick02Icon className="size-5" />
+            <span className="truncate">{main}</span>
+          </GaiaButton>
+        )}
       </div>
-      {isRewriting ? (
+      {isChanging ? (
         <p
           role="status"
-          className="flex h-12 items-center gap-3 rounded-full bg-card px-4 text-base text-ink"
+          className={surfaceVariants({
+            pad: "none",
+            className: "flex h-12 items-center gap-3 px-4 text-base text-ink",
+          })}
         >
           <Spinner size="sm" />
-          Writing it again
+          GAIA is making the change
         </p>
       ) : (
         saying && <MessageField label={saying} size="lg" onSend={onSay} />

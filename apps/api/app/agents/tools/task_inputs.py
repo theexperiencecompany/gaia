@@ -1,6 +1,6 @@
 """Reading what the model says about when a task starts, is due or is looked at again."""
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 import re
 from typing import Annotated, Final
@@ -12,7 +12,7 @@ from app.constants.task_work import (
     FUTURE_TIME_FORMAT_HINT,
     MAX_NEXT_CHECK_AHEAD,
 )
-from app.constants.tasks import TriggerKind
+from app.constants.tasks import EVERY_WEEKS_MAX, TriggerKind
 from app.models.field_types import LEFT_OUT_IF_BLANK
 from app.models.task_record_models import from_now, moment_of
 from app.models.trigger_gate_models import GateCondition
@@ -36,7 +36,7 @@ from app.services.tasks.account_refs import watched_account_id
 from app.services.tasks.errors import rule_broken
 from app.services.tasks.watching.planning import read_app_sentence, read_sentence
 from app.services.triggers.subscription_validation import validate_scope
-from app.utils.schedule import RecurringSchedule
+from app.utils.schedule import RecurringSchedule, names_only_weekdays
 from app.utils.timezone import Timezone
 
 _DAY_ONLY: Final = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -100,6 +100,19 @@ class StartInput(BaseModel):
         description="5 fields in the user's own wall-clock time, at most once an hour: "
         "'0 9,20 * * *' is 9 AM and 8 PM, '0 17 * * L5' the last Friday of a month, '0 9 * * 2#1' "
         "the first Tuesday, '0 9 L * *' the last day",
+    )
+    every_weeks: Annotated[
+        Annotated[int, Field(ge=1, le=EVERY_WEEKS_MAX)] | None,
+        WithJsonSchema({"type": "integer", "minimum": 1}),
+    ] = Field(
+        default=None,
+        description="With a cron that names a weekday: 2 for every other week, 3 for every third. "
+        "'every 14 days' is cron '0 9 * * 1' and every_weeks 2",
+    )
+    first_on: MaybeText = Field(
+        default=None,
+        description="With every_weeks, the day of its first time when they said which week: "
+        "'2027-01-11'. Left out, it starts on the next such weekday",
     )
     timezone: MaybeText = Field(
         default=None, description="Only when they name a place whose clock it keeps"
@@ -182,9 +195,16 @@ async def read_start(user_id: str, said: StartInput, timezone: str) -> TriggerIn
                 run_at=read_time(_need(said, "at", said.at), "at", timezone),
             )
         case TriggerKind.SCHEDULE:
+            cron, every_weeks = _need(said, "cron", said.cron), said.every_weeks or 1
+            if every_weeks > 1 and not names_only_weekdays(cron):
+                raise rule_broken(
+                    f"every_weeks goes with a cron of weekdays alone, like '0 9 * * 1', not '{cron}'"
+                )
             return ScheduleTriggerInput(
-                cron=_need(said, "cron", said.cron),
+                cron=cron,
                 timezone=said.timezone,
+                every_weeks=every_weeks,
+                weeks_from=_day(said.first_on) if said.first_on and every_weeks > 1 else None,
                 max_fires=said.max_times,
                 expires_at=until,
             )
@@ -200,6 +220,13 @@ async def read_start(user_id: str, said: StartInput, timezone: str) -> TriggerIn
             return await _event(user_id, said, until)
         case TriggerKind.WATCH:
             return await _watch(user_id, said, until, timezone)
+
+
+def _day(said: str) -> date:
+    try:
+        return datetime.fromisoformat(said).date()
+    except ValueError as unreadable:
+        raise rule_broken(f"first_on '{said}' is not a day. Write '2027-01-11'") from unreadable
 
 
 def _need(said: StartInput, field: str, value: str | None) -> str:

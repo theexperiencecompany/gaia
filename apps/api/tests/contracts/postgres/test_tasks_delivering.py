@@ -32,6 +32,7 @@ from app.constants.task_work import (
 from app.constants.tasks import TASK_RUN_HISTORY, RunCause, TaskDelivery, TaskDocumentKind
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
+from app.models.conversation_log_models import Notice
 from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
     ChannelConfig,
@@ -71,6 +72,7 @@ class Seams:
     notify: AsyncMock
     capture: MagicMock
     briefs: AsyncMock
+    accept: AsyncMock
 
 
 @pytest.fixture(autouse=True)
@@ -84,7 +86,10 @@ def seams() -> Iterator[Seams]:
     )
     target = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1")
     made = Seams(
-        AsyncMock(return_value=Notified(record=record, target=target)), MagicMock(), AsyncMock()
+        AsyncMock(return_value=Notified(record=record, target=target)),
+        MagicMock(),
+        AsyncMock(),
+        AsyncMock(),
     )
     made.briefs.side_effect = lambda user_id: user_id == ME
 
@@ -96,6 +101,8 @@ def seams() -> Iterator[Seams]:
         patch.object(delivering, "capture", made.capture),
         patch.object(delivering, "brief_carries_today", made.briefs),
         patch.object(delivering, "resolve_link_placeholders", with_links),
+        patch.object(delivering, "accept", made.accept),
+        patch.object(delivering, "runtime_ports"),
     ):
         yield made
 
@@ -211,6 +218,25 @@ async def test_what_is_not_for_the_user_is_neither_sent_nor_held(
     seams.notify.assert_not_awaited()
     seams.capture.assert_not_called()
     assert await held_items(ME) == []
+
+
+async def test_a_question_is_put_in_the_tasks_chat_in_the_runs_own_words(
+    world: World, seams: Seams
+) -> None:
+    task = await _task(world, delivery="now")
+    asked = "I found two venues.\n\nRiverside or Garden house? LINK"
+    finished = await _finished(task, asked=True, result_text=asked)
+
+    await deliver(task, finished, is_repeating=False)
+
+    _, chat, owner, notice = last_await(seams.accept).args
+    assert (chat, owner) == (finished.conversation_id, ME)
+    assert isinstance(notice, Notice)
+    assert notice.id == "asked:run-1"
+    assert notice.text == (
+        f"I found two venues.\n\nRiverside or Garden house? https://gaia.test/{ME}"
+    )
+    seams.notify.assert_not_awaited()
 
 
 async def _ran(task: TaskDocument, minutes_ago: int, **fields: object) -> TaskRunDocument:

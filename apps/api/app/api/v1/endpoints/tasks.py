@@ -19,6 +19,8 @@ from app.schemas.tasks import (
     TaskDecideRequest,
     TaskDetailResponse,
     TaskListResponse,
+    TaskRewriteRequest,
+    TaskRewriteResponse,
     TaskRunListResponse,
     TaskSendRequest,
     TaskSnoozeRequest,
@@ -29,7 +31,7 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.system_workflows.provisioner import reset_to_default
-from app.services.tasks import allowing, making, reading, talking, writing
+from app.services.tasks import allowing, making, reading, rewriting, talking, writing
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
@@ -203,11 +205,21 @@ async def decide_task_approvals(
             "id": task_id,
             "decision": request.decision,
             "count": len(request.approval_ids),
-            "is_reworded": request.words is not None,
+            "is_reworded": request.words is not None or bool(request.words_for),
         },
     )
     await allowing.answer_soon(user_id, task_id, request)
     return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/rewrite")
+@tiered_rate_limit(_WRITES)
+async def rewrite_task_text(
+    task_id: str, request: TaskRewriteRequest, user_id: UserId
+) -> TaskRewriteResponse:
+    """Change one text GAIA wrote the way the user says; nothing is sent, and nothing is kept until they say yes."""
+    log.set(user={"id": user_id}, user_task={"operation": "rewrite", "id": task_id})
+    return TaskRewriteResponse(text=await rewriting.rewrite(user_id, task_id, request))
 
 
 @router.delete("/{task_id}/ask/decide")

@@ -13,9 +13,11 @@ import * as m from "motion/react-m";
 import type { PointerEvent } from "react";
 
 import { DeckCardBody } from "@/features/tasks/components/deck/DeckCardBody";
+import type { Deck } from "@/features/tasks/hooks/useDeck";
+import { useDeckCard } from "@/features/tasks/hooks/useDeckCard";
 import { useDepth } from "@/features/tasks/hooks/useDepth";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
-import type { CardEdits, Way } from "@/features/tasks/model/deckModel";
+import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 
 const THROW_PX = 110;
 const THROW_SPEED = 550;
@@ -42,13 +44,8 @@ export function DeckCard({
   task,
   place,
   layer,
-  way,
   pull,
-  edits,
-  onEdits,
-  no,
-  onNo,
-  isRewriting,
+  deck,
   onThrow,
   onLean,
 }: {
@@ -57,19 +54,14 @@ export function DeckCard({
   place: number;
   /** Higher sits in front. */
   layer: number;
-  /** Where the last card went, so one that comes back returns from there. */
-  way: Way;
   /** How far the front card is pulled, from 0 to 1. */
   pull: MotionValue<number>;
-  edits: CardEdits;
-  onEdits: (change: Partial<CardEdits>) => void;
-  no?: string;
-  onNo: () => void;
-  isRewriting: boolean;
+  deck: Deck;
   /** False when the card stays: it still needs something first. */
-  onThrow: (way: Way) => boolean;
+  onThrow: (way: Way, what?: Throw) => boolean;
   onLean: (way?: Way) => void;
 }) {
+  const card = useDeckCard(task, deck);
   const isStill = useReducedMotion() ?? false;
   const isFront = place === 0;
   const depth = useDepth(place, pull);
@@ -94,7 +86,10 @@ export function DeckCard({
     onLean(undefined);
     const isYes = offset.x > THROW_PX || velocity.x > THROW_SPEED;
     const isLater = offset.x < -THROW_PX || velocity.x < -THROW_SPEED;
-    const isGone = (isYes || isLater) && onThrow(isYes ? "yes" : "later");
+    const isGone =
+      !card.isChanging &&
+      ((isYes && onThrow("yes", card.yes)) ||
+        (isLater && onThrow("later", card.later)));
     if (!isGone) animate(pull, 0, { duration: 0.3, ease: EASE_OUT });
   };
 
@@ -122,7 +117,8 @@ export function DeckCard({
         zIndex: layer,
         transformOrigin: "50% 110%",
       }}
-      custom={way}
+      // One that comes back returns from where the last one went.
+      custom={deck.way}
       variants={VARIANTS}
       initial={isFront && !isStill ? "out" : "waiting"}
       animate="here"
@@ -130,17 +126,10 @@ export function DeckCard({
       transition={{ duration: 0.45, ease: EASE_OUT }}
       className="absolute inset-0 touch-pan-y overflow-hidden rounded-3xl bg-panel select-none [&_textarea]:select-text"
     >
-      <DeckCardBody
-        task={task}
-        edits={edits}
-        onEdits={onEdits}
-        no={no}
-        onNo={onNo}
-        isRewriting={isRewriting}
-      />
+      <DeckCardBody task={task} card={card} />
       <m.span
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-background"
+        className="pointer-events-none absolute inset-0 bg-page"
         style={{ opacity: shade }}
       />
     </m.article>

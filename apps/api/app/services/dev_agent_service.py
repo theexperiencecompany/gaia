@@ -18,14 +18,20 @@ from app.agents.core.subagents.subagent_runner import (
     prepare_executor_execution,
 )
 from app.agents.llm.lane import AgentRole, dev_option_for
+from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
+from app.db.repositories.conversations import conversation_repository
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentTurn, build_agent_config
 from app.models.agent_models import AgentConfigurable, AgentRunnableConfig, AgentUserContext
+from app.models.conversation_models import ConversationDocument
 from app.schemas.dev_schemas import DevAgentRunResponse
 from app.services.dev_service import require_dev_user
 from app.utils.errors import create_error
 from app.utils.user_preferences_utils import onboarding_preferences
 from shared.py.wide_events import log
+
+#: What the chat of a direct run is called in the dev user's list.
+_CHAT_NAME = "Direct dev run"
 
 
 async def _dev_base_configurable(
@@ -69,6 +75,19 @@ async def _dev_base_configurable(
     return cast(AgentConfigurable, config["configurable"]), user_id, cid
 
 
+async def _have_a_chat(user_id: str, conversation_id: str) -> None:
+    """Keep a chat for the run, as a real one has: what the run makes, a task above all, points at it."""
+    if not await conversation_repository.exists(conversation_id, user_id=user_id):
+        await conversation_repository.create(
+            ConversationDocument(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                description=_CHAT_NAME,
+                source=ConversationSource.WEB,
+            )
+        )
+
+
 async def run_executor_direct(
     email: str, task: str, conversation_id: str | None = None, model: str | None = None
 ) -> DevAgentRunResponse:
@@ -76,6 +95,7 @@ async def run_executor_direct(
     configurable, user_id, cid = await _dev_base_configurable(
         email, conversation_id, "executor_agent", model
     )
+    await _have_a_chat(user_id, cid)
     ctx, error = await prepare_executor_execution(task=task, configurable=configurable)
     if ctx is None:
         raise create_error(

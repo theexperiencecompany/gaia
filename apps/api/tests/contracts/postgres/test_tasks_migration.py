@@ -20,7 +20,7 @@ from app.db.tables.rollback_log import LOG_CHANGE, MONGO_DOCUMENT_ID
 
 fill = import_module("app.db.migrations.versions.0049_fill_tasks")
 
-BEFORE = "0041_llm_call_profile"
+BEFORE = "0047_llm_call_profile"
 LA = "6812f0b3c9a14e2b7d5a9b01"
 CALL_1 = "6812f0b3c9a14e2b7d5a9c01"
 CALL_2 = "6812f0b3c9a14e2b7d5a9c02"

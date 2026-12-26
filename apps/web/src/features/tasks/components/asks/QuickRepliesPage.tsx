@@ -1,22 +1,22 @@
 "use client";
 
-import { surfaceVariants } from "@shared/cards/surface";
-
 import { AskDock } from "@/features/tasks/components/asks/AskDock";
 import {
   AskFrame,
   type AskPlace,
 } from "@/features/tasks/components/asks/AskFrame";
+import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { QuickReplyList } from "@/features/tasks/components/asks/QuickReplyList";
+import { Story } from "@/features/tasks/components/asks/Story";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
 import { useQuickAnswer } from "@/features/tasks/hooks/useQuickAnswer";
-import {
-  QUICK_REPLIES_QUESTION,
-  quickRepliesLine,
-  sendLabel,
-} from "@/features/tasks/model/askModel";
+import { quickButton } from "@/features/tasks/model/askButtons";
+import { wordsOf } from "@/features/tasks/model/askModel";
 import type { QuickReplies } from "@/features/tasks/model/askModel.types";
+
+const LINE =
+  "I only answered what I already know. Open one to change it, or untick it to write it yourself.";
 
 /** The short replies on a page of their own, among the other asks. */
 export function QuickRepliesPage({
@@ -33,16 +33,9 @@ export function QuickRepliesPage({
     replies,
     place.onNext ?? place.onBack ?? onClose,
   );
-  const ticked = answer.ticked.length;
-  const main =
-    ticked > 0
-      ? {
-          label: sendLabel(ticked, replies.length),
-          onPress: () => void answer.send(),
-        }
-      : undefined;
+  const main = quickButton(answer, replies.length);
   useAskKeys({
-    onYes: main?.onPress,
+    onYes: main.isDisabled ? undefined : main.onPress,
     onBack: place.onBack,
     onNext: place.onNext,
   });
@@ -50,30 +43,28 @@ export function QuickRepliesPage({
   return (
     <AskFrame
       place={place}
-      happened={quickRepliesLine(item)}
-      question={QUICK_REPLIES_QUESTION}
+      // Everyone it names is on the page below.
+      heading={<AskHeading words={{ ...wordsOf(item), happened: undefined }} />}
       onClose={onClose}
       dock={
         <AskDock
           main={main}
           isBusy={answer.isBusy}
-          isEditing={false}
-          onTomorrow={ticked > 0 ? () => void answer.tomorrow() : undefined}
+          onTomorrow={
+            answer.ticks.ticked.length > 0
+              ? () => void answer.tomorrow()
+              : undefined
+          }
           onBack={place.onBack}
           onNext={place.onNext}
         />
       }
     >
-      <GaiaSays line="I only answered what I already know. Untick any you want to write yourself.">
-        <div
-          className={surfaceVariants({
-            pad: "none",
-            className: "px-4 py-1.5 text-base leading-6",
-          })}
-        >
+      <Story>
+        <GaiaSays part={{ line: LINE, did: "" }}>
           <QuickReplyList replies={replies} answer={answer} />
-        </div>
-      </GaiaSays>
+        </GaiaSays>
+      </Story>
     </AskFrame>
   );
 }

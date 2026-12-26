@@ -53,4 +53,10 @@ def validate_recurring_schedule(expression: str) -> str:
     return expression
 
 
+def names_only_weekdays(expression: str) -> bool:
+    """Whether a cron says which days of the week, and nothing of a month or its days: '0 9 * * 1'."""
+    _, _, day, month, weekday = expression.split()
+    return (day, month) == ("*", "*") and weekday != "*" and not set(weekday) & set("#Ll")
+
+
 RecurringSchedule = Annotated[str, AfterValidator(validate_recurring_schedule)]

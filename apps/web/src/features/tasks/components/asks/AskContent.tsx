@@ -1,55 +1,155 @@
 "use client";
 
-import { GaiaButton } from "@/components/shared/GaiaButton";
-import { AskShown } from "@/features/tasks/components/asks/AskShown";
+import { surfaceVariants } from "@shared/cards/surface";
+
+import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
+import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
+import { ActionList } from "@/features/tasks/components/asks/ActionList";
+import { ChoiceTable } from "@/features/tasks/components/asks/ChoiceTable";
+import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
+import { Folded } from "@/features/tasks/components/asks/Folded";
+import { WatchFacts } from "@/features/tasks/components/asks/WatchFacts";
 import { MessageField } from "@/features/tasks/components/MessageField";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import type { OwnWords, Ticks } from "@/features/tasks/model/askEdits";
+import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
+import type {
+  AskingTask,
+  Rewrite,
+} from "@/features/tasks/model/askModel.types";
+import type { SameChange } from "@/features/tasks/model/sameChange";
 
-/** What you say yes to, pick from, answer or read: the mail, the choices, a line of your own, what GAIA made. */
+const CARD = surfaceVariants();
+
+/** Listed before the rest is asked for: a screenful on a page, a taste in a card. */
+const SHOWN = { page: 10, card: 3, phone: 3 };
+
+/** What GAIA found, then what you say yes to, pick from, answer or read, each in a card of its own. */
 export function AskContent({
   task,
-  answer,
+  ticks,
+  found,
+  size = "page",
   words,
   onWords,
+  own,
+  same,
+  picked,
+  onPick,
+  onRewrite,
+  onReply,
+  onAskGaia,
+  onChange,
 }: {
   task: AskingTask;
-  answer: AskAnswer;
-  /** What it says in your own words, once you started changing it. */
+  ticks: Ticks;
+  /** What GAIA has to show for itself, when it takes more than a line. */
+  found?: string;
+  /** A page of its own, a card in the list, or a card for a thumb. */
+  size?: keyof typeof SHOWN;
+  /** What the mail says once you changed it. */
   words?: string;
-  onWords: (words: string) => void;
+  onWords: (words: string | undefined) => void;
+  own?: OwnWords;
+  same?: SameChange;
+  picked?: string;
+  onPick: (choice: string) => void;
+  /** Unset where GAIA is told what to change in another way. */
+  onRewrite?: Rewrite;
+  /** Answers a question in your own words; unset where that has a place of its own. */
+  onReply?: (text: string) => Promise<boolean>;
+  /** Takes what you say of a result to the chat about it. */
+  onAskGaia?: (text: string) => Promise<boolean>;
+  onChange?: AskAnswer["allowWithChange"];
 }) {
-  const { ask } = task;
-  if (ask.kind !== "question")
-    return (
-      <AskShown
-        task={task}
-        ticks={answer.ticks}
-        words={words}
-        onWords={onWords}
-      />
-    );
+  const { ask, when } = task;
+  const { draft, result, actions } = ask;
+  const options = isYesNo(task) ? [] : optionsOf(task);
+  const answer = ask.kind === "question" && onReply && (
+    <MessageField
+      label={
+        options.length > 0
+          ? "Or answer in your own words"
+          : "Answer in your own words"
+      }
+      // Where words are the only answer, they get the room.
+      size={optionsOf(task).length > 0 ? "md" : "lg"}
+      onSend={onReply}
+    />
+  );
   return (
-    <div className="space-y-3">
-      {ask.choices.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {ask.choices.map((choice) => (
-            <GaiaButton
-              key={choice}
-              size="sm"
-              variant="default-soft"
-              isDisabled={answer.isBusy}
-              onPress={() => void answer.reply(choice)}
-            >
-              {choice}
-            </GaiaButton>
-          ))}
+    <>
+      {found && (
+        <div className={CARD}>
+          <Folded text={found}>
+            <RichContentRenderer content={found} />
+          </Folded>
         </div>
       )}
-      <MessageField
-        label="Your answer"
-        onSend={(text) => void answer.reply(text)}
-      />
-    </div>
+      {options.length > 0 && (
+        <div className={surfaceVariants({ className: "space-y-3" })}>
+          <ChoiceTable
+            options={options}
+            picked={picked}
+            onPick={onPick}
+            isSmall={size === "card"}
+          />
+          {answer}
+        </div>
+      )}
+      {options.length === 0 && answer}
+      {draft && (
+        <div className={CARD}>
+          <DraftMail
+            draft={draft}
+            facts={ask.facts}
+            words={words}
+            onWords={onWords}
+            onRewrite={onRewrite}
+          />
+        </div>
+      )}
+      {result && (
+        <div className={surfaceVariants({ className: "space-y-4" })}>
+          <RichContentRenderer content={result} />
+          {onAskGaia && (
+            <MessageField label="Ask GAIA about this" onSend={onAskGaia} />
+          )}
+        </div>
+      )}
+      {actions.length === 1 && (
+        <div className={CARD}>
+          <ActionDetails
+            action={actions[0]}
+            words={own?.of(actions[0].id)}
+            onWords={own && ((changed) => own.set(actions[0].id, changed))}
+            onRewrite={onRewrite}
+            onChange={onChange}
+          />
+        </div>
+      )}
+      {actions.length > 1 && (
+        <ActionList
+          actions={actions}
+          ticks={ticks}
+          own={own}
+          same={same}
+          onRewrite={onRewrite}
+          onChange={onChange}
+          isFirstOpen={size === "page"}
+          shown={SHOWN[size]}
+        />
+      )}
+      {ask.kind === "blind" && when.watch && (
+        <div className={CARD}>
+          <WatchFacts watch={when.watch} />
+        </div>
+      )}
+      {ask.problem && (
+        <p role="alert" className="text-warning">
+          {ask.problem}
+        </p>
+      )}
+    </>
   );
 }

@@ -6,6 +6,7 @@ import {
   cutAtFacts,
   dueWords,
   groupsOf,
+  wordsOf,
 } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import type { Task } from "@/features/tasks/model/taskModel.types";
@@ -80,6 +81,38 @@ describe("groupsOf", () => {
       ["Decide", ["choice"]],
       ["Reply", ["soon", "later", "undated"]],
     ]);
+  });
+});
+
+describe("wordsOf", () => {
+  const saying = (ask: Partial<AskingTask["ask"]>) =>
+    wordsOf({ title: "The plan", ask } as AskingTask);
+
+  it("leads with what somebody wants, and with the task's name when it is yours", () => {
+    const happened = "Dana wants $84,960.";
+    const prompt = "Ask for less?";
+    const draft = { body: "Hi" } as AskingTask["ask"]["draft"];
+    expect(saying({ happened, prompt, draft })).toEqual({
+      about: "Dana wants $84,960",
+      question: prompt,
+    });
+    expect(saying({ happened, prompt })).toEqual({
+      about: "The plan",
+      happened,
+      question: prompt,
+    });
+    expect(saying({ happened: null, prompt })).toEqual({
+      about: "The plan",
+      question: prompt,
+    });
+  });
+
+  it("keeps the stop that ends an abbreviation", () => {
+    const draft = { body: "Hi" } as AskingTask["ask"]["draft"];
+    expect(
+      saying({ happened: "Maya can talk at 3 p.m.", prompt: "OK?", draft })
+        .about,
+    ).toBe("Maya can talk at 3 p.m.");
   });
 });
 

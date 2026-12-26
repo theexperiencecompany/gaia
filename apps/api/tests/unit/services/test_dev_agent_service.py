@@ -134,12 +134,16 @@ def _direct_run(
         build=AsyncMock(return_value={"configurable": PARENT_CONFIGURABLE}),
         prepare=AsyncMock(return_value=prepared),
         execute=AsyncMock(return_value=outcome),
+        exists=AsyncMock(return_value=False),
+        create=AsyncMock(),
     )
     with (
         patch(f"{MODULE}.require_dev_user", seams.dev_user),
         patch(f"{MODULE}.build_agent_config", seams.build),
         patch(f"{MODULE}.{prepare_target}", seams.prepare),
         patch(f"{MODULE}.execute_subagent_stream", seams.execute),
+        patch(f"{MODULE}.conversation_repository.exists", seams.exists),
+        patch(f"{MODULE}.conversation_repository.create", seams.create),
     ):
         yield seams
 
@@ -204,6 +208,18 @@ class TestRunExecutorDirect:
         seams.execute.assert_awaited_once_with(ctx)
         seams.dev_user.assert_awaited_once_with("dev@gaia.local")
         assert seams.build.call_args.kwargs["identity"].agent_name == "executor_agent"
+
+    async def test_what_the_run_makes_has_a_chat_to_point_at_made_once(self) -> None:
+        """A task keeps the chat it was asked in, so with no such row every task was refused."""
+        ctx = SimpleNamespace(agent_name="executor_agent", configurable={})
+        with _direct_run("prepare_executor_execution", (ctx, None), SubagentOutcome("ok")) as seams:
+            await run_executor_direct("dev@gaia.local", "do it", "conv-1")
+            seams.exists.return_value = True
+            await run_executor_direct("dev@gaia.local", "and this", "conv-1")
+
+        (made,) = [call.args[0] for call in seams.create.await_args_list]
+        assert (made.user_id, made.conversation_id) == ("u1", "conv-1")
+        seams.exists.assert_awaited_with("conv-1", user_id="u1")
 
     async def test_a_stalled_run_is_reported_as_not_converged(self) -> None:
         ctx = SimpleNamespace(agent_name="executor_agent", configurable={"thread_id": "exec-t"})

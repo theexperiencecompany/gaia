@@ -106,6 +106,9 @@ export interface TaskWhen {
   time?: string;
   cron?: string;
   timezone?: string;
+  /** Schedule: 2 for every other week, and the Monday of a week that counts. Unset is every week. */
+  everyWeeks?: number;
+  weeksFrom?: string;
   /** Event: the trigger's slug, and the app it belongs to. */
   trigger?: string;
   app?: string;

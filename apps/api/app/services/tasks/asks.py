@@ -4,8 +4,9 @@ from collections.abc import Sequence
 from datetime import datetime, tzinfo
 from operator import itemgetter
 
-from app.config.oauth_config import get_integration_by_id
+from app.config.oauth_config import get_integration_by_id, get_integration_by_tool_slug
 from app.constants.hil import GMAIL_SENDING_TOOLS
+from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.tasks import READ_WITHIN, AskGroup, TaskFlag, TaskNeed
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -34,7 +35,6 @@ _LOOK_ELSEWHERE = "Look somewhere else?"
 #: The same for several calls a task stopped at.
 _MANY_MAILS = ("{count} emails are ready to send.", "Check them?")
 _MANY_THINGS = ("GAIA wants to do {count} things.", "Check them?")
-_WHAT_FOR = "For “{title}”."
 _AFTER_A_MAIL = "If {name} hasn't answered by {day}, I'll remind you."
 
 
@@ -68,24 +68,39 @@ async def _of_approvals(task_id: str, approvals: Sequence[ApprovalLedgerDocument
         are_mails = all(each.tool_name in GMAIL_SENDING_TOOLS for each in approvals)
         happened, prompt = _MANY_MAILS if are_mails else _MANY_THINGS
         happened = happened.format(count=len(approvals))
+    actions = [_action(each, asked.get(each.approval_id)) for each in approvals]
     return TaskAsk(
         task_id=task_id,
         kind=TaskNeed.APPROVAL,
         id=oldest.approval_id,
         happened=happened,
         prompt=prompt,
-        actions=[
-            AskAction(
-                id=each.approval_id,
-                headline=each.summary,
-                details=asked[each.approval_id].description.details
-                if each.approval_id in asked
-                else [],
-            )
-            for each in approvals
-        ],
+        actions=actions,
         asked_at=oldest.created_at,
+        app=_app_of(actions),
     )
+
+
+def _action(row: ApprovalLedgerDocument, asked: ApprovalRequested | None) -> AskAction:
+    app = get_integration_by_tool_slug(row.tool_name)
+    acts_in = app.id if app is not None else None
+    if asked is None:
+        return AskAction(id=row.approval_id, headline=row.summary, app=acts_in)
+    said = asked.description
+    return AskAction(
+        id=row.approval_id,
+        headline=row.summary,
+        app=acts_in,
+        to=said.to,
+        about=said.about,
+        details=said.details,
+    )
+
+
+def _app_of(actions: Sequence[AskAction]) -> str | None:
+    """Return the one app these act in; None when they act in several, or in none of the user's."""
+    ids = {action.app for action in actions}
+    return ids.pop() if len(ids) == 1 else None
 
 
 def _by_chat(approvals: Sequence[ApprovalLedgerDocument]) -> dict[str, list[str]]:
@@ -105,9 +120,11 @@ def _of_draft(ask: KeptAsk) -> TaskAsk:
         happened=ask.happened,
         because=ask.because,
         mail=ask.mail,
+        app=ask.mail.app if ask.mail is not None else GMAIL_INTEGRATION_ID,
         facts=ask.facts,
         draft=ask.draft,
         commits=ask.commits,
+        found=ask.found,
         problem=ask.problem,
     )
 
@@ -158,7 +175,10 @@ def _of_question(wait: WaitDocument, kept: KeptAsk | None) -> TaskAsk:
             "happened": about.happened,
             "because": about.because,
             "mail": about.mail,
+            "app": about.mail.app if about.mail is not None else None,
             "facts": about.facts,
+            "found": about.found,
+            "options": about.options,
         }
     )
 
@@ -216,9 +236,8 @@ def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> 
         ask.happened if app is None else _to_put_right(TaskNeed.CONNECT, _quoted(task), app.name)[0]
     )
     return TaskAskResponse(
-        **ask.model_dump(exclude={"because", "happened"}),
+        **ask.model_dump(exclude={"happened"}),
         happened=happened,
-        because=_WHAT_FOR.format(title=task.title) if len(ask.actions) > 1 else ask.because,
         group=_group_of(task, ask),
         after=_after(ask.draft, zone, now) if ask.draft is not None else None,
     )
@@ -241,6 +260,8 @@ def _app_in_the_way(apps: Sequence[TaskApp]) -> TaskApp | None:
     return min(missing, key=lambda app: not app.is_expired, default=None)
 
 
-def _after(draft: AskDraft, zone: tzinfo, now: datetime) -> str:
-    """Say what GAIA does once the mail is out, as code will do it."""
+def _after(draft: AskDraft, zone: tzinfo, now: datetime) -> str | None:
+    """Say what GAIA does once the mail is out, as code will do it; None for a reply to many, which ends there."""
+    if draft.replies:
+        return None
     return _AFTER_A_MAIL.format(name=draft.call_name, day=f"{nudge_at(now, now, zone):%A}")

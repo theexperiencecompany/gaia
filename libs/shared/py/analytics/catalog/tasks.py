@@ -10,6 +10,7 @@ __all__ = [
     "TaskAppLearnerProvisioned",
     "TaskAskAnswered",
     "TaskAskPutOff",
+    "TaskAskRewritten",
     "TaskCreated",
     "TaskDeleted",
     "TaskFinished",
@@ -166,6 +167,13 @@ class TaskAskPutOff(ServerEvent):
     """A user left something a task asks of them for tomorrow."""
 
     event: ClassVar[str] = "task:ask_put_off"
+    budget_per_user_day: ClassVar[int] = 300
+
+
+class TaskAskRewritten(ServerEvent):
+    """GAIA made the change a user asked for in a text it has ready to send."""
+
+    event: ClassVar[str] = "task:ask_rewritten"
     budget_per_user_day: ClassVar[int] = 300
 
 

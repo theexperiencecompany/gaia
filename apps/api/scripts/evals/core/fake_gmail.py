@@ -196,6 +196,11 @@ def answer_rest(request: ProxyRequest) -> object:
         return {}
     if kind == "messages":
         return rest_message(box.letter(name))
+    if kind == "drafts":
+        draft = next((each for each in box.drafts if each.id == name), None)
+        if draft is None:
+            raise AppError(message="Gmail draft not found", status_code=404)
+        return {"id": draft.id, "message": rest_message(draft.letter())}
     if kind == "threads":
         thread = sorted((x for x in box.letters() if x.thread_id == name), key=lambda x: x.at)
         if not thread:

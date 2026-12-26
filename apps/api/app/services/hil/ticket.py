@@ -1,5 +1,7 @@
 """The wake that turns an approval into a redeem: the one text every continuation carries."""
 
+import json
+
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.conversation.screen import decided_status
@@ -9,9 +11,11 @@ from shared.py.approvals import ApprovalStatus
 
 def amend_instruction(row: ApprovalLedgerDocument) -> str:
     """Tell the work to redo a call approved with a change, naming the approval it amends."""
+    stored = json.dumps(row.args, ensure_ascii=False, default=str)
     return (
         f'make the call again with the change applied, as execute(tool_name="{row.tool_name}", '
-        f'data=<the changed arguments>, amends="{row.approval_id}")'
+        f'data=<the arguments below, changed>, amends="{row.approval_id}"), where they stood at '
+        f"{stored}"
     )
 
 
@@ -25,7 +29,7 @@ def approval_ticket(row: ApprovalLedgerDocument, decision: ApprovalDecided) -> s
         return (
             f"APPROVAL_READY {row.approval_id}: the user approved {row.summary} ({age}) "
             f"with a change: {decision.feedback!r}. Do not run the stored call, it lacks the change: "
-            f"{amend_instruction(row)}, and continue with its result."
+            f"{amend_instruction(row)}. Then continue with its result."
         )
     return (
         f"APPROVAL_READY {row.approval_id}: the user approved {row.summary} "

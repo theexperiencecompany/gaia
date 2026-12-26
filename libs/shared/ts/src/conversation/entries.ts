@@ -181,6 +181,8 @@ const ApprovalDetailSchema = z.object({
 const ApprovalDescriptionSchema = z.object({
   action: z.string(),
   headline: z.string(),
+  to: z.string().nullable().default(null),
+  about: z.string().nullable().default(null),
   details: z.array(ApprovalDetailSchema),
   changes: z.array(ApprovalDetailSchema).default([]),
 }) satisfies z.ZodType<ApprovalDescription>;

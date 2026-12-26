@@ -203,9 +203,17 @@ async def _the_same_already(user_id: str, request: TaskCreateRequest) -> TaskDoc
     ]
     triggers = await task_trigger_repository.for_tasks(user_id, [task.id for task in alike])
     # Only a schedule can start the user's own; anything else is refused when it is made.
-    repeats = {getattr(trigger, "cron", None) for trigger in request.triggers}
+    repeats = {
+        (getattr(trigger, "cron", None), getattr(trigger, "every_weeks", 1))
+        for trigger in request.triggers
+    }
     return next(
-        (task for task in alike if {t.cron for t in triggers.get(task.id, [])} == repeats), None
+        (
+            task
+            for task in alike
+            if {(t.cron, t.every_weeks) for t in triggers.get(task.id, [])} == repeats
+        ),
+        None,
     )
 
 
@@ -287,7 +295,10 @@ async def create_task(
 
     For one of yours, search_tasks first and change the one there is; what the user asks to
     have on their list is always a new one. A gaia task needs starts, check_again or
-    only_when_asked. When a detail that changes the outcome is missing, ask_user.
+    only_when_asked. When to look and how long to wait are yours to choose: never ask, say
+    what you chose. Take on what they want watched or chased at once, with what you know (an
+    event for any mail that mentions it), and only then ask_user who or which, if you could
+    not find it. For other work, ask_user first when a detail that changes it is missing.
     """
     user_id = get_user_id(config)
     run = read_agent_configurable(config)

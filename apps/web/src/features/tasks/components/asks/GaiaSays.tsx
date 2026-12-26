@@ -1,28 +1,81 @@
-import type { ReactNode } from "react";
+"use client";
 
+import type { AskFact } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
+import { type ReactNode, useState } from "react";
+
+import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
 import { AppMark } from "@/features/tasks/components/asks/AppMark";
+import { CheckedText } from "@/features/tasks/components/asks/CheckedText";
+import { StoryHeader } from "@/features/tasks/components/asks/StoryHeader";
+import { StoryLine } from "@/features/tasks/components/asks/StoryLine";
+import type { GaiaPart } from "@/features/tasks/model/askStory";
 
-/** GAIA's part of an ask's page: a line of its own, then what it prepared. */
+/** GAIA's part of an ask: what it says, then what it prepared, then what a yes sets off. */
 export function GaiaSays({
-  line,
+  part: { line, at, did, note, more },
+  facts = [],
+  after,
+  isCompact = false,
   children,
 }: {
-  line?: ReactNode;
+  part: GaiaPart;
+  facts?: AskFact[];
+  /** What happens once you said yes. */
+  after?: string | null;
+  isCompact?: boolean;
   children: ReactNode;
 }) {
+  const [isOpen, setIsOpen] = useState(false);
   return (
-    <div className="flex gap-4">
-      <AppMark id="gaia" size={36} />
-      <div className="min-w-0 flex-1 space-y-3">
-        <p
-          dir="auto"
-          className="flex min-h-9 flex-wrap items-center gap-x-2 text-base leading-6 text-ink"
+    <>
+      <StoryLine
+        isCompact={isCompact}
+        mark={<AppMark id="gaia" size={isCompact ? 24 : 32} />}
+        isLast={!after}
+      >
+        <StoryHeader
+          who="GAIA"
+          at={at}
+          isCompact={isCompact}
+          isOpen={isOpen}
+          onToggle={() => setIsOpen(!isOpen)}
+          more={
+            more && (
+              <div className={surfaceVariants({ tone: "panel" })}>
+                <RichContentRenderer content={more} />
+              </div>
+            )
+          }
         >
-          <span className="font-medium">GAIA</span>
-          {line && <span>{line}</span>}
-        </p>
-        {children}
-      </div>
-    </div>
+          {line ? (
+            <span className="text-ink">
+              <CheckedText text={line} facts={facts} />
+            </span>
+          ) : (
+            <span className="text-ink-muted">{did}</span>
+          )}
+        </StoryHeader>
+        {note && (
+          <p dir="auto" className="mt-1 text-ink-body wrap-anywhere">
+            <CheckedText text={note} facts={facts} />
+          </p>
+        )}
+        <div className="mt-2 space-y-3 empty:hidden">{children}</div>
+      </StoryLine>
+      {after && (
+        <StoryLine
+          isLast
+          isCompact={isCompact}
+          mark={
+            <span className="size-3 rounded-full border border-dashed border-ink-faint" />
+          }
+        >
+          <p className={isCompact ? "text-ink-muted" : "py-1 text-ink-muted"}>
+            {after}
+          </p>
+        </StoryLine>
+      )}
+    </>
   );
 }

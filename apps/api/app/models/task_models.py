@@ -1,14 +1,15 @@
 """Tasks as stored, and the parts of one the service reads together."""
 
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, time, tzinfo
-from typing import Annotated, Any, Literal
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import InboxDeskAsk, TaskCompleter, WaitingOn
 from app.constants.tasks import (
+    EVERY_WEEKS_MAX,
     TASK_TITLE_MAX_CHARS,
     BlindReason,
     Priority,
@@ -29,8 +30,17 @@ from app.constants.tasks import (
 from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_ask_models import AskAction, AskDraft, AskFact, AskMail, KeptAsk
+from app.models.task_ask_models import (
+    AskAction,
+    AskDraft,
+    AskFact,
+    AskMail,
+    AskOption,
+    AskStep,
+    KeptAsk,
+)
 from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import TriggerGate
@@ -342,6 +352,19 @@ class WebhookLink(BaseModel):
     secret_encrypted: str | None = None
 
 
+class EveryWeeks(NamedTuple):
+    """Which weeks a repeat counts: every so many, from one that does."""
+
+    every: int
+    #: The Monday of a week that counts.
+    since: date
+
+    def until_one_counts(self, day: date) -> timedelta:
+        """Return how far the next week that counts is from a day's own; nothing when that one does."""
+        weeks = (day - self.since).days // 7
+        return timedelta(weeks=-weeks % self.every)
+
+
 class TaskTriggerDocument(_OwnedRow):
     """One thing that starts or wakes a task, with what its kind adds."""
 
@@ -353,6 +376,8 @@ class TaskTriggerDocument(_OwnedRow):
     run_at: AwareDatetime | None = None
     cron: NonBlankStr | None = None
     timezone: ValidTimezone | None = None
+    every_weeks: Annotated[Int32, Field(ge=1, le=EVERY_WEEKS_MAX)] = 1
+    weeks_from: date | None = None
     next_fire_at: AwareDatetime | None = None
     trigger_name: SubscriptionTriggerName | None = None
     integration_id: NonBlankStr | None = None
@@ -374,6 +399,11 @@ class TaskTriggerDocument(_OwnedRow):
     webhook: TaskWebhook | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
+    @property
+    def weeks(self) -> EveryWeeks | None:
+        """The weeks its cron counts in; None when that is every one."""
+        return None if self.weeks_from is None else EveryWeeks(self.every_weeks, self.weeks_from)
+
     @model_validator(mode="after")
     def _agrees_with_its_kind(self) -> "TaskTriggerDocument":
         """Refuse what the table's CHECKs would: each kind has its own columns and no other's."""
@@ -393,6 +423,9 @@ class TaskTriggerDocument(_OwnedRow):
                 "an account belongs to an app": self.account_id is None
                 or self.integration_id is not None,
                 "a zone is a cron's": self.timezone is None or self.cron is not None,
+                "weeks are skipped from one that counts": (self.every_weeks > 1)
+                == (self.weeks_from is not None),
+                "only a cron skips weeks": self.weeks_from is None or self.cron is not None,
                 "only an event has an app's settings": kind is TriggerKind.EVENT
                 or (
                     self.integration_id is None
@@ -420,6 +453,8 @@ class TaskTriggerUpdate(BaseModel):
     run_at: AwareDatetime | None = None
     cron: str | None = None
     timezone: ValidTimezone | None = None
+    every_weeks: int | None = None
+    weeks_from: date | None = None
     next_fire_at: AwareDatetime | None = None
     after_task_id: str | None = None
     trigger_name: str | None = None
@@ -570,6 +605,8 @@ class TaskAnswer(BaseModel):
     approval_id: str | None = None
     #: The question a run asked and what they typed to it, theirs for the run that goes on with it.
     answered: TypedAnswer | None = None
+    #: What stood beside a question no run asked, for the one that starts on its answer knowing nothing of it.
+    shown: str | None = None
     #: The task's fixed job found it does not do this itself; note is the whole of the agent's brief.
     is_left_over: bool = False
     #: Nobody waits for what comes of it, so the user hears of it with their next brief.
@@ -665,12 +702,27 @@ class TaskAsk(BaseModel):
     draft: AskDraft | None = None
     #: What GAIA made, when it is there to be read.
     result: str | None = None
+    #: The app it came from or acts in, by its integration id.
+    app: str | None = None
+    #: What GAIA has or did so far, when it stopped to ask.
+    found: str | None = None
+    options: list[AskOption] = Field(default_factory=list)
     #: A yes binds the user to something.
     commits: bool = False
     #: The app whose sign-in answers it.
     connects: str | None = None
     #: Why the last yes did not go out.
     problem: str | None = None
+
+
+class TaskPast(BaseModel):
+    """What already happened on a task: its newest runs, what the user allowed, refused and answered."""
+
+    runs: list[TaskRunDocument] = Field(default_factory=list)
+    decided: list[ApprovalLedgerDocument] = Field(default_factory=list)
+    answered: list[AskStep] = Field(default_factory=list)
+    #: The message an earlier question of it was about.
+    mail: AskMail | None = None
 
 
 class TaskProgress(ResponseModel):
@@ -712,6 +764,8 @@ class TaskParts(BaseModel):
     triggers: dict[str, list[TaskTriggerDocument]]
     apps: dict[str, list[TaskApp]]
     asks: dict[str, TaskAsk]
+    #: What happened before each ask, for the story its page tells.
+    pasts: dict[str, TaskPast]
     #: The replies GAIA is about to send by itself.
     going_out: dict[str, KeptAsk]
     #: Where the user is, for the days an ask names.

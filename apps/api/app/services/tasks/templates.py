@@ -152,7 +152,12 @@ def _safe_to_share(triggers: Sequence[TaskTriggerDocument]) -> dict[str, JsonVal
         if trigger.set_by is not TriggerSetter.USER:
             continue
         if trigger.kind is TriggerKind.SCHEDULE:
-            return {"kind": trigger.kind.value, "cron": trigger.cron}
+            # Its weeks count from when the copy is made.
+            return {
+                "kind": trigger.kind.value,
+                "cron": trigger.cron,
+                "every_weeks": trigger.every_weeks,
+            }
         if trigger.kind is TriggerKind.EVENT:
             return {"kind": trigger.kind.value, "trigger_name": trigger.trigger_name}
     return None

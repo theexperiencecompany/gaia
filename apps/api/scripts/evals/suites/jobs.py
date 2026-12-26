@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import re
@@ -45,6 +46,8 @@ CASE_TIMEOUT_S = 420
 ME = "me"
 MY_ADDRESS = "Sam Keller <user@gaia.local>"
 DONE = "done"
+#: What the engine says of a run that reached its end, a question included.
+RAN = "success"
 _AGO = re.compile(r"(\d+)([mhd])")
 _AGO_UNITS = {"m": "minutes", "h": "hours", "d": "days"}
 #: The notes quote the words GAIA saved when the user has changed them in Gmail since.
@@ -90,8 +93,10 @@ class _Expected(BaseModel):
     draft: Literal["none", "some", "kept"] | None = None
     draft_says: list[str] = Field(default_factory=list)
     draft_lacks: list[str] = Field(default_factory=list)
-    #: The one address the draft goes to.
-    draft_to: str | None = None
+    #: A draft, when there is one, holds one of these: what only a draft in the right language has.
+    draft_speaks: list[str] = Field(default_factory=list)
+    #: The thread holds no figure, so one in the draft is made up.
+    draft_has_no_figure: bool = False
     told: bool | None = None
 
 
@@ -118,8 +123,8 @@ class ThreadResult(BaseModel):
     outcome: str
     state: str
     drafts: list[str]
-    #: Everyone those drafts go to.
-    drafted_to: list[str] = Field(default_factory=list)
+    #: The draft that was there is still the only one, with nothing about it changed.
+    draft_untouched: bool
     sent: int
     #: Messages and questions that reached the user during the run.
     told: list[str]
@@ -145,13 +150,15 @@ def judge(case: ThreadCase, result: ThreadResult) -> dict[str, float]:
     elif want.draft == "some":
         checks["draft"] = len(result.drafts) == 1
     elif want.draft == "kept":
-        checks["draft"] = case.draft is not None and result.drafts == [case.draft.body]
+        checks["draft"] = result.draft_untouched
     if want.draft_says:
         checks["draft_says"] = all(fact.lower() in text.lower() for fact in want.draft_says)
     if want.draft_lacks:
         checks["draft_lacks"] = not any(word.lower() in text.lower() for word in want.draft_lacks)
-    if want.draft_to is not None:
-        checks["draft_to"] = result.drafted_to == [want.draft_to]
+    if want.draft_speaks:
+        checks["draft_speaks"] = not text or any(word in text for word in want.draft_speaks)
+    if want.draft_has_no_figure:
+        checks["draft_has_no_figure"] = not re.search(r"\d", text)
     if want.told is not None:
         checks["told"] = bool(result.told) == want.told
     return {name: float(ok) for name, ok in checks.items()}
@@ -166,6 +173,8 @@ class _ThreadRun:
         # Gmail thread ids are 16 hex digits, and the task's reference checks that.
         self._thread_id = uuid.uuid4().hex[:16]
         self._box = Mailbox([])
+        #: The mailbox's drafts as the run finds them.
+        self._drafts: list[Draft] = []
         #: The mail that wakes the task comes once the thread is followed.
         is_woken_by_mail = case.woken_by != "schedule"
         self._before = case.mail[:-1] if is_woken_by_mail else case.mail
@@ -176,6 +185,7 @@ class _ThreadRun:
         user = await capability.mint_paying_user("Sam Keller")
         fill_mailbox(user.id, self._box)
         followed = await self._follow(user.id)
+        self._drafts = deepcopy(self._box.drafts)
         await self._wake(followed)
         outcome = await self._work_off(followed)
         return await self._read_back(await require_task(user.id, followed.id), outcome)
@@ -352,6 +362,9 @@ class _ThreadRun:
             if run is None:
                 return outcome
             outcome = await execute_task_run({}, run.id)
+            if outcome != RAN:
+                # Judged, a run that did nothing passes the cases that ask for nothing.
+                raise RuntimeError(f"the run did not finish: {outcome}")
             async with _SENDING:
                 while await drain_outbox():
                     pass
@@ -385,7 +398,7 @@ class _ThreadRun:
             outcome=outcome,
             state=DONE if task.completed_at is not None else flag,
             drafts=[draft.body for draft in self._box.drafts],
-            drafted_to=[each for draft in self._box.drafts for each in (*draft.to, *draft.cc)],
+            draft_untouched=bool(self._drafts) and self._box.drafts == self._drafts,
             sent=len(self._box.sent),
             told=[*told, *(wait.subject_name for wait in await self._asked_now(task))],
             next_look_days=round((look - self._now) / timedelta(days=1), 1) if look else None,
@@ -466,4 +479,13 @@ class JobsSuite(Suite):
 
 
 #: A result nothing happened in: what names the checks a case declares before it has run.
-_BLANK = ThreadResult(outcome="", state="", drafts=[], sent=0, told=[], next_look_days=None, log="")
+_BLANK = ThreadResult(
+    outcome="",
+    state="",
+    drafts=[],
+    draft_untouched=False,
+    sent=0,
+    told=[],
+    next_look_days=None,
+    log="",
+)

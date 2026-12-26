@@ -35,6 +35,7 @@ from app.constants.mail_groups import ReplyKind
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import InboxDeskAsk, TaskCompleter, WaitingOn
 from app.constants.tasks import (
+    EVERY_WEEKS_MAX,
     BlindReason,
     Priority,
     RunCause,
@@ -531,6 +532,21 @@ class TaskAskRow(Base):
         Text,
         comment="What GAIA made, as it told the user; NULL unless all that is asked is to read it",
     )
+    found: Mapped[str | None] = mapped_column(
+        Text, comment="What GAIA has or did before it stopped to ask, as markdown"
+    )
+    options: Mapped[list[dict[str, JsonValue]]] = mapped_column(
+        jsonb(),
+        nullable=False,
+        server_default="[]",
+        comment="The answers to pick from with what tells each apart, read whole",
+    )
+    answered: Mapped[list[dict[str, JsonValue]]] = mapped_column(
+        jsonb(),
+        nullable=False,
+        server_default="[]",
+        comment="What the user answered to earlier questions of the task, as steps, oldest first",
+    )
     commits: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -597,6 +613,10 @@ class TaskTriggerRow(Base):
     cron: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(
         Text, comment="The zone a cron reads its clock in; NULL follows the user as they travel"
+    )
+    every_weeks: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    weeks_from: Mapped[date | None] = mapped_column(
+        Date, comment="The Monday of a week a cron counts; NULL when it counts every week"
     )
     next_fire_at: Mapped[datetime | None] = mapped_column(
         AwareDateTime(),
@@ -698,6 +718,11 @@ class TaskTriggerRow(Base):
             "account_id IS NULL OR integration_id IS NOT NULL", name="account_names_its_app"
         ),
         CheckConstraint("timezone IS NULL OR cron IS NOT NULL", name="timezone_only_with_cron"),
+        CheckConstraint(
+            f"every_weeks BETWEEN 1 AND {EVERY_WEEKS_MAX} AND (every_weeks > 1) = (weeks_from IS NOT NULL)"
+            " AND (weeks_from IS NULL OR cron IS NOT NULL)",
+            name="weeks",
+        ),
         CheckConstraint(
             "kind = 'event' OR (integration_id IS NULL AND config IS NULL AND resolution IS NULL"
             " AND provider_trigger_ids = '{}')",
