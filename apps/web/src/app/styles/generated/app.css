@@ -888,6 +888,8 @@
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
 @source "../../../features/mascot/components/MascotCustomiser.tsx";
+@source "../../../features/mascot/components/MascotMenu.tsx";
+@source "../../../features/mascot/components/MascotModal.tsx";
 @source "../../../features/mascot/components/MascotPreview.tsx";
 @source "../../../features/mascot/components/MascotSpinner.tsx";
 @source "../../../features/mascot/components/MascotStill.tsx";

@@ -138,7 +138,7 @@ function SidebarSection({
     if (emptyState.loading) {
       sectionBody = (
         <div className="flex justify-center py-4">
-          <MascotSpinner size="inline" />
+          <MascotSpinner size="compact" />
         </div>
       );
     } else {
@@ -275,7 +275,7 @@ export default function TodoSidebar() {
 
         {isInitialLoad && loading ? (
           <div className="flex h-100 w-full items-center justify-center">
-            <MascotSpinner size="inline" />
+            <MascotSpinner size="compact" />
           </div>
         ) : (
           <div className="space-y-2">

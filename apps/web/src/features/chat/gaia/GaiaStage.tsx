@@ -7,6 +7,10 @@ import { type ReactNode, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLiveConversation } from "@/features/chat/live/liveConversationStore";
 import { Mascot } from "@/features/mascot/components/Mascot";
+import {
+  MascotMenu,
+  MascotMenuProvider,
+} from "@/features/mascot/components/MascotMenu";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { useChatStore } from "@/stores/chatStore";
 import { chosenSlot, SlotsProvider } from "./slots";
@@ -58,24 +62,28 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
   );
   const { slot, host, places } = useStage();
   return (
-    <SlotsProvider value={places}>
-      {children}
-      {slot &&
-        host &&
-        createPortal(
-          <Mascot
-            look={look}
-            size={slot.size}
-            isAlive
-            activity={slot.act?.activity ?? activity}
-            gaze={slot.act?.gaze}
-            // Beside a line it works, and is not to be played with.
-            pokeLabel={
-              slot.name === "work" ? undefined : `Say hi to ${look.name}`
-            }
-          />,
-          host,
-        )}
-    </SlotsProvider>
+    <MascotMenuProvider>
+      <SlotsProvider value={places}>
+        {children}
+        {slot &&
+          host &&
+          createPortal(
+            <MascotMenu>
+              <Mascot
+                look={look}
+                size={slot.size}
+                isAlive
+                activity={slot.act?.activity ?? activity}
+                gaze={slot.act?.gaze}
+                // Beside a line it works, and is not to be played with.
+                pokeLabel={
+                  slot.name === "work" ? undefined : `Say hi to ${look.name}`
+                }
+              />
+            </MascotMenu>,
+            host,
+          )}
+      </SlotsProvider>
+    </MascotMenuProvider>
   );
 }

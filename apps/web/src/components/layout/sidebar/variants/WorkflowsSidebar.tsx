@@ -32,7 +32,7 @@ export default function WorkflowsSidebar() {
   if (isLoading) {
     workflowRows = (
       <div className="flex items-center justify-center py-4">
-        <MascotSpinner size="inline" />
+        <MascotSpinner size="compact" />
       </div>
     );
   } else if (workflows.length === 0) {

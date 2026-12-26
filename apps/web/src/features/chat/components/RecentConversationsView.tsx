@@ -14,7 +14,7 @@ import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
 import { Press } from "@/components/card-kit/press";
-import { DiscordIcon } from "@/components/shared/icons";
+import { GaiaIcon } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
@@ -175,11 +175,7 @@ const RecentConversationsView = memo(() => {
                           className: toneVariants({ tone: "muted" }),
                         })}
                       >
-                        <DiscordIcon
-                          width={13}
-                          height={13}
-                          color="var(--color-discord)"
-                        />
+                        <GaiaIcon width={13} height={13} />
                       </Chip>
                     </Tooltip.Trigger>
                     <Tooltip.Content placement="top" showArrow>

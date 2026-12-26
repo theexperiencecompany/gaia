@@ -95,7 +95,7 @@ export default function ChatsList() {
     <>
       {isLoading ? (
         <div className="flex items-center justify-center p-10">
-          <MascotSpinner size="inline" />
+          <MascotSpinner size="compact" />
         </div>
       ) : (
         <>
@@ -142,7 +142,7 @@ export default function ChatsList() {
           {/* Loading indicator for infinite scroll */}
           {isLoadingMore && (
             <div className="flex items-center justify-center py-4">
-              <MascotSpinner size="inline" />
+              <MascotSpinner size="compact" />
             </div>
           )}
 
