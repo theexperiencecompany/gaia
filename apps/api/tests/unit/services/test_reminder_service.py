@@ -32,7 +32,8 @@ from app.models.scheduler_models import (
     TaskRearm,
 )
 from app.services.reminder_service import ReminderScheduler
-from app.utils.errors import ReminderNotArmedError, ReminderRingsTwiceError
+from app.utils import errors
+from app.utils.errors import ReminderNotArmedError
 from app.utils.schedule import InvalidScheduleError
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
@@ -546,7 +547,7 @@ class TestMovingARepeatingReminder:
         self, scheduler, mock_repo, mock_scheduler_base
     ) -> None:
         """Moved from 9 to 8, it rang at 8 and again at 9."""
-        with pytest.raises(ReminderRingsTwiceError) as refused:
+        with pytest.raises(errors.ReminderRingsTwiceError) as refused:
             await self._update(
                 scheduler, mock_repo, ReminderUpdate(scheduled_at=self.DUE - timedelta(hours=1))
             )

@@ -10,7 +10,7 @@ from app.agents.tools.reminder_tool import update_reminder_tool
 from app.constants.log_tags import LogTag
 from app.constants.reminders import REMINDER_ALREADY_EXISTS_RESULT
 from app.models.reminder_models import ReminderCreation, ReminderStatus, StaticReminderPayload
-from app.utils.errors import ReminderRingsTwiceError
+from app.utils import errors
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -354,7 +354,9 @@ class TestUpdateReminderTool:
     async def test_a_move_that_would_ring_twice_says_what_to_do_instead(
         self, mock_scheduler: MagicMock
     ) -> None:
-        refused = ReminderRingsTwiceError(message="Not moved: it repeats", fix="Send repeat alone.")
+        refused = errors.ReminderRingsTwiceError(
+            message="Not moved: it repeats", fix="Send repeat alone."
+        )
         mock_scheduler.update_reminder = AsyncMock(side_effect=refused)
 
         result = await tool_coroutine(update_reminder_tool)(
