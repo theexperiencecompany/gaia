@@ -146,8 +146,8 @@ async def test_an_event_or_an_answer_sent_twice_is_kept_once() -> None:
 async def test_an_answer_goes_to_one_run_only() -> None:
     answer = await _kept()
 
-    await events.take_answer(answer, "run-mine")
-    await events.take_answer(answer, "run-later")
+    await events.take_answers([answer], "run-mine")
+    await events.take_answers([answer], "run-later")
 
     taken = await _event(answer)
     assert (taken.run_id, taken.tries) == ("run-mine", 1)

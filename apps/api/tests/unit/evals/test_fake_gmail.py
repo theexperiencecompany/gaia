@@ -74,7 +74,7 @@ def _answers_as_gmail() -> object:
 
 async def _call(user_id: str, name: str, **arguments: object) -> dict[str, Any]:
     config = RunnableConfig(configurable={"user_id": user_id})
-    return json.loads(await fake_gmail.GMAIL.tool(name).ainvoke(arguments, config=config))
+    return await fake_gmail.GMAIL.tool(name).ainvoke(arguments, config=config)
 
 
 def _user(mailbox: Mailbox | None = None) -> str:

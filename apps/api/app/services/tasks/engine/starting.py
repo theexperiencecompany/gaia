@@ -17,6 +17,7 @@ from app.constants.tasks import (
     TaskAssignee,
     TaskDelivery,
     TriggerKind,
+    TriggerSetter,
     TriggerStatus,
 )
 from app.db.repositories.outbox import outbox_repository
@@ -28,6 +29,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import Owed, TaskRunStart
 from app.models.task_models import (
     DueTrigger,
+    TaskAnswer,
     TaskDocument,
     TaskEventDocument,
     TaskRunDocument,
@@ -56,13 +58,13 @@ _CAUSES = {
 
 @dataclass(frozen=True, slots=True)
 class _Start:
-    """Why a run starts: what fired it, the failed run it tries again, or the answer it goes on with."""
+    """Why a run starts: what fired it, the failed run it tries again, or the answers it goes on with."""
 
     cause: RunCause
     trigger: TaskTriggerDocument | None = None
     scheduled_for: datetime | None = None
     retry_of: TaskRunDocument | None = None
-    answers: TaskEventDocument | None = None
+    answers: tuple[TaskEventDocument, ...] = ()
 
 
 async def start_due(now: datetime) -> int:
@@ -89,8 +91,9 @@ async def run_now(user_id: str, task_id: str, now: datetime) -> TaskRunDocument:
         raise rule_broken("It's already running")
     triggers = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
     for trigger in triggers:
-        # Started early, a one-off's date is now: it must not start again on the old one.
-        if trigger.kind is TriggerKind.AT and trigger.next_fire_at is not None:
+        # Started early, a one-off's date is now; a look GAIA planned stands until the run plans another.
+        is_its_date = trigger.kind is TriggerKind.AT and trigger.set_by is TriggerSetter.USER
+        if is_its_date and trigger.next_fire_at is not None:
             fired = _moved_on(trigger, None, now, is_missed=False)
             await task_trigger_repository.update(
                 trigger.id, user_id=user_id, update=fired.model_copy(update={"run_at": now})
@@ -113,8 +116,23 @@ async def _start_answer(answer: TaskEventDocument, now: datetime) -> bool:
         else None
     )
     cause = RunCause.RESUME if trigger is None else RunCause.WATCH
-    await _open(task, _Start(cause, trigger=trigger, answers=stored), now)
+    answers = (stored,) if trigger is not None else await _given_together(stored)
+    await _open(task, _Start(cause, trigger=trigger, answers=answers), now)
     return True
+
+
+async def _given_together(first: TaskEventDocument) -> tuple[TaskEventDocument, ...]:
+    """Return an answer with every other one its run can go on with, so ten approvals are one run."""
+    said = TaskAnswer.model_validate(first.payload)
+    waiting = await task_event_repository.waiting_answers(first.task_id, limit=TASK_RUN_EVENTS_MAX)
+    return (
+        first,
+        *(
+            each
+            for each in waiting
+            if each.id != first.id and TaskAnswer.model_validate(each.payload).goes_with(said)
+        ),
+    )
 
 
 @unit_of_work
@@ -202,8 +220,8 @@ async def _open(
     count(
         task.user_id, TaskRan(trigger_type=start.cause.value, is_system=task.system_key is not None)
     )
-    if start.answers is not None:
-        await task_event_repository.take_answer(start.answers.id, run.id)
+    if start.answers:
+        await task_event_repository.take_answers([each.id for each in start.answers], run.id)
     else:
         await task_event_repository.take(task.id, run.id, limit=TASK_RUN_EVENTS_MAX)
         await task_trigger_repository.settle_events(task.id)

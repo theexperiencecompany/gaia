@@ -578,6 +578,13 @@ class TaskAnswer(BaseModel):
         """Whether GAIA's agent goes on with it, on a task a fixed job otherwise does."""
         return self.is_left_over or self.conversation_id is not None
 
+    def goes_with(self, first: "TaskAnswer") -> bool:
+        """Whether the run that goes on with first can take this too; what they typed keeps a run of its own."""
+        same_chat = (
+            self.conversation_id is not None and self.conversation_id == first.conversation_id
+        )
+        return same_chat and self.answered is None and first.answered is None
+
 
 class RunResult(BaseModel):
     """How a run ended, as whoever ran it saw it."""

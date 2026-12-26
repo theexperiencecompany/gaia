@@ -129,14 +129,14 @@ class FakeApp:
             return {"data": {}, "successful": False, "error": str(refusal)}
         return {"data": cast("dict[str, object]", data), "successful": True, "error": None}
 
-    def _run(self, user_id: str, name: str, given: Arguments) -> str:
-        """Run a tool between GAIA's own hooks, as the Composio wrapper does."""
+    def _run(self, user_id: str, name: str, given: Arguments) -> dict[str, object]:
+        """Run a tool between GAIA's own hooks and hand back what the Composio wrapper does."""
         params = hook_registry.execute_before_hooks(name, self.toolkit, {"arguments": given})
         arguments = ComposioToolCall.model_validate(params).arguments
         response = self.call(user_id, name, arguments)
-        return json.dumps(
-            hook_registry.execute_after_hooks(name, self.toolkit, response), default=str
-        )
+        answered = hook_registry.execute_after_hooks(name, self.toolkit, response)
+        # cast: a provider's answer is a JSON object, its dates written as text.
+        return cast("dict[str, object]", json.loads(json.dumps(answered, default=str)))
 
     def _described(self, name: str) -> tuple[str, dict[str, object]]:
         """Return the description and argument schema the model reads for name."""
@@ -151,7 +151,7 @@ class FakeApp:
     def tool(self, name: str) -> StructuredTool:
         """Build the LangChain tool the agent is handed for name."""
 
-        async def run(config: RunnableConfig, **given: object) -> str:
+        async def run(config: RunnableConfig, **given: object) -> dict[str, object]:
             metadata, configurable = config.get("metadata") or {}, config.get("configurable") or {}
             user_id = metadata.get("user_id") or configurable.get("user_id")
             if not user_id:

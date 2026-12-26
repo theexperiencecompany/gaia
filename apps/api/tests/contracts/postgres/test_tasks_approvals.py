@@ -199,6 +199,29 @@ async def test_a_yes_goes_on_with_exactly_what_was_approved(world: World) -> Non
     assert f"APPROVAL_READY {approval}: the user approved Send Sam the quote" in note
 
 
+async def test_answers_given_together_go_on_in_one_run_and_typed_words_in_their_own(
+    world: World,
+) -> None:
+    task = await _one_off(world)
+    first = await _asks(world, task, "Email Dana")
+    second, refused = await _card(task, "Email Raj"), await _card(task, "Email Omar")
+    changed = await _card(task, "Email Mei")
+    await _answer(first, ApprovalOutcome.APPROVED)
+    await _answer(second, ApprovalOutcome.APPROVED)
+    await _answer(changed, ApprovalOutcome.DENIED, "make it shorter")
+    await _answer(refused, ApprovalOutcome.DENIED)
+
+    world.now = max(world.now, datetime.now(UTC)) + MINUTE
+    await world.tick()
+    run = await world.live(task)
+    taken = await task_event_repository.of_run(run.id)
+    assert [event.event_key for event in taken] == [
+        f"approval:{each}" for each in (first, second, refused)
+    ]
+    await world.play(task, WAITING)
+    assert 'They said: "make it shorter".' in await _note_of_next_run(world, task)
+
+
 @pytest.mark.parametrize(
     ("outcome", "feedback", "goes_on_with"),
     [

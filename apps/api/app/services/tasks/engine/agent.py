@@ -113,18 +113,19 @@ async def _go_on_with_answer(
     events: Sequence[TaskEventDocument],
     triggers: Sequence[TaskTriggerDocument],
 ) -> RunResult | None:
-    """Hand the user's answer to the run that asked, or to a new one when none did."""
-    [answered] = events
-    answer = TaskAnswer.model_validate(answered.payload)
-    chat_id = answer.conversation_id
+    """Hand the user's answers to the run that asked, or to a new one when none did."""
+    answers = [TaskAnswer.model_validate(event.payload) for event in events]
+    answer, chat_id = answers[0], answers[0].conversation_id
+    notes = "\n\n".join(each.note for each in answers)
+    approved = [each.approved for each in answers if each.approved is not None]
     return await _run(
         task,
         run,
         _Brief(
-            words=f"{answer.note}\n\n{how_to_end(task, triggers)}"
+            words=f"{notes}\n\n{how_to_end(task, triggers)}"
             if chat_id is not None
             else await brief_run(task, run, [], opens_with=answer),
-            todo_run=_named(task, run, [], triggers, approved=answer.approved),
+            todo_run=_named(task, run, [], triggers, approved="; ".join(approved) or None),
             chat_id=chat_id
             or await get_or_create_task_conversation(task.user_id, task.id, task.title),
             is_repeating=is_repeating(triggers),

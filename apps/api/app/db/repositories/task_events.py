@@ -16,7 +16,7 @@ _WAITING = (
     TaskEventRow.run_id.is_(None),
     TaskEventRow.ready_at.is_(None),
 )
-#: Answers and changes a watch saw: each gets a run of its own.
+#: Answers, and changes a watch saw.
 _WAITING_ANSWER = (
     TaskEventRow.handled_at.is_(None),
     TaskEventRow.run_id.is_(None),
@@ -76,11 +76,21 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
             limit=limit,
         )
 
-    async def take_answer(self, event_id: str, run_id: str) -> None:
-        """Give a run the one answer it goes on from. The caller holds the task's lock."""
+    async def waiting_answers(self, task_id: str, *, limit: int) -> list[TaskEventDocument]:
+        """Return what the user answered a task that no run has taken, oldest first."""
+        return await self._find(
+            TaskEventRow.task_id == task_id,
+            TaskEventRow.trigger_id.is_(None),
+            *_WAITING_ANSWER,
+            sort=[("received_at", ASCENDING), ("id", ASCENDING)],
+            limit=limit,
+        )
+
+    async def take_answers(self, event_ids: Collection[str], run_id: str) -> None:
+        """Give a run the answers it goes on from. The caller holds the task's lock."""
         await self._rowcount(
             update(TaskEventRow)
-            .where(TaskEventRow.id == event_id, *_WAITING_ANSWER)
+            .where(TaskEventRow.id.in_(sorted(event_ids)), *_WAITING_ANSWER)
             .values(run_id=run_id, tries=TaskEventRow.tries + 1)
         )
 

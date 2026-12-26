@@ -386,6 +386,7 @@ def _decision(**said: object) -> MailDecision:
             "act_by": None,
             "known": "Thursday",
             "reply_needs": "nothing",
+            "times_offered": [],
             "draft": "write",
             "write_to": "",
             "draft_text": "Thursday works.",
@@ -488,6 +489,38 @@ def test_an_answer_that_holds_is_kept(
 ) -> None:
     facts = _facts(standing=standing, nudge_due=nudge_due)
     assert problems_with(_decision(**said), facts, signs_as="Sam Keller") == []
+
+
+@pytest.mark.parametrize(
+    ("clock", "fit", "problems"),
+    [
+        ("10:00", "free", []),
+        ("09:00", "free", []),
+        ("19:00", "not_free", []),
+        ("10:00", "not_wanted", []),
+        ("20:00", "not_wanted", []),
+        (
+            "10:00",
+            "not_free",
+            [
+                "Thu 07 Jan, 10:00 is inside a time listed as free, so it is free, and the reply "
+                "can take it"
+            ],
+        ),
+        (
+            "19:00",
+            "free",
+            ["Thu 07 Jan, 19:00 is not inside a time listed as free, so it is not_free"],
+        ),
+    ],
+)
+def test_a_time_they_offer_is_free_only_when_the_calendar_says_so(
+    clock: str, fit: str, problems: list[str]
+) -> None:
+    said = _decision(times_offered=[{"day": "2027-01-07", "clock": clock, "fit": fit}])
+    free = [(_nine(7), _nine(7) + timedelta(hours=10))]
+    assert problems_with(said, replace(_facts(), free=free), signs_as="Sam") == problems
+    assert problems_with(said, _facts(), signs_as="Sam") == []
 
 
 _SENT_ON = _view("m1", "Priya <priya@lakeside.in>", body="Ask Office@Lakeside.in for the plan")

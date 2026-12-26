@@ -1,6 +1,6 @@
 """A followed mail thread: what GAIA keeps about it, and what the model decides about it."""
 
-from datetime import date
+from datetime import date, datetime, time
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -65,6 +65,34 @@ class ReplyNeeds(StrEnum):
     THEIR_ANSWER = "their_answer"
 
 
+class TimeFit(StrEnum):
+    """How a time somebody offers sits with the user."""
+
+    #: Inside a time their calendar leaves free.
+    FREE = "free"
+    NOT_FREE = "not_free"
+    #: Free or not, they do not want it, going by what they said.
+    NOT_WANTED = "not_wanted"
+
+
+class OfferedTime(BaseModel):
+    """A time to meet that a mail offers the user."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: date
+    clock: str = Field(
+        pattern=r"^([01]\d|2[0-3]):[0-5]\d$",
+        description='When it starts on the user\'s clock, as 24 hours: a meeting "at 4" is 16:00',
+    )
+    fit: TimeFit
+
+    @property
+    def starts(self) -> datetime:
+        """The start on the user's clock."""
+        return datetime.combine(self.day, time.fromisoformat(self.clock))
+
+
 class StatedFact(BaseModel):
     """Something GAIA states to the user, and the words it was read in."""
 
@@ -88,6 +116,9 @@ class MailDecision(BaseModel):
     )
     reply_needs: ReplyNeeds = Field(
         description="What a needs_reply thread's reply still lacks; nothing in any other state"
+    )
+    times_offered: list[OfferedTime] = Field(
+        description="Each day and time to meet that their newest mail offers; empty when it offers none"
     )
     draft: DraftChange
     write_to: str = Field(

@@ -9,7 +9,15 @@ from app.agents.prompts.mail_thread_prompts import (
     MAIL_THREAD_USER_WROTE_LAST,
 )
 from app.constants.mail_threads import MAIL_THREAD_LABEL
-from app.models.mail_thread_models import DraftChange, MailDecision, ReplyNeeds, ThreadState
+from app.models.mail_thread_models import (
+    DraftChange,
+    MailDecision,
+    OfferedTime,
+    ReplyNeeds,
+    ThreadState,
+    TimeFit,
+)
+from app.services.calendar_events import Span
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
 from app.services.mail.own_mail import mailbox
@@ -162,6 +170,7 @@ def problems_with(decision: MailDecision, facts: MailFacts, *, signs_as: str | N
         "log is empty": not decision.log.strip(),
     }
     rules |= _rules_of_a_new_mail(decision, facts) | rules_of_the_words(decision, facts)
+    rules |= _rules_of_the_times(decision, facts)
     return [problem for problem, broken in rules.items() if broken]
 
 
@@ -184,6 +193,31 @@ def _rules_of_a_new_mail(decision: MailDecision, facts: MailFacts) -> dict[str, 
         f"{address} is on this thread, so a reply reaches them: leave write_to empty": is_written
         and address in participants(facts),
     }
+
+
+def _rules_of_the_times(decision: MailDecision, facts: MailFacts) -> dict[str, bool]:
+    """Return which offered times the model read differently from the calendar."""
+    if facts.free is None:
+        return {}
+    rules: dict[str, bool] = {}
+    for offered in decision.times_offered:
+        is_free = _is_inside(offered, facts.free)
+        said = f"{offered.starts:%a %d %b, %H:%M}"
+        rules[
+            f"{said} is inside a time listed as free, so it is free, and the reply can take it"
+        ] = is_free and offered.fit is TimeFit.NOT_FREE
+        rules[f"{said} is not inside a time listed as free, so it is not_free"] = (
+            not is_free and offered.fit is TimeFit.FREE
+        )
+    return rules
+
+
+def _is_inside(offered: OfferedTime, free: list[Span]) -> bool:
+    """Whether a meeting can start then, both on the user's clock."""
+    return any(
+        starts.replace(tzinfo=None) <= offered.starts < ends.replace(tzinfo=None)
+        for starts, ends in free
+    )
 
 
 def _all_that_was_said(facts: MailFacts) -> str:

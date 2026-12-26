@@ -41,6 +41,7 @@ _NOTHING_MORE = MailDecision(
     act_by=None,
     known="",
     reply_needs=ReplyNeeds.NOTHING,
+    times_offered=[],
     draft=DraftChange.KEEP,
     write_to="",
     draft_text="",

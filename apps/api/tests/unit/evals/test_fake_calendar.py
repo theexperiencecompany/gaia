@@ -2,7 +2,6 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
@@ -43,7 +42,7 @@ def user_id() -> str:
 async def _call(user_id: str, name: str, **arguments: object) -> dict[str, Any]:
     config = RunnableConfig(configurable={"user_id": user_id})
     tool = CALENDAR.tool(f"GOOGLECALENDAR_{name}")
-    return json.loads(await tool.ainvoke(arguments, config=config))
+    return await tool.ainvoke(arguments, config=config)
 
 
 def _at(day: int, clock: str) -> str:
