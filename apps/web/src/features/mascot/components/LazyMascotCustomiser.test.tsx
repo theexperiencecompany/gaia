@@ -61,9 +61,11 @@ it("loads no player for somebody who asks for less motion", async () => {
   preferCalm(true);
   const { Opened, preloadCustomiser } = await freshPage();
   preloadCustomiser();
-  render(<Opened />);
-  await screen.findByText("The wardrobe");
+  await waitFor(() => expect(preloadFirstTiles).toHaveBeenCalled());
   await vi.dynamicImportSettled();
+  render(<Opened />);
+
+  expect(screen.getByText("The wardrobe")).toBeTruthy();
 
   expect(startPlayer).not.toHaveBeenCalled();
 });

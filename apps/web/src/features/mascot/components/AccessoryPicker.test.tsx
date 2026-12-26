@@ -22,6 +22,9 @@ function Picker() {
 
 const downloads = () => artFile.mock.calls.map(([path]) => path);
 
+// jsdom has no animations, and HeroUI asks a tab for its own as it opens.
+Element.prototype.getAnimations = () => [];
+
 beforeEach(() => {
   vi.clearAllMocks();
   artFile.mockResolvedValue(new Blob());
