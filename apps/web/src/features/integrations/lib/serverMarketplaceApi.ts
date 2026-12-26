@@ -52,7 +52,7 @@ export const getNativeIntegrations = sharedAcrossBuild(
         name: item.name,
         description: item.description,
         category: item.category,
-        iconUrl: null,
+        iconUrl: item.iconUrl ?? null,
         cloneCount: 0,
         toolCount: 0,
         tools: [],
