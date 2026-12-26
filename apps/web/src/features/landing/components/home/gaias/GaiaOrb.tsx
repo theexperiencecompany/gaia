@@ -5,7 +5,6 @@ import type { MascotActivity } from "@shared/mascot/state";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
-import { bounce } from "@/features/landing/components/home/gaias/bounce";
 import {
   nextSkin,
   type Skin,
@@ -13,6 +12,7 @@ import {
 } from "@/features/landing/components/home/gaias/skins";
 import { useOnlyOneAwake } from "@/features/landing/components/home/gaias/useOnlyOneAwake";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
+import { bounce } from "@/lib/bounce";
 
 // Only a pointer brings one to life, so the page never pays for a crowd.
 const MascotCanvas = dynamic(

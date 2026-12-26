@@ -71,6 +71,7 @@
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/blog.ts";
+@source "../../../lib/bounce.ts";
 @source "../../../lib/canonicalLinks.ts";
 @source "../../../lib/cartoKey.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
@@ -1049,7 +1050,6 @@
 @source "../../../features/landing/components/home/gaias/AppIcon.tsx";
 @source "../../../features/landing/components/home/gaias/AppRow.tsx";
 @source "../../../features/landing/components/home/gaias/AppTile.tsx";
-@source "../../../features/landing/components/home/gaias/bounce.ts";
 @source "../../../features/landing/components/home/gaias/GaiaOrb.tsx";
 @source "../../../features/landing/components/home/gaias/Scatter.tsx";
 @source "../../../features/landing/components/home/gaias/skins.ts";

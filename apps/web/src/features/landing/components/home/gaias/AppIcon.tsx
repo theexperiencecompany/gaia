@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useRef } from "react";
 import { Press } from "@/components/card-kit/press";
-import { bounce } from "@/features/landing/components/home/gaias/bounce";
+import { bounce } from "@/lib/bounce";
 import { cn } from "@/lib/utils";
 
 /** The share of a Mac icon's picture that the icon itself fills. */
