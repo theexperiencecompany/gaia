@@ -21,7 +21,7 @@ async def generate_image(
         "An enhanced, detailed description for image generation. Expand from the user's request to include style, composition, lighting, mood, and other visual details for optimal results.",
     ],
     config: RunnableConfig,
-) -> dict[str, str]:
+) -> dict[str, str | bool]:
     try:
         log.set(tool={"name": "generate_image", "action": "generate"})
         user_id = user_id_from_config(config)

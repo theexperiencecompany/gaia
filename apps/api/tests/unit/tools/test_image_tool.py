@@ -188,6 +188,7 @@ class TestGenerateImage:
 
         assert result == {
             "status": "error",
+            "success": False,
             "message": "Error generating image: "
             "generate_image needs the run's user id to store the image",
         }
