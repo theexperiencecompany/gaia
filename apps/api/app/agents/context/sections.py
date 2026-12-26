@@ -119,9 +119,17 @@ class Section:
     budget_seconds: float = CONTEXT_SECTION_BUDGET_SECONDS
     #: Longest text a per-turn section puts in the thread; the rest is cut, marked and logged.
     max_chars: int = CONTEXT_SECTION_MAX_CHARS
+    #: Optional per-tier budget overrides, e.g. capping a comms lookup tighter than worker tiers.
+    tier_budgets: tuple[tuple[AgentTier, float], ...] = ()
 
     def applies(self, tier: AgentTier) -> bool:
         return tier in self.applies_to
+
+    def budget_for(self, tier: AgentTier) -> float:
+        for budget_tier, limit in self.tier_budgets:
+            if budget_tier is tier:
+                return limit
+        return self.budget_seconds
 
 
 # --- stable sections: change on a preference edit or a connect, not per turn ---
@@ -425,6 +433,7 @@ SECTIONS: tuple[Section, ...] = (
         25,
         build_said_before_block,
         budget_seconds=SAID_BEFORE_BUDGET_SECONDS,
+        tier_budgets=((AgentTier.COMMS, FAST_RECALL_BUDGET_SECONDS),),
     ),
     Section(
         SectionId.GAIA_KNOWLEDGE,

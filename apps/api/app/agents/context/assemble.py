@@ -74,7 +74,8 @@ async def _render_section(section: Section, ctx: SectionContext) -> tuple[Sectio
     one place a section is bounded; an overrun degrades to empty, counted and logged.
     """
     with span() as elapsed:
-        budget = asyncio.timeout(section.budget_seconds)
+        limit = section.budget_for(ctx.tier)
+        budget = asyncio.timeout(limit)
         try:
             async with budget:
                 return section.id, await section.fetch(ctx)
@@ -86,7 +87,7 @@ async def _render_section(section: Section, ctx: SectionContext) -> tuple[Sectio
                 f"{LogTag.AGENT} Context section exceeded its budget",
                 section=section.id.value,
                 tier=ctx.tier.value,
-                budget_ms=section.budget_seconds * 1000,
+                budget_ms=limit * 1000,
                 user_id=ctx.user_id,
             )
             return section.id, ""

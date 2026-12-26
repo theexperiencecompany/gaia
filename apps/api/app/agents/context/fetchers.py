@@ -278,10 +278,11 @@ async def build_said_before_block(ctx: SectionContext) -> str:
 
 
 async def build_gaia_knowledge_block(ctx: SectionContext) -> str:
-    if not ctx.query:
+    request = ctx.request_query or ctx.query
+    if not request:
         return ""
     try:
-        results = await search_knowledge(ctx.query, limit=5)
+        results = await search_knowledge(request, limit=5)
     except Exception as e:
         log.warning("Error retrieving GAIA knowledge", error=str(e), error_type=type(e).__name__)
         return ""

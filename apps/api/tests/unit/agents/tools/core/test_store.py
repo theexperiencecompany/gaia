@@ -12,11 +12,16 @@ import pytest
 
 from app.agents.tools.core import store as store_module
 from app.agents.tools.core.local_embeddings import FastEmbedEmbeddings
-from app.agents.tools.core.store import RetryingGeminiEmbeddings, init_embeddings
+from app.agents.tools.core.store import (
+    RetryingGeminiEmbeddings,
+    init_embeddings,
+    start_catalog_query_embedding,
+)
 from app.config.settings import settings
-from app.constants.catalog import GEMINI_EMBEDDING_MODEL
+from app.constants.catalog import CATALOG_EMBEDDINGS_PROVIDER, GEMINI_EMBEDDING_MODEL
 from app.constants.llm_ledger import LlmJob, LlmStep
 from app.constants.log_tags import LogTag
+from app.core.lazy_loader import providers
 from app.embeddings import hosted
 from shared.py.retry import RetryPolicy
 from tests.helpers import captured_wide_event
@@ -24,6 +29,11 @@ from tests.model_wire import LedgerRecorder
 
 _VECTOR = [0.25, 0.5]
 _NO_WAIT_RETRY = RetryPolicy(retries=3, min_s=0.0, max_s=0.0)
+
+
+@pytest.fixture(autouse=True)
+def _clear_catalog_query_cache() -> None:
+    store_module._catalog_queries.clear()
 
 
 def test_a_google_key_selects_gemini_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -186,3 +196,53 @@ async def test_a_catalog_embedding_writes_its_row_on_our_own_count(
         "embedding",
     )
     assert row.job is (LlmJob.INDEXING if indexing else LlmJob.SEARCH)
+
+
+async def test_identical_catalog_queries_within_ttl_share_one_gemini_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    embeddings, embed_content = _gemini(monkeypatch, _VECTOR)
+
+    first = await embeddings.aembed_query("hello")
+    second = await embeddings.aembed_query("hello")
+
+    assert first == second == _VECTOR
+    assert embed_content.await_count == 1
+
+
+async def test_failed_catalog_query_is_evicted_so_the_next_call_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    embeddings, embed_content = _gemini(monkeypatch, ClientError(400, {}), _VECTOR)
+
+    with pytest.raises(Exception, match="400"):
+        await embeddings.aembed_query("retry-me")
+    assert await embeddings.aembed_query("retry-me") == _VECTOR
+    assert embed_content.await_count == 2
+
+
+async def test_start_catalog_query_embedding_warms_cache_and_guards_uninitialized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(providers, "is_initialized", lambda name: False)
+    start_catalog_query_embedding("warm-me")
+    assert store_module._catalog_queries == {}
+
+    embeddings, embed_content = _gemini(monkeypatch, _VECTOR)
+    monkeypatch.setattr(
+        providers, "is_initialized", lambda name: name == CATALOG_EMBEDDINGS_PROVIDER
+    )
+    monkeypatch.setattr(providers, "get", lambda _name: embeddings)
+    start_catalog_query_embedding("warm-me")
+    assert await embeddings.aembed_query("warm-me") == _VECTOR
+    assert embed_content.await_count == 1
+
+
+def test_start_catalog_query_embedding_is_safe_without_running_event_loop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        providers, "is_initialized", lambda name: name == CATALOG_EMBEDDINGS_PROVIDER
+    )
+    start_catalog_query_embedding("no-loop")
+    assert store_module._catalog_queries == {}

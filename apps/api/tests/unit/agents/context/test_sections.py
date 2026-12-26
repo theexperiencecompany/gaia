@@ -46,7 +46,7 @@ from app.constants.mascot import (
     MascotHeadwear,
     MascotSkin,
 )
-from app.constants.memory import FAST_RECALL_BUDGET_SECONDS
+from app.constants.memory import FAST_RECALL_BUDGET_SECONDS, SAID_BEFORE_BUDGET_SECONDS
 from app.models.mascot_models import Mascot
 
 #: A real, registered integration, the one the manifest's account records belong to.
@@ -846,3 +846,11 @@ class TestConversationIdReachesSections:
     def test_missing_conversation_id_is_none_not_crash(self) -> None:
         ctx = SectionContext.from_configurable(AgentTier.EXECUTOR, {})
         assert ctx.conversation_id is None
+
+
+@pytest.mark.unit
+class TestTierBudgets:
+    def test_said_before_caps_comms_tighter_than_executor(self) -> None:
+        said_before = section("said_before")
+        assert said_before.budget_for(AgentTier.COMMS) == FAST_RECALL_BUDGET_SECONDS
+        assert said_before.budget_for(AgentTier.EXECUTOR) == SAID_BEFORE_BUDGET_SECONDS

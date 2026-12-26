@@ -394,9 +394,11 @@ async def memory_node(
 
     extraction_prompt = get_memory_extraction_prompt(subagent_id) if subagent_id else None
 
+    pure_handoff = _is_pure_handoff_turn(messages)
+
     # Ahead of the learning gate: the next turn needs its memories whether or
-    # not this one taught anything new.
-    if user_id and conversation_id:
+    # not this one taught anything new, except a pure hand-off whose report arrives right after.
+    if user_id and conversation_id and not pure_handoff:
         spawn_background_task(_precompute_next_turn_background(user_id, conversation_id, messages))
 
     should_learn, reason = _check_worth_learning(messages)
@@ -412,7 +414,7 @@ async def memory_node(
         log.debug(f"{LogTag.AGENT} Memory learning skipped", reason="connected_app_conversation")
         return state
 
-    if _is_pure_handoff_turn(messages):
+    if pure_handoff:
         log.debug(f"{LogTag.AGENT} Memory learning deferred: pure handoff turn")
         return state
 

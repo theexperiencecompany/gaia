@@ -1327,10 +1327,12 @@ class TestWhatTheNodeSpawns:
         ]
         with (
             patch(f"{NODE}._store_user_memory_background", new_callable=AsyncMock) as background,
+            patch(f"{NODE}._precompute_next_turn_background", new_callable=AsyncMock) as precompute,
             patch(f"{NODE}.spawn_background_task", spawn),
             patch(f"{NODE}.redis_cache", fake_redis),
         ):
             await memory_node(State(messages=handoff_messages), config, store)
+        precompute.assert_not_called()
         background.assert_not_called()
         fake_redis.client.set.assert_not_awaited()
 

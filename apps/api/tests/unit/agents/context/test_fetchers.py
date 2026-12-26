@@ -446,6 +446,15 @@ class TestGaiaKnowledgeBlock:
 
         search.assert_awaited_once_with("what can you do?", limit=5)
 
+    async def test_it_prefers_request_query_over_executor_brief(self) -> None:
+        search = AsyncMock(return_value=[])
+        with patch("app.agents.context.fetchers.search_knowledge", search):
+            await build_gaia_knowledge_block(
+                replace(ctx(query="Detailed executor brief..."), request_query="what can you do?")
+            )
+
+        search.assert_awaited_once_with("what can you do?", limit=5)
+
     async def test_no_results_yields_no_block(self) -> None:
         with patch(
             "app.agents.context.fetchers.search_knowledge",
