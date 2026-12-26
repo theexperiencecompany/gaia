@@ -26,9 +26,3 @@ class EmailProvider(Protocol):
         Raises when something stays. The provider's own log of sent mail cannot be deleted; it expires.
         """
         ...
-
-
-class MarketingContactsProvider(Protocol):
-    """Keeps the old marketing audience, which people still leave but nobody joins."""
-
-    async def remove_contact(self, user_email: str) -> None: ...

@@ -245,7 +245,7 @@ async def test_the_switches_read_and_write_one_sort_at_a_time(
     preferences = "/api/v1/notifications/preferences/email-topics"
     with (
         patch("app.services.notification.channel_preferences.user_repository.get", new=get),
-        patch(f"{ENDPOINT}.set_email_topics", new_callable=AsyncMock) as save,
+        patch(f"{ENDPOINT}.user_repository.set_email_topics", new_callable=AsyncMock) as save,
         patch(f"{ENDPOINT}.schedule_account_sync") as sync,
         patch(f"{ENDPOINT}.log") as log,
     ):
