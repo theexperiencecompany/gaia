@@ -326,6 +326,20 @@ class TestSignature:
     def test_a_tool_that_takes_nothing_shows_empty_data(self, schema: dict[str, JsonValue]) -> None:
         assert render_signature("STOP", schema, 160) == "STOP{}"
 
+    @pytest.mark.parametrize(
+        ("choices", "shown"),
+        [("abcdef", '"a"|"b"|"c"|"d"|"e"|"f"'), ("abcdefg", "str")],
+        ids=["six", "seven"],
+    )
+    def test_a_long_list_of_choices_shows_as_its_type(self, choices: str, shown: str) -> None:
+        members: list[JsonValue] = list(choices)
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"kind": {"type": "string", "enum": members}},
+            "required": ["kind"],
+        }
+        assert render_signature("ADD", schema, 160) == f"ADD{{kind:{shown}}}"
+
 
 class TestInlineLocalRefs:
     def test_a_ref_is_replaced_by_its_definition_and_defs_are_dropped(self) -> None:
