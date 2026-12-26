@@ -7,7 +7,7 @@ finish_task call the graph already settles once the actions beside it are done.
 """
 
 from collections.abc import Sequence
-from typing import Any, Final, Literal, TypedDict, cast
+from typing import Final, Literal, TypedDict, cast
 
 from langchain_core.messages import AIMessage, ToolCall
 from langchain_core.tools import BaseTool
@@ -38,6 +38,28 @@ _ARGUMENTS: Final[dict[str, dict[str, object]]] = {
 _NEVER_LAST = RUN_ENDING_TOOLS | STEP_LIST_TOOLS | TOOLS_RUN_FOR_THEIR_OUTPUT
 
 
+class _FunctionSpec(TypedDict):
+    """The function half of a tool as the model is offered it."""
+
+    name: str
+    description: str
+    parameters: dict[str, object]
+
+
+class _ToolSpec(TypedDict):
+    """A tool as convert_to_openai_tool builds it."""
+
+    type: str
+    function: _FunctionSpec
+
+
+class _ArgsSchema(TypedDict, total=False):
+    """The parts of a tool's JSON schema an argument is added to."""
+
+    properties: dict[str, object]
+    required: list[str]
+
+
 class _LastActionArgs(TypedDict, total=False):
     """The two arguments as the model sent them, unvalidated."""
 
@@ -53,8 +75,8 @@ def _can_be_last(tool: BaseTool) -> bool:
 
 
 def offer_last_action(
-    tools: Sequence[BaseTool | dict[str, Any]],
-) -> list[BaseTool | dict[str, Any]]:
+    tools: Sequence[BaseTool | dict[str, object]],
+) -> list[BaseTool | dict[str, object]]:
     """Return tools with each action also asking what comes after it."""
     return [
         _asking(tool) if isinstance(tool, BaseTool) and _can_be_last(tool) else tool
@@ -62,10 +84,10 @@ def offer_last_action(
     ]
 
 
-def _asking(tool: BaseTool) -> dict[str, Any]:
-    offered = convert_to_openai_tool(tool)
-    function = offered["function"]
-    schema = function["parameters"]
+def _asking(tool: BaseTool) -> dict[str, object]:
+    offered: _ToolSpec = cast("_ToolSpec", convert_to_openai_tool(tool))
+    function: _FunctionSpec = offered["function"]
+    schema: _ArgsSchema = cast("_ArgsSchema", function["parameters"])
     parameters = {
         **schema,
         "properties": {**schema.get("properties", {}), **_ARGUMENTS},
@@ -82,7 +104,8 @@ def settle_last_action(reply: AIMessage) -> AIMessage:
     """
     reports: list[tuple[str | None, str]] = []
     calls: list[ToolCall] = []
-    for call in reply.tool_calls:
+    asked_calls: list[ToolCall] = reply.tool_calls
+    for call in asked_calls:
         asked: _LastActionArgs = cast("_LastActionArgs", call["args"])
         report = asked.get("ends_run_with")
         if asked.get("then") == _FINISH and isinstance(report, str) and report.strip():

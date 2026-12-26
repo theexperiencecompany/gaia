@@ -5,9 +5,16 @@ answer rarely changes that, so the ending may share its step: it holds once ever
 beside it succeeded. What they returned joins the result, which was written before it.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
+from typing import NamedTuple
 
-from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    AnyMessage,
+    InvalidToolCall,
+    ToolCall,
+    ToolMessage,
+)
 
 from app.agents.core.outcome_review import answered_by_the_gate, effective_call
 from app.agents.core.subagents.call_record import tool_call_failed
@@ -27,22 +34,28 @@ from app.constants.llm import (
 from app.models.workflow_execution_models import build_result_digest
 
 
-def _beside(step: AIMessage) -> list[ToolCall]:
-    return [call for call in step.tool_calls if call["name"] != FINISH_TASK_NAME]
+class _Acted(NamedTuple):
+    """An action beside the finish_task: what really ran, and its answer, None when it has none."""
+
+    name: str
+    result: ToolMessage | None
 
 
-def _results(step: AIMessage, messages: Sequence[AnyMessage]) -> Mapping[str | None, ToolMessage]:
-    ids = {call["id"] for call in step.tool_calls}
-    return {
-        message.tool_call_id: message
-        for message in messages
-        if isinstance(message, ToolMessage) and message.tool_call_id in ids
+def _acted_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> list[_Acted]:
+    results = {
+        message.tool_call_id: message for message in messages if isinstance(message, ToolMessage)
     }
+    acted: list[_Acted] = []
+    for made in step.tool_calls:
+        call: ToolCall = made
+        if call["name"] != FINISH_TASK_NAME:
+            name, _args = effective_call(call)
+            acted.append(_Acted(name, results.get(call["id"] or "")))
+    return acted
 
 
-async def _answers_something(call: ToolCall, user_id: str | None) -> bool:
-    """Return whether the call is made for what it returns, which the result was written without."""
-    name, _args = effective_call(call)
+async def _answers_something(name: str, user_id: str | None) -> bool:
+    """Return whether the tool is called for what it returns, which the result was written without."""
     return name in TOOLS_RUN_FOR_THEIR_OUTPUT or await reads_only(await find_tool(user_id, name))
 
 
@@ -50,28 +63,28 @@ async def beside_problem(
     step: AIMessage, messages: Sequence[AnyMessage], user_id: str | None
 ) -> str | None:
     """Name why the finish_task in step may not stand on the calls beside it; None when it may."""
-    results = _results(step, messages)
     if step.invalid_tool_calls:
-        return FINISH_BESIDE_FAILED.format(tool=step.invalid_tool_calls[0]["name"])
-    for call in _beside(step):
-        name, _args = effective_call(call)
-        result = results.get(call["id"])
-        if result is None or tool_call_failed(result):
-            return FINISH_BESIDE_FAILED.format(tool=name)
-        if answered_by_the_gate(result):
-            return FINISH_BESIDE_HELD_BACK.format(tool=name)
-        if await _answers_something(call, user_id):
+        broken: InvalidToolCall = step.invalid_tool_calls[0]
+        return FINISH_BESIDE_FAILED.format(tool=broken["name"])
+    for acted in _acted_beside(step, messages):
+        if acted.result is None or tool_call_failed(acted.result):
+            return FINISH_BESIDE_FAILED.format(tool=acted.name)
+        if answered_by_the_gate(acted.result):
+            return FINISH_BESIDE_HELD_BACK.format(tool=acted.name)
+        if await _answers_something(acted.name, user_id):
             return FINISH_BESIDE_OTHER_CALLS
     return None
 
 
 def returned_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> str:
     """Return what the actions beside a finish_task came back with, for the result to carry; "" for none."""
-    results = _results(step, messages)
     lines = [
-        f"- {name}: {build_result_digest(extract_text_content(result.content), FINISH_ACTION_RESULT_MAX_CHARS)}"
-        for call in _beside(step)
-        if (name := effective_call(call)[0]) not in STEP_LIST_TOOLS
-        and (result := results.get(call["id"])) is not None
+        f"- {acted.name}: {_digest(acted.result)}"
+        for acted in _acted_beside(step, messages)
+        if acted.name not in STEP_LIST_TOOLS and acted.result is not None
     ]
     return FINISH_BESIDE_RETURNED.format(results="\n".join(lines)) if lines else ""
+
+
+def _digest(result: ToolMessage) -> str:
+    return build_result_digest(extract_text_content(result.content), FINISH_ACTION_RESULT_MAX_CHARS)

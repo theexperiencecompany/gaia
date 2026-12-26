@@ -242,11 +242,13 @@ def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs:
             break
         if not isinstance(message, AIMessage):
             continue
-        finishes = [call for call in message.tool_calls if _is_finish_task(call)]
+        calls: list[ToolCall] = message.tool_calls
+        finishes = [call for call in calls if _is_finish_task(call)]
         if finishes:
-            is_alone = len(finishes) == len(message.tool_calls)
-            stands = is_alone or finishes[0]["id"] not in refused
-            return _FinishArgs.of(finishes[0]) if stands else _FinishArgs()
+            is_alone = len(finishes) == len(calls)
+            finish: ToolCall = finishes[0]
+            stands = is_alone or finish["id"] not in refused
+            return _FinishArgs.of(finish) if stands else _FinishArgs()
     return _FinishArgs()
 
 
