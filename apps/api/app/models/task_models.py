@@ -41,6 +41,7 @@ from app.models.task_ask_models import (
     AskSentMail,
     AskStep,
     KeptAsk,
+    LastAnswer,
 )
 from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
@@ -118,6 +119,8 @@ class TaskDocument(_OwnedRow):
     worded_through_seq: Int32 | None = None
     #: The title they last gave it, once GAIA has renamed it.
     title_they_wrote: NonBlankStr | None = None
+    #: What they last answered it, until they take that back.
+    last_answer: LastAnswer | None = None
     external_ref_source: ExternalRefSource | None = None
     external_ref_id: NonBlankStr | None = None
     external_ref_account: str | None = None
@@ -257,6 +260,7 @@ class TaskUpdate(BaseModel):
     source_conversation_id: str | None = None
     worded_through_seq: Int32 | None = None
     title_they_wrote: str | None = None
+    last_answer: LastAnswer | None = None
 
 
 class WatchSource(BaseModel):

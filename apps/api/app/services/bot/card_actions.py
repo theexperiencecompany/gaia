@@ -36,6 +36,7 @@ from app.services.hil.errors import (
 )
 from app.services.hil.ledger_decide import decide_ledger_card
 from app.services.mail.mail_service import EmailContent, send_draft, send_email
+from app.services.tasks.answered import answering_in
 from shared.py.wide_events import log
 
 _EXPIRED = BotCardActionResult(
@@ -59,11 +60,13 @@ async def perform_card_action(
     if isinstance(action, SendEmailCardAction):
         return await _perform_send_email(action_id, action)
     if isinstance(action, TaskAnswerCardAction):
-        answered = await answer_from_button(action_id, action)
+        with answering_in(platform):
+            answered = await answer_from_button(action_id, action)
         log.set_ns("bot_card_action", outcome=answered.outcome.value)
         return answered
 
-    result, state_override = await _decide_approval(action)
+    with answering_in(platform):
+        result, state_override = await _decide_approval(action)
     log.set_ns("bot_card_action", outcome=result.outcome.value)
     if result.outcome is BotCardActionOutcome.FAILED:
         return result

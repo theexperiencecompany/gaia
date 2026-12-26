@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from app.constants.task_work import TaskCompleter
+from app.constants.tasks import AnswerWay
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -12,6 +13,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.task_models import TaskAnswer
 from app.models.typed_answer import TypedAnswer
 from app.services.hil.prompts import MAIL_AGAIN_ASK, MAIL_AGAIN_NOTE
+from app.services.tasks.answered import keep_last_answer
 from app.services.tasks.engine.closing import close
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import count, state_changed
@@ -40,6 +42,7 @@ async def go_on_as_they_say(user_id: str, task_id: str, words: str) -> None:
     )
     await approval_ledger_repository.settle_undelivered([row.approval_id for row in rows])
     count(user_id, TaskUndeliveredAnswered(is_left_out=False))
+    await keep_last_answer(user_id, task_id, AnswerWay.WORDS, [task_id], words)
     state_changed(user_id)
 
 
@@ -61,4 +64,5 @@ async def leave_out(user_id: str, task_id: str) -> None:
     ):
         await close(task, TaskCompleter.GAIA, datetime.now(UTC))
     count(user_id, TaskUndeliveredAnswered(is_left_out=True))
+    await keep_last_answer(user_id, task_id, AnswerWay.NO, [task_id])
     state_changed(user_id)

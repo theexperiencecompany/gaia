@@ -453,6 +453,18 @@
         "title": "AllowanceNotification",
         "type": "object"
       },
+      "AnswerWay": {
+        "description": "How the user answered what a task asked.",
+        "enum": [
+          "words",
+          "yes",
+          "no",
+          "later",
+          "read"
+        ],
+        "title": "AnswerWay",
+        "type": "string"
+      },
       "ApiCallConfig": {
         "description": "Configuration for an action that issues an HTTP request when invoked.",
         "properties": {
@@ -15590,6 +15602,56 @@
         "title": "LabEventResponse",
         "type": "object"
       },
+      "LastAnswer": {
+        "description": "What the user last answered to what a task asked, and where.",
+        "properties": {
+          "about": {
+            "items": {
+              "type": "string"
+            },
+            "title": "About",
+            "type": "array"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "given_in": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "way": {
+            "$ref": "#/components/schemas/AnswerWay"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words"
+          }
+        },
+        "required": [
+          "about",
+          "way",
+          "words",
+          "given_in",
+          "at"
+        ],
+        "title": "LastAnswer",
+        "type": "object"
+      },
       "LinkAccess": {
         "description": "Who a link opens for.",
         "enum": [
@@ -29953,6 +30015,19 @@
             "description": "The id of the app it came from or acts in, for its mark",
             "title": "App"
           },
+          "asked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When GAIA asked; null for what only has to be put right",
+            "title": "Asked At"
+          },
           "asked_back": {
             "anyOf": [
               {
@@ -30144,6 +30219,7 @@
           "id",
           "happened",
           "prompt",
+          "asked_at",
           "because",
           "mail",
           "app",
@@ -30717,6 +30793,17 @@
             "title": "Is Repeating",
             "type": "boolean"
           },
+          "last_answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What they last answered it, whatever that was for; null once taken back"
+          },
           "latest_run": {
             "anyOf": [
               {
@@ -30905,6 +30992,7 @@
           "origin",
           "source_url",
           "conversation_id",
+          "last_answer",
           "is_published",
           "is_inbox"
         ],

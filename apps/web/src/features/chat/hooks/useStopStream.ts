@@ -1,20 +1,13 @@
 "use client";
 import { useCallback } from "react";
 
-import { chatApi } from "@/features/chat/api/chatApi";
-import { toast } from "@/lib/toast";
+import { stopConversation } from "@/features/chat/live/stopConversation";
 import { useChatStore } from "@/stores/chatStore";
 
-/** Stop everything the open conversation runs; what was shown stays, marked stopped by the server. */
+/** Stops the open conversation. */
 export const useStopStream = () => {
   return useCallback(async () => {
     const conversationId = useChatStore.getState().activeConversationId;
-    if (!conversationId) return;
-    try {
-      await chatApi.stopConversation(conversationId);
-    } catch (error) {
-      console.error("[useStopStream] stop failed:", error);
-      toast.error("Couldn't stop GAIA. Try again.");
-    }
+    if (conversationId) await stopConversation(conversationId);
   }, []);
 };

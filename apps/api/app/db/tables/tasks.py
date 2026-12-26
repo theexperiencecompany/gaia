@@ -206,6 +206,11 @@ class TaskRow(Base):
         comment="The title the user or our code last gave it, kept once GAIA renames it; NULL while"
         " the title is still theirs, and when GAIA named it from the start",
     )
+    last_answer: Mapped[dict[str, JsonValue] | None] = mapped_column(
+        jsonb(),
+        comment="What the user last answered to what it asked, and in which chat; NULL once they"
+        " take that back",
+    )
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     external_ref_account: Mapped[str | None] = mapped_column(Text)

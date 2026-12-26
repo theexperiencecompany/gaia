@@ -3,7 +3,13 @@
 import type { ToolTimeline } from "@shared/api/generated";
 import { ToolThread } from "@shared/cards/thread/ToolThread";
 import { useReducedMotion } from "motion/react";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 /** A lively spring as CSS has it: a hint of overshoot on landing. */
 const SETTLE = "cubic-bezier(0.3, 1.35, 0.5, 1)";
@@ -59,6 +65,8 @@ interface LiveToolsProps {
   isStreaming: boolean;
   /** GAIA is still at it: the list stands open, and what it finishes is thrown onto it. */
   isWorking: boolean;
+  /** What GAIA does now, where nothing beside the list says it: the list says so itself, and stays closed until it is pressed. */
+  now?: ReactNode;
 }
 
 /** "Used N tools": open while GAIA works, closed onto its pile of icons when the answer comes, unless the reader has pressed it. */
@@ -66,10 +74,11 @@ export function LiveTools({
   timeline,
   isStreaming,
   isWorking,
+  now,
 }: Readonly<LiveToolsProps>) {
   const ref = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState<boolean | null>(null);
-  const isExpanded = pressed ?? isWorking;
+  const isExpanded = pressed ?? (isWorking && now === undefined);
   useGathering(ref, isExpanded);
   return (
     <div ref={ref} data-working={isWorking || undefined} className="live-tools">
@@ -78,6 +87,7 @@ export function LiveTools({
         isStreaming={isStreaming}
         progress="finished"
         expansion={{ isExpanded, onChange: setPressed }}
+        label={now}
       />
     </div>
   );

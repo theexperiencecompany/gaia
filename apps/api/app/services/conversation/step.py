@@ -42,6 +42,7 @@ from app.services.conversation.step_writes import (
     set_comms,
 )
 from app.services.conversation.todo_wake import nothing_to_report
+from app.services.tasks.answered import answering_in
 from app.utils.hot_path import reply_shown_gate
 from app.utils.liveness import keep_proving
 from shared.py.conversation_wire import (
@@ -282,7 +283,8 @@ async def _answered_plainly(
     message = first.entry
     if not isinstance(message, UserMessage) or not state.asking:
         return None
-    return await ports.approvals(claim.conversation_id, claim.user_id, message.text)
+    with answering_in(message.surface):
+        return await ports.approvals(claim.conversation_id, claim.user_id, message.text)
 
 
 async def _nothing_to_report_yet(ports: RuntimePorts, attempt: Attempt) -> bool:

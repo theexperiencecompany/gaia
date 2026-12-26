@@ -20,6 +20,7 @@ import { TaskPage } from "@/features/tasks/components/page/TaskPage";
 import TasksMovedBanner from "@/features/tasks/components/TasksMovedBanner";
 import { UndoBar } from "@/features/tasks/components/UndoBar";
 import { TASKS_PATH } from "@/features/tasks/constants";
+import { useOpenAsk } from "@/features/tasks/hooks/useOpenAsk";
 import {
   useTask,
   useTaskActions,
@@ -28,10 +29,9 @@ import {
 import {
   groupsOf,
   isAsking,
-  isQuickReplies,
   QUICK_REPLIES_ID,
 } from "@/features/tasks/model/askModel";
-import type { AskItem } from "@/features/tasks/model/askModel.types";
+import { placeAmong } from "@/features/tasks/model/askPlace";
 import { isListed, isYours } from "@/features/tasks/model/taskModel";
 import type { Assignee, Task } from "@/features/tasks/model/taskModel.types";
 import {
@@ -81,11 +81,6 @@ function OpenedTask({
   );
 }
 
-/** Whether a task is this one, or one of the short replies this one holds. */
-const isIn = (item: AskItem, taskId: string) =>
-  item.id === taskId ||
-  (isQuickReplies(item) && item.replies.some(({ id }) => id === taskId));
-
 const LOADING_ROWS = ["w-1/2", "w-2/3", "w-2/5", "w-3/5", "w-1/3"];
 
 function LoadingRows() {
@@ -119,6 +114,7 @@ export default function TasksBoard({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
+    dataUpdatedAt,
   } = useTasks({ search, includeDone: view.showDone });
   const { toggleDone, keep } = useTaskActions();
 
@@ -168,37 +164,31 @@ export default function TasksBoard({
       return [...dated, ...undated, ...repeating];
     })
     .find((rows) => rows.some((task) => task.id === openId));
-  const asked = needsYou.find((item) => openId && isIn(item, openId));
-  /** Where the open one stands among those listed with it, and the way to its neighbours. */
-  const placeAmong = (items: { id: string }[], id?: string): AskPlace => {
-    const at = items.findIndex((item) => item.id === id);
-    const to = (item?: { id: string }) => item && (() => open(item));
-    return {
-      at: at + 1,
-      of: at < 0 ? 0 : items.length,
-      onBack: to(items[at - 1]),
-      onNext: at < 0 ? undefined : to(items[at + 1]),
-    };
-  };
-  const place = placeAmong(needsYou, asked?.id);
+  const { ask, quick, place } = useOpenAsk(
+    openId,
+    needsYou,
+    dataUpdatedAt,
+    open,
+  );
   const isOpen = openId !== null && openId !== QUICK_REPLIES_ID;
-  const isTaskOpen = isOpen && !asked && !isPending;
-  const isPageOpen = isTaskOpen || asked !== undefined;
+  const isAskOpen = (ask ?? quick) !== undefined;
+  const isTaskOpen = isOpen && !isAskOpen && !isPending;
+  const isPageOpen = isTaskOpen || isAskOpen;
 
   return (
     <>
-      {asked &&
-        (isQuickReplies(asked) ? (
-          <QuickRepliesPage item={asked} place={place} onClose={close} />
-        ) : (
-          <AskPage
-            key={asked.id}
-            task={asked}
-            place={place}
-            onClose={close}
-            onOpen={open}
-          />
-        ))}
+      {ask ? (
+        <AskPage
+          key={`${ask.task.id}:${ask.since}`}
+          task={ask.task}
+          endedAt={ask.endedAt}
+          place={place}
+          onClose={close}
+          onOpen={open}
+        />
+      ) : (
+        quick && <QuickRepliesPage item={quick} place={place} onClose={close} />
+      )}
       {/* Kept mounted under a task's page, so going back finds the list where it was. */}
       <main
         className={cn(
@@ -331,7 +321,7 @@ export default function TasksBoard({
           key={openId}
           id={openId}
           row={tasks.find((task) => task.id === openId)}
-          place={placeAmong(around ?? [], openId)}
+          place={placeAmong(around ?? [], openId, open)}
           onOpen={open}
           onClose={close}
         />

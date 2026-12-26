@@ -23,6 +23,13 @@ export function ticksOf(ids: string[], { edits: { leftOut }, change }: Kept) {
 
 export type Ticks = ReturnType<typeof ticksOf>;
 
+/** Ticks as a list shows them; without the ways to change them, they can only be read. */
+export type ShownTicks = Pick<Ticks, "ticked"> &
+  Partial<Pick<Ticks, "toggle" | "setAll">> & {
+    /** Unset where nobody chose, so there is no tick to show. */
+    isTicked: (id: string) => boolean | undefined;
+  };
+
 /** What you changed in each of several texts, by the id of what sends it; one you left alone is not there. */
 export function ownWordsOf({ edits: { own }, change }: Kept) {
   return {

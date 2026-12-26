@@ -10,6 +10,7 @@ import { AppMark } from "@/features/tasks/components/asks/AppMark";
 import { MarkTile } from "@/features/tasks/components/asks/MarkTile";
 import { StoryHeader } from "@/features/tasks/components/asks/StoryHeader";
 import { StoryLine } from "@/features/tasks/components/asks/StoryLine";
+import { LiveRun } from "@/features/tasks/components/page/LiveRun";
 import { RunStep } from "@/features/tasks/components/page/RunStep";
 import TaskNote from "@/features/tasks/components/TaskNote";
 import { useTaskRuns } from "@/features/tasks/hooks/useTasks";
@@ -48,6 +49,14 @@ export function TaskStory({
   const { who, did } = beganBy(task);
   const { failure } = task;
   const now = standingOf(task);
+  const isRunning = task.state === "running";
+  const standing = (
+    <p className="py-1">
+      <span className="mr-1 font-medium text-ink">GAIA</span>{" "}
+      <span className="text-ink-body">{now.text}</span>
+      {now.detail && <span className="ml-2 text-ink-muted">{now.detail}</span>}
+    </p>
+  );
   return (
     <ol>
       <StoryLine
@@ -111,20 +120,14 @@ export function TaskStory({
         <StoryLine
           isLast
           mark={
-            task.state === "running" ? (
-              <Spinner size="sm" />
-            ) : (
-              <AppMark id="gaia" size={32} />
-            )
+            isRunning ? <Spinner size="sm" /> : <AppMark id="gaia" size={32} />
           }
         >
-          <p className="py-1">
-            <span className="mr-1 font-medium text-ink">GAIA</span>{" "}
-            <span className="text-ink-body">{now.text}</span>
-            {now.detail && (
-              <span className="ml-2 text-ink-muted">{now.detail}</span>
-            )}
-          </p>
+          {isRunning ? (
+            <LiveRun chatId={task.chatId}>{standing}</LiveRun>
+          ) : (
+            standing
+          )}
           <div className="mt-2 space-y-3 empty:hidden">{children}</div>
         </StoryLine>
       )}

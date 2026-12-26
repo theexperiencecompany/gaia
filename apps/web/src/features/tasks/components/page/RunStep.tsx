@@ -45,7 +45,7 @@ export function RunStep({
       }
     >
       <StoryHeader
-        who="GAIA"
+        who={run.outcome === "stopped" ? "You" : "GAIA"}
         at={run.startedAt}
         isCompact={false}
         isOpen={isOpen}

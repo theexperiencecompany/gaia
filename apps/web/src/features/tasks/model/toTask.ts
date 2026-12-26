@@ -176,6 +176,8 @@ function panelOf(
     isFromChat: task.origin === "chat",
     isReadOnly: task.reads_only_from_apps,
     isInbox: task.is_inbox,
+    chatId: task.conversation_id ?? undefined,
+    lastAnswer: task.last_answer ?? undefined,
   };
 }
 
@@ -253,7 +255,7 @@ const OUTCOMES: Record<string, TaskRun["outcome"]> = {
 const RUN_SUMMARY: Record<TaskRun["outcome"], string> = {
   success: "Done",
   failed: FAILED_WITH_NO_WORD,
-  stopped: "You stopped it",
+  stopped: "stopped it",
   skipped: "Skipped",
   running: "Working on it",
 };

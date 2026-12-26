@@ -14,7 +14,7 @@ import { MessageField } from "@/features/tasks/components/MessageField";
 import { NAME_A_PLACE } from "@/features/tasks/constants";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { isLost } from "@/features/tasks/model/askButtons";
-import type { OwnWords, Ticks } from "@/features/tasks/model/askEdits";
+import type { OwnWords, ShownTicks } from "@/features/tasks/model/askEdits";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type {
   AskingTask,
@@ -48,18 +48,19 @@ export function AskContent({
   onLeaveOut,
 }: {
   task: AskingTask;
-  ticks: Ticks;
+  ticks: ShownTicks;
   /** What GAIA has to show for itself, when it takes more than a line. */
   found?: string;
   /** A page of its own, a card in the list, or a card for a thumb. */
   size?: keyof typeof SHOWN;
   /** What the mail says once you changed it. */
   words?: string;
-  onWords: (words: string | undefined) => void;
+  /** Unset, as every way to change or answer it is, once it can only be read. */
+  onWords?: (words: string | undefined) => void;
   own?: OwnWords;
   same?: SameChange;
   picked?: string;
-  onPick: (choice: string) => void;
+  onPick?: (choice: string) => void;
   /** Unset where GAIA is told what to change in another way. */
   onRewrite?: Rewrite;
   /** Answers a question in your own words; unset where that has a place of its own. */

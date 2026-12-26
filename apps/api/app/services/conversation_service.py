@@ -46,6 +46,7 @@ from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
 from app.services.storage import JuiceFSUnavailable, delete_session_dir
+from app.services.tasks.keeping_up import state_changed
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import (
@@ -316,10 +317,12 @@ async def _cleanup_conversation_storage(user_id: str, conversation_id: str) -> N
     await _cleanup_checkpoint_threads(conversation_id)
 
 
+@unit_of_work
 async def get_or_create_task_conversation(user_id: str, task_id: str, title: str) -> str:
     """Return the id of the chat a task's runs happen in, creating it on first use.
 
     A racing second create loses on the unique (task_id, user_id) index and reads the winner's.
+    A page with the task open hears of a new one, so it can follow the run live.
     """
     if existing := await conversation_repository.find_task_conversation_id(user_id, task_id):
         return existing
@@ -332,6 +335,7 @@ async def get_or_create_task_conversation(user_id: str, task_id: str, title: str
         createdAt=datetime.now(UTC),
     )
     if await conversation_repository.try_create(document):
+        state_changed(user_id)
         return document.conversation_id
     winner = await conversation_repository.find_task_conversation_id(user_id, task_id)
     if winner is None:

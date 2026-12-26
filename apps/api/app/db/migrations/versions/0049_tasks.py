@@ -171,6 +171,7 @@ def upgrade() -> None:
     sa.Column('source_conversation_id', sa.Text(), nullable=True),
     sa.Column('worded_through_seq', sa.Integer(), server_default='0', nullable=True, comment="The last log entry of source_conversation_id when GAIA wrote the title; NULL while it is the user's or our code's. The default trusts nothing"),
     sa.Column('title_they_wrote', sa.Text(), nullable=True, comment="The title the user or our code last gave it, kept once GAIA renames it; NULL while the title is still theirs, and when GAIA named it from the start"),
+    sa.Column('last_answer', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='What the user last answered to what it asked, and in which chat; NULL once they take that back'),
     sa.Column('external_ref_source', sa.Text(), nullable=True),
     sa.Column('external_ref_id', sa.Text(), nullable=True, comment='An id the integration the row names issues; not a row of ours'),
     sa.Column('external_ref_account', sa.Text(), nullable=True),

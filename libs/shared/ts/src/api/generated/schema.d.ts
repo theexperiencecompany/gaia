@@ -6950,6 +6950,12 @@ export interface components {
             kind: "allowance_low" | "tasks_paused";
         };
         /**
+         * AnswerWay
+         * @description How the user answered what a task asked.
+         * @enum {string}
+         */
+        AnswerWay: "words" | "yes" | "no" | "later" | "read";
+        /**
          * ApiCallConfig
          * @description Configuration for an action that issues an HTTP request when invoked.
          */
@@ -13578,6 +13584,23 @@ export interface components {
             run_id: string;
         };
         /**
+         * LastAnswer
+         * @description What the user last answered to what a task asked, and where.
+         */
+        LastAnswer: {
+            /** About */
+            about: string[];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            given_in: components["schemas"]["ConversationSource"] | null;
+            way: components["schemas"]["AnswerWay"];
+            /** Words */
+            words: string | null;
+        };
+        /**
          * LinkAccess
          * @description Who a link opens for.
          * @enum {string}
@@ -20010,6 +20033,11 @@ export interface components {
              */
             app: string | null;
             /**
+             * Asked At
+             * @description When GAIA asked; null for what only has to be put right
+             */
+            asked_at: string | null;
+            /**
              * Asked Back
              * @description What they asked back, while GAIA looks into it
              */
@@ -20289,6 +20317,8 @@ export interface components {
             is_reminder: boolean;
             /** Is Repeating */
             is_repeating: boolean;
+            /** @description What they last answered it, whatever that was for; null once taken back */
+            last_answer: components["schemas"]["LastAnswer"] | null;
             latest_run: components["schemas"]["TaskLatestRun"] | null;
             needs: components["schemas"]["TaskNeed"] | null;
             /** Notes */
@@ -23414,6 +23444,7 @@ export type AfterFailure = components['schemas']['AfterFailure'];
 export type AgentMessageNotification = components['schemas']['AgentMessageNotification'];
 export type AllClearMoment = components['schemas']['AllClearMoment'];
 export type AllowanceNotification = components['schemas']['AllowanceNotification'];
+export type AnswerWay = components['schemas']['AnswerWay'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
 export type ApplePurchaseOutcome = components['schemas']['ApplePurchaseOutcome'];
 export type ApplePurchaseResponse = components['schemas']['ApplePurchaseResponse'];
@@ -23806,6 +23837,7 @@ export type ItemChange = components['schemas']['ItemChange'];
 export type ItemState = components['schemas']['ItemState'];
 export type JsonValue = components['schemas']['JsonValue'];
 export type LabEventResponse = components['schemas']['LabEventResponse'];
+export type LastAnswer = components['schemas']['LastAnswer'];
 export type LinkAccess = components['schemas']['LinkAccess'];
 export type LinkAnswer = components['schemas']['LinkAnswer'];
 export type LinkAnswerRequest = components['schemas']['LinkAnswerRequest'];

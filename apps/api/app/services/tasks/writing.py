@@ -10,6 +10,7 @@ from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
     TASK_CHECKLIST_MAX,
     TASK_TRIGGERS_MAX,
+    AnswerWay,
     TaskAssignee,
     TaskDelivery,
     TaskOrigin,
@@ -59,6 +60,7 @@ from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.conversation_service import delete_task_conversations
 from app.services.hil.their_words import ByGaia, words_end_at, words_once_reworded
 from app.services.runtime.secrets_store import seal
+from app.services.tasks.answered import keep_last_answer
 from app.services.tasks.clocks import monday_of, next_time
 from app.services.tasks.engine.arriving import tell_followers
 from app.services.tasks.engine.closing import close
@@ -317,6 +319,7 @@ async def mark_read(user_id: str, task_id: str) -> None:
     await require_task(user_id, task_id)
     if await task_ask_repository.was_read(user_id, task_id):
         count(user_id, TaskResultRead())
+        await keep_last_answer(user_id, task_id, AnswerWay.READ, [task_id])
         state_changed(user_id)
 
 

@@ -7,7 +7,7 @@ go into the stored call before it is allowed, so what runs is what they wrote.
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL, OWN_WORDS_CHANGE
 from app.constants.mail_threads import GMAIL_UPDATE_DRAFT_TOOL
-from app.constants.tasks import SEND_HOLD
+from app.constants.tasks import SEND_HOLD, AnswerWay
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.outbox import outbox_repository
 from app.db.unit_of_work import unit_of_work
@@ -21,6 +21,7 @@ from app.services.hil.describe import words_key
 from app.services.hil.draft_send import draft_digest
 from app.services.hil.ledger_decide import decide_ledger, decide_ledger_batch
 from app.services.mail.draft_reader import read_gmail_draft
+from app.services.tasks.answered import drop_last_answer, keep_last_answer
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.keeping_up import state_changed
 from shared.py.analytics.context import analytics_context, current_analytics_context
@@ -57,6 +58,9 @@ async def answer_soon(user_id: str, task_id: str, request: TaskDecideRequest) ->
         ],
         user_id=user_id,
     )
+    way = AnswerWay.YES if request.decision == "approve" else AnswerWay.NO
+    changed = [request.words, *request.words_for.values()]
+    await keep_last_answer(user_id, task_id, way, asked, "\n\n".join(filter(None, changed)) or None)
     state_changed(user_id)
 
 
@@ -65,6 +69,7 @@ async def take_back(user_id: str, task_id: str) -> None:
     """Undo an answer that is still held; refused once it counts."""
     if not await approval_ledger_repository.take_back_answer(user_id, task_id):
         raise nothing_asked()
+    await drop_last_answer(user_id, task_id)
     state_changed(user_id)
 
 

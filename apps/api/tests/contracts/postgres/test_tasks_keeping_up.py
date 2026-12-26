@@ -12,8 +12,12 @@ from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.tasks import TASKS_CHANGED_EVENT
 from app.db.unit_of_work import unit_of_work
+from app.schemas.tasks import TaskCreateRequest
+from app.services.conversation_service import get_or_create_task_conversation
 from app.services.tasks import keeping_up
 from app.services.tasks.keeping_up import state_changed, told_at_once, words_changed
+from app.services.tasks.reading import get_task
+from app.services.tasks.writing import create_task
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
 TASK = "6b2d0e55d2cd566734414664"
@@ -69,6 +73,17 @@ async def test_a_change_that_was_not_saved_is_shown_nowhere(seams: MagicMock) ->
         await _changing(words_changed, ME, TASK, fails=True)
 
     assert seams.mock_calls == []
+
+
+async def test_a_page_hears_once_that_its_task_got_a_chat_to_follow(seams: MagicMock) -> None:
+    request = TaskCreateRequest.model_validate({"title": "Flowers", "assignee": "gaia"})
+    task = await create_task(ME, request, "UTC")
+    seams.announce.reset_mock()
+
+    chats = {await get_or_create_task_conversation(ME, task.id, task.title) for _ in range(2)}
+
+    assert chats == {(await get_task(ME, task.id)).conversation_id}
+    seams.announce.assert_awaited_once_with(ME, {"type": TASKS_CHANGED_EVENT})
 
 
 async def test_what_a_task_held_for_the_brief_is_owed_to_its_user(pg_engine: AsyncEngine) -> None:

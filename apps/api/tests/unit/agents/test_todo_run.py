@@ -284,7 +284,9 @@ class TestARunPastItsTimeSlot:
 
         assert restored == paused
 
-    async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
+    async def test_its_continuation_runs_nothing_for_work_a_stop_ended_and_says_it_was_stopped(
+        self, seams: _Seams
+    ) -> None:
         paused = PausedTodoRun(
             todo_id=REQUEST.todo_run.todo_id,
             user_id="user-1",
@@ -302,8 +304,9 @@ class TestARunPastItsTimeSlot:
             patch.object(todo_run, "claim_conversation", claim),
             patch.object(todo_run, "release_lock_if_owned", released),
             patch.object(todo_run, "run_executor_background", run),
+            pytest.raises(TodoRunCancelledError, match="run-conv"),
         ):
-            assert await run_on_executor(replace(REQUEST, continues=paused)) is None
+            await run_on_executor(replace(REQUEST, continues=paused))
 
         # The check follows the claim, so the lock the continuation took is given back.
         conversation_id, stream_id, task_id = last_await(released).args

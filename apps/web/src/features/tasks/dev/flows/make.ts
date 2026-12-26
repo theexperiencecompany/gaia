@@ -50,6 +50,7 @@ export function asks(
       after: null,
       answer_by: null,
       app: null,
+      asked_at: null,
       asked_back: null,
       because: null,
       choices: [],

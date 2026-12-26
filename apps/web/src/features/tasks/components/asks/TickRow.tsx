@@ -27,8 +27,10 @@ export function TickRow({
 }: {
   /** What the tick is for. */
   label: string;
-  isTicked: boolean;
-  onTick: () => void;
+  /** Unset where nobody chose, so there is no tick. */
+  isTicked?: boolean;
+  /** Unset where it can only be read. */
+  onTick?: () => void;
   /** The app it acts in, where the rows act in different ones. */
   app?: string | null;
   title: string;
@@ -46,18 +48,21 @@ export function TickRow({
   return (
     <li className={surfaceVariants({ pad: "none", className: "px-4" })}>
       <div className="flex items-center gap-3">
-        <TaskCheckbox
-          label={label}
-          isSelected={isTicked}
-          onChange={onTick}
-          isSubtask
-        />
+        {isTicked !== undefined && (
+          <TaskCheckbox
+            label={label}
+            isSelected={isTicked}
+            onChange={() => onTick?.()}
+            isReadOnly={!onTick}
+            isSubtask
+          />
+        )}
         <Press
           aria-expanded={isOpen}
           onPress={onOpen}
           className={cn(
             "flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md text-left",
-            !isTicked && "opacity-45",
+            isTicked === false && "opacity-45",
           )}
         >
           {app && <AppMark id={app} size={20} />}
@@ -100,7 +105,12 @@ export function TickRow({
         </Press>
       </div>
       {glance && !isOpen && (
-        <div className={cn("-mt-1.5 pb-3 pl-7", !isTicked && "opacity-45")}>
+        <div
+          className={cn(
+            "-mt-1.5 pb-3 pl-7",
+            isTicked === false && "opacity-45",
+          )}
+        >
           {glance}
         </div>
       )}

@@ -41,7 +41,7 @@ from app.constants.hil import (
     ApprovalDecision,
 )
 from app.constants.log_tags import LogTag
-from app.constants.tasks import MailTrouble
+from app.constants.tasks import AnswerWay, MailTrouble
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.tasks import task_repository
@@ -91,6 +91,7 @@ from app.services.hil.stamps import stamped
 from app.services.hil.ticket import amend_instruction, approval_ticket
 from app.services.mail.draft_reader import read_gmail_draft
 from app.services.mail.trouble import refused, went_out
+from app.services.tasks.answered import keep_last_answer
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import (
     ApprovalDecided as ApprovalDecidedEvent,
@@ -227,6 +228,11 @@ async def _commit_decision(
             action=taken.stands.action,
         )
     log.set(hil={"approval_id": approval_id, "decision": kind, "tool": row.tool_name})
+    if row.owner_run_type == "task" and row.owner_id is not None and row.answer_at is None:
+        # One held for a moment was kept as it was given.
+        said = AnswerWay.YES if target is ApprovalOutcome.APPROVED else AnswerWay.NO
+        way = said if feedback is None else AnswerWay.WORDS
+        await keep_last_answer(user_id, row.owner_id, way, [approval_id], feedback)
     # Server-owned funnel event: exactly once per committed decision (stale-v
     # and lost-CAS returns above emit nothing). Explicit user_id: the decide
     # path resolves its user from the row, not a session.

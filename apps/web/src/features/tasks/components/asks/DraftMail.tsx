@@ -19,7 +19,7 @@ export function DraftMail({
   draft: AskDraft;
   facts: AskFact[];
   words?: string;
-  onWords: (words: string | undefined) => void;
+  onWords?: (words: string | undefined) => void;
   onRewrite?: Rewrite;
 }) {
   const head: FactLine[] = [
