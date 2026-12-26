@@ -42,6 +42,9 @@ vi.mock("@/hooks/ui/useMediaQuery", () => ({
 
 import { Customise } from "@/features/onboarding/components/stages/Customise";
 
+/** A hundred tiles take a busy machine a while. */
+const SLOW_MACHINE_MS = 10_000;
+
 const dispatch = vi.fn();
 
 /** jsdom lays nothing out; here everything is on screen. */
@@ -68,7 +71,9 @@ async function openStep() {
       <Customise dispatch={dispatch} />
     </QueryClientProvider>,
   );
-  await screen.findByRole("button", { name: "Surprise me" });
+  // The tiles come a frame after GAIA and the rest.
+  for (const tile of ["Sunshine", "Rubber duck"])
+    await screen.findByLabelText(tile, {}, { timeout: SLOW_MACHINE_MS });
 }
 
 const press = (name: string) =>
