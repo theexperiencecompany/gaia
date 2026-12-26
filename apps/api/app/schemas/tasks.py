@@ -49,6 +49,7 @@ from app.models.task_ask_models import (
     AskStep,
 )
 from app.models.task_models import (
+    AskElsewhere,
     ChecklistItem,
     TaskApp,
     TaskLink,
@@ -341,6 +342,20 @@ class TaskRewriteResponse(ResponseModel):
     )
 
 
+class TaskElsewhereRequest(BaseModel):
+    """Where a watch should look instead of the page it can't see."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    where: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+        | None
+    ) = Field(
+        default=None,
+        description="An address or the name of a site; null takes the place GAIA found",
+    )
+
+
 class TaskInsteadRequest(BaseModel):
     """What the user wants in place of what a task stopped at."""
 
@@ -546,6 +561,9 @@ class TaskAskResponse(ResponseModel):
     )
     asked_back: str | None = Field(
         default=None, description="What they asked back, while GAIA looks into it"
+    )
+    elsewhere: AskElsewhere | None = Field(
+        default=None, description="Where a watch could look instead of the page it can't see"
     )
 
 

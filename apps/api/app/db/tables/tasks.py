@@ -822,6 +822,10 @@ class TaskWatchRow(Base):
     blind_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
     blind_why: Mapped[str | None] = mapped_column(Text)
     blind_told_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    offer: Mapped[dict[str, object] | None] = mapped_column(
+        jsonb(),
+        comment="Another place that shows the same, for the user to choose while its page is out of sight",
+    )
     memory: Mapped[dict[str, object]] = mapped_column(
         jsonb(),
         nullable=False,

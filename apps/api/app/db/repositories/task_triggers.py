@@ -50,10 +50,14 @@ _THIS_TRIGGER: ColumnElement[str] = literal_column("task_triggers.id", Text())
 
 def _noted(noted: WatchNote) -> dict[str, object]:
     """Return a note as columns: only what it says, its models as JSON."""
-    said = noted.model_dump(exclude_unset=True, exclude={"source", "memory"})
+    said = noted.model_dump(
+        mode="python", exclude_unset=True, exclude={"source", "memory", "offer"}
+    )
     columns: dict[str, object] = {str(name): value for name, value in said.items()}
     if noted.source is not None:
         columns["source"] = noted.source.model_dump(mode="json", exclude={"pick"})
+    if "offer" in noted.model_fields_set:
+        columns["offer"] = noted.offer.model_dump(mode="json") if noted.offer is not None else None
     if noted.memory is not None:
         columns["memory"] = noted.memory.model_dump(mode="json")
     return columns

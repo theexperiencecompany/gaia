@@ -1,4 +1,5 @@
-import { ASK_AGAIN, DROP_IT } from "@/features/tasks/constants";
+import type { AskElsewhere } from "@shared/api/generated";
+import { ASK_AGAIN, DROP_IT, STOP_WATCHING } from "@/features/tasks/constants";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import type { QuickAnswer } from "@/features/tasks/hooks/useQuickAnswer";
 import { areMessages } from "@/features/tasks/model/actionModel";
@@ -22,9 +23,13 @@ export interface AskButton {
   isDisabled?: boolean;
 }
 
-/** What starts it is the trouble: a page GAIA can't see, or a task that is gone. */
-export const isAboutStart = ({ ask: { kind, connects } }: AskingTask) =>
-  kind === "broken_link" || (kind === "blind" && !connects);
+/** What starts it is the trouble: a task that is gone. */
+export const isAboutStart = ({ ask: { kind } }: AskingTask) =>
+  kind === "broken_link";
+
+/** A watch that can't see its page, and no sign-in would help: you say where to look, or take what GAIA found. */
+export const isLost = ({ ask: { kind, connects } }: AskingTask) =>
+  kind === "blind" && !connects;
 
 /** Nothing on its card can put it right, only its settings can. */
 export const isFixedInSettings = (task: AskingTask) =>
@@ -34,7 +39,6 @@ export const isFixedInSettings = (task: AskingTask) =>
 
 /** What opens the settings that put it right. */
 function fixLabel({ ask: { kind } }: AskingTask) {
-  if (kind === "blind") return "Change where it looks";
   return kind === "broken_link" ? "Choose when it starts" : "Fix it";
 }
 
@@ -56,6 +60,9 @@ export function decideLabel(
   return isOne ? said : `${said} to ${count}`;
 }
 
+/** "Watch LinkedIn". */
+export const watchLabel = ({ site }: AskElsewhere) => `Watch ${site}`;
+
 /** The one thing an ask wants from you; unset when it is answered in words. */
 export function mainButton(
   task: AskingTask,
@@ -67,6 +74,13 @@ export function mainButton(
   const { ask } = task;
   if (ask.asked_back) return undefined;
   if (isFixedInSettings(task)) return { label: fixLabel(task), onPress: onFix };
+  if (isLost(task)) {
+    if (!ask.elsewhere) return undefined;
+    return {
+      label: watchLabel(ask.elsewhere),
+      onPress: () => void answer.watchElsewhere(),
+    };
+  }
   switch (ask.kind) {
     case "draft":
       return {
@@ -118,7 +132,7 @@ export function denyButton(
   if (task.ask.kind === "question" && isYesNo(task))
     return { label: "No", onPress: () => void answer.reply("No") };
   if (task.ask.kind === "blind")
-    return { label: "Stop watching", onPress: () => void answer.stop() };
+    return { label: STOP_WATCHING, onPress: () => void answer.stop() };
   const ticked = answer.ticks.ticked.length;
   if (task.ask.kind !== "approval" || ticked === 0) return undefined;
   return {

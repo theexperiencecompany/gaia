@@ -14,7 +14,11 @@ from app.schemas.tasks import WatchReadRequest
 from app.services.tasks.watching.beginning import first_look, watch_of
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.looked import Proven, Watched
-from app.services.tasks.watching.moving import found_again, is_time_to_seek
+from app.services.tasks.watching.moving import (
+    found_again,
+    found_elsewhere,
+    is_time_to_seek,
+)
 from app.services.tasks.watching.planning import read_sentence
 from tests.watched_web import Web
 
@@ -167,6 +171,24 @@ async def test_the_users_own_page_is_never_swapped_for_another(web: Web) -> None
     asked = len(web.model.asked)
     assert await found_again(lost, NOW) is None
     assert len(web.model.asked) == asked
+
+
+@pytest.mark.parametrize(
+    ("price", "is_found", "is_offered"),
+    [("$120", False, True), ("$190", False, False), ("$120", True, False)],
+    ids=["the same", "something else", "GAIA's own find moves by itself"],
+)
+async def test_another_place_is_offered_for_the_users_own_page_when_it_shows_the_same(
+    web: Web, price: str, is_found: bool, is_offered: bool
+) -> None:
+    lost = await _lost(web, SHOP, DESK.format("$120"), is_found=is_found)
+    web.model.says["task_watch_plan"] = {"urls": [OTHER]}
+    web.model.says["task_watch_setup"] = {**PRICE, "value": price}
+    web.put(OTHER, DESK.format(price))
+    offer = await found_elsewhere(lost, NOW)
+    assert (offer is not None) is is_offered
+    if offer is not None:
+        assert (offer.source.url, offer.source.label, offer.reads) == (OTHER, "Desk", "$120")
 
 
 async def test_the_users_own_page_is_set_up_anew_when_it_shows_it_somewhere_else(web: Web) -> None:

@@ -1867,6 +1867,30 @@
         "title": "AskDraft",
         "type": "object"
       },
+      "AskElsewhere": {
+        "description": "Where a watch could look instead of the page it can't see.",
+        "properties": {
+          "reads": {
+            "title": "Reads",
+            "type": "string"
+          },
+          "site": {
+            "title": "Site",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site",
+          "url",
+          "reads"
+        ],
+        "title": "AskElsewhere",
+        "type": "object"
+      },
       "AskFact": {
         "description": "A few words of an ask the user can check, and where GAIA read them.",
         "properties": {
@@ -29878,6 +29902,17 @@
             ],
             "description": "The mail that goes out when they say yes"
           },
+          "elsewhere": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskElsewhere"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a watch could look instead of the page it can't see"
+          },
           "facts": {
             "description": "What in it they can check, with where it was read",
             "items": {
@@ -30007,7 +30042,8 @@
           "choices",
           "answer_by",
           "is_missed",
-          "asked_back"
+          "asked_back",
+          "elsewhere"
         ],
         "title": "TaskAskResponse",
         "type": "object"
@@ -30752,6 +30788,28 @@
         ],
         "title": "TaskDocumentKind",
         "type": "string"
+      },
+      "TaskElsewhereRequest": {
+        "additionalProperties": false,
+        "description": "Where a watch should look instead of the page it can't see.",
+        "properties": {
+          "where": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An address or the name of a site; null takes the place GAIA found",
+            "title": "Where"
+          }
+        },
+        "title": "TaskElsewhereRequest",
+        "type": "object"
       },
       "TaskFlag": {
         "description": "What GAIA read about a mail thread's task.",
@@ -32267,6 +32325,16 @@
             ],
             "title": "Last Value"
           },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sentence": {
             "title": "Sentence",
             "type": "string"
@@ -32289,7 +32357,8 @@
           "blind_reason",
           "blind_since",
           "blind_why",
-          "blind_told_at"
+          "blind_told_at",
+          "offer"
         ],
         "title": "TaskWatch",
         "type": "object"
@@ -36774,6 +36843,24 @@
           }
         },
         "title": "WatchCondition",
+        "type": "object"
+      },
+      "WatchOffer": {
+        "description": "Another place that shows the same as the page a user named, which is theirs to choose.",
+        "properties": {
+          "reads": {
+            "title": "Reads",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/WatchSource"
+          }
+        },
+        "required": [
+          "source",
+          "reads"
+        ],
+        "title": "WatchOffer",
         "type": "object"
       },
       "WatchPick": {
@@ -60308,6 +60395,91 @@
           }
         },
         "summary": "Decide Task Approvals",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/elsewhere": {
+      "post": {
+        "description": "Have a watch that can't see its page look at another one: the one GAIA found, or one they name.",
+        "operationId": "tasks_watch_elsewhere",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Browser timezone fallback",
+            "in": "header",
+            "name": "x-timezone",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Browser timezone fallback",
+              "title": "X-Timezone",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskElsewhereRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Watch Elsewhere",
         "tags": [
           "Tasks"
         ]

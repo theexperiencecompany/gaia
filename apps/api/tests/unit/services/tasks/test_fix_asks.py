@@ -78,7 +78,7 @@ def test_a_watch_out_of_sight_says_what_and_why(
         AskGroup.FIX,
         "GAIA can't see Camera House right now.",
         because,
-        "Look somewhere else?",
+        "Where should I look?",
     )
 
 

@@ -12,7 +12,7 @@ import re
 from typing import Final
 
 from app.constants.tasks import BlindReason
-from app.models.task_models import TaskWatch
+from app.models.task_models import TaskWatch, WatchOffer
 from app.models.watch_models import WatchMemory
 from app.services.tasks.watching import questions
 from app.services.tasks.watching.lists import (
@@ -69,6 +69,8 @@ class Unproven:
     reason: BlindReason
     why: str
     memory: WatchMemory
+    #: The same, seen on a page the user did not name.
+    offer: WatchOffer | None = None
 
 
 Look = Proven | Unproven

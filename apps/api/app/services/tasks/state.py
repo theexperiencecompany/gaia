@@ -2,6 +2,7 @@
 
 from collections.abc import Collection, Sequence
 from datetime import datetime
+from operator import itemgetter
 
 from app.constants.tasks import (
     EVENT_KINDS,
@@ -15,7 +16,14 @@ from app.constants.tasks import (
     TriggerStatus,
 )
 from app.models.scheduler_models import DeactivationReason
-from app.models.task_models import LatestRun, TaskApp, TaskAsk, TaskDocument, TaskTriggerDocument
+from app.models.task_models import (
+    LatestRun,
+    TaskApp,
+    TaskAsk,
+    TaskDocument,
+    TaskTriggerDocument,
+    TaskWatch,
+)
 
 #: Kinds that start a task again and again, so it never finishes by itself.
 _STANDING = frozenset({TriggerKind.SCHEDULE, TriggerKind.EVENT, TriggerKind.WEBHOOK})
@@ -109,6 +117,21 @@ def need_of(
     if missing or task.pause_reason is DeactivationReason.INTEGRATION_NEVER_CONNECTED:
         return TaskNeed.CONNECT
     return None
+
+
+def longest_blind(
+    triggers: Sequence[TaskTriggerDocument],
+) -> tuple[TaskTriggerDocument, TaskWatch] | None:
+    """Return the watch that has not seen its source for the longest; None when all can."""
+    blind = [
+        (trigger.watch.blind_since, trigger, trigger.watch)
+        for trigger in triggers
+        if trigger.watch is not None and trigger.watch.blind_since is not None
+    ]
+    if not blind:
+        return None
+    _, trigger, watch = min(blind, key=itemgetter(0))
+    return trigger, watch
 
 
 def delivery_of(task: TaskDocument, triggers: Sequence[TaskTriggerDocument]) -> TaskDelivery | None:

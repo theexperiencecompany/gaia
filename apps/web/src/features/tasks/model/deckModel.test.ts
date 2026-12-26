@@ -105,3 +105,25 @@ describe("a question you asked something back on", () => {
     expect(sayingOf(task, edits([]))).toBeUndefined();
   });
 });
+
+describe("a watch that lost its page", () => {
+  const lost = askingTask({ kind: "blind" });
+
+  it("takes the place GAIA found, or one you name", () => {
+    const elsewhere = {
+      site: "LinkedIn",
+      url: "https://linkedin.example",
+      reads: "3 there now",
+    };
+    const found = askingTask({ kind: "blind", elsewhere });
+    expect(yesOf(found, edits([]))).toEqual({
+      label: "Watch LinkedIn",
+      body: { answer: "yes" },
+    });
+    expect(yesOf(lost, edits([]))).toBeUndefined();
+    expect(sayingOf(lost, edits([]))).toEqual({
+      label: "Paste a link or name a site",
+    });
+    expect(noOf(lost, edits([]))?.body).toEqual({ answer: "drop" });
+  });
+});

@@ -6,8 +6,9 @@ import re
 from typing import Final
 
 from app.constants.tasks import WatchTemplate
-from app.models.task_models import TaskWatch, WatchSource
+from app.models.task_models import TaskWatch, WatchOffer, WatchSource
 from app.models.watch_models import WatchMemory
+from app.schemas.tasks import WatchTriggerInput
 from app.services.tasks.watching.fetching import fetch
 from app.services.tasks.watching.list_look import has_known_entries
 from app.services.tasks.watching.lists import title_key
@@ -44,9 +45,35 @@ async def found_again(watched: Watched, now: datetime) -> tuple[Proven, WatchSou
     if old.url is None:
         return None
     if old.is_found:
-        made = (await read_anywhere(watched.user_id, watch.sentence, now)).watch
-    else:
-        made = (await read_at(watched.user_id, watch.sentence, old.url, now)).watch
+        return await _anywhere(watched, now)
+    made = (await read_at(watched.user_id, watch.sentence, old.url, now)).watch
+    return await _proven_there(watched, made, now)
+
+
+async def found_elsewhere(watched: Watched, now: datetime) -> WatchOffer | None:
+    """Look on other pages for what the user pointed GAIA at. They named the page, so it is only offered."""
+    old = watched.watch.source
+    if old.url is None or old.is_found:
+        return None
+    found = await _anywhere(watched, now)
+    if found is None:
+        return None
+    looked, source = found
+    # What only a search turns up is no page to agree to.
+    is_a_page = source.url is not None and source.url != old.url
+    return WatchOffer(source=source, reads=looked.value) if is_a_page else None
+
+
+async def _anywhere(watched: Watched, now: datetime) -> tuple[Proven, WatchSource] | None:
+    made = (await read_anywhere(watched.user_id, watched.watch.sentence, now)).watch
+    return await _proven_there(watched, made, now)
+
+
+async def _proven_there(
+    watched: Watched, made: WatchTriggerInput | None, now: datetime
+) -> tuple[Proven, WatchSource] | None:
+    """Return the look at another place when it surely shows what this watch last read."""
+    watch, old = watched.watch, watched.watch.source
     if made is None or made.template is not watch.template or made.source.pick is None:
         return None
     page = await fetch(watched.user_id, made.source)

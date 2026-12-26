@@ -8,15 +8,22 @@ import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
+import type { Throw } from "@/features/tasks/model/deckModel.types";
 
-/** The foot of a card only words can answer: the answer is the main thing, and later stands beside it. */
+/** The foot of a card only words can answer: they are the main thing, and what else you can do stands beside them. */
 export function WordsAnswer({
-  later,
-  onLater,
+  label,
+  send,
+  other,
+  onOther,
   onAnswer,
 }: {
-  later: string;
-  onLater: () => void;
+  /** What the words are for. */
+  label: string;
+  /** The button that sends them. */
+  send: string;
+  other: Throw;
+  onOther: () => void;
   /** Settles false when the words did not get through, and they stay to be sent again. */
   onAnswer: (words: string) => Promise<boolean>;
 }) {
@@ -33,8 +40,8 @@ export function WordsAnswer({
     <div className="shrink-0 space-y-3">
       <TextArea
         fullWidth
-        aria-label="Your answer"
-        placeholder="Type your answer"
+        aria-label={label}
+        placeholder={label}
         dir="auto"
         rows={2}
         value={text}
@@ -56,11 +63,12 @@ export function WordsAnswer({
       <div className="flex items-center gap-2">
         <GaiaButton
           variant="default-soft"
-          onPress={onLater}
+          isDisabled={isSending}
+          onPress={onOther}
           className="h-12 shrink-0"
         >
-          <Clock01Icon className="size-5" />
-          {later}
+          {other.body?.answer !== "drop" && <Clock01Icon className="size-5" />}
+          {other.label}
         </GaiaButton>
         <GaiaButton
           variant="primary"
@@ -70,7 +78,7 @@ export function WordsAnswer({
           className="h-12 min-w-0 flex-1"
         >
           <ArrowUp02Icon className="size-5" />
-          Answer
+          {send}
         </GaiaButton>
       </div>
     </div>

@@ -10,7 +10,9 @@ import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
 import { Folded } from "@/features/tasks/components/asks/Folded";
 import { WatchFacts } from "@/features/tasks/components/asks/WatchFacts";
 import { MessageField } from "@/features/tasks/components/MessageField";
+import { NAME_A_PLACE } from "@/features/tasks/constants";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
+import { isLost } from "@/features/tasks/model/askButtons";
 import type { OwnWords, Ticks } from "@/features/tasks/model/askEdits";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type {
@@ -40,6 +42,7 @@ export function AskContent({
   onReply,
   onAskGaia,
   onInstead,
+  onElsewhere,
 }: {
   task: AskingTask;
   ticks: Ticks;
@@ -61,6 +64,8 @@ export function AskContent({
   /** Takes what you say of a result to the chat about it. */
   onAskGaia?: (text: string) => Promise<boolean>;
   onInstead?: AskAnswer["instead"];
+  /** Tells a watch that lost its page where to look; unset where that has a place of its own. */
+  onElsewhere?: AskAnswer["watchElsewhere"];
 }) {
   const { ask, when } = task;
   const { draft, result, actions } = ask;
@@ -146,6 +151,9 @@ export function AskContent({
         <div className={CARD}>
           <WatchFacts watch={when.watch} />
         </div>
+      )}
+      {isLost(task) && onElsewhere && (
+        <MessageField label={NAME_A_PLACE} size="lg" onSend={onElsewhere} />
       )}
       {ask.problem && (
         <p role="alert" className="text-warning">

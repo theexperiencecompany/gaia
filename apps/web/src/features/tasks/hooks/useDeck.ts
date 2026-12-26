@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { askLinkApi } from "@/features/tasks/api/askLinkApi";
 import { taskKeys } from "@/features/tasks/api/queryKeys";
 import { ON_IT } from "@/features/tasks/constants";
+import { isLost } from "@/features/tasks/model/askButtons";
 import type {
   AskingTask,
   Rewrite,
@@ -123,7 +124,7 @@ export function useDeck(token: string) {
     ): Promise<boolean> => {
       const body = { answer: "say", words, approval_ids: ticked } as const;
       setWay("yes");
-      if (task.ask.kind !== "question") {
+      if (task.ask.kind !== "question" && !isLost(task)) {
         // Under way at once, so there is nothing to take back.
         setGone((ids) => [...ids, task.id]);
         setUndoable(undefined);
@@ -137,7 +138,10 @@ export function useDeck(token: string) {
       }
       setGone((ids) => [...ids, task.id]);
       const taken = Promise.resolve(true);
-      setUndoable({ taskId: task.id, message: ON_IT, taken });
+      // Where a watch looks is settled at once; only an answer is held.
+      setUndoable(
+        isLost(task) ? undefined : { taskId: task.id, message: ON_IT, taken },
+      );
       return true;
     },
   };

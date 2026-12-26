@@ -25,6 +25,8 @@ WATCH_BLIND: Final = (
     "I can't see {label} right now: {why}. I'm still trying and will tell you as soon as I can. "
     "Until then, don't count on me for this one."
 )
+#: Said after it when the same stands on a page the user did not name.
+WATCH_ELSEWHERE: Final = " It's on {site} too. Shall I watch it there?"
 WATCH_BACK: Final = "I can see {label} again. It says {says}."
 WATCH_MOVED: Final = "{old} doesn't show {label} any more, so I read it at {new} now."
 SITE_DOWN: Final = "{label} is down: {why}."

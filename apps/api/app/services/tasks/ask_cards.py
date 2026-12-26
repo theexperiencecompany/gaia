@@ -18,6 +18,7 @@ from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
 from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
+from app.services.tasks.watching import rehoming
 
 
 async def cards_of(user_id: str, timezone: str) -> list[TaskResponse]:
@@ -39,7 +40,8 @@ async def answer_card(
         return False
     ask = (await asks_of(user_id, now)).get(task_id)
     if ask is None:
-        raise nothing_asked()
+        await _about_a_watch(user_id, task_id, request, timezone)
+        return False
     match request.answer:
         case LinkAnswer.YES:
             await _say_yes(user_id, ask, request)
@@ -60,7 +62,27 @@ async def _drop(user_id: str, ask: TaskAsk, timezone: str) -> None:
     """Switch a task off whose question they missed and no longer care for."""
     if not ask.is_missed:
         raise nothing_asked()
-    await writing.update_task(user_id, ask.task_id, TaskUpdateRequest(is_paused=True), timezone)
+    await _switch_off(user_id, ask.task_id, timezone)
+
+
+async def _switch_off(user_id: str, task_id: str, timezone: str) -> None:
+    await writing.update_task(user_id, task_id, TaskUpdateRequest(is_paused=True), timezone)
+
+
+async def _about_a_watch(
+    user_id: str, task_id: str, request: LinkAnswerRequest, timezone: str
+) -> None:
+    """Say where a watch that can't see its page looks from now on, or stop it; raise when none is lost."""
+    match request.answer:
+        case LinkAnswer.YES:
+            await rehoming.watch_elsewhere(user_id, task_id, None, timezone)
+        case LinkAnswer.SAY:
+            await rehoming.watch_elsewhere(user_id, task_id, request.words, timezone)
+        case LinkAnswer.DROP:
+            await rehoming.require_lost(user_id, task_id)
+            await _switch_off(user_id, task_id, timezone)
+        case _:
+            raise nothing_asked()
 
 
 @unit_of_work

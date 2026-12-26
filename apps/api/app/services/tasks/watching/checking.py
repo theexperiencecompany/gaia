@@ -218,6 +218,7 @@ async def _proven(
         blind_since=None,
         blind_why=None,
         blind_told_at=None,
+        offer=None,
         prove_by=prove_by(watch, memory, now),
         memory=memory,
     )
@@ -236,6 +237,7 @@ async def _lost(
         blind_reason=looked.reason,
         blind_since=watch.blind_since or now,
         blind_why=looked.why or watch.blind_why,
+        offer=looked.offer or watch.offer,
         memory=looked.memory,
     )
     if watch.template is WatchTemplate.UPTIME:

@@ -45,6 +45,15 @@ def upgrade() -> None:
     op.add_column(
         "task_watches",
         sa.Column(
+            "offer",
+            postgresql.JSONB(astext_type=sa.Text()),
+            nullable=True,
+            comment="Another place that shows the same, for the user to choose while its page is out of sight",
+        ),
+    )
+    op.add_column(
+        "task_watches",
+        sa.Column(
             "memory",
             postgresql.JSONB(astext_type=sa.Text()),
             server_default=sa.text("'{}'"),
@@ -109,7 +118,7 @@ def downgrade() -> None:
         "ban-drop-constraint",
         "ALTER TABLE task_watches DROP CONSTRAINT task_watches_only_the_blind_are_told_check",
     )
-    for column in ("prove_by", "blind_why", "blind_told_at", "memory", "seen"):
+    for column in ("prove_by", "blind_why", "blind_told_at", "offer", "memory", "seen"):
         _breaking("ban-drop-column", f"ALTER TABLE task_watches DROP COLUMN {column}")
     op.alter_column("task_watches", "last_checked_at", comment=None, existing_comment=_PROVEN_AT)
     op.add_column(

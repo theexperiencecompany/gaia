@@ -199,9 +199,9 @@ it("sends a lone message in your words, and keeps them while you look elsewhere"
 
 it("sends you to the settings for what no button on the card can put right", () => {
   const task = asking(0);
-  task.ask.kind = "blind";
+  task.ask.kind = "broken_link";
   const onOpenPage = open(task);
   expect(screen.queryByRole("button", { name: "Full page" })).toBeNull();
-  press("Change where it looks");
+  press("Choose when it starts");
   expect(onOpenPage).toHaveBeenCalledOnce();
 });

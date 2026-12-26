@@ -104,6 +104,7 @@ export function AskPage({
             onReply={answer.reply}
             onAskGaia={answer.talk}
             onInstead={answer.instead}
+            onElsewhere={answer.watchElsewhere}
             {...edits.fields}
           />
         </GaiaSays>

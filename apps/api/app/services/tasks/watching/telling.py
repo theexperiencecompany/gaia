@@ -164,6 +164,8 @@ async def _tell_blind(seen: TaskTriggerDocument, now: datetime) -> bool:
         return True
     is_site = watch.template is WatchTemplate.UPTIME
     told = (words.SITE_DOWN if is_site else words.WATCH_BLIND).format(label=label, why=why)
+    if watch.offer is not None:
+        told += words.WATCH_ELSEWHERE.format(site=watch.offer.source.place)
     if is_site:
         await _write_down(task, trigger, told, now)
     await _owe(task, f"{trigger.id}:blind:{now.isoformat()}", told, watch.source.url)

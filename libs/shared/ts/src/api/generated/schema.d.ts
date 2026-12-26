@@ -5673,6 +5673,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/elsewhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Watch Elsewhere
+         * @description Have a watch that can't see its page look at another one: the one GAIA found, or one they name.
+         */
+        post: operations["tasks_watch_elsewhere"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/instead": {
         parameters: {
             query?: never;
@@ -7471,6 +7491,18 @@ export interface components {
             to: string[];
             /** To Name */
             to_name: string;
+        };
+        /**
+         * AskElsewhere
+         * @description Where a watch could look instead of the page it can't see.
+         */
+        AskElsewhere: {
+            /** Reads */
+            reads: string;
+            /** Site */
+            site: string;
+            /** Url */
+            url: string;
         };
         /**
          * AskFact
@@ -19937,6 +19969,8 @@ export interface components {
             connects: string | null;
             /** @description The mail that goes out when they say yes */
             draft: components["schemas"]["AskDraft"] | null;
+            /** @description Where a watch could look instead of the page it can't see */
+            elsewhere: components["schemas"]["AskElsewhere"] | null;
             /**
              * Facts
              * @description What in it they can check, with where it was read
@@ -20227,6 +20261,17 @@ export interface components {
          * @enum {string}
          */
         TaskDocumentKind: "canvas" | "activity" | "log";
+        /**
+         * TaskElsewhereRequest
+         * @description Where a watch should look instead of the page it can't see.
+         */
+        TaskElsewhereRequest: {
+            /**
+             * Where
+             * @description An address or the name of a site; null takes the place GAIA found
+             */
+            where?: string | null;
+        };
         /**
          * TaskFlag
          * @description What GAIA read about a mail thread's task.
@@ -20736,6 +20781,7 @@ export interface components {
             last_checked_at: string | null;
             /** Last Value */
             last_value: string | null;
+            offer: components["schemas"]["WatchOffer"] | null;
             /** Sentence */
             sentence: string;
             source: components["schemas"]["WatchSource"];
@@ -22581,6 +22627,15 @@ export interface components {
             value?: number | null;
         };
         /**
+         * WatchOffer
+         * @description Another place that shows the same as the page a user named, which is theirs to choose.
+         */
+        WatchOffer: {
+            /** Reads */
+            reads: string;
+            source: components["schemas"]["WatchSource"];
+        };
+        /**
          * WatchPick
          * @description What a watch reads on its source: lines that say a value, or one of its lists.
          */
@@ -23283,6 +23338,7 @@ export type ArtifactRemoveEvent = components['schemas']['ArtifactRemoveEvent'];
 export type ArtifactStatus = components['schemas']['ArtifactStatus'];
 export type AskAction = components['schemas']['AskAction'];
 export type AskDraft = components['schemas']['AskDraft'];
+export type AskElsewhere = components['schemas']['AskElsewhere'];
 export type AskFact = components['schemas']['AskFact'];
 export type AskGroup = components['schemas']['AskGroup'];
 export type AskMail = components['schemas']['AskMail'];
@@ -24030,6 +24086,7 @@ export type TaskDecideRequest = components['schemas']['TaskDecideRequest'];
 export type TaskDelivery = components['schemas']['TaskDelivery'];
 export type TaskDetailResponse = components['schemas']['TaskDetailResponse'];
 export type TaskDocumentKind = components['schemas']['TaskDocumentKind'];
+export type TaskElsewhereRequest = components['schemas']['TaskElsewhereRequest'];
 export type TaskFlag = components['schemas']['TaskFlag'];
 export type TaskGoingOut = components['schemas']['TaskGoingOut'];
 export type TaskInsteadRequest = components['schemas']['TaskInsteadRequest'];
@@ -24146,6 +24203,7 @@ export type VoiceOption = components['schemas']['VoiceOption'];
 export type VoiceSelectionResponse = components['schemas']['VoiceSelectionResponse'];
 export type VoiceTokenResponse = components['schemas']['VoiceTokenResponse'];
 export type WatchCondition = components['schemas']['WatchCondition'];
+export type WatchOffer = components['schemas']['WatchOffer'];
 export type WatchPick = components['schemas']['WatchPick'];
 export type WatchReadRequest = components['schemas']['WatchReadRequest'];
 export type WatchReadResponse = components['schemas']['WatchReadResponse'];
@@ -41154,6 +41212,62 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_watch_elsewhere: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskElsewhereRequest"];
+            };
+        };
         responses: {
             /** @description Client Error */
             "4XX": {

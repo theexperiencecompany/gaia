@@ -85,6 +85,13 @@ export const tasksApi = {
       path: { task_id: taskId },
     }),
 
+  /** Has a watch look elsewhere: where you say, or the place GAIA found when you say nothing. */
+  watchElsewhere: (taskId: string, where?: string) =>
+    api.post(`${TASK}/ask/elsewhere`, {
+      path: { task_id: taskId },
+      body: { where: where ?? null },
+    }),
+
   /** Has GAIA ask what you missed again, with what holds now. */
   askAgain: (taskId: string) =>
     api.post(`${TASK}/ask/again`, {

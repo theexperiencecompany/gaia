@@ -7,7 +7,9 @@ import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { WordsAnswer } from "@/features/tasks/components/deck/WordsAnswer";
 import { MessageField } from "@/features/tasks/components/MessageField";
+import { NAME_A_PLACE } from "@/features/tasks/constants";
 import { type CardDeck, useDeckCard } from "@/features/tasks/hooks/useDeckCard";
+import { isLost } from "@/features/tasks/model/askButtons";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { cn } from "@/lib/utils";
@@ -34,8 +36,10 @@ export function DeckControls({
   if (!main && saying)
     return (
       <WordsAnswer
-        later={later.label}
-        onLater={() => onThrow("later", later)}
+        label={isLost(task) ? NAME_A_PLACE : "Type your answer"}
+        send={isLost(task) ? "Look there" : "Answer"}
+        other={no ?? later}
+        onOther={() => onThrow("later", no ?? later)}
         onAnswer={onSay}
       />
     );

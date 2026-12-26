@@ -66,6 +66,12 @@ export function useAskAnswer(
         );
         return true;
       }),
+    /** A watch looks elsewhere: where you say, or the place GAIA found. */
+    watchElsewhere: (where?: string) =>
+      give(async () => {
+        keep(await tasksApi.watchElsewhere(task.id, where));
+        toast.success("Watching it there now");
+      }),
     /** GAIA looks again and asks with what holds now. */
     askAgain: () =>
       give(async () => {

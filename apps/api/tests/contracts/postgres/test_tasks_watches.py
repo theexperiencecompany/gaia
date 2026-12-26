@@ -14,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMLESS, HOUR, ME, MINUTE, World
-from tests.helpers import at
+from tests.helpers import at, present
 
 from app.constants.tasks import TASK_TRIGGERS_MAX, TaskNeed, TriggerStatus
 from app.db.repositories.task_events import task_event_repository
@@ -27,11 +27,11 @@ from app.models.task_models import (
     TaskTriggerUpdate,
 )
 from app.models.workflow_execution_models import RunEndReason
-from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest
+from app.schemas.tasks import ScheduleTriggerInput, TaskAskResponse, TaskCreateRequest
 from app.services.tasks import making, writing
 from app.services.tasks.engine import delivering
 from app.services.tasks.reading import get_task
-from app.services.tasks.watching import checking
+from app.services.tasks.watching import checking, rehoming
 from app.services.tasks.watching.checking import check_due
 from app.services.tasks.watching.visiting import visit
 from app.utils.errors import AppError
@@ -522,6 +522,78 @@ async def test_a_source_out_of_sight_is_told_within_hours_and_again_when_it_is_b
     _price(world, "$110")
     await world.live_through(4 * HOUR)
     assert world.told(task)[1:] == ["I can see Desk again. It says $110."]
+
+
+OTHER = "https://other.example/desk"
+THERE: dict[str, object] = {
+    "kind": "number",
+    "lines": [2],
+    "value": "120",
+    "direction": "below",
+    "limit": 100,
+}
+
+
+async def _lost_desk(world: World, *, is_elsewhere: bool) -> str:
+    """Return a watch on the user's own page, out of sight since hours, with the same on another page or not."""
+    _price(world, "$120")
+    task = await world.watch(**_below(100))
+    world.web.put(SHOP, "Forbidden", status=403)
+    world.web.put(OTHER, _shop("<b>$120</b>"))
+    world.web.model.says["task_watch_setup"] = dict(THERE)
+    world.web.model.says["task_watch_plan"] = {"urls": [OTHER] if is_elsewhere else []}
+    await world.live_through(5 * HOUR)
+    return task
+
+
+async def _asked_of(world: World, task: str) -> TaskAskResponse:
+    with world.clock():
+        return present((await get_task(ME, task)).ask)
+
+
+async def _look(world: World, task: str, where: str | None) -> None:
+    with world.clock(), world.web.open():
+        await rehoming.watch_elsewhere(ME, task, where, world.zone)
+
+
+async def test_the_same_on_another_page_is_offered_and_read_there_only_once_they_agree(
+    world: World,
+) -> None:
+    task = await _lost_desk(world, is_elsewhere=True)
+    ask = await _asked_of(world, task)
+    assert ask.prompt == "Watch it on other.example instead?"
+    assert ask.elsewhere is not None
+    assert (ask.elsewhere.url, ask.elsewhere.reads) == (OTHER, "$120")
+    assert world.told(task)[0].endswith(" It's on other.example too. Shall I watch it there?")
+    world.web.put(OTHER, _shop("<b>$90</b>"))
+    await world.live_through(HOUR)
+    assert len(world.told(task)) == 1
+
+    await _look(world, task, None)
+    assert await _need(world, task) is None
+    await world.live_through(2 * HOUR)
+    assert world.told(task)[1:] == ["Desk: $90 (was $120)"]
+
+
+async def test_they_can_say_where_to_look_and_a_place_that_does_not_show_it_is_refused(
+    world: World,
+) -> None:
+    task = await _lost_desk(world, is_elsewhere=False)
+    ask = await _asked_of(world, task)
+    assert (ask.prompt, ask.elsewhere) == ("Where should I look?", None)
+    with pytest.raises(AppError, match="isn't waiting"):
+        await _look(world, task, None)
+    with pytest.raises(AppError):
+        await _look(world, task, "nothing.example/here")
+    assert await _need(world, task) is TaskNeed.BLIND
+
+    await _look(world, task, "other.example/desk")
+    assert await _need(world, task) is None
+    world.web.put(OTHER, _shop("<b>$90</b>"))
+    await world.live_through(3 * HOUR)
+    assert world.told(task)[-1] == "Desk: $90 (was $120)"
+    with pytest.raises(AppError, match="isn't waiting"):
+        await _look(world, task, "other.example/desk")
 
 
 async def test_a_short_loss_of_sight_is_not_told_but_shows_on_the_task(world: World) -> None:

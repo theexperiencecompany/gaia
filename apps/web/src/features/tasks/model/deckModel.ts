@@ -4,11 +4,18 @@ import {
   CHANGE_OR_INSTEAD,
   DROP_IT,
   INSTEAD,
+  NAME_A_PLACE,
   ON_IT,
+  STOP_WATCHING,
   taskPath,
 } from "@/features/tasks/constants";
 import { writtenOf } from "@/features/tasks/model/actionModel";
-import { canWait, decideLabel } from "@/features/tasks/model/askButtons";
+import {
+  canWait,
+  decideLabel,
+  isLost,
+  watchLabel,
+} from "@/features/tasks/model/askButtons";
 import {
   groupsOf,
   isAsking,
@@ -56,6 +63,10 @@ export function yesOf(
 ): Throw | undefined {
   const { id, ask } = task;
   if (ask.asked_back) return undefined;
+  if (isLost(task)) {
+    if (!ask.elsewhere) return undefined;
+    return { label: watchLabel(ask.elsewhere), body: { answer: "yes" } };
+  }
   switch (ask.kind) {
     case "draft": {
       const them = ask.draft?.call_name ?? "them";
@@ -118,6 +129,7 @@ export function noOf(
   if (task.ask.asked_back) return undefined;
   if (task.ask.is_missed && !isRepeating(task.when))
     return { label: DROP_IT, body: { answer: "drop" } };
+  if (isLost(task)) return { label: STOP_WATCHING, body: { answer: "drop" } };
   if (task.ask.kind === "question" && isYesNo(task)) return saying("No");
   if (task.ask.kind !== "approval" || ticked.length === 0) return undefined;
   return {
@@ -157,6 +169,7 @@ export function sayingOf(
   const { kind, asked_back } = task.ask;
   if (asked_back) return undefined;
   if (kind === "question") return { label: "Answer in your own words" };
+  if (isLost(task)) return { label: NAME_A_PLACE };
   if (kind !== "draft" && (kind !== "approval" || edits.ticked.length === 0))
     return undefined;
   const texts = textsOf(task, edits);

@@ -55,6 +55,7 @@ export function asks(
       commits: false,
       connects: null,
       draft: null,
+      elsewhere: null,
       facts: [],
       found: null,
       group: GROUPS[ask.kind],

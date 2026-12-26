@@ -278,6 +278,11 @@ class WatchSource(BaseModel):
     #: What to read there, as it stood when the watch was made; afterwards its memory holds it.
     pick: WatchPick | None = None
 
+    @property
+    def place(self) -> str:
+        """Where it reads, as a person would name it."""
+        return self.site or self.url or self.label
+
 
 class WatchCondition(BaseModel):
     """The change asked for; each template reads its own fields."""
@@ -297,6 +302,14 @@ class WatchCondition(BaseModel):
     reply_by: AwareDatetime | None = None
 
 
+class WatchOffer(ResponseModel):
+    """Another place that shows the same as the page a user named, which is theirs to choose."""
+
+    source: WatchSource
+    #: What it reads there now, as it would stand on the task.
+    reads: str
+
+
 class TaskWatch(ResponseModel):
     """What a watch trigger reads and the last thing it was sure it saw."""
 
@@ -314,6 +327,8 @@ class TaskWatch(ResponseModel):
     blind_why: str | None = None
     #: When the user was told that GAIA can't see it; None while it can, or before they are.
     blind_told_at: datetime | None = None
+    #: Where else the same was found while its own page is out of sight.
+    offer: WatchOffer | None = None
 
 
 class WatchNote(BaseModel):
@@ -329,6 +344,7 @@ class WatchNote(BaseModel):
     blind_since: AwareDatetime | None = None
     blind_why: str | None = None
     blind_told_at: AwareDatetime | None = None
+    offer: WatchOffer | None = None
     #: By when it has to be proven again, or the user hears that GAIA can't see it.
     prove_by: AwareDatetime | None = None
     memory: WatchMemory | None = None
@@ -719,6 +735,17 @@ class TaskAsk(BaseModel):
     is_missed: bool = False
     #: What the user asked back in place of an answer, while GAIA looks into it.
     asked_back: str | None = None
+
+
+class AskElsewhere(ResponseModel):
+    """Where a watch could look instead of the page it can't see."""
+
+    model_config = ConfigDict(frozen=True)
+
+    site: str
+    url: str
+    #: What it reads there now.
+    reads: str
 
 
 class TaskPast(BaseModel):

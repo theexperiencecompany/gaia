@@ -18,6 +18,7 @@ from app.schemas.tasks import (
     TaskCreateRequest,
     TaskDecideRequest,
     TaskDetailResponse,
+    TaskElsewhereRequest,
     TaskInsteadRequest,
     TaskListResponse,
     TaskRewriteRequest,
@@ -39,6 +40,7 @@ from app.services.tasks.engine.starting import run_now
 from app.services.tasks.errors import nothing_asked
 from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
+from app.services.tasks.watching import rehoming
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
 
@@ -255,6 +257,20 @@ async def take_back_task_decision(task_id: str, user_id: UserId) -> TaskDetailRe
     """Undo a yes or a no while it is still held."""
     log.set(user={"id": user_id}, user_task={"operation": "take_back_decision", "id": task_id})
     await allowing.take_back(user_id, task_id)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/elsewhere")
+@tiered_rate_limit(_WRITES)
+async def watch_elsewhere(
+    task_id: str, request: TaskElsewhereRequest, user_id: UserId, timezone: UserTimezone
+) -> TaskDetailResponse:
+    """Have a watch that can't see its page look at another one: the one GAIA found, or one they name."""
+    log.set(
+        user={"id": user_id},
+        user_task={"operation": "watch_elsewhere", "id": task_id, "is_theirs": bool(request.where)},
+    )
+    await rehoming.watch_elsewhere(user_id, task_id, request.where, timezone)
     return await reading.get_task(user_id, task_id)
 
 

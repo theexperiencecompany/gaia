@@ -8,7 +8,7 @@ from app.models.task_models import WatchSource
 from app.services.tasks.watching.fetching import Fetches, Unseen, answers
 from app.services.tasks.watching.looked import Look, Proven, Unproven, Watched, everything_on
 from app.services.tasks.watching.looking import look, says_the_same
-from app.services.tasks.watching.moving import found_again, is_time_to_seek
+from app.services.tasks.watching.moving import found_again, found_elsewhere, is_time_to_seek
 from app.services.tasks.watching.page import Page
 from app.services.tasks.watching.timing import UP
 
@@ -19,8 +19,11 @@ async def visit(watched: Watched, fetches: Fetches, now: datetime) -> tuple[Look
     if isinstance(looked, Proven) or not is_time_to_seek(watched.watch, looked.memory, now):
         return looked, source
     looked = replace(looked, memory=looked.memory.model_copy(update={"sought_at": now}))
-    found = await found_again(replace(watched, memory=looked.memory), now)
-    return found or (looked, source)
+    lost = replace(watched, memory=looked.memory)
+    found = await found_again(lost, now)
+    if found is not None:
+        return found
+    return replace(looked, offer=await found_elsewhere(lost, now)), source
 
 
 async def _look(watched: Watched, fetches: Fetches, now: datetime) -> tuple[Look, WatchSource]:

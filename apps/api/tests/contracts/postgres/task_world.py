@@ -32,6 +32,7 @@ from app.services.tasks.engine.finishing import begin, close_lost, finish
 from app.services.tasks.engine.pausing import resume_one
 from app.services.tasks.engine.reminding import ring_due
 from app.services.tasks.engine.starting import start_due
+from app.services.tasks.watching import rehoming
 from app.services.tasks.watching.checking import check_due
 from app.services.tasks.watching.documents import read_page
 from app.services.tasks.watching.lists import lists_on
@@ -140,7 +141,8 @@ class World:
                 return cls.fromtimestamp(world.now.timestamp(), tz or UTC)
 
         self._clocks = [
-            patch.object(module, "datetime", _Clock) for module in (writing, reading, listeners)
+            patch.object(module, "datetime", _Clock)
+            for module in (writing, reading, listeners, rehoming)
         ]
         for clock in self._clocks:
             clock.start()
