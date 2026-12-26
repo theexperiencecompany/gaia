@@ -44,6 +44,21 @@ function initScript({ css }) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  // What draws on every frame (the sign-in card's glass, GAIA) can be held still. A runner has no
+  // graphics card, so one such page left drawing slows every other, and moves under the camera.
+  const [ask, cancel] = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)];
+  const [asked, waiting] = [new Map(), new Map()];
+  let id = 0;
+  let isHeld = false;
+  const request = (n, draw) => (isHeld ? waiting.set(n, draw) : asked.set(n, ask((time) => { asked.delete(n); draw(time); })));
+  window.requestAnimationFrame = (draw) => { id += 1; request(id, draw); return id; };
+  window.cancelAnimationFrame = (n) => { waiting.delete(n); cancel(asked.get(n)); asked.delete(n); };
+  window.reviewFrames = {
+    hold: () => { isHeld = true; },
+    run: () => { isHeld = false; const drawn = [...waiting]; waiting.clear(); for (const [n, draw] of drawn) request(n, draw); },
+    /** Two frames drawn: what just changed is on screen. */
+    drawn: () => new Promise((done) => ask(() => ask(done))),
+  };
   const add = () => {
     const el = document.createElement("style");
     el.setAttribute("data-review-freeze", "");

@@ -75,26 +75,35 @@ async function timed(part, work) {
   }
 }
 
-/** Two still frames in a row with no loader on screen; the app's clock is pinned, so this one is the browser's. */
+/** Two still frames in a row with no loader on screen; the app's clock is pinned, so this one is the browser's. Frames run while it waits and are held after it. */
 const settle = (page, cap = 12_000) =>
   timed("settle", () => page.evaluate(
     (limit) =>
       new Promise((done) => {
         const loading = '[role=progressbar][aria-busy=true],[aria-busy="true"],[data-slot=spinner],[aria-label="Loading"],.animate-spin,.animate-pulse,.skeleton';
+        window.reviewFrames.run();
         const from = performance.now();
         let quiet = 0;
-        const seen = new MutationObserver(() => { quiet = 0; });
+        let moved = "";
+        const seen = new MutationObserver(([first]) => { quiet = 0; moved = `${first.type} in ${(first.target.closest?.("[class]") ?? first.target.parentElement)?.className}`; });
         seen.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
         const tick = () => {
-          const busy = [...document.querySelectorAll(loading)].some((e) => e.getClientRects().length) || [...document.images].some((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.top < innerHeight && r.bottom > 0; });
+          const busy = [...document.querySelectorAll(loading)].find((e) => e.getClientRects().length) ?? [...document.images].find((i) => { if (i.complete) return false; const r = i.getBoundingClientRect(); return r.width > 0 && r.top < innerHeight && r.bottom > 0; });
           quiet = busy ? 0 : quiet + 1;
           const late = performance.now() - from > limit;
-          if (quiet >= 4 || late) { seen.disconnect(); done(!late); } else setTimeout(tick, 60);
+          if (quiet >= 4 || late) { seen.disconnect(); window.reviewFrames.hold(); done(late ? (busy ? `loading ${busy.outerHTML.slice(0, 160)}` : moved) : ""); } else setTimeout(tick, 60);
         };
         tick();
       }),
     cap,
-  )).then((still) => { if (!still) timed(`settle gave up at ${cap}`, () => {}); });
+  )).then((waitedFor) => { if (waitedFor) console.log(`never still in ${cap / 1000}s: ${new URL(page.url()).pathname}: ${waitedFor}`); });
+
+/** Lets the page draw what changed since its frames were held, and holds them again. */
+const redraw = (page) => page.evaluate(async () => {
+  window.reviewFrames.run();
+  await window.reviewFrames.drawn();
+  window.reviewFrames.hold();
+});
 
 const finish = (page) =>
   page.evaluate(() => {
@@ -102,13 +111,14 @@ const finish = (page) =>
   });
 
 const setTheme = (page, theme) => timed("theme", async () => {
+  await page.evaluate(() => window.reviewFrames.run());
   await page.emulateMedia({ colorScheme: theme });
   const follows = () => page.evaluate((t) => document.documentElement.classList.contains(t) || !/\b(dark|light)\b/.test(document.documentElement.className), theme);
   for (let i = 0; i < 20 && !(await follows()); i += 1) await page.waitForTimeout(50);
   // A page outside the app's layout reads the theme once, as it boots.
   if (!(await follows())) { await page.reload({ waitUntil: "domcontentloaded" }); await settle(page); }
   if (!(await follows())) throw new Error(`does not follow the ${theme} theme`);
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await redraw(page);
 });
 
 async function look(page, theme, scope, how) {
@@ -204,6 +214,7 @@ async function growTo(page, { width, height: least }) {
   });
   const height = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll("body *")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight + e.getBoundingClientRect().top)));
   await page.setViewportSize({ width, height: Math.min(MAX_HEIGHT, Math.max(least, Math.ceil(height))) });
+  await redraw(page);
 }
 
 async function open(page, target) {
