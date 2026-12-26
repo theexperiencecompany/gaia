@@ -1,6 +1,6 @@
-import { shuffleStarterPrompts } from "@gaia/shared/chat";
 import { describe, expect, it } from "vitest";
-import { changeLine, dealFrom, turnPage } from "./suggestion-deck";
+import { shuffleStarterPrompts } from "../chat";
+import { changeLine, dealFrom, turnPage } from "./suggestionDeck";
 
 const all = "abcdefgh"
   .split("")

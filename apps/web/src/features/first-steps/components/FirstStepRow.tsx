@@ -10,7 +10,7 @@ interface FirstStepRowProps {
   step: FirstStepStatus;
   onActivate: (step: FirstStepStatus) => void;
   /** Row surface. The dashboard card needs the chip the other cards use; the
-   * floating panel is already a raised surface and stays flat. */
+   * menu is already a raised surface and stays flat. */
   className?: string;
 }
 

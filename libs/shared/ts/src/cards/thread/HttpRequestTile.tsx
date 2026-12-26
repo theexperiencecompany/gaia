@@ -2,8 +2,7 @@ import { Box, Chip, IntegrationIcon } from "@card-kit";
 import { Globe02Icon } from "@icons";
 import type { HttpRequestDescription } from "../../api/generated";
 import { faviconUrl } from "../favicon";
-
-const TILE_ICON_SIZE_PX = 21;
+import { STEP_ICON_PX } from "./step-icon";
 
 type MethodColor = "success" | "accent" | "warning" | "danger" | "default";
 
@@ -23,8 +22,8 @@ export function HttpRequestTile({
     return (
       <Box className="rounded-lg bg-control p-1">
         <Globe02Icon
-          width={TILE_ICON_SIZE_PX}
-          height={TILE_ICON_SIZE_PX}
+          width={STEP_ICON_PX}
+          height={STEP_ICON_PX}
           className="text-ink-body"
         />
       </Box>
@@ -34,7 +33,7 @@ export function HttpRequestTile({
     <IntegrationIcon
       integrationId={http.host}
       iconUrl={faviconUrl(http.host, 64)}
-      size={TILE_ICON_SIZE_PX}
+      size={STEP_ICON_PX}
       showBackground
     />
   );

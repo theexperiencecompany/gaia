@@ -35,7 +35,7 @@ export function Chat({ status }: Readonly<{ status: MutationStatus }>) {
       {isWaitingOnServer(status) && (
         <Spinner
           size="sm"
-          className="sm:ml-10.75"
+          className="sm:ml-avatar-lane"
           aria-label="Finishing setup"
         />
       )}
