@@ -295,6 +295,7 @@
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useCreateConfetti.ts";
+@source "../../../hooks/ui/useDebouncedValue.ts";
 @source "../../../hooks/ui/useDragAndDrop.ts";
 @source "../../../hooks/ui/useIsTruncated.ts";
 @source "../../../hooks/ui/useMediaQuery.ts";
@@ -877,12 +878,14 @@
 @source "../../../features/integrations/components/MentionEditor.tsx";
 @source "../../../features/integrations/components/mentionExtensions.tsx";
 @source "../../../features/integrations/components/MentionList.tsx";
+@source "../../../features/integrations/components/MoreAppsSection.tsx";
 @source "../../../features/integrations/components/NoLongerPublishedNote.tsx";
 @source "../../../features/integrations/components/PermissionCard.tsx";
 @source "../../../features/integrations/components/PermissionModeDecision.tsx";
 @source "../../../features/integrations/components/PermissionToolList.tsx";
 @source "../../../features/integrations/constants/connect.ts";
 @source "../../../features/integrations/hooks/useCliLogin.ts";
+@source "../../../features/integrations/hooks/useComposioApps.ts";
 @source "../../../features/integrations/hooks/useConnectLinkPreview.ts";
 @source "../../../features/integrations/hooks/useIntegrationAccounts.ts";
 @source "../../../features/integrations/hooks/useIntegrationDeepLink.ts";

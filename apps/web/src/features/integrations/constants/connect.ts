@@ -34,6 +34,12 @@ export const AccountOutcome = {
 /** How often a live CLI sign-in is re-read while the user approves it. */
 export const CLI_LOGIN_POLL_MS = 1500;
 
+/** The API's refusal of one more app of the user's own; its fix says how to make room. */
+export const APP_LIMIT_ERROR_CODE = "composio_toolkit_limit_reached";
+
+/** How long the search rests before Composio's apps are searched for it. */
+export const COMPOSIO_SEARCH_DEBOUNCE_MS = 300;
+
 /** Said when the desktop app has opened an app's sign-in in the browser. */
 export const finishInBrowserMessage = (name: string) =>
   `Finish connecting ${name} in your browser.`;

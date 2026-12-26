@@ -2,6 +2,7 @@ import { Skeleton } from "@heroui/react";
 import {
   byConnectionStateThenName,
   getCategoryLabel,
+  sortCategories,
 } from "@shared/integrations";
 import type React from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -9,10 +10,12 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useIntegrationModalActions } from "@/stores/uiStore";
 import { APP_MARKETPLACE_PATH } from "../constants/connect";
+import { useComposioApps } from "../hooks/useComposioApps";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
 import { IntegrationsBanner } from "./IntegrationsBanner";
+import { MoreAppsSection } from "./MoreAppsSection";
 
 // Distinct keys for the initial catalog placeholders (also serve as React keys).
 const INTEGRATION_SKELETON_KEYS = [
@@ -91,6 +94,14 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
     searchQuery,
     selectedCategory,
   });
+  const composio = useComposioApps({
+    enabled: !isMine,
+    searchQuery,
+    selectedCategory,
+  });
+  const categories = sortCategories([
+    ...new Set([...availableCategories, ...composio.categories]),
+  ]);
 
   return (
     <div>
@@ -105,7 +116,7 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
           {!isMine && (
             <div className="mb-6">
               <CategoryFilter
-                categories={availableCategories}
+                categories={categories}
                 selectedCategory={selectedCategory}
                 onCategoryChange={setSelectedCategory}
               />
@@ -124,13 +135,15 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
       )}
 
       {/* No Results State */}
-      {showFilteredEmptyState && (
-        <NoIntegrationsFound
-          searchQuery={searchQuery}
-          selectedCategory={selectedCategory}
-          clearFilters={clearFilters}
-        />
-      )}
+      {showFilteredEmptyState &&
+        !composio.isSearching &&
+        composio.apps.length === 0 && (
+          <NoIntegrationsFound
+            searchQuery={searchQuery}
+            selectedCategory={selectedCategory}
+            clearFilters={clearFilters}
+          />
+        )}
 
       {showCatalogEmptyState && (
         <EmptyState
@@ -205,6 +218,8 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
             onIntegrationClick={onIntegrationClick}
           />
         ))}
+
+      {!isMine && <MoreAppsSection composio={composio} />}
     </div>
   );
 };

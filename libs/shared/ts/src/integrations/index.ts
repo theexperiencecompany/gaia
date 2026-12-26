@@ -13,6 +13,8 @@ export {
   DEVICE_INTEGRATION_CATEGORY,
   EVERY_CATEGORY_OPTION,
   getCategoryLabel,
+  isIntegrationCategory,
+  sortCategories,
 } from "./categories";
 export { READ_ISSUE_CHIPS, SIGNED_OUT_CHIP } from "./readIssue";
 export type { DialogCopy } from "./removalCopy";

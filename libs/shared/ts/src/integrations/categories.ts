@@ -52,6 +52,13 @@ export function getCategoryLabel(category: string): string {
   return labels[category] ?? toTitleCase(category.replaceAll("_", " "));
 }
 
+/** Whether the server files apps under this one; "all" and "created_by_you" are only filters. */
+export function isIntegrationCategory(
+  category: string,
+): category is IntegrationCategory {
+  return Object.hasOwn(CATEGORY_LABELS, category);
+}
+
 /** Every category there is, for a list the server pages and so cannot be counted here. */
 export const EVERY_CATEGORY_OPTION: CategoryOption[] = [
   { key: ALL_CATEGORIES, label: "All" },
