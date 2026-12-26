@@ -4,10 +4,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 const heldPicture = vi.fn<(src: string) => Promise<MascotPicture>>();
 const calendarPicture =
   vi.fn<(date: { day: number; month: string }) => Promise<MascotPicture>>();
-vi.mock("./pictures", () => ({
-  heldPicture: (src: string) => heldPicture(src),
-  calendarPicture: (date: { day: number; month: string }) =>
-    calendarPicture(date),
+vi.mock("./handPictures", () => ({
+  appLogo: (src: string) => heldPicture(src),
+  paperPicture: (src: string) => heldPicture(src),
+  calendarPage: (date: { day: number; month: string }) => calendarPicture(date),
 }));
 
 import { createHands, showable } from "./hands";

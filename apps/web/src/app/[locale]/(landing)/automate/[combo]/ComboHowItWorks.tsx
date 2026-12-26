@@ -3,9 +3,7 @@ import type { ComboSectionProps } from "./ComboSections";
 export function ComboHowItWorks({ data, t }: ComboSectionProps) {
   return (
     <section className="mb-16">
-      <h2 className="mb-2 text-3xl font-semibold text-ink-strong">
-        {t("automate.how_to_set_it_up")}
-      </h2>
+      <h2 className="title-section mb-2">{t("automate.how_to_set_it_up")}</h2>
       <p className="mb-8 text-ink-muted">
         {t("automate.connect_in_steps", {
           toolA: data.toolA,

@@ -11,7 +11,7 @@ function tell() {
 }
 
 /** Turn every GAIA towards a point on the screen, as if the pointer were there. */
-function lookAt(x: number, y: number) {
+export function lookAt(x: number, y: number) {
   latest = { x, y };
   frame ||= requestAnimationFrame(tell);
 }

@@ -10,6 +10,7 @@ import {
 } from "react";
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
@@ -55,8 +56,16 @@ function openBeside(event: MouseEvent<HTMLElement>) {
   );
 }
 
+interface MascotMenuProps {
+  /** Something it has with it that can be put away. */
+  held?:
+    | { label: string; isHeld: boolean; onChange: (isHeld: boolean) => void }
+    | undefined;
+  children: ReactNode;
+}
+
 /** A right click on the user's GAIA, or holding it on a touch screen, offers to customise it. */
-export function MascotMenu({ children }: Readonly<{ children: ReactNode }>) {
+export function MascotMenu({ held, children }: Readonly<MascotMenuProps>) {
   const customise = useContext(CustomiseContext);
   const { name } = useMascot();
   if (!customise) return children;
@@ -72,6 +81,14 @@ export function MascotMenu({ children }: Readonly<{ children: ReactNode }>) {
           <PencilEdit02Icon />
           Customise {name}
         </ContextMenuItem>
+        {held && (
+          <ContextMenuCheckboxItem
+            checked={held.isHeld}
+            onCheckedChange={held.onChange}
+          >
+            {held.label}
+          </ContextMenuCheckboxItem>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

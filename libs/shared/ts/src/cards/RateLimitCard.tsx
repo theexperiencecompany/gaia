@@ -89,8 +89,7 @@ export function RateLimitCard({ data }: Readonly<RateLimitCardProps>) {
           <Box className="p-3">
             <Button
               size="sm"
-              shape="md"
-              variant={isUpgradeRequired ? "primary" : "accent-soft"}
+              variant={isUpgradeRequired ? "primary" : "default-soft"}
               onPress={openPlans}
               className="w-full font-medium"
             >

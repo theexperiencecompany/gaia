@@ -22,7 +22,7 @@ function renderIntegrationItem(integration: MyIntegrationItem) {
       scroll={false}
       fullWidth
       className="justify-start text-start text-sm"
-      variant="ghost"
+      variant="nav"
       tone="faint"
       hoverTone="body"
       inset="tight"
@@ -63,8 +63,7 @@ export default function IntegrationsSidebar() {
     <div className="flex flex-col space-y-3">
       <Tooltip>
         <GaiaButton
-          variant="accent-soft"
-          tone="accent"
+          variant="nav-accent"
           className="w-full justify-start text-sm"
           size="sm"
           onPress={openIntegrationModal}

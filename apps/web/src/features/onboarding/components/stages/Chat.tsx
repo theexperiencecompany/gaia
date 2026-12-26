@@ -51,7 +51,7 @@ export function ChatComposer({
   if (isWaitingOnServer(submission.status)) return null;
   return (
     <ComposerCTA>
-      <OnboardingCTAButton onClick={submission.submit}>
+      <OnboardingCTAButton onPress={submission.submit}>
         {submission.status === "error" ? FINISH_RETRY_LABEL : FINISH_CTA_LABEL}
       </OnboardingCTAButton>
     </ComposerCTA>

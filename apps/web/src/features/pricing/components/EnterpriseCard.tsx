@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 
 import type { Plan } from "../api/pricingApi";
 import { ENTERPRISE_CTA_COPY, ENTERPRISE_PRICE_SUB_LINE } from "../constants";
@@ -47,9 +47,9 @@ export function EnterpriseCard({
       </div>
 
       <div className="px-6 pb-4">
-        <RaisedButton className="w-full" onClick={() => router.push(ctaHref)}>
+        <GaiaButton fullWidth onPress={() => router.push(ctaHref)}>
           {ENTERPRISE_CTA_COPY}
-        </RaisedButton>
+        </GaiaButton>
       </div>
 
       <PricingCardFeatures

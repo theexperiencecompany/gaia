@@ -85,7 +85,7 @@ export const ChatTab = memo(function ChatTab({
         inset="tight"
         tone={isUnread ? "strong" : readTone}
         hoverTone={isUnread || isActive ? "none" : "body"}
-        variant={isActive ? "default-soft" : "ghost"}
+        variant={isActive ? "nav-active" : "nav"}
         onClick={() => setButtonHovered(false)}
       >
         {getIcon() &&

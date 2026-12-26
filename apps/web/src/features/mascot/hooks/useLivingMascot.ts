@@ -64,7 +64,7 @@ export function useLivingMascot(
     if (!canvas) return;
     let hasLeft = false;
     let awake: MascotHandle | null = null;
-    wakeMascot(canvas, MASCOT_FILES)
+    wakeMascot(canvas, { ...MASCOT_FILES, sharesContext: true })
       .then((mascot) => {
         if (hasLeft) {
           mascot.sleep();

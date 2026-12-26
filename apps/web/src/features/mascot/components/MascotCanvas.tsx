@@ -7,6 +7,7 @@ import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { type RefObject, useEffect, useRef } from "react";
 import { Press } from "@/components/card-kit/press";
 import { useLivingMascot } from "@/features/mascot/hooks/useLivingMascot";
+import { type BallPlace, useThrow } from "@/features/mascot/hooks/useThrow";
 import { cn } from "@/lib/utils";
 
 /** As long as the fade in below. */
@@ -20,12 +21,20 @@ interface MascotCanvasProps {
   gaze?: Gaze | undefined;
   /** What a click on it says to a screen reader; without one it is a picture. */
   pokeLabel?: string | undefined;
+  /** Hears a click on it, though not the end of a throw. */
+  onPoke?: (() => void) | undefined;
   /** The box the canvas hangs around the ball. */
   box: ReturnType<typeof figureBox>;
   /** It has faded in over its still, which can go. */
   onShown: () => void;
   /** The ball itself. */
   ballRef: RefObject<HTMLElement | null>;
+  /** The ball's width in pixels. */
+  size: number;
+  /** It can be picked up and thrown across the page; it rolls back by itself. */
+  canThrow?: boolean;
+  /** Where it is while it is carried or flying. */
+  onMove?: ((place: BallPlace) => void) | undefined;
 }
 
 /** GAIA alive: it moves, follows the pointer, answers a click and likes being stroked. */
@@ -34,9 +43,13 @@ export function MascotCanvas({
   activity,
   gaze,
   pokeLabel,
+  onPoke,
   box,
   onShown,
   ballRef,
+  size,
+  canThrow = false,
+  onMove,
 }: Readonly<MascotCanvasProps>) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { isReady, mascot } = useLivingMascot(
@@ -46,6 +59,7 @@ export function MascotCanvas({
     activity,
     gaze,
   );
+  useThrow(ballRef, mascot, size, canThrow, onMove);
 
   // It measures the canvas once, when it wakes; one that is moved can be off the page just then.
   useEffect(() => {
@@ -98,7 +112,10 @@ export function MascotCanvas({
       {pokeLabel && (
         <Press
           aria-label={pokeLabel}
-          className="absolute inset-0 rounded-full"
+          className={cn(
+            "absolute inset-0 rounded-full",
+            canThrow && "cursor-grab active:cursor-grabbing",
+          )}
           onPointerDown={(event) => mascot?.touch("mousedown", event)}
           onPointerMove={(event) => mascot?.touch("mousemove", event)}
           onPointerUp={(event) => mascot?.touch("mouseup", event)}
@@ -107,6 +124,7 @@ export function MascotCanvas({
             mascot?.touch("mouseout", event);
           }}
           onPress={({ detail, currentTarget }) => {
+            onPoke?.();
             // A pointer has already pressed it; only the keyboard clicks without one.
             if (detail > 0) return;
             const ball = currentTarget.getBoundingClientRect();

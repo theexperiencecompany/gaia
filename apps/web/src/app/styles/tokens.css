@@ -5,8 +5,6 @@
 :root {
   --sidebar-width: 260px;
   /* Display type over a photo: silver on a dark one, graphite on a bright one. */
-  --gradient-on-dark: linear-gradient(to bottom, #ffffff, #dbdbdb);
-  --gradient-on-bright: linear-gradient(to bottom, #837e88, #000000);
 }
 
 /* HeroUI v3 token bridge.
@@ -107,6 +105,33 @@ html {
   --wordmark: url("/images/logos/gaia_wordmark_on_dark.webp");
   --image-edge: transparent;
 }
+/* The 404 page, one set a scene: the page, the 4s, and the finer lines. */
+:root {
+  --scene-box-page: #111111;
+  --scene-box-ink: #2b2e33;
+  --scene-box-trail: #5d626b;
+  --scene-map-page: #111111;
+  --scene-map-ink: #2d302e;
+  --scene-map-trail: #1d1f1e;
+  --scene-pixels-page: #111111;
+  --scene-pixels-ink: #30343c;
+  --scene-pixels-trail: #7fd6ff;
+  --scene-poster-page: #111111;
+  --scene-poster-ink: #302c29;
+}
+:root.light {
+  --scene-box-page: #eaf3fb;
+  --scene-box-ink: #c8deef;
+  --scene-box-trail: #8fb0cb;
+  --scene-map-page: #eef2ec;
+  --scene-map-ink: #cddacb;
+  --scene-map-trail: #dde5da;
+  --scene-pixels-page: #eef1f6;
+  --scene-pixels-ink: #c6d0e0;
+  --scene-pixels-trail: #1ea8f2;
+  --scene-poster-page: #f6f0ea;
+  --scene-poster-ink: #e2d3c6;
+}
 :root.light {
   --flip-on-light: invert(1);
   --flip-on-dark: none;
@@ -157,6 +182,8 @@ html {
   --gaia-radius-lg: 0.875rem;
   --gaia-radius-xl: 1rem;
   --gaia-radius-pill: 9999px;
+  /* Half the tallest button, so every one has round ends and a button grown to several lines still has corners. */
+  --gaia-radius-button: 1.5rem;
   --gaia-list-item-height: 2rem;
   --gaia-list-item-padding-x: 0.5rem;
   --gaia-list-item-gap: 0.5rem;

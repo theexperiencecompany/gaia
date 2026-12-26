@@ -1,54 +1,33 @@
 import Image, { type ImageProps } from "next/image";
-import { cn } from "@/lib/utils";
 import { BrandIcon } from "./BrandIcon";
 
-/** GAIA's logo tilted against another tool's logo, leading a comparison or alternative card. */
+/** GAIA's app icon tilted against another tool's, over the title of a page about the two. */
 export function VersusLogos({
   name,
   slug,
   loading,
-  size = "md",
 }: {
   readonly name: string;
   readonly slug: string;
   readonly loading: ImageProps["loading"];
-  readonly size?: "md" | "lg";
 }) {
-  const large = size === "lg";
-
   return (
-    <div
-      className={cn("flex items-center", large ? "-space-x-3" : "-space-x-2")}
-    >
-      <div
-        className={cn(
-          "relative flex items-center justify-center p-0",
-          large ? "h-12 w-12" : "h-9 w-9",
-        )}
-        style={{ rotate: "-9deg", zIndex: 1 }}
-      >
-        <Image
-          src="/images/logos/macos.webp"
-          alt="GAIA logo"
-          width={large ? 64 : 50}
-          height={large ? 64 : 50}
-          loading={loading}
-        />
-      </div>
-      <div
-        className={cn(
-          "relative flex items-center justify-center p-0",
-          large ? "h-11 w-11" : "h-8 w-8",
-        )}
-        style={{ rotate: "9deg", zIndex: 0 }}
-      >
-        <BrandIcon
-          name={name}
-          slug={slug}
-          size={large ? 44 : 32}
-          loading={loading}
-        />
-      </div>
+    <div className="flex items-center -space-x-3">
+      <Image
+        src="/images/logos/app-icon.webp"
+        alt="GAIA logo"
+        width={72}
+        height={72}
+        loading={loading}
+        className="relative z-1 -rotate-9"
+      />
+      <BrandIcon
+        name={name}
+        slug={slug}
+        size={68}
+        loading={loading}
+        className="rotate-9"
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { withoutFinishedCall } from "@shared/cards/thread/live-steps";
 import { sendingLoadingRow } from "@shared/conversation";
+import type { MascotActivity, MascotState } from "@shared/mascot/activity";
 import { useChatActivity } from "@shared/mascot/useChatActivity";
 import { type ReactNode, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -13,6 +14,7 @@ import {
 } from "@/features/mascot/components/MascotMenu";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { useChatStore } from "@/stores/chatStore";
+import { HELD_THINGS } from "./heldThings";
 import { chosenSlot, SlotsProvider } from "./slots";
 import type { Slot, Slots } from "./slots.types";
 import { useMovingHost } from "./useMovingHost";
@@ -50,6 +52,8 @@ function useStage() {
   return { slot, host, places };
 }
 
+const EMPTY_HANDED: MascotActivity = { state: "idle" };
+
 /** Everything of a chat that has a place for GAIA goes in here. */
 export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
   const look = useMascot();
@@ -61,6 +65,23 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
     withoutFinishedCall(sendingLoadingRow(view, sends), view),
   );
   const { slot, host, places } = useStage();
+  // Put away until the page is loaded again.
+  const [putAway, setPutAway] = useState<ReadonlySet<MascotState>>(new Set());
+  const own = slot?.act?.activity;
+  const thing = own && HELD_THINGS[own.state];
+  const isPutAway = own !== undefined && putAway.has(own.state);
+  const held = own &&
+    thing && {
+      label: thing,
+      isHeld: !isPutAway,
+      onChange: (isHeld: boolean) =>
+        setPutAway((now) => {
+          const next = new Set(now);
+          if (isHeld) next.delete(own.state);
+          else next.add(own.state);
+          return next;
+        }),
+    };
   return (
     <MascotMenuProvider>
       <SlotsProvider value={places}>
@@ -68,12 +89,12 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
         {slot &&
           host &&
           createPortal(
-            <MascotMenu>
+            <MascotMenu held={held || undefined}>
               <Mascot
                 look={look}
                 size={slot.size}
                 isAlive
-                activity={slot.act?.activity ?? activity}
+                activity={isPutAway ? EMPTY_HANDED : (own ?? activity)}
                 gaze={slot.act?.gaze}
                 // Beside a line it works, and is not to be played with.
                 pokeLabel={

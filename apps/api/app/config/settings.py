@@ -494,7 +494,6 @@ class Settings(BrowserHostSettings):
 
     # Email & Communication
     RESEND_API_KEY: str | None = None
-    RESEND_AUDIENCE_ID: str | None = None
     # Cloudflare Email Sending, used when EMAIL_PROVIDER=cloudflare.
     CLOUDFLARE_EMAIL_ACCOUNT_ID: str | None = None
     CLOUDFLARE_EMAIL_API_TOKEN: str | None = None

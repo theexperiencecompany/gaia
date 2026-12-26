@@ -3,6 +3,7 @@ import type { FeatureData } from "../featuresData";
 export const AI_INTELLIGENCE_FEATURES: FeatureData[] = [
   {
     slug: "smart-chat",
+    pose: "chats",
     category: "AI Intelligence",
     icon: "MessageMultiple02Icon",
     title: "Smart Chat",
@@ -91,6 +92,7 @@ export const AI_INTELLIGENCE_FEATURES: FeatureData[] = [
   },
   {
     slug: "deep-research",
+    pose: "research",
     category: "AI Intelligence",
     icon: "Search01Icon",
     title: "Deep Research",
@@ -183,6 +185,7 @@ export const AI_INTELLIGENCE_FEATURES: FeatureData[] = [
   },
   {
     slug: "memory",
+    pose: "reading",
     category: "AI Intelligence",
     icon: "BrainIcon",
     title: "Memory",
@@ -274,6 +277,7 @@ export const AI_INTELLIGENCE_FEATURES: FeatureData[] = [
   },
   {
     slug: "proactive-ai",
+    pose: "coffee",
     category: "AI Intelligence",
     icon: "Notification01Icon",
     title: "Proactive AI",
@@ -367,6 +371,7 @@ export const AI_INTELLIGENCE_FEATURES: FeatureData[] = [
   },
   {
     slug: "image-generation",
+    pose: "brush",
     category: "AI Intelligence",
     icon: "Image01Icon",
     title: "Image Generation",
@@ -459,6 +464,7 @@ export const AI_INTELLIGENCE_FEATURES: FeatureData[] = [
   },
   {
     slug: "code-execution",
+    pose: "coder",
     category: "AI Intelligence",
     icon: "SourceCodeSquareIcon",
     title: "Code Execution",
@@ -551,6 +557,7 @@ export const AI_INTELLIGENCE_FEATURES: FeatureData[] = [
   },
   {
     slug: "rich-responses",
+    pose: "browser",
     category: "AI Intelligence",
     icon: "DashboardBrowsingIcon",
     title: "Rich Responses",

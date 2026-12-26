@@ -1,8 +1,8 @@
 import { Kbd, Tooltip } from "@heroui/react";
 import { AttachmentIcon, PlusSignIcon, Tick02Icon, ToolsIcon } from "@icons";
 import React from "react";
-import { Focusable } from "react-aria-components";
 import { overlayVariants } from "@/components/shared/controlVariants";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,7 +65,7 @@ export default function ComposerLeft({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="round" variant="control" className="group relative">
-            <PlusSignIcon className="min-h-5.75 min-w-5.75 text-ink-muted!" />
+            <PlusSignIcon className="min-h-5.75 min-w-5.75" />
             <span
               className={`absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent transition ${currentMode ? "opacity-100" : "opacity-0"}`}
               aria-hidden="true"
@@ -125,32 +125,31 @@ export default function ComposerLeft({
       {/* Tools Button */}
       {onOpenSlashCommandDropdown && (
         <Tooltip>
-          <Focusable>
-            <Button
-              size="round"
-              variant={isSlashCommandDropdownOpen ? "selected" : "control"}
-              className="group relative"
-              aria-pressed={isSlashCommandDropdownOpen}
-              onClick={() => {
-                track("chat:tools_button_clicked", {
-                  is_open: isSlashCommandDropdownOpen,
-                });
-                onOpenSlashCommandDropdown?.();
-              }}
-            >
-              <ToolsIcon
-                className="min-h-5.75 min-w-5.75"
-                width={30}
-                height={30}
+          <GaiaButton
+            isIconOnly
+            aria-label="Browse all tools"
+            variant="default-soft"
+            className="relative size-9 min-w-9 overflow-visible"
+            aria-pressed={isSlashCommandDropdownOpen}
+            onPress={() => {
+              track("chat:tools_button_clicked", {
+                is_open: isSlashCommandDropdownOpen,
+              });
+              onOpenSlashCommandDropdown?.();
+            }}
+          >
+            <ToolsIcon
+              className="min-h-5.75 min-w-5.75"
+              width={30}
+              height={30}
+            />
+            {isSlashCommandDropdownOpen && (
+              <span
+                className="absolute top-0 right-0 h-2 w-2 rounded-full bg-accent transition"
+                aria-hidden="true"
               />
-              {isSlashCommandDropdownOpen && (
-                <span
-                  className="absolute top-0 right-0 h-2 w-2 rounded-full bg-accent transition"
-                  aria-hidden="true"
-                />
-              )}
-            </Button>
-          </Focusable>
+            )}
+          </GaiaButton>
           <Tooltip.Content placement="right" showArrow>
             <div className="flex items-center gap-2">
               Browse all tools

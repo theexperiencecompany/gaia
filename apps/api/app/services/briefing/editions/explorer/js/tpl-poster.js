@@ -31,7 +31,7 @@
       ],
       face: [
         { id: "heros", label: "TeX Gyre Heros", stack: "'TeX Gyre Heros', sans-serif", ratio: 0.6 },
-        { id: "aeonik", label: "Aeonik Extended", stack: "'Aeonik Extended', 'TeX Gyre Heros', sans-serif", ratio: 0.78 },
+        { id: "gaia-soft", label: "GAIA Soft", stack: "'GAIA Soft', 'TeX Gyre Heros', sans-serif", ratio: 0.78 },
       ],
     },
     css: `

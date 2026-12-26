@@ -146,7 +146,7 @@ function StateList({
               key={state.id}
               fullWidth
               size="sm"
-              variant={state === current ? "tertiary" : "ghost"}
+              variant={state === current ? "default-soft" : "ghost"}
               className="justify-start"
               onPress={() => onOpen(state)}
             >
@@ -218,33 +218,33 @@ function Workbench() {
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-2 p-3">
-            <GaiaButton size="sm" variant="tertiary" onPress={play.replay}>
+            <GaiaButton size="sm" variant="default-soft" onPress={play.replay}>
               Replay
             </GaiaButton>
             <GaiaButton
               size="sm"
-              variant="tertiary"
+              variant="default-soft"
               onPress={() => play.step(-1)}
             >
               Previous
             </GaiaButton>
             <GaiaButton
               size="sm"
-              variant="tertiary"
+              variant="default-soft"
               onPress={() => play.step(1)}
             >
               Next
             </GaiaButton>
             <GaiaButton
               size="sm"
-              variant={play.playsAll ? "primary" : "tertiary"}
+              variant={play.playsAll ? "primary" : "default-soft"}
               onPress={() => play.setPlaysAll(!play.playsAll)}
             >
               {play.playsAll ? "Stop" : "Play all"}
             </GaiaButton>
             <GaiaButton
               size="sm"
-              variant="tertiary"
+              variant="default-soft"
               onPress={() =>
                 setThemePreference(theme === "light" ? "dark" : "light")
               }
@@ -256,7 +256,7 @@ function Workbench() {
                 <GaiaButton
                   key={one.label}
                   size="sm"
-                  variant={one === worn ? "tertiary" : "ghost"}
+                  variant={one === worn ? "default-soft" : "ghost"}
                   onPress={() => setWorn(one)}
                 >
                   {one.label}

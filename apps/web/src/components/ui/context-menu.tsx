@@ -1,5 +1,6 @@
 "use client";
 
+import { Tick02Icon } from "@icons";
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,9 @@ function ContextMenuContent({
   );
 }
 
+const ITEM =
+  "focus:bg-tint hover:bg-tint focus:text-ink-strong data-[variant=destructive]:text-danger data-[variant=destructive]:focus:bg-danger-soft data-[variant=destructive]:focus:text-danger data-[variant=destructive]:*:[svg]:text-danger! [&_svg:not([class*='text-'])]:text-ink-muted hover:[&_svg:not([class*='text-'])]:text-ink-strong relative flex cursor-pointer h-8 items-center gap-2 rounded-lg px-2.5 text-sm outline-hidden select-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 transition-all";
+
 function ContextMenuItem({
   className,
   inset,
@@ -50,13 +54,38 @@ function ContextMenuItem({
       data-slot="context-menu-item"
       data-inset={inset}
       data-variant={variant}
-      className={cn(
-        "focus:bg-tint hover:bg-tint focus:text-ink-strong data-[variant=destructive]:text-danger data-[variant=destructive]:focus:bg-danger-soft data-[variant=destructive]:focus:text-danger data-[variant=destructive]:*:[svg]:text-danger! [&_svg:not([class*='text-'])]:text-ink-muted hover:[&_svg:not([class*='text-'])]:text-ink-strong relative flex cursor-pointer h-8 items-center gap-2 rounded-lg px-2.5 text-sm outline-hidden select-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[inset]:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 transition-all",
-        className,
-      )}
+      className={cn(ITEM, className)}
       {...props}
     />
   );
 }
 
-export { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger };
+/** Something that is on or off, with a tick while it is on. */
+function ContextMenuCheckboxItem({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof ContextMenuPrimitive.CheckboxItem>) {
+  return (
+    <ContextMenuPrimitive.CheckboxItem
+      data-slot="context-menu-checkbox-item"
+      className={cn(ITEM, className)}
+      {...props}
+    >
+      <span className="flex size-4 items-center justify-center">
+        <ContextMenuPrimitive.ItemIndicator>
+          <Tick02Icon />
+        </ContextMenuPrimitive.ItemIndicator>
+      </span>
+      {children}
+    </ContextMenuPrimitive.CheckboxItem>
+  );
+}
+
+export {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+};

@@ -195,7 +195,7 @@ export function ShortcutRecorder({
 
   return (
     <GaiaButton
-      variant="tertiary"
+      variant="default-soft"
       onPress={() => (recording ? stopRecording() : setRecording(true))}
       onBlur={stopRecording}
       inset="snug"

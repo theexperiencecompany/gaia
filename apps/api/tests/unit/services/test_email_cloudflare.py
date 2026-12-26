@@ -14,8 +14,8 @@ from app.agents.tools.execute.effect_claims import EffectKeyReused, StoredEffect
 from app.config.settings import settings
 from app.constants.email import EmailProviderName
 from app.models.email_models import EmailMessage
-from app.services.email import forget_recipient, remove_marketing_contact
-from app.services.email.providers import get_email_provider, get_marketing_contacts
+from app.services.email import forget_recipient
+from app.services.email.providers import get_email_provider
 from app.services.email.providers.base import EmailProvider
 from app.services.email.providers.cloudflare_provider import CloudflareEmailProvider
 from app.services.email.providers.resend_provider import ResendEmailProvider
@@ -296,22 +296,15 @@ async def test_it_is_not_ready_without_both_settings(
         (EmailProviderName.CLOUDFLARE, CloudflareEmailProvider),
     ],
 )
-def test_the_setting_picks_the_sender_and_the_audience_stays_with_resend(
+def test_the_setting_picks_the_sender(
     name: EmailProviderName, adapter: type[EmailProvider], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", name)
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", "audience")
     get_email_provider.cache_clear()
     try:
         assert isinstance(get_email_provider(), adapter)
-        assert isinstance(get_marketing_contacts(), ResendEmailProvider)
     finally:
         get_email_provider.cache_clear()
-
-
-def test_a_deployment_without_an_audience_has_no_contacts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", None)
-    assert get_marketing_contacts() is None
 
 
 @pytest.fixture
@@ -320,24 +313,6 @@ def sends_with_cloudflare(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     get_email_provider.cache_clear()
     yield
     get_email_provider.cache_clear()
-
-
-@pytest.mark.usefixtures("sends_with_cloudflare")
-@pytest.mark.parametrize(("audience", "removed"), [("aud", 1), (None, 0)])
-async def test_an_erased_person_leaves_resends_audience_though_cloudflare_sends(
-    audience: str | None, removed: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", audience)
-    module = "app.services.email.providers.resend_provider"
-    with (
-        patch.object(ResendEmailProvider, "_apply_api_key", AsyncMock()),
-        patch(f"{module}.resend.Contacts.remove") as remove,
-    ):
-        await remove_marketing_contact("reader@example.com")
-
-    assert [call.kwargs for call in remove.call_args_list] == [
-        {"audience_id": "aud", "email": "reader@example.com"}
-    ] * removed
 
 
 def _blocked(*ids: str, read_only: str = "", cursor: str | None = None) -> httpx.Response:

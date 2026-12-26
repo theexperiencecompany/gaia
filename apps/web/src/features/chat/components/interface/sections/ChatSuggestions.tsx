@@ -42,7 +42,6 @@ export function ChatSuggestions({ first }: Readonly<ChatSuggestionsProps>) {
                   fullWidth
                   variant="ghost"
                   size="md"
-                  shape="md"
                   onPress={() => appendToInput(prompt)}
                   tone="muted"
                   hoverTone="ink"

@@ -8,7 +8,7 @@
 
   /* Font Family */
   --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-serif: var(--font-aeonik), system-ui, sans-serif;
+  --font-serif: var(--font-gaia-soft), system-ui, sans-serif;
   --font-mono:
     var(--font-geist-mono), ui-monospace, "Cascadia Code", "Source Code Pro",
     Menlo, Consolas, "DejaVu Sans Mono", monospace;
@@ -24,7 +24,6 @@
   --color-selection: light-dark(#b8e9ff, #00364b);
   --color-accent-on-glow: light-dark(rgb(255 255 255 / 0.65), rgb(0 0 0 / 0.35));
   /* Holds the page colour under a photo in dark; light's fade is too short to need it. */
-  --color-page-fade: light-dark(transparent, var(--background));
 
 
   --color-ring: hsl(var(--ring));
@@ -33,19 +32,15 @@
   --radius: 0.5rem;
 
   /* Landing display type, and the tracked-out capitals of a printed label. */
-  --text-display: clamp(2.8rem, 8.3vw, 5rem);
-  --text-watermark: 40vw;
   --text-intro: clamp(3rem, 9vw, 7.5rem);
   --text-intro-sm: clamp(1.375rem, 3.2vw, 2.75rem);
   --background-image-bands: url("/images/wallpapers/bands_gradient_black.png");
-  --background-image-accent-glow: radial-gradient(
-    closest-side,
-    rgb(0 187 255 / 0.7),
-    rgb(0 187 255 / 0.25) 35%,
-    rgb(0 187 255 / 0.06) 65%,
-    transparent 80%
-  );
   --leading-display: 1.1;
+  /* The large blocks of the public pages. */
+  --radius-5xl: 2.75rem;
+  /* Things that hang in the air of the homepage (keyframes in marketing.css). */
+  --animate-home-float: home-float 7s ease-in-out infinite alternate;
+  --color-footer-glass: rgb(9 30 38 / 0.34);
   --tracking-caps: 0.2em;
   --radius-app-icon: 22%;
   --inset-shadow-glow: inset 0 0 48px 8px color-mix(in oklab, var(--color-accent) 55%, transparent);
@@ -79,4 +74,51 @@
       background: rgb(0 0 0 / 0.8);
     }
   }
+}
+
+/* The three headings of a public page, in GAIA's own face: its title, a section, and a part of one. */
+@utility title-page {
+  font-family: var(--font-serif);
+  font-size: clamp(2.25rem, 1.5rem + 2.9vw, 3.75rem);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--color-ink-strong);
+}
+@utility title-section {
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 1.35rem + 1.5vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--color-ink-strong);
+}
+/* A one-colour mark the icon set lacks: the picture in --mark, filled with the background. */
+@utility mask-mark {
+  mask: var(--mark) center / contain no-repeat;
+}
+/* The first words of a tile, in the body font, carrying on into the sentence after them. */
+@utility title-tile {
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.018em;
+}
+/* Body text of the public pages: lead beside large type, note under it. */
+@utility copy-lead {
+  font-size: 1.0625rem;
+}
+@utility copy-note {
+  font-size: 0.9375rem;
+}
+@utility title-part {
+  font-family: var(--font-serif);
+  font-size: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem);
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  color: var(--color-ink-strong);
 }

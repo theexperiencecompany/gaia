@@ -12,3 +12,13 @@
 @custom-variant dark (&:is(.dark *));
 @custom-variant light (&:is(.light *));
 @plugin "tailwindcss-animate";
+
+/* Homepage motion: things that hang in the air. */
+@keyframes home-float {
+  from {
+    transform: translateY(-7px);
+  }
+  to {
+    transform: translateY(7px);
+  }
+}

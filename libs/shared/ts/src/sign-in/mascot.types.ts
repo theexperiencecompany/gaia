@@ -17,6 +17,8 @@ export interface MascotFiles {
     >;
     wasm: string;
   };
+  /** Draw through the one WebGL context all of them share: browsers drop contexts past a handful. */
+  sharesContext?: boolean;
 }
 
 /** What GAIA acts out and how it feels, by the animated file's own names. `HandsFullActivity` adds what it holds; nothing falls in from above and it writes no sign. */
@@ -35,6 +37,8 @@ export interface MascotHandle {
   grip: (how: { size: number; turns: number; mood: string }) => void;
   /** Put a picture in its hands; null empties them. */
   give: (picture: MascotPicture | null) => void;
+  /** Being picked up: `rush` is how fast it flies, 0 to 1, and `tumble` how far it is turned over. */
+  carry: (how: { isHeld: boolean; rush: number; tumble: number }) => void;
   /** The hour on the clock: woken at night, it is grumpy. */
   tellTime: (hour: number) => void;
   /** Where to look, each way from -1 to 1. */

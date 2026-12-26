@@ -114,7 +114,7 @@ export default function MobileSettings() {
       <GaiaButton
         data-testid="link-another-device"
         size="sm"
-        variant="accent-soft"
+        variant="default-soft"
         onPress={() => setPairingFrom(phones.length)}
       >
         Link another phone

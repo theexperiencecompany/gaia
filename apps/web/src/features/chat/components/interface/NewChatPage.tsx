@@ -23,7 +23,7 @@ export function NewChatPage({
   return (
     <div className="flex min-h-full flex-col items-center justify-center px-4 py-8">
       <GaiaSlot name="hero" act={act} />
-      <h1 className="pt-6 text-center text-4xl font-medium text-ink-strong">
+      <h1 className="pt-6 text-center font-serif text-4xl leading-display font-semibold tracking-tight text-balance text-ink-strong">
         {opening.greeting}
       </h1>
       {opening.line && (

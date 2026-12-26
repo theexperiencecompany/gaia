@@ -731,9 +731,165 @@
     "width": 360,
     "height": 480
   },
+  "/images/gaia/asleep.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/box.webp": {
+    "width": 385,
+    "height": 400
+  },
+  "/images/gaia/browser.webp": {
+    "width": 371,
+    "height": 400
+  },
+  "/images/gaia/brush.webp": {
+    "width": 420,
+    "height": 368
+  },
+  "/images/gaia/calendar.webp": {
+    "width": 369,
+    "height": 400
+  },
+  "/images/gaia/card.webp": {
+    "width": 364,
+    "height": 400
+  },
+  "/images/gaia/chats.webp": {
+    "width": 360,
+    "height": 400
+  },
+  "/images/gaia/coder.webp": {
+    "width": 364,
+    "height": 400
+  },
+  "/images/gaia/coffee.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/day-off.webp": {
+    "width": 420,
+    "height": 332
+  },
+  "/images/gaia/dev.webp": {
+    "width": 386,
+    "height": 400
+  },
+  "/images/gaia/dizzy.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/door.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/download.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/email.webp": {
+    "width": 365,
+    "height": 400
+  },
+  "/images/gaia/folder.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/gaia.webp": {
+    "width": 312,
+    "height": 312
+  },
+  "/images/gaia/glasses.webp": {
+    "width": 359,
+    "height": 400
+  },
+  "/images/gaia/idea.webp": {
+    "width": 420,
+    "height": 399
+  },
+  "/images/gaia/laptop.webp": {
+    "width": 364,
+    "height": 400
+  },
+  "/images/gaia/laurel.webp": {
+    "width": 420,
+    "height": 384
+  },
+  "/images/gaia/list.webp": {
+    "width": 366,
+    "height": 400
+  },
+  "/images/gaia/love.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/machine.webp": {
+    "width": 380,
+    "height": 400
+  },
+  "/images/gaia/monocle.webp": {
+    "width": 359,
+    "height": 400
+  },
+  "/images/gaia/party.webp": {
+    "width": 299,
+    "height": 420
+  },
+  "/images/gaia/pen.webp": {
+    "width": 356,
+    "height": 400
+  },
+  "/images/gaia/plane.webp": {
+    "width": 420,
+    "height": 341
+  },
+  "/images/gaia/plug.webp": {
+    "width": 420,
+    "height": 392
+  },
+  "/images/gaia/reading.webp": {
+    "width": 359,
+    "height": 400
+  },
+  "/images/gaia/research.webp": {
+    "width": 416,
+    "height": 400
+  },
+  "/images/gaia/ring.webp": {
+    "width": 391,
+    "height": 400
+  },
+  "/images/gaia/stuck.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/student.webp": {
+    "width": 321,
+    "height": 400
+  },
+  "/images/gaia/team.webp": {
+    "width": 420,
+    "height": 311
+  },
+  "/images/gaia/waiting.webp": {
+    "width": 360,
+    "height": 400
+  },
+  "/images/gaia/walk.webp": {
+    "width": 400,
+    "height": 400
+  },
+  "/images/gaia/wink.webp": {
+    "width": 420,
+    "height": 419
+  },
   "/images/icons/airtable.svg": {
     "width": 128,
     "height": 128
+  },
+  "/images/icons/android.svg": {
+    "width": 24,
+    "height": 24
   },
   "/images/icons/apple.svg": {
     "width": 842,
@@ -763,10 +919,6 @@
     "width": 1360,
     "height": 1440
   },
-  "/images/icons/docker3d.webp": {
-    "width": 449,
-    "height": 449
-  },
   "/images/icons/figma.svg": {
     "width": 128,
     "height": 128
@@ -778,10 +930,6 @@
   "/images/icons/github.png": {
     "width": 512,
     "height": 512
-  },
-  "/images/icons/github3d.webp": {
-    "width": 449,
-    "height": 449
   },
   "/images/icons/gmail.webp": {
     "width": 256,
@@ -906,10 +1054,6 @@
   "/images/icons/macos/linear.webp": {
     "width": 240,
     "height": 240
-  },
-  "/images/icons/macos/macos_weather.png": {
-    "width": 264,
-    "height": 264
   },
   "/images/icons/macos/mail.webp": {
     "width": 256,
@@ -1047,6 +1191,86 @@
     "width": 2500,
     "height": 2500
   },
+  "/images/landing/brief-air-mail.webp": {
+    "width": 1004,
+    "height": 2315
+  },
+  "/images/landing/brief-starry-night.webp": {
+    "width": 1144,
+    "height": 2681
+  },
+  "/images/landing/chat/telegram-doodle.webp": {
+    "width": 640,
+    "height": 1002
+  },
+  "/images/landing/chat/whatsapp-doodle.webp": {
+    "width": 808,
+    "height": 1390
+  },
+  "/images/landing/gaia-avatar.webp": {
+    "width": 256,
+    "height": 256
+  },
+  "/images/landing/gaia-qr.webp": {
+    "width": 160,
+    "height": 160
+  },
+  "/images/landing/letters/air-mail.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/broadsheet.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/exhibition.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/flightplan.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/gradient.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/memo.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/menu.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/metromap.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/playfair.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/receipt.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/starry-night.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/letters/swiss.webp": {
+    "width": 800,
+    "height": 1400
+  },
+  "/images/landing/lock.webp": {
+    "width": 600,
+    "height": 660
+  },
+  "/images/logos/app-icon.webp": {
+    "width": 256,
+    "height": 256
+  },
   "/images/logos/experience_logo.svg": {
     "width": 2917,
     "height": 2596
@@ -1067,10 +1291,6 @@
     "width": 2442,
     "height": 2400
   },
-  "/images/logos/macos.png": {
-    "width": 1024,
-    "height": 1024
-  },
   "/images/logos/macos.webp": {
     "width": 1024,
     "height": 1024
@@ -1078,6 +1298,30 @@
   "/images/logos/text_w_logo_white.webp": {
     "width": 2968,
     "height": 866
+  },
+  "/images/mascot/not-found/box.svg": {
+    "width": 340,
+    "height": 190
+  },
+  "/images/mascot/not-found/map.webp": {
+    "width": 1140,
+    "height": 600
+  },
+  "/images/mascot/not-found/moth.svg": {
+    "width": 84,
+    "height": 64
+  },
+  "/images/mascot/not-found/poster-page.webp": {
+    "width": 696,
+    "height": 636
+  },
+  "/images/mascot/not-found/poster-sock.webp": {
+    "width": 696,
+    "height": 636
+  },
+  "/images/mascot/not-found/poster-tab.webp": {
+    "width": 696,
+    "height": 636
   },
   "/images/readme/cloud.webp": {
     "width": 2400,
@@ -1090,6 +1334,10 @@
   "/images/readme/cta-read-the-docs.webp": {
     "width": 334,
     "height": 104
+  },
+  "/images/readme/github-header.webp": {
+    "width": 1280,
+    "height": 460
   },
   "/images/readme/self-host-installer.jpg": {
     "width": 2400,
@@ -1107,17 +1355,17 @@
     "width": 1280,
     "height": 720
   },
-  "/images/screenshots/phone_dock.webp": {
-    "width": 1920,
-    "height": 1080
+  "/images/screenshots/phone_cutout.webp": {
+    "width": 1600,
+    "height": 900
   },
   "/images/screenshots/website_tab.png": {
-    "width": 870,
-    "height": 494
+    "width": 1600,
+    "height": 909
   },
   "/images/screenshots/website_tab.webp": {
-    "width": 870,
-    "height": 494
+    "width": 1600,
+    "height": 909
   },
   "/images/wallpapers/bands_gradient_1_light.webp": {
     "width": 768,
@@ -1135,33 +1383,17 @@
     "width": 1536,
     "height": 1024
   },
-  "/images/wallpapers/blueprint.webp": {
-    "width": 1536,
-    "height": 1024
-  },
-  "/images/wallpapers/creation_of_adam.webp": {
+  "/images/wallpapers/ethereal_alpine_valley_dusk.webp": {
     "width": 1672,
     "height": 941
   },
-  "/images/wallpapers/dreamy_rocket_launch.png": {
+  "/images/wallpapers/ethereal_alpine_valley_near.webp": {
     "width": 1672,
     "height": 941
-  },
-  "/images/wallpapers/earth_satellite.png": {
-    "width": 1536,
-    "height": 1024
   },
   "/images/wallpapers/ethereal_alpine_valley.webp": {
     "width": 1672,
     "height": 941
-  },
-  "/images/wallpapers/glowing_doorway.png": {
-    "width": 1199,
-    "height": 675
-  },
-  "/images/wallpapers/glowing_doorway.webp": {
-    "width": 1199,
-    "height": 675
   },
   "/images/wallpapers/holo/bluehaven.jpg": {
     "width": 1200,
@@ -1178,14 +1410,6 @@
   "/images/wallpapers/holo/mistgrove.png": {
     "width": 673,
     "height": 1200
-  },
-  "/images/wallpapers/subtle_glow_deep_blues_light.webp": {
-    "width": 768,
-    "height": 432
-  },
-  "/images/wallpapers/subtle_glow_deep_blues.webp": {
-    "width": 1672,
-    "height": 941
   },
   "/images/whats-new-fallback.png": {
     "width": 1920,

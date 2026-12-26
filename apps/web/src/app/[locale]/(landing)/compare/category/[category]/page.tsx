@@ -56,6 +56,7 @@ export async function generateMetadata({
     title: t("category_meta_title", values),
     description: t("category_meta_description", values),
     path: comparisonCategoryPath(category.slug),
+    card: { title: category.label, pose: "monocle" },
     keywords: [
       `${category.label} comparison`,
       `best ${category.label} tools`,

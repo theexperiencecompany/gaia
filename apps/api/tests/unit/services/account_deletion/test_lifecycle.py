@@ -94,6 +94,7 @@ async def test_asking_records_what_the_account_had_and_owes_every_task(
                 key=f"{UID}:{NOW.isoformat()}:{task.value}",
             )
             for task in AccountDeletionTask
+            if task is not AccountDeletionTask.LEAVE_MARKETING
         ],
         user_id=UID,
     )
