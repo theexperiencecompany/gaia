@@ -44,11 +44,10 @@ const LOOKS: readonly NamedLook[] = [
   { label: "Pixel eyes", look: { ...DEFAULT_MASCOT, eye_style: "pixel" } },
   ...["Cosy", "Festival", "Forest spirit", "Angel", "Undercover"].flatMap(
     (name) =>
-      OUTFITS.filter(({ label }) => label === name).map(
-        ({ label, ...outfit }) => ({
-          label,
-          look: { ...DEFAULT_MASCOT, ...outfit },
-        }),
+      OUTFITS.flatMap(({ label, ...outfit }) =>
+        label === name
+          ? [{ label, look: { ...DEFAULT_MASCOT, ...outfit } }]
+          : [],
       ),
   ),
 ];
@@ -141,18 +140,21 @@ function StateList({
       {GROUPS.map((group) => (
         <section key={group} className="mb-5">
           <h2 className="mb-1 px-3 text-xs text-ink-faint">{group}</h2>
-          {CHAT_STATES.filter((state) => state.group === group).map((state) => (
-            <GaiaButton
-              key={state.id}
-              fullWidth
-              size="sm"
-              variant={state === current ? "default-soft" : "ghost"}
-              className="justify-start"
-              onPress={() => onOpen(state)}
-            >
-              {state.name}
-            </GaiaButton>
-          ))}
+          {CHAT_STATES.map(
+            (state) =>
+              state.group === group && (
+                <GaiaButton
+                  key={state.id}
+                  fullWidth
+                  size="sm"
+                  variant={state === current ? "default-soft" : "ghost"}
+                  className="justify-start"
+                  onPress={() => onOpen(state)}
+                >
+                  {state.name}
+                </GaiaButton>
+              ),
+          )}
         </section>
       ))}
     </nav>

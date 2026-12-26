@@ -1,11 +1,8 @@
 import type { TimelineStep, ToolTimeline } from "../../api/generated";
 import type { ToolCallEntry } from "../../chat";
-import {
-  type ConversationView,
-  DISPLAY_STATE,
-  type LoadingRow,
-  SCREEN_ITEM_KIND,
-} from "../../conversation";
+import { DISPLAY_STATE, SCREEN_ITEM_KIND } from "../../conversation/kinds";
+import type { LoadingRow } from "../../conversation/selectors";
+import type { ConversationView } from "../../conversation/types";
 
 function isRunning({ kind, data }: TimelineStep): boolean {
   if (kind !== "tool") return false;

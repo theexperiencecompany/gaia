@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { CHAT_STATES, type ChatMoment, type ChatState } from "./states";
 
 /** How long a state that stays is shown when all of them are played. */
@@ -29,7 +29,7 @@ export function usePlay({
 } = {}) {
   const [play, setPlay] = useState<Play>(() => {
     const state = group
-      ? CHAT_STATES.filter((one) => one.group === group)[0]
+      ? (CHAT_STATES.find((one) => one.group === group) ?? CHAT_STATES[0])
       : stateFromUrl();
     return { state, moments: state.moments(), nth: 0, run: 0 };
   });
@@ -60,21 +60,21 @@ export function usePlay({
     open(own[(own.indexOf(state) + 1) % own.length]);
   };
 
+  const isLast = nth === moments.length - 1;
+  const goOn = useEffectEvent(() => {
+    if (isLast && group) nextInGroup();
+    else if (isLast && loops) open(state);
+    else if (isLast) step(1);
+    else setPlay((now) => ({ ...now, nth: now.nth + 1 }));
+  });
+  const stays = group ? NEW_CHAT_MS : EACH_MS;
+  const isOver = isLast && !playsAll && !loops;
+  // A moment is a new object each time it is played, so the same one again waits anew.
   useEffect(() => {
-    const isLast = nth === moments.length - 1;
-    if (isLast && !playsAll && !loops) return;
-    const stays = group ? NEW_CHAT_MS : EACH_MS;
-    const timer = setTimeout(
-      () => {
-        if (isLast && group) nextInGroup();
-        else if (isLast && loops) open(state);
-        else if (isLast) step(1);
-        else setPlay((now) => ({ ...now, nth: now.nth + 1 }));
-      },
-      isLast ? stays : moment.ms,
-    );
+    if (isOver) return;
+    const timer = setTimeout(goOn, isLast ? stays : moment.ms);
     return () => clearTimeout(timer);
-  }, [play, playsAll, loops, group]);
+  }, [isOver, isLast, stays, moment]);
 
   return {
     ...play,

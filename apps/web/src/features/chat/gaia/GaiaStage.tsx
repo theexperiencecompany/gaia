@@ -19,6 +19,9 @@ import { chosenSlot, SlotsProvider } from "./slots";
 import type { Slot, Slots } from "./slots.types";
 import { useMovingHost } from "./useMovingHost";
 
+const without = (closed: Slot) => (slots: readonly Slot[]) =>
+  slots.filter(({ element }) => element !== closed.element);
+
 /** The one living GAIA of the chat on screen, in the place it belongs now. */
 function useStage() {
   const [slots, setSlots] = useState<readonly Slot[]>([]);
@@ -33,9 +36,7 @@ function useStage() {
         setSlots((now) => [...now, opened]);
         return () => {
           remember();
-          setSlots((now) =>
-            now.filter(({ element }) => element !== opened.element),
-          );
+          setSlots(without(opened));
         };
       },
       update: (element, act) =>
