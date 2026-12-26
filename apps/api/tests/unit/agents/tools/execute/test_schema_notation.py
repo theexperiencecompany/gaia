@@ -338,7 +338,6 @@ class TestSignature:
         }
         assert render_signature("ADD", schema, 160) == f"ADD{{kind:{shown}}}"
 
-
     def test_a_field_that_must_be_sent_stays_required_even_when_it_takes_null(self) -> None:
         nullable: dict[str, JsonValue] = {"anyOf": [{"type": "string"}, {"type": "null"}]}
         schema: dict[str, JsonValue] = {
