@@ -3,19 +3,23 @@
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
-import dynamic from "next/dynamic";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Press } from "@/components/card-kit/press";
 import { useOnlyOneAwake } from "@/features/landing/components/home/gaias/useOnlyOneAwake";
 import { bounce } from "@/lib/bounce";
 
 // Only a pointer brings one to life, so the page never pays for a crowd.
-const MascotCanvas = dynamic(
-  () =>
-    import("@/features/mascot/components/MascotCanvas").then((m) => ({
-      default: m.MascotCanvas,
-    })),
-  { ssr: false },
+const MascotCanvas = lazy(() =>
+  import("@/features/mascot/components/MascotCanvas").then((m) => ({
+    default: m.MascotCanvas,
+  })),
 );
 
 interface WakingGaiaProps {
@@ -55,6 +59,21 @@ export function WakingGaia({
     wake();
   };
 
+  const button = (
+    <Press
+      aria-label={label}
+      className="absolute inset-0 cursor-pointer rounded-full outline-accent"
+      // A finger's tap must land on this same button, so it only wakes afterwards.
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse" && !isAwake) wakeUp();
+      }}
+      onPress={() => {
+        poke();
+        if (!isAwake) wakeUp();
+      }}
+    />
+  );
+
   return (
     <div
       ref={ballRef}
@@ -62,31 +81,23 @@ export function WakingGaia({
       style={{ width: size, height: size }}
     >
       {!(isAwake && isShown) && still}
-      {isAwake ? (
-        <MascotCanvas
-          look={look}
-          activity={activity}
-          pokeLabel={label}
-          onPoke={poke}
-          box={box}
-          onShown={() => setIsShown(true)}
-          ballRef={ballRef}
-          size={size}
-        />
-      ) : (
-        <Press
-          aria-label={label}
-          className="absolute inset-0 cursor-pointer rounded-full outline-accent"
-          // A finger's tap must land on this same button, so it only wakes afterwards.
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") wakeUp();
-          }}
-          onPress={() => {
-            poke();
-            wakeUp();
-          }}
-        />
-      )}
+      {/* Until its living self has arrived to be clicked, this button still is. */}
+      <Suspense fallback={button}>
+        {isAwake ? (
+          <MascotCanvas
+            look={look}
+            activity={activity}
+            pokeLabel={label}
+            onPoke={poke}
+            box={box}
+            onShown={() => setIsShown(true)}
+            ballRef={ballRef}
+            size={size}
+          />
+        ) : (
+          button
+        )}
+      </Suspense>
     </div>
   );
 }

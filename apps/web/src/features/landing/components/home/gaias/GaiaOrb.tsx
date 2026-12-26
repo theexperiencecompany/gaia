@@ -2,8 +2,12 @@
 
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { useMemo, useState } from "react";
-import { useDealtSkins } from "@/features/landing/components/home/gaias/DealtSkins";
-import { nextSkin } from "@/features/landing/components/home/gaias/skins";
+import { DealtTo } from "@/features/landing/components/home/gaias/DealSkins";
+import {
+  nextSkin,
+  type Skin,
+  useDealtSkins,
+} from "@/features/landing/components/home/gaias/skins";
 import { WakingGaia } from "@/features/landing/components/home/gaias/WakingGaia";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
 
@@ -16,19 +20,23 @@ interface GaiaOrbProps {
   size: number;
 }
 
-/** Somebody's GAIA, in the skin the page dealt it; each click puts it in another. */
+/** Somebody's GAIA, in another skin on every load and after every click. */
 export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
   const skins = useDealtSkins();
-  const [skin, setSkin] = useState(skins[turn % skins.length]);
+  const [picked, setPicked] = useState<Skin | null>(null);
+  const skin = picked ?? skins[turn % skins.length];
   const look = useMemo(() => ({ skin, eye_style: "smooth" as const }), [skin]);
   return (
-    <WakingGaia
-      look={look}
-      activity={RESTING}
-      size={size}
-      label="Give this GAIA another look"
-      onPoke={() => setSkin(nextSkin(skin))}
-      still={<MascotStill look={look} size={size} loading="lazy" />}
-    />
+    <div style={{ width: size, height: size }}>
+      <WakingGaia
+        look={look}
+        activity={RESTING}
+        size={size}
+        label="Give this GAIA another look"
+        onPoke={() => setPicked(nextSkin(skin))}
+        still={<MascotStill look={look} size={size} loading="lazy" />}
+      />
+      <DealtTo turn={turn} />
+    </div>
   );
 }
