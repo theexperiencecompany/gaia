@@ -18,9 +18,9 @@ from __future__ import annotations
 
 from typing import Final, Literal, NamedTuple, get_args
 
+from app.agents.prompts.reminder_prompts import REMINDER_RULES
 from app.agents.prompts.todo_prompts import TODO_FEEDBACK_RULES
 from app.config.settings import settings
-from app.constants.todos import PING_WITH_FOLLOW_THROUGH_RULE
 
 # Topic docs: one self-contained file per concern, faithfully merged from
 # the prior GUIDE.md + gaia-* skill content.
@@ -604,34 +604,10 @@ If it returns `clarifying`, relay the question and retry with the answer. If
 
 REMINDERS_DOC: Final[str] = f"""# Reminders: one-off and recurring time-based nudges
 
-A reminder is a scheduled ping to the USER: "remind me to call Sam at 3pm",
-"ping me in 20 minutes", "every weekday at 9am tell me to stand up". It fires at
-its time and notifies the user. It does NOT run the agent or perform any action,
-it just nudges. That is the line between a reminder and the rest:
+{REMINDER_RULES}
 
-- **Reminder**: fires a notification to the user at a time. No agent work.
-- **Workflow**: runs the full agent (with tools) on a schedule/event. Use it
-  when the automation must DO something (fetch, summarize, post), not just nudge.
-- **Tracked todo**: institutional memory of an initiative GAIA acts on. Can be
-  scheduled, but it records work; it is not a bare nudge.
-
-"Remind me", "ping me", "alert me", "set a timer", "notify me in N minutes" are
-reminders. "Every morning summarize my email" is a workflow.
-{PING_WITH_FOLLOW_THROUGH_RULE}
-
-## How to use it
-
-Call the reminder tools directly: `create_reminder_tool`, `update_reminder_tool`,
-`list_user_reminders_tool`, `get_reminder_tool`, `search_reminders_tool`,
-`delete_reminder_tool`. They handle scheduling, recurrence, and timezones.
-
-- **Timezone:** times are read in the user's home timezone unless they name
-  another. Do not convert to UTC yourself.
-- **Recurrence:** one-off ("at 3pm today") or recurring ("every weekday at 9am").
-- **Deleting** a reminder is destructive and goes through the approval check.
-
-Reminders show on the user's reminders view in the app and deliver through their
-notification channels when they fire.
+`activate_integration("reminders")` loads the tools that create, find, change and
+delete them.
 """
 
 
@@ -690,7 +666,7 @@ Save one at the END of a multi-step task when all three hold:
 When a listed skill covers the task but this run showed it is wrong, outdated
 or missing a step, revise that skill with `update_skill`.
 
-## Saving and revising (always available)
+## Saving and revising (load both by name)
 
 - `save_learned_skill(spec)`: records a run that worked as a skill. The spec
   holds the name (kebab-case), a description naming when to use it, the
@@ -905,9 +881,9 @@ these.
 | "What did we do on <day> / when did we last ...?" | `get_journal` / `search_journal` | `memory` |
 | "Track this / follow up later / what are you tracking?" | tracked-todo tools | `tracked-todos` |
 | "Stop showing me X" (feedback on a tracked todo) | record it on that todo | `tracked-todos` |
-| "Add to my todo list / what are my tasks?" | the user's todo provider | `user-todos` |
+| "Add to my todo list / what are my tasks?" | `activate_integration("todos")`, then its tools | (its reply) |
 | "Set a goal / make a roadmap / track progress on X" | break it into tracked todos | `tracked-todos` |
-| "Remind me / ping me / set a timer at <time>" | `create_reminder_tool(...)` | `reminders` |
+| "Remind me / ping me / set a timer at <time>" | `activate_integration("reminders")`, then `create_reminder_tool(...)` | (its reply) |
 | "Text / notify me on WhatsApp/Telegram/Slack" | `send_notification(channels=[...])` | `notifications` |
 | "Automate X / every morning do Y / set up a workflow" | `create_workflow(user_request)` | `workflows` |
 | "Change / pause / resume a workflow" | `edit_workflow` / `pause_workflow` / `resume_workflow` (list first for the id) | `workflows` |
@@ -922,10 +898,11 @@ Persist a preference only when it is DURABLE, not a one-off for this turn.
 
 ## Read more (your topic docs)
 
-Before acting on a self-management task (integrations, tracked-todos, user-todos,
-sessions/artifacts, notifications, workflows, memory, billing), read that topic's doc with
+Before acting on a self-management task (integrations, tracked-todos, sessions/artifacts,
+notifications, workflows, memory, billing), read that topic's doc with
 `read_manual("<name>")` (no sandbox needed) unless its content is already in your
-context. It is cheap and keeps you from guessing how your own machinery works.
+context. It is cheap and keeps you from guessing how your own machinery works. The user's
+own todos and their reminders need no doc: activating `todos` or `reminders` brings the rules.
 
 - `account`: view and manage the user's account: notification channels,
   response style and timezone, standing instructions, voice, linked platforms;
@@ -938,8 +915,7 @@ context. It is cheap and keeps you from guessing how your own machinery works.
 - `goals`: long-term goals and AI-generated roadmaps; tracking progress
   (tracked todos).
 - `reminders`: one-off and recurring time-based nudges to the user; how a
-  reminder differs from a workflow and a tracked todo (executor-direct tools,
-  no subagent).
+  reminder differs from a workflow and a tracked todo.
 - `sessions-and-artifacts`: working inside a session; producing artifacts.
 - `notifications`: reading the inbox and sending the user a message on a
   channel (`send_notification`); channel linking is user-managed.

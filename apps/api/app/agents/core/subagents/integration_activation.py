@@ -333,8 +333,15 @@ async def _stamp_activation(
 def _activation_header(integration_id: str, activated: ActivatedTools, stamped: bool) -> str:
     """Build the activation reply's leading section; tool schemas stay last, never interleaved."""
     tool_count, bind, preloaded = activated.total, activated.bind, activated.preload
-    header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
-    if bind:
+    if bind and not tool_count:
+        # One of GAIA's own areas (todos, reminders): the tools it binds are all it brings.
+        header_parts = [
+            f"Integration '{integration_id}' is now active. Its {len(bind)} tools are ALREADY "
+            f"BOUND: {', '.join(bind)}. Call each directly by its own name, never through execute."
+        ]
+    else:
+        header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
+    if bind and tool_count:
         header_parts.append(
             f"{len(bind)} helper tool(s) are ALREADY BOUND and callable right now: "
             f"{', '.join(bind)}. Call those directly."
@@ -443,7 +450,7 @@ async def _connect_and_activate(
     return await _activate_tools(registry_target, user_id)
 
 
-def _still_active(messages: Sequence[AnyMessage], integration_id: str) -> bool:
+def still_active(messages: Sequence[AnyMessage], integration_id: str) -> bool:
     """Whether a reply that loaded integration_id is still in the run's history.
 
     The executor's thread outlives a turn, so a follow-up request still sees the
@@ -505,7 +512,7 @@ async def load_integration(
         log.warning(f"{LogTag.AGENT} Activation requested for unknown integration")
         return IntegrationLoad(text=f"Unknown integration '{integration_id}'.")
 
-    if _still_active(history, target.id):
+    if still_active(history, target.id):
         log.set(activation={"integration": target.id, "already_active": True})
         # The reply is in the thread, but this process may not hold the tools (a
         # restart, another replica); registering is a no-op when it already does.

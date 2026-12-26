@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import json
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, cast, override
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models import LanguageModelLike
@@ -19,7 +19,7 @@ from app.agents.core.subagents.base_subagent import (
     build_scoped_tool_dict,
 )
 from app.agents.core.subagents.integration_activation import activate_integration
-from app.agents.core.subagents.spawn_agent import _build_spawn_graph
+from app.agents.core.subagents.spawn_agent import _build_spawn_graph, _SpawnTools
 from app.agents.middleware.factory import SubagentStackOptions
 from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
 from app.agents.tools.coding.bash_tool import _BashResult
@@ -37,6 +37,7 @@ from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
     build_provider_parent_tool_runtime_config,
 )
+from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.instructions_tools import (
     get_user_instructions,
     update_integration_instructions,
@@ -522,6 +523,28 @@ async def test_spawn_graph_scopes_the_registry_to_what_the_parent_allows():
     assert "spawn_subagent" not in bindable
     assert {"vfs_read", "normal_tool", FINISH_TASK_NAME} <= bindable
     assert captured["tools_config"].retrieve_tools_coroutine is not None
+
+
+@pytest.mark.asyncio
+async def test_a_tool_registered_after_the_spawn_graph_was_built_can_still_be_called():
+    """An integration activated later registers its tools; the next spawn inherits them on the same graph."""
+    registry: dict[str, BaseTool] = {"vfs_read": vfs_read}
+    captured = await _spawn_graph_agent_kwargs(
+        registry=registry,
+        excluded={"spawn_subagent"},
+        runtime=ToolRuntimeConfig(initial_tool_names=["vfs_read"], enable_retrieve_tools=True),
+    )
+
+    registry["normal_tool"] = normal_tool
+    registry["spawn_subagent"] = spawn_subagent
+
+    tools = captured["tool_registry"]
+    assert tools["normal_tool"] is normal_tool
+    assert set(tools) == {"vfs_read", "normal_tool", FINISH_TASK_NAME}
+    assert len(tools) == 3
+    assert "spawn_subagent" not in tools
+    with pytest.raises(KeyError, match="spawn_subagent"):
+        tools["spawn_subagent"]
 
 
 @pytest.mark.asyncio
@@ -1615,3 +1638,24 @@ async def test_a_spawn_graph_is_compiled_with_the_durable_checkpointer() -> None
     )
 
     assert compiled_with["checkpointer"] is not None
+
+
+def test_a_spawn_reads_the_registry_once_for_all_its_tools() -> None:
+    """Regression: each tool call of a spawn rebuilt the registry once per tool, 46 ms at 1,500 tools."""
+
+    class _Registry(dict[str, BaseTool]):
+        lookups = 0
+
+        @override
+        def __getitem__(self, name: str) -> BaseTool:
+            self.lookups += 1
+            return super().__getitem__(name)
+
+    registry = _Registry({"read": normal_tool, "write": normal_tool, FINISH_TASK_NAME: normal_tool})
+    tools = _SpawnTools(registry, {"write"})
+
+    pairs = dict(tools.items())
+
+    assert registry.lookups == 0
+    assert pairs == {"read": normal_tool, FINISH_TASK_NAME: finish_task}
+    assert set(pairs) == set(tools)

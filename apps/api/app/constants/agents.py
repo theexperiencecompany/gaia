@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 import re
 from types import MappingProxyType
+from typing import Final
 
 from app.constants.browser import BROWSER_SESSION_TOOLS
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -112,14 +113,29 @@ PLAYBOOK_UNPICKABLE_TOOLS = frozenset(
     }
 )
 
-#: Executor tools a spawn never gets: subagent steering, global instructions (a spawn
-#: mines untrusted output) and the executor's own browser, which a spawn would inherit.
+#: What reads a workflow run's record and decides on its playbook. Bookkeeping about a run,
+#: never the run itself: left out of the record the next run reads, or the model copies them.
+PLAYBOOK_TOOL_NAMES: Final = (
+    "read_run_record",
+    "read_playbook",
+    "write_playbook",
+    "decline_playbook",
+    "disable_playbook",
+)
+#: What the executor steers its running background subagents with.
+SUBAGENT_STEERING_TOOL_NAMES: Final = (
+    "list_running_subagents",
+    "message_subagent",
+    "cancel_subagent",
+)
+
+#: Executor tools a spawn never gets: subagent steering, the briefed run's playbook decision,
+#: global instructions (a spawn mines untrusted output) and the executor's own browser.
 #: activate_integration stays: a spawn loads the integration its own slice needs.
 EXECUTOR_SPAWN_EXCLUDED_TOOLS = frozenset(
     {
-        "list_running_subagents",
-        "message_subagent",
-        "cancel_subagent",
+        *SUBAGENT_STEERING_TOOL_NAMES,
+        *PLAYBOOK_TOOL_NAMES,
         "update_user_instructions",
         *BROWSER_SESSION_TOOLS,
         # Only the executor's run can wait on the user; a spawn reports back to it.
@@ -258,9 +274,3 @@ PLAYBOOK_DECISION_NUDGE_MESSAGE = (
     "write_playbook is not a decision: fix it or decline.]"
 )
 MAX_PLAYBOOK_DECISION_NUDGES = 1
-
-#: The playbook tools. Bookkeeping about a run, never the run itself: left out
-#: of the record the next run reads, or the model copies them as steps.
-PLAYBOOK_TOOL_NAMES = frozenset(
-    {"read_run_record", "write_playbook", "read_playbook", "decline_playbook", "disable_playbook"}
-)

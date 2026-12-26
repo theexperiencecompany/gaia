@@ -3,21 +3,154 @@
 A gpt-5.x response can hold a "commentary" preamble and a "final_answer", often the same
 sentence; chat completions joins them with a newline. Responses labels each phase, and
 this client says a preamble only when no final answer replaces it.
+
+It also shapes a request for OpenAI's prompt cache, which reuses only a prefix some earlier
+request ended a breakpoint at. The tools and static prompt end in one, so every user reads
+the same copy, and a tool loaded mid-run is sent where it was loaded, never in the tools
+list that opens the request (docs/llm-cache-measurements.md).
 """
 
-from collections.abc import AsyncIterator, Iterator, Sequence
-from typing import Literal, cast, override
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+import re
+from typing import Literal, TypedDict, cast, override
+from urllib.parse import urlparse
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
-from langchain_core.messages import AIMessageChunk, BaseMessage
+from langchain_core.messages import AIMessageChunk, BaseMessage, SystemMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from app.constants.llm import OPENAI_AGENT_MAX_OUTPUT_TOKENS, OPENAI_ENCRYPTED_REASONING
+from app.constants.llm import (
+    OPENAI_AGENT_MAX_OUTPUT_TOKENS,
+    OPENAI_BREAKPOINT_MIN_VERSION,
+    OPENAI_ENCRYPTED_REASONING,
+)
 
 _Phase = Literal["commentary", "final_answer"]
+
+#: The major and minor version a GPT model id opens with ("gpt-6-luna", "gpt-5.6-luna").
+_GPT_VERSION = re.compile(r"gpt-(\d+)(?:\.(\d+))?")
+
+
+def is_openai_host(base_url: str | None) -> bool:
+    """Whether a client's base URL is unset (the SDK default) or OpenAI's own API."""
+    return base_url is None or urlparse(base_url).hostname == "api.openai.com"
+
+
+def _takes_breakpoints(model: str) -> bool:
+    version = _GPT_VERSION.match(model)
+    return (
+        version is not None
+        # Equivalent under mutation: no major version's first release is the oldest that takes one.
+        and (int(version[1]), int(version[2] or 0))  # pragma: no mutate
+        >= OPENAI_BREAKPOINT_MIN_VERSION
+    )
+
+
+class _CacheBreakpoint(TypedDict):
+    """Where a request may be read back from the prompt cache, and for how long."""
+
+    mode: Literal["explicit"]
+    ttl: Literal["12h"]
+
+
+class _OfferedTool(TypedDict, total=False):
+    """A tool as a request declares it; only its name is read here."""
+
+    name: str
+
+
+class _InputBlock(TypedDict, total=False):
+    """One content block of an input item; tools_loaded_here marks a stand-in and never leaves this module."""
+
+    type: str
+    text: str
+    prompt_cache_breakpoint: _CacheBreakpoint
+    tools_loaded_here: list[str]
+
+
+class _InputItem(TypedDict, total=False):
+    """One entry of a request's input: a message, or tools offered from that point on."""
+
+    type: str
+    role: str
+    content: str | list[_InputBlock]
+    tools: list[_OfferedTool]
+
+
+class _Opening(TypedDict):
+    """The parts of a request the prompt cache matches first, and this module shapes."""
+
+    input: list[_InputItem]
+    tools: list[_OfferedTool]
+
+
+#: Marks the end of the prefix every user shares. Kept 12 hours: it changes only on a deploy, so
+#: one write at 2.5x input replaces one at 1.25x after every half hour without a call.
+_CACHE_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit", "ttl": "12h"}
+
+
+def _with_tool_places(
+    messages: Sequence[BaseMessage], placements: Mapping[str, str]
+) -> list[BaseMessage]:
+    """Return messages with a stand-in after each one tools were loaded at, naming those tools.
+
+    A stand-in is a system message of one text block: langchain sends such a block as written,
+    and as one input item, so the item it becomes is found again in the built request.
+    """
+    placed: list[BaseMessage] = []
+    for message in messages:
+        placed.append(message)
+        names = [name for name, message_id in placements.items() if message_id == message.id]
+        if names:
+            block: _InputBlock = {"type": "input_text", "tools_loaded_here": names}
+            placed.append(SystemMessage(content=[{**block}]))
+    return placed
+
+
+def _loaded_here(item: _InputItem) -> list[str] | None:
+    """Return the tool names a stand-in holds, or None for any other input item."""
+    content = item.get("content")
+    if not content or isinstance(content, str):
+        return None
+    opening: _InputBlock = content[0]
+    return opening.get("tools_loaded_here")
+
+
+def _place_loaded_tools(request: _Opening) -> None:
+    """Move each tool a stand-in names out of the tools list, to that stand-in's place in the input."""
+    offered: list[_OfferedTool] = request["tools"]
+    by_name = {tool.get("name"): tool for tool in offered}
+    moved: set[str | None] = set()
+    shaped: list[_InputItem] = []
+    for item in request["input"]:
+        names = _loaded_here(item)
+        if names is None:
+            shaped.append(item)
+            continue
+        loaded = [name for name in names if name in by_name]
+        if loaded:
+            tools = [by_name[name] for name in loaded]
+            shaped.append({"type": "additional_tools", "role": "developer", "tools": tools})
+            moved.update(loaded)
+    request["input"] = shaped
+    if moved:
+        request["tools"] = [tool for tool in offered if tool.get("name") not in moved]
+
+
+def _end_shared_prefix(request: _Opening) -> None:
+    """Mark the end of the leading system message, the last thing every user's request shares."""
+    items = request["input"]
+    if not items:
+        return
+    first: _InputItem = items[0]
+    prompt = first.get("content")
+    if first.get("role") == "system" and isinstance(prompt, str) and prompt:
+        first["content"] = [
+            {"type": "input_text", "text": prompt, "prompt_cache_breakpoint": _CACHE_BREAKPOINT}
+        ]
 
 
 class _TextBlock(BaseModel):
@@ -133,18 +266,34 @@ class ChatOpenAIDirect(ChatOpenAI):
     store: bool | None = False
     include: list[str] | None = Field(default_factory=lambda: [OPENAI_ENCRYPTED_REASONING])
 
+    @property
+    def marks_shared_prefix(self) -> bool:
+        """Whether this client's endpoint and model cache at the breakpoints a request marks."""
+        return is_openai_host(self.openai_api_base) and _takes_breakpoints(self.model_name)
+
     @override
     def _get_request_payload(
         self,
         input_: LanguageModelInput,
         *,
         stop: list[str] | None = None,
+        tool_placements: Mapping[str, str] | None = None,
         **kwargs: object,
     ) -> dict[str, JsonValue]:
+        """Build the request; tool_placements maps a tool loaded mid-run to the id of the message it follows."""
+        messages = self._convert_input(input_).to_messages()
+        if tool_placements:
+            messages = _with_tool_places(messages, tool_placements)
         # cast: langchain returns an unparametrized dict of the JSON request body.
         payload = cast(
-            "dict[str, JsonValue]", super()._get_request_payload(input_, stop=stop, **kwargs)
+            "dict[str, JsonValue]", super()._get_request_payload(messages, stop=stop, **kwargs)
         )
+        # cast: the same body, by the parts of its declared shape the cache matches on.
+        opening = cast("_Opening", payload)
+        if tool_placements:
+            _place_loaded_tools(opening)
+        if self.marks_shared_prefix:
+            _end_shared_prefix(opening)
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.

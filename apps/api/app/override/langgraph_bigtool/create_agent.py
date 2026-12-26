@@ -48,7 +48,7 @@ from app.agents.llm.client import (
 )
 from app.agents.llm.lane import ModelLane
 from app.agents.llm.multimodal import MessageContent, extract_text_content
-from app.agents.llm.wire import ModelRunnable, bind_sticky_session
+from app.agents.llm.wire import ModelRunnable, bind_sticky_session, bind_tool_placements
 from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
@@ -65,6 +65,7 @@ from app.constants.agents import (
 )
 from app.constants.general import COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
+    FINISH_BESIDE_OTHER_CALLS,
     FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
     RECURSION_WRAPUP_MIN_STEPS,
@@ -78,6 +79,7 @@ from app.override.langgraph_bigtool.agent_config import (
     HookConfig,
     RetrieveToolsResponse,
     ToolRetrievalConfig,
+    TurnEnding,
 )
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.override.langgraph_bigtool.hooks import (
@@ -109,9 +111,10 @@ _RETRIEVE_TOOLS_RESPONSE: TypeAdapter[RetrieveToolsResponse] = TypeAdapter(Retri
 
 
 class _ModelReplyUpdate(TypedDict):
-    """What the sync model node writes: pruning tombstones, injected messages and the reply."""
+    """What the sync model node writes: pruning tombstones, injected messages and the reply, and where loaded tools sit."""
 
     messages: list[BaseMessage]
+    tool_placements: dict[str, str]
 
 
 class _ToolResultsUpdate(TypedDict):
@@ -143,7 +146,7 @@ class _AgentDeps:
     pre_model_hooks: list[HookType] | None
     end_graph_hooks: list[HookType] | None
     require_finish_to_end: bool
-    turn_ending: Callable[[AIMessage, RunnableConfig], object | None] | None
+    turn_ending: TurnEnding | None
 
 
 def _fallback_config(config: RunnableConfig, lane: "ModelLane") -> RunnableConfig:
@@ -157,15 +160,22 @@ def _configured_model(llm: LanguageModelLike, configurable: dict[str, object]) -
     return cast(BaseChatModel, llm.with_config(configurable=configurable))
 
 
-def _with_tools(model: BaseChatModel, tools: Sequence[BaseTool | dict[str, Any]]) -> ModelRunnable:
+def _with_tools(
+    model: BaseChatModel,
+    tools: Sequence[BaseTool | dict[str, Any]],
+    placements: Mapping[str, str],
+) -> ModelRunnable:
     """Bind tools onto model; with none, the bare model, since providers reject an empty tools array."""
-    return model.bind_tools(tools) if tools else model
+    if not tools:
+        return model
+    return bind_tool_placements(model.bind_tools(tools), placements)
 
 
 def _prepare_fallback(
     llm: LanguageModelLike,
     tools_to_bind: Sequence[BaseTool | dict[str, Any]],
     model_configurations: AgentConfigurable,
+    placements: Mapping[str, str],
 ) -> tuple[Callable[[], ModelRunnable], "ModelLane"] | None:
     """Rebind this run onto the next configured provider; None if none exists.
 
@@ -181,7 +191,7 @@ def _prepare_fallback(
     # Selected before bind_tools, as the primary is: on the bare alternatives
     # bind_tools binds the DEFAULT provider, re-running the one that just failed.
     bindable = _configured_model(llm, fallback_lane.rebind(model_configurations))
-    return (lambda: _with_tools(bindable, tools_to_bind), fallback_lane)
+    return (lambda: _with_tools(bindable, tools_to_bind, placements), fallback_lane)
 
 
 def _bind_session_id(
@@ -284,33 +294,48 @@ def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
     return {**state, "messages": [*state.get("messages", []), notice]}
 
 
-def _tools_to_bind(deps: _AgentDeps, state: State) -> list[BaseTool]:
-    """Assemble the bound-tool list with a cache-stable ordering.
+def _registered(deps: _AgentDeps, tool_ids: Sequence[str]) -> list[BaseTool]:
+    """Return the tools tool_ids name, less any the registry no longer has: a stale id must not end the run."""
+    return [deps.tool_registry[tool_id] for tool_id in tool_ids if tool_id in deps.tool_registry]
 
-    Fixed tools (retrieve_tools, initial set, middleware) go first as a
-    byte-stable prefix; selected_tool_ids (append-only) go last, so each
-    retrieval extends the tail instead of shifting the prefix and resetting
-    the provider's implicit prompt cache.
+
+def _fixed_tools(deps: _AgentDeps) -> list[BaseTool]:
+    """Return the tools every request of this graph opens with, the same bytes for every user."""
+    return dedupe_tool_bindings(
+        [
+            *([deps.retrieve_tools] if deps.retrieve_tools is not None else []),
+            *_registered(deps, deps.initial_tool_ids or []),
+            *deps.middleware_tools,
+        ]
+    )
+
+
+def _tools_to_bind(deps: _AgentDeps, state: State) -> list[BaseTool]:
+    """Return the fixed tools, then the ones the run loaded, in the order it loaded them."""
+    return dedupe_tool_bindings(
+        [*_fixed_tools(deps), *_registered(deps, state["selected_tool_ids"])]
+    )
+
+
+def _place_loaded_tools(deps: _AgentDeps, state: State) -> dict[str, str]:
+    """Return the message each tool loaded mid-run is offered after, by tool name.
+
+    A provider's cache reuses the bytes a request opens with, and the tools list is the
+    first of them, so growing it re-bills the whole request. A tool is placed at the end of
+    the thread the first time it is offered and stays there; one whose message was folded
+    away is placed at the end again, since the fold already changed what follows the prefix.
     """
-    # Skip unknown ids (a stale id in the append-only selected_tool_ids must
-    # not crash the model invocation) rather than indexing blindly.
-    initial_tools = [
-        deps.tool_registry[tool_id]
-        for tool_id in (deps.initial_tool_ids or [])
-        if tool_id in deps.tool_registry
-    ]
-    selected_tools = [
-        deps.tool_registry[tool_id]
-        for tool_id in state["selected_tool_ids"]
-        if tool_id in deps.tool_registry
-    ]
-    tools_to_bind: list[BaseTool] = []
-    if deps.retrieve_tools is not None:
-        tools_to_bind.append(deps.retrieve_tools)
-    tools_to_bind.extend(initial_tools)
-    tools_to_bind.extend(deps.middleware_tools)
-    tools_to_bind.extend(selected_tools)
-    return dedupe_tool_bindings(tools_to_bind)
+    ids = [message.id for message in state["messages"] if message.id]
+    if not ids:
+        return {}
+    earlier = state.get("tool_placements") or {}
+    standing = {name: place for name, place in earlier.items() if place in ids}
+    fixed = {tool.name for tool in _fixed_tools(deps)}
+    return {
+        tool.name: standing.get(tool.name, ids[-1])
+        for tool in _registered(deps, state["selected_tool_ids"])
+        if tool.name not in fixed
+    }
 
 
 def _stored_comms_content(content: MessageContent) -> MessageContent:
@@ -385,10 +410,11 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         _llm = _configured_model(llm, config.get("configurable", {}))
         model_configurations = agent_configurable(config)
         tools_to_bind = _tools_to_bind(deps, state)
+        placements = _place_loaded_tools(deps, state)
         llm_with_tools = _bind_session_id(
-            _with_tools(_llm, tools_to_bind), model_configurations, deps.agent_name
+            _with_tools(_llm, tools_to_bind, placements), model_configurations, deps.agent_name
         )
-        prepared = _prepare_fallback(llm, tools_to_bind, model_configurations)
+        prepared = _prepare_fallback(llm, tools_to_bind, model_configurations, placements)
         state = _maybe_inject_wrapup(state, config)
         response = invoke_llm(
             llm_with_tools,
@@ -408,7 +434,8 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
                 *tombstones,
                 *injected,
                 _finalize_model_response(cast(AIMessage, response), deps.agent_name),
-            ]
+            ],
+            "tool_placements": placements,
         }
 
     async def acall_model(
@@ -419,6 +446,11 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         tombstones = pop_pruned_tombstones(state)
         injected = pop_injected_messages(state)
 
+        # The raw bag goes back to LangChain untouched (it owns the keys it
+        # merged in); the typed view is what GAIA reads its own keys through.
+        _llm = _configured_model(llm, config.get("configurable", {}))
+        model_configurations = agent_configurable(config)
+
         if middleware_executor:
             before = await middleware_executor.execute_before_model(state, config, store)
             state = before.state
@@ -427,12 +459,10 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             # no mutate: _after_model_result folds None and [] alike (`or []`).
             middleware_writes = []  # pragma: no mutate
 
+        # Placed once the thread is final for this call, a fold included, and before the
+        # wrap-up notice, which no later request carries.
+        placements = _place_loaded_tools(deps, state)
         state = _maybe_inject_wrapup(state, config)
-
-        # The raw bag goes back to LangChain untouched (it owns the keys it
-        # merged in); the typed view is what GAIA reads its own keys through.
-        _llm = _configured_model(llm, config.get("configurable", {}))
-        model_configurations = agent_configurable(config)
 
         tools_to_bind: list[BaseTool | dict[str, Any]] = [*_tools_to_bind(deps, state)]
 
@@ -440,9 +470,9 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             messages: list[AnyMessage], tools: list[BaseTool | dict[str, Any]]
         ) -> AIMessage:
             llm_with_tools = _bind_session_id(
-                _with_tools(_llm, tools), model_configurations, deps.agent_name
+                _with_tools(_llm, tools, placements), model_configurations, deps.agent_name
             )
-            prepared = _prepare_fallback(llm, tools, model_configurations)
+            prepared = _prepare_fallback(llm, tools, model_configurations, placements)
             # LLMAccountingMiddleware already charges this call; auxiliary metering
             # here would book it a second time.
             return cast(
@@ -481,6 +511,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         # Build updated state with response for after_model hooks
         updated_state = state.copy()
         updated_state["messages"] = list(state.get("messages", [])) + [response]
+        updated_state["tool_placements"] = placements
 
         # Execute middleware after_model hooks
         if middleware_executor:
@@ -746,20 +777,23 @@ def _owes_playbook_decision(state: State) -> bool:
     ) < MAX_PLAYBOOK_DECISION_NUDGES and playbook_decision_pending(state)
 
 
-def _after_finish_task(exit_node: str) -> Callable[[State], str]:
-    """Route out of the finish node: back to work when the gate refused, else a playbook nudge or the exit.
+def _after_finish_task(
+    exit_node: str, *, nudges: bool, turn_ending: TurnEnding | None
+) -> Callable[[State, RunnableConfig], str]:
+    """Route out of the finish node: back to work when it was refused, else a playbook nudge or the exit.
 
-    A playbook nudge has its own bound (MAX_PLAYBOOK_DECISION_NUDGES); the later
-    finish_task result is what the runner reports if the model finishes twice
-    without deciding.
+    One refused beside a question leaves the ending to the question, or the run would report done
+    over what it still asks. Only a graph that gates its end nudges, MAX_PLAYBOOK_DECISION_NUDGES times.
     """
 
-    def route(state: State) -> str:
+    def route(state: State, config: RunnableConfig) -> str:
         last = state["messages"][-1]
         if isinstance(last, ToolMessage) and last.status == "error":
-            log.info(f"{LogTag.AGENT} finish_task refused by the finish gate")
-            return "agent"
-        if _owes_playbook_decision(state):
+            log.info(f"{LogTag.AGENT} finish_task refused")
+            step = _last_tool_calling_message(state)
+            asks = turn_ending is not None and step is not None and turn_ending(step, config)
+            return exit_node if asks else "agent"
+        if nudges and _owes_playbook_decision(state):
             log.info(f"{LogTag.AGENT} finish_task without a playbook decision; nudging once")
             return NUDGE_CONTINUE_NODE
         return exit_node
@@ -819,6 +853,9 @@ def _executable_calls(deps: _AgentDeps, state: State) -> list[ToolCall]:
     canonical_to_bound = canonical_tool_name_map(bound_names)
     runnable: list[ToolCall] = []
     for call in last_message.tool_calls:
+        # Each has a node of its own.
+        if call["name"] == FINISH_TASK_NAME:
+            continue
         if deps.retrieve_tools is not None and call["name"] == deps.retrieve_tools.name:
             continue
         if call["name"] not in bound_names:
@@ -876,12 +913,21 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
             call for call in last_message.tool_calls if call.get("name") == FINISH_TASK_NAME
         ]
         if finish_calls:
-            return Send(
+            beside = len(finish_calls) < len(last_message.tool_calls)
+            problem = finish_gate(state) if gated else None
+            finish = Send(
                 FINISH_TASK_NAME,
-                FinishTaskInput(calls=finish_calls, refusal=finish_gate(state) if gated else None),
+                FinishTaskInput(
+                    calls=finish_calls, refusal=FINISH_BESIDE_OTHER_CALLS if beside else problem
+                ),
             )
+            if not beside:
+                return finish
+            destinations.append(finish)
 
         for call in last_message.tool_calls:
+            if call["name"] == FINISH_TASK_NAME:
+                continue
             if deps.retrieve_tools is not None and call["name"] == deps.retrieve_tools.name:
                 destinations.append(Send("select_tools", [call]))
                 continue
@@ -909,9 +955,7 @@ def _answered_by_a_stop(message: AnyMessage) -> bool:
     )
 
 
-def _after_tools(
-    turn_ending: Callable[[AIMessage, RunnableConfig], object | None], exit_node: str
-) -> Callable[[State, RunnableConfig], str]:
+def _after_tools(turn_ending: TurnEnding, exit_node: str) -> Callable[[State, RunnableConfig], str]:
     """Route out of the tools node: end the turn after calls that end it, else back to the model.
 
     A turn-ending call that failed goes back to the model like any failed call, to correct it.
@@ -975,14 +1019,14 @@ def _wire_edges(builder: StateGraph[State], deps: _AgentDeps) -> None:  # ty: ig
         )
     else:
         builder.add_edge("tools", "agent")
-    if deps.require_finish_to_end:
-        builder.add_conditional_edges(
-            FINISH_TASK_NAME,
-            _after_finish_task(exit_node),
-            path_map=["agent", NUDGE_CONTINUE_NODE, exit_node],
-        )
-    else:
-        builder.add_edge(FINISH_TASK_NAME, exit_node)
+    nudges = [NUDGE_CONTINUE_NODE] if deps.require_finish_to_end else []
+    builder.add_conditional_edges(
+        FINISH_TASK_NAME,
+        _after_finish_task(
+            exit_node, nudges=deps.require_finish_to_end, turn_ending=deps.turn_ending
+        ),
+        path_map=["agent", *nudges, exit_node],
+    )
     builder.add_edge(REJECT_UNBOUND_TOOLS_NODE, "agent")
     if retrieve_enabled:
         builder.add_edge("select_tools", "agent")
