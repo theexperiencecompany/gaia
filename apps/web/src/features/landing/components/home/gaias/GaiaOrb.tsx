@@ -5,10 +5,11 @@ import type { MascotActivity } from "@shared/mascot/state";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
-import { useDealtSkins } from "@/features/landing/components/home/gaias/DealtSkins";
+import { DealtTo } from "@/features/landing/components/home/gaias/DealSkins";
 import {
   nextSkin,
   type Skin,
+  useDealtSkins,
 } from "@/features/landing/components/home/gaias/skins";
 import { useOnlyOneAwake } from "@/features/landing/components/home/gaias/useOnlyOneAwake";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
@@ -40,30 +41,29 @@ interface GaiaOrbProps {
   size: number;
 }
 
-/** Somebody's GAIA, in the skin the page dealt it. */
+/** Somebody's GAIA, in another skin on every load. */
 export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
   const skins = useDealtSkins();
   return (
     <div style={{ width: size, height: size }}>
-      <Orb initialSkin={skins[turn % skins.length]} size={size} />
+      <Orb dealt={skins[turn % skins.length]} size={size} />
+      <DealtTo turn={turn} />
     </div>
   );
 }
 
 /** It wakes up when pointed at, and a click makes it bounce into another skin. */
-function Orb({
-  initialSkin,
-  size,
-}: Readonly<{ initialSkin: Skin; size: number }>) {
+function Orb({ dealt, size }: Readonly<{ dealt: Skin; size: number }>) {
   const ballRef = useRef<HTMLDivElement>(null);
-  const [skin, setSkin] = useState(initialSkin);
+  const [picked, setPicked] = useState<Skin | null>(null);
+  const skin = picked ?? dealt;
   const [isAwake, wake] = useOnlyOneAwake();
   const [isShown, setIsShown] = useState(false);
   const look = useMemo(() => ({ skin, eye_style: "smooth" as const }), [skin]);
   const box = useMemo(() => figureBox(size), [size]);
 
   const change = () => {
-    setSkin(nextSkin(skin));
+    setPicked(nextSkin(skin));
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       ballRef.current?.animate(BOUNCE, { duration: 620 });
   };

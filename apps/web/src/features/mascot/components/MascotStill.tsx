@@ -95,6 +95,8 @@ export function MascotStill({
             height={Math.round(height)}
             unoptimized
             loading={loading}
+            // The homepage picks one of a crowd its look before React arrives.
+            suppressHydrationWarning={loading === "lazy"}
             fetchPriority={isFirst ? "high" : "auto"}
             draggable={false}
             className="absolute max-w-none"
