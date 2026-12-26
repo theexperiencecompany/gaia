@@ -18,7 +18,11 @@ _CHECK = "user_mascots_headwear_check"
 
 
 def upgrade() -> None:
-    op.drop_constraint(op.f(_CHECK), "user_mascots", type_="check")
+    # Recreated below with one more hat, so nothing it refused before gets in.
+    op.execute(
+        "-- squawk-ignore ban-drop-constraint\n"
+        "ALTER TABLE user_mascots DROP CONSTRAINT user_mascots_headwear_check"
+    )
     op.create_check_constraint(
         op.f(_CHECK),
         "user_mascots",
