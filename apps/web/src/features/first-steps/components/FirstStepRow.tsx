@@ -12,6 +12,8 @@ interface FirstStepRowProps {
   /** Row surface. The dashboard card needs the chip the other cards use; the
    * floating panel is already a raised surface and stays flat. */
   className?: string;
+  /** Drops the description until the page is wide, where the card shares its space. */
+  isShort?: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export function FirstStepRow({
   step,
   onActivate,
   className,
+  isShort = false,
 }: Readonly<FirstStepRowProps>) {
   const {
     label,
@@ -59,7 +62,14 @@ export function FirstStepRow({
         >
           {label}
         </span>
-        <span className="truncate text-xs text-ink-faint">{description}</span>
+        <span
+          className={cn(
+            "truncate text-xs text-ink-faint",
+            isShort && "max-2xl:hidden",
+          )}
+        >
+          {description}
+        </span>
       </span>
     </Press>
   );

@@ -47,7 +47,7 @@ export function ChatSuggestions({ first }: Readonly<ChatSuggestionsProps>) {
                   hoverTone="ink"
                   className="h-auto min-h-11 justify-start gap-3.5 text-left text-sm font-normal whitespace-normal"
                 >
-                  <Icon size={18} className="shrink-0 text-ink-faint" />
+                  <Icon size={18} className="shrink-0" />
                   {prompt}
                 </GaiaButton>
               </m.div>

@@ -45,13 +45,17 @@ export function FirstStepsWidget() {
     return null;
   }
 
+  const isOpenChat = pathname.startsWith("/c/");
+  // At full height it would cover the message box on a laptop.
+  const isChat = isOpenChat || pathname === "/c";
+
   return (
     <aside
       aria-label="First steps"
       className={cn(
         "fixed right-4 z-40 hidden w-64 bg-card floats sm:block",
         // In a chat the message box reaches under it until the page is wide.
-        pathname.startsWith("/c/") ? "bottom-36 2xl:bottom-4" : "bottom-4",
+        isOpenChat ? "bottom-36 2xl:bottom-4" : "bottom-4",
         // Collapsed it is a single line of content, so it reads as a pill
         // rather than a panel with an empty body.
         collapsed ? "rounded-full px-4 py-2" : "rounded-3xl p-3",
@@ -147,7 +151,11 @@ export function FirstStepsWidget() {
                       : index * FIRST_STEPS_ROW_STAGGER_SECONDS,
                 }}
               >
-                <FirstStepRow step={step} onActivate={runStep} />
+                <FirstStepRow
+                  step={step}
+                  onActivate={runStep}
+                  isShort={isChat}
+                />
               </m.div>
             ))}
           </div>
