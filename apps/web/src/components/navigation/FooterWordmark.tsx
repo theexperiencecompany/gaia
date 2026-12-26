@@ -557,7 +557,7 @@ export function FooterWordmark() {
       />
       {/* Two stacked layers: the dots at rest, slightly see-through, and the
           solid white the click ripple brings with it as it travels. */}
-      <div className="relative">
+      <div className="relative mix-blend-overlay">
         {/* Reserved aspect ratio prevents layout shift before the first draw. */}
         <canvas
           ref={canvasRef}

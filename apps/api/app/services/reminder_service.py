@@ -39,7 +39,7 @@ from app.services.analytics_service import capture
 from app.services.scheduler_metrics import ScheduledTaskKind
 from app.services.scheduler_service import BaseSchedulerService
 from app.utils.cron_utils import get_next_run_time
-from app.utils.errors import ReminderNotArmedError
+from app.utils.errors import ReminderNotArmedError, ReminderRingsTwiceError
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_lock import DistributedLock
 from app.utils.schedule import InvalidScheduleError, validate_recurring_schedule
@@ -211,11 +211,46 @@ class ReminderScheduler(BaseSchedulerService):
             )
 
     async def update_reminder(self, reminder_id: str, update: ReminderUpdate, user_id: str) -> bool:
-        """Edit a reminder's fields; True when the user's reminder was found."""
+        """Edit a reminder's fields; True when the user's reminder was found.
+
+        Raises InvalidScheduleError or ReminderRingsTwiceError for a time its recurrence cannot keep.
+        """
+        current = await reminder_repository.get_for_user(reminder_id, user_id)
+        if current is None:
+            return False
+        self._fit_to_recurrence(current, update)
         updated = await self._apply_update(reminder_id, update, user_id)
         if updated:
             capture(UserId(user_id), ReminderUpdated())
         return updated
+
+    @staticmethod
+    def _fit_to_recurrence(current: ReminderDocument, update: ReminderUpdate) -> None:
+        """Make a repeating reminder's next fire and its recurrence agree: a new recurrence sets the next fire."""
+        repeat, moved_to = update.repeat or current.repeat, update.scheduled_at
+        new_repeat = update.repeat is not None and update.repeat != current.repeat
+        if repeat is None or (moved_to is None and not new_repeat):
+            return
+        # A stored schedule can predate the rule, and a move would set it going again.
+        validate_recurring_schedule(repeat)
+        zone = Timezone.parse_strict(update.timezone or current.timezone)
+        if moved_to is None:
+            update.scheduled_at = get_next_run_time(repeat, tz=zone)
+            return
+        old = current.scheduled_at
+        if new_repeat or old is None or current.status is not ReminderStatus.SCHEDULED:
+            return
+        if get_next_run_time(repeat, moved_to, zone) <= old:
+            this, following = (
+                f"{at.astimezone(zone.tzinfo):%Y-%m-%d %H:%M:%S}"
+                for at in (moved_to, get_next_run_time(repeat, old, zone))
+            )
+            raise ReminderRingsTwiceError(
+                message=f"Not moved: it repeats, so it would ring at {this} and again at its usual time",
+                fix="To change every run, send repeat alone. To move only this run, set its "
+                f"scheduled_at to {following} and create a one-off reminder for {this}.",
+                status_code=409,
+            )
 
     async def pause(self, reminder_id: str, user_id: str) -> bool:
         """Pause the user's reminder; True when it was found."""
@@ -248,13 +283,10 @@ class ReminderScheduler(BaseSchedulerService):
 
         log.info("Updated reminder", reminder_id=reminder_id)
 
-        # If scheduled_at was updated, reschedule the task. ``model_fields_set``
-        # is what the old dict's `"key" in update_data` checked — a field the
-        # caller never touched must not trigger a reschedule.
-        touched = update.model_fields_set
-        if "scheduled_at" in touched and "status" in touched:
-            if update.status == ReminderStatus.SCHEDULED and update.scheduled_at is not None:
-                await self.reschedule_task(reminder_id, new_scheduled_at=update.scheduled_at)
+        # A job is stamped with the time it was armed for and refused at any other, so a
+        # moved reminder with no new job would never fire.
+        if update.scheduled_at is not None and updated.status == ReminderStatus.SCHEDULED:
+            await self.reschedule_task(reminder_id, new_scheduled_at=update.scheduled_at)
 
         return True
 

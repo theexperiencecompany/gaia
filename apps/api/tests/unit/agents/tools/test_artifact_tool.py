@@ -13,6 +13,7 @@ import time_machine
 
 from app.agents.tools import artifact_tool
 from app.agents.tools.artifact_tool import _DeltaBatcher
+from app.constants.llm import FINISH_ACTION_RESULT_MAX_CHARS
 from app.constants.openui_artifacts import (
     ARTIFACT_DELTA_FLUSH_CHARS,
     ARTIFACT_DELTA_FLUSH_SECONDS,
@@ -25,6 +26,7 @@ from app.models.openui_artifact_models import (
     ArtifactStreamHeader,
 )
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
+from app.models.workflow_execution_models import build_result_digest
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.openui_artifacts.create import ArtifactCreationError
 from app.services.openui_artifacts.generate import ArtifactRequest
@@ -194,10 +196,14 @@ class TestCreateArtifact:
             RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id="a1")
         )
         assert result == (
-            'Created the report "Q3 plan". The user sees it as a card in chat and can open it '
-            f"there; do not repeat its contents in your reply. {LINK_NOTE} Its link: {placeholder}"
+            'Created the report "Q3 plan". '
+            f"Its link: {placeholder} {LINK_NOTE} The user sees it as a card in chat and can open "
+            "it there; do not repeat its contents in your reply."
         )
         assert "abcdefghijk" not in result
+        # A finish beside this call reports a digest of the answer, which keeps the link.
+        long_title = result.replace("Q3 plan", "plan " * 90)
+        assert placeholder in build_result_digest(long_title, FINISH_ACTION_RESULT_MAX_CHARS)
 
     async def test_an_artifact_without_a_link_says_nothing_of_one(self, writer: MagicMock) -> None:
         with (
@@ -257,7 +263,7 @@ class TestCreateArtifact:
         assert "artifact_id" not in done[ARTIFACT_DONE_EVENT]
         link.assert_not_awaited()
         lines = result.splitlines()
-        assert lines[0] == "The report could not be made (validation)."
+        assert lines[0] == "Error: the report could not be made (validation)."
         assert lines[1:] == [f"- problem {i}" for i in range(10)]
 
     async def test_a_stopped_run_ends_its_streaming_card_as_stopped(

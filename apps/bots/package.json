@@ -19,7 +19,7 @@
     "discord.js": "^14.26.5",
     "grammy": "^1.44.0",
     "hono": "^4.13.27",
-    "spectrum-ts": "^12.7.0",
+    "spectrum-ts": "^12.19.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.8",
     "vitest": "^5.0.5",

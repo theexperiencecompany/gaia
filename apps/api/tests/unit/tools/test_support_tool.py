@@ -139,7 +139,7 @@ class TestCreateSupportTicket:
             title="Test",
             description="A test description for the ticket.",
         )
-        assert "not found" in result.lower()
+        assert result.startswith("Error: user not found")
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.user_service")
@@ -171,7 +171,7 @@ class TestCreateSupportTicket:
             title="Test",
             description="A test description for the ticket.",
         )
-        assert result.startswith("Could not prepare your support ticket:")
+        assert result.startswith("Error: could not prepare your support ticket:")
         assert "DB down" in result
 
     @patch(f"{MODULE}.current_stream_writer")

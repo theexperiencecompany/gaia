@@ -59,6 +59,7 @@ COMMS_GRAPH_NODES = {
     "tools",
     FINISH_TASK_NAME,
     "reject_unbound_tools",
+    "finish_after_actions",
     "end_graph_hooks",
 }
 

@@ -20,6 +20,7 @@ from app.models.reminder_models import (
     StaticReminderPayload,
 )
 from app.models.scheduler_models import ScheduledTaskStatus
+from app.utils.errors import ReminderRingsTwiceError
 from tests.conftest import FAKE_USER
 from tests.helpers import captured_wide_event, last_await
 
@@ -236,6 +237,17 @@ class TestUpdateReminder:
                 json={"payload": {"title": "X", "body": "Y"}},
             )
         assert resp.status_code == 500
+
+    async def test_a_refused_move_says_why_instead_of_failing(self, client: AsyncClient) -> None:
+        refused = ReminderRingsTwiceError(message="Not moved", fix="Send repeat.", status_code=409)
+        with patch(
+            "app.api.v1.endpoints.reminders.reminder_scheduler.update_reminder",
+            new_callable=AsyncMock,
+            side_effect=refused,
+        ):
+            response = await client.put(f"{API}/rem_1", json={"max_occurrences": 2})
+
+        assert (response.status_code, response.json()["message"]) == (409, "Not moved")
 
     async def test_update_reminder_requires_auth(self, unauthed_client: AsyncClient) -> None:
         resp = await unauthed_client.put(

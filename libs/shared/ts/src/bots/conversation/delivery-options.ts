@@ -12,7 +12,8 @@ export const STREAMING_DEFAULTS: Record<PlatformName, StreamingOptions> = {
   slack: { editIntervalMs: 1500, streaming: true, platform: "slack" },
   telegram: { editIntervalMs: 1000, streaming: true, platform: "telegram" },
   whatsapp: { editIntervalMs: 2000, streaming: false, platform: "whatsapp" },
-  imessage: { editIntervalMs: 2000, streaming: false, platform: "imessage" },
+  // Paces only a browser run's card: every update of it notifies the user.
+  imessage: { editIntervalMs: 10_000, streaming: false, platform: "imessage" },
 };
 
 /** The reopen of a platform that sends each message final: no follow there leaves one mid-bubble. */

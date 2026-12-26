@@ -80,7 +80,6 @@
     text-wrap: balance;
     font-size: 17px;
     letter-spacing: -0.011em;
-    color: #eaf5ff;
   }
 
   .slot {
@@ -289,7 +288,8 @@
     background:
       radial-gradient(46rem 32rem at 50% 58%, #1577ba57, transparent 70%),
       radial-gradient(60rem 40rem at 88% 0%, #2f6fd033, transparent 70%), #06121e;
-    transition: opacity 0.6s;
+    /* Whole until the drawing covers it: two half-faded cards let the white page through. */
+    transition: opacity 0s 0.6s;
   }
 
   .still .glass {

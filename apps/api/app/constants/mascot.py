@@ -9,6 +9,8 @@ from enum import StrEnum
 from typing import Final
 
 MASCOT_NAME_MAX_LENGTH: Final = 24
+#: What an unrenamed GAIA is called.
+MASCOT_DEFAULT_NAME: Final = "GAIA"
 
 
 class MascotSkin(StrEnum):
