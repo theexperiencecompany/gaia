@@ -316,6 +316,10 @@ LLM_FIRST_CHUNK_DEADLINE_SECONDS = 45
 # Longest silence between two chunks of one streaming reply; a healthy high-effort
 # reply's longest measured gap was 24 s (see DEV_LLM_READ_TIMEOUT_SECONDS).
 LLM_CHUNK_IDLE_DEADLINE_SECONDS = 60
+# Longest an unstreamed call may take to answer, whole. The slowest of 11,360 real answers in 30
+# days took 123 s (24,000 tokens); the 7 past 180 s were hung calls, one of them for 54 tokens.
+# Half the ceiling above, so a second attempt still fits.
+LLM_REPLY_DEADLINE_SECONDS = 150
 
 # Near-deterministic default for every LLM call; creative tasks opt into more
 # variation via resolve_model(temperature=...).
