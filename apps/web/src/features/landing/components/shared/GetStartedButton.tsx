@@ -2,44 +2,27 @@
 
 import type { ReactNode } from "react";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { RaisedButton } from "@/components/ui/raised-button";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { buttonVariants } from "@/components/shared/buttonVariants";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { track } from "@/lib/analytics";
 
+/** The main button of a public page: to sign-up, or into the app for someone signed in. */
 export default function GetStartedButton({
-  small_text = false,
   text = "Get Started",
-  btnColor = "#00bbff",
-  classname = "",
-  href = signupCtaHref(),
+  size = "md",
 }: Readonly<{
-  small_text?: boolean;
   text?: ReactNode;
-  btnColor?: string;
-  classname?: string;
-  href?: string;
+  size?: "md" | "lg";
 }>) {
   return (
-    <div className="relative z-2 flex flex-col items-center gap-4 group">
-      <SiteLink href={href}>
-        <RaisedButton
-          className={`rounded-xl ${classname} before:rounded-xl duration-400 ease-out group shadow-black hover:scale-110`}
-          color={btnColor}
-          onClick={() => {
-            track("cta:get_started_clicked", {
-              has_small_text: small_text,
-            });
-          }}
-        >
-          <span className="px-3">{text}</span>
-        </RaisedButton>
-      </SiteLink>
-
-      {small_text && (
-        <div className="text-xs font-light text-black">
-          Secure payment · Cancel anytime.
-        </div>
-      )}
-    </div>
+    <SiteLink
+      href={SIGNUP_PATH}
+      className={buttonVariants({ variant: "primary", size })}
+      onClick={() =>
+        track("cta:get_started_clicked", { has_small_text: false })
+      }
+    >
+      {text}
+    </SiteLink>
   );
 }

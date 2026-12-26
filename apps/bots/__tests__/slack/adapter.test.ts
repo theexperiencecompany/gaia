@@ -69,6 +69,7 @@ vi.mock("@gaia/shared/bots", async () => {
     recordBotFailure: actual.recordBotFailure,
     // The real file mapping and capped download, so the inbound-file tests
     // pin what production sends the pipeline and how it fetches.
+    slackMention: actual.slackMention,
     mediaKindFromMime: actual.mediaKindFromMime,
     fetchBytesCapped: actual.fetchBytesCapped,
     unfetchableMediaMessage: actual.unfetchableMediaMessage,
@@ -87,7 +88,7 @@ vi.mock("@gaia/shared/bots", async () => {
 // ---------------------------------------------------------------------------
 
 import type { OutboundFile, ReactionOutcome } from "@gaia/shared/bots";
-import { SlackAdapter } from "../../slack/src/adapter";
+import { SlackAdapter, type SlackInbound } from "../../slack/src/adapter";
 import { captureBotEvents } from "../shared/helpers/capture-bot-event";
 import {
   lastAuthHandler,
@@ -361,12 +362,7 @@ type SlackPoster = {
   app: { client: ReturnType<typeof makeSlackClient> };
   postSlackMessage: (
     client: ReturnType<typeof makeSlackClient>,
-    channelId: string,
-    userId: string,
-    message: string,
-    isDm: boolean,
-    receivedAt: number,
-    inboundTs?: string,
+    inbound: SlackInbound,
   ) => Promise<void>;
 };
 
@@ -384,15 +380,14 @@ describe("SlackAdapter - postSlackMessage", () => {
   });
 
   it("posts the request with the inbound ts as the platform message id", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "D123",
-      "U456",
-      "Plan my day",
-      true,
-      RECEIVED_AT,
-      "111.222",
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "D123",
+      userId: "U456",
+      message: "Plan my day",
+      isDm: true,
+      receivedAt: RECEIVED_AT,
+      inboundTs: "111.222",
+    });
 
     expect(postAndFollowSpy).toHaveBeenCalledExactlyOnceWith(
       {
@@ -409,15 +404,32 @@ describe("SlackAdapter - postSlackMessage", () => {
     );
   });
 
+  it.each([
+    { channelId: "C789", isDm: false, replyPrefix: "<@U456> " },
+    { channelId: "D123", isDm: true, replyPrefix: undefined },
+  ])(
+    "names the asker in replies to $channelId only outside a DM",
+    async ({ channelId, isDm, replyPrefix }) => {
+      await adapter.postSlackMessage(eventClient, {
+        channelId,
+        userId: "U456",
+        message: "hi",
+        isDm,
+        receivedAt: RECEIVED_AT,
+      });
+
+      expect(lastSurface().replyPrefix).toBe(replyPrefix);
+    },
+  );
+
   it("posts an unquoted message without threading it", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "C789",
-      "U456",
-      "hi",
-      false,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "C789",
+      userId: "U456",
+      message: "hi",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+    });
 
     await lastSurface().send("the answer", null);
 
@@ -428,14 +440,13 @@ describe("SlackAdapter - postSlackMessage", () => {
   });
 
   it("posts a quoted reply in the thread and broadcasts it to the channel", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "C789",
-      "U456",
-      "hi",
-      false,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "C789",
+      userId: "U456",
+      message: "hi",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+    });
 
     await lastSurface().send("the answer", "111.222");
 
@@ -448,14 +459,13 @@ describe("SlackAdapter - postSlackMessage", () => {
   });
 
   it("edits the message it posted by its ts", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "C789",
-      "U456",
-      "hi",
-      false,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "C789",
+      userId: "U456",
+      message: "hi",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+    });
 
     const sent = await lastSurface().send("draft", null);
     await sent.edit("final");
@@ -469,14 +479,13 @@ describe("SlackAdapter - postSlackMessage", () => {
 
   it("fails the send when Slack returns no ts", async () => {
     appClient.chat.postMessage.mockResolvedValueOnce({});
-    await adapter.postSlackMessage(
-      eventClient,
-      "C789",
-      "U456",
-      "hi",
-      false,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "C789",
+      userId: "U456",
+      message: "hi",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+    });
 
     await expect(lastSurface().send("the answer", null)).rejects.toThrow(
       "chat.postMessage returned no ts",
@@ -484,14 +493,13 @@ describe("SlackAdapter - postSlackMessage", () => {
   });
 
   it("marks the user's message with eyes while a reply is prepared, and takes the mark off once GAIA stops", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "C789",
-      "U456",
-      "hi",
-      false,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "C789",
+      userId: "U456",
+      message: "hi",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+    });
 
     const stopTyping = lastSurface().startTyping("111.222");
     stopTyping();
@@ -513,14 +521,13 @@ describe("SlackAdapter - postSlackMessage", () => {
   });
 
   it("shows no typing mark when there is no user message to put it on", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "C789",
-      "U456",
-      "hi",
-      false,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "C789",
+      userId: "U456",
+      message: "hi",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+    });
 
     lastSurface().startTyping(null)();
 
@@ -532,14 +539,13 @@ describe("SlackAdapter - postSlackMessage", () => {
     const react = vi
       .spyOn(adapter as unknown as SlackReactor, "reactToMessage")
       .mockResolvedValue("attached");
-    await adapter.postSlackMessage(
-      eventClient,
-      "D123",
-      "U456",
-      "hi",
-      true,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "D123",
+      userId: "U456",
+      message: "hi",
+      isDm: true,
+      receivedAt: RECEIVED_AT,
+    });
 
     await expect(lastSurface().react("111.222", "👍", "🔎")).resolves.toBe(
       "attached",
@@ -548,14 +554,13 @@ describe("SlackAdapter - postSlackMessage", () => {
   });
 
   it("sends the account link straight into a DM", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "D123",
-      "U456",
-      "hi",
-      true,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "D123",
+      userId: "U456",
+      message: "hi",
+      isDm: true,
+      receivedAt: RECEIVED_AT,
+    });
 
     await lastAuthHandler()("https://gaia.test/link");
 
@@ -567,14 +572,13 @@ describe("SlackAdapter - postSlackMessage", () => {
   });
 
   it("sends the account link as an ephemeral in a public channel", async () => {
-    await adapter.postSlackMessage(
-      eventClient,
-      "C789",
-      "U456",
-      "hi",
-      false,
-      RECEIVED_AT,
-    );
+    await adapter.postSlackMessage(eventClient, {
+      channelId: "C789",
+      userId: "U456",
+      message: "hi",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+    });
 
     await lastAuthHandler()("https://gaia.test/link");
 
@@ -845,7 +849,7 @@ describe("SlackAdapter - app_mention event handling", () => {
 
     expect(client.chat.postMessage).toHaveBeenCalledWith({
       channel: "C111",
-      text: "How can I help you?",
+      text: "<@U999> How can I help you?",
     });
     expect(postAndFollowSpy).not.toHaveBeenCalled();
   });

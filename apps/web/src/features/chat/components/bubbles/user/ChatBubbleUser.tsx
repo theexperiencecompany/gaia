@@ -143,10 +143,9 @@ export default function ChatBubbleUser({
   return (
     <div
       className={cn(
-        "group flex w-full justify-end gap-3",
+        "group flex w-full justify-end gap-3 [contain-intrinsic-size:0_80px] [content-visibility:auto]",
         isGroupedWithPrev && "mt-1.5",
       )}
-      style={{ contentVisibility: "auto", containIntrinsicSize: "0 80px" }}
     >
       <div className="flex flex-col items-end gap-1">
         {/* Bubble content + avatar aligned at bottom */}
@@ -178,7 +177,7 @@ export default function ChatBubbleUser({
                 {isEmojiOnly ? (
                   <div className={textClassName}>{text}</div>
                 ) : (
-                  <div className="max-w-[30vw] select-text text-[15px]">
+                  <div className="max-w-[30vw] select-text text-base">
                     <MarkdownRenderer
                       content={text}
                       isStreaming={loading}
@@ -193,14 +192,14 @@ export default function ChatBubbleUser({
           {!hideAvatar && (
             <div className="min-w-10">
               {!isGroupedWithNext && (
-                <Avatar className="rounded-full bg-black">
+                <Avatar className=" bg-void">
                   <AvatarImage
                     src={user?.picture ?? undefined}
                     alt="User Avatar"
                   />
                   <AvatarFallback>
                     <Image
-                      src={"/images/avatars/default.webp"}
+                      src={"/images/avatars/person.webp"}
                       width={35}
                       height={35}
                       alt="Default profile picture"

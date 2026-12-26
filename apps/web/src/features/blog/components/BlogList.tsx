@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 
 import type { BlogPostMeta } from "@/lib/blog";
 
@@ -29,9 +30,9 @@ export function BlogList({ blogs }: Readonly<BlogListProps>) {
       <BlogFilters blogs={blogs} onFilterChange={setFilteredBlogs} />
 
       {filtered.length > 0 ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {featured.length > 0 && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {featured.map((blog, index) => (
                 <BlogCard
                   key={blog.slug}
@@ -45,7 +46,7 @@ export function BlogList({ blogs }: Readonly<BlogListProps>) {
           )}
 
           {rest.length > 0 && (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {rest.map((blog, index) => (
                 <BlogCard
                   key={blog.slug}
@@ -59,9 +60,10 @@ export function BlogList({ blogs }: Readonly<BlogListProps>) {
           )}
         </div>
       ) : (
-        <p className="flex h-full items-center justify-center py-12 text-center text-zinc-400">
-          No posts found matching your filters.
-        </p>
+        <EmptyState
+          title="No posts match"
+          description="Try another topic, or clear the search."
+        />
       )}
     </>
   );

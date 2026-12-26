@@ -371,8 +371,9 @@ export async function setUpLocalName(
     if (recorded && recorded !== name) await removeAlias(entry, recorded);
     return name;
   }
+  const lastTried = hostnameOf(`${LOCAL_NAME}-${LAST_LOCAL_NAME_NUMBER}`);
   throw new Error(
-    `other computers on this network already use ${hostnameOf(LOCAL_NAME)} through ${hostnameOf(`${LOCAL_NAME}-${LAST_LOCAL_NAME_NUMBER}`)}`,
+    `other computers on this network already use ${hostnameOf(LOCAL_NAME)} through ${lastTried}`,
   );
 }
 

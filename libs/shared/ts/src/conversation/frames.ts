@@ -11,22 +11,14 @@ import type {
   ScreenUpdateFrame,
   StateFrame,
 } from "../api/generated";
-import {
-  ScreenItemSchema,
-  ToolTimelineSchema,
-  UnfoldedCardsSchema,
-} from "./entries";
+import { ScreenItemSchema } from "./entries";
 import { DISPLAY_STATE, FRAME_KIND } from "./kinds";
 
 /**
  * Zod mirror of the conversation event stream's frames, each tied to its generated
- * API type. A reply delta carries text for a bubble the server already split, or the
- * timeline the server folded the reply's cards to: whole from a server older than wire 2,
- * as the changes since the last one from wire 2.
+ * API type. A reply delta carries text for a bubble the server already split, or what
+ * changed in the timeline the server folded the reply's cards to.
  */
-
-/** The frame shapes this build reads, sent as the events route's wire parameter. */
-export const EVENTS_WIRE = 2;
 
 const index = z.number().int().min(0);
 
@@ -38,11 +30,6 @@ const ItemChangeSchema = z.object({
 
 const ReplyDeltaSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("bubble_text"), bubble: index, text: z.string() }),
-  z.object({
-    type: z.literal("cards"),
-    tool_data: UnfoldedCardsSchema,
-    timeline: ToolTimelineSchema,
-  }),
   z.object({ type: z.literal("timeline"), changes: z.array(ItemChangeSchema) }),
   z.object({
     type: z.literal("follow_up_actions"),

@@ -27,18 +27,19 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 
 import httpx
 from hypothesis import given, settings, strategies as st
 import pytest
-from redis import Redis
 
+from app.config.settings import settings as app_settings
 from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_PREFIX
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.plans import plan_repository
 from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
-from tests.helpers import pick_free_port, worker_redis_url
+from tests._harness.waits import until_blocking
+from tests._harness.worker_redis import worker_redis
+from tests.helpers import pick_free_port
 
 pytestmark = [
     pytest.mark.schemathesis,
@@ -87,7 +88,7 @@ def _operations_to_run(operation) -> bool:
     return key in SCOPED_OPERATIONS or FUZZ_FULL
 
 
-def _server_env(redis_url: str) -> dict[str, str]:
+def _server_env(redis_url: str, postgres_url: str) -> dict[str, str]:
     env = os.environ.copy()
     env.update(
         {
@@ -95,6 +96,7 @@ def _server_env(redis_url: str) -> dict[str, str]:
             "USE_REAL_SERVICES": "1",
             "DEV_AUTH_BYPASS_EMAIL": DEV_USER,
             "REDIS_URL": redis_url,
+            "POSTGRES_URL": postgres_url,
             "PYTHONUNBUFFERED": "1",
             "PYTHONPATH": str(API_ROOT),
             # The unit-test fake key would make the real server embed its catalog with Gemini at boot.
@@ -141,18 +143,20 @@ async def _drop_plan(plan_id: str) -> None:
 
 
 @pytest.fixture(scope="session")
-def _seeded_startup_requirements() -> Iterator[None]:
+def _seeded_startup_requirements(postgres_url: str) -> Iterator[None]:
     """Satisfy the app's own startup gate before booting it.
 
     startup_validation.py aborts boot when subscription_plans is empty; CI's Postgres is
     empty. Only an empty catalogue is seeded, and only the seeded row is removed afterwards.
     """
-    seeded = asyncio.run(run_with_postgres(_seed_a_plan()))
-    try:
-        yield
-    finally:
-        if seeded is not None:
-            asyncio.run(run_with_postgres(_drop_plan(seeded)))
+    with pytest.MonkeyPatch.context() as patches:
+        patches.setattr(app_settings, "POSTGRES_URL", postgres_url)
+        seeded = asyncio.run(run_with_postgres(_seed_a_plan()))
+        try:
+            yield
+        finally:
+            if seeded is not None:
+                asyncio.run(run_with_postgres(_drop_plan(seeded)))
 
 
 def _fail_if_parallel() -> None:
@@ -171,7 +175,9 @@ def _fail_if_parallel() -> None:
 
 
 @contextmanager
-def _uvicorn_process(log_path: Path, redis_url: str) -> Generator[subprocess.Popen[bytes]]:
+def _uvicorn_process(
+    log_path: Path, redis_url: str, postgres_url: str
+) -> Generator[subprocess.Popen[bytes]]:
     """Run the real app under uvicorn, terminated on the way out.
 
     Output goes to a file rather than subprocess.PIPE: nothing drains a pipe
@@ -191,7 +197,7 @@ def _uvicorn_process(log_path: Path, redis_url: str) -> Generator[subprocess.Pop
                 str(PORT),
             ],
             cwd=API_ROOT,
-            env=_server_env(redis_url),
+            env=_server_env(redis_url, postgres_url),
             stdout=log_file,
             stderr=subprocess.STDOUT,
         )
@@ -207,42 +213,48 @@ def _uvicorn_process(log_path: Path, redis_url: str) -> Generator[subprocess.Pop
 
 def _wait_until_serving(proc: subprocess.Popen[bytes], url: str, log_path: Path) -> None:
     """Poll /openapi.json until the server answers, or explain why it never did."""
-    deadline = time.monotonic() + BOOT_TIMEOUT
-    while time.monotonic() < deadline:
+
+    def serving() -> bool:
         if proc.poll() is not None:
             raise RuntimeError(
                 f"API server exited early (code {proc.returncode}):\n{_tail(log_path)}"
             )
         try:
-            if httpx.get(f"{url}/openapi.json", timeout=PROBE_TIMEOUT).status_code == 200:
-                return
+            return httpx.get(f"{url}/openapi.json", timeout=PROBE_TIMEOUT).status_code == 200
         except httpx.HTTPError:
-            pass
-        time.sleep(0.5)
-    raise RuntimeError(
-        f"API server did not become ready in {BOOT_TIMEOUT:.0f}s "
-        f"(raise SCHEMA_FUZZ_BOOT_TIMEOUT if the host is simply slow):"
-        f"\n{_tail(log_path)}"
+            return False
+
+    until_blocking(
+        serving,
+        "the API serving (raise SCHEMA_FUZZ_BOOT_TIMEOUT if the host is simply slow)",
+        within=BOOT_TIMEOUT,
+        every=0.5,
+        seen=lambda: _tail(log_path),
     )
 
 
 def _mint_dev_user(url: str, log_path: Path) -> str:
     """Create the user the dev-auth bypass authenticates every request as.
 
-    The bypass authenticates every request as DEV_USER; that user must exist
-    (the dev router is idempotent). Retries with backoff — the server
-    being up is already proven by the readiness poll.
+    That user must exist; the dev router is idempotent, so a failed attempt is made again.
     """
-    mint_error: Exception | None = None
-    for attempt in range(3):
+    failure: httpx.HTTPError | None = None
+
+    def minted() -> str | None:
+        nonlocal failure
         try:
             mint = httpx.post(f"{url}/api/v1/dev/users", json={"email": DEV_USER}, timeout=30)
             mint.raise_for_status()
-            return str(mint.json()["id"])
-        except (httpx.HTTPError, httpx.TimeoutException) as exc:
-            mint_error = exc
-            time.sleep(2 * (attempt + 1))
-    raise RuntimeError(f"could not mint dev user after 3 attempts: {mint_error}\n{_tail(log_path)}")
+        except httpx.HTTPError as exc:
+            failure = exc
+            return None
+        return str(mint.json()["id"])
+
+    user_id = until_blocking(
+        minted, "the dev user", within=60, every=2, seen=lambda: f"{failure!r}\n{_tail(log_path)}"
+    )
+    assert user_id is not None
+    return user_id
 
 
 @contextmanager
@@ -256,33 +268,38 @@ def _pro_subscription(url: str, redis_url: str) -> Generator[None]:
     seeded = httpx.post(f"{url}/api/v1/dev/seed", json={"email": DEV_USER, "pro": True}, timeout=60)
     seeded.raise_for_status()
     fuzz_user_id = str(seeded.json()["user_id"])
-    redis_client = Redis.from_url(redis_url)
+    asyncio.run(_forget_plan(redis_url, fuzz_user_id))
     try:
-        redis_client.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{fuzz_user_id}")
         yield
     finally:
         httpx.delete(f"{url}/api/v1/dev/users/{DEV_USER}", timeout=60)
-        redis_client.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{fuzz_user_id}")
-        redis_client.close()
+        asyncio.run(_forget_plan(redis_url, fuzz_user_id))
+
+
+async def _forget_plan(redis_url: str, user_id: str) -> None:
+    client = worker_redis(redis_url)
+    try:
+        await client.delete(f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{user_id}")
+    finally:
+        await client.aclose()
 
 
 @pytest.fixture(scope="session")
-def live_api_url(_seeded_startup_requirements: None, redis_url: str) -> Iterator[str]:
+def live_api_url(
+    _seeded_startup_requirements: None, redis_url: str, postgres_url: str
+) -> Iterator[str]:
     """Boot the real API in a subprocess and wait until it serves /openapi.json."""
     _fail_if_parallel()
 
     log_dir = Path(tempfile.mkdtemp(prefix="schemathesis-server-"))
     log_path = log_dir / "server.log"
     url = f"http://127.0.0.1:{PORT}"
-    # DB 0 is shared by every lane on one Redis; its cache would hand this lane
-    # another lane's fuzz user, whose id is absent from this lane's database.
-    server_redis_url = worker_redis_url(redis_url)
 
     try:
-        with _uvicorn_process(log_path, server_redis_url) as proc:
+        with _uvicorn_process(log_path, redis_url, postgres_url) as proc:
             _wait_until_serving(proc, url, log_path)
             _mint_dev_user(url, log_path)
-            with _pro_subscription(url, server_redis_url):
+            with _pro_subscription(url, redis_url):
                 yield url
     finally:
         shutil.rmtree(log_dir, ignore_errors=True)

@@ -15,8 +15,6 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
-import os
-from pathlib import Path
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -27,7 +25,6 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
-from psycopg import AsyncConnection
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -66,7 +63,7 @@ from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
-from tests._harness.context_sources import unhurried_context_sections
+from tests._harness.context_sources import unhurried_context
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
@@ -77,51 +74,29 @@ from tests.e2e._harness.step_stack import (
     OpenStack,
     Stack,
 )
-from tests.helpers import BindableToolsFakeModel, pg_advisory_lock, worker_redis_url
+from tests.helpers import BindableToolsFakeModel
 from tests.integration.real.db_fixtures import (
+    checkpointer_manager,
+    memory_saver,
+    pg_checkpointer,
     pg_engine,
     postgres_url,
     real_redis,
     redis_url,
 )
-from tests.real_services import mark_real_services
 
 # Imported to register the fixtures for this directory; `__all__` marks them as
 # a deliberate re-export (same pattern as tests/integration/real/conftest.py).
 __all__ = [
+    "checkpointer_manager",
+    "memory_saver",
+    "pg_checkpointer",
     "pg_engine",
     "postgres_url",
     "real_redis",
     "redis_url",
+    "unhurried_context",
 ]
-
-_USE_REAL_SERVICES = os.environ.get("USE_REAL_SERVICES", "0") == "1"
-_POSTGRES_URL = os.environ.get("DATABASE_URL", "")
-
-
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Put the e2e files that need real Postgres/Redis behind the real-services gate.
-
-    These are the only e2e files that request the real-infra fixtures from
-    tests/integration/real/db_fixtures (verified by grep): the HIL journeys and
-    the trigger-dispatch fan-out. Everything else in this directory runs hermetic
-    with MemorySaver + fake LLM.
-    """
-
-    real_infra_files = {
-        "test_hil_barrier_e2e.py",
-        "test_hil_spawn_e2e.py",
-        "test_todo_trigger_dispatch_e2e.py",
-        "test_tracked_todo_chat_e2e.py",
-        "test_work_made_handoff_e2e.py",
-        "test_workflow_fire_handoff_e2e.py",
-    }
-    dir_root = Path(__file__).resolve().parent
-    mark_real_services(
-        item
-        for item in items
-        if item.path.is_relative_to(dir_root) and item.path.name in real_infra_files
-    )
 
 
 def build_gaia_test_graph(
@@ -154,42 +129,6 @@ def build_gaia_test_graph(
     resolved_store = store or InMemoryStore()
     resolved_checkpointer = checkpointer or MemorySaver()
     return builder.compile(checkpointer=resolved_checkpointer, store=resolved_store)
-
-
-@pytest.fixture
-async def memory_saver():
-    """LangGraph checkpointer.
-
-    Returns AsyncPostgresSaver backed by real Postgres when USE_REAL_SERVICES=1
-    (CI), otherwise falls back to in-process MemorySaver.
-    Each test gets a fresh pool so thread-scoped state never leaks between tests.
-    """
-    if _USE_REAL_SERVICES:
-        from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-        from psycopg_pool import AsyncConnectionPool
-
-        pool = AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
-            conninfo=_POSTGRES_URL,
-            min_size=1,
-            max_size=3,
-            kwargs={"autocommit": True, "prepare_threshold": 0},
-            open=False,
-        )
-        await pool.open(wait=True, timeout=30)
-        checkpointer = AsyncPostgresSaver(conn=pool)
-        async with pg_advisory_lock(_POSTGRES_URL):
-            await checkpointer.setup()
-        yield checkpointer
-        await pool.close()
-    else:
-        yield MemorySaver()
-
-
-@pytest.fixture(autouse=True)
-def unhurried_context() -> Iterator[None]:
-    """Sections read real stores here, and a loaded runner overran their budgets and dropped them."""
-    with unhurried_context_sections():
-        yield
 
 
 @pytest.fixture
@@ -240,16 +179,6 @@ def make_node_config(user_id: str | None = None, thread_id: str | None = None) -
 
 
 @pytest.fixture
-async def checkpointer(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
-    """Yield the app's own checkpointer manager on the real Postgres, as every graph and the reset reach it."""
-    manager = await CheckpointerManager(conninfo=postgres_url, max_pool_size=4).setup()
-    try:
-        yield manager
-    finally:
-        await manager.close()
-
-
-@pytest.fixture
 async def owner(pg_engine: AsyncEngine, test_app: FastAPI) -> AsyncIterator[AuthenticatedUser]:
     """Sign the HTTP client in as a just-signed-up user of this test's own.
 
@@ -296,7 +225,7 @@ def offline_todo_seams() -> Iterator[None]:
 
 @pytest.fixture
 def open_stack(
-    checkpointer: CheckpointerManager,
+    checkpointer_manager: CheckpointerManager,
     real_redis: Any,
     real_tool_registry: Any,
     owner: AuthenticatedUser,
@@ -308,15 +237,20 @@ def open_stack(
     async def opened(
         *,
         executor: Sequence[Any] | StreamingScriptedModel,
-        comms: Sequence[Any] = (),
+        comms: Sequence[Any] | StreamingScriptedModel = (),
+        replays: bool = True,
     ) -> AsyncGenerator[Stack]:
         built = Stack(
-            checkpointer=checkpointer,
+            checkpointer=checkpointer_manager,
             executor_model=executor
             if isinstance(executor, StreamingScriptedModel)
             else streaming_model(executor),
-            comms_model=streaming_model(comms),
+            comms_model=comms
+            if isinstance(comms, StreamingScriptedModel)
+            else streaming_model(comms),
         )
+
+        built.executor_model.replays = built.comms_model.replays = replays
 
         async def record_push(_user_id: str, event: dict[str, Any]) -> None:
             built.pushed.append(event)
@@ -330,7 +264,7 @@ def open_stack(
         )
         memory.recall = AsyncMock(return_value=MagicMock(entries=[], episodes=[]))
         memory.retain = AsyncMock()
-        the_checkpointer = AsyncMock(return_value=checkpointer)
+        the_checkpointer = AsyncMock(return_value=checkpointer_manager)
 
         async with AsyncExitStack() as stack:
             for patcher in (
@@ -381,6 +315,8 @@ def open_stack(
             finally:
                 # Inside the patches: nothing a run left going may reach the real services.
                 await drain_background_runs()
+            assert built.executor_model.unscripted == []
+            assert built.comms_model.unscripted == []
 
     return opened
 
@@ -388,7 +324,7 @@ def open_stack(
 @pytest.fixture
 async def worker_pool(redis_url: str) -> AsyncIterator[ArqRedis]:
     """Install a real ArqRedis on the test's Redis as the worker pool, as enqueue and the run lock reach it."""
-    pool = ArqRedis.from_url(worker_redis_url(redis_url))
+    pool = ArqRedis.from_url(redis_url)
     with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
         yield pool
     await pool.aclose()

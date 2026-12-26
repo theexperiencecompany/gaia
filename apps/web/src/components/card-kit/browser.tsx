@@ -10,9 +10,9 @@ import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
 import { useBrowserPanel } from "@/features/browser/stores/browserPanelStore";
 import { BrowserLivePanel } from "@/features/chat/components/browser/BrowserLivePanel";
-import { LiveKeyboard } from "@/features/chat/components/bubbles/bot/LiveKeyboard";
 import { LivePreview } from "@/features/chat/components/bubbles/bot/LivePreview";
 import { LiveScreen } from "@/features/chat/components/bubbles/bot/LiveScreen";
+import { LiveTools } from "@/features/chat/components/bubbles/bot/LiveTools";
 import { useIsMobile } from "@/hooks/ui/useMobile";
 import { useLayoutSidebar } from "@/stores/layoutStore";
 
@@ -123,11 +123,11 @@ export function useHandoffView(
   );
   return {
     screen: isInline && view.socketUrl && (
-      <div className="mt-3 overflow-hidden rounded-xl bg-zinc-900">
+      <div className="mt-3 overflow-hidden rounded-xl bg-inset">
         <LiveScreen live={live} interactive />
         {isMobile && live.status === "live" && (
           <div className="px-3 py-2">
-            <LiveKeyboard live={live} />
+            <LiveTools live={live} />
           </div>
         )}
       </div>

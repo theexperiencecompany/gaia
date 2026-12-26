@@ -44,7 +44,7 @@
     {
       "feature": "Integrations",
       "gaia": "Gmail, Outlook, Google Calendar, Slack, Notion, GitHub, Linear, Todoist, Asana, HubSpot and more, plus custom MCP servers",
-      "competitor": "Notion, Todoist, Obsidian, ClickUp, Linear, Google Tasks, Microsoft To Do, Apple Reminders and Zapier"
+      "competitor": "Notion, Todoist, Obsidian, ClickUp, Linear, Google Tasks, Microsoft To Do, Apple Reminders, Zapier, plus an MCP server for Claude and ChatGPT"
     },
     {
       "feature": "Where you use it",

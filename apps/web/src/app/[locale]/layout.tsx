@@ -9,8 +9,8 @@ import { ChunkErrorRecovery } from "@/components/shared/ChunkErrorRecovery";
 import { prerenderedLocales } from "@/i18n/prerenderedLocales";
 import { routing } from "@/i18n/routing";
 import AnalyticsLayout from "@/layouts/AnalyticsLayout";
-import RootProviders from "@/layouts/RootProviders";
 import { siteConfig } from "@/lib/seo";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme/bootScript";
 
 const OG_LOCALE_MAP: Record<string, string> = {
   en: "en_US",
@@ -152,8 +152,13 @@ export default async function LocaleLayout({ children, params }: Props) {
   setRequestLocale(locale);
 
   return (
-    <html lang={locale} className={`${getAllFontVariables()} dark`}>
+    <html
+      lang={locale}
+      className={`${getAllFontVariables()} dark`}
+      suppressHydrationWarning
+    >
       <head>
+        <script>{THEME_BOOT_SCRIPT}</script>
         {/* The header/footer logo is rendered via next/image (which emits its
             own preload where appropriate) and sits below the fold, so a manual
             high-priority preload here only competed with the hero LCP image and
@@ -171,11 +176,9 @@ export default async function LocaleLayout({ children, params }: Props) {
           href="/blog/rss.xml"
         />
       </head>
-      <body className={`dark ${defaultFont.className}`}>
+      <body className={defaultFont.className}>
         <NextIntlClientProvider locale={locale} messages={{}}>
-          <div id="app-root">
-            <RootProviders>{children}</RootProviders>
-          </div>
+          <div id="app-root">{children}</div>
         </NextIntlClientProvider>
 
         <ChunkErrorRecovery />

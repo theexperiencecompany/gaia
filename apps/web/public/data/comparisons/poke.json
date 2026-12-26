@@ -3,7 +3,7 @@
   "name": "Poke",
   "domain": "poke.com",
   "tagline": "An AI assistant that lives in your text messages",
-  "description": "Poke is a personal assistant you text in Messages, WhatsApp or Telegram, connected to your email, calendar and apps. GAIA works from the same chat apps and adds web and desktop apps, workflows across your tools and source-available code.",
+  "description": "Poke is a personal assistant you text in Messages, Telegram or, in some markets, WhatsApp, connected to your email and apps. GAIA adds web and desktop apps and workflows.",
   "metaTitle": "Poke AI Alternatives: GAIA vs Poke, Side by Side",
   "metaDescription": "Poke lives in your texts. GAIA works in iMessage, WhatsApp and Telegram too, and adds web and desktop apps, triggered workflows and source-available code.",
   "keywords": [
@@ -19,7 +19,7 @@
     {
       "feature": "Core approach",
       "gaia": "A personal AI assistant you reach from chat apps, the web and the desktop, working across email, calendar, tasks and your other tools",
-      "competitor": "A text-based assistant from The Interaction Company, acquired by Cognition in July 2026; you reach it in Messages, WhatsApp and Telegram"
+      "competitor": "A text-based assistant from The Interaction Company, acquired by Cognition in July 2026; you reach it in Messages, Telegram, RCS and some WhatsApp markets"
     },
     {
       "feature": "Proactive automation",
@@ -49,7 +49,7 @@
     {
       "feature": "Where you use it",
       "gaia": "iMessage, WhatsApp, Telegram, Slack and Discord, plus a web app and a desktop app for macOS, Windows and Linux",
-      "competitor": "No app to install; everything happens in Messages, WhatsApp or Telegram"
+      "competitor": "No app needed; you text it in Messages, Telegram or RCS, or WhatsApp in some markets, with settings on the web"
     }
   ],
   "gaiaAdvantages": [

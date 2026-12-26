@@ -3,8 +3,11 @@
 import { Skeleton, Spinner } from "@heroui/react";
 import { Folder01Icon } from "@icons";
 import type { MemoryEntry, MemoryTreeNode } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useCallback, useEffect, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ChevronRight } from "@/components/shared/icons";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
@@ -54,18 +57,21 @@ export function MemoryTree({ onChanged }: MemoryTreeProps) {
 
   if (tree.length === 0) {
     return (
-      <div className="flex h-48 flex-col items-center justify-center gap-1 text-zinc-500">
-        <Folder01Icon className="mb-2 size-8 opacity-40" />
-        <p className="text-sm">No memories filed yet</p>
-        <p className="text-xs">
-          GAIA organizes what it learns about you into folders as you talk
-        </p>
-      </div>
+      <EmptyState
+        pose="folder"
+        title="No memories filed yet"
+        description="GAIA sorts what it learns about you into folders as you talk."
+      />
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-zinc-800 py-1">
+    <div
+      className={surfaceVariants({
+        pad: "none",
+        className: "overflow-hidden py-1",
+      })}
+    >
       {tree.map((node) => (
         <TreeFolder key={node.path} node={node} depth={0} actions={actions} />
       ))}
@@ -131,24 +137,23 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
 
   return (
     <div>
-      <button
-        type="button"
-        onClick={handleToggle}
-        className="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-white/5"
+      <Press
+        onPress={handleToggle}
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-tint"
         style={{ paddingLeft: `${16 + depth * 24}px` }}
       >
         <ChevronRight
           className={cn(
-            "size-4 shrink-0 text-zinc-500 transition-transform",
+            "size-4 shrink-0 text-ink-faint transition-transform",
             expanded && "rotate-90",
           )}
         />
-        <Folder01Icon className="size-4 shrink-0 text-zinc-400" />
-        <span className="min-w-0 flex-1 truncate text-sm text-zinc-100">
+        <Folder01Icon className="size-4 shrink-0 text-ink-muted" />
+        <span className="min-w-0 flex-1 truncate text-sm text-ink">
           {node.name}
         </span>
-        <span className="shrink-0 text-xs text-zinc-500">{node.count}</span>
-      </button>
+        <span className="shrink-0 text-xs text-ink-faint">{node.count}</span>
+      </Press>
 
       {expanded && (
         <div>
@@ -184,12 +189,13 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
           {memories?.length === 0 &&
             node.children.length === 0 &&
             !loadingMemories && (
-              <p
-                className="py-2 text-xs text-zinc-500"
-                style={{ paddingLeft: `${40 + depth * 24}px` }}
-              >
-                Nothing here yet
-              </p>
+              <div style={{ paddingLeft: `${40 + depth * 24}px` }}>
+                <EmptyState
+                  size="line"
+                  title="Nothing here yet"
+                  align="start"
+                />
+              </div>
             )}
         </div>
       )}

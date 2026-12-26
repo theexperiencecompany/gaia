@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS_PATH = `/settings/${DEFAULT_SECTION}`;
 
 export const VALID_SECTIONS = [
   "account",
+  "gaia",
   "profile",
   "linked-accounts",
   "mobile",

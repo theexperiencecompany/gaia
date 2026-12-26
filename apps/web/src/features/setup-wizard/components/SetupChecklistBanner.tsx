@@ -10,6 +10,7 @@
 "use client";
 
 import { Cancel01Icon, Wrench01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import { useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -48,7 +49,6 @@ function DismissButton({
 }>) {
   return (
     <GaiaButton
-      shape="pill"
       isIconOnly
       size="sm"
       variant="ghost"
@@ -66,8 +66,8 @@ function ChecklistLine({ item }: Readonly<{ item: SetupChecklistItem }>) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
       <p className="min-w-0 flex-1 truncate text-xs">
-        <span className="font-medium text-zinc-200">{item.title}</span>
-        <span className="hidden text-zinc-500 sm:inline">
+        <span className="font-medium text-ink">{item.title}</span>
+        <span className="hidden text-ink-faint sm:inline">
           {" "}
           {item.description}
         </span>
@@ -116,14 +116,19 @@ export function SetupChecklistBanner({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-zinc-800 px-3 py-2">
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "w-full max-w-2xl px-3 py-2",
+        })}
+      >
         <div className="flex items-center gap-3">
-          <Wrench01Icon size={16} className="shrink-0 text-zinc-400" />
+          <Wrench01Icon size={16} className="shrink-0 text-ink-muted" />
           {isSingle ? (
             <ChecklistLine item={onlyItem} />
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <p className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-200">
+              <p className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
                 {visible.length} setup steps left
               </p>
               <GaiaButton
@@ -155,7 +160,12 @@ export function SetupChecklistBanner({
             {visible.map((item) => (
               <li
                 key={item.key}
-                className="flex items-center gap-1 rounded-xl bg-zinc-900 py-1.5 pr-1.5 pl-3"
+                className={surfaceVariants({
+                  tone: "inset",
+                  size: "sm",
+                  pad: "none",
+                  className: "flex items-center gap-1 py-1.5 pr-1.5 pl-3",
+                })}
               >
                 <ChecklistLine item={item} />
                 <DismissButton

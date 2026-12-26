@@ -39,8 +39,8 @@ vi.mock("@/lib/toast", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+import { FIRST_JOB_PROMPT } from "@shared/chat";
 import { FirstStepsCard } from "@/features/first-steps/components/FirstStepsCard";
-import { SAY_HI_PROMPT } from "@/features/first-steps/constants";
 import type { FirstStepsResponse } from "@/types/features/firstStepsTypes";
 
 const TWO_DONE: FirstStepsResponse = {
@@ -114,7 +114,7 @@ describe("FirstStepsCard", () => {
 
     fireEvent.click(screen.getByText("Say hi"));
 
-    expect(appendToInput).toHaveBeenCalledWith(SAY_HI_PROMPT);
+    expect(appendToInput).toHaveBeenCalledWith(FIRST_JOB_PROMPT);
     // `appendToInput` owns the hop to /c; a router push here would be a
     // second navigation for one click.
     expect(push).not.toHaveBeenCalled();

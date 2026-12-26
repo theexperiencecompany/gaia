@@ -37,6 +37,7 @@ from app.services.sandbox.local_sandbox import (
     pop_local_sandbox,
 )
 from app.services.storage.juicefs import user_workspace_path
+from tests._harness.waits import until
 
 pytestmark = pytest.mark.skipif(
     shutil.which("docker") is None, reason="requires the docker CLI + daemon"
@@ -441,6 +442,8 @@ async def test_an_ephemeral_sandbox_is_removed_when_the_work_in_it_raises() -> N
 async def test_an_ephemeral_container_ends_itself_when_its_lifetime_runs_out() -> None:
     sandbox = local_sandbox.EphemeralDockerSandbox(_uid(), lifetime_seconds=2)
     await sandbox.ensure_started()
-    await asyncio.sleep(6)
 
-    assert (await sandbox._container_state()).exists is False
+    async def gone() -> bool:
+        return not (await sandbox._container_state()).exists
+
+    await until(gone, "the container ending itself", within=30)

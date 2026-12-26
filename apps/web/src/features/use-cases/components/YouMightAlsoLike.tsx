@@ -11,9 +11,9 @@ export function YouMightAlsoLike({ workflows }: YouMightAlsoLikeProps) {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="my-20 border border-t border-zinc-900" />
+      <div className="my-20 border border-t border-line" />
       <div className="mx-auto space-y-6">
-        <h2 className="mx-auto text-center font-serif text-6xl font-normal text-foreground">
+        <h2 className="title-section mx-auto text-center">
           You might also like
         </h2>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">

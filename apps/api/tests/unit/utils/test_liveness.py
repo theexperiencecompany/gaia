@@ -42,7 +42,10 @@ async def test_a_lapsed_liveness_stops_its_holder_and_says_so() -> None:
 
 
 async def test_the_beat_stops_once_its_holder_ends() -> None:
+    proven = asyncio.Event()
+
     async def alive() -> bool:
+        proven.set()
         return True
 
     beats: list[asyncio.Task[None]] = []
@@ -58,7 +61,7 @@ async def test_the_beat_stops_once_its_holder_ends() -> None:
                 context={},
             )
         )
-        await asyncio.sleep(0.01)
+        await proven.wait()
 
     await asyncio.create_task(holder())
     (beat,) = beats

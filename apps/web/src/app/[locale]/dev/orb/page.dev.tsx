@@ -12,23 +12,21 @@ export default function OrbDevPage() {
   const [large, setLarge] = useState(false);
 
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-10 bg-[#111111]">
+    <div className="flex h-screen flex-col items-center justify-center gap-10 bg-page">
       <GaiaOrb state={state} className={large ? "size-[28rem]" : "size-48"} />
 
       <div className="flex items-center gap-2">
         {STATES.map((s) => (
           <GaiaButton
-            shape="pill"
             key={s}
             size="sm"
-            variant={state === s ? "primary" : "tertiary"}
+            variant={state === s ? "primary" : "default-soft"}
             onPress={() => setState(s)}
           >
             {s}
           </GaiaButton>
         ))}
         <GaiaButton
-          shape="pill"
           size="sm"
           variant="default-soft"
           onPress={() => setLarge((v) => !v)}
@@ -36,7 +34,7 @@ export default function OrbDevPage() {
           {large ? "small" : "large"}
         </GaiaButton>
       </div>
-      <p className="font-mono text-xs text-zinc-500">
+      <p className="font-mono text-xs text-ink-faint">
         /dev/orb: GaiaOrb WebGL2 shader playground
       </p>
     </div>

@@ -46,6 +46,8 @@ from app.services.mcp.mcp_oauth import build_oauth_auth_url
 from app.services.wait_service import wait_for_user
 from shared.py.wide_events import log
 
+RECONNECT_BUTTON = "reconnect button"
+
 
 def _current_run() -> AgentConfigurableView | None:
     """Read the active graph run's configurable (source category, execution mode).
@@ -121,7 +123,7 @@ def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _A
             f"in again. {ACCOUNT_NEEDS_RECONNECT_HINT}",
             verb="reconnect",
             gap=f"the {name} account {account} lost its connection",
-            button="reconnect button",
+            button=RECONNECT_BUTTON,
         )
     if mode is ConnectMode.ADD_ACCOUNT:
         return _Ask(
@@ -137,7 +139,7 @@ def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _A
             "reconnect to refresh access.",
             verb="reconnect",
             gap=f"the {name} connection needs a refresh",
-            button="reconnect button",
+            button=RECONNECT_BUTTON,
         )
     if expired:
         return _Ask(
@@ -146,7 +148,7 @@ def _ask(mode: ConnectMode, expired: bool, name: str, account: str | None) -> _A
             f"{name} for the first time.",
             verb="reconnect",
             gap=f"the {name} connection expired",
-            button="reconnect button",
+            button=RECONNECT_BUTTON,
         )
     return _Ask(
         lead=f"{name} needs to be connected.",

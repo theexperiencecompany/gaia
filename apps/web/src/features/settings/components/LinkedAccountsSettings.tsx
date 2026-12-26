@@ -89,15 +89,18 @@ export default function LinkedAccountsSettings() {
                       isIconOnly
                       size="sm"
                       variant="ghost"
+                      tone="muted"
                       aria-label={`More for ${name}`}
                       isDisabled={isLoading || connectingPlatform != null}
                     >
-                      <MoreHorizontalIcon className="size-4 text-zinc-400" />
+                      <MoreHorizontalIcon className="size-4" />
                     </GaiaButton>
                     <DropdownPopover placement="bottom end">
                       <DropdownMenu
                         aria-label={`${name} actions`}
-                        onAction={() => void disconnect(platform)}
+                        onAction={() => {
+                          disconnect(platform);
+                        }}
                       >
                         <DropdownItem
                           id="disconnect"
@@ -119,7 +122,7 @@ export default function LinkedAccountsSettings() {
                     </Chip>
                   )}
                   <GaiaButton
-                    variant="accent-soft"
+                    variant="default-soft"
                     size="sm"
                     aria-label={`Connect ${name}`}
                     onPress={() => connect(platform)}
@@ -138,11 +141,11 @@ export default function LinkedAccountsSettings() {
 
       <SettingsSection title="How it works">
         <div className="px-4 py-3.5">
-          <ul className="list-disc space-y-1.5 pl-4 text-sm text-zinc-400 marker:text-zinc-600">
+          <ul className="list-disc space-y-1.5 pl-4 text-sm text-ink-muted marker:text-ink-ghost">
             <li>Connect your account using the button above</li>
             <li>
               Use{" "}
-              <code className="rounded bg-zinc-800 px-1 py-0.5 text-xs text-zinc-300">
+              <code className="rounded bg-card px-1 py-0.5 text-xs text-ink-body">
                 /gaia
               </code>{" "}
               in Discord or Slack, or just message the Telegram, WhatsApp, or

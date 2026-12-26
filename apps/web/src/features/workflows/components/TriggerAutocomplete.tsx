@@ -1,14 +1,8 @@
-import {
-  ComboBox,
-  EmptyState,
-  Header,
-  Label,
-  ListBox,
-  Skeleton,
-} from "@heroui/react";
+import { ComboBox, Header, Label, ListBox, Skeleton } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { ComboBoxInput } from "@/components/shared/ComboBoxInput";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
@@ -45,7 +39,7 @@ function renderTriggerSections(
     })
     .map(([integrationId, schemas]) => (
       <ListBox.Section key={integrationId} id={integrationId}>
-        <Header className={toneVariants({ tone: "faint", className: "py-1" })}>
+        <Header className={toneVariants({ tone: "faint" })}>
           {formatIntegrationName(integrationId)}
         </Header>
         {(schemas || []).map((schema) => (
@@ -62,7 +56,7 @@ function renderTriggerSections(
             })}
             <div className="flex flex-col">
               <span className="text-sm">{schema.name}</span>
-              <span className="text-xs text-zinc-500 group-data-[hover=true]:text-zinc-300">
+              <span className="text-xs text-ink-faint group-data-[hover=true]:text-ink-body">
                 {schema.description}
               </span>
             </div>
@@ -153,12 +147,10 @@ export function TriggerAutocomplete({
           <ListBox
             aria-label="Triggers"
             className={
-              Object.keys(groupedTriggers).length > 2
-                ? "min-h-[300px]"
-                : "h-fit"
+              Object.keys(groupedTriggers).length > 2 ? "min-h-75" : "h-fit"
             }
             renderEmptyState={() => (
-              <EmptyState>No matching triggers found.</EmptyState>
+              <EmptyState size="line" title="No triggers match" />
             )}
           >
             {renderTriggerSections(groupedTriggers, integrationStatusMap)}
@@ -167,7 +159,7 @@ export function TriggerAutocomplete({
       </ComboBox>
 
       {selectedSchema && (
-        <p className="px-1 text-xs text-zinc-500">
+        <p className="px-1 text-xs text-ink-faint">
           {selectedSchema.description}
         </p>
       )}

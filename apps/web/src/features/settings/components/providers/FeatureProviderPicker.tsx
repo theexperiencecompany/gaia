@@ -82,7 +82,7 @@ export function FeatureProviderPicker({
     credentials = (
       <LinkButton
         href={managedAt.href}
-        variant="secondary"
+        variant="default-soft"
         size="sm"
         className="self-start"
       >
@@ -141,7 +141,7 @@ export function FeatureProviderPicker({
                       />
                       {picked.label}
                       {stateLabel(picked) && (
-                        <span className="text-xs text-zinc-500">
+                        <span className="text-xs text-ink-faint">
                           {stateLabel(picked)}
                         </span>
                       )}
@@ -166,7 +166,7 @@ export function FeatureProviderPicker({
                       <span className="flex flex-col items-start">
                         <span>{row.label}</span>
                         {stateLabel(row) && (
-                          <span className="text-xs text-zinc-500">
+                          <span className="text-xs text-ink-faint">
                             {stateLabel(row)}
                           </span>
                         )}
@@ -199,8 +199,8 @@ function UnavailableNotice({ group }: Readonly<{ group: FeatureGroup }>) {
   }
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-sm text-zinc-100">Not available on this instance</p>
-      <p className="text-xs text-zinc-500">{gap.reason}</p>
+      <p className="text-sm text-ink">Not available on this instance</p>
+      <p className="text-xs text-ink-faint">{gap.reason}</p>
       <HeroLink
         href={gap.docs_url}
         target="_blank"
@@ -225,8 +225,8 @@ function SingleProviderHeader({
     <div className="flex items-center gap-3">
       <ProviderFavicon src={row.favicon_url} size={FAVICON_SIZE} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm text-zinc-100">{row.label}</p>
-        <p className="text-xs text-zinc-500">{row.description}</p>
+        <p className="text-sm text-ink">{row.label}</p>
+        <p className="text-xs text-ink-faint">{row.description}</p>
       </div>
       {state && <StatusBadge label={state} active />}
     </div>

@@ -39,7 +39,7 @@ interface TodoModalProps {
   todo?: Todo; // Required when mode is "edit"
   initialProjectId?: string; // Used when mode is "add"
   buttonText?: string;
-  buttonClassName?: string;
+  isIconOnly?: boolean;
 }
 
 function getChangedFields<T extends object>(
@@ -252,7 +252,7 @@ function useTodoModalForm({
 
 interface TodoModalTriggerProps {
   buttonText: string;
-  buttonClassName: string;
+  isIconOnly: boolean;
   onOpen: () => void;
 }
 
@@ -261,14 +261,16 @@ type TodoFormData = Omit<TodoCreate, "subtasks"> & { subtasks?: SubTask[] };
 
 function TodoModalTrigger({
   buttonText,
-  buttonClassName,
+  isIconOnly,
   onOpen,
 }: Readonly<TodoModalTriggerProps>) {
   return (
     <Tooltip>
       <GaiaButton
-        variant="accent-soft"
-        className={buttonClassName}
+        variant={isIconOnly ? "ghost" : "nav-accent"}
+        isIconOnly={isIconOnly}
+        aria-label={isIconOnly ? "Create new todo" : undefined}
+        className={isIconOnly ? undefined : "w-full justify-start text-sm"}
         size="sm"
         onPress={onOpen}
         data-keyboard-shortcut="create-todo"
@@ -279,7 +281,7 @@ function TodoModalTrigger({
       <Tooltip.Content placement="right">
         <span className="flex items-center gap-2">
           {buttonText}
-          <Kbd className="text-[10px]">C</Kbd>
+          <Kbd className="text-3xs">C</Kbd>
         </span>
       </Tooltip.Content>
     </Tooltip>
@@ -307,7 +309,7 @@ function TodoTextInputFields({
           variant: "underlined",
           placeholder: "faint",
           className: toneVariants({
-            tone: "strong",
+            tone: "ink",
             className: "text-2xl font-semibold",
           }),
         })}
@@ -327,7 +329,7 @@ function TodoTextInputFields({
           variant: "underlined",
           placeholder: "faint",
           className: toneVariants({
-            tone: "bright",
+            tone: "ink",
             className: "max-h-40 min-h-9 resize-none field-sizing-content",
           }),
         })}
@@ -342,7 +344,7 @@ export default function TodoModal({
   todo,
   initialProjectId,
   buttonText = "Add Task",
-  buttonClassName = "w-full justify-start text-sm text-accent",
+  isIconOnly = false,
 }: Readonly<TodoModalProps>) {
   const user = useCurrentUser();
   const { isMac, modifierKeyName } = usePlatform();
@@ -395,7 +397,7 @@ export default function TodoModal({
     <>
       <TodoModalTrigger
         buttonText={buttonText}
-        buttonClassName={buttonClassName}
+        isIconOnly={isIconOnly}
         onOpen={onOpen}
       />
 
@@ -404,7 +406,7 @@ export default function TodoModal({
           <Modal.Container size="lg">
             <Modal.Dialog>
               <Modal.CloseTrigger aria-label="Close" />
-              <Modal.Body className="gap-6">
+              <Modal.Body className="flex flex-col gap-6">
                 <TodoTextInputFields
                   title={formData.title}
                   description={formData.description || ""}
@@ -412,39 +414,38 @@ export default function TodoModal({
                   onDescriptionChange={handleDescriptionChange}
                 />
 
-                {/* Fields Row with Chips */}
-                <TodoFieldsRow
-                  todo={formData}
-                  projects={projects}
-                  onPriorityChange={(priority) =>
-                    updateField("priority", priority)
-                  }
-                  onProjectChange={(projectId) =>
-                    updateField("project_id", projectId)
-                  }
-                  onDateChange={handleDateChange}
-                  onLabelsChange={(labels) => updateField("labels", labels)}
-                  userTimezone={userTimezone}
-                />
-
-                {/* Scheduling Row */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <ScheduledFieldChip
-                    value={formData.scheduled_at ?? undefined}
-                    onChange={(scheduledAt) =>
-                      updateField("scheduled_at", scheduledAt)
+                <div className="flex flex-col gap-2">
+                  <TodoFieldsRow
+                    todo={formData}
+                    projects={projects}
+                    onPriorityChange={(priority) =>
+                      updateField("priority", priority)
                     }
-                    timezone={userTimezone}
+                    onProjectChange={(projectId) =>
+                      updateField("project_id", projectId)
+                    }
+                    onDateChange={handleDateChange}
+                    onLabelsChange={(labels) => updateField("labels", labels)}
+                    userTimezone={userTimezone}
                   />
-                  <RecurrenceFieldChip
-                    value={formData.recurrence ?? undefined}
-                    onChange={(val) => updateField("recurrence", val)}
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ScheduledFieldChip
+                      value={formData.scheduled_at ?? undefined}
+                      onChange={(scheduledAt) =>
+                        updateField("scheduled_at", scheduledAt)
+                      }
+                      timezone={userTimezone}
+                    />
+                    <RecurrenceFieldChip
+                      value={formData.recurrence ?? undefined}
+                      onChange={(val) => updateField("recurrence", val)}
+                    />
+                  </div>
                 </div>
 
                 {/* Expires At (read-only, set by the LLM) */}
                 {mode === "edit" && todo?.expires_at && (
-                  <div className="flex items-center gap-2 text-sm text-zinc-500">
+                  <div className="flex items-center gap-2 text-sm text-ink-faint">
                     <AlertCircleIcon width={16} height={16} />
                     <span>
                       Expires{" "}

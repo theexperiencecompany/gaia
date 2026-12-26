@@ -2,6 +2,7 @@
 
 import { Tooltip } from "@heroui/react";
 import { ArrowUp02Icon, StopIcon } from "@icons";
+import type { TextTone } from "@shared/cards/tone";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import type { ReactNode } from "react";
@@ -20,13 +21,12 @@ function getButtonStyle(
   showStop: boolean,
   hasContent: boolean,
   isUploading: boolean,
-): { bg: "default" | "primary"; contentColor: string } {
-  if (showStop) return { bg: "default", contentColor: "text-zinc-300" };
+): { bg: "default" | "primary"; tone: TextTone } {
+  if (showStop) return { bg: "default", tone: "body" };
   // An in-flight upload holds the send, so it must read as muted/not-ready
   // rather than the live primary fill even though there is content.
-  if (hasContent && !isUploading)
-    return { bg: "primary", contentColor: "text-black" };
-  return { bg: "default", contentColor: "text-zinc-500" };
+  if (hasContent && !isUploading) return { bg: "primary", tone: "default" };
+  return { bg: "default", tone: "faint" };
 }
 
 const MODE_ARIA_LABEL = {
@@ -50,7 +50,6 @@ interface SendStopButtonProps {
   onSend: () => void;
   /** While true an attachment is still uploading, so send is held. */
   isUploading?: boolean;
-  className?: string;
   /** What the button's tooltip says for its current mode. */
   tooltip: ReactNode;
 }
@@ -64,7 +63,6 @@ export default function SendStopButton({
   hasContent,
   onSend,
   isUploading = false,
-  className = "h-9 min-h-9 w-9 max-w-9 min-w-9",
   tooltip,
 }: Readonly<SendStopButtonProps>) {
   const stopStream = useStopStream();
@@ -78,23 +76,17 @@ export default function SendStopButton({
     }
   };
 
-  const { bg, contentColor } = getButtonStyle(
-    showStop,
-    hasContent,
-    isUploading,
-  );
-
-  const stopCursor = showStop ? "cursor-pointer" : "";
+  const { bg, tone } = getButtonStyle(showStop, hasContent, isUploading);
 
   return (
     <Tooltip>
       <GaiaButton
-        variant={bg === "primary" ? "primary" : "default-solid"}
-        shape="pill"
+        variant={bg === "primary" ? "primary" : "default-soft"}
         isIconOnly
         aria-label={MODE_ARIA_LABEL[mode]}
         // The muted icon colour already reads as not-ready; v2 never dimmed it further.
-        className={`transition-all duration-300 disabled:opacity-100 ${contentColor} ${className} ${stopCursor}`}
+        tone={tone}
+        className="size-9 min-w-9 transition-[background-color,color,opacity] duration-300 disabled:opacity-100"
         // Stop is always pressable; send is gated on
         // readiness — there must be content AND no in-flight upload, otherwise the
         // submit is dropped by the composer's uploading guard.

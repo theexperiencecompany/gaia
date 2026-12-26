@@ -8,6 +8,7 @@ mapping, streaming callbacks and tar packing are all exercised for real.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime
 import hashlib
 import io
@@ -21,6 +22,8 @@ from typing import Any
 from e2b import CommandExitException, NotFoundException, TimeoutException
 from e2b.sandbox.filesystem.filesystem import FileType
 import pytest
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event, present, unchecked
 
 from app.config.settings import settings
@@ -58,7 +61,7 @@ class FakeProcess:
         stderr: bytes = b"",
         returncode: int = 0,
         hang: bool = False,
-        wait_delay: float = 0.0,
+        before_exit: Callable[[], None] | None = None,
     ) -> None:
         self._stdout_bytes = stdout
         self._stderr_bytes = stderr
@@ -66,7 +69,7 @@ class FakeProcess:
         self.pid = 4242
         self.returncode: int | None = None
         self._returncode = returncode
-        self._wait_delay = wait_delay
+        self._before_exit = before_exit
         self.communicated_input: bytes | None = None
         self.killed = False
         # Readers are built lazily: constructing an asyncio.StreamReader
@@ -121,8 +124,9 @@ class FakeProcess:
         return out, err
 
     async def wait(self) -> int:
-        if self._wait_delay:
-            await asyncio.sleep(self._wait_delay)
+        if self._before_exit is not None:
+            self._before_exit()
+            await quiet()
         if self.returncode is None:
             self.returncode = -9 if self.killed else self._returncode
         return self.returncode
@@ -286,11 +290,12 @@ async def test_the_timeout_is_enforced_inside_the_container_where_it_kills_the_c
 
 
 async def test_a_command_the_in_container_timeout_killed_raises_timeout(
-    recorder: SpawnRecorder,
+    recorder: SpawnRecorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    recorder._responses = [FakeProcess(returncode=137, wait_delay=0.06)]
+    clock = LoopClock(monkeypatch)
+    recorder._responses = [FakeProcess(returncode=137, before_exit=lambda: clock.move(60))]
     with pytest.raises(TimeoutException, match="timeout"):
-        await _sandbox().commands.run("sleep forever", timeout=0.05)
+        await _sandbox().commands.run("sleep forever", timeout=60)
 
 
 async def test_a_sigkill_before_the_deadline_is_an_exit_not_a_timeout(
@@ -306,7 +311,7 @@ async def test_a_sigkill_before_the_deadline_is_an_exit_not_a_timeout(
 async def test_an_unresponsive_exec_client_is_killed_after_the_grace_period(
     recorder: SpawnRecorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    proc = FakeProcess(hang=True, wait_delay=0.0)
+    proc = FakeProcess(hang=True)
     killed_pids: list[int] = []
 
     def fake_kill(pid: int) -> None:
@@ -1249,7 +1254,8 @@ async def test_a_command_finishing_inside_the_grace_period_succeeds(
 ) -> None:
     killed: list[int] = []
     monkeypatch.setattr(local_sandbox, "_kill_process_group", killed.append)
-    recorder._responses = [FakeProcess(stdout=b"ok", wait_delay=0.05)]
+    clock = LoopClock(monkeypatch)
+    recorder._responses = [FakeProcess(stdout=b"ok", before_exit=lambda: clock.move(0.9))]
     result = await _sandbox().commands.run("quick", timeout=1)
     assert result.stdout == "ok"
     assert killed == []

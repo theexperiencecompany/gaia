@@ -92,7 +92,7 @@ function ComposeHeader({
         )}
       </Box>
       <ChevronRight
-        className={`h-4 w-4 text-zinc-400 transition-transform ${
+        className={`h-4 w-4 transition-transform ${
           isCollapsed ? "rotate-0" : "rotate-90"
         }`}
       />
@@ -112,7 +112,7 @@ function EmailBodyPreview({
   return (
     <ScrollShadow
       className={toneVariants({
-        tone: "bright",
+        tone: "ink",
         className:
           "relative z-1 max-h-46 overflow-y-auto text-sm leading-relaxed",
       })}
@@ -122,11 +122,12 @@ function EmailBodyPreview({
           <Button
             aria-label="Edit"
             variant="ghost"
+            tone="faint"
             size="sm"
             isIconOnly
             onPress={onEdit}
           >
-            <PencilEdit01Icon className="h-5 w-5 text-zinc-500" />
+            <PencilEdit01Icon className="h-5 w-5" />
           </Button>
         </Box>
       )}
@@ -151,11 +152,11 @@ function AttachmentsRow({
           size="sm"
           variant="soft"
           className={toneVariants({
-            tone: "bright",
+            tone: "ink",
             className: "max-w-full text-xs",
           })}
         >
-          <AttachmentIcon className="h-3.5 w-3.5 text-zinc-400" />
+          <AttachmentIcon className="h-3.5 w-3.5 text-ink-muted" />
           <Chip.Label className="truncate">{attachment.name}</Chip.Label>
         </Chip>
       ))}
@@ -194,28 +195,29 @@ function ComposeFields({
             isLocked={isLocked}
             onEdit={() => onEditField(field)}
           />
-          <Separator className="my-1.5 bg-zinc-700" />
+          <Separator className="my-1.5 bg-control" />
         </Box>
       ))}
-      <Box className="flex w-full items-center justify-between text-sm text-gray-400">
+      <Box className="flex w-full items-center justify-between text-sm text-ink-muted">
         <Box className="flex items-center gap-2">
           <Text>Subject:</Text>
-          <Text className="font-medium text-gray-200">{subject}</Text>
+          <Text className="font-medium text-ink">{subject}</Text>
         </Box>
 
         {!isLocked && (
           <Button
             aria-label="Edit"
             variant="ghost"
+            tone="faint"
             size="sm"
             isIconOnly
             onPress={onEdit}
           >
-            <PencilEdit01Icon className="h-5 w-5 text-zinc-500" />
+            <PencilEdit01Icon className="h-5 w-5" />
           </Button>
         )}
       </Box>
-      <Separator className="my-1.5 bg-zinc-700" />
+      <Separator className="my-1.5 bg-control" />
 
       <EmailBodyPreview html={body ?? ""} isLocked={isLocked} onEdit={onEdit} />
 
@@ -240,21 +242,20 @@ function RecipientRow({
   onEdit: () => void;
 }>) {
   return (
-    <Box className="flex items-center gap-2 text-sm text-zinc-400">
+    <Box className="flex items-center gap-2 text-sm text-ink-muted">
       <Text>{label}:</Text>
-      <Box className="flex min-w-0 flex-1 items-center justify-between font-medium text-zinc-200">
+      <Box className="flex min-w-0 flex-1 items-center justify-between font-medium text-ink">
         {emails.join(", ") || ""}
         {!isLocked && (
           <Button
             aria-label={emails.length !== 0 ? "Edit recipients" : undefined}
             size="sm"
             onPress={onEdit}
-            variant={emails.length === 0 ? "tertiary" : "ghost"}
+            variant={emails.length === 0 ? "default-soft" : "ghost"}
+            tone={emails.length === 0 ? "default" : "faint"}
             isIconOnly={emails.length !== 0}
           >
-            {emails.length !== 0 && (
-              <PencilEdit01Icon className="h-5 w-5 text-zinc-500" />
-            )}
+            {emails.length !== 0 && <PencilEdit01Icon className="h-5 w-5" />}
             {emails.length === 0 ? addLabel : ``}
           </Button>
         )}
@@ -482,7 +483,7 @@ export function EmailComposeCard({
   return (
     <>
       {/* Main Email Card */}
-      <Box className="w-full max-w-xl overflow-hidden rounded-3xl bg-zinc-800">
+      <Box className="w-full max-w-xl overflow-hidden rounded-3xl bg-card">
         <ComposeHeader
           isDraft={isLocked}
           hasThread={!!emailData.thread_id}
@@ -502,11 +503,7 @@ export function EmailComposeCard({
           />
           <Box className="flex justify-end gap-2 px-6 pb-5">
             {emailData.open_url && (
-              <LinkButton
-                href={emailData.open_url}
-                variant="secondary"
-                shape="pill"
-              >
+              <LinkButton href={emailData.open_url} variant="default-soft">
                 Open in Gmail
               </LinkButton>
             )}

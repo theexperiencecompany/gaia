@@ -60,7 +60,7 @@ function RolledEdge({ edition }: Readonly<{ edition: PreparedEdition }>) {
   return (
     <span
       aria-hidden
-      className="relative z-10 block rounded-b-[5px]"
+      className="relative z-10 block rounded-b-md"
       style={{
         height: CREASE_PX,
         background: rolledEdge(edition.paper, edition.isDarkPaper),
@@ -81,7 +81,7 @@ function FoldedPanels({ edition }: Readonly<{ edition: PreparedEdition }>) {
         <span
           key={layer.heightPx}
           aria-hidden
-          className="relative block overflow-hidden rounded-b-[4px]"
+          className="relative block overflow-hidden rounded-b-sm"
           style={{
             height: layer.heightPx,
             marginInline: `${layer.inset}%`,
@@ -169,7 +169,7 @@ export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
         <span
           aria-hidden
           className={cn(
-            "absolute -inset-x-5 -bottom-4 h-10 rounded-[50%] bg-black/50 blur-2xl transition-[opacity,scale] duration-300",
+            "absolute -inset-x-5 -bottom-4 h-10 rounded-[50%] bg-scrim/50 blur-2xl transition-[opacity,scale] duration-300",
             LETTER_HOVER_EASE,
             "group-hover:scale-x-105 group-hover:opacity-75",
           )}
@@ -177,14 +177,14 @@ export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
         <span
           aria-hidden
           className={cn(
-            "absolute inset-x-3 -bottom-1 h-3 rounded-[50%] bg-black/55 blur-md transition-opacity duration-300",
+            "absolute inset-x-3 -bottom-1 h-3 rounded-[50%] bg-scrim/55 blur-md transition-opacity duration-300",
             LETTER_HOVER_EASE,
             "group-hover:opacity-60",
           )}
         />
         <span
           className={cn(
-            "relative block origin-top transition-[translate,scale] duration-300 group-hover:-translate-y-0.5 group-active:scale-[0.985]",
+            "relative block origin-top transition-[translate,scale] duration-300 group-hover:-translate-y-0.5 group-active:scale-98",
             LETTER_HOVER_EASE,
           )}
           style={{
@@ -194,7 +194,7 @@ export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
         >
           <span
             ref={faceRef}
-            className="relative z-10 block overflow-hidden rounded-t-[3px]"
+            className="relative z-10 block overflow-hidden rounded-t-sm"
             style={{
               aspectRatio: `${1 / (edition.aspect * edition.shares[0])}`,
               background: edition.paper,
@@ -226,7 +226,6 @@ export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
     letterPaper = (
       <GaiaButton
         variant="default-soft"
-        shape="sm"
         fullWidth
         className="h-auto min-h-11 justify-start text-left text-sm whitespace-normal"
         aria-busy={trigger.isBusy}
@@ -241,7 +240,7 @@ export function BriefLetter({ brief, trigger }: Readonly<BriefLetterProps>) {
   } else {
     letterPaper = (
       <Skeleton
-        className="w-full rounded-[3px]"
+        className="w-full rounded-sm"
         style={{ aspectRatio: `${PLACEHOLDER_ASPECT}` }}
       />
     );

@@ -1,5 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, Text } from "react-native";
+import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
 import { haptics } from "@/ui/haptics";
 import { fonts } from "@/ui/theme";
 
@@ -9,6 +10,8 @@ interface RaisedButtonProps {
   testID?: string;
   /** Fills the message box's place at the end of a thread, corners and all. */
   isWide?: boolean;
+  /** What the press started is still under way; its dots stand in for the words. */
+  isBusy?: boolean;
   /** Said quietly at its far end, such as how many picks are left. */
   detail?: string;
 }
@@ -21,12 +24,16 @@ export function RaisedButton({
   onPress,
   testID,
   isWide = false,
+  isBusy = false,
   detail,
 }: RaisedButtonProps) {
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
+      accessibilityState={{ busy: isBusy }}
+      disabled={isBusy}
       onPress={() => {
         haptics.tap();
         onPress();
@@ -45,7 +52,11 @@ export function RaisedButton({
           isWide && styles.wideShine,
         ]}
       />
-      <Text style={[styles.label, isWide && styles.wideLabel]}>{label}</Text>
+      {isBusy ? (
+        <ThinkingDots color="#000000" />
+      ) : (
+        <Text style={[styles.label, isWide && styles.wideLabel]}>{label}</Text>
+      )}
       {detail ? (
         <Text style={styles.detail} testID="raised-button-detail">
           {detail}
@@ -66,7 +77,6 @@ const styles = StyleSheet.create({
     backgroundColor: ACCENT,
     borderWidth: 1,
     borderColor: "rgba(0,187,255,0.5)",
-    boxShadow: "0 4px 5px rgba(0,187,255,0.2)",
   },
   shine: {
     borderRadius: 13,
@@ -85,5 +95,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontVariant: ["tabular-nums"],
   },
-  label: { color: "#000000", fontFamily: fonts.semibold, fontSize: 15 },
+  label: {
+    color: "#000000",
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    textAlign: "center",
+  },
 });

@@ -30,6 +30,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from e2b import AsyncSandbox, CommandExitException, NotFoundException, SandboxState
 import pytest
+from tests._harness.waits import never, quiet
 from tests.helpers import captured_wide_event, last_await, present
 
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
@@ -699,17 +700,12 @@ async def test_a_hung_control_plane_connect_is_bounded_instead_of_stalling_the_a
     # call for the full SDK timeout with no output at all.
     cls = _sandbox_class(_fake_sandbox())
 
-    async def hang(*args: Any, **kwargs: Any) -> None:
-        await asyncio.sleep(5)
-
-    cls.connect = AsyncMock(side_effect=hang)
-    started = time.monotonic()
+    cls.connect = AsyncMock(side_effect=never)
     with (
         patch.object(lifecycle, "AsyncSandbox", cls),
         patch.object(lifecycle, "SANDBOX_CONNECT_TIMEOUT_SECONDS", 0.05),
     ):
         assert await lifecycle._connect_sandbox("sbx-old", SANDBOX_LIFETIME_SECONDS) is None
-    assert time.monotonic() - started < 2, "connect must be bounded, not wait out the SDK"
 
 
 async def test_the_health_probe_forwards_its_request_deadline_to_e2b() -> None:
@@ -1446,7 +1442,7 @@ async def test_cancelling_the_idle_pause_waits_for_it_to_actually_unwind() -> No
     # unwinds lets a pause that is already in flight server-side land on a
     # sandbox we just handed to a tool call.
     entry = PooledSandbox(sandbox=_fake_sandbox(), last_canary_ts="x")
-    entry.pause_task = asyncio.create_task(asyncio.sleep(30))
+    entry.pause_task = asyncio.create_task(never())
     task = entry.pause_task
     await lifecycle._cancel_pause_task(entry)
     assert task.done(), "cancel must be awaited to completion, not just requested"
@@ -1483,7 +1479,7 @@ async def test_an_idle_sandbox_is_paused_and_its_handle_dropped() -> None:
     uid = _uid()
     sbx = _fake_sandbox("sbx-1")
     entry = PooledSandbox(sandbox=sbx, last_canary_ts="x")
-    entry.pause_task = asyncio.create_task(asyncio.sleep(30))
+    entry.pause_task = asyncio.create_task(never())
     pending = entry.pause_task
     pool = get_sandbox_pool()
     pool.put(uid, entry)
@@ -1684,7 +1680,7 @@ async def test_concurrent_acquisitions_for_one_user_do_not_overlap() -> None:
     async def worker(tag: str) -> None:
         async with lifecycle.acquire_sandbox(uid):
             order.append(f"enter-{tag}")
-            await asyncio.sleep(0.02)
+            await quiet()
             order.append(f"exit-{tag}")
 
     with (

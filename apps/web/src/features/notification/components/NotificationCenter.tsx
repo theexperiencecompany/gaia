@@ -1,21 +1,22 @@
 "use client";
 
-import { Badge, Popover, Spinner, Tabs, Tooltip } from "@heroui/react";
+import { Badge, Popover, Tabs, Tooltip } from "@heroui/react";
 import { NotificationIcon } from "@icons";
 import { formatDay } from "@shared/utils";
 import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { track } from "@/lib/analytics";
 import { whenIdle } from "@/lib/idle";
 import { NotificationStatus } from "../../../types/features/notificationTypes";
 import { NotificationConnectBanner } from "./NotificationConnectBanner";
-import { NotificationsEmptyState } from "./NotificationsEmptyState";
 import { UnreadCountChip } from "./UnreadCountChip";
 
 interface NotificationCenterProps {
@@ -29,7 +30,7 @@ const loadCard = () =>
   );
 const NotificationCard = dynamic(loadCard, {
   ssr: false,
-  loading: () => <Skeleton className="h-20 w-full rounded-2xl bg-zinc-800" />,
+  loading: () => <Skeleton className="h-20 w-full rounded-2xl" />,
 });
 
 const PANEL_TABS = tabsVariants({
@@ -108,32 +109,32 @@ export function NotificationCenter({
   if (loading) {
     body = (
       <div className="flex items-center justify-center py-12">
-        <Spinner size="sm" color="accent" />
+        <MascotSpinner size="inline" />
       </div>
     );
   } else if (filteredNotifications.length === 0) {
     body = (
-      <div className="flex items-center justify-center px-6 py-12">
-        <NotificationsEmptyState
-          title={
-            activeTab === "unread"
-              ? "No unread notifications"
-              : "No notifications yet"
-          }
-          description={
-            activeTab === "unread"
-              ? "You're all caught up."
-              : "New notifications will show up here."
-          }
-        />
-      </div>
+      <EmptyState
+        size="card"
+        pose="asleep"
+        title={
+          activeTab === "unread"
+            ? "You're all caught up"
+            : "No notifications yet"
+        }
+        description={
+          activeTab === "unread"
+            ? "Nothing needs you right now."
+            : "New ones show up here."
+        }
+      />
     );
   } else {
     body = (
       <div className="flex w-full flex-col gap-4 p-3">
         {[...notificationsByDay].map(([day, group]) => (
           <section key={day} className="flex flex-col gap-2">
-            <h2 className="px-1 text-xs font-medium text-zinc-500">{day}</h2>
+            <h2 className="px-1 text-xs font-medium text-ink-faint">{day}</h2>
             {group.map((notification) => (
               <NotificationCard
                 key={notification.id}
@@ -161,13 +162,13 @@ export function NotificationCenter({
             variant="ghost"
             aria-label="Notifications"
             tone="muted"
-            hoverTone="accent"
+            hoverTone="ink"
           >
             {/* pointer-events-none on the count lets the bell underneath
                 capture hover/press; select-none keeps it from being
                 text-selected. */}
             <Badge.Anchor>
-              <NotificationIcon className="min-h-[20px] min-w-[20px]" />
+              <NotificationIcon className="min-h-5 min-w-5" />
               {unreadCount > 0 && (
                 <Badge
                   color="accent"
@@ -185,8 +186,7 @@ export function NotificationCenter({
 
         <Popover.Content
           className={overlayVariants({
-            surface: "raised",
-            className: "mr-4 w-96 shadow-xl",
+            className: "mr-4 w-96",
           })}
         >
           <div className="flex w-full items-center justify-between gap-2 px-3 pt-2">

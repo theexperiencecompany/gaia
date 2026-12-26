@@ -151,6 +151,24 @@ async def test_block_body_matches_the_documented_wire_contract(
     assert body["message"]
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/oauth/login/provider/mobile",
+        "/api/v1/mobile-auth/qr",
+        "/api/v1/mobile-auth/qr/claim",
+        "/api/v1/user/me",
+        "/api/v1/payments/subscription-status",
+        "/api/v1/payments/plans",
+        "/api/v1/payments/apple/prepare",
+        "/api/v1/payments/apple/transactions",
+    ],
+)
+def test_a_phone_reaches_the_plans_without_a_plan(path: str) -> None:
+    """Pro is sold in the app: every call from signing in to the purchase answers someone who has none."""
+    assert is_free_path(path)
+
+
 def test_allowlist_snapshot(gated_app: FastAPI) -> None:
     """A prefix frees a whole subtree; adding a route under /api/v1/payments would quietly ship un-monetised without this."""
     free = sorted({path for _, path in _routes(gated_app) if is_free_path(path)})
@@ -173,6 +191,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/bot/transcribe",
         "/api/v1/bot/unlink",
         "/api/v1/browser/live/code/decision",
+        "/api/v1/browser/live/code/reopen",
         "/api/v1/browser/replays/code",
         "/api/v1/browser/shots/code/index.jpg",
         "/api/v1/connected-apps/consent/request_id",
@@ -199,11 +218,19 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/l/unshare",
         "/api/v1/link-preview",
         "/api/v1/mcp/oauth/callback",
+        "/api/v1/mobile-auth/devices",
+        "/api/v1/mobile-auth/devices/device_id",
         "/api/v1/mobile-auth/link",
+        "/api/v1/mobile-auth/qr",
+        "/api/v1/mobile-auth/qr/claim",
         "/api/v1/notifications/unregister-device",
         "/api/v1/notifications/unsubscribe",
+        "/api/v1/nurture/why-left/token",
         "/api/v1/oauth/client-metadata.json",
         "/api/v1/oauth/composio/callback",
+        "/api/v1/oauth/login/email",
+        "/api/v1/oauth/login/email/verify",
+        "/api/v1/oauth/login/email/verify/desktop",
         "/api/v1/oauth/login/provider/mobile",
         "/api/v1/oauth/login/workos",
         "/api/v1/oauth/login/workos/desktop",
@@ -213,6 +240,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/oauth/workos/mobile/callback",
         "/api/v1/onboarding",
         "/api/v1/onboarding/answers",
+        "/api/v1/onboarding/answers/draft",
         "/api/v1/onboarding/personalization",
         "/api/v1/onboarding/phase",
         "/api/v1/onboarding/preferences",
@@ -242,11 +270,14 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/support/requests/my",
         "/api/v1/support/requests/public",
         "/api/v1/support/requests/with-attachments",
+        "/api/v1/user/deletion",
         "/api/v1/user/first-steps",
         "/api/v1/user/first-steps/collapse",
+        "/api/v1/user/first-steps/phone",
         "/api/v1/user/holo-card/card_id",
         "/api/v1/user/holo-card/colors",
         "/api/v1/user/logout",
+        "/api/v1/user/mascot",
         "/api/v1/user/me",
         "/api/v1/user/name",
         "/api/v1/user/timezone",
@@ -279,6 +310,7 @@ async def test_llm_spend_under_a_free_prefix_keeps_its_own_gate(gated_client: As
         ("GET", "/api/v1/user/me"),
         ("GET", "/api/v1/onboarding/status"),
         ("PUT", "/api/v1/onboarding/answers"),
+        ("PUT", "/api/v1/user/mascot"),
         ("POST", "/api/v1/onboarding/phase"),
         ("POST", "/api/v1/onboarding"),
         ("GET", "/api/v1/payments/plans"),
@@ -323,6 +355,7 @@ async def test_a_shared_link_opens_by_its_capability_not_the_viewers_plan(
         ("GET", "/api/v1/browser/replays/a-code"),
         ("GET", "/api/v1/browser/shots/a-code/1.jpg"),
         ("POST", "/api/v1/browser/live/a-code/decision"),
+        ("POST", "/api/v1/browser/live/a-code/reopen"),
     ],
 )
 async def test_a_browser_link_answers_by_its_capability_not_the_callers_plan(

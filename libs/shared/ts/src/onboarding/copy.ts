@@ -22,23 +22,16 @@ export const FINISH_FAILED_MESSAGE =
 export const FINISH_CTA_LABEL = "Start chatting";
 export const FINISH_RETRY_LABEL = "Try again";
 
-export const ANSWERS_SAVED_LINE =
+const ANSWERS_SAVED_LINE =
   "That's everything I need, and your answers are saved.";
 
-/** Said in the phone app until plans can be bought there. */
+/** Said in an app that sells no plans: on Android, or before the App Store has them. */
 export const PLANS_SOON_LINES = [
   ANSWERS_SAVED_LINE,
   "Plans aren't in the app yet, so I can't start work for you here today.",
 ];
 export const STILL_NO_PLAN_MESSAGE =
   "I looked again, and there's still no plan on this account.";
-export const STILL_SAVING_MESSAGE =
-  "Still saving your answers. The connection's a bit slow, hang on.";
-export const STILL_CHECKING_PLAN_MESSAGE =
-  "Still checking your plan. This is taking longer than usual.";
-export const STILL_FINISHING_MESSAGE = "Still on it. Almost there.";
-export const PLAN_CHECK_FAILED_MESSAGE =
-  "Hmm, I couldn't check your plan. Check your connection and try again.";
 
 /** The first words after the receipt. Static: no LLM call anywhere in onboarding. */
 export const PLATFORM_INTRO_LINES = [

@@ -208,9 +208,12 @@ OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are
 | `E2B_API_KEY`             | E2B code sandbox API key         |
 | `LOCAL_CODE_SANDBOX`      | Self-host only: run code in local Docker containers when no E2B key is set. Set by the `docker-compose.sandbox.yml` override (`gaia up --code-sandbox`), which also mounts the Docker socket; never set it by hand |
 | `LOCAL_SANDBOX_LAB_EVENTS_CALLBACK_URL` | Self-host only: where coding-agent runs in a local sandbox report back (the proxy on the host gateway). Set by the same `docker-compose.sandbox.yml` override |
-| `RESEND_API_KEY`          | Resend email API key             |
-| `RESEND_AUDIENCE_ID`      | Resend audience ID               |
-| `EMAIL_FROM`              | Sender of notification and brief email, on a domain your Resend account verifies. Defaults to `brief@` your `FRONTEND_URL` host on a self-host |
+| `RESEND_API_KEY`          | Resend email API key; full access, so an erased account leaves its lists |
+| `EMAIL_PROVIDER`          | Who sends email: `resend` (default) or `cloudflare` |
+| `CLOUDFLARE_EMAIL_ACCOUNT_ID` | With `EMAIL_PROVIDER=cloudflare`: the account your sending domain is on |
+| `CLOUDFLARE_EMAIL_API_TOKEN` | With `EMAIL_PROVIDER=cloudflare`: an API token that may send email. Mailing anyone but your own verified addresses needs Cloudflare's Workers Paid plan |
+| `EMAIL_TEST_RECIPIENTS`   | Development only: the addresses that may get real email, as a JSON list. Email to anyone else is dropped |
+| `EMAIL_FROM`              | Sender of notification and brief email, on a domain your email provider verifies. Defaults to `brief@` your `FRONTEND_URL` host on a self-host |
 
 ---
 
@@ -238,6 +241,7 @@ Self-hosted memory runs on PostgreSQL (pgvector) and a local embedding model tha
 | `APPLE_APP_ID`                 | The app's numeric Apple ID; unset, Pro is not sold through Apple |
 | `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_PRIVATE_KEY` | In-App Purchase key from App Store Connect; needed once `APPLE_APP_ID` is set |
 | `APPLE_LOCAL_STORE_CERTIFICATE` | Development only: the certificate Xcode's local test store signs with, so a purchase made there counts |
+| `APPLE_LOCAL_STORE_KEY` | Development only: the key of that certificate, so a test server can play the App Store itself and a phone can try buying with nobody paying. The API refuses to start with it anywhere else. |
 
 <Note>
   Self-host never contacts Dodo or Apple, so no payment keys are needed.

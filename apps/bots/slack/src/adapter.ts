@@ -37,6 +37,7 @@ import {
   handleCardTap,
   hashLogIdentifier,
   type IncomingAttachment,
+  type LivePhotos,
   type MediaBatchOutcome,
   type OutboundFile,
   type PlatformName,
@@ -47,6 +48,7 @@ import {
   type SentMessage,
   SLACK_CARD_ACTION_PATTERN,
   setPlatformConnected,
+  slackMention,
   withWideEvent,
 } from "@gaia/shared/bots";
 import {
@@ -58,6 +60,7 @@ import {
 } from "@slack/bolt";
 import { which } from "node-emoji";
 import { renderSlackCard } from "./card";
+import { slackLivePhotos } from "./live-photo";
 import {
   downloadSlackFile,
   type SlackInboundFile,
@@ -104,6 +107,17 @@ interface SlackWebClient {
   };
 }
 
+/** What someone wrote to GAIA in Slack, and where. */
+export interface SlackInbound {
+  channelId: string;
+  userId: string;
+  message: string;
+  isDm: boolean;
+  receivedAt: number;
+  inboundTs?: string;
+  attachments?: BotFileData[];
+}
+
 /**
  * Slack-specific implementation of the GAIA bot adapter.
  *
@@ -120,6 +134,10 @@ export class SlackAdapter extends BaseBotAdapter {
   private readonly adapterLogger = createBotLogger("slack", "adapter");
   /** Slack's Web API base URL; unset means Slack itself. A test points it at a local fake. */
   protected readonly slackApiUrl: string | undefined = undefined;
+  protected override readonly livePhotos: LivePhotos = slackLivePhotos(
+    () => this.app.client.chat,
+    (userId, send) => this.sendToConversation(userId, false, send),
+  );
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -258,21 +276,20 @@ export class SlackAdapter extends BaseBotAdapter {
         if (media) return;
         await client.chat.postMessage({
           channel: channelId,
-          text: "How can I help you?",
+          text: `${slackMention(userId)}How can I help you?`,
         });
         return;
       }
 
-      await this.postSlackMessage(
-        client,
+      await this.postSlackMessage(client, {
         channelId,
         userId,
-        content,
-        false,
+        message: content,
+        isDm: false,
         receivedAt,
-        event.ts,
+        inboundTs: event.ts,
         attachments,
-      );
+      });
     });
 
     // Every card button. A link button opens its URL in the browser and carries no
@@ -355,16 +372,15 @@ export class SlackAdapter extends BaseBotAdapter {
       const attachments = media?.attachments ?? [];
       if (!content && attachments.length === 0) return;
 
-      await this.postSlackMessage(
-        client,
-        message.channel,
-        message.user,
-        content,
-        true,
+      await this.postSlackMessage(client, {
+        channelId: message.channel,
+        userId: message.user,
+        message: content,
+        isDm: true,
         receivedAt,
-        message.ts,
+        inboundTs: message.ts,
         attachments,
-      );
+      });
     });
   }
 
@@ -409,16 +425,16 @@ export class SlackAdapter extends BaseBotAdapter {
    * itself for a channel/group, else the user's resolved DM channel
    * (platform_links stores the user id).
    */
-  private async sendToConversation(
+  private async sendToConversation<Sent>(
     destinationId: string,
     isChannel: boolean,
-    send: (channel: string) => Promise<unknown>,
-  ): Promise<void> {
+    send: (channel: string) => Promise<Sent>,
+  ): Promise<Sent> {
     const channel = isChannel
       ? destinationId
       : await this.resolveDmChannel(destinationId);
     try {
-      await send(channel);
+      return await send(channel);
     } catch (err) {
       // A cached DM channel id can go stale (conversation archived, user
       // deactivated): drop it so the next delivery re-resolves.
@@ -555,14 +571,13 @@ export class SlackAdapter extends BaseBotAdapter {
         return;
       }
 
-      await this.postSlackMessage(
-        client,
+      await this.postSlackMessage(client, {
         channelId,
         userId,
         message,
-        channelId.startsWith("D"),
+        isDm: channelId.startsWith("D"),
         receivedAt,
-      );
+      });
     });
   }
 
@@ -606,13 +621,15 @@ export class SlackAdapter extends BaseBotAdapter {
    */
   private async postSlackMessage(
     client: SlackWebClient,
-    channelId: string,
-    userId: string,
-    message: string,
-    isDm: boolean,
-    receivedAt: number,
-    inboundTs?: string,
-    attachments: BotFileData[] = [],
+    {
+      channelId,
+      userId,
+      message,
+      isDm,
+      receivedAt,
+      inboundTs,
+      attachments = [],
+    }: SlackInbound,
   ): Promise<void> {
     // Bolt runs handlers concurrently: a user's posts still go in arrival order.
     await this.arrivals.run(userId, () =>
@@ -632,7 +649,7 @@ export class SlackAdapter extends BaseBotAdapter {
               }
             : {}),
         },
-        this.conversationSurface(channelId),
+        this.conversationSurface(channelId, isDm ? null : userId),
         (authUrl) => this.sendAuthLink(client, channelId, userId, authUrl),
       ),
     );
@@ -643,13 +660,19 @@ export class SlackAdapter extends BaseBotAdapter {
     channel_id: channelId,
     is_dm: isDm,
   }: ActiveBotConversation): Promise<ConversationSurface> {
-    return this.conversationSurface(
-      isDm || !channelId ? await this.resolveDmChannel(userId) : channelId,
-    );
+    return isDm || !channelId
+      ? this.conversationSurface(await this.resolveDmChannel(userId), null)
+      : this.conversationSurface(channelId, userId);
   }
 
-  /** The channel a conversation follows into; a quoted reply is a thread reply also shown in the channel. */
-  private conversationSurface(channelId: string): ConversationSurface {
+  /**
+   * The channel a conversation follows into; a quoted reply is a thread reply
+   * also shown in the channel. askerId is who replies name, null in a DM.
+   */
+  private conversationSurface(
+    channelId: string,
+    askerId: string | null,
+  ): ConversationSurface {
     const { client } = this.app;
     const bubble = (ts: string) => ({
       id: ts,
@@ -658,6 +681,7 @@ export class SlackAdapter extends BaseBotAdapter {
       },
     });
     return {
+      ...(askerId ? { replyPrefix: slackMention(askerId) } : {}),
       send: async (text, replyTo) => {
         const posted = await (replyTo
           ? client.chat.postMessage({

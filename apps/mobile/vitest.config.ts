@@ -24,9 +24,12 @@ export default defineConfig(({ mode }) => ({
       name: "react-compiler",
       enforce: "pre",
       transform: async (code, id) => {
-        if (!id.startsWith(here("src")) || /\.test\.tsx$/.test(id)) return;
-        // Metro turns a picture into a number; here any number will do.
-        const drawn = code.replaceAll(/require\("[^"]+\.(?:png|jpg)"\)/g, "1");
+        if (!id.startsWith(here("src")) || /\.test\.tsx?$/.test(id)) return;
+        // Metro turns a picture, a sound or a font into a number; here any number will do.
+        const drawn = code.replaceAll(
+          /require\("[^"]+\.(?:png|jpg|webp|m4a|otf)"\)/g,
+          "1",
+        );
         const compiled = await babel.transformAsync(drawn, {
           filename: id,
           babelrc: false,
@@ -44,7 +47,7 @@ export default defineConfig(({ mode }) => ({
   test: {
     fsModuleCachePath: "node_modules/.vitest-cache",
     include: [
-      mode === "server" ? "test/server/*.test.tsx" : "src/**/*.test.tsx",
+      mode === "server" ? "test/server/*.test.tsx" : "src/**/*.test.{ts,tsx}",
     ],
     environment: "jsdom",
     globals: true,

@@ -6,7 +6,6 @@ reconnect-retry, declare-or-not, and dead-letter topology code.
 
 import asyncio
 from collections.abc import Awaitable
-import time
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,6 +18,7 @@ from app.constants.log_tags import LogTag
 from app.constants.outbound import OUTBOUND_DLX, OUTBOUND_QUEUES, dlq_name, work_queue_arguments
 from app.db import rabbitmq
 from app.db.rabbitmq import RabbitMQPublisher
+from tests._harness.waits import never, quiet
 from tests.helpers import captured_wide_event, last_await
 
 
@@ -326,16 +326,10 @@ class TestAmqpAwaitsAreBounded:
         pub, channel = connected_publisher
         monkeypatch.setattr(rabbitmq, "RABBITMQ_PUBLISH_TIMEOUT_SECONDS", 0.05)
 
-        async def _never_returns(*args: object, **kwargs: object) -> None:
-            await asyncio.sleep(3600)
+        channel.default_exchange.publish = AsyncMock(side_effect=never)
 
-        channel.default_exchange.publish = AsyncMock(side_effect=_never_returns)
-
-        started = time.monotonic()
         with pytest.raises(TimeoutError):
             await pub.publish_outbound("outbound.whatsapp", b"{}")
-        # Both attempts bounded: well under the 3600s hang, not the wall clock.
-        assert time.monotonic() - started < 1.0
         assert channel.default_exchange.publish.await_count == 2
 
     async def test_hanging_publish_ends_in_the_failed_outcome(
@@ -345,10 +339,7 @@ class TestAmqpAwaitsAreBounded:
         pub, channel = connected_publisher
         monkeypatch.setattr(rabbitmq, "RABBITMQ_PUBLISH_TIMEOUT_SECONDS", 0.05)
 
-        async def _never_returns(*args: object, **kwargs: object) -> None:
-            await asyncio.sleep(3600)
-
-        channel.default_exchange.publish = AsyncMock(side_effect=_never_returns)
+        channel.default_exchange.publish = AsyncMock(side_effect=never)
 
         # Mirrors outbound_delivery's ``except Exception -> OutboundResult.FAILED``.
         try:
@@ -375,7 +366,7 @@ class TestAmqpAwaitsAreBounded:
         pub = RabbitMQPublisher("amqp://test")
 
         async def _slow_connect(*args: object, **kwargs: object) -> MagicMock:
-            await asyncio.sleep(0.05)
+            await quiet()
             connection = MagicMock(is_closed=False)
             connection.channel = AsyncMock(return_value=MagicMock(is_closed=False))
             return connection
@@ -392,15 +383,10 @@ class TestAmqpAwaitsAreBounded:
         pub._outbound_topology_declared = False
         monkeypatch.setattr(rabbitmq, "RABBITMQ_TOPOLOGY_TIMEOUT_SECONDS", 0.05)
 
-        async def _never_returns(*args: object, **kwargs: object) -> None:
-            await asyncio.sleep(3600)
+        channel.declare_exchange = AsyncMock(side_effect=never)
 
-        channel.declare_exchange = AsyncMock(side_effect=_never_returns)
-
-        started = time.monotonic()
         with pytest.raises(TimeoutError):
             await pub.declare_outbound_topology()
-        assert time.monotonic() - started < 1.0
         # A timed-out declare must not be recorded as done.
         assert pub._outbound_topology_declared is False
 

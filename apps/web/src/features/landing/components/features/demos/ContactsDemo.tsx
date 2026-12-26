@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -24,22 +25,22 @@ const CONTACTS_TOOLS: ToolStep[] = [
 
 function ContactCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
-      <div className="rounded-2xl bg-zinc-900 p-3">
+    <div className={surfaceVariants()}>
+      <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-sm font-semibold text-zinc-100">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-control text-sm font-semibold text-ink">
               AC
             </div>
             <div>
-              <p className="text-sm font-semibold text-zinc-100">Alex Chen</p>
-              <p className="text-xs text-zinc-400">
+              <p className="text-sm font-semibold text-ink">Alex Chen</p>
+              <p className="text-xs text-ink-muted">
                 VP of Engineering at Acme Corp
               </p>
             </div>
           </div>
           <div className="flex shrink-0 gap-1.5">
-            <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-medium text-red-400">
+            <span className="flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-3xs font-medium text-danger">
               {getToolCategoryIcon("gmail", {
                 width: 10,
                 height: 10,
@@ -47,7 +48,7 @@ function ContactCard() {
               })}
               Gmail
             </span>
-            <span className="flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-400">
+            <span className="flex items-center gap-1 rounded-full bg-tag-orange-soft px-2 py-0.5 text-3xs font-medium text-tag-orange">
               {getToolCategoryIcon("hubspot", {
                 width: 10,
                 height: 10,
@@ -59,14 +60,14 @@ function ContactCard() {
         </div>
         <div className="mt-3 space-y-1.5">
           <div className="flex items-center gap-2">
-            <span className="w-12 text-[11px] text-zinc-500">Email</span>
-            <span className="text-xs text-zinc-300">
+            <span className="w-12 text-2xs text-ink-faint">Email</span>
+            <span className="text-xs text-ink-body">
               alex.chen@acmecorp.com
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-12 text-[11px] text-zinc-500">Phone</span>
-            <span className="text-xs text-zinc-300">+1 (415) 555-0142</span>
+            <span className="w-12 text-2xs text-ink-faint">Phone</span>
+            <span className="text-xs text-ink-body">+1 (415) 555-0142</span>
           </div>
         </div>
       </div>

@@ -1,6 +1,5 @@
 """End-to-end webhook delivery pipeline: signed HTTP delivery to workflow queueing / expiry."""
 
-import asyncio
 import base64
 from collections.abc import Iterator
 import hashlib
@@ -19,11 +18,12 @@ from app.models.integration_models import IntegrationAccount, UserIntegrationDoc
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.triggers.batching import PER_EMAIL_FALLBACK_WINDOW_SECONDS
 from app.services.workflow.queue_service import WorkflowQueueService
-from shared.py.wide_events import spawn_logged_task
+from tests.composio_webhook_queue import WebhookQueue, webhook_queue
 from tests.helpers import last_await
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
+TASKS = "app.workers.tasks.composio_webhook_tasks"
 GMAIL_HANDLER_MODULE = "app.services.triggers.handlers.gmail"
 
 TEST_SECRET = "hermetic-webhook-secret"
@@ -145,30 +145,19 @@ def _webhook_secret(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def _redis():
-    """Dedupe seam: every key is unclaimed unless a test says otherwise."""
+    """Dedupe seam: every delivery is new unless a test says otherwise."""
     redis = MagicMock()
+    redis.client.exists = AsyncMock(return_value=0)
     redis.client.set = AsyncMock(return_value=True)
     with patch(f"{MODULE}.redis_cache", redis):
         yield redis
 
 
 @pytest.fixture
-def _spawned():
-    """Keep spawn_logged_task REAL but hand back its tasks so each test can await them."""
-    spawned: list[asyncio.Task] = []
-
-    def _recording_spawn(operation: str, coro: Any, **ctx: Any) -> asyncio.Task:
-        task = spawn_logged_task(operation, coro, **ctx)
-        spawned.append(task)
-        return task
-
-    with patch(f"{MODULE}.spawn_logged_task", side_effect=_recording_spawn):
-        yield spawned
-
-
-async def _drain(spawned: list[asyncio.Task]) -> None:
-    if spawned:
-        await asyncio.wait_for(asyncio.gather(*spawned, return_exceptions=True), timeout=5)
+def _queue() -> Iterator[WebhookQueue]:
+    """Hold the queued work until the test runs it through its real task."""
+    with webhook_queue() as queue:
+        yield queue
 
 
 class TestTriggerDeliveryToQueuedExecution:
@@ -184,6 +173,12 @@ class TestTriggerDeliveryToQueuedExecution:
             yield
 
     @pytest.fixture(autouse=True)
+    def _staying_owner(self) -> Iterator[None]:
+        """Nobody here is deleting their account; a locked owner's workflows are skipped."""
+        with patch("app.services.triggers.base.is_being_deleted", AsyncMock(return_value=False)):
+            yield
+
+    @pytest.fixture(autouse=True)
     def _noted_events(self) -> Iterator[AsyncMock]:
         """Record the per-workflow trigger count the handler stamps on every matched workflow."""
         noted = AsyncMock()
@@ -195,7 +190,7 @@ class TestTriggerDeliveryToQueuedExecution:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
         _noted_events: AsyncMock,
     ) -> None:
         """A delivery joins the daily batch; the per-event queue path once burned a day's budget in 3 min."""
@@ -225,7 +220,7 @@ class TestTriggerDeliveryToQueuedExecution:
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-1"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.status_code == 200
         assert response.json()["message"] == "Webhook accepted"
@@ -248,7 +243,7 @@ class TestTriggerDeliveryToQueuedExecution:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
         """A tracked todo waiting on the same event must not be dropped by the no-match return."""
         enqueue = AsyncMock()
@@ -274,7 +269,7 @@ class TestTriggerDeliveryToQueuedExecution:
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-todo-1"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.status_code == 200
 
@@ -293,7 +288,7 @@ class TestTriggerDeliveryToQueuedExecution:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
         """The user's own reply is the event a thread todo waits on; it must reach the todo side."""
         enqueue = AsyncMock()
@@ -316,7 +311,7 @@ class TestTriggerDeliveryToQueuedExecution:
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-sent-1"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.json()["message"] == "Webhook accepted"
         find_by_user.assert_awaited_once_with(USER_ID, ["gmail_email_sent"])
@@ -333,7 +328,7 @@ class TestTriggerDeliveryToQueuedExecution:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
         """Sent mail fires once per message too; a burst must join one batch, not queue a run each."""
         queue = AsyncMock()
@@ -362,7 +357,7 @@ class TestTriggerDeliveryToQueuedExecution:
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-sent-batch-1"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.status_code == 200
         buffer.assert_awaited_once()
@@ -377,7 +372,7 @@ class TestTriggerDeliveryToQueuedExecution:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
         queue = AsyncMock()
         body = _gmail_delivery()
@@ -395,7 +390,7 @@ class TestTriggerDeliveryToQueuedExecution:
             )
 
         assert response.status_code == 401
-        # A refused delivery claims no dedupe key — otherwise the real sender's
+        # A refused delivery is never marked accepted — otherwise the real sender's
         # retry would arrive to find itself already "processed".
         _redis.client.set.assert_not_awaited()
         queue.assert_not_awaited()
@@ -405,10 +400,10 @@ class TestTriggerDeliveryToQueuedExecution:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
-        # First delivery claims the key; Composio's retry finds it taken.
-        _redis.client.set = AsyncMock(side_effect=[True, None])
+        # The first delivery is accepted; Composio's retry finds it was.
+        _redis.client.exists = AsyncMock(side_effect=[0, 1])
         queue = AsyncMock()
         buffer = AsyncMock(return_value=True)
         body = _gmail_delivery()
@@ -434,7 +429,7 @@ class TestTriggerDeliveryToQueuedExecution:
             first = await unauthenticated_client.post(
                 ENDPOINT, content=json.dumps(body).encode(), headers=headers
             )
-            await _drain(_spawned)
+            await _queue.run()
             second = await unauthenticated_client.post(
                 ENDPOINT, content=json.dumps(body).encode(), headers=headers
             )
@@ -453,7 +448,7 @@ class TestConnectionExpiryDelivery:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
         fake_redis: object,
     ) -> None:
         """The real expiry runs against the repository seam: the dead primary halts workflows."""
@@ -486,16 +481,16 @@ class TestConnectionExpiryDelivery:
                 repository,
             ),
             patch("app.services.integrations.integration_expiry.schedule_user_integrations_sync"),
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", pause),
-            patch(f"{MODULE}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
-            patch(f"{MODULE}.announce_account_expiry", announce),
+            patch(f"{TASKS}.pause_workflows_for_expired_integration", pause),
+            patch(f"{TASKS}.pause_watches_for_expired_account", AsyncMock()) as pause_watches,
+            patch(f"{TASKS}.announce_account_expiry", announce),
         ):
             response = await unauthenticated_client.post(
                 ENDPOINT,
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-exp"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event accepted"
@@ -522,7 +517,7 @@ class TestConnectionExpiryDelivery:
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
-        _spawned: list,
+        _queue: WebhookQueue,
     ) -> None:
         pause = AsyncMock()
         expire = AsyncMock()
@@ -530,15 +525,15 @@ class TestConnectionExpiryDelivery:
         body["data"]["toolkit"]["slug"] = "SOME_TOOLKIT_WE_DO_NOT_HAVE"
         body["data"]["auth_config"]["id"] = "ac_unknown_config"
         with (
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", pause),
-            patch(f"{MODULE}.expire_account", expire),
+            patch(f"{TASKS}.pause_workflows_for_expired_integration", pause),
+            patch(f"{TASKS}.expire_account", expire),
         ):
             response = await unauthenticated_client.post(
                 ENDPOINT,
                 content=json.dumps(body).encode(),
                 headers=_signed_headers(body, "wh-e2e-unk"),
             )
-            await _drain(_spawned)
+            await _queue.run()
 
         assert response.json()["message"] == "Unknown integration ignored"
         pause.assert_not_awaited()

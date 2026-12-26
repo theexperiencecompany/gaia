@@ -88,7 +88,7 @@
       // <img> inside satori JSX for OG-image SVG generation: satori renders
       // server-side to SVG; there is no DOM, so next/image does not apply.
       {
-        "files": ["src/app/api/og/shared.tsx"],
+        "files": ["src/app/api/og/shared.tsx", "src/app/api/og/card.tsx"],
         "rules": ["react-doctor/nextjs-no-img-element"]
       },
       // Both createObjectURL calls (:103/:133) are paired with
@@ -243,6 +243,25 @@
           "src/features/auth/components/SignupForm.tsx"
         ],
         "rules": ["react-doctor/no-loading-flag-reset-outside-finally"]
+      },
+      // OpenLetter spreads next/image's own props (getImageProps), shared with
+      // the preload. BoxScene's moth is an SVG at its final size, moved by a ref.
+      {
+        "files": [
+          "src/features/landing/components/home/traits/OpenLetter.tsx",
+          "src/features/not-found/components/BoxScene.tsx"
+        ],
+        "rules": ["react-doctor/nextjs-no-img-element"]
+      },
+      // Both measure or draw on purpose: useSize sets state only when the size
+      // changed; the pixel loop's one frame handle is cancelled in the cleanup.
+      {
+        "files": ["src/features/landing/components/phone/bubbles.tsx"],
+        "rules": ["react-doctor/exhaustive-deps"]
+      },
+      {
+        "files": ["src/features/not-found/hooks/usePixelField.ts"],
+        "rules": ["react-doctor/effect-raf-loop-needs-cancel"]
       }
     ]
   }

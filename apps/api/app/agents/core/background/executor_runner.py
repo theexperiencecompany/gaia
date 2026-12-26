@@ -62,7 +62,7 @@ from app.agents.core.subagents.subagent_runner import (
 )
 from app.agents.core.work_made import made_in_apps
 from app.agents.prompts.comms_prompts import outcome_delivery_note
-from app.constants.agents import NON_WAKING_TAGS, AgentTag
+from app.constants.agents import NON_WAKING_TAGS, AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_ALIVE_TTL,
     EXECUTOR_CONTINUE_BACKOFF,
@@ -140,7 +140,7 @@ class RunCut(StrEnum):
 
     STOPPED = "stopped"
     INTERRUPTED = "interrupted"
-    #: GAIA's clock ended its time slot: its work stays open and a fresh job continues its thread.
+    #: GAIA's clock, or its process stopping, ended its time slot: its work stays open and a fresh job continues its thread.
     PAUSED = "paused"
 
 
@@ -229,9 +229,11 @@ async def queue_continuation(conversation_id: str, item: ExecutorRunItem, attemp
         attempt,
         _defer_until=datetime.now(UTC) + delay,
     )
-    log.set(executor={"paused": "ran past its time slot", "continuation_attempt": attempt})
+    log.set(
+        executor={"paused": "its time slot or its process ended", "continuation_attempt": attempt}
+    )
     log.info(
-        f"{LogTag.AGENT} Executor run paused: it ran past its time slot; continuation queued",
+        f"{LogTag.AGENT} Executor run paused between two steps; continuation queued",
         conversation_id=conversation_id,
         task_id=task_id,
     )
@@ -487,6 +489,8 @@ async def _execute_executor(
             ctx.configurable["bot_message_id"] = message_id
             run_configurable["bot_message_id"] = message_id
         ctx.slot_ends_at = time.monotonic() + EXECUTOR_TIME_SLOT_SECONDS
+        # An owner is stopped with the process and runs its job again itself.
+        ctx.slot_ends_with_process = not run.owner_continues
         if run.resumes:
             ctx = resume_subagent(ctx)
         progress = ProgressRecorder(
@@ -807,6 +811,7 @@ async def _log_work_finished(
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.asked is not None,
+                interrupted=cut is RunCut.INTERRUPTED,
             ),
             continued_by_decision=run.active_todo_id is None and run.workflow_execution_id is None,
         )
@@ -847,21 +852,44 @@ async def deliver_to_executor(
     workflow_execution_id: str | None = None,
     continues: str | None = None,
 ) -> None:
-    """Give the executor work from outside a comms turn — the one way to do it.
+    """Give the executor work from outside a comms turn, framed by its tag.
 
-    A live run absorbs the task through its inbox, an idle one gets a run started
-    to carry it; never a second parallel answer. Tagged work (a subagent result)
-    always travels through the inbox so it arrives framed. The claim inside
-    _start_executor_run decides, a dead holder's lock reclaimed; a run it starts shows as continues' work.
+    A live run absorbs it through its inbox, an idle one gets a run started for it;
+    never a second parallel answer. The claim inside _start_executor_run decides, a
+    dead holder's lock reclaimed; a run it starts shows as continues' work.
     """
-    if tag is None and await _start_executor_run(
+    if await _start_executor_run(
         conversation_id,
         user,
-        task,
+        task if tag is None else wrap_agent_payload(tag, task),
         workflow_execution_id=workflow_execution_id,
         continues=continues,
     ):
         return
+    await leave_for_executor(
+        conversation_id,
+        user,
+        task,
+        tag=tag,
+        workflow_execution_id=workflow_execution_id,
+        continues=continues,
+    )
+
+
+async def leave_for_executor(
+    conversation_id: str,
+    user: AuthenticatedUser,
+    task: str,
+    *,
+    tag: AgentTag | None = None,
+    workflow_execution_id: str | None = None,
+    continues: str | None = None,
+) -> None:
+    """Put work in the executor's inbox, whoever holds the conversation, and wake a run to read it.
+
+    For work a run that dies before its first step must not lose: it stays in the inbox
+    until a thread holds it.
+    """
     await ExecutorInbox(conversation_id).append(str(uuid4()), task, tag, continues=continues)
     log.info(
         f"{LogTag.AGENT} Work handed to the live executor run",

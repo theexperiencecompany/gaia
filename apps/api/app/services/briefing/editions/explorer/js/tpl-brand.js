@@ -53,14 +53,14 @@
 .t-band .hd { position: relative; height: var(--h); overflow: hidden; }
 .t-band .hd img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 70%; filter: var(--filter); }
 .t-band .hd .k { position: absolute; left: 28px; top: 28px; font-size: 14px; font-weight: 600; color: #ffffff; letter-spacing: .02em; z-index: 1; }
-.t-band .hd .mark { position: absolute; left: 24px; top: 50px; font: 700 104px/1 'Aeonik Extended', 'TeX Gyre Heros', sans-serif; color: #ffffff; letter-spacing: -.01em; z-index: 1; }
+.t-band .hd .mark { position: absolute; left: 24px; top: 50px; font: 700 104px/1 'GAIA Soft', 'TeX Gyre Heros', sans-serif; color: #ffffff; letter-spacing: -.01em; z-index: 1; }
 .t-band .hd .date { position: absolute; left: 28px; top: 166px; font-size: 15px; color: #ffffff; z-index: 1; }
 .t-band .body { padding: 30px 28px 0; }
 .t-band .deck { font-size: 27px; line-height: 1.28; letter-spacing: -.01em; font-weight: 500; padding-bottom: 26px; border-bottom: 1px solid var(--hair); }
 .t-band section { padding: 30px 0 18px; }
 .t-band section.rs { padding: 10px 0 8px; }
 .t-band section + section { border-top: 1px solid var(--hair); }
-.t-band h2 { font: 700 23.5px/28px 'Aeonik Extended', 'TeX Gyre Heros', sans-serif; letter-spacing: -.01em; }
+.t-band h2 { font: 700 23.5px/28px 'GAIA Soft', 'TeX Gyre Heros', sans-serif; letter-spacing: -.01em; }
 .t-band .sub { font-size: 15px; color: #a3a5ad; margin-top: 6px; }
 .t-band .sub b { color: var(--acc); font-weight: 700; }
 .t-band .key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: 14px; font-weight: 700; color: #a3a5ad; margin-top: 12px; }
@@ -73,11 +73,11 @@
 .t-band .q { font-size: 19px; line-height: 1.42; letter-spacing: -.005em; color: #f2f2f4; text-wrap: pretty; }
 .t-band .tag { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #8d9098; margin-top: 10px; }
 .t-band .qlogo { width: 16px; height: 16px; }
-.t-band { --rs-font: 'TeX Gyre Heros', sans-serif; --rs-font-h: 'Aeonik Extended', 'TeX Gyre Heros', sans-serif; --rs-ink: #f2f2f4; --rs-muted: #a3a5ad; --rs-acc: var(--acc); --rs-base: 15px; }
+.t-band { --rs-font: 'TeX Gyre Heros', sans-serif; --rs-font-h: 'GAIA Soft', 'TeX Gyre Heros', sans-serif; --rs-ink: #f2f2f4; --rs-muted: #a3a5ad; --rs-acc: var(--acc); --rs-base: 15px; }
 .t-band .figs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 30px; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
 .t-band .figs div { padding: 16px 14px; }
 .t-band .figs div + div { border-left: 1px solid var(--hair); }
-.t-band .figs b { display: block; font: 700 40px/1 'Aeonik Extended', 'TeX Gyre Heros', sans-serif; color: var(--acc); font-variant-numeric: tabular-nums; }
+.t-band .figs b { display: block; font: 700 40px/1 'GAIA Soft', 'TeX Gyre Heros', sans-serif; color: var(--acc); font-variant-numeric: tabular-nums; }
 .t-band .figs span { display: block; font-size: 15px; font-weight: 600; margin-top: 8px; }
 .t-band .figs small { display: block; font-size: 14px; color: #9fa1a8; }
 .t-band .foot { margin-top: 18px; font-size: 14px; color: #8d9098; }
@@ -90,7 +90,7 @@
       const INK = "#f2f2f4";
       const W = 484;
       const O = { mode: "color" };
-      /* A data block is a band section of its own: an Aeonik head, a grey sub line, the picture. */
+      /* A data block is a band section of its own: a GAIA Soft head, a grey sub line, the picture. */
       const block = (kind, html) => `<section class="data" data-block="${kind}">${html}</section>`;
       const reading = (html) => `<section class="rs">${html}</section>`;
       const fills = (c) => (c.series.length > 1 ? [INK, "var(--acc)", "#8d9098"] : ["var(--acc)"]);
@@ -245,7 +245,7 @@ ${grain("pf-g", 0.8)}${skin.watermark.id === "on" ? `<div class="wm" aria-hidden
 <p class="deck">${esc(ed.deck)}</p>
 ${EXPLORER.fold(secs).join("")}
 ${figs}
-<p class="col">Edition No ${ed.editionNo} · set by GAIA at ${esc(ed.time)}${s && s.you && s.gaia ? ` · yesterday ${s.you} by you, ${s.gaia} by GAIA` : ""}</p>
+<p class="col">Edition No ${ed.editionNo} · set by GAIA at ${esc(ed.time)}${s?.you && s.gaia ? ` · yesterday ${s.you} by you, ${s.gaia} by GAIA` : ""}</p>
 ${ed.sources.length ? `<div class="src" data-block="sources"><p class="logos">${ed.sources.map((x) => EXPLORER.blocks.logo(x.logo, { cls: "" })).join("")}</p><p class="col">Made from your ${esc(EXPLORER.blocks.appList(ed.sources))}</p></div>` : ""}
 </article>`;
     },

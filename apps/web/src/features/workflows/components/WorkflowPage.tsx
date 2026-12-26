@@ -1,7 +1,7 @@
 "use client";
 
 import { useOverlayState } from "@heroui/react";
-import { type IconProps, RedoIcon } from "@icons";
+import type { IconProps } from "@icons";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, {
   type ReactElement,
@@ -14,7 +14,9 @@ import React, {
   useState,
 } from "react";
 import WorkflowsHeader from "@/components/layout/headers/WorkflowsHeader";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LoadError } from "@/components/shared/LoadError";
 import UseCaseSection from "@/features/use-cases/components/UseCaseSection";
 import { useWorkflows } from "@/features/workflows/hooks/useWorkflows";
 import { useHeader } from "@/hooks/layout/useHeader";
@@ -60,39 +62,39 @@ const convertToUseCase = (workflow: CommunityWorkflow): UseCase => {
   };
 };
 
-function renderGrid<T extends { id: string }>(
-  items: T[],
-  isLoading: boolean,
-  error: string | null,
-  emptyTitle: string,
-  emptyDescription: string,
-  onRefetch: () => void,
-  renderItem: (item: T) => ReactNode,
-  emptyAction?: ReactNode,
-) {
+interface WorkflowGridProps<T> {
+  items: T[];
+  isLoading: boolean;
+  error: string | null;
+  empty: { title: string; description: string; action?: ReactNode };
+  onRefetch: () => void;
+  renderItem: (item: T) => ReactNode;
+}
+
+function renderGrid<T extends { id: string }>({
+  items,
+  isLoading,
+  error,
+  empty,
+  onRefetch,
+  renderItem,
+}: WorkflowGridProps<T>) {
   if (isLoading) return <WorkflowListSkeleton />;
 
   if (error) {
-    return (
-      <div className="flex flex-col items-center justify-center space-y-4 py-1">
-        <p className="text-zinc-500">{error}</p>
-        <GaiaButton size="sm" variant="default-soft" onPress={onRefetch}>
-          <RedoIcon className="h-4 w-4" />
-          Try Again
-        </GaiaButton>
-      </div>
-    );
+    return <LoadError title={error} onRetry={onRefetch} />;
   }
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center space-y-4 rounded-3xl bg-zinc-800/30 border-dashed border-2 border-zinc-800 py-16">
-        <div className="text-center">
-          <h3 className="text-lg font-medium text-zinc-300">{emptyTitle}</h3>
-          <p className="mt-2 text-sm text-zinc-500">{emptyDescription}</p>
-        </div>
-        {emptyAction}
-      </div>
+      <EmptyState
+        pose="machine"
+        title={empty.title}
+        description={empty.description}
+        surface="panel"
+      >
+        {empty.action}
+      </EmptyState>
     );
   }
 
@@ -115,14 +117,14 @@ function renderSection(
       <div className="flex flex-col space-y-1">
         <div className="flex items-center gap-2">
           {icon && <span> {React.cloneElement(icon)}</span>}
-          <h2 className="text-2xl font-medium text-zinc-100">{title}</h2>
+          <h2 className="text-2xl font-medium text-ink">{title}</h2>
           {count !== undefined && count > 0 && (
-            <span className="rounded-full bg-zinc-800 px-2.5 py-0.5 text-sm font-medium text-zinc-400">
+            <span className="rounded-full bg-card px-2.5 py-0.5 text-sm font-medium text-ink-muted">
               {count}
             </span>
           )}
         </div>
-        <p className="font-light text-zinc-500">{description}</p>
+        <p className="font-light text-ink-faint">{description}</p>
       </div>
       {children}
     </div>
@@ -291,14 +293,19 @@ export default function WorkflowPage() {
       </div>
 
       <div className="flex flex-col gap-6">
-        {renderGrid(
-          workflows,
+        {renderGrid({
+          items: workflows,
           isLoading,
-          error ? "Failed to load workflows" : null,
-          "No workflows yet",
-          "Create your first workflow to get started",
-          refetch,
-          (workflow) => (
+          error: error ? "Failed to load workflows" : null,
+          empty: {
+            title: "No workflows yet",
+            description: "Tell GAIA what to do every week, and it does it.",
+            action: (
+              <GaiaButton onPress={onCreateOpen}>Create a workflow</GaiaButton>
+            ),
+          },
+          onRefetch: refetch,
+          renderItem: (workflow) => (
             <UnifiedWorkflowCard
               key={workflow.id}
               workflow={workflow}
@@ -308,7 +315,7 @@ export default function WorkflowPage() {
               onCardClick={() => handleWorkflowClick(workflow.id)}
             />
           ),
-        )}
+        })}
       </div>
 
       {renderSection(
@@ -325,14 +332,17 @@ export default function WorkflowPage() {
         isLoadingCommunity ? (
           <WorkflowListSkeleton />
         ) : (
-          renderGrid(
-            communityWorkflows,
-            false,
-            communityError,
-            "No community workflows yet",
-            "Be the first to publish a workflow to the community",
-            () => window.location.reload(),
-            (workflow) => (
+          renderGrid({
+            items: communityWorkflows,
+            isLoading: false,
+            error: communityError,
+            empty: {
+              title: "No community workflows yet",
+              description:
+                "Be the first to publish a workflow to the community",
+            },
+            onRefetch: () => window.location.reload(),
+            renderItem: (workflow) => (
               <UnifiedWorkflowCard
                 key={workflow.id}
                 communityWorkflow={workflow}
@@ -341,7 +351,7 @@ export default function WorkflowPage() {
                 onCardClick={() => handleCommunityWorkflowClick(workflow.slug)}
               />
             ),
-          )
+          })
         ),
       )}
 

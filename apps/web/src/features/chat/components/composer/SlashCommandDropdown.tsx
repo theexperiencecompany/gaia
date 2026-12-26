@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   buildCategories,
@@ -96,10 +97,9 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
         className="absolute top-0 left-0 w-full"
         style={baseStyle}
       >
-        <button
-          type="button"
-          className={`relative mx-2 mb-1 block w-[calc(100%_-_1rem)] cursor-pointer rounded-xl border-none text-left transition-colors duration-150 ${isSelected ? "bg-zinc-700/40" : "hover:bg-white/5"}`}
-          onClick={() => {
+        <Press
+          className={`relative mx-2 mb-1 block w-[calc(100%_-_1rem)] cursor-pointer rounded-xl border-none text-left transition-colors duration-150 ${isSelected ? "bg-control" : "hover:bg-tint"}`}
+          onPress={() => {
             track("chat:slash_command_selected", {
               tool_name: match.tool.name,
               tool_category: match.tool.category,
@@ -124,11 +124,11 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
             {/* Content */}
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm text-zinc-300">
+                <span className="truncate text-sm text-ink-body">
                   {formatToolName(match.tool.name)}
                 </span>
                 {selectedCategory === "all" && (
-                  <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400 outline-1 outline-zinc-700">
+                  <span className="rounded-full bg-card px-2 py-0.5 text-xs text-ink-muted outline-1 outline-line-strong">
                     {categoryDisplayMap[match.tool.category]?.displayName ??
                       getToolDisplayName(match.tool.category)}
                   </span>
@@ -136,7 +136,7 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
               </div>
             </div>
           </div>
-        </button>
+        </Press>
       </div>
     );
   }
@@ -338,7 +338,7 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
   });
 
   // Portaled to <body>: inside the composer it sat in the searchbar's z-2
-  // stacking context, so message-area overlays (HeroUI popovers, z-50) covered it.
+  // stacking context, so message-area overlays (HeroUI popovers, z-menu) covered it.
   const isClient = useSyncExternalStore(
     subscribeToNothing,
     () => true,
@@ -358,17 +358,18 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
             duration: 0.2,
             ease: [0.19, 1, 0.22, 1],
           }}
-          className="slash-command-dropdown fixed z-200 overflow-hidden rounded-3xl border-1 border-zinc-800 bg-zinc-900/70 outline-0! backdrop-blur-xl"
+          className="slash-command-dropdown fixed z-menu overflow-hidden rounded-3xl border-1 border-line bg-glass outline-0! backdrop-blur-xl"
           style={{
-            ...(position.top !== undefined && { top: 0, height: position.top }),
-            ...(position.bottom !== undefined && {
-              bottom: `calc(100vh - ${position.bottom - 2}px)`,
-              maxHeight: position.bottom,
-            }),
+            top: position.top === undefined ? undefined : 0,
+            height: position.top,
+            bottom:
+              position.bottom === undefined
+                ? undefined
+                : `calc(100vh - ${position.bottom - 2}px)`,
+            maxHeight: position.bottom,
             left: position.left,
             width: position.width,
             transform: "none",
-            boxShadow: "0px -18px 30px 5px rgba(0, 0, 0, 0.2)",
           }}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={handleKeyDown}
@@ -395,7 +396,6 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
               {/* Close Button */}
               <GaiaButton
                 aria-label="Close"
-                shape="pill"
                 onPress={onClose}
                 isIconOnly
                 size="sm"
@@ -423,10 +423,9 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
             <div className="py-2">
               {/* Single virtualized container for everything */}
               <div
+                className="relative w-full"
                 style={{
                   height: `${rowVirtualizer.getTotalSize()}px`,
-                  width: "100%",
-                  position: "relative",
                 }}
               >
                 {rowVirtualizer.getVirtualItems().map((virtualRow) => {

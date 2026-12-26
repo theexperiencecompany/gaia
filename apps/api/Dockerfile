@@ -73,8 +73,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    libpq-dev \
-    curl
+    curl \
+    libpq-dev
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -128,8 +128,8 @@ FROM rust:${RUST_VERSION}-slim-bookworm AS obscura-builder
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    clang cmake libclang-dev libssl-dev llvm-dev pkg-config \
-    git ca-certificates perl make libunwind-dev build-essential
+    build-essential ca-certificates clang cmake git libclang-dev \
+    libssl-dev libunwind-dev llvm-dev make perl pkg-config
 ARG OBSCURA_COMMIT=8f9c630b17d655920e13907afd8b498bbb9a2291
 # Our fixes ride on the pinned upstream commit as a patch series, so taking an
 # update is a pin bump: git am fails the build loudly when a patch no longer
@@ -138,7 +138,7 @@ COPY apps/api/obscura-patches /obscura-patches
 WORKDIR /obscura
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     git clone https://github.com/h4ckf0r0day/obscura . \
-    && git checkout ${OBSCURA_COMMIT} \
+    && git checkout "${OBSCURA_COMMIT}" \
     && git -c user.name=gaia -c user.email=build@heygaia.io am /obscura-patches/*.patch \
     && cargo build --locked --release -p obscura-cli --bins --features render,stealth
 
@@ -151,11 +151,11 @@ FROM obscura-builder AS obscura-test
 ARG NEXTEST_VERSION=0.9.146
 ARG OBSCURA_TEST_FEATURES=obscura-cli/render,obscura-cli/stealth,obscura/render,obscura/stealth
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    cargo install --locked cargo-nextest --version ${NEXTEST_VERSION} \
+    cargo install --locked cargo-nextest --version "${NEXTEST_VERSION}" \
     && cargo nextest run --locked --release --workspace --no-fail-fast \
-       --features ${OBSCURA_TEST_FEATURES} -E 'not test(stealth_client_decodes_gzip_response)' \
+       --features "${OBSCURA_TEST_FEATURES}" -E 'not test(stealth_client_decodes_gzip_response)' \
     && OBSCURA_ALLOW_PRIVATE_NETWORK=1 cargo nextest run --locked --release --workspace \
-       --features ${OBSCURA_TEST_FEATURES} -E 'test(stealth_client_decodes_gzip_response)'
+       --features "${OBSCURA_TEST_FEATURES}" -E 'test(stealth_client_decodes_gzip_response)'
 
 # Just the two binaries, for `--target obscura-bin --output type=local`: the
 # nightly compat probe (.github/workflows/obscura-compat.yml) runs this exact build.
@@ -188,11 +188,11 @@ WORKDIR /app
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
-    libpq5 \
-    tesseract-ocr \
+    curl \
     fuse3 \
+    libpq5 \
     postgresql-client \
-    curl
+    tesseract-ocr
 
 # Early in the stage so code and dependency changes never re-key this ~1.5 GB layer.
 COPY --from=models /opt/models /opt/models
@@ -216,7 +216,11 @@ RUN curl --proto "=https" --tlsv1.2 -fsSL "https://github.com/juicedata/juicefs/
 # with `docker exec`/`docker cp` through the host socket the self-host compose
 # mounts. Docker names arches x86_64/aarch64, not BuildKit's amd64/arm64.
 ARG DOCKER_CLI_VERSION=29.9.0
-RUN case "${TARGETARCH:-amd64}" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) echo "unsupported arch ${TARGETARCH}" >&2; exit 1 ;; esac \
+RUN case "${TARGETARCH:-amd64}" in \
+      amd64) arch=x86_64 ;; \
+      arm64) arch=aarch64 ;; \
+      *) echo "unsupported arch ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
     && curl --proto "=https" --tlsv1.2 -fsSL "https://download.docker.com/linux/static/stable/${arch}/docker-${DOCKER_CLI_VERSION}.tgz" \
     | tar -xz -C /tmp docker/docker \
     && install -m 0755 /tmp/docker/docker /usr/local/bin/docker \
@@ -285,7 +289,7 @@ COPY apps/api/pyproject.toml ./apps/api/
 # `shared` / `shared.py.*`. This drops libs/shared/ts (1.2 MB of TypeScript)
 # and libs/wake-word (880 KB), neither of which is a Python package.
 COPY libs/pyproject.toml ./libs/
-COPY libs/shared/__init__.py libs/shared/py.typed libs/shared/bot-identity.json ./libs/shared/
+COPY libs/shared/__init__.py libs/shared/py.typed libs/shared/bot-identity.json libs/shared/onboarding-needs.json ./libs/shared/
 COPY libs/shared/py ./libs/shared/py
 COPY libs/shared/assets ./libs/shared/assets
 # db-transfer and db-verify (gaia-db-migration's core, no anonymiser), which a self-host
@@ -324,7 +328,8 @@ RUN adduser --disabled-password --gecos '' appuser \
 # it to /root/.crawl4ai and then threw the rootfs away, so the running
 # container built it lazily on the first crawl. HOME is set explicitly because
 # crawl4ai resolves the location through Path.home().
-RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; setup_home_directory(); run_migration()" \
+RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; \
+      setup_home_directory(); run_migration()" \
     && chown -R appuser:appuser /home/appuser/.crawl4ai /home/appuser/global.yml
 
 # Copy API application code (root-owned, readable by appuser)
@@ -390,6 +395,44 @@ RUN case "${TARGETARCH:-amd64}" in \
 # passed through; the pinned release runs its strongest engine with or without it.
 FROM runtime AS fortress
 COPY --from=fortress-dist /opt/fortress /opt/fortress
+
+# ---- Browser host alone: what one Cloudflare Container runs ----
+# apps/browser-host-worker builds this target. Only the host's own packages (the browser-host
+# dependency group), no models, JuiceFS or backend, so a container starts in seconds. It ships
+# both Chromium and Fortress; BROWSER_HOST_FORTRESS picks, as it does on our own hosts.
+FROM python:${PYTHON_VERSION}-slim AS browser-host
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml ./apps/api/
+COPY libs/pyproject.toml ./libs/
+COPY tools/db-migration/pyproject.toml ./tools/db-migration/
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=from=ghcr.io/astral-sh/uv:0.14.0,source=/uv,target=/bin/uv \
+    UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/usr/local \
+    uv sync --frozen --no-build --package gaia --only-group browser-host
+COPY --from=browsers /opt/browsers /opt/browsers
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    playwright install-deps chromium
+COPY --from=fortress-dist /opt/fortress /opt/fortress
+COPY libs/shared/__init__.py libs/shared/py.typed libs/shared/bot-identity.json ./libs/shared/
+COPY libs/shared/py ./libs/shared/py
+COPY apps/api/app ./apps/api/app
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/apps/api:/app/libs \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
+    BROWSER_HOST_BIND_ADDRESS=0.0.0.0 \
+    BROWSER_ENGINE=chromium \
+    LOG_FORMAT=json \
+    LOG_COLORIZE=false
+# Importing the host here fails the build when the dependency group misses a package.
+RUN python -m compileall -q -j 0 ./apps/api/app ./libs/shared \
+    && python -c "import app.browser_host.server" \
+    && adduser --disabled-password --gecos '' appuser
+WORKDIR /app/apps/api
+USER appuser
+EXPOSE 8930
+CMD ["python", "-m", "app.browser_host"]
 
 # ---- The default target: the API image, without Fortress ----
 # Last, so a plain `docker build` (nx docker:build, compose, the self-host build)

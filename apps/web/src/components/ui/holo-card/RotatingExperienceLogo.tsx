@@ -70,7 +70,7 @@ export function RotatingExperienceLogo({
           fill="rgba(255,255,255,0.95)"
           fontSize={fontSize}
           style={{
-            fontFamily: "var(--font-aeonik), system-ui, sans-serif",
+            fontFamily: "var(--font-gaia-soft), system-ui, sans-serif",
             fontWeight: 600,
           }}
         >

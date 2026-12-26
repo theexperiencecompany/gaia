@@ -1,8 +1,7 @@
 """The observability envelope every ARQ task runs behind.
 
-arq_task is applied once per task in app.worker at registration time, so
-a task cannot reach WorkerSettings without it. It owns what every task needs
-and no task body should have to remember:
+arq_task is applied once per task in app.worker at registration time. It owns
+what every task needs and no task body should have to remember:
 
 * the worker_task wide-event boundary, carrying the trace id propagated by
   app.workers.queue.enqueue_worker_job plus ARQ's job_id / job_try.
@@ -10,6 +9,7 @@ and no task body should have to remember:
 * the Prometheus duration/outcome metrics behind the arq-worker dashboard.
 * the task's deadline, cut off here so the event reads failed with reason
   task_timeout; ARQ's own timeout only cancels, and sits past it as a backstop.
+* the account lock: a task that takes a user_id does not run while it is being deleted.
 
 Task bodies therefore call log.set(...) directly: the boundary is already
 open by the time they run.
@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Coroutine, Mapping
 import functools
+import inspect
 import time
 from typing import TypedDict, TypeVar
 
@@ -27,6 +28,7 @@ from arq.connections import ArqRedis
 from arq.typing import WorkerCoroutine
 from arq.worker import Function, func as arq_func
 
+from app.services.account_deletion.lock import is_being_deleted
 from app.utils.callables import callable_name
 from app.workers.config.worker_settings import (
     ARQ_BACKSTOP_GRACE_SECONDS,
@@ -60,23 +62,29 @@ class ArqJobContext(TypedDict, total=False):
 
 #: The worker_task event's reason when the envelope's deadline cut the task off.
 REASON_TASK_TIMEOUT = "task_timeout"
+#: The job result of a task not run because its owner's account is being deleted.
+OWNER_LEAVING_RESULT = "skipped: the owner's account is being deleted"
 
 
 def arq_task(
     func: ArqTask[T],
     *,
     timeout_seconds: float = WORKER_JOB_TIMEOUT_SECONDS,
+    runs_for_leaving_owner: bool = False,
 ) -> WorkerCoroutine:
     """Wrap an ARQ task coroutine in the wide-event + metrics envelope, cut off at timeout_seconds.
 
-    A task given its own timeout_seconds must be registered with ARQ through
-    arq_function, or ARQ's default timeout would cancel it first.
+    Skipped while the account its user_id names is being deleted, unless it runs_for_leaving_owner.
+    A task given its own timeout_seconds must be registered with ARQ through arq_function,
+    or ARQ's default timeout would cancel it first.
     """
 
     task_name = callable_name(func)
+    signature = inspect.signature(func)
+    owner_at = None if runs_for_leaving_owner else _position_of(signature, "user_id")
 
     @functools.wraps(func)
-    async def wrapper(ctx: Mapping[str, object], *args: object, **kwargs: object) -> T:
+    async def wrapper(ctx: Mapping[str, object], *args: object, **kwargs: object) -> T | str:
         # Absent only when a caller (a test) invokes the task with a bare ctx;
         # omitting the keys beats emitting nulls the dashboards would have to skip.
         job_context = {key: ctx[key] for key in ("job_id", "job_try") if key in ctx}
@@ -92,7 +100,13 @@ def arq_task(
                     deadline = asyncio.timeout(timeout_seconds)
                     try:
                         async with deadline:
-                            return await func(ctx, *args, **kwargs)
+                            call = signature.bind(ctx, *args, **kwargs)
+                            if owner_at is not None:
+                                owner = call.args[owner_at]
+                                if isinstance(owner, str) and await is_being_deleted(owner):
+                                    log.set(skipped=True, user={"id": owner})
+                                    return OWNER_LEAVING_RESULT
+                            return await func(*call.args, **call.kwargs)
                     except TimeoutError:
                         # A TimeoutError the task raised itself is its own failure.
                         if deadline.expired():
@@ -107,6 +121,11 @@ def arq_task(
             TASK_TOTAL.labels(task_name=task_name, status=status).inc()
 
     return wrapper
+
+
+def _position_of(signature: inspect.Signature, parameter: str) -> int | None:
+    names = list(signature.parameters)
+    return names.index(parameter) if parameter in names else None
 
 
 def _pop_trace_id(kwargs: dict[str, object]) -> str | None:

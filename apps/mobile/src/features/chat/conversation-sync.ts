@@ -5,6 +5,8 @@ import {
 } from "@gaia/shared/conversation/live";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { AppState } from "react-native";
+import { ApiError } from "@/lib/api";
 import { chatApi } from "./chat-api";
 import { chatDb } from "./chat-db";
 import {
@@ -46,6 +48,7 @@ export const conversationSync = createConversationSync({
   fetchConversations: chatApi.fetchConversations,
   fetchChanged: chatApi.fetchChanged,
   markRead: chatApi.markRead,
+  isVisible: () => AppState.currentState === "active",
   applyPages: chatPersistence.applyPages,
 });
 
@@ -58,6 +61,8 @@ export const conversationActions = createConversationActions({
   markUnread: chatApi.markUnread,
   remove: chatApi.remove,
 });
+
+const HTTP_PAYMENT_REQUIRED = 402;
 
 /** The chat list: its pages as they are scrolled to, and what changed since, while it is on screen. */
 export function useConversationListSync() {
@@ -93,7 +98,11 @@ export function useConversationListSync() {
 
   return {
     isLoading: pages.isLoading,
-    hasFailed: pages.isError,
+    error: pages.error,
+    /** Their plan does not open the chats: not a failure. */
+    isRefused:
+      pages.error instanceof ApiError &&
+      pages.error.status === HTTP_PAYMENT_REQUIRED,
     isRefreshing,
     refresh,
     loadMore,

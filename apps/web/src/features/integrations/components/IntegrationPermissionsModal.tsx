@@ -2,9 +2,9 @@
 
 import { Modal } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
+import type { IntegrationToolEntry } from "@shared/integrations";
 import { modalVariants } from "@/components/shared/controlVariants";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
-import type { IntegrationToolEntry } from "@/features/integrations/hooks/useIntegrationTools";
 import { PermissionModeDecision } from "./PermissionModeDecision";
 import { PermissionToolList } from "./PermissionToolList";
 
@@ -33,10 +33,10 @@ export const IntegrationPermissionsModal = ({
       <Modal.Container>
         <Modal.Dialog className={modalVariants({ size: "xl" })}>
           <Modal.CloseTrigger aria-label="Close" />
-          <Modal.Header className="flex-col items-start gap-1 pb-3">
+          <Modal.Header className="flex-col items-start gap-1">
             <Modal.Heading
               className={toneVariants({
-                tone: "strong",
+                tone: "ink",
                 className: "text-base font-semibold",
               })}
             >
@@ -44,12 +44,12 @@ export const IntegrationPermissionsModal = ({
             </Modal.Heading>
             {/* Someone opening this for the first time has no idea GAIA acts on
                 its own, which is the fact both cards below depend on. */}
-            <span className="text-sm font-normal text-zinc-400">
+            <span className="text-sm font-normal text-ink-muted">
               GAIA uses {name} on its own. Tell it when to stop and ask you
               first.
             </span>
           </Modal.Header>
-          <Modal.Body className="gap-6 pb-6">
+          <Modal.Body className="flex flex-col gap-6">
             <PermissionModeDecision
               integrationName={name}
               permissions={permissions}

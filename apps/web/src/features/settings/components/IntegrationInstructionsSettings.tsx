@@ -103,7 +103,6 @@ export function IntegrationInstructionsSettings() {
       >
         <GaiaButton
           size="sm"
-          shape="md"
           variant="default-soft"
           onPress={() => router.push("/integrations")}
         >
@@ -130,7 +129,7 @@ export function IntegrationInstructionsSettings() {
           }
           onClick={() => openModal(integration)}
         >
-          <ChevronRight className="h-4 w-4 text-zinc-500" />
+          <ChevronRight className="h-4 w-4 text-ink-faint" />
         </SettingsRow>
       );
     });

@@ -36,12 +36,16 @@ import tests.offline_env  # noqa: F401 -- must run before any app import
 from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
+from app.db.tables.account_deletions import AccountDeletionRow
+from app.db.tables.broadcasts import AudienceRow, BroadcastRecipientRow, BroadcastRow
 from app.db.tables.connected_apps import (
     ConnectedAppClientRow,
     ConnectedAppCredentialRow,
     ConnectedAppGrantRow,
 )
+from app.db.tables.deleted_accounts import DeletedAccountSummaryRow
 from app.db.tables.outbox import OutboxRow
+from app.db.tables.product_totals import DailyProductTotalRow
 from app.db.tables.release import UpgradeStepRow
 
 LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/gaia"  # pragma: allowlist secret
@@ -77,6 +81,15 @@ NATIVE_TABLES = frozenset(
         "memory_forgotten_exchanges",
         "memory_passages",
         "mobile_devices",
+        # What someone's GAIA wears, added after the move to Postgres.
+        "user_mascots",
+        AccountDeletionRow.__tablename__,
+        DeletedAccountSummaryRow.__tablename__,
+        DailyProductTotalRow.__tablename__,
+        "user_why_left",
+        AudienceRow.__tablename__,
+        BroadcastRow.__tablename__,
+        BroadcastRecipientRow.__tablename__,
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",
@@ -113,6 +126,12 @@ GLOBAL_TABLES = frozenset(
         "provider_credentials",
         # Provider webhook deliveries, claimed before the user is known.
         "processed_webhooks",
+        # What outlives an erased account, naming nobody: its anonymous row, and each day's counts.
+        DeletedAccountSummaryRow.__tablename__,
+        DailyProductTotalRow.__tablename__,
+        # Written by the founders, for many people; who gets one is a row of each person's own.
+        AudienceRow.__tablename__,
+        BroadcastRow.__tablename__,
     }
 )
 #: Float columns, each holding a value that is approximate by nature.
@@ -126,18 +145,13 @@ FLOAT_COLUMNS = frozenset(
 )
 
 PG_INDEX_HEALTH = Path(__file__).resolve().parent / "pg_index_health"
+_NO_DELIVERY_PLAN = "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
 #: pg-index-health findings that are deliberate, each as it prints up to its volatile part (an
 #: index size), with the reason.
 PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_asked_goal": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
-    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_winds_down": (
-        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
-    ),
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": _NO_DELIVERY_PLAN,
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_asked_goal": _NO_DELIVERY_PLAN,
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_winds_down": _NO_DELIVERY_PLAN,
     "columns_with_nullable_boolean: integrations | False | boolean | mcp_requires_auth": (
         "NULL is an integration with no MCP server; the mcp_config_whole CHECK ties it to mcp_server_url"
     ),

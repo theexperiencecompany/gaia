@@ -1,7 +1,7 @@
 import { ComputerIcon, PackageOpenIcon } from "@icons";
+import { DEVICE_INTEGRATION_CATEGORY } from "@shared/integrations";
 import type { ImageProps } from "next/image";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
-import { DEVICE_INTEGRATION_CATEGORY } from "../constants/categories";
 
 interface IntegrationIconProps {
   integrationId: string;
@@ -38,10 +38,10 @@ export function IntegrationIcon({
   const FallbackIcon =
     category === DEVICE_INTEGRATION_CATEGORY ? ComputerIcon : PackageOpenIcon;
   const fallback = (
-    <FallbackIcon width={size} height={size} className="text-zinc-400" />
+    <FallbackIcon width={size} height={size} className="text-ink-muted" />
   );
   return showBackground ? (
-    <div className="flex aspect-square items-center justify-center rounded-lg bg-zinc-700 p-1">
+    <div className="flex aspect-square items-center justify-center rounded-lg bg-control p-1">
       {fallback}
     </div>
   ) : (

@@ -7,6 +7,7 @@ left; the step that completes the delivery settles what the run owes, fresh or r
 results, the draws, the items shown and the reader's briefing state.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
@@ -18,6 +19,7 @@ from app.constants.briefing import (
     BriefingKind,
     EditionVariant,
 )
+from app.constants.email import EmailTopic
 from app.constants.notifications import (
     BriefNotificationKind,
     DeliveryChannelType,
@@ -26,6 +28,7 @@ from app.constants.notifications import (
     ProactiveMessageClass,
 )
 from app.db.repositories.briefings import briefing_repository
+from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
 from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.unit_of_work import unit_of_work
@@ -36,6 +39,7 @@ from app.models.brief_view_models import (
     BriefNoteNotification,
     BriefNotificationMetadata,
 )
+from app.models.chat_models import SystemPurpose
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -63,18 +67,17 @@ from app.services.briefing.message import (
     notification_body,
 )
 from app.services.briefing.view import briefing_card
-from app.services.delivery.chat_channel import ChatChannel, resolve_proactive_target
-from app.services.notification.channel_preferences import normalize_channel_preferences
+from app.services.delivery.chat_channel import (
+    ChatChannel,
+    InApp,
+    Phone,
+    resolve_proactive_target,
+)
+from app.services.notification.channel_preferences import wants_email
 from app.services.notification_service import notification_service
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 from shared.py.wide_events import log
-
-
-def _wants_email(user: UserDocument) -> bool:
-    """Email goes out when the user left it on."""
-    prefs = normalize_channel_preferences(user.notification_channel_prefs)
-    return prefs[NotificationChannel.EMAIL]
 
 
 def _notification_metadata(
@@ -88,42 +91,53 @@ def _notification_metadata(
     return BriefEditionNotification(kind=kind, brief_url=brief.link, card=card)
 
 
+def _notification(
+    user: UserDocument,
+    brief: BriefingModel,
+    plan: BriefDelivery,
+    card: BriefCard | None,
+    channels: Sequence[NotificationChannel],
+) -> NotificationRequest:
+    """Return the brief's one notification, to send on channels."""
+    payload = brief.payload
+    return NotificationRequest(
+        id=notification_id(user.id, "brief", brief.id),
+        user_id=user.id,
+        source=NotificationSourceEnum.BACKGROUND_JOB,
+        priority=BRIEF_NOTIFICATION_PRIORITY,
+        channels=[ChannelConfig(channel_type=c) for c in channels],
+        content=NotificationContent(
+            title=brief_title(brief.kind, payload),
+            email_subject=email_subject(brief.kind, payload),
+            body=notification_body(payload),
+            actions=[
+                NotificationAction(
+                    type=ActionType.REDIRECT,
+                    label=BRIEF_NOTIFICATION_ACTION_LABEL,
+                    style=ActionStyle.PRIMARY,
+                    config=ActionConfig(
+                        redirect=RedirectConfig(
+                            url=brief_path(brief.id),
+                            open_in_new_tab=False,
+                            close_notification=True,
+                        )
+                    ),
+                )
+            ],
+        ),
+        details=_notification_metadata(brief, plan.notification_kind, card),
+    )
+
+
 async def _notify(
     user: UserDocument, brief: BriefingModel, plan: BriefDelivery, card: BriefCard | None
 ) -> list[DeliveryChannelType]:
     """Notify in-app and, when pushed to email and wanted, by email; return the channels it reached."""
-    payload = brief.payload
-    by_email = plan.push and BriefChannel.EMAIL in plan.channels and _wants_email(user)
-    channels = [NotificationChannel.INAPP] + ([NotificationChannel.EMAIL] if by_email else [])
-    notified = await notification_service.notify(
-        NotificationRequest(
-            id=notification_id(user.id, "brief", brief.id),
-            user_id=user.id,
-            source=NotificationSourceEnum.BACKGROUND_JOB,
-            priority=BRIEF_NOTIFICATION_PRIORITY,
-            channels=[ChannelConfig(channel_type=c) for c in channels],
-            content=NotificationContent(
-                title=brief_title(brief.kind, payload),
-                email_subject=email_subject(brief.kind, payload),
-                body=notification_body(payload),
-                actions=[
-                    NotificationAction(
-                        type=ActionType.REDIRECT,
-                        label=BRIEF_NOTIFICATION_ACTION_LABEL,
-                        style=ActionStyle.PRIMARY,
-                        config=ActionConfig(
-                            redirect=RedirectConfig(
-                                url=brief_path(brief.id),
-                                open_in_new_tab=False,
-                                close_notification=True,
-                            )
-                        ),
-                    )
-                ],
-            ),
-            details=_notification_metadata(brief, plan.notification_kind, card),
-        )
+    by_email = (
+        plan.push and BriefChannel.EMAIL in plan.channels and wants_email(user, EmailTopic.BRIEFS)
     )
+    channels = [NotificationChannel.INAPP] + ([NotificationChannel.EMAIL] if by_email else [])
+    notified = await notification_service.notify(_notification(user, brief, plan, card, channels))
     channels_sent = notified.record.channels
     reached = [c.channel_type for c in channels_sent if c.reached_user]
     if NotificationChannel.EMAIL in channels and NotificationChannel.EMAIL not in reached:
@@ -159,6 +173,31 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
         ),
     )
     return result is OutboundResult.PUBLISHED
+
+
+async def _send_to_place(
+    user: UserDocument,
+    target: ChatChannel | Phone,
+    brief: BriefingModel,
+    plan: BriefDelivery,
+    card: BriefCard | None,
+) -> bool:
+    """Send the brief to the one place the user is reached; the Briefings chat already holds it for a phone."""
+    match target:
+        case ChatChannel():
+            return await _post_to_chat(user, target, brief)
+        case Phone():
+            briefings = await conversation_repository.find_system_conversation(
+                user.id, SystemPurpose.BRIEFING
+            )
+            request = _notification(user, brief, plan, card, [target.channel])
+            if briefings is not None:
+                request.conversation_id = briefings.conversation_id
+            notified = await notification_service.notify(request)
+            return any(
+                sent.channel_type is target.channel and sent.reached_user
+                for sent in notified.record.channels
+            )
 
 
 @unit_of_work
@@ -218,12 +257,13 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
         await _record_steps(user.id, brief.id, done)
         done = []
         target = await resolve_proactive_target(user.id)
-        posted = isinstance(target, ChatChannel) and await _post_to_chat(user, target, brief)
-        platform: list[DeliveryChannelType] = (
-            [NotificationChannel(target.source.value)]
-            if isinstance(target, ChatChannel) and posted
-            else []
+        posted = not isinstance(target, InApp) and await _send_to_place(
+            user, target, brief, plan, card
         )
+        if isinstance(target, Phone) and not posted:
+            target = await resolve_proactive_target(user.id, skip_phone=True)
+            posted = isinstance(target, ChatChannel) and await _post_to_chat(user, target, brief)
+        platform: list[DeliveryChannelType] = [target.channel] if posted else []
         done.append((DeliveryStep.CHAT, platform))
         reached += platform
     await _complete(user.id, brief.id, plan, done)

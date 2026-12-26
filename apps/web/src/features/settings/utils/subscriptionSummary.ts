@@ -1,5 +1,6 @@
+import { chargeCountdown } from "@shared/settings";
+import { formatWholeOrCents } from "@shared/utils/money";
 import type { UserSubscriptionStatus } from "@/features/pricing/api/pricingApi";
-import { formatWholeOrCents } from "@/features/pricing/utils/money";
 
 // Module-scope formatter: hoisting keeps locale resolution out of the render
 // path (js-hoist-intl); explicit locale+timeZone gives deterministic
@@ -18,18 +19,6 @@ export const formatDate = (dateString?: string): string => {
     return BILLING_DATE_FORMATTER.format(new Date(dateString));
   } catch {
     return "N/A";
-  }
-};
-
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
-
-const getDaysUntil = (dateString?: string): number | null => {
-  if (!dateString) return null;
-  try {
-    const diff = new Date(dateString).getTime() - Date.now();
-    return Math.ceil(diff / MS_PER_DAY);
-  } catch {
-    return null;
   }
 };
 
@@ -88,16 +77,6 @@ function getBillingCycle(status: UserSubscriptionStatus): string {
   return interval || "monthly";
 }
 
-/** How soon the next charge lands, in the words the settings page uses. */
-function getNextBillingLabel(nextBillingDate?: string): string | null {
-  const daysUntilNextBilling = getDaysUntil(nextBillingDate);
-  if (daysUntilNextBilling === null) return null;
-  if (daysUntilNextBilling < 0) return "overdue";
-  if (daysUntilNextBilling === 0) return "due today";
-  if (daysUntilNextBilling === 1) return "tomorrow";
-  return `in ${daysUntilNextBilling} days`;
-}
-
 /** Everything the active-subscription view renders, derived in one place. */
 export interface SubscriptionSummary {
   planName: string;
@@ -129,8 +108,6 @@ export function getSubscriptionSummary(
       ? "Cancelling"
       : getStatusText(subscription?.status || "unknown"),
     cancellationScheduled,
-    nextBillingLabel: getNextBillingLabel(
-      subscription?.next_billing_date ?? undefined,
-    ),
+    nextBillingLabel: chargeCountdown(subscription?.next_billing_date),
   };
 }

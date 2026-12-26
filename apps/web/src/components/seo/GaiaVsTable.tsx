@@ -46,8 +46,8 @@ export function GaiaVsTable({
         {
           key: "feature",
           label: featureLabel,
-          headerClassName: "text-zinc-500",
-          cellClassName: "font-medium text-zinc-300",
+          headerClassName: "text-ink-faint",
+          cellClassName: "font-medium text-ink-body",
         },
         {
           key: "gaia",
@@ -57,16 +57,16 @@ export function GaiaVsTable({
               label={gaiaLabel}
             />
           ),
-          headerClassName: "text-accent",
-          cellClassName: "text-emerald-400",
+          headerClassName: "text-ink-strong",
+          cellClassName: "text-ink",
         },
         {
           key: "competitor",
           label: (
             <BrandColumnLabel brand={competitor} label={competitor.name} />
           ),
-          headerClassName: "text-zinc-400",
-          cellClassName: "text-zinc-400",
+          headerClassName: "text-ink-muted",
+          cellClassName: "text-ink-muted",
         },
       ]}
       rows={rows}

@@ -53,13 +53,14 @@ from app.db.repositories.conversation_entries import (
 )
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
-from app.db.tables.conversations import ConversationRow
+from app.db.tables.conversations import SWEEP_DUE, ConversationEntryRow, ConversationRow
 from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import (
     BOT_CONVERSATION_SOURCES,
     ConversationSource,
     ConversationSyncItem,
+    SourceCategory,
     SystemPurpose,
 )
 from app.models.conversation_frame_models import EntryFrame, state_frame
@@ -93,6 +94,9 @@ _Head = ConversationRow
 _HEAD_COLUMNS = inspect(_Head).columns
 #: A quote, a settle's quote, an approval, its work: the longest chain a message reads beside it.
 _BESIDE_PASSES = 4
+_APP_SOURCE_VALUES: Final = [
+    s.value for s in ConversationSource if SourceCategory.from_source(s) is SourceCategory.UI
+]
 #: The key of a user message's body that says a link sent it.
 _FIRST_CONTACT: Final = "first_contact"
 _BOT_SOURCE_VALUES: Final = [s.value for s in BOT_CONVERSATION_SOURCES]
@@ -223,6 +227,24 @@ class ConversationRepository(
         """Every conversation id the user owns."""
         return await self._distinct("conversation_id", _Head.user_id == user_id)
 
+    async def working_ids_for_user(self, user_id: str) -> list[str]:
+        """Every conversation of the user's with an unanswered message or work still running."""
+        return await self._distinct("conversation_id", _Head.user_id == user_id, SWEEP_DUE)
+
+    async def image_urls_for_user(self, user_id: str) -> list[str]:
+        """Return where every image GAIA made in the user's conversations is stored."""
+        url = func.jsonb_extract_path_text(ConversationEntryRow.body, "image", "url")
+        rows = await self._scalars(
+            select(url)
+            .where(
+                ConversationEntryRow.user_id == user_id,
+                ConversationEntryRow.kind.in_((EntryKind.REPLY, EntryKind.WORK_FINISHED)),
+                url.is_not(None),
+            )
+            .distinct()
+        )
+        return [str(found) for found in rows]
+
     async def chat_ids_for_user(self, user_id: str) -> list[str]:
         """Every conversation id the user owns that is not a tracked todo's own chat."""
         return await self._distinct(
@@ -245,9 +267,37 @@ class ConversationRepository(
         """Set the conversation's summary description."""
         return await self._set_fields(conversation_id, user_id, {"description": description})
 
-    async def set_unread(self, conversation_id: str, *, user_id: str, unread: bool) -> bool:
-        """Set the conversation's unread flag."""
-        return await self._set_fields(conversation_id, user_id, {"is_unread": unread})
+    async def mark_unread(self, conversation_id: str, *, user_id: str) -> bool:
+        """Mark the conversation unread; False when it doesn't exist."""
+        return await self._set_fields(conversation_id, user_id, {"is_unread": True})
+
+    async def mark_read(self, conversation_id: str, *, user_id: str) -> bool:
+        """Mark the conversation read; False when it already was, or doesn't exist."""
+        return await self._set_fields(
+            conversation_id, user_id, {"is_unread": False}, _Head.is_unread.is_(True)
+        )
+
+    async def unread_chat_title(self, conversation_id: str, *, user_id: str) -> str | None:
+        """Return the title of an unread chat of GAIA's own apps; None once read, or for any other conversation."""
+        found = await self._scalars(
+            select(_Head.description).where(
+                *head_is(conversation_id, user_id),
+                _Head.is_unread.is_(True),
+                _Head.source.in_(_APP_SOURCE_VALUES),
+                _Head.system_purpose.is_(None),
+                _Head.todo_id.is_(None),
+            )
+        )
+        return str(found[0]) if found else None
+
+    async def count_unread(self, user_id: str) -> int:
+        """How many conversations in the user's list are unread, which the app icon shows."""
+        return await self._count(
+            _Head.user_id == user_id,
+            _Head.is_unread.is_(True),
+            or_(_Head.starred.is_(True), self._in_sidebar()),
+            *self._listed(),
+        )
 
     async def set_workflow_binding(
         self, conversation_id: str, *, user_id: str, workflow_id: str
@@ -702,13 +752,17 @@ class ConversationRepository(
 
     @unit_of_work
     async def _set_fields(
-        self, conversation_id: str, user_id: str, fields: dict[str, object]
+        self,
+        conversation_id: str,
+        user_id: str,
+        fields: dict[str, object],
+        *only_if: ColumnElement[bool],
     ) -> bool:
         uow = current_unit()
         # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
         changed = await self._scalars(
             sql_update(_Head)
-            .where(*head_is(conversation_id, user_id))
+            .where(*head_is(conversation_id, user_id), *only_if)
             .values(**fields, activity_at=func.now())
             .returning(_Head.conversation_id)
         )
@@ -756,13 +810,16 @@ class ConversationRepository(
         return _Head.source.not_in(_BOT_SOURCE_VALUES), _Head.todo_id.is_(None)
 
     def _active(self, user_id: str) -> tuple[ColumnElement[bool], ...]:
-        # Background runs stay out of the sidebar unless their work awaits the user's approval.
         return (
             _Head.user_id == user_id,
             _Head.starred.is_not(True),
-            or_(_Head.source != ConversationSource.BACKGROUND.value, _Head.awaiting_approval),
+            self._in_sidebar(),
             *self._listed(),
         )
+
+    def _in_sidebar(self) -> ColumnElement[bool]:
+        # Background runs stay out of the sidebar unless their work awaits the user's approval.
+        return or_(_Head.source != ConversationSource.BACKGROUND.value, _Head.awaiting_approval)
 
     async def _delete_conversations(self, user_id: str, *where: ColumnElement[bool]) -> list[str]:
         """Delete the user's conversations matching where, returning their ids; their rows cascade."""

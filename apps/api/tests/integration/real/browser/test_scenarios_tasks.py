@@ -10,16 +10,13 @@ the real model, where the public site is the real one.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Callable
-import time
-
 import pytest
 
 from app.constants.browser import BrowserTool
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.services.browser.store import load_record
 from app.services.hil.preferences import update_hil_preferences
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.fake_models import ExecutorCall, Refusal, Ticket
 from tests.integration.real.browser._stack.fixture_site import (
     APPLICATION_RECEIVED,
@@ -64,7 +61,6 @@ _LOCAL_HEADING = "Fixture Domain"
 _SHORT_REPLY_CHARS = 600
 _WAIT_SECONDS = 10
 _CARD_NAME, _PAY_BUTTON = "input[name=cardholder]", "form button"
-_POLL_SECONDS = 0.2
 
 
 def _approve(what: str) -> ExecutorCall:
@@ -304,16 +300,6 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
     assert len(stack.site.posts_to(CHECKOUT_PAY)) == 1
 
 
-async def _until(holds: Callable[[], bool], what: str) -> None:
-    """Poll holds() until it is true, failing after RUN_SECONDS with what."""
-    deadline = time.monotonic() + RUN_SECONDS
-    while time.monotonic() < deadline:
-        if holds():
-            return
-        await asyncio.sleep(_POLL_SECONDS)
-    raise AssertionError(f"never {what}")
-
-
 @scenario(
     "stop mid-run",
     "A stop while the browser is working ends the run with one stop message and one "
@@ -336,7 +322,9 @@ async def test_a_stop_while_the_browser_works_closes_it_with_one_message_and_one
             "Still filling the form.",
         ],
     )
-    await _until(lambda: len(play.dm.photos) >= 2, "showed the browser at work")
+    await until(
+        lambda: play.dm.pictures_shown >= 2, "two pictures of the browser", within=RUN_SECONDS
+    )
     before_stop = len(play.dm.deliveries)
     await stack.stop_command(play.user)
     await stack.settled(reply.conversation_id)
@@ -391,10 +379,7 @@ async def test_a_stop_after_a_yes_the_run_had_not_read_sends_nothing_and_reopens
         rows = await stack.approvals_asked(play.user)
         return any(r.approval_id == approval_id and r.outcome is not None for r in rows)
 
-    deadline = time.monotonic() + RUN_SECONDS
-    while not await approved():
-        assert time.monotonic() < deadline, "the yes was never decided"
-        await asyncio.sleep(_POLL_SECONDS)
+    await until(approved, "the yes being decided", within=RUN_SECONDS)
     executor_steps = stack.models.calls_for(play.markers[0], "executor") if play.driven else 0
     await stack.stop_command(play.user)
     await stack.settled(reply.conversation_id)
@@ -429,7 +414,9 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
             "The sign-up form has your email in it.",
         ],
     )
-    await _until(lambda: len(play.dm.photos) >= 2, "showed the browser at work")
+    await until(
+        lambda: play.dm.pictures_shown >= 2, "two pictures of the browser", within=RUN_SECONDS
+    )
     await play.answer(
         f"Actually, use my other email: {_OTHER_EMAIL}",
         [

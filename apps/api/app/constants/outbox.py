@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from enum import StrEnum
+from typing import Final
 
 
 class OutboxEffect(StrEnum):
@@ -13,8 +14,19 @@ class OutboxEffect(StrEnum):
     PAID_PERSON_SYNC = "paid_person_sync"
     SUPPORT_EMAILS = "support_emails"
     PROVIDER_ACCOUNT_REVOKE = "provider_account_revoke"
+    ACCOUNT_DELETION = "account_deletion"
+    #: The one email a locked account gets, an effect of its own so nothing else passes for it.
+    ACCOUNT_DELETION_EMAIL = "account_deletion_email"
     SELLER_OVERLAP = "seller_overlap"
     APPLE_ENDED_EMAIL = "apple_ended_email"
+    #: Retired: nothing owes it, but the release before this one still may while it rolls out.
+    MARKETING_CONTACT_REMOVAL = "marketing_contact_removal"
+    #: One email, rendered and ready to hand to the provider.
+    EMAIL = "email"
+
+
+#: The effects that are one email each; every other email is owed as one of these by its effect.
+EMAIL_EFFECTS: Final = (OutboxEffect.EMAIL, OutboxEffect.ACCOUNT_DELETION_EMAIL)
 
 
 class OutboxStatus(StrEnum):

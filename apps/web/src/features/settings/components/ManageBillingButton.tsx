@@ -42,7 +42,7 @@ export function ManageBillingButton({
 
   return (
     <GaiaButton
-      variant="accent-soft"
+      variant="default-soft"
       size="sm"
       className={fullWidth ? "w-full" : undefined}
       isPending={isOpening}

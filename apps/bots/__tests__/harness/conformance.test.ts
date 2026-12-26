@@ -87,7 +87,7 @@ vi.mock("@kapso/whatsapp-cloud-api", () => ({
 
 // Imported AFTER the mocks so each adapter picks up its faked SDK.
 import { DiscordAdapter } from "../../discord/src/adapter";
-import { SlackAdapter } from "../../slack/src/adapter";
+import { SlackAdapter, type SlackInbound } from "../../slack/src/adapter";
 import { TelegramAdapter } from "../../telegram/src/adapter";
 import { WhatsAppAdapter } from "../../whatsapp/src/adapter";
 import { injectGaia } from "../shared/helpers/inject-gaia";
@@ -260,7 +260,12 @@ async function driveHarness(
   const recorder = new TranscriptRecorder(platform);
   const adapter = new HarnessAdapter(resolveEmulation(platform), recorder);
   injectGaia(adapter, makeGaia(script));
-  await adapter.simulateMessage("dev-user-1", "please respond");
+  // Slack's driver asks in a shared channel, where replies name the asker.
+  await adapter.simulateMessage(
+    platform === "slack" ? "U999" : "dev-user-1",
+    "please respond",
+    platform === "slack" ? { channelId: "C999" } : {},
+  );
   await adapter.conversationsIdle();
   return reduceTranscript(recorder);
 }
@@ -372,25 +377,19 @@ async function driveSlack(script: ApiScript): Promise<Canonical> {
     adapter as unknown as {
       postSlackMessage: (
         client: typeof eventClient,
-        channelId: string,
-        userId: string,
-        message: string,
-        isDm: boolean,
-        receivedAt: number,
-        inboundTs: string,
+        inbound: SlackInbound,
       ) => Promise<void>;
     }
   )
     // A "C..." channel takes the public path: the auth link goes out ephemerally.
-    .postSlackMessage(
-      eventClient,
-      "C999",
-      "U999",
-      "please respond",
-      false,
-      RECEIVED_AT,
-      "111.1",
-    );
+    .postSlackMessage(eventClient, {
+      channelId: "C999",
+      userId: "U999",
+      message: "please respond",
+      isDm: false,
+      receivedAt: RECEIVED_AT,
+      inboundTs: "111.1",
+    });
   await adapter.conversationsIdle();
   return reduce(ops);
 }
@@ -562,6 +561,10 @@ const REAL_DRIVERS: Record<PlatformName, (s: ApiScript) => Promise<Canonical>> =
 
 const PLATFORMS: PlatformName[] = ["discord", "slack", "telegram", "whatsapp"];
 
+/** What a reply's first message opens with in the driven chat: the asker's name in a Slack channel. */
+const opening = (platform: PlatformName): string =>
+  platform === "slack" ? "<@U999> " : "";
+
 /** ~9000 chars of words — comfortably over every platform's length limit. */
 const LONG_REPLY = Array.from({ length: 1600 }, (_, i) => `word${i}`).join(" ");
 
@@ -572,7 +575,8 @@ describe("gaia-sim conformance: harness output matches the real adapter", () => 
       const harness = await driveHarness(platform, script);
       const real = await REAL_DRIVERS[platform](script);
       expect(real.bubbles).toEqual([
-        renderForPlatform("Hello **world**, this is GAIA.", platform),
+        opening(platform) +
+          renderForPlatform("Hello **world**, this is GAIA.", platform),
       ]);
       expect(harness.bubbles).toEqual(real.bubbles);
     });
@@ -596,7 +600,8 @@ describe("gaia-sim conformance: harness output matches the real adapter", () => 
       const real = await REAL_DRIVERS[platform](script);
 
       expect(real.bubbles).toEqual([
-        renderForPlatform("Let me look into your calendar", platform),
+        opening(platform) +
+          renderForPlatform("Let me look into your calendar", platform),
         renderForPlatform("All set, it is on your list.", platform),
       ]);
       expect(harness.bubbles).toEqual(real.bubbles);

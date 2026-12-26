@@ -16,11 +16,11 @@ type LinkButtonProps = Omit<ComponentProps<typeof NextLink>, "className"> &
  */
 export function LinkButton({
   variant,
-  shape,
   tone,
   hoverTone,
   inset,
   elevation,
+  isSelected,
   size,
   isIconOnly,
   fullWidth,
@@ -32,11 +32,11 @@ export function LinkButton({
       <NextLink
         className={buttonVariants({
           variant,
-          shape,
           tone,
           hoverTone,
           inset,
           elevation,
+          isSelected,
           size,
           isIconOnly,
           fullWidth,

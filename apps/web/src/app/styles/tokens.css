@@ -2,6 +2,11 @@
    --gaia-* control dimensions the gaia layer reads. Unlayered, so they win over
    the HeroUI theme in the theme layer. DESIGN.md lists every value. */
 
+:root {
+  --sidebar-width: 260px;
+  /* Display type over a photo: silver on a dark one, graphite on a bright one. */
+}
+
 /* HeroUI v3 token bridge.
    v3 renamed the --heroui-* namespace to bare tokens (--accent/--focus) whose
    theme defaults are not GAIA's. `.dark` must be listed explicitly: it is a
@@ -9,98 +14,147 @@
    brand blue back to the theme default. */
 :root,
 .dark {
-  --accent: #00bbff;
-  --accent-foreground: #000000;
+  --accent: var(--color-accent);
+  --accent-foreground: var(--color-accent-foreground);
   --accent-hover: #33c9ff;
-  --focus: #00bbff;
+  --focus: var(--color-accent);
 }
 
-/* GAIA's structural colours under v3's names (v2's --heroui-background, -content1
-   and -divider became --background, --surface and --separator), at v2's values.
-   html paints --background as v2's theme did; v3 only declares the token. */
-:root {
-  --background: #ffffff;
-  --surface: #ffffff;
-  /* v2 foreground and its muted step (foreground-500): text, placeholders, soft-chip text */
-  --foreground: #11181c;
-  --muted: #71717a;
-  --border: hsl(214.3 31.8% 91.4%);
-  /* v2 --heroui-divider: #111111 at 15%, translucent so it reads on any surface */
-  --separator: rgb(17 17 17 / 0.15);
-}
-
-.dark {
-  /* v2 --heroui-background: 0 0% 0% */
-  --background: #000000;
-  --foreground: #ecedee;
-  --muted: #a1a1aa;
-  /* v2 --heroui-content1: 240 5.88% 10% (zinc-900) */
-  --surface: hsl(240 5.88% 10%);
-  /* v2 --border: 216 34% 17% (subtle blue-grey hairline, not white) */
-  --border: hsl(216 34% 17%);
-  /* v2 --heroui-divider: white at 15% (#262626 on black, lighter on a zinc card) */
-  --separator: rgb(255 255 255 / 0.15);
-}
-
-/* v2 semantic colours and its `flat` tint: v2 painted a flat chip or button as
-   the colour at 20% behind the colour itself, where v3's soft step is 12-15%
-   with the text mixed toward --foreground. --default-soft is v2's flat default,
-   its zinc-700 default at 40%. */
+/* GAIA's structural colours under v3's names. Each holds light then dark and follows the nearest
+   color-scheme (libs/shared/ts/src/styles/colors.css), so an .on-media area of a light page is
+   dark all the way down. */
 :root,
-.dark {
-  --success: #17c964;
-  --warning: #f5a524;
-  --danger: #f31260;
-  --accent-soft: color-mix(in oklab, var(--accent) 20%, transparent);
-  /* v2 flat primary text was primary-600, not the brand blue: blue-600 light, blue-400 dark */
-  --accent-soft-foreground: #005bc4;
-  --accent-soft-hover: color-mix(in oklab, var(--accent) 30%, transparent);
-  --success-soft: color-mix(in oklab, var(--success) 20%, transparent);
-  --success-soft-foreground: var(--success);
-  --success-soft-hover: color-mix(in oklab, var(--success) 30%, transparent);
-  --warning-soft: color-mix(in oklab, var(--warning) 20%, transparent);
-  --warning-soft-foreground: var(--warning);
-  --warning-soft-hover: color-mix(in oklab, var(--warning) 30%, transparent);
-  --danger-soft: color-mix(in oklab, var(--danger) 20%, transparent);
-  --danger-soft-foreground: var(--danger);
-  --danger-soft-hover: color-mix(in oklab, var(--danger) 30%, transparent);
+.dark,
+.light {
+  --background: light-dark(#ffffff, #000000);
+  --foreground: light-dark(#32302c, #ecedee);
+  --muted: var(--color-ink-muted);
+  --surface: var(--color-panel);
+  --surface-secondary: var(--color-panel);
+  --surface-tertiary: var(--color-card);
+  --border: light-dark(#e6e3de, hsl(216 34% 17%));
+  /* translucent so it reads on any surface */
+  --separator: light-dark(rgb(130 110 78 / 0.24), rgb(255 255 255 / 0.15));
+  --overlay: var(--color-panel);
+
+  /* HeroUI's status names: a filled button is the solid colour, a soft chip or button its tint
+     with the word colour on top. */
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-danger-solid);
+  --accent-soft: var(--color-accent-soft);
+  --accent-soft-foreground: var(--text-color-accent);
+  --accent-soft-hover: light-dark(#a8e8ff, rgb(0 187 255 / 0.3));
+  --success-soft: var(--color-success-soft);
+  --success-soft-foreground: var(--text-color-success);
+  --success-soft-hover: light-dark(#bfe9d9, rgb(52 211 153 / 0.25));
+  --warning-soft: var(--color-warning-soft);
+  --warning-soft-foreground: var(--text-color-warning);
+  --warning-soft-hover: light-dark(#fce0b0, rgb(251 191 36 / 0.25));
+  --danger-soft: var(--color-danger-soft);
+  --danger-soft-foreground: var(--text-color-danger);
+  --danger-soft-hover: light-dark(#facccc, rgb(248 113 113 / 0.25));
   /* HeroUI 3.2.7's field sheets read this for an invalid field; its theme never defines it */
-  --color-field-border-invalid: var(--danger);
-}
+  --color-field-border-invalid: var(--color-danger);
 
-:root {
-  /* v2 placeholder: foreground-500, zinc-500 in light */
-  --field-placeholder: #71717a;
-}
+  /* v2's flat default is its control grey at 40% */
+  --default: var(--color-control);
+  --default-foreground: light-dark(#32302c, #ffffff);
+  --default-soft: light-dark(rgb(130 110 78 / 0.16), rgb(63 63 70 / 0.4));
+  --default-soft-hover: light-dark(rgb(130 110 78 / 0.24), rgb(63 63 70 / 0.6));
+  --default-soft-foreground: var(--color-ink);
 
-.dark {
-  /* v2 placeholder: foreground-500, zinc-400 in dark */
-  --field-placeholder: #a1a1aa;
-  /* v2 flat field: default-100 (zinc-800) */
-  --field-background: var(--gaia-field-background);
-}
-
-.dark {
-  --accent-soft-foreground: #66aaf9;
-  /* v2 flat danger text: danger-400 in dark, lighter than the solid #f31260 */
-  --danger-soft-foreground: #f54180;
-  /* v2 default-foreground: white on its zinc default and light buttons (v3: snow #fcfcfc) */
-  --default-foreground: #ffffff;
-  /* v2 flat field hover: default-200, zinc-700 */
-  --field-hover: var(--color-zinc-700);
-  /* v2 flat default text: default-700, zinc-200 in dark */
-  --default-soft-foreground: var(--color-zinc-200);
-  --default-soft: color-mix(in oklab, #3f3f46 40%, transparent);
-  --default-soft-hover: color-mix(in oklab, #3f3f46 60%, transparent);
+  --field-background: var(--color-input);
+  --field-hover: var(--color-control);
+  --field-placeholder: var(--color-ink-muted);
 }
 
 html {
   background-color: var(--background);
 }
 
-/* v2's theme set the page text on .dark itself; v3 leaves it to the browser's white */
-.dark {
+/* Text with no colour of its own. v3 leaves it to the browser. */
+.dark,
+.light {
   color: var(--foreground);
+}
+
+/* A photo, a coloured fill or a terminal keeps dark's colours on a light page: everything inside
+   follows color-scheme. A solid black surface always is one, and so is a navbar still clear over
+   a photo hero. */
+.on-media,
+.bg-void,
+:root:has([data-photo-hero]) [data-nav-clear] {
+  color-scheme: dark;
+}
+.on-media,
+:root:has([data-photo-hero]) [data-nav-clear] {
+  color: var(--foreground);
+}
+
+/* A picture that needs another version on a light surface (generated/image-tones.css). */
+.dark,
+.on-media,
+.bg-void,
+:root,
+:root:has([data-photo-hero]) [data-nav-clear] {
+  --flip-on-light: none;
+  --flip-on-dark: invert(1);
+  --show-on-light: none;
+  --show-on-dark: block;
+  --wordmark: url("/images/logos/gaia_wordmark_on_dark.webp");
+  --image-edge: transparent;
+}
+/* The 404 page, one set a scene: the page, the 4s, and the finer lines. */
+:root {
+  --scene-box-page: #111111;
+  --scene-box-ink: #2b2e33;
+  --scene-box-trail: #5d626b;
+  --scene-map-page: #111111;
+  --scene-map-ink: #2d302e;
+  --scene-map-trail: #1d1f1e;
+  --scene-pixels-page: #111111;
+  --scene-pixels-ink: #30343c;
+  --scene-pixels-trail: #7fd6ff;
+  --scene-poster-page: #111111;
+  --scene-poster-ink: #302c29;
+}
+:root.light {
+  --scene-box-page: #eaf3fb;
+  --scene-box-ink: #c8deef;
+  --scene-box-trail: #8fb0cb;
+  --scene-map-page: #eef2ec;
+  --scene-map-ink: #cddacb;
+  --scene-map-trail: #dde5da;
+  --scene-pixels-page: #eef1f6;
+  --scene-pixels-ink: #c6d0e0;
+  --scene-pixels-trail: #1ea8f2;
+  --scene-poster-page: #f6f0ea;
+  --scene-poster-ink: #e2d3c6;
+}
+:root.light {
+  --flip-on-light: invert(1);
+  --flip-on-dark: none;
+  --show-on-light: block;
+  --show-on-dark: none;
+  --wordmark: url("/images/logos/gaia_wordmark_on_light.webp");
+  --image-edge: rgb(50 48 44 / 0.1);
+}
+.flip-on-dark {
+  filter: var(--flip-on-dark);
+}
+.flip-on-light {
+  filter: var(--flip-on-light);
+}
+.gaia-wordmark {
+  display: block;
+  background: var(--wordmark) center / contain no-repeat;
+}
+.show-on-dark {
+  display: var(--show-on-dark);
+}
+.show-on-light {
+  display: var(--show-on-light);
 }
 
 /* v2's Tooltip defaults (delay 0, closeDelay 500); v3's theme waits 1500ms before
@@ -110,10 +164,13 @@ html {
   --tooltip-close-delay: 500ms;
 }
 
-/* v2's fields sat on shadow-sm; v3's dark theme gives them a transparent one. */
+/* Nothing in the interface casts a shadow, so HeroUI's own three are off at their source. */
 :root,
-.dark {
-  --field-shadow: var(--gaia-shadow-xs);
+.dark,
+.light {
+  --surface-shadow: 0 0 transparent;
+  --overlay-shadow: 0 0 transparent;
+  --field-shadow: 0 0 transparent;
 }
 
 /* GAIA control dimensions: v2's sizes on v3's components, which ship pill radii,
@@ -125,6 +182,8 @@ html {
   --gaia-radius-lg: 0.875rem;
   --gaia-radius-xl: 1rem;
   --gaia-radius-pill: 9999px;
+  /* Half the tallest button, so every one has round ends and a button grown to several lines still has corners. */
+  --gaia-radius-button: 1.5rem;
   --gaia-list-item-height: 2rem;
   --gaia-list-item-padding-x: 0.5rem;
   --gaia-list-item-gap: 0.5rem;
@@ -132,35 +191,25 @@ html {
   --gaia-list-gap: 0.125rem;
   --gaia-list-inset: 0.5rem;
   --gaia-list-max-height: 16.5rem;
-  --gaia-field-active: var(--color-zinc-700);
+  --gaia-field-active: var(--color-tint);
   --gaia-combo-clear-end: 2.25rem;
   --gaia-combo-input-clear-end: 4.25rem;
   --gaia-combo-trigger-end: 0.75rem;
   --gaia-table-header-height: 2.5rem;
   --gaia-table-header-gap: 5px;
   --gaia-table-card-padding: 1rem;
-  /* v2's shadow-sm (fields), shadow-small (tooltip, modal, table card) and
-     shadow-medium (popover, menu, ComboBox list, card); v3's dark overlays draw
-     only a 30% white inner hairline, which reads as an outline */
-  --gaia-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --gaia-shadow-small: 0 0 5px 0 rgb(0 0 0 / 0.05), 0 2px 10px 0 rgb(0 0 0 / 0.2), inset 0 0 1px 0 rgb(255 255 255 / 0.15);
-  --gaia-shadow-medium: 0 0 15px 0 rgb(0 0 0 / 0.06), 0 2px 30px 0 rgb(0 0 0 / 0.22), inset 0 0 1px 0 rgb(255 255 255 / 0.15);
   --gaia-shadow-underline: 0 1px 0 0 rgb(0 0 0 / 0.05);
-  --gaia-table-card-shadow: var(--gaia-shadow-small);
-  --gaia-table-row-selected: color-mix(in oklab, var(--color-zinc-700) 60%, transparent);
-  --gaia-table-row-hover: color-mix(in oklab, var(--color-zinc-800) 70%, transparent);
+  --gaia-table-row-selected: color-mix(in oklab, var(--color-control) 60%, transparent);
+  --gaia-table-row-hover: var(--color-tint);
   --gaia-table-cell-padding-y: 0.5rem;
   --gaia-table-cell-padding-x: 0.75rem;
-  --gaia-field-translucent: color-mix(in oklab, var(--color-zinc-800) 50%, transparent);
-  --gaia-field-translucent-hover: color-mix(in oklab, var(--color-zinc-700) 50%, transparent);
-  --gaia-field-subtle: color-mix(in oklab, var(--color-zinc-800) 30%, transparent);
-  --gaia-field-subtle-hover: color-mix(in oklab, var(--color-zinc-800) 50%, transparent);
-  --gaia-overlay-raised: var(--color-zinc-800);
-  --gaia-overlay-secondary: var(--color-secondary-bg);
+  --gaia-field-translucent: var(--color-input);
+  --gaia-field-translucent-hover: var(--color-card-hover);
+  --gaia-field-subtle: var(--color-tint);
+  --gaia-field-subtle-hover: var(--color-input);
   /* v2 backdrop="opaque": bg-overlay/50 */
-  --gaia-overlay-scrim: rgb(0 0 0 / 0.5);
-  --gaia-soft-tint-light: 15%;
-  --gaia-separator-raised: color-mix(in oklab, var(--color-zinc-700) 50%, transparent);
+  --gaia-overlay-scrim: light-dark(rgb(50 48 44 / 0.3), rgb(0 0 0 / 0.5));
+  --gaia-separator-raised: var(--color-line-strong);
   --gaia-button-weight: 400;
   --gaia-chip-weight: 400;
   --gaia-button-sm-height: 2rem;
@@ -189,10 +238,10 @@ html {
   --gaia-field-inside-sm-textarea-padding-top: 1.75rem;
   --gaia-field-inside-textarea-padding-top: 1.875rem;
   --gaia-field-inside-textarea-padding-bottom: 0.625rem;
-  --gaia-field-label-inside-color: var(--color-zinc-300);
+  --gaia-field-label-inside-color: var(--color-ink-body);
   --gaia-avatar-ring-gap: 2px;
   --gaia-avatar-ring-width: 2px;
-  --gaia-avatar-ring-color: var(--color-zinc-700);
+  --gaia-avatar-ring-color: var(--color-line-strong);
   --gaia-modal-xl: 36rem;
   --gaia-modal-2xl: 42rem;
   --gaia-modal-3xl: 48rem;
@@ -221,8 +270,7 @@ html {
   --gaia-tooltip-line-height: 1.25rem;
   --gaia-field-height: 2.5rem;
   --gaia-field-line-height: 1.25rem;
-  --gaia-field-background: var(--color-zinc-800);
-  --gaia-slider-sm-track: 0.25rem;
+    --gaia-slider-sm-track: 0.25rem;
   --gaia-slider-sm-thumb: 1.25rem;
   --gaia-slider-sm-thumb-inner: 1rem;
   --gaia-slider-sm-marks-gap: 0.125rem;

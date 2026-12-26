@@ -113,9 +113,9 @@ def _sentinel_to_additional(node: object) -> object:
     )
     properties = out.get("properties")
     if isinstance(properties, dict) and _MAP_KEY_SENTINEL in properties:
-        sentinel = properties.pop(_MAP_KEY_SENTINEL)
+        sampled = properties.pop(_MAP_KEY_SENTINEL)
         sentinel_schema: JsonSchemaNode | None = (
-            cast(JsonSchemaNode, sentinel) if isinstance(sentinel, dict) else None
+            cast(JsonSchemaNode, sampled) if isinstance(sampled, dict) else None
         )
         # Unmutated default: a sentinel always samples at least one value, so genson emits items.
         out["additionalProperties"] = (

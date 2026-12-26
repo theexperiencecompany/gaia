@@ -15,7 +15,7 @@ export const LogoHeader: React.FC<LogoHeaderProps> = ({
 
   return (
     <div className="absolute top-8 left-0 flex w-full items-center px-8">
-      <div className="flex items-center gap-2 rounded-full bg-black/20 py-1.5 pr-4 pl-2 backdrop-blur-md">
+      <div className="flex items-center gap-2 rounded-full bg-scrim/20 py-1.5 pr-4 pl-2 backdrop-blur-md">
         <Image
           src={CARD_IMAGES.LOGO_WHITE}
           alt="GAIA"
@@ -26,9 +26,9 @@ export const LogoHeader: React.FC<LogoHeaderProps> = ({
           className="object-contain"
         />
         <span
-          className={`${textSize} tracking-wide text-white`}
+          className={`${textSize} tracking-wide text-ink-strong`}
           style={{
-            fontFamily: "var(--font-aeonik), system-ui, sans-serif",
+            fontFamily: "var(--font-gaia-soft), system-ui, sans-serif",
             fontWeight: 700,
           }}
         >

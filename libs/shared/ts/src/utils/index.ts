@@ -67,6 +67,12 @@ export {
   PROMPT_ACTION_LABEL,
 } from "./integrationStatus";
 export { formatJsonLikeString, normalizeValue } from "./jsonFormatters";
+export {
+  currencyExponent,
+  formatMoney,
+  formatWholeOrCents,
+  toMajorUnits,
+} from "./money";
 export type {
   OpenUIActionEventLike,
   OpenUIActionHandlers,
@@ -91,3 +97,4 @@ export type { RateLimitResetInfo } from "./rateLimitReset";
 export { rateLimitResetInfo } from "./rateLimitReset";
 export type { ParsedContent } from "./thinkingParser";
 export { parseThinkingFromText } from "./thinkingParser";
+export { trimTrailingSlashes } from "./trailingSlashes";

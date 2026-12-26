@@ -15,8 +15,8 @@ import { leavesApp, useNotificationActions } from "./useNotificationActions";
 interface NotificationCardProps {
   notification: NotificationView;
   /**
-   * Surface the card sits on: "raised" (zinc-800 card on the page background
-   * or a zinc-900 panel) or "inset" (zinc-900 card inside a zinc-800 surface,
+   * Surface the card sits on: "raised" (on the page background
+   * or a panel) or "inset" (inside a card,
    * e.g. chat tool cards).
    */
   tone?: SurfaceTone;
@@ -27,7 +27,7 @@ interface NotificationCardProps {
 }
 
 const ACTION_BUTTON_VARIANT = {
-  primary: "accent-soft",
+  primary: "default-soft",
   danger: "danger-soft",
   secondary: "default-soft",
 } as const satisfies Record<ActionStyle, string>;
@@ -53,7 +53,7 @@ function opensBrief(action: NotificationActionView, briefingId: string) {
 
 export function NotificationCard({
   notification,
-  tone = "raised",
+  tone = "card",
   clampBody = false,
   onMarkAsRead,
   onRefresh,
@@ -69,15 +69,13 @@ export function NotificationCard({
   const isUnread = notification.status === "delivered";
 
   return (
-    <Box
-      className={surfaceVariants({ tone, className: "w-full rounded-2xl p-4" })}
-    >
+    <Box className={surfaceVariants({ tone, className: "w-full" })}>
       <Box className="min-w-0">
         <Box className="flex min-h-6 items-center gap-2">
           {/* w-0 keeps the title's length out of the panel scroller's width, so a long one truncates */}
           <Box className="flex w-0 min-w-0 flex-1 items-center gap-2">
             <Heading
-              className={`min-w-0 truncate text-sm font-medium ${isUnread ? "text-zinc-100" : "text-zinc-400"}`}
+              className={`min-w-0 truncate text-sm font-medium ${isUnread ? "text-ink" : "text-ink-muted"}`}
             >
               {brief ? BRIEF_LABEL : title}
             </Heading>
@@ -89,7 +87,7 @@ export function NotificationCard({
               />
             )}
           </Box>
-          <Text className="shrink-0 text-xs whitespace-nowrap text-zinc-500 tabular-nums">
+          <Text className="shrink-0 text-xs whitespace-nowrap text-ink-faint tabular-nums">
             {formatDistanceToNow(new Date(notification.created_at), {
               addSuffix: true,
             })}
@@ -101,7 +99,7 @@ export function NotificationCard({
                 size="sm"
                 variant="ghost"
                 tone="faint"
-                hoverTone="accent"
+                hoverTone="ink"
                 aria-label="Mark as read"
                 onPress={() => void onMarkAsRead(notification.id)}
               >
@@ -117,7 +115,7 @@ export function NotificationCard({
         ) : (
           <Markdown
             content={body}
-            className={`mt-1 text-sm ${clampBody ? "line-clamp-2" : ""} ${isUnread ? "text-zinc-400" : "text-zinc-500"}`}
+            className={`mt-1 text-sm ${clampBody ? "line-clamp-2" : ""} ${isUnread ? "text-ink-muted" : "text-ink-faint"}`}
             hideCodeToolbar
           />
         )}
@@ -130,7 +128,6 @@ export function NotificationCard({
               key={action.id}
               size="sm"
               variant={ACTION_BUTTON_VARIANT[action.style]}
-              shape="md"
               isDisabled={action.disabled || action.executed}
               isPending={loading === action.id}
               onPress={() => void executeAction(notification.id, action)}

@@ -5,6 +5,7 @@ import { ToolThread } from "@shared/cards/thread/ToolThread";
 import { getEmojiCount, isOnlyEmojis } from "@shared/utils";
 import * as m from "motion/react-m";
 import { useId } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   DEFAULT_PART_CHOREOGRAPHY,
@@ -34,10 +35,9 @@ function ReplyQuote({
       : replyToMessage.content;
 
   return (
-    <button
-      type="button"
-      className="group/quote relative -ml-2 mb-2 flex w-full cursor-pointer items-start rounded-xl bg-zinc-700/50 py-2 pl-4 pr-3 text-left transition-colors hover:bg-zinc-700"
-      onClick={() => {
+    <Press
+      className="group/quote relative -ml-2 mb-2 flex w-full cursor-pointer items-start rounded-xl bg-control py-2 pl-4 pr-3 text-left transition-colors hover:bg-control-hover"
+      onPress={() => {
         const el = document.getElementById(replyToMessage.id);
         if (el) {
           el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -52,15 +52,15 @@ function ReplyQuote({
     >
       <span
         aria-hidden
-        className="absolute inset-y-2 left-1.5 w-1 rounded-full bg-zinc-400 transition-colors group-hover/quote:bg-accent"
+        className="absolute inset-y-2 left-1.5 w-1 rounded-full bg-ink-muted transition-colors group-hover/quote:bg-accent"
       />
       <div className="flex flex-col overflow-hidden">
-        <span className="text-[11px] font-semibold text-zinc-400">
+        <span className="text-2xs font-semibold text-ink-muted">
           {replyToMessage.role === "user" ? "You" : "GAIA"}
         </span>
-        <span className="truncate text-[12px] text-zinc-500">{truncated}</span>
+        <span className="truncate text-xs text-ink-faint">{truncated}</span>
       </div>
-    </button>
+    </Press>
   );
 }
 
@@ -85,7 +85,6 @@ function FailedResponse({
 }>) {
   const retryButton = onRetry && (
     <GaiaButton
-      shape="pill"
       inset="tight"
       className="h-7 min-w-0 shrink-0 text-xs"
       isDisabled={isRetrying}
@@ -102,7 +101,7 @@ function FailedResponse({
 
   if (partial) {
     return (
-      <div className="mt-1 flex items-center gap-2 text-zinc-400">
+      <div className="mt-1 flex items-center gap-2 text-ink-muted">
         <Alert01Icon className="shrink-0" height={15} width={15} />
         <span className="text-xs">{error}</span>
         {retryButton}
@@ -114,14 +113,14 @@ function FailedResponse({
     <div className="imessage-bubble imessage-from-them imessage-grouped-last">
       <div className="flex items-start gap-2">
         <Alert01Icon
-          className="mt-0.5 shrink-0 text-zinc-400"
+          className="mt-0.5 shrink-0 text-ink-muted"
           height={17}
           width={17}
         />
         <div className="flex flex-col items-start gap-1.5">
           <div className="flex flex-col gap-0.5">
-            <span className="text-sm text-zinc-200">This response failed</span>
-            <span className="line-clamp-2 text-xs text-zinc-400">{error}</span>
+            <span className="text-sm text-ink">This response failed</span>
+            <span className="line-clamp-2 text-xs text-ink-muted">{error}</span>
           </div>
           {retryButton}
         </div>
@@ -153,7 +152,7 @@ function BubbleContent({
       <MarkdownRenderer content={content} isStreaming={isStreaming} />
       {!!disclaimer && showDisclaimer && (
         <Chip color="warning" size="sm" variant="soft">
-          <Alert01Icon className="text-warning-500" height={17} />
+          <Alert01Icon className="text-warning" height={17} />
           <Chip.Label className="text-xs font-medium">{disclaimer}</Chip.Label>
         </Chip>
       )}

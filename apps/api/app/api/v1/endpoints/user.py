@@ -14,6 +14,7 @@ from fastapi import (
 )
 
 from app.api.v1.dependencies.oauth_dependencies import (
+    get_account_holder,
     get_current_user,
     get_user_id,
     get_user_timezone_from_preferences,
@@ -23,7 +24,8 @@ from app.config.workos import get_workos_client, with_shared_signing_keys
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
-from app.models.chat_channel_models import ChannelPriorityList
+from app.models.chat_channel_models import ChannelPriorityList, ChatChannelOrder
+from app.models.mascot_models import Mascot
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import (
     AuthenticatedUser,
@@ -40,7 +42,7 @@ from app.schemas.errors import error_responses
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import (
-    get_chat_channel_priority,
+    read_channel_order,
     set_chat_channel_priority,
 )
 from app.services.mobile_device_service import sign_out_phone
@@ -48,6 +50,7 @@ from app.services.oauth.oauth_state_service import is_safe_redirect_path
 from app.services.onboarding.onboarding_service import get_user_onboarding_status
 from app.services.onboarding.profile_card import account_number, member_since
 from app.services.quiet_hours import get_quiet_hours
+from app.services.user_mascot import get_mascot, set_mascot
 from app.services.user_quiet_hours import set_quiet_hours
 from app.services.user_service import update_user_profile
 from app.services.user_timezone import set_user_timezone
@@ -62,6 +65,10 @@ from shared.py.analytics.catalog.auth import UserLoggedOut
 from shared.py.analytics.catalog.settings import ProfileUpdated
 from shared.py.wide_events import log
 
+PROFILE_UPDATED = "profile updated"
+LOGGED_OUT = "logged out"
+
+
 router = APIRouter()
 
 #: ``AuthenticatedUser``'s per-auth-path flags — see ``get_me`` for why they are
@@ -74,7 +81,7 @@ _AUTH_PATH_FLAGS = ("impersonated", "bot_authenticated", "dev_bypass")
 # evlog-map-disable-next-line audit -- read-only profile lookup, no state change to audit
 @router.get("/me", response_model_exclude_none=True)
 async def get_me(
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user: Annotated[AuthenticatedUser, Depends(get_account_holder)],
     home_timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> AuthenticatedUserResponse:
     """Return the signed-in user; the app's session load also stores the browser's zone when none is saved."""
@@ -104,6 +111,7 @@ async def get_me(
             **flags,
             "message": "User retrieved successfully",
             "onboarding": onboarding_status,
+            "mascot": await get_mascot(user.user_id),
         }
     )
 
@@ -159,7 +167,7 @@ async def update_me(
         for field, changed in (("name", name is not None), ("picture", picture_upload is not None))
         if changed
     ]
-    log.audit("profile updated", actor=user_id, changed_fields=changed_fields)
+    log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=changed_fields)
     capture(
         UserId(user_id),
         ProfileUpdated(
@@ -189,7 +197,7 @@ async def update_user_name(
             raise HTTPException(status_code=400, detail="Invalid user ID")
 
         updated_user = await update_user_profile(user_id=user_id, name=name)
-        log.audit("profile updated", actor=user_id, changed_fields=["name"])
+        log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=["name"])
         capture(UserId(user_id), ProfileUpdated(changed_field_count=1))
         log.set(outcome="success")
         return updated_user
@@ -238,7 +246,7 @@ async def update_user_timezone(
         await set_user_timezone(user_id, user_timezone.strip())
 
         schedule_account_sync(user_id)
-        log.audit("profile updated", actor=user_id, changed_fields=["timezone"])
+        log.audit(PROFILE_UPDATED, actor=user_id, changed_fields=["timezone"])
         capture(UserId(user_id), ProfileUpdated(changed_field_count=1))
         log.set(outcome="success")
         return UpdateTimezoneResponse(
@@ -281,7 +289,7 @@ async def get_public_holo_card(card_id: str) -> PublicHoloCardResponse:
 
         user_doc = await user_repository.get(card_id)
 
-        if not user_doc:
+        if not user_doc or user_doc.deletion is not None:
             raise HTTPException(status_code=404, detail="Card not found")
 
         onboarding = user_doc.onboarding or OnboardingSubdocument()
@@ -354,7 +362,7 @@ async def update_holo_card_colors(
             raise HTTPException(status_code=404, detail="User not found")
 
         log.audit(
-            "profile updated",
+            PROFILE_UPDATED,
             actor=user_id,
             changed_fields=["overlay_color", "overlay_opacity"],
         )
@@ -384,7 +392,7 @@ async def update_holo_card_colors(
 async def logout(
     request: Request,
     response: Response,
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    user: Annotated[AuthenticatedUser, Depends(get_account_holder)],
     return_url: str | None = None,
 ) -> LogoutResponse:
     """Log the user out and return where the browser goes next.
@@ -404,14 +412,14 @@ async def logout(
         log.set(operation="logout")
         await sign_out_phone(phone_token)
         capture(UserId(user.user_id), UserLoggedOut())
-        log.audit("logged out", actor=user.user_id, mode="phone")
+        log.audit(LOGGED_OUT, actor=user.user_id, mode="phone")
         return LogoutResponse(logout_url=None)
     # Local mode: no hosted session to revoke; the JWT dies with the cookie.
     # This route still passes the auth middleware, so a valid session is
     # required to reach this point.
     if settings.deployment.local_auth:
         log.set(operation="logout")
-        log.audit("logged out", actor=user.user_id, mode="local")
+        log.audit(LOGGED_OUT, actor=user.user_id, mode="local")
         # No logout_url: there is no hosted logout page, so the client stays put
         # and drops its state. The cookie still dies here, not client-side.
         clear_session_cookie(response, request, name=LOCAL_SESSION_COOKIE)
@@ -457,7 +465,7 @@ async def logout(
             else await asyncio.to_thread(session.get_logout_url)
         )
 
-        log.audit("logged out", actor=user_id)
+        log.audit(LOGGED_OUT, actor=user_id)
 
         clear_session_cookie(response, request, name=WOS_SESSION_COOKIE)
 
@@ -478,30 +486,26 @@ async def logout(
 @router.get("/chat-channel-priority")
 async def read_chat_channel_priority(
     user_id: Annotated[str, Depends(get_user_id)],
-) -> ChannelPriorityList:
-    """The order GAIA picks the one platform it texts on."""
+) -> ChatChannelOrder:
+    """The order GAIA picks the one place it reaches the user on."""
     log.set(user={"id": user_id}, operation="read_chat_channel_priority")
-    # Validated, not cast: the stored strings are checked against the ChatChannel
-    # set the same way a request body is.
-    return ChannelPriorityList.model_validate(
-        {"priority": await get_chat_channel_priority(user_id)}
-    )
+    return await read_channel_order(user_id)
 
 
 @router.patch("/chat-channel-priority")
 async def update_chat_channel_priority(
     body: ChannelPriorityList,
     user_id: Annotated[str, Depends(get_user_id)],
-) -> ChannelPriorityList:
-    """Reorder where GAIA texts first.
+) -> ChatChannelOrder:
+    """Reorder where GAIA reaches the user first.
 
-    The stored list is the validated one (duplicates collapsed), and it is echoed
+    The stored list is the validated one (duplicates collapsed), and it is read
     back so the UI shows what was saved rather than what was sent.
     """
     log.set(user={"id": user_id}, operation="update_chat_channel_priority")
     await set_chat_channel_priority(user_id, body.priority)
     log.audit("chat channel priority updated", actor=user_id, priority=body.priority)
-    return body
+    return await read_channel_order(user_id)
 
 
 # evlog-map-disable-next-line audit -- read-only preference lookup, no state change to audit
@@ -520,4 +524,13 @@ async def update_quiet_hours(
     log.set(user={"id": user_id}, operation="update_quiet_hours")
     saved = await set_quiet_hours(user_id, body)
     log.audit("quiet hours updated", actor=user_id, quiet_hours=saved.model_dump())
+    return saved
+
+
+@router.put("/mascot")
+async def update_mascot(body: Mascot, user_id: Annotated[str, Depends(get_user_id)]) -> Mascot:
+    """Store the user's own GAIA (its name and look) and echo what was saved."""
+    log.set(user={"id": user_id}, operation="update_mascot", skin=body.skin)
+    saved = await set_mascot(user_id, body)
+    log.audit("mascot updated", actor=user_id, skin=saved.skin)
     return saved

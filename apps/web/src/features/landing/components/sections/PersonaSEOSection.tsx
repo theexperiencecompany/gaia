@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 
 interface Feature {
@@ -47,29 +48,35 @@ export default function PersonaSEOSection({
         {stats.map((stat) => (
           <div
             key={stat.label}
-            className="rounded-2xl bg-zinc-800/60 p-5 text-center"
+            className={surfaceVariants({
+              tone: "panel",
+              className: "rounded-4xl text-center",
+            })}
           >
             <p className="mb-1 text-2xl font-semibold text-accent">
               {stat.value}
             </p>
-            <p className="text-sm text-zinc-400">{stat.label}</p>
+            <p className="text-sm text-ink-muted">{stat.label}</p>
           </div>
         ))}
       </section>
 
       {/* Pain Points */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
+        <h2 className="title-section mb-6">
           Challenges {persona} Face Every Day
         </h2>
         <div className="space-y-3">
           {painPoints.map((point) => (
             <div
               key={point}
-              className="flex items-start gap-3 rounded-2xl bg-zinc-800/60 p-5"
+              className={surfaceVariants({
+                tone: "panel",
+                className: "rounded-4xl flex items-start gap-3",
+              })}
             >
-              <span className="mt-0.5 shrink-0 text-red-400">✕</span>
-              <p className="leading-relaxed text-zinc-300">{point}</p>
+              <span className="mt-0.5 shrink-0 text-danger">✕</span>
+              <p className="leading-relaxed text-ink-body">{point}</p>
             </div>
           ))}
         </div>
@@ -77,16 +84,21 @@ export default function PersonaSEOSection({
 
       {/* Features */}
       <section className="mb-16">
-        <h2 className="mb-6 text-3xl font-semibold text-white">
-          How GAIA Helps {persona}
-        </h2>
+        <h2 className="title-section mb-6">How GAIA Helps {persona}</h2>
         <div className="grid gap-6 md:grid-cols-2">
           {features.map((feature) => (
-            <div key={feature.title} className="rounded-3xl bg-zinc-800/60 p-6">
-              <h3 className="mb-3 text-lg font-medium text-emerald-400">
+            <div
+              key={feature.title}
+              className={surfaceVariants({
+                tone: "panel",
+                size: "lg",
+                className: "rounded-4xl",
+              })}
+            >
+              <h3 className="mb-3 text-lg font-medium text-success">
                 {feature.title}
               </h3>
-              <p className="leading-relaxed text-zinc-400">
+              <p className="leading-relaxed text-ink-muted">
                 {feature.description}
               </p>
             </div>
@@ -98,29 +110,29 @@ export default function PersonaSEOSection({
           via generateFAQSchema, fed from the same faqs array. */}
       {faqs.length > 0 && (
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
-            Frequently Asked Questions
-          </h2>
+          <h2 className="title-section mb-6">Frequently Asked Questions</h2>
           <FAQAccordion faqs={faqs} />
         </section>
       )}
 
       {/* Related Roles */}
       <section>
-        <h2 className="mb-6 text-3xl font-semibold text-white">
-          GAIA for Other Roles
-        </h2>
+        <h2 className="title-section mb-6">GAIA for Other Roles</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {relatedRoles.map((relatedRole) => (
             <a
               key={relatedRole.href}
               href={relatedRole.href}
-              className="group rounded-2xl bg-zinc-800/60 p-5 transition-colors hover:bg-zinc-700/50"
+              className={surfaceVariants({
+                tone: "panel",
+                className:
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
+              })}
             >
-              <h3 className="mb-2 text-base font-medium text-white transition-colors group-hover:text-accent">
+              <h3 className="mb-2 text-base font-medium text-ink-strong transition-colors group-hover:text-accent">
                 {relatedRole.label}
               </h3>
-              <p className="text-sm leading-relaxed text-zinc-400">
+              <p className="text-sm leading-relaxed text-ink-muted">
                 {relatedRole.description}
               </p>
             </a>

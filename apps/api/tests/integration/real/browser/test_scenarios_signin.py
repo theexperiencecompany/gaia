@@ -14,11 +14,15 @@ import re
 import time
 
 import pytest
+from websockets.exceptions import ConnectionClosed
 
 from app.constants.browser import (
     BROWSER_END_SUMMARY,
+    BROWSER_LIVE_CODE_KEY_PREFIX,
     BROWSER_RECORD_PREFIX,
+    BROWSER_REOPEN_REQUEST,
     BrowserEnd,
+    LiveViewCloseCode,
 )
 from app.services.browser.profiles import forget_saved_login, list_saved_logins
 from app.services.browser.store import load_record
@@ -91,6 +95,18 @@ async def _sign_in_on_the_live_page(stack: BrowserStack, link: str) -> None:
         await viewer.type(LOGIN_PASSWORD)
         await viewer.press_enter()
         await viewer.until_on("/secure", timeout=RUN_SECONDS)
+
+
+async def _window_closes(play: Play, stack: BrowserStack, conversation_id: str) -> None:
+    """Let the browser's wait on the user run out, and see it paused."""
+    waiting = await load_record(conversation_id)
+    assert waiting is not None and stack.redis is not None
+    waiting.deadline = time.time() - 1
+    await stack.redis.set(
+        f"{BROWSER_RECORD_PREFIX}{conversation_id}", waiting.model_dump_json(), keepttl=True
+    )
+    await wait_for(play.dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
+    assert await load_record(conversation_id) is None
 
 
 @scenario(
@@ -500,15 +516,7 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
     assert waiting.waiting_on_user()
     # A real model may wait on a hand-off, on a question in chat, or on its submit's approval.
     asked_before_the_pause = await stack.approvals_asked(play.user)
-    waiting.deadline = time.time() - 1
-    assert stack.redis is not None
-    await stack.redis.set(
-        f"{BROWSER_RECORD_PREFIX}{reply.conversation_id}",
-        waiting.model_dump_json(),
-        keepttl=True,
-    )
-    await wait_for(play.dm, re.escape(BROWSER_END_SUMMARY[BrowserEnd.PAUSED]), timeout=RUN_SECONDS)
-    assert await load_record(reply.conversation_id) is None
+    await _window_closes(play, stack, reply.conversation_id)
 
     await play.answer(
         "Pune",
@@ -545,3 +553,53 @@ async def test_a_late_reply_reopens_the_paused_browser_filled(
         assert "Full name = Aryan Randeriya" in reopened
         assert "Email = aryan@example.com" in reopened
         assert "it was not reloaded" in reopened
+
+
+@scenario(
+    "reopen from an expired link",
+    "The user opens the hand-off's link after it expired, presses Reopen, and gets a new "
+    "link in the chat that opens the same page, where they sign in",
+)
+@pytest.mark.regression
+async def test_an_expired_live_link_gets_the_user_a_new_one_they_can_sign_in_on(
+    play: Play, stack: BrowserStack
+) -> None:
+    login = stack.site.url("/login")
+    hand_over = _sign_in_handoff("Sign in with your username and password.")
+    reply = await play.ask(
+        "Sign in to the fixture site for me; I'll type my password myself.",
+        login,
+        [
+            ExecutorCall(
+                "browser_open",
+                {"goal": "Opened the page", "task": "Sign in to the fixture site", "url": login},
+            ),
+            hand_over,
+            "Sign in on the live page, then reply done here.",
+        ],
+    )
+    expired = await play.live_link()
+    await stack.settled(reply.conversation_id)
+    await _window_closes(play, stack, reply.conversation_id)
+    assert stack.redis is not None
+    assert (
+        await stack.redis.get(f"{BROWSER_LIVE_CODE_KEY_PREFIX}{expired.rsplit('/', 1)[1]}") is None
+    )
+
+    # Hours later: the page is told the step still waits, not that it ended.
+    async with stack.live_view(expired) as viewer:
+        with pytest.raises(ConnectionClosed) as closed:
+            await viewer.frame(timeout=RUN_SECONDS)
+    assert closed.value.rcvd is not None
+    assert closed.value.rcvd.code == LiveViewCloseCode.LINK_LAPSED
+
+    play.script_button(BROWSER_REOPEN_REQUEST, [hand_over, "It's open again, on a new link."])
+    assert await stack.reopen(expired) == 204
+    fresh = await play.newest_live_link(after=expired)
+    await stack.settled(reply.conversation_id)
+    assert stack.models.errors == []
+
+    await _sign_in_on_the_live_page(stack, fresh)
+    assert len(stack.site.posts_to("/authenticate")) >= 1
+    # Its step moved to the new link: the old one offers nothing more.
+    assert await stack.reopen(expired) == 410

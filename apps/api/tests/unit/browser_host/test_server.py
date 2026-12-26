@@ -23,7 +23,13 @@ from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTi
 from app.browser_host.gate_records import GateRecord, PermitAction, PermitKey, Refusal
 from app.browser_host.host import AtCapacityError, EngineUnresponsiveError, SessionNotFoundError
 from app.browser_host.sandbox_wire import RefusalKind
-from app.browser_host.wire import ConflictReason, HealthResponse, RefusalInfo, SessionInfo
+from app.browser_host.wire import (
+    BrowserHolder,
+    ConflictReason,
+    HealthResponse,
+    RefusalInfo,
+    SessionInfo,
+)
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
     BROWSER_SESSION_LEASE_MAX_SECONDS,
@@ -63,6 +69,7 @@ class _HostStub:
             return_value=HealthResponse(ok=True, sessions=0, engine_up=True, cdp_responsive=True)
         )
         self.renew_lease = MagicMock()
+        self.give_browser = AsyncMock()
         self.get = MagicMock(return_value=None)
         self.start = AsyncMock()
         self.stop = AsyncMock()
@@ -197,6 +204,18 @@ def test_a_renewed_lease_is_acknowledged(client: TestClient, host: _HostStub) ->
     assert resp.status_code == 204
     host.renew_lease.assert_called_once_with("abc", 1890.0)
     assert _event(loguru)["browser"] == {"session_id": "abc", "operation": "lease"}
+
+
+@pytest.mark.parametrize("holder", list(BrowserHolder))
+def test_the_browser_is_given_to_whoever_the_api_names(
+    client: TestClient, host: _HostStub, holder: BrowserHolder
+) -> None:
+    session = MagicMock(session_id="abc")
+    host.get.return_value = session
+
+    assert client.post("/sessions/abc/holder", json={"holder": holder}).status_code == 204
+
+    host.give_browser.assert_awaited_once_with(session, holder)
 
 
 _NOT_FOUND = (404, "session_not_found", "session not found")

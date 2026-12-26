@@ -42,6 +42,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.typed_sql import typed_sql
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
 from app.models.trigger_configs import TODO_TRIGGER_NAMES
@@ -51,6 +52,10 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerSubscriptionStatus,
 )
+
+NEWEST_FIRST = "created_at DESC"
+TODO_ID = "todos.id"
+
 
 #: An open todo: the scope of the one-open-todo-per-outside-object rule.
 _OPEN_EXTERNAL_REF = "external_ref_id IS NOT NULL AND completed = false"
@@ -74,7 +79,7 @@ class ProjectRow(Base):
         not_blank("description"),
         owner_key(),
         object_id(),
-        Index("ix_projects_user_id_created_at", "user_id", text("created_at DESC")),
+        Index("ix_projects_user_id_created_at", "user_id", text(NEWEST_FIRST)),
         # One Inbox per user: Mongo never held it, and 40 accounts ended up with two or more.
         Index(
             "uq_projects_user_id_inbox",
@@ -130,7 +135,7 @@ class TodoRow(Base):
     activity_at: Mapped[datetime] = mapped_column(
         AwareDateTime(),
         nullable=False,
-        server_default=func.now(),
+        server_default=typed_sql(func.now()),
         comment="When the user or GAIA last acted on the todo; a note repair leaves it",
     )
 
@@ -168,23 +173,19 @@ class TodoRow(Base):
             "NOT completed OR (scheduled_at IS NULL AND waiting_on IS NULL)",
             name="completed_has_no_next_step",
         ),
-        Index("ix_todos_user_id_created_at", "user_id", text("created_at DESC")),
+        Index("ix_todos_user_id_created_at", "user_id", text(NEWEST_FIRST)),
         Index("ix_todos_user_id_due_date", "user_id", "due_date"),
         Index(
             "ix_todos_user_id_due_date_created_at",
             "user_id",
             "due_date",
-            text("created_at DESC"),
+            text(NEWEST_FIRST),
             postgresql_where=text("due_date IS NOT NULL"),
         ),
-        Index(
-            "ix_todos_user_id_completed_created_at", "user_id", "completed", text("created_at DESC")
-        ),
+        Index("ix_todos_user_id_completed_created_at", "user_id", "completed", text(NEWEST_FIRST)),
         Index("ix_todos_user_id_completed_due_date", "user_id", "completed", "due_date"),
         Index("ix_todos_user_id_completed_completed_at", "user_id", "completed", "completed_at"),
-        Index(
-            "ix_todos_user_id_priority_created_at", "user_id", "priority", text("created_at DESC")
-        ),
+        Index("ix_todos_user_id_priority_created_at", "user_id", "priority", text(NEWEST_FIRST)),
         Index("ix_todos_project_id_completed", "project_id", "completed"),
         Index("ix_todos_project_id_due_date", "project_id", "due_date"),
         Index("ix_todos_labels", "labels", postgresql_using="gin"),
@@ -241,7 +242,7 @@ class TodoSubtaskRow(Base):
     __tablename__ = "todo_subtasks"
 
     todo_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
     )
     id: Mapped[str] = mapped_column(Text, nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -262,10 +263,10 @@ class TodoReferenceRow(Base):
     __tablename__ = "todo_references"
 
     todo_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
     )
     referenced_todo_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
 
@@ -281,7 +282,7 @@ class TodoInboxDeskAccountRow(Base):
     __tablename__ = "todo_inbox_desk_accounts"
 
     todo_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
     )
     account: Mapped[str] = mapped_column(Text, nullable=False)
     processed_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -295,7 +296,7 @@ class TodoInboxDeskQuestionRow(Base):
     __tablename__ = "todo_inbox_desk_questions"
 
     todo_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
     )
     question: Mapped[str] = mapped_column(Text, nullable=False)
     asked_on: Mapped[date] = mapped_column(Date, nullable=False)
@@ -312,7 +313,7 @@ class TodoTriggerSubscriptionRow(Base):
     __tablename__ = "todo_trigger_subscriptions"
 
     todo_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(TODO_ID, ondelete="CASCADE"), nullable=False
     )
     id: Mapped[str] = mapped_column(Text, nullable=False)
     trigger_name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -454,7 +455,7 @@ class NoteRow(Base):
 
     __table_args__ = (
         object_id(),
-        Index("ix_notes_user_id_created_at", "user_id", text("created_at DESC")),
+        Index("ix_notes_user_id_created_at", "user_id", text(NEWEST_FIRST)),
     )
 
 

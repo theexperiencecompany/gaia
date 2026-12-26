@@ -7,6 +7,8 @@ from shared.py.analytics.catalog.base import ServerEvent, WebEvent
 from shared.py.analytics.catalog.properties import Identifier
 
 __all__ = [
+    "AccountDeletionRequested",
+    "AccountRestored",
     "InstanceInviteCreated",
     "InstanceMemberJoined",
     "UserActive",
@@ -43,6 +45,23 @@ class UserLoggedOut(ServerEvent):
     """A user logged out."""
 
     event: ClassVar[str] = "user:logged_out"
+    budget_per_user_day: ClassVar[int] = 10
+
+
+class AccountDeletionRequested(ServerEvent):
+    """A user deleted their account: it is locked now and erased after the grace period."""
+
+    event: ClassVar[str] = "account:deletion_requested"
+    budget_per_user_day: ClassVar[int] = 10
+
+    asked_on: Literal["web", "phone"]
+    plan: Identifier
+
+
+class AccountRestored(ServerEvent):
+    """A user took back their deletion before the account was erased."""
+
+    event: ClassVar[str] = "account:restored"
     budget_per_user_day: ClassVar[int] = 10
 
 

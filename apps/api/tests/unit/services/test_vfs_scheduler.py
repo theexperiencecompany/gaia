@@ -21,6 +21,7 @@ import pytest
 
 from app.services._vfs_scheduler import HashedSyncSpec, make_scheduler, run_hashed_sync
 from app.services.storage import _vfs_common
+from tests._harness.waits import quiet
 
 _MOD = "app.services._vfs_scheduler"
 
@@ -34,20 +35,23 @@ def mounted():
 @pytest.mark.unit
 async def test_a_slower_older_sync_cannot_overwrite_a_newer_one(mounted) -> None:
     snapshots = iter(["v1", "v2"])
-    delays = iter([0.05, 0.0])  # v1 is slow, v2 is fast
+    v1_may_finish = asyncio.Event()
     disk: list[str] = []
 
     async def sync(user_id: str) -> int:
         seen = next(snapshots)
-        await asyncio.sleep(next(delays))
+        if seen == "v1":
+            await v1_may_finish.wait()
         disk.append(seen)
         return 1
 
     schedule = make_scheduler(sync, log_name="test")
     schedule("u1")
-    await asyncio.sleep(0.01)  # v1 has taken its snapshot and is mid-flight
+    await quiet()  # v1 has taken its snapshot and is mid-flight
     schedule("u1")  # the second write landed after v1's snapshot
-    await asyncio.sleep(0.2)
+    await quiet()  # v2 would finish here, were it let in beside v1
+    v1_may_finish.set()
+    await quiet()
 
     assert disk == ["v1", "v2"]
 
@@ -66,12 +70,12 @@ async def test_a_burst_runs_the_sync_at_most_twice(mounted) -> None:
 
     schedule = make_scheduler(sync, log_name="test")
     schedule("u1")
-    await asyncio.sleep(0.01)  # the first sync is in flight, blocked on the gate
+    await quiet()  # the first sync is in flight, blocked on the gate
     for _ in range(5):
         schedule("u1")
     assert runs == 1
     gate.set()
-    await asyncio.sleep(0.05)
+    await quiet()
 
     assert runs == 2
 
@@ -89,7 +93,7 @@ async def test_schedules_before_the_first_snapshot_coalesce_into_one_run(mounted
     schedule = make_scheduler(sync, log_name="test")
     for _ in range(4):
         schedule("u1")
-    await asyncio.sleep(0.05)
+    await quiet()
 
     assert runs == 1
 
@@ -111,7 +115,7 @@ async def test_users_do_not_serialize_each_other(mounted) -> None:
 
     assert sorted(started) == ["u1", "u2"]
     gate.set()
-    await asyncio.sleep(0.01)
+    await quiet()
 
 
 @pytest.mark.unit
@@ -125,9 +129,9 @@ async def test_a_failing_sync_does_not_wedge_the_user(mounted) -> None:
 
     schedule = make_scheduler(sync, log_name="test")
     schedule("u1")
-    await asyncio.sleep(0.01)
+    await quiet()
     schedule("u1")
-    await asyncio.sleep(0.01)
+    await quiet()
 
     assert calls == 2
 

@@ -59,9 +59,10 @@ function accent(chalk: ChalkInstance): ChalkInstance {
 }
 
 function titleLine(chalk: ChalkInstance, version: string): TextLine {
+  const release = `v${version}`;
   return {
-    plain: `GAIA v${version}`,
-    styled: `${chalk.bold("GAIA")} ${chalk.dim(`v${version}`)}`,
+    plain: `GAIA ${release}`,
+    styled: `${chalk.bold("GAIA")} ${chalk.dim(release)}`,
   };
 }
 

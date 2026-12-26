@@ -833,6 +833,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/live/{code}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Lapsed Live View
+         * @description Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.
+         */
+        post: operations["browser_reopen_lapsed_live_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/browser/logins": {
         parameters: {
             query?: never;
@@ -1370,7 +1390,7 @@ export interface paths {
          * @description Stream the conversation's screen as SSE: what a client at entry after lacks, then patches and live deltas.
          *
          *     after is the log head of the last item frame the client applied from this stream, 0 when it
-         *     holds nothing. wire names the newest frame shapes the client reads.
+         *     holds nothing.
          */
         get: operations["conversations_conversation_events_endpoint"];
         put?: never;
@@ -3538,6 +3558,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/preferences/email-topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Email Topics
+         * @description Which sorts of email the user gets while email is on; briefs have their own settings.
+         */
+        get: operations["notification_get_email_topics"];
+        /**
+         * Update Email Topics
+         * @description Turn sorts of email on or off; one left out is untouched.
+         */
+        put: operations["notification_update_email_topics"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/register-device": {
         parameters: {
             query?: never;
@@ -3549,7 +3593,7 @@ export interface paths {
         put?: never;
         /**
          * Register Device Token
-         * @description Register a device token for push notifications.
+         * @description Turn notifications on for one phone, or renew them: the app calls this on every open.
          */
         post: operations["notification_register_device_token"];
         delete?: never;
@@ -3569,7 +3613,7 @@ export interface paths {
         put?: never;
         /**
          * Unregister Device Token
-         * @description Unregister a device token.
+         * @description Turn notifications off for one phone.
          */
         post: operations["notification_unregister_device_token"];
         delete?: never;
@@ -3587,19 +3631,40 @@ export interface paths {
         };
         /**
          * Unsubscribe Confirmation
-         * @description Unsubscribe confirmation page — no login required. Renders a confirm
-         *     button that POSTs to the same URL, so a GET (mail-client link scanner,
-         *     prefetch) can never silently unsubscribe the user; the POST is the
-         *     one-click target for RFC 8058 clients.
+         * @description The page an unsubscribe link opens, no login needed. It only asks: a mail scanner
+         *     opens links too, so nothing stops until a button is pressed.
          */
         get: operations["notification_unsubscribe_confirmation"];
         put?: never;
         /**
          * Unsubscribe From Emails
-         * @description RFC 8058 one-click unsubscribe target (List-Unsubscribe-Post). Mail
-         *     clients POST here; the response must be a blank 200.
+         * @description Stop the link's email. A mail app posts here with no button (RFC 8058) and ignores the page.
          */
         post: operations["notification_unsubscribe_from_emails"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/nurture/why-left/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open Why Left
+         * @description Show where the tapped answer leads; records nothing and unsubscribes nobody.
+         */
+        get: operations["nurture_open_why_left"];
+        put?: never;
+        /**
+         * Send Why Left
+         * @description Record the first answer: sent by the opened page, or by the "Not now" button.
+         */
+        post: operations["nurture_send_why_left"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3648,7 +3713,7 @@ export interface paths {
          *         state: Secure state token for CSRF protection and redirect path
          *         background_tasks: FastAPI background tasks for async operations
          *         browser: The browser the provider sent back
-         *         connectedAccountId: Unique identifier for the connected account (optional for failures)
+         *         connected_account_id: Unique identifier for the connected account (optional for failures)
          *         error: Error code from OAuth provider (optional)
          *
          *     Returns:
@@ -3686,6 +3751,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/oauth/login/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Email Code
+         * @description Email a six-digit sign-in code. The answer never says whether the address has an account.
+         */
+        post: operations["oauth_send_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/login/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Web Email Code
+         * @description Sign a browser in with an emailed code, creating the account of a new address.
+         */
+        post: operations["oauth_verify_web_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/login/email/verify/desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Desktop Email Code
+         * @description Sign the desktop app in with an emailed code. It stores the session itself.
+         */
+        post: operations["oauth_verify_desktop_email_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oauth/login/workos": {
         parameters: {
             query?: never;
@@ -3700,6 +3825,7 @@ export interface paths {
          *     Args:
          *         return_url: Optional URL to redirect to after authentication.
          *         screen_hint: The AuthKit screen to open on; /signup asks for sign-up.
+         *         provider: Go straight to Google's own page, or show the full login page
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -3727,6 +3853,7 @@ export interface paths {
          *
          *     Args:
          *         nonce: Handed back beside the token, so the app takes only a sign-in it started
+         *         provider: Go straight to Google's own page, or show the full login page
          *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -3874,6 +4001,26 @@ export interface paths {
          * @description Store the wizard's Q1 and Q2 as soon as they are confirmed.
          */
         put: operations["onboarding_save_answers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/onboarding/answers/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Draft Answers
+         * @description Keep what the wizard has been told so far, after each question.
+         */
+        put: operations["onboarding_save_draft_answers"];
         post?: never;
         delete?: never;
         options?: never;
@@ -6041,7 +6188,7 @@ export interface paths {
         };
         /**
          * Read Chat Channel Priority
-         * @description The order GAIA picks the one platform it texts on.
+         * @description The order GAIA picks the one place it reaches the user on.
          */
         get: operations["user_read_chat_channel_priority"];
         put?: never;
@@ -6051,12 +6198,40 @@ export interface paths {
         head?: never;
         /**
          * Update Chat Channel Priority
-         * @description Reorder where GAIA texts first.
+         * @description Reorder where GAIA reaches the user first.
          *
-         *     The stored list is the validated one (duplicates collapsed), and it is echoed
+         *     The stored list is the validated one (duplicates collapsed), and it is read
          *     back so the UI shows what was saved rather than what was sent.
          */
         patch: operations["user_update_chat_channel_priority"];
+        trace?: never;
+    };
+    "/api/v1/user/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Deletion
+         * @description Whether the caller may delete their account, and when it is erased if they already did.
+         */
+        get: operations["user_get_account_deletion"];
+        put?: never;
+        /**
+         * Delete Account
+         * @description Lock the caller's account and erase it in 14 days; asking again answers the same date.
+         */
+        post: operations["user_delete_account"];
+        /**
+         * Restore Deleted Account
+         * @description Take the deletion back and unlock the account; 409 once erasing has started.
+         */
+        delete: operations["user_restore_deleted_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/user/first-steps": {
@@ -6093,6 +6268,26 @@ export interface paths {
          * @description Collapse the checklist to its header, or expand it again. Idempotent.
          */
         post: operations["first_steps_collapse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/first-steps/phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Phone First Steps
+         * @description The phone app's own four steps; every ``done`` is derived server-side.
+         */
+        get: operations["first_steps_read_phone_first_steps"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6164,6 +6359,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/mascot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Mascot
+         * @description Store the user's own GAIA (its name and look) and echo what was saved.
+         */
+        put: operations["user_update_mascot"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/me": {
         parameters: {
             query?: never;
@@ -6187,6 +6402,26 @@ export interface paths {
          *     Supports updating name and profile picture.
          */
         patch: operations["user_update_me"];
+        trace?: never;
+    };
+    "/api/v1/user/moment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Moment
+         * @description What is going on for the user right now, for the greeting of a new chat.
+         */
+        get: operations["moment_read_moment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/user/name": {
@@ -6328,8 +6563,8 @@ export interface paths {
          * @description Handle incoming Composio webhooks — trigger messages and connection lifecycle.
          *
          *     Routes events to the appropriate handler based on event type.
-         *     Returns 200 immediately; workflow matching and queueing, and the connection
-         *     expiry transition, happen in a fire-and-forget background task.
+         *     Returns 200 once the work is queued; workflow matching and queueing, and the
+         *     connection expiry transition, happen in the queue's own worker.
          */
         post: operations["composio_webhook_webhook_composio"];
         delete?: never;
@@ -6721,6 +6956,52 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AccountDeletionStarted
+         * @description The account is locked; this is when it is erased.
+         */
+        AccountDeletionStarted: {
+            /**
+             * Erase After
+             * Format: date-time
+             * @description When the account is erased for good
+             */
+            erase_after: string;
+        };
+        /**
+         * AccountDeletionState
+         * @description An account its owner asked to delete: locked, and erased once erase_after passes.
+         */
+        AccountDeletionState: {
+            /**
+             * Erase After
+             * Format: date-time
+             * @description When the account is erased for good
+             */
+            erase_after: string;
+        };
+        /**
+         * AccountDeletionStatus
+         * @description What Settings needs to offer deletion, and the locked screen to name the date.
+         */
+        AccountDeletionStatus: {
+            /**
+             * Available
+             * @description Whether this account can be deleted from Settings
+             */
+            available: boolean;
+            ends: components["schemas"]["DeletionEnds"];
+            /**
+             * Erase After
+             * @description When the account is erased for good, once its owner deleted it
+             */
+            erase_after: string | null;
+            /**
+             * Grace Days
+             * @description Days between asking and the account being erased
+             */
+            grace_days: number;
+        };
+        /**
          * ActionConfig
          * @description Container holding exactly one of the supported action configurations.
          */
@@ -6873,6 +7154,39 @@ export interface components {
              * @constant
              */
             status?: "success";
+        };
+        /**
+         * AgentMessageNotification
+         * @description What GAIA chose to tell the user, or was asked to.
+         */
+        AgentMessageNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "agent_message";
+        };
+        /**
+         * AllClearMoment
+         * @description The user finished something today, and nothing is left of the day.
+         */
+        AllClearMoment: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "all_clear";
+        };
+        /**
+         * AllowanceNotification
+         * @description Where the user stands against the month's allowance.
+         */
+        AllowanceNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "allowance_low" | "todos_paused";
         };
         /**
          * ApiCallConfig
@@ -7419,6 +7733,17 @@ export interface components {
             workspace_id?: string;
         };
         /**
+         * AsksNotification
+         * @description Several things GAIA's work waits on the user for, told as one message.
+         */
+        AsksNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "asks";
+        };
+        /**
          * AttachmentDisplay
          * @description One attached file as a card shows it; never its storage key.
          */
@@ -7454,6 +7779,8 @@ export interface components {
             bot_authenticated?: boolean | null;
             /** Created At */
             created_at?: string | null;
+            /** @description Set while the account waits to be erased; only restore is open */
+            deletion?: components["schemas"]["AccountDeletionState"] | null;
             /** Dev Bypass */
             dev_bypass?: boolean | null;
             /** Email */
@@ -7464,6 +7791,10 @@ export interface components {
             email_memory_processed?: boolean | null;
             /** Email Memory Processed At */
             email_memory_processed_at?: string | null;
+            /** Email Topic Prefs */
+            email_topic_prefs?: {
+                [key: string]: boolean;
+            } | null;
             first_steps?: components["schemas"]["FirstStepsState"] | null;
             hil_preferences?: components["schemas"]["HILPreferences"] | null;
             /** Impersonated */
@@ -7475,6 +7806,7 @@ export interface components {
             last_active_at?: string | null;
             /** Last Inactive Email Sent */
             last_inactive_email_sent?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
             /** Memory Backfilled */
             memory_backfilled?: string | null;
             /** Message */
@@ -7737,10 +8069,10 @@ export interface components {
             /** Code */
             code: string;
         };
-        /** Body_notification_unregister_device_token */
-        Body_notification_unregister_device_token: {
-            /** Token */
-            token: string;
+        /** Body_notification_unsubscribe_from_emails */
+        Body_notification_unsubscribe_from_emails: {
+            /** @default topic */
+            stop?: components["schemas"]["Stop"];
         };
         /** Body_support_submit_support_request_with_attachments */
         Body_support_submit_support_request_with_attachments: {
@@ -8131,6 +8463,17 @@ export interface components {
              * @enum {string}
              */
             kind: "briefing_daily" | "briefing_weekly";
+        };
+        /**
+         * BriefFailedNotification
+         * @description A brief that failed every try.
+         */
+        BriefFailedNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "brief_failed";
         };
         /**
          * BriefForm
@@ -8693,6 +9036,19 @@ export interface components {
          */
         BrowserSessionStatus: "running" | "awaiting_user" | "completed" | "failed" | "cancelled";
         /**
+         * BrowserStepNotification
+         * @description A step only the user can take, in the live browser its link opens, asked in the conversation it names.
+         */
+        BrowserStepNotification: {
+            /** Conversation Id */
+            conversation_id: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "browser_step";
+        };
+        /**
          * BrowserStepSnapshot
          * @description Immutable snapshot of one agent step for the task record.
          */
@@ -9222,19 +9578,14 @@ export interface components {
         CalendarResponse: "own" | "accepted" | "tentative" | "needs_action" | "declined";
         /**
          * CardsDelta
-         * @description The reply's cards as they now stand, as the timeline they fold to; wire 2 sends a TimelineDelta instead.
+         * @description The timeline a step publishes for its reply's cards; a connection is sent what changed, as a TimelineDelta.
          */
         CardsDelta: {
             timeline: components["schemas"]["ToolTimeline"];
             /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * Type
+             * @default cards
+             * @constant
              */
             type: "cards";
         };
@@ -9357,11 +9708,11 @@ export interface components {
         };
         /**
          * ChannelPriorityList
-         * @description An ordered list of chat platforms — GAIA texts the first usable one.
+         * @description An ordered list of places — GAIA reaches the user on the first usable one.
          */
         ChannelPriorityList: {
             /** Priority */
-            priority: ("whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
+            priority: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
         };
         /**
          * ChartBlock
@@ -9387,6 +9738,24 @@ export interface components {
          * @enum {string}
          */
         ChartKind: "bar" | "line" | "spark" | "stacked_bar";
+        /**
+         * ChatChannelOrder
+         * @description The order as settings show it, with whether a phone can be reached now.
+         */
+        ChatChannelOrder: {
+            /** Phone Reachable */
+            phone_reachable: boolean;
+            /** Phone Replaces */
+            phone_replaces?: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage") | null;
+            /** Priority */
+            priority: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
+        };
+        /**
+         * ChatNews
+         * @description News of a chat in GAIA's own apps, which is no notification: the chat itself keeps it.
+         * @enum {string}
+         */
+        ChatNews: "chat_reply" | "chat_reply_failed";
         /**
          * CheckoutSource
          * @description Where in the product a checkout was started.
@@ -10736,6 +11105,18 @@ export interface components {
             status?: "degraded";
         };
         /**
+         * DeleteAccountRequest
+         * @description The deliberate word, so no stray or replayed call deletes an account.
+         */
+        DeleteAccountRequest: {
+            /**
+             * Confirm
+             * @description Always DELETE
+             * @constant
+             */
+            confirm: "DELETE";
+        };
+        /**
          * DeleteAllConversationsResponse
          * @description Acknowledgement for the bulk delete, which names no single conversation.
          */
@@ -10752,6 +11133,33 @@ export interface components {
             message: string;
             /** Success */
             success: boolean;
+        };
+        /**
+         * DeletionEnds
+         * @description What of this person's a deletion ends, and what of it restoring brings back.
+         */
+        DeletionEnds: {
+            /**
+             * Apple Subscription
+             * @description Whether Apple keeps charging until the person cancels it with Apple
+             * @default false
+             */
+            apple_subscription: boolean;
+            /**
+             * Apps
+             * @description Whether it disconnects any app
+             */
+            apps: boolean;
+            /**
+             * Pro Until
+             * @description When the days already paid for run out: restoring brings Pro back until then. Null when none are left
+             */
+            pro_until: string | null;
+            /**
+             * Subscription
+             * @description Whether it stops a subscription GAIA can cancel from renewing
+             */
+            subscription: boolean;
         };
         /**
          * DeliveryFailureAccepted
@@ -10972,6 +11380,16 @@ export interface components {
          * @enum {string}
          */
         DesktopReleaseUnavailableReason: "github_unreachable" | "not_published";
+        /**
+         * DesktopSignInResponse
+         * @description A finished sign-in the desktop app stores as its session cookie.
+         */
+        DesktopSignInResponse: {
+            /** Is New User */
+            is_new_user: boolean;
+            /** Token */
+            token: string;
+        };
         /**
          * DesktopToolResultRequest
          * @description Result of a desktop-executed action, POSTed back by the Electron app.
@@ -11438,6 +11856,30 @@ export interface components {
          */
         EditionVariant: "png" | "jpg";
         /**
+         * EmailCodeRequest
+         * @description The address a sign-in code goes to.
+         */
+        EmailCodeRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /**
+         * EmailCodeSignInRequest
+         * @description A sign-in code, with the address it was mailed to.
+         */
+        EmailCodeSignInRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
+        /**
          * EmailComposeCard
          * @description One Gmail compose call as its card renders it; draft_id only on a draft that must be sent as stored.
          */
@@ -11734,6 +12176,41 @@ export interface components {
             time: string | null;
         };
         /**
+         * EmailTopicPreferences
+         * @description The sorts of email a user can turn off by themselves, apart from briefs.
+         *
+         *     One field per EmailTopic but BRIEFS, which the brief schedule's own email channel decides.
+         */
+        EmailTopicPreferences: {
+            /**
+             * News
+             * @default true
+             */
+            news: boolean;
+            /**
+             * Tips
+             * @default true
+             */
+            tips: boolean;
+            /**
+             * Updates
+             * @default true
+             */
+            updates: boolean;
+        };
+        /**
+         * EmailTopicPreferencesUpdate
+         * @description Request body for turning sorts of email on or off; one left out is untouched.
+         */
+        EmailTopicPreferencesUpdate: {
+            /** News */
+            news?: boolean | null;
+            /** Tips */
+            tips?: boolean | null;
+            /** Updates */
+            updates?: boolean | null;
+        };
+        /**
          * EnableComposioToolkitRequest
          * @description Values for the auth config's creation fields, keyed by field name.
          */
@@ -11861,11 +12338,28 @@ export interface components {
             success: boolean;
         };
         /**
-         * EventsWire
-         * @description How the events stream writes its frames for one connection; a client names the newest it reads.
-         * @enum {integer}
+         * EventMoment
+         * @description A meeting that is on, or about to start.
          */
-        EventsWire: 1 | 2;
+        EventMoment: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "event";
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
         /**
          * EventUpdateRequest
          * @description Request to update one event's fields, identified by id and calendar.
@@ -12695,6 +13189,17 @@ export interface components {
          * @enum {string}
          */
         HeardFrom: "friend" | "twitter" | "linkedin" | "youtube" | "tiktok" | "instagram" | "reddit" | "product_hunt" | "hacker_news" | "google" | "ai_assistant" | "newsletter" | "podcast" | "github" | "discord" | "somewhere_else";
+        /**
+         * HeldResultsNotification
+         * @description Results held for a brief that will not run, sent now.
+         */
+        HeldResultsNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "held_results";
+        };
         /**
          * HILPreferences
          * @description Stored on the user document under ``hil_preferences``.
@@ -13733,7 +14238,7 @@ export interface components {
          * @description Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.
          * @enum {integer}
          */
-        LiveViewCloseCode: 4404;
+        LiveViewCloseCode: 4404 | 4410;
         /**
          * LiveViewTokenResponse
          * @description A short-lived takeover token for opening the cross-origin live view.
@@ -13810,6 +14315,12 @@ export interface components {
             user_id: string;
         };
         /**
+         * LoginProvider
+         * @description Where a sign-in in the browser lands: WorkOS's full login page, or Google's own.
+         * @enum {string}
+         */
+        LoginProvider: "authkit" | "google";
+        /**
          * LoginRequest
          * @description Body of ``POST /api/v1/auth/login``.
          */
@@ -13832,6 +14343,27 @@ export interface components {
              * @description Identity-provider logout URL to redirect to
              */
             logout_url: string | null;
+        };
+        /**
+         * MailMoment
+         * @description Mail the user owes an answer to.
+         */
+        MailMoment: {
+            /**
+             * Count
+             * @description How many threads wait on the user
+             */
+            count: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mail";
+            /**
+             * Sender
+             * @description Who wrote the one last touched, when its todo says
+             */
+            sender: string | null;
         };
         /**
          * ManagedAt
@@ -13866,6 +14398,81 @@ export interface components {
              */
             total?: number;
         };
+        /**
+         * Mascot
+         * @description A user's own GAIA, saved whole: an accessory left out is not worn.
+         */
+        Mascot: {
+            companion?: components["schemas"]["MascotCompanion"] | null;
+            earwear?: components["schemas"]["MascotEarwear"] | null;
+            /** @description Left out, its eyes take the colour of its skin */
+            eye_colour?: components["schemas"]["MascotEyeColour"] | null;
+            eye_style: components["schemas"]["MascotEyeStyle"];
+            eyewear?: components["schemas"]["MascotEyewear"] | null;
+            gag?: components["schemas"]["MascotGag"] | null;
+            headwear?: components["schemas"]["MascotHeadwear"] | null;
+            /**
+             * Name
+             * @description What the user calls their GAIA
+             */
+            name: string;
+            neckwear?: components["schemas"]["MascotNeckwear"] | null;
+            skin: components["schemas"]["MascotSkin"];
+        };
+        /**
+         * MascotCompanion
+         * @description What it carries on its back or keeps beside it.
+         * @enum {string}
+         */
+        MascotCompanion: "napping-cat" | "mini-gaia" | "origami-crane" | "little-bird" | "butterflies" | "koi-orbit" | "satellite" | "halo" | "wings" | "cape" | "katana" | "thrusters" | "fireflies";
+        /**
+         * MascotEarwear
+         * @description What sits on its ears.
+         * @enum {string}
+         */
+        MascotEarwear: "studio-headphones" | "retro-foam" | "earbuds" | "ram-horns" | "fox-ears";
+        /**
+         * MascotEyeColour
+         * @description What its eyes glow, in place of the colour its skin gives them.
+         * @enum {string}
+         */
+        MascotEyeColour: "white" | "blue" | "green" | "amber" | "red" | "pink" | "violet";
+        /**
+         * MascotEyeStyle
+         * @description How its eyes are drawn.
+         * @enum {string}
+         */
+        MascotEyeStyle: "smooth" | "pixel";
+        /**
+         * MascotEyewear
+         * @description What sits over its eyes.
+         * @enum {string}
+         */
+        MascotEyewear: "wire-rounds" | "thick-frames" | "aviators" | "cat-eye" | "slim-shades" | "heart-shades" | "ski-goggles" | "cyber-visor" | "pixel-shades" | "monocle" | "shades";
+        /**
+         * MascotGag
+         * @description Something silly, worn on top of everything else.
+         * @enum {string}
+         */
+        MascotGag: "traffic-cone" | "rubber-duck" | "fried-egg" | "tinfoil-hat" | "cooking-pot" | "pigeon" | "octopus" | "silly-disguise" | "spa-day" | "sleep-mask" | "snorkel" | "3d-glasses" | "googly-eyes" | "cone-of-shame" | "flamingo-float" | "travel-pillow" | "lobster-bib" | "rain-cloud" | "ufo" | "out-of-office" | "price-tag" | "raccoon" | "sticky-notes" | "coffee-drip" | "name-badge";
+        /**
+         * MascotHeadwear
+         * @description What sits on its head.
+         * @enum {string}
+         */
+        MascotHeadwear: "fisherman-beanie" | "bucket-hat" | "dad-cap" | "beret" | "straw-hat" | "western-hat" | "laurel" | "crown" | "hoodie" | "bear-hood" | "cat-hood" | "grad-cap" | "santa" | "wizard" | "flower-crown" | "antlers" | "party-hat" | "bow" | "flower";
+        /**
+         * MascotNeckwear
+         * @description What hangs round its neck.
+         * @enum {string}
+         */
+        MascotNeckwear: "chunky-scarf" | "bow-tie" | "bandana" | "pearls" | "gold-chain";
+        /**
+         * MascotSkin
+         * @description The shell GAIA wears.
+         * @enum {string}
+         */
+        MascotSkin: "gaia" | "snow" | "graphite" | "black-gold" | "violet" | "coral" | "sunshine" | "mint" | "rose" | "titanium" | "burgundy" | "lime" | "sage" | "emerald" | "midnight" | "ultraviolet" | "lavender" | "cherry" | "teal" | "sky" | "orchid" | "bubblegum" | "sun" | "mercury" | "venus" | "earth" | "moon" | "mars" | "jupiter" | "saturn" | "uranus" | "neptune" | "event-horizon" | "nebula" | "magma" | "agate" | "dragon-scale" | "samurai" | "deep-sea" | "neon-city" | "thermal" | "stealth" | "race-day" | "astronaut" | "comic-print" | "guilloche" | "dunes" | "kintsugi" | "porcelain" | "koi-pond" | "aurora" | "golden-hour" | "great-wave" | "clear-shell" | "disco" | "pearl" | "terrazzo" | "contour-map" | "knit" | "stained-glass" | "chrome" | "moss-garden" | "blueprint";
         /**
          * MaskedProvider
          * @description One row of ``GET /setup/providers`` — a credential with the key masked.
@@ -14952,6 +15559,14 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
         };
+        /** MomentResponse */
+        MomentResponse: {
+            /**
+             * Moment
+             * @description The one thing worth opening on; null when nothing is known, never a guess
+             */
+            moment: (components["schemas"]["EventMoment"] | components["schemas"]["ReminderMoment"] | components["schemas"]["MailMoment"] | components["schemas"]["AllClearMoment"]) | null;
+        };
         /** MultiURLResponse */
         MultiURLResponse: {
             /** Results */
@@ -15165,12 +15780,6 @@ export interface components {
             /** Seq */
             seq: number;
             timeline: components["schemas"]["ToolTimeline"];
-            /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
         };
         /**
          * NoticeLink
@@ -15249,7 +15858,7 @@ export interface components {
          *     so a channel cannot be honoured by delivery while staying invisible in the API.
          * @enum {string}
          */
-        NotificationChannel: "inapp" | "telegram" | "discord" | "whatsapp" | "slack" | "imessage" | "email";
+        NotificationChannel: "inapp" | "telegram" | "discord" | "whatsapp" | "slack" | "imessage" | "email" | "mobile";
         /**
          * NotificationChannelView
          * @description One channel's delivery outcome as it appears on the wire.
@@ -15325,6 +15934,12 @@ export interface components {
             tool_name: "notification_data";
         };
         /**
+         * NotificationKind
+         * @description What a notification is about, stored as its details' kind; a channel may render each its own way.
+         * @enum {string}
+         */
+        NotificationKind: "briefing_daily" | "briefing_weekly" | "briefing_note" | "todo" | "todo_failed" | "todo_trigger_fired" | "dormant_todos" | "reminder" | "workflow_completed" | "workflow_failed" | "workflow_paused" | "integration_expired" | "system_workflows_provisioned" | "memory_ready" | "gmail_personalized" | "approval" | "question" | "asks" | "browser_step" | "brief_failed" | "held_results" | "allowance_low" | "todos_paused" | "agent_message";
+        /**
          * NotificationListCard
          * @description The notification_data card: the notifications a list or search matched.
          */
@@ -15380,7 +15995,7 @@ export interface components {
              */
             created_at?: string;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
             /** Id */
             id: string;
             /** Message */
@@ -15475,7 +16090,7 @@ export interface components {
             /** Delivered At */
             delivered_at?: string | null;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"] | components["schemas"]["AsksNotification"] | components["schemas"]["BrowserStepNotification"] | components["schemas"]["BriefFailedNotification"] | components["schemas"]["HeldResultsNotification"] | components["schemas"]["AllowanceNotification"] | components["schemas"]["AgentMessageNotification"]) | null;
             /** Id */
             id: string;
             /** Read At */
@@ -15593,6 +16208,27 @@ export interface components {
              * @description The web locale the wizard ran in, reduced to a primary subtag ("de", "pt")
              */
             language?: string | null;
+            /**
+             * Needs
+             * @description The jobs the user handed GAIA (onboarding Q2, up to three)
+             */
+            needs?: components["schemas"]["OnboardingNeed"][];
+            /**
+             * Other Need
+             * @description What the user typed under 'Something else' in Q2, verbatim
+             */
+            other_need?: string | null;
+            /**
+             * Profession
+             * @description User's profession
+             */
+            profession: string;
+        };
+        /**
+         * OnboardingDraft
+         * @description The answers given so far, saved as each question is confirmed.
+         */
+        OnboardingDraft: {
             /**
              * Needs
              * @description The jobs the user handed GAIA (onboarding Q2, up to three)
@@ -16239,6 +16875,29 @@ export interface components {
             example: components["schemas"]["WritingStyleExampleBlocks"] | null;
             /** Style Summary */
             style_summary: string;
+        };
+        /** PhoneFirstStep */
+        PhoneFirstStep: {
+            /**
+             * Done
+             * @description Derived server-side from a real signal at read time
+             */
+            done: boolean;
+            key: components["schemas"]["PhoneFirstStepKey"];
+        };
+        /**
+         * PhoneFirstStepKey
+         * @description What someone who starts on their phone does first, in display order.
+         * @enum {string}
+         */
+        PhoneFirstStepKey: "set_up_gaia" | "connect_gmail" | "hand_over_job" | "connect_calendar" | "pick_brief_time";
+        /** PhoneFirstStepsResponse */
+        PhoneFirstStepsResponse: {
+            /**
+             * Steps
+             * @description The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it
+             */
+            steps: components["schemas"]["PhoneFirstStep"][];
         };
         /**
          * PhoneIdentity
@@ -17116,7 +17775,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "success" | "failed" | "skipped";
+            status: "running" | "success" | "failed" | "skipped" | "stopped";
             /** Summary */
             summary: string;
             /**
@@ -17221,6 +17880,45 @@ export interface components {
             workflow_id: string;
         };
         /**
+         * PushData
+         * @description What the app reads off a tapped push: ids and where to go, never words or a secret.
+         */
+        PushData: {
+            /**
+             * Approval Id
+             * @default null
+             */
+            approval_id?: string | null;
+            /**
+             * Conversation Id
+             * @default null
+             */
+            conversation_id?: string | null;
+            /** Kind */
+            kind: components["schemas"]["NotificationKind"] | components["schemas"]["ChatNews"];
+            /**
+             * Link
+             * @default null
+             */
+            link?: string | null;
+            /** Notification Id */
+            notification_id: string;
+            opens: components["schemas"]["PushScreen"];
+            /**
+             * Reminder Id
+             * @default null
+             */
+            reminder_id?: string | null;
+            /** User Id */
+            user_id: string;
+        };
+        /**
+         * PushScreen
+         * @description What a tap on the push opens in the app.
+         * @enum {string}
+         */
+        PushScreen: "chat" | "connected_apps" | "usage" | "memories" | "browser";
+        /**
          * PushTokenRequest
          * @description Request model for registering a device token
          */
@@ -17234,25 +17932,20 @@ export interface components {
             platform: components["schemas"]["PlatformType"];
             /**
              * Token
-             * @description Expo push token
+             * @description The phone's Expo push token, as ExponentPushToken[...]
              */
             token: string;
         };
         /**
-         * PushTokenResponse
-         * @description Response model for device token operations
+         * PushUnregisterRequest
+         * @description The phone that wants no more notifications.
          */
-        PushTokenResponse: {
+        PushUnregisterRequest: {
             /**
-             * Message
-             * @description Response message
+             * Device Id
+             * @description The phone's install id, the one it was linked with
              */
-            message: string;
-            /**
-             * Success
-             * @description Operation success status
-             */
-            success: boolean;
+            device_id: string;
         };
         /**
          * QrClaimRequest
@@ -17973,6 +18666,24 @@ export interface components {
             policy: components["schemas"]["RegistrationPolicy"];
         };
         /**
+         * ReminderMoment
+         * @description A reminder about to go off.
+         */
+        ReminderMoment: {
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "reminder";
+            /** Title */
+            title: string;
+        };
+        /**
          * ReminderNotification
          * @description A reminder that came due.
          */
@@ -18081,7 +18792,7 @@ export interface components {
              */
             kind: "reply_delta";
             /** Payload */
-            payload: components["schemas"]["BubbleTextDelta"] | components["schemas"]["CardsDelta"] | components["schemas"]["TimelineDelta"] | components["schemas"]["FollowUpsDelta"];
+            payload: components["schemas"]["BubbleTextDelta"] | components["schemas"]["TimelineDelta"] | components["schemas"]["FollowUpsDelta"];
             /** Reply Id */
             reply_id: string | null;
         };
@@ -18139,12 +18850,6 @@ export interface components {
             /** Seq */
             seq: number;
             timeline: components["schemas"]["ToolTimeline"];
-            /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
         };
         /**
          * ReplyOutcome
@@ -18232,7 +18937,7 @@ export interface components {
          * @description Why a run that did not succeed ended; a successful or running one has none.
          * @enum {string}
          */
-        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "playbook_fallback_failed";
+        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "playbook_fallback_failed" | "stopped_by_user";
         /**
          * RunMode
          * @description Which path carried a run: the agent, a playbook replay, or a system pipeline.
@@ -19427,6 +20132,12 @@ export interface components {
             title: string;
         };
         /**
+         * Stop
+         * @description Which button was pressed; a mail app's one-click names neither and means TOPIC.
+         * @enum {string}
+         */
+        Stop: "topic" | "all";
+        /**
          * StopSharingResult
          * @description Whether stopping killed a live link; False when the artifact was not shared.
          */
@@ -20068,7 +20779,7 @@ export interface components {
          * @description Why a system-generated conversation was created.
          * @enum {string}
          */
-        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "holo_card" | "other";
+        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "holo_card" | "from_gaia" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
          * @description Connecting an integration set up its system workflows.
@@ -21996,7 +22707,7 @@ export interface components {
          * @description Response model for user subscription status.
          */
         UserSubscriptionStatus: {
-            /** @description A second seller this person is paying at the same time */
+            /** @description A second seller that will also charge this person again */
             also_paying: components["schemas"]["Seller"] | null;
             /**
              * Can Downgrade
@@ -22342,6 +23053,14 @@ export interface components {
             web?: components["schemas"]["SearchResultItem"][];
         };
         /**
+         * WebSignInResponse
+         * @description A finished sign-in on the web, whose session is in the response's cookie.
+         */
+        WebSignInResponse: {
+            /** Is New User */
+            is_new_user: boolean;
+        };
+        /**
          * WeeklyBriefSettings
          * @description The Sunday weekly digest: whether it runs and its channels.
          */
@@ -22354,6 +23073,12 @@ export interface components {
             /** Enabled */
             enabled: boolean;
         };
+        /**
+         * WhyLeftReason
+         * @description The one-tap answers to "What stopped you?".
+         * @enum {string}
+         */
+        WhyLeftReason: "too_expensive" | "unsure_what_it_does" | "payment_failed" | "not_now";
         /**
          * WorkCancelled
          * @description Everything one stop cancelled; all empty when the conversation was idle.
@@ -22574,7 +23299,7 @@ export interface components {
              * @description Execution duration in seconds
              */
             duration_seconds: number | null;
-            /** @description Why the run failed or was skipped; None while it runs or succeeded */
+            /** @description Why the run failed, was skipped or was stopped; None while it runs or succeeded */
             end_reason: components["schemas"]["RunEndReason"] | null;
             /**
              * Error Message
@@ -22620,7 +23345,7 @@ export interface components {
              * @default running
              * @enum {string}
              */
-            status: "running" | "success" | "failed" | "skipped";
+            status: "running" | "success" | "failed" | "skipped" | "stopped";
             /**
              * Summary
              * @description Brief summary of what the execution accomplished
@@ -23095,12 +23820,6 @@ export interface components {
             /** Task Id */
             task_id: string;
             timeline: components["schemas"]["ToolTimeline"];
-            /**
-             * Tool Data
-             * @deprecated
-             * @default []
-             */
-            tool_data?: components["schemas"]["ToolDataEntry"][];
         };
         /**
          * WorkspaceFileTarget
@@ -23174,6 +23893,9 @@ export interface components {
     headers: never;
     pathItems: never;
 }
+export type AccountDeletionStarted = components['schemas']['AccountDeletionStarted'];
+export type AccountDeletionState = components['schemas']['AccountDeletionState'];
+export type AccountDeletionStatus = components['schemas']['AccountDeletionStatus'];
 export type ActionConfig = components['schemas']['ActionConfig'];
 export type ActionExecutionResponse = components['schemas']['ActionExecutionResponse'];
 export type ActionResult = components['schemas']['ActionResult'];
@@ -23184,6 +23906,9 @@ export type ActivityDay = components['schemas']['ActivityDay'];
 export type AddIntegrationResponse = components['schemas']['AddIntegrationResponse'];
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
+export type AgentMessageNotification = components['schemas']['AgentMessageNotification'];
+export type AllClearMoment = components['schemas']['AllClearMoment'];
+export type AllowanceNotification = components['schemas']['AllowanceNotification'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
 export type ApplePurchaseOutcome = components['schemas']['ApplePurchaseOutcome'];
 export type ApplePurchaseResponse = components['schemas']['ApplePurchaseResponse'];
@@ -23215,6 +23940,7 @@ export type ArtifactRegistryEntry = components['schemas']['ArtifactRegistryEntry
 export type ArtifactRemoveEvent = components['schemas']['ArtifactRemoveEvent'];
 export type ArtifactStatus = components['schemas']['ArtifactStatus'];
 export type AsanaTaskTriggerConfig = components['schemas']['AsanaTaskTriggerConfig'];
+export type AsksNotification = components['schemas']['AsksNotification'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
 export type AuthenticatedUserResponse = components['schemas']['AuthenticatedUserResponse'];
 export type AuthoredGateView = components['schemas']['AuthoredGateView'];
@@ -23240,7 +23966,7 @@ export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_tran
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
 export type Body_integrations_connect_link_endpoint = components['schemas']['Body_integrations_connect_link_endpoint'];
-export type Body_notification_unregister_device_token = components['schemas']['Body_notification_unregister_device_token'];
+export type Body_notification_unsubscribe_from_emails = components['schemas']['Body_notification_unsubscribe_from_emails'];
 export type Body_support_submit_support_request_with_attachments = components['schemas']['Body_support_submit_support_request_with_attachments'];
 export type Body_user_update_holo_card_colors = components['schemas']['Body_user_update_holo_card_colors'];
 export type Body_user_update_me = components['schemas']['Body_user_update_me'];
@@ -23265,6 +23991,7 @@ export type BriefChannel = components['schemas']['BriefChannel'];
 export type BriefDeliveryWorkflow = components['schemas']['BriefDeliveryWorkflow'];
 export type BriefDeliveryWorkflowsConflict = components['schemas']['BriefDeliveryWorkflowsConflict'];
 export type BriefEditionNotification = components['schemas']['BriefEditionNotification'];
+export type BriefFailedNotification = components['schemas']['BriefFailedNotification'];
 export type BriefForm = components['schemas']['BriefForm'];
 export type BriefingDataCard = components['schemas']['BriefingDataCard'];
 export type BriefingEdition = components['schemas']['BriefingEdition'];
@@ -23297,6 +24024,7 @@ export type BrowserReplayResponse = components['schemas']['BrowserReplayResponse
 export type BrowserResultSnapshot = components['schemas']['BrowserResultSnapshot'];
 export type BrowserSessionSnapshot = components['schemas']['BrowserSessionSnapshot'];
 export type BrowserSessionStatus = components['schemas']['BrowserSessionStatus'];
+export type BrowserStepNotification = components['schemas']['BrowserStepNotification'];
 export type BrowserStepSnapshot = components['schemas']['BrowserStepSnapshot'];
 export type BrowserTaskDataCard = components['schemas']['BrowserTaskDataCard'];
 export type BrowserTaskDataGroupCard = components['schemas']['BrowserTaskDataGroupCard'];
@@ -23338,6 +24066,8 @@ export type ChannelPreferencesUpdate = components['schemas']['ChannelPreferences
 export type ChannelPriorityList = components['schemas']['ChannelPriorityList'];
 export type ChartBlock = components['schemas']['ChartBlock'];
 export type ChartKind = components['schemas']['ChartKind'];
+export type ChatChannelOrder = components['schemas']['ChatChannelOrder'];
+export type ChatNews = components['schemas']['ChatNews'];
 export type CheckoutSource = components['schemas']['CheckoutSource'];
 export type CliInstallCommands = components['schemas']['CliInstallCommands'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
@@ -23412,8 +24142,10 @@ export type DataSeries = components['schemas']['DataSeries'];
 export type DeactivationReason = components['schemas']['DeactivationReason'];
 export type DecisionRefusal = components['schemas']['DecisionRefusal'];
 export type DegradedHealthResponse = components['schemas']['DegradedHealthResponse'];
+export type DeleteAccountRequest = components['schemas']['DeleteAccountRequest'];
 export type DeleteAllConversationsResponse = components['schemas']['DeleteAllConversationsResponse'];
 export type DeleteMemoryResponse = components['schemas']['DeleteMemoryResponse'];
+export type DeletionEnds = components['schemas']['DeletionEnds'];
 export type DeliveryFailureAccepted = components['schemas']['DeliveryFailureAccepted'];
 export type DeliveryFailureKind = components['schemas']['DeliveryFailureKind'];
 export type DeliveryFailureReport = components['schemas']['DeliveryFailureReport'];
@@ -23425,6 +24157,7 @@ export type DesktopReleaseAsset = components['schemas']['DesktopReleaseAsset'];
 export type DesktopReleaseResponse = components['schemas']['DesktopReleaseResponse'];
 export type DesktopReleaseUnavailable = components['schemas']['DesktopReleaseUnavailable'];
 export type DesktopReleaseUnavailableReason = components['schemas']['DesktopReleaseUnavailableReason'];
+export type DesktopSignInResponse = components['schemas']['DesktopSignInResponse'];
 export type DesktopToolResultRequest = components['schemas']['DesktopToolResultRequest'];
 export type DesktopToolResultResponse = components['schemas']['DesktopToolResultResponse'];
 export type DeviceApprovalCard = components['schemas']['DeviceApprovalCard'];
@@ -23453,6 +24186,8 @@ export type EditionFamily = components['schemas']['EditionFamily'];
 export type EditionImage = components['schemas']['EditionImage'];
 export type EditionLeftOut = components['schemas']['EditionLeftOut'];
 export type EditionVariant = components['schemas']['EditionVariant'];
+export type EmailCodeRequest = components['schemas']['EmailCodeRequest'];
+export type EmailCodeSignInRequest = components['schemas']['EmailCodeSignInRequest'];
 export type EmailComposeCard = components['schemas']['EmailComposeCard'];
 export type EmailComposeDataCard = components['schemas']['EmailComposeDataCard'];
 export type EmailComposeDataGroupCard = components['schemas']['EmailComposeDataGroupCard'];
@@ -23466,13 +24201,15 @@ export type EmailSentDraftCard = components['schemas']['EmailSentDraftCard'];
 export type EmailThreadCard = components['schemas']['EmailThreadCard'];
 export type EmailThreadDataCard = components['schemas']['EmailThreadDataCard'];
 export type EmailThreadItem = components['schemas']['EmailThreadItem'];
+export type EmailTopicPreferences = components['schemas']['EmailTopicPreferences'];
+export type EmailTopicPreferencesUpdate = components['schemas']['EmailTopicPreferencesUpdate'];
 export type EnableComposioToolkitRequest = components['schemas']['EnableComposioToolkitRequest'];
 export type EnableComposioToolkitResponse = components['schemas']['EnableComposioToolkitResponse'];
 export type ErrorEnvelope = components['schemas']['ErrorEnvelope'];
 export type EventCreateRequest = components['schemas']['EventCreateRequest'];
 export type EventDeleteRequest = components['schemas']['EventDeleteRequest'];
 export type EventDeleteResponse = components['schemas']['EventDeleteResponse'];
-export type EventsWire = components['schemas']['EventsWire'];
+export type EventMoment = components['schemas']['EventMoment'];
 export type EventUpdateRequest = components['schemas']['EventUpdateRequest'];
 export type FailureReason = components['schemas']['FailureReason'];
 export type FeaturePeriodUsage = components['schemas']['FeaturePeriodUsage'];
@@ -23524,6 +24261,7 @@ export type HandoffMode = components['schemas']['HandoffMode'];
 export type HandoffStatus = components['schemas']['HandoffStatus'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type HeardFrom = components['schemas']['HeardFrom'];
+export type HeldResultsNotification = components['schemas']['HeldResultsNotification'];
 export type HILPreferences = components['schemas']['HILPreferences'];
 export type HILPreferencesResponse = components['schemas']['HILPreferencesResponse'];
 export type HistoryFeatureUsage = components['schemas']['HistoryFeatureUsage'];
@@ -23590,11 +24328,23 @@ export type LiveTask = components['schemas']['LiveTask'];
 export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
 export type LiveViewTokenResponse = components['schemas']['LiveViewTokenResponse'];
 export type LoadedConversation = components['schemas']['LoadedConversation'];
+export type LoginProvider = components['schemas']['LoginProvider'];
 export type LoginRequest = components['schemas']['LoginRequest'];
 export type LogoutResponse = components['schemas']['LogoutResponse'];
+export type MailMoment = components['schemas']['MailMoment'];
 export type ManagedAt = components['schemas']['ManagedAt'];
 export type MarkAllReadSummary = components['schemas']['MarkAllReadSummary'];
 export type MarketplaceResponse = components['schemas']['MarketplaceResponse'];
+export type Mascot = components['schemas']['Mascot'];
+export type MascotCompanion = components['schemas']['MascotCompanion'];
+export type MascotEarwear = components['schemas']['MascotEarwear'];
+export type MascotEyeColour = components['schemas']['MascotEyeColour'];
+export type MascotEyeStyle = components['schemas']['MascotEyeStyle'];
+export type MascotEyewear = components['schemas']['MascotEyewear'];
+export type MascotGag = components['schemas']['MascotGag'];
+export type MascotHeadwear = components['schemas']['MascotHeadwear'];
+export type MascotNeckwear = components['schemas']['MascotNeckwear'];
+export type MascotSkin = components['schemas']['MascotSkin'];
 export type MaskedProvider = components['schemas']['MaskedProvider'];
 export type McpAppCard = components['schemas']['McpAppCard'];
 export type McpAppData = components['schemas']['McpAppData'];
@@ -23656,6 +24406,7 @@ export type MintPlatformLinkCodeResponse = components['schemas']['MintPlatformLi
 export type MobileLoginProvider = components['schemas']['MobileLoginProvider'];
 export type MobileLoginUrlResponse = components['schemas']['MobileLoginUrlResponse'];
 export type ModalConfig = components['schemas']['ModalConfig'];
+export type MomentResponse = components['schemas']['MomentResponse'];
 export type MultiURLResponse = components['schemas']['MultiURLResponse'];
 export type MyIntegrationItem = components['schemas']['MyIntegrationItem'];
 export type MyIntegrationsResponse = components['schemas']['MyIntegrationsResponse'];
@@ -23674,6 +24425,7 @@ export type NotificationChannelView = components['schemas']['NotificationChannel
 export type NotificationContent = components['schemas']['NotificationContent'];
 export type NotificationContentView = components['schemas']['NotificationContentView'];
 export type NotificationDataCard = components['schemas']['NotificationDataCard'];
+export type NotificationKind = components['schemas']['NotificationKind'];
 export type NotificationListCard = components['schemas']['NotificationListCard'];
 export type NotificationRecord = components['schemas']['NotificationRecord'];
 export type NotificationRequest = components['schemas']['NotificationRequest'];
@@ -23691,6 +24443,7 @@ export type NotionPageContentUpdatedConfig = components['schemas']['NotionPageCo
 export type NotionPageUpdatedConfig = components['schemas']['NotionPageUpdatedConfig'];
 export type OAuthClientMetadataResponse = components['schemas']['OAuthClientMetadataResponse'];
 export type OnboardingAnswers = components['schemas']['OnboardingAnswers'];
+export type OnboardingDraft = components['schemas']['OnboardingDraft'];
 export type OnboardingNeed = components['schemas']['OnboardingNeed'];
 export type OnboardingPhaseUpdateRequest = components['schemas']['OnboardingPhaseUpdateRequest'];
 export type OnboardingPhaseUpdateResponse = components['schemas']['OnboardingPhaseUpdateResponse'];
@@ -23724,6 +24477,9 @@ export type PersonalizationResponse = components['schemas']['PersonalizationResp
 export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
 export type PersonalizationWorkflow = components['schemas']['PersonalizationWorkflow'];
 export type PersonalizationWritingStyle = components['schemas']['PersonalizationWritingStyle'];
+export type PhoneFirstStep = components['schemas']['PhoneFirstStep'];
+export type PhoneFirstStepKey = components['schemas']['PhoneFirstStepKey'];
+export type PhoneFirstStepsResponse = components['schemas']['PhoneFirstStepsResponse'];
 export type PhoneIdentity = components['schemas']['PhoneIdentity'];
 export type PhoneLinkResponse = components['schemas']['PhoneLinkResponse'];
 export type PinMessageResponse = components['schemas']['PinMessageResponse'];
@@ -23773,8 +24529,10 @@ export type PublicWorkflowStep = components['schemas']['PublicWorkflowStep'];
 export type PublicWorkspaceFile = components['schemas']['PublicWorkspaceFile'];
 export type PublishIntegrationResponse = components['schemas']['PublishIntegrationResponse'];
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
+export type PushData = components['schemas']['PushData'];
+export type PushScreen = components['schemas']['PushScreen'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
-export type PushTokenResponse = components['schemas']['PushTokenResponse'];
+export type PushUnregisterRequest = components['schemas']['PushUnregisterRequest'];
 export type QrClaimRequest = components['schemas']['QrClaimRequest'];
 export type QrClaimResponse = components['schemas']['QrClaimResponse'];
 export type QrCreateResponse = components['schemas']['QrCreateResponse'];
@@ -23822,6 +24580,7 @@ export type RegisterServerResponse = components['schemas']['RegisterServerRespon
 export type RegistrationPolicy = components['schemas']['RegistrationPolicy'];
 export type RegistrationPolicyRequest = components['schemas']['RegistrationPolicyRequest'];
 export type RegistrationPolicyResponse = components['schemas']['RegistrationPolicyResponse'];
+export type ReminderMoment = components['schemas']['ReminderMoment'];
 export type ReminderNotification = components['schemas']['ReminderNotification'];
 export type ReminderResponse = components['schemas']['ReminderResponse'];
 export type RenderMode = components['schemas']['RenderMode'];
@@ -23910,6 +24669,7 @@ export type StartPairingResponse = components['schemas']['StartPairingResponse']
 export type StarVoiceRequest = components['schemas']['StarVoiceRequest'];
 export type StateFrame = components['schemas']['StateFrame'];
 export type StaticReminderPayload = components['schemas']['StaticReminderPayload'];
+export type Stop = components['schemas']['Stop'];
 export type StopSharingResult = components['schemas']['StopSharingResult'];
 export type StoredIntegrationTool = components['schemas']['StoredIntegrationTool'];
 export type SubagentGroupCard = components['schemas']['SubagentGroupCard'];
@@ -24050,7 +24810,9 @@ export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
+export type WebSignInResponse = components['schemas']['WebSignInResponse'];
 export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
+export type WhyLeftReason = components['schemas']['WhyLeftReason'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
 export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
 export type WorkflowCreatedCard = components['schemas']['WorkflowCreatedCard'];
@@ -24576,6 +25338,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Invalid email or password */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -25905,6 +26676,15 @@ export interface operations {
                     "image/png": unknown;
                 };
             };
+            /** @description Edition not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -26106,6 +26886,15 @@ export interface operations {
                 };
                 content: {
                     "image/webp": unknown;
+                };
+            };
+            /** @description Stamp not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -26311,6 +27100,53 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HandoffDecisionResponse"];
                 };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_reopen_lapsed_live_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
@@ -28157,8 +28993,6 @@ export interface operations {
             query?: {
                 /** @description The log head the client's copy of the screen reached */
                 after?: number;
-                /** @description The newest frame shapes the client reads */
-                wire?: components["schemas"]["EventsWire"];
             };
             header?: never;
             path: {
@@ -34879,6 +35713,122 @@ export interface operations {
             };
         };
     };
+    notification_get_email_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTopicPreferences"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    notification_update_email_topics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTopicPreferencesUpdate"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailTopicPreferences"];
+                };
+            };
+            /** @description User not authenticated or user_id not found */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     notification_register_device_token: {
         parameters: {
             query?: never;
@@ -34911,25 +35861,14 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
+                content?: never;
             };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description User not authenticated or user_id not found */
-            401: {
+            /** @description Notifications are already on for as many phones as allowed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34939,15 +35878,6 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Failed to register device token */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -34966,7 +35896,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_notification_unregister_device_token"];
+                "application/json": components["schemas"]["PushUnregisterRequest"];
             };
         };
         responses: {
@@ -34989,34 +35919,14 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
-            };
-            /** @description User not authenticated or user_id not found */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Failed to unregister device token */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35093,7 +36003,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_notification_unsubscribe_from_emails"];
+            };
+        };
         responses: {
             /** @description Client Error */
             "4XX": {
@@ -35128,6 +36042,126 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    nurture_open_why_left: {
+        parameters: {
+            query: {
+                reason: components["schemas"]["WhyLeftReason"];
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unknown link */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    nurture_send_why_left: {
+        parameters: {
+            query: {
+                reason: components["schemas"]["WhyLeftReason"];
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unknown link */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
             };
             /** @description Unprocessable Entity */
             422: {
@@ -35277,8 +36311,213 @@ export interface operations {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
                 };
             };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_send_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many codes sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_verify_web_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebSignInResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many tries */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    oauth_verify_desktop_email_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopSignInResponse"];
+                };
+            };
+            /** @description Wrong, expired or used code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too many tries */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35291,6 +36530,7 @@ export interface operations {
     oauth_login_workos: {
         parameters: {
             query?: {
+                provider?: components["schemas"]["LoginProvider"];
                 return_url?: string | null;
                 screen_hint?: ("sign-up" | "sign-in") | null;
             };
@@ -35349,6 +36589,7 @@ export interface operations {
         parameters: {
             query?: {
                 nonce?: string;
+                provider?: components["schemas"]["LoginProvider"];
             };
             header?: never;
             path?: never;
@@ -35428,6 +36669,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MobileLoginUrlResponse"];
+                };
+            };
+            /** @description Invalid redirect_uri */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -35655,6 +36905,57 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OnboardingAnswers"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    onboarding_save_draft_answers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingDraft"];
             };
         };
         responses: {
@@ -41928,7 +43229,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChannelPriorityList"];
+                    "application/json": components["schemas"]["ChatChannelOrder"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -41979,7 +43280,177 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChannelPriorityList"];
+                    "application/json": components["schemas"]["ChatChannelOrder"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_get_account_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionStatus"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_delete_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountDeletionStarted"];
+                };
+            };
+            /** @description Account deletion is switched off for this user */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description The administrator's account can't be deleted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    user_restore_deleted_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Erasing has started, so it is too late to restore */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -42078,6 +43549,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FirstStepsResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    first_steps_read_phone_first_steps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneFirstStepsResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -42312,6 +43830,57 @@ export interface operations {
             };
         };
     };
+    user_update_mascot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Mascot"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mascot"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     user_get_me: {
         parameters: {
             query?: never;
@@ -42409,6 +43978,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    moment_read_moment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MomentResponse"];
                 };
             };
             /** @description Unprocessable Entity */

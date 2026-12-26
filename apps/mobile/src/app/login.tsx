@@ -1,168 +1,114 @@
-import { Image } from "expo-image";
-import { Redirect, useRouter } from "expo-router";
-import { useState } from "react";
-import { Linking, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { QrCode01Icon } from "@/components/icons";
+import { Redirect, Stack, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text } from "react-native";
 import type { LoginProvider } from "@/features/auth/auth-api";
 import { signInWithProvider } from "@/features/auth/auth-store";
-import { AppleLogo } from "@/features/auth/components/AppleLogo";
-import { SignInButton } from "@/features/auth/components/SignInButton";
-import { webUrl } from "@/lib/constants";
+import { SignInActions } from "@/features/auth/components/SignInActions";
+import { FirstLaunch } from "@/features/first-launch/FirstLaunch";
+import {
+  markOpened,
+  wasOpenedBefore,
+} from "@/features/first-launch/lib/first-open";
+import { isPale, ROOM_COLOUR } from "@/features/first-launch/lib/layout";
+import { playTouch } from "@/features/first-launch/lib/sound";
 import { useSessionStore } from "@/lib/session";
+import { hideSplash } from "@/lib/splash";
+import { TEST_ORIGIN } from "@/lib/test-server";
+import { AlwaysDark } from "@/ui/AlwaysDark";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, useColors } from "@/ui/theme";
 
-/** The signed-out screen: Apple, Google, or a QR code from a signed-in computer. */
-export default function LoginScreen() {
+/** The screen before this one has faded out by then. */
+const ARRIVES_MS = 260;
+const DONE_VOLUME = 0.35;
+
+/** The small door to the test people, for GAIA Dev alone. */
+function TestPeopleLink({
+  isOnPale,
+  onPress,
+}: {
+  isOnPale: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID="test-people-link"
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={onPress}
+    >
+      <Text style={[styles.link, isOnPale && styles.onPale]}>Test people</Text>
+    </Pressable>
+  );
+}
+
+function LoginScreen({ page }: { page: string }) {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const status = useSessionStore((state) => state.status);
-  const [busy, setBusy] = useState<LoginProvider | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [isFirst] = useState(() => !wasOpenedBefore());
+  const [isWaiting, setIsWaiting] = useState(false);
+  const [hasLanded, setHasLanded] = useState(false);
+  const behind = hasLanded ? page : ROOM_COLOUR;
+
+  useEffect(() => {
+    const timer = setTimeout(() => hideSplash(isFirst), ARRIVES_MS);
+    return () => clearTimeout(timer);
+  }, [isFirst]);
 
   if (status === "signedIn") return <Redirect href="/" />;
 
   const signIn = async (provider: LoginProvider) => {
-    setBusy(provider);
-    setError(null);
-    try {
-      const session = await signInWithProvider(provider);
-      if (session) {
-        haptics.success();
-        router.replace("/");
-      }
-    } catch (cause) {
-      haptics.error();
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Sign-in could not be completed. Please try again.",
-      );
-    }
-    setBusy(null);
+    const session = await signInWithProvider(provider);
+    if (!session) return;
+    haptics.success();
+    playTouch("done", 0, DONE_VOLUME);
+    router.replace("/");
   };
 
   return (
-    <View
-      testID="login-screen"
-      style={[
-        styles.root,
-        {
-          paddingTop: insets.top,
-          paddingBottom: Math.max(insets.bottom, 16) + 8,
-        },
-      ]}
-    >
-      <Image
-        source={require("@/assets/images/login-bands.jpg")}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-      />
-      <View style={[StyleSheet.absoluteFill, styles.dim]} />
-      <View style={styles.brand}>
-        <Image
-          source={require("@/assets/icons/gaia-wordmark.png")}
-          style={styles.wordmark}
-          contentFit="contain"
-          accessibilityLabel="GAIA"
-          testID="login-wordmark"
-        />
-        <Text style={styles.subtitle}>
-          Your personal assistant, now in your pocket.
-        </Text>
-      </View>
-
-      <View style={styles.actions}>
-        {error ? (
-          <Text style={styles.error} testID="login-error">
-            {error}
-          </Text>
-        ) : null}
-        <SignInButton
-          testID="apple-sign-in-button"
-          label="Continue with Apple"
-          tone="light"
-          icon={<AppleLogo size={20} color="#000000" />}
-          busy={busy === "apple"}
-          disabled={busy !== null}
-          onPress={() => void signIn("apple")}
-        />
-        <SignInButton
-          testID="google-sign-in-button"
-          label="Continue with Google"
-          icon={
-            <Image
-              source={require("@/assets/icons/google-logo.png")}
-              style={styles.google}
-              contentFit="contain"
+    <>
+      {/* What shows once this screen is gone and the next is not there yet. */}
+      <Stack.Screen options={{ contentStyle: { backgroundColor: behind } }} />
+      <FirstLaunch
+        isFirst={isFirst}
+        isWaiting={isWaiting}
+        page={page}
+        onBegin={markOpened}
+        onLanded={() => setHasLanded(true)}
+        corner={
+          TEST_ORIGIN ? (
+            <TestPeopleLink
+              isOnPale={isPale(page)}
+              onPress={() => router.push("/dev/people")}
             />
-          }
-          busy={busy === "google"}
-          disabled={busy !== null}
-          onPress={() => void signIn("google")}
+          ) : null
+        }
+      >
+        <SignInActions
+          signIn={signIn}
+          onScan={() => router.push("/auth/scan")}
+          onBusy={setIsWaiting}
         />
-        <SignInButton
-          testID="login-qr-scan-button"
-          label="Scan from your computer"
-          icon={<QrCode01Icon size={22} color={colors.text} />}
-          disabled={busy !== null}
-          onPress={() => router.push("/auth/scan")}
-        />
-        <Text style={styles.legal}>
-          By continuing, you agree to our{" "}
-          <Text
-            accessibilityRole="link"
-            style={styles.link}
-            onPress={() => void Linking.openURL(webUrl("/terms"))}
-          >
-            Terms
-          </Text>{" "}
-          and{" "}
-          <Text
-            accessibilityRole="link"
-            style={styles.link}
-            onPress={() => void Linking.openURL(webUrl("/privacy"))}
-          >
-            Privacy Policy
-          </Text>
-          .
-        </Text>
-      </View>
-    </View>
+      </FirstLaunch>
+    </>
+  );
+}
+
+/** The signed-out screen: GAIA, and the ways in. Its room ends as the page the app opens on. */
+export default function LoginRoute() {
+  const page = useColors().bg;
+  return (
+    <AlwaysDark>
+      <LoginScreen page={page} />
+    </AlwaysDark>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000", paddingHorizontal: 24 },
-  dim: { backgroundColor: "rgba(0,0,0,0.35)" },
-  brand: { flex: 1, alignItems: "center", justifyContent: "center" },
-  wordmark: { width: 240, height: 70 },
-  subtitle: {
-    marginTop: 14,
-    color: "rgba(255,255,255,0.75)",
+  link: {
+    color: "rgba(255,255,255,0.5)",
     fontFamily: fonts.regular,
-    fontSize: 17,
-    lineHeight: 24,
-    textAlign: "center",
+    fontSize: 12,
   },
-  actions: { width: "100%", maxWidth: 400, alignSelf: "center", gap: 12 },
-  google: { width: 20, height: 20 },
-  error: {
-    marginBottom: 4,
-    color: colors.danger,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  legal: {
-    marginTop: 8,
-    color: "rgba(255,255,255,0.7)",
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: "center",
-  },
-  link: { color: "#ffffff", fontFamily: fonts.medium },
+  onPale: { color: ROOM_COLOUR },
 });

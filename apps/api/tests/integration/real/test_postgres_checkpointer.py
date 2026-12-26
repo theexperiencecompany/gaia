@@ -10,7 +10,6 @@ Requires: PostgreSQL service container (DATABASE_URL env var).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
 from uuid import uuid4
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -24,20 +23,6 @@ from tests.e2e._harness.graph_run import comms_graph, run_graph
 
 #: Far beyond a sequential setup (a few seconds), far below a hang.
 _RACING_SETUP_SECONDS = 60
-
-# ---------------------------------------------------------------------------
-# Fixtures (postgres_url comes from service/conftest.py)
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-async def manager(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
-    """Function-scoped CheckpointerManager for test isolation."""
-    mgr = CheckpointerManager(conninfo=postgres_url)
-    await mgr.setup()
-    yield mgr
-    await mgr.close()
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -76,9 +61,9 @@ class TestCheckpointerManagerConnects:
 class TestCheckpointPersistence:
     """Checkpoints written via aput must be retrievable via aget_tuple."""
 
-    async def test_checkpoint_round_trip(self, manager: CheckpointerManager) -> None:
+    async def test_checkpoint_round_trip(self, checkpointer_manager: CheckpointerManager) -> None:
         """A checkpoint written with aput must be returned by aget_tuple."""
-        checkpointer = manager.get_checkpointer()
+        checkpointer = checkpointer_manager.get_checkpointer()
         thread_id = str(uuid4())
         config = _thread_config(thread_id)
 
@@ -93,9 +78,11 @@ class TestCheckpointPersistence:
         assert result is not None
         assert result.checkpoint["id"] == checkpoint["id"]
 
-    async def test_missing_thread_returns_none(self, manager: CheckpointerManager) -> None:
+    async def test_missing_thread_returns_none(
+        self, checkpointer_manager: CheckpointerManager
+    ) -> None:
         """aget_tuple for an unknown thread_id must return None (no crash)."""
-        checkpointer = manager.get_checkpointer()
+        checkpointer = checkpointer_manager.get_checkpointer()
         config = _thread_config(f"nonexistent-{uuid4()}")
         result = await checkpointer.aget_tuple(config)
         assert result is None
@@ -105,9 +92,11 @@ class TestCheckpointPersistence:
 class TestThreadIsolation:
     """Checkpoints from different thread_ids must not bleed into each other."""
 
-    async def test_two_threads_store_independently(self, manager: CheckpointerManager) -> None:
+    async def test_two_threads_store_independently(
+        self, checkpointer_manager: CheckpointerManager
+    ) -> None:
         """Guards against a misconfigured connection pool or schema bug serving the wrong conversation history to a user."""
-        checkpointer = manager.get_checkpointer()
+        checkpointer = checkpointer_manager.get_checkpointer()
         thread_1 = str(uuid4())
         thread_2 = str(uuid4())
 
@@ -131,9 +120,11 @@ class TestThreadIsolation:
         assert result_2.checkpoint["id"] == checkpoint_2["id"]
         assert result_1.checkpoint["id"] != result_2.checkpoint["id"]
 
-    async def test_thread_1_not_visible_from_thread_2(self, manager: CheckpointerManager) -> None:
+    async def test_thread_1_not_visible_from_thread_2(
+        self, checkpointer_manager: CheckpointerManager
+    ) -> None:
         """If isolation breaks, a user could receive another user's conversation."""
-        checkpointer = manager.get_checkpointer()
+        checkpointer = checkpointer_manager.get_checkpointer()
         thread_1 = str(uuid4())
         thread_2 = str(uuid4())
 
@@ -152,10 +143,10 @@ class TestThreadIsolation:
         )
 
     async def test_multiple_checkpoints_per_thread_ordered(
-        self, manager: CheckpointerManager
+        self, checkpointer_manager: CheckpointerManager
     ) -> None:
         """Alist must return all checkpoints for a thread, newest first."""
-        checkpointer = manager.get_checkpointer()
+        checkpointer = checkpointer_manager.get_checkpointer()
         thread_id = str(uuid4())
         config = _thread_config(thread_id)
 
@@ -195,7 +186,7 @@ class TestCheckpointStorageStaysBounded:
 
     @pytest.mark.regression
     async def test_recurring_runs_store_linear_not_quadratic_bytes(
-        self, manager: CheckpointerManager, postgres_url: str
+        self, checkpointer_manager: CheckpointerManager, postgres_url: str
     ) -> None:
         runs = 4
         static_prompt = "You are GAIA. " + "x" * 60_000
@@ -220,7 +211,7 @@ class TestCheckpointStorageStaysBounded:
             }
 
         scripts = [f"reply {i}" for i in range(1, runs + 1)]
-        async with comms_graph(scripts, checkpointer_manager=manager) as graph:
+        async with comms_graph(scripts, checkpointer_manager=checkpointer_manager) as graph:
             for run_no in range(1, runs + 1):
                 await run_graph(graph, "", thread_id=thread_id, state=run_input(run_no))
             snapshot = await graph.aget_state(

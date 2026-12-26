@@ -86,21 +86,21 @@ export default async function BlogPostPage({ params }: Readonly<PageProps>) {
   ).map(({ content: _content, ...meta }) => meta);
 
   // Generate structured data for SEO
-  const articleSchema = generateArticleSchema(
-    blog.title,
-    blog.description,
-    `${siteConfig.url}/blog/${slug}`,
-    blog.image,
-    blog.date,
-    blogLastModified(blog),
-    blog.authors.map((author) => ({
+  const articleSchema = generateArticleSchema({
+    title: blog.title,
+    description: blog.description,
+    url: `${siteConfig.url}/blog/${slug}`,
+    image: blog.image,
+    publishedDate: blog.date,
+    modifiedDate: blogLastModified(blog),
+    authors: blog.authors.map((author) => ({
       name: author.name,
       jobTitle: author.role,
       url: author.linkedin,
       sameAs: [author.linkedin, author.twitter, author.github],
     })),
-    blog.category,
-  );
+    category: blog.category,
+  });
   const breadcrumbSchema = generateBreadcrumbSchema([
     { name: "Home", url: siteConfig.url },
     { name: "Blog", url: `${siteConfig.url}/blog` },

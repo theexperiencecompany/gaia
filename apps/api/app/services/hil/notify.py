@@ -1,10 +1,10 @@
 """Wake a user who is not watching when an approval or a question is waiting.
 
 The approval's entry in the conversation log is its record: open clients render
-it off the events stream and a bot's conversation follower asks about it. The
-phone is woken by a push. An approval asked in GAIA's own work (a todo's or a
-workflow's chat) has no follower, so it also goes to the chat app that work's
-results go to, answered by a reply there (open_items.py). GAIA writes each message
+it off the events stream and a bot's conversation follower asks about it. One asked
+in a chat of GAIA's own apps wakes the phone. One asked in GAIA's own work (a todo's
+or a workflow's chat) has no follower, so it goes to the one place that work's results
+go to: the phone, or a chat app where a reply answers it (open_items.py). GAIA writes each message
 from the facts (tell.py); one tell keyed by what waits, so a replayed gate tells once.
 
 A question or a browser step from GAIA's own work is queued and the ask batch
@@ -17,6 +17,7 @@ In a chat someone follows, the reply that asks it is already in front of them.
 from pydantic import BaseModel
 from redis.exceptions import ResponseError
 
+from app.constants.chat import SourceCategory
 from app.constants.notifications import (
     ASK_BATCH_SCHEDULED_KEY_PREFIX,
     ASK_BATCH_SCHEDULED_MARGIN,
@@ -24,18 +25,24 @@ from app.constants.notifications import (
     ASK_HANDOFFS_KEY_PREFIX,
     ASK_HANDOFFS_TTL_SECONDS,
     NotificationKind,
+    ProactiveMessageClass,
 )
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.notification.details_models import ApprovalNotification
-from app.models.notification.notification_models import NotificationSourceEnum, notification_id
+from app.models.notification.notification_models import (
+    ChannelConfig,
+    NotificationSourceEnum,
+    notification_id,
+)
 from app.models.tell_models import ApprovalAsk, AskedWhere, BrowserAsk, Tell, TellLink
 from app.models.wait_models import WaitDocument
+from app.services.conversation.phone_ring import ring_for_approval
 from app.services.conversation.tell_queue import tell_user
-from app.services.delivery.chat_channel import bot_chat_address
-from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
+from app.services.delivery.chat_channel import ChatChannel, Phone, bot_chat_address
+from app.services.delivery.unwatched import chat_category, is_unwatched, unwatched_place
 from app.services.hil.utils import GatedApproval
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -50,37 +57,48 @@ class PendingHandoffAsk(BaseModel):
 
 
 async def notify_approval_pending(approval: GatedApproval) -> None:
-    """Tell the user's phones about the pending approval, and their chat app when no bot follows its chat."""
-    chat = await unwatched_chat(approval.user_id, approval.conversation_id)
+    """Tell the user about the pending approval on their phone or chat app; nothing when a bot already asks it."""
+    place = await unwatched_place(approval.user_id, approval.conversation_id)
+    category = await chat_category(approval.user_id, approval.conversation_id)
+    if place is None and category is SourceCategory.BOT:
+        return
+    chat = place if isinstance(place, ChatChannel) else None
     if chat is not None:
         # A reply in that chat decides it: it is one of that chat's open items (open_items.py).
         await approval_ledger_repository.address(
             approval.approval_id, bot_chat_address(chat.source, approval.user_id)
         )
     description = approval.description
-    await tell_user(
-        Tell(
-            id=notification_id(approval.user_id, "approval", approval.approval_id),
-            user_id=approval.user_id,
+    tell = Tell(
+        id=notification_id(approval.user_id, "approval", approval.approval_id),
+        user_id=approval.user_id,
+        conversation_id=approval.conversation_id,
+        facts=(
+            ApprovalAsk(
+                action=description.headline,
+                details=tuple(description.details),
+                changes=tuple(description.changes),
+                integration=approval.integration_name,
+                answered=AskedWhere.IN_GAIA if chat is None else AskedWhere.REPLY_HERE,
+            ),
+        ),
+        source=NotificationSourceEnum.APPROVAL,
+        channels=(ChannelConfig(channel_type=(place or Phone()).channel),),
+        # Asked by what the user is doing now, so their quiet hours do not hush it.
+        message_class=(
+            ProactiveMessageClass.USER_TRIGGERED if place is None else ProactiveMessageClass.ROUTINE
+        ),
+        details=ApprovalNotification(
+            kind=NotificationKind.APPROVAL,
             conversation_id=approval.conversation_id,
-            facts=(
-                ApprovalAsk(
-                    action=description.headline,
-                    details=tuple(description.details),
-                    changes=tuple(description.changes),
-                    integration=approval.integration_name,
-                    answered=AskedWhere.IN_GAIA if chat is None else AskedWhere.REPLY_HERE,
-                ),
-            ),
-            source=NotificationSourceEnum.APPROVAL,
-            channels=tuple(waiting_channels(chat)),
-            details=ApprovalNotification(
-                kind=NotificationKind.APPROVAL,
-                conversation_id=approval.conversation_id,
-                approval_id=approval.approval_id,
-            ),
-        )
+            approval_id=approval.approval_id,
+        ),
     )
+    if category is SourceCategory.UI:
+        # The chat shows the approval already: the phone rings only when nobody has read it there.
+        await ring_for_approval(approval.conversation_id, approval.approval_id, tell)
+    else:
+        await tell_user(tell)
 
 
 async def notify_question_pending(

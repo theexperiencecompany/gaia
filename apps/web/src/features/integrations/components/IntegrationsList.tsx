@@ -1,8 +1,9 @@
 import { Skeleton } from "@heroui/react";
+import { getCategoryLabel } from "@shared/integrations";
 import type React from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIntegrationModalActions } from "@/stores/uiStore";
-import { getCategoryLabel } from "../constants/categories";
 import { useIntegrationsList } from "../hooks/useIntegrationsList";
 import { CategoryFilter } from "./CategoryFilter";
 import { IntegrationSection } from "./IntegrationSection";
@@ -29,16 +30,18 @@ const NoIntegrationsFound: React.FC<NoIntegrationsFoundProps> = ({
   selectedCategory,
   clearFilters,
 }) => (
-  <div className="py-16 text-center space-y-2">
-    <p className="text-sm text-zinc-400">
-      {searchQuery
-        ? `No integrations found for "${searchQuery}"`
-        : `No ${getCategoryLabel(selectedCategory).toLowerCase()} integrations found`}
-    </p>
-    <GaiaButton onPress={clearFilters} variant="ghost" tone="accent" size="sm">
+  <EmptyState
+    title={
+      searchQuery
+        ? `No app called "${searchQuery}"`
+        : `No ${getCategoryLabel(selectedCategory).toLowerCase()} apps`
+    }
+    description="Try another word, or look through all of them."
+  >
+    <GaiaButton onPress={clearFilters} variant="default-soft" size="sm">
       Clear filters
     </GaiaButton>
-  </div>
+  </EmptyState>
 );
 
 interface IntegrationsListProps {
@@ -110,12 +113,11 @@ export const IntegrationsList: React.FC<IntegrationsListProps> = ({
       )}
 
       {showCatalogEmptyState && (
-        <div className="py-16 text-center">
-          <p className="text-sm text-zinc-400">No integrations available</p>
-          <p className="mt-1 text-xs text-zinc-500">
-            Check back later for new integrations
-          </p>
-        </div>
+        <EmptyState
+          pose="plug"
+          title="No apps to connect yet"
+          description="New ones show up here."
+        />
       )}
 
       {/* Featured Section */}

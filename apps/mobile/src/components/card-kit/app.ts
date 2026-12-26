@@ -19,6 +19,8 @@ import { readIntegrationsPath } from "@gaia/shared/utils/connectReturn";
 import { useRouter } from "expo-router";
 import { Linking } from "react-native";
 import { toast } from "sonner-native";
+import { useOpenPlans } from "@/features/billing/useOpenPlans";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { useConnectApp } from "@/features/integrations/hooks/useConnectApp";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { api, apiRequest } from "@/lib/api";
@@ -40,6 +42,9 @@ export { McpApp } from "./mcp-app";
 export { notificationsApi, openUrl, useConfirm } from "./notifications";
 export { DraftEditor, useWorkflowEditor } from "./workflows";
 export { toast, useIntegrations };
+
+/** The message box asks for approvals, one at a time; their cards only say more about them. */
+export const isAskedAtMessageBox: boolean = true;
 
 export const calendarApi = {
   deleteEventByAgent: async (
@@ -121,7 +126,9 @@ export function useOpenPath() {
     const target = readIntegrationsPath(path);
     if (!target) void Linking.openURL(webUrl(path));
     else if (target.connect) void connectApp({ id: target.connect });
-    else router.push("/settings/connected-apps");
+    else if (target.id)
+      router.push({ pathname: "/integrations", params: { id: target.id } });
+    else router.push("/integrations");
   };
 }
 
@@ -130,9 +137,14 @@ export function useOpenImage() {
   return (url: string) => router.push({ pathname: "/image", params: { url } });
 }
 
-/** Nothing is sold here until the App Store purchase ships, and Apple bars pointing at the web's. */
+/** Sold in the App Store only where the server sells it there; nothing points at the web's. */
 export function usePlans() {
-  return { areSold: false, open: (_source: "rate_limit_card") => undefined };
+  const areSold = useSellsPro();
+  const openPlans = useOpenPlans();
+  return {
+    areSold,
+    open: (_source: "rate_limit_card") => openPlans("mobile_limit_card"),
+  };
 }
 
 /** The catalog gives these events to the web alone, so the phone sends none. */

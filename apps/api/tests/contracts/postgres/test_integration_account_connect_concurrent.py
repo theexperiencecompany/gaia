@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from tests.contracts.postgres.conftest import MakeUser
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import AccountConnectOutcome
@@ -25,17 +26,29 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 
 MODULE = "app.services.integrations.integration_account_lifecycle"
 INTEGRATION_ID = "gmail"
+Identity = dict[str, str]
 IDENTITIES = {
     "ca_one": {"email": "one@example.com"},
     "ca_two": {"email": "two@example.com"},
 }
 
 
-async def _slow_identity(
-    _user_id: str, _integration: object, connected_account_id: str
-) -> dict[str, str]:
-    await asyncio.sleep(0.05)
+async def _identity(_user_id: str, _integration: object, connected_account_id: str) -> Identity:
     return IDENTITIES[connected_account_id]
+
+
+def _identity_beside_another(engine: AsyncEngine) -> Callable[..., Awaitable[Identity]]:
+    """Answer the first connect only once the other one is held at its lock, so the two overlap."""
+    askers = 0
+
+    async def identity(user_id: str, integration: object, connected_account_id: str) -> Identity:
+        nonlocal askers
+        askers += 1
+        if askers == 1:
+            await await_lock_wait(engine)
+        return await _identity(user_id, integration, connected_account_id)
+
+    return identity
 
 
 @pytest.fixture
@@ -43,7 +56,7 @@ def composio() -> Iterator[AsyncMock]:
     service = AsyncMock()
     with (
         patch(f"{MODULE}.get_composio_service", return_value=service),
-        patch(f"{MODULE}.fetch_account_identity", _slow_identity),
+        patch(f"{MODULE}.fetch_account_identity", _identity),
         patch(f"{MODULE}.capture"),
     ):
         yield service
@@ -51,15 +64,16 @@ def composio() -> Iterator[AsyncMock]:
 
 @pytest.mark.regression
 async def test_two_accounts_connected_at_once_both_survive(
-    make_user: MakeUser, composio: AsyncMock
+    make_user: MakeUser, composio: AsyncMock, pg_engine: AsyncEngine
 ) -> None:
     user_id = await make_user(new_object_id())
     integration = get_integration_by_id(INTEGRATION_ID)
     assert integration is not None
 
-    outcomes = await asyncio.gather(
-        *(record_connected_account(user_id, integration, account) for account in IDENTITIES)
-    )
+    with patch(f"{MODULE}.fetch_account_identity", _identity_beside_another(pg_engine)):
+        outcomes = await asyncio.gather(
+            *(record_connected_account(user_id, integration, account) for account in IDENTITIES)
+        )
 
     assert all(isinstance(outcome, AccountConnected) for outcome in outcomes)
     record = await user_integration_repository.get_for_user(user_id, INTEGRATION_ID)
@@ -94,15 +108,16 @@ async def test_a_reconnect_owes_the_replaced_account_a_revoke_with_the_swap(
 
 
 async def test_two_callbacks_for_one_new_account_add_it_once(
-    make_user: MakeUser, composio: AsyncMock
+    make_user: MakeUser, composio: AsyncMock, pg_engine: AsyncEngine
 ) -> None:
     user_id = await make_user(new_object_id())
     integration = get_integration_by_id(INTEGRATION_ID)
     assert integration is not None
 
-    outcomes = await asyncio.gather(
-        *(record_connected_account(user_id, integration, "ca_one") for _ in range(2))
-    )
+    with patch(f"{MODULE}.fetch_account_identity", _identity_beside_another(pg_engine)):
+        outcomes = await asyncio.gather(
+            *(record_connected_account(user_id, integration, "ca_one") for _ in range(2))
+        )
 
     assert sorted(o.outcome for o in outcomes if isinstance(o, AccountConnected)) == sorted(
         [AccountConnectOutcome.ADDED, AccountConnectOutcome.ALREADY_CONNECTED]

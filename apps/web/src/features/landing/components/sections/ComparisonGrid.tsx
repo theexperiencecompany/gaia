@@ -196,7 +196,7 @@ function BrandLogo({
     );
   }
   return (
-    <div className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-700 text-xs font-semibold text-zinc-200">
+    <div className="flex h-7 w-7 items-center justify-center rounded-md bg-control text-xs font-semibold text-ink">
       {competitor.logo.char}
     </div>
   );
@@ -204,28 +204,24 @@ function BrandLogo({
 
 function Cell({ value }: Readonly<{ value: CellValue }>) {
   if (value.type === "yes") {
-    return <Tick02Icon width={18} className="mx-auto text-emerald-400" />;
+    return <Tick02Icon width={18} className="mx-auto text-success" />;
   }
   if (value.type === "no") {
-    return <Cancel01Icon width={18} className="mx-auto text-zinc-700" />;
+    return <Cancel01Icon width={18} className="mx-auto text-ink-ghost" />;
   }
   if (value.type === "partial") {
     return (
-      <span className="text-[11px] leading-snug text-amber-400/90">
-        {value.label}
-      </span>
+      <span className="text-2xs leading-snug text-warning">{value.label}</span>
     );
   }
   return (
-    <span className="text-[11px] leading-snug text-zinc-300">
-      {value.label}
-    </span>
+    <span className="text-sm leading-snug text-ink-muted">{value.label}</span>
   );
 }
 
 export default function ComparisonGrid() {
   return (
-    <section className="flex w-full flex-col items-center px-4 pb-24 sm:px-6 sm:pb-32 lg:px-8">
+    <section className="flex w-full flex-col items-center pb-28">
       <div className="flex w-full max-w-6xl flex-col items-center gap-10">
         <LargeHeader
           headingText="Your chatbot doesn't do this."
@@ -233,18 +229,18 @@ export default function ComparisonGrid() {
           centered
         />
 
-        <div className="w-full overflow-x-auto rounded-3xl bg-gradient-to-b from-zinc-900 to-zinc-950 outline outline-1 outline-zinc-900">
-          <table className="w-full min-w-[720px] border-collapse">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full min-w-180 border-collapse">
             <thead>
               <tr>
-                <th className="w-[200px] px-5 py-3 text-left text-xs font-medium uppercase tracking-widest text-zinc-500">
+                <th className="w-64 px-4 py-5 text-left copy-note font-normal text-ink-muted">
                   Feature
                 </th>
                 {COMPETITORS.map((c) => (
                   <th
                     key={c.name}
-                    className={`px-5 py-3 text-center align-middle ${
-                      c.slug === null ? "bg-accent/5" : ""
+                    className={`px-4 py-5 text-center align-middle ${
+                      c.slug === null ? "rounded-t-3xl bg-panel" : ""
                     }`}
                   >
                     <Tooltip>
@@ -274,21 +270,18 @@ export default function ComparisonGrid() {
               </tr>
             </thead>
             <tbody>
-              {GRID_ROWS.map((row, i) => (
-                <tr
-                  key={row.feature}
-                  className={`border-t border-zinc-800/60 ${
-                    i % 2 === 0 ? "bg-transparent" : "bg-zinc-900/40"
-                  }`}
-                >
-                  <td className="p-5 text-xs font-medium text-zinc-300">
+              {GRID_ROWS.map((row) => (
+                <tr key={row.feature} className="group border-t border-line">
+                  <td className="p-4 copy-note font-medium text-ink">
                     {row.feature}
                   </td>
                   {row.values.map((value, j) => (
                     <td
                       key={COMPETITORS[j]?.name ?? `cell-${j}`}
-                      className={`p-5 text-center align-middle ${
-                        COMPETITORS[j]?.slug === null ? "bg-accent/5" : ""
+                      className={`p-4 text-center align-middle ${
+                        COMPETITORS[j]?.slug === null
+                          ? "bg-panel group-last:rounded-b-3xl"
+                          : ""
                       }`}
                     >
                       <Cell value={value} />
@@ -300,11 +293,11 @@ export default function ComparisonGrid() {
           </table>
         </div>
 
-        <p className="text-center text-xs text-zinc-400">
+        <p className="text-center copy-note text-ink-muted">
           Sourced from official websites and documentation.{" "}
           <SiteLink
             href="/compare"
-            className="inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-zinc-300"
+            className="inline-flex items-center gap-1 underline underline-offset-2 transition-colors hover:text-ink-body"
           >
             See full comparisons
             <ArrowRight02Icon width={12} height={12} />

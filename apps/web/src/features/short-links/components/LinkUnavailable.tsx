@@ -3,6 +3,7 @@
 import { StandalonePage } from "@/components/layout/StandalonePage";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
+import { PageGaia } from "@/components/shared/PageGaia";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { loginHref } from "@/features/auth/utils/loginHref";
 
@@ -27,7 +28,7 @@ function Message({ state }: Readonly<{ state: LinkUnavailableState }>) {
   if (state.denial === "link_sign_in_required") {
     return (
       <>
-        <h1 className="text-2xl font-medium text-balance text-white">
+        <h1 className="title-part">
           {LINK_CONSTANTS.pageCopy.link_sign_in_required}
         </h1>
         <LinkButton
@@ -43,10 +44,8 @@ function Message({ state }: Readonly<{ state: LinkUnavailableState }>) {
   if (state.denial === "link_forbidden") {
     return (
       <>
-        <h1 className="text-2xl font-medium text-balance text-white">
-          {LINK_CONSTANTS.pageCopy.link_forbidden}
-        </h1>
-        <p className="max-w-sm text-sm text-pretty text-zinc-400">
+        <h1 className="title-part">{LINK_CONSTANTS.pageCopy.link_forbidden}</h1>
+        <p className="max-w-sm text-sm text-pretty text-ink-muted">
           You're signed in as {state.signedInAs}.
         </p>
         <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -60,9 +59,7 @@ function Message({ state }: Readonly<{ state: LinkUnavailableState }>) {
   }
   return (
     <>
-      <h1 className="text-2xl font-medium text-balance text-white">
-        {LINK_CONSTANTS.pageCopy[state.denial]}
-      </h1>
+      <h1 className="title-part">{LINK_CONSTANTS.pageCopy[state.denial]}</h1>
       <LinkButton href="/" variant="primary" className="mt-3">
         Go to GAIA
       </LinkButton>
@@ -77,6 +74,9 @@ export function LinkUnavailable({
   return (
     <StandalonePage>
       <section className="flex flex-col items-center gap-3 py-24 text-center">
+        <PageGaia
+          pose={state.denial === "link_sign_in_required" ? "door" : "dizzy"}
+        />
         <Message state={state} />
       </section>
     </StandalonePage>

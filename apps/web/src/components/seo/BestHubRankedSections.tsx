@@ -11,16 +11,16 @@ export function BestHubRunnersUp({
 
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-white">
+      <h2 className="title-section mb-6">
         The {entries.length} runners-up, in order
       </h2>
-      <ol className="mb-10 space-y-2 text-zinc-400">
+      <ol className="mb-10 space-y-2 text-ink-muted">
         {entries.map((entry, index) => (
           <li
             key={entry.slug}
             className="flex flex-wrap items-baseline gap-x-2"
           >
-            <span className="text-zinc-500">{index + 2}.</span>
+            <span className="text-ink-faint">{index + 2}.</span>
             <span className="inline-flex items-center gap-2">
               <BrandIcon
                 name={entry.name}
@@ -30,7 +30,7 @@ export function BestHubRunnersUp({
               />
               <a
                 href={`#pick-${entry.slug}`}
-                className="underline underline-offset-2 hover:text-zinc-200"
+                className="underline underline-offset-2 hover:text-ink"
               >
                 {entry.name}
               </a>

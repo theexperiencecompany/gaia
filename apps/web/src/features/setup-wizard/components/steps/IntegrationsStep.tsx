@@ -9,12 +9,14 @@
 
 import { Chip, Skeleton } from "@heroui/react";
 import { CircleArrowUpRight02Icon, ConnectIcon, KeyIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import {
   CONNECT_ACTION_LABEL,
   integrationConnectionState,
 } from "@shared/utils";
 import * as m from "motion/react-m";
 import { type ReactNode, useMemo } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -75,17 +77,19 @@ export function IntegrationsStep({
         {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton
             key={`integration-skeleton-${String(i)}`}
-            className="h-12 w-full rounded-2xl bg-zinc-900"
+            className="h-12 w-full rounded-2xl bg-inset"
           />
         ))}
       </div>
     );
   } else if (suggested.length === 0) {
     suggestions = (
-      <p className="text-xs text-zinc-500">
-        No integrations available right now — you can add them anytime from
-        Settings.
-      </p>
+      <EmptyState
+        size="card"
+        pose="plug"
+        title="No apps to connect right now"
+        description="You can add them any time in Settings."
+      />
     );
   } else {
     suggestions = (
@@ -95,7 +99,11 @@ export function IntegrationsStep({
           return (
             <div
               key={integration.id}
-              className="flex min-h-12 items-center gap-3 rounded-2xl bg-zinc-900 p-3"
+              className={surfaceVariants({
+                tone: "inset",
+                size: "sm",
+                className: "flex min-h-12 items-center gap-3",
+              })}
             >
               <span className="shrink-0">
                 <IntegrationIcon
@@ -106,19 +114,16 @@ export function IntegrationsStep({
                 />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-zinc-200">
+                <p className="truncate text-sm font-medium text-ink">
                   {integration.name}
                 </p>
-                <p className="truncate text-xs text-zinc-500">
+                <p className="truncate text-xs text-ink-faint">
                   {integration.description}
                 </p>
               </div>
               <GaiaButton
                 size="sm"
-                variant={state === "expired" ? "tertiary" : "secondary"}
-                className={
-                  state === "expired" ? "bg-warning/15 text-warning" : undefined
-                }
+                variant={state === "expired" ? "warning-soft" : "default-soft"}
                 onPress={() => {
                   void connectIntegration(integration.id);
                 }}
@@ -134,7 +139,7 @@ export function IntegrationsStep({
 
   return (
     <m.div className="flex w-full flex-col gap-3" {...MOTION_FADE_UP}>
-      <div className="w-full rounded-2xl bg-zinc-800 p-4">
+      <div className={surfaceVariants({ className: "w-full" })}>
         <StepSectionHeader
           icon={<ConnectIcon className="size-4" />}
           title="Your apps"
@@ -148,15 +153,21 @@ export function IntegrationsStep({
           }
         />
         {needsSetupCount > 0 && (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 p-3">
-            <p className="text-xs text-zinc-400">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "mb-3 flex items-center justify-between gap-3",
+            })}
+          >
+            <p className="text-xs text-ink-muted">
               {needsSetupCount} apps, like Gmail and GitHub,{" "}
               {hasComposioKey
                 ? "need enabling on this instance first."
                 : "need a Composio key first."}
             </p>
             <LinkButton
-              variant="accent-soft"
+              variant="default-soft"
               href={COMPOSIO_SETUP_PATH}
               size="sm"
               className="shrink-0"
@@ -169,7 +180,7 @@ export function IntegrationsStep({
         {suggestions}
       </div>
 
-      <div className="w-full rounded-2xl bg-zinc-800 p-4">
+      <div className={surfaceVariants({ className: "w-full" })}>
         <StepSectionHeader
           icon={<KeyIcon className="size-4" />}
           title="Tool keys"
@@ -185,7 +196,6 @@ export function IntegrationsStep({
       </div>
 
       <LinkButton
-        shape="pill"
         href="/integrations"
         variant="ghost"
         size="sm"

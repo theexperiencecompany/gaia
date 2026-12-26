@@ -25,7 +25,7 @@ export function ImpersonationBanner() {
   };
 
   return (
-    <div className="flex w-full items-center justify-between gap-3 bg-amber-400/10 px-4 py-2 text-sm text-amber-400">
+    <div className="flex w-full items-center justify-between gap-3 bg-warning-soft px-4 py-2 text-sm text-warning">
       <div className="flex min-w-0 items-center gap-2">
         <UserSwitchIcon className="size-4 shrink-0" />
         <Tooltip>

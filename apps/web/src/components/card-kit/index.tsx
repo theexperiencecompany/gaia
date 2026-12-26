@@ -22,7 +22,6 @@ export {
   chipVariants,
   separatorVariants,
 } from "@/components/shared/controlVariants";
-export { GaiaButton as Button } from "@/components/shared/GaiaButton";
 export { LinkButton } from "@/components/shared/LinkButton";
 export { shapeVariants } from "@/components/shared/shape";
 export { TruncatedText } from "@/components/shared/TruncatedText";
@@ -34,6 +33,7 @@ export { default as Markdown } from "@/features/chat/components/interface/Markdo
 export { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 export { TodoCheckbox } from "@/features/todo/components/shared/TodoCheckbox";
 export { ActionMenu } from "./ActionMenu";
+export { Button } from "./Button";
 export { Devicon } from "./Devicon";
 export { EmailBody } from "./EmailBody";
 export { Box, Heading, Paragraph, Text } from "./elements";
@@ -44,6 +44,7 @@ export { Collapse, PopIn } from "./motion";
 export { OptionToggle } from "./OptionToggle";
 export { ProgressBar } from "./ProgressBar";
 export { Popup, TabPanels } from "./panels";
+export { usePickedInk } from "./pickedInk";
 export { ExternalLink, Press } from "./press";
 export { FormSheet, Sheet } from "./sheets";
 

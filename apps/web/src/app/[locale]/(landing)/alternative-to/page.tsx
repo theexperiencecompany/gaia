@@ -1,10 +1,14 @@
+import { surfaceVariants } from "@shared/cards/surface";
+import { HubSectionHeader } from "@/components/seo/HubSectionHeader";
+import { buttonVariants } from "@/components/shared/buttonVariants";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/content.css";
 import type { Metadata } from "next";
 import type { ImageProps } from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { VersusLogos } from "@/components/seo/VersusLogos";
 import type { AlternativeData } from "@/features/alternatives/data/alternativesData";
 import { getTranslatedAlternatives } from "@/features/alternatives/data/getTranslatedAlternative";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
@@ -30,6 +34,7 @@ export async function generateMetadata({
     title: t("hub_meta_title"),
     description: t("hub_meta_description"),
     path: "/alternative-to",
+    card: { title: t("hub_title"), pose: "door" },
     markdown: true,
     keywords: [
       "notion alternative",
@@ -78,13 +83,23 @@ function AlternativeCard({
   return (
     <SiteLink
       href={`/alternative-to/${alt.slug}`}
-      className="group flex flex-col gap-3 rounded-3xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+      className={surfaceVariants({
+        size: "lg",
+        className:
+          "rounded-4xl group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+      })}
     >
-      <VersusLogos name={alt.name} slug={alt.slug} loading={loading} />
-      <h3 className="text-lg font-medium text-white transition-colors group-hover:text-accent">
+      <BrandIcon
+        size={48}
+        decorative
+        name={alt.name}
+        slug={alt.slug}
+        loading={loading}
+      />
+      <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
         {alt.name}
       </h3>
-      <p className="text-sm text-zinc-500">{alt.tagline}</p>
+      <p className="text-sm text-ink-faint">{alt.tagline}</p>
       <div
         className="mt-auto flex items-center gap-1.5 pt-2"
         role="img"
@@ -93,10 +108,12 @@ function AlternativeCard({
         {[0, 1, 2, 3, 4].map((i) => (
           <span
             key={`pip-${i}`}
-            className={`inline-block h-2 w-2 rounded-full ${i < alt.gaiaFitScore ? "bg-emerald-400" : "bg-zinc-700"}`}
+            className={`inline-block h-2 w-2 rounded-full ${i < alt.gaiaFitScore ? "bg-success" : "bg-control"}`}
           />
         ))}
-        <span className="ml-1 text-xs text-zinc-500">{alt.gaiaFitScore}/5</span>
+        <span className="ml-1 text-xs text-ink-faint">
+          {alt.gaiaFitScore}/5
+        </span>
       </div>
     </SiteLink>
   );
@@ -149,23 +166,20 @@ export default async function AlternativesHubPage({ params }: PageProps) {
     <>
       <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
 
-      <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
+      <div className="mx-auto max-w-6xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
-            {t("hub_title")}
-          </h1>
-          <p className="mx-auto max-w-2xl text-xl text-zinc-400">
+          <PageGaia pose="door" />
+          <h1 className="title-page mb-4">{t("hub_title")}</h1>
+          <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
         </header>
 
-        <div className="space-y-16">
+        <div className="space-y-20">
           {pageCategories.map(([category, items], sectionIndex) => (
             <section key={category}>
-              <h2 className="mb-6 text-2xl font-semibold text-white">
-                {t(CATEGORY_LABEL_KEYS[category])}
-              </h2>
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              <HubSectionHeader title={t(CATEGORY_LABEL_KEYS[category])} />
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {items.map((alt, index) => (
                   <AlternativeCard
                     key={alt.slug}
@@ -179,16 +193,19 @@ export default async function AlternativesHubPage({ params }: PageProps) {
           ))}
         </div>
 
-        <section className="mt-20 rounded-3xl bg-zinc-800 p-8 text-center">
-          <h2 className="mb-3 text-2xl font-semibold text-white">
-            {t("dont_see_your_tool")}
-          </h2>
-          <p className="mx-auto mb-6 max-w-lg text-zinc-400">
+        <section
+          className={surfaceVariants({
+            size: "lg",
+            className: "rounded-4xl mt-20 text-center",
+          })}
+        >
+          <h2 className="title-part mb-3">{t("dont_see_your_tool")}</h2>
+          <p className="mx-auto mb-6 max-w-lg text-ink-muted">
             {t("dont_see_your_tool_desc")}
           </p>
           <SiteLink
             href="/compare"
-            className="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-medium text-black transition-opacity hover:opacity-90"
+            className={buttonVariants({ variant: "primary" })}
           >
             {tCommon("view_comparisons")}
           </SiteLink>

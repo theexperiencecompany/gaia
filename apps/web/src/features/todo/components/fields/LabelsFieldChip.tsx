@@ -4,7 +4,10 @@ import { Input } from "@heroui/react";
 import { Cancel01Icon, PlusSignIcon, Tag01Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
-import { inputVariants } from "@/components/shared/controlVariants";
+import {
+  fillVariants,
+  inputVariants,
+} from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
@@ -12,20 +15,17 @@ import FieldChipOption from "./FieldChipOption";
 interface LabelsFieldChipProps {
   value: string[];
   onChange: (labels: string[]) => void;
-  className?: string;
 }
 
 export default function LabelsFieldChip({
   value = [],
   onChange,
-  className,
 }: Readonly<LabelsFieldChipProps>) {
   const [newLabel, setNewLabel] = useState("");
 
+  const labelWord = value.length > 1 ? "labels" : "label";
   const displayValue =
-    value.length > 0
-      ? `${value.length} label${value.length > 1 ? "s" : ""}`
-      : undefined;
+    value.length > 0 ? `${value.length} ${labelWord}` : undefined;
 
   const trimmedLabel = newLabel.trim();
   const canAddLabel = trimmedLabel !== "" && !value.includes(trimmedLabel);
@@ -48,11 +48,10 @@ export default function LabelsFieldChip({
       placeholder="Labels"
       icon={<Tag01Icon width={18} height={18} />}
       variant={value.length > 0 ? "primary" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-zinc-900 p-3">
+          <div className="p-3">
             {/* Add new label */}
             <div className="mb-1">
               <div className="flex gap-2">
@@ -73,9 +72,12 @@ export default function LabelsFieldChip({
                     className={inputVariants({
                       size: "sm",
                       className: toneVariants({
-                        tone: "bright",
-                        className:
-                          "border-0 text-sm hover:bg-zinc-700 focus:bg-zinc-700",
+                        tone: "ink",
+                        className: fillVariants({
+                          hoverFill: "tint",
+                          focusFill: "tint",
+                          className: "border-0 text-sm",
+                        }),
                       }),
                     })}
                   />
@@ -83,8 +85,8 @@ export default function LabelsFieldChip({
                 <GaiaButton
                   aria-label="Add label"
                   size="sm"
-                  variant="tertiary"
-                  tone={canAddLabel ? "bright" : "subtle"}
+                  variant="default-soft"
+                  tone={canAddLabel ? "ink" : "ghost"}
                   isIconOnly
                   isDisabled={!canAddLabel}
                   onPress={() => {
@@ -103,7 +105,7 @@ export default function LabelsFieldChip({
                 {value.map((label) => (
                   <div
                     key={label}
-                    className="flex items-center gap-1 rounded-md bg-zinc-800 px-2 py-1 text-sm text-zinc-400 hover:bg-zinc-700"
+                    className="flex items-center gap-1 rounded-md bg-tint px-2 py-1 text-sm text-ink-muted hover:bg-tint"
                   >
                     <Tag01Icon size={12} />
                     {label}
@@ -111,7 +113,7 @@ export default function LabelsFieldChip({
                       aria-label="Remove label"
                       variant="ghost"
                       tone="muted"
-                      hoverTone="bright"
+                      hoverTone="ink"
                       size="sm"
                       isIconOnly
                       onPress={() => handleRemoveLabel(label)}
@@ -128,13 +130,13 @@ export default function LabelsFieldChip({
           {/* Quick actions */}
           {value.length > 0 && (
             <>
-              <div className="my-1 h-px bg-zinc-700" />
+              <div className="my-1 h-px bg-control" />
               <FieldChipOption
                 onSelect={() => {
                   onChange([]);
                   onClose();
                 }}
-                className="gap-2 rounded-md text-red-400"
+                className="gap-2 rounded-md text-danger"
               >
                 <Cancel01Icon size={14} />
                 Clear all labels
@@ -144,10 +146,10 @@ export default function LabelsFieldChip({
 
           {/* Hint */}
           <div className="mt-1 px-3 py-2">
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-ink-faint">
               Type{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">#label</span>{" "}
-              in title/description to add labels
+              <span className="rounded bg-card px-1 font-mono">#label</span> in
+              title/description to add labels
             </p>
           </div>
         </div>

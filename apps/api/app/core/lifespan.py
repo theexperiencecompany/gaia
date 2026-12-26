@@ -22,6 +22,7 @@ from app.core.provider_registration import (
 from app.core.runtime_config_subscriber import runtime_config_listener
 from app.core.shutdown_signal import install_shutdown_signal, remove_shutdown_signal
 from app.memory.metrics import create_memory_job_series
+from app.services.account_deletion.metrics import create_erasure_series
 from app.services.briefing.metrics import create_brief_run_series
 from app.services.briefing.scouts.metrics import create_alerted_scout_series
 from app.services.composio.webhook_metrics import create_composio_webhook_series
@@ -52,6 +53,7 @@ from app.utils.context_utils import _CONTEXT_EXECUTOR
 from app.utils.crawl_obscura import shutdown_crawl_obscura
 from app.worker import build_main_worker
 from app.workers.brief_workers import build_brief_worker, build_scout_worker
+from app.workers.composio_webhook_worker import build_composio_webhook_worker
 from app.workers.queue_workers import start_queue_workers, stop_queue_workers
 from shared.py.wide_events import log, log_context
 
@@ -64,7 +66,12 @@ async def _start_background_jobs(
     start_dead_letter_tap(background_jobs)
     start_queue_workers(
         background_jobs,
-        (build_main_worker, build_brief_worker, build_scout_worker),
+        (
+            build_main_worker,
+            build_brief_worker,
+            build_scout_worker,
+            build_composio_webhook_worker,
+        ),
     )
 
 
@@ -84,6 +91,7 @@ def _create_alerted_series() -> None:
     create_link_mint_series()
     create_tell_series()
     create_outbox_series()
+    create_erasure_series()
     create_internal_caller_series()
     create_chat_turn_series()
     create_events_stream_series()

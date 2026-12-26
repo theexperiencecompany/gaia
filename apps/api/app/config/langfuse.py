@@ -48,7 +48,7 @@ _SEEDED_HANDLERS: WeakValueDictionary[str, CallbackHandler] = WeakValueDictionar
 LANGFUSE_PROVIDER_NAME = "langfuse"
 
 
-def _langfuse_configured() -> bool:
+def langfuse_configured() -> bool:
     """Return True only when all three Langfuse env vars are non-blank.
 
     Matches LazyLoader's missing-value semantics — whitespace-only strings
@@ -77,7 +77,6 @@ def _configure_export_env() -> None:
         settings.LANGFUSE_HOST,
     ],
     auto_initialize=True,
-    is_global_context=True,
     strategy=MissingKeyStrategy.SILENT,
 )
 def init_langfuse() -> Langfuse:
@@ -154,7 +153,7 @@ def build_langfuse_callback(trace_seed: str | None = None) -> CallbackHandler | 
     graphs (LangGraph merges inherited callbacks with child config callbacks, so
     duplicate handlers would record every span twice).
     """
-    if not _langfuse_configured():
+    if not langfuse_configured():
         return None
     # The handler resolves the process-wide client by public key. Initialize it
     # first, or the SDK creates one with its own defaults and our export budget
@@ -183,7 +182,7 @@ def emit_finish_observation(
     it; without this the run's declared outcome is invisible in Langfuse.
     Telemetry must never break a finish, so a failed emit only logs.
     """
-    if not _langfuse_configured():
+    if not langfuse_configured():
         return
     try:
         client = cast("Langfuse | None", providers.get(LANGFUSE_PROVIDER_NAME))
@@ -210,6 +209,6 @@ def emit_finish_observation(
 
 def trace_id_for_message(message_id: str) -> str | None:
     """Deterministic Langfuse trace_id seeded from a GAIA assistant message_id."""
-    if not _langfuse_configured():
+    if not langfuse_configured():
         return None
     return Langfuse.create_trace_id(seed=message_id)

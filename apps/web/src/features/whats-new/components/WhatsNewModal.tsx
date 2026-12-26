@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { track } from "@/lib/analytics";
@@ -92,9 +93,11 @@ export function WhatsNewModal() {
     );
   } else if (releases.length === 0) {
     releaseBody = (
-      <p className="py-8 text-center text-sm text-zinc-500">
-        No releases found.
-      </p>
+      <EmptyState
+        size="card"
+        title="No releases yet"
+        description="What's new in GAIA shows up here."
+      />
     );
   } else {
     releaseBody = (
@@ -145,9 +148,9 @@ export function WhatsNewModal() {
                 <div className="flex items-center gap-1">
                   <GaiaButton
                     isIconOnly
-                    variant="tertiary"
+                    variant="default-soft"
                     tone="muted"
-                    hoverTone="white"
+                    hoverTone="strong"
                     size="sm"
                     isDisabled={!canScrollPrev}
                     onPress={scrollPrev}
@@ -158,9 +161,9 @@ export function WhatsNewModal() {
                   </GaiaButton>
                   <GaiaButton
                     isIconOnly
-                    variant="tertiary"
+                    variant="default-soft"
                     tone="muted"
-                    hoverTone="white"
+                    hoverTone="strong"
                     size="sm"
                     isDisabled={!canScrollNext}
                     onPress={scrollNext}

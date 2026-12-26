@@ -17,7 +17,7 @@
     "personal ai assistant alternative",
     "source-available pi ai alternative"
   ],
-  "intro": "Pi, developed by Inflection AI, took a distinctive approach to personal AI: rather than competing on benchmark performance or feature breadth, Pi focused on the quality of conversation itself. It is designed to be warm, thoughtful, and genuinely engaging — more like a trusted advisor than a task-execution engine. Users describe conversations with Pi as feeling more human and emotionally resonant than interactions with other AI assistants. For people who want an AI to think through problems, explore ideas, or simply have a supportive conversation, Pi's interpersonal quality is its clearest strength.\n\nThe trade-off of Pi's conversational focus is operational depth. Pi is not designed to take action in your tools — it does not manage your email, create tasks in your project management system, schedule calendar events, or run multi-step workflows. It is a conversation partner, not a productivity OS. If you want to think through how to approach a difficult email, Pi might help you structure your thinking. Actually drafting and sending that email, or triaging the thirty other messages in your inbox, is left for you to do manually.\n\nGAIA approaches personal AI from a productivity-first perspective without sacrificing conversational quality. GAIA's AI layer is built on leading language models, which means interactions feel natural and substantive. But GAIA also has operational depth: it is connected to Gmail, Google Calendar, Slack, GitHub, Notion, Todoist, Linear, and more, and it takes real actions in those tools. When you tell GAIA that you want your inbox organized, it actually organizes it. When you mention that you have a call tomorrow that you are not prepared for, GAIA generates a briefing document from your email history and prior context.\n\nFor professionals who value both conversational quality and operational capability, GAIA provides a more complete personal AI. The empathetic, high-quality conversation that Pi optimizes for is a feature of good AI assistants generally — but conversation without execution is incomplete for knowledge workers whose core challenge is managing the overwhelming volume of work that flows through their digital tools daily.",
+  "intro": "Pi, developed by Inflection AI, took a distinctive approach to personal AI: rather than competing on benchmark performance or feature breadth, Pi focused on the quality of conversation itself. It is designed to be warm, thoughtful, and genuinely engaging, more like a trusted advisor than a task-execution engine. Users describe conversations with Pi as feeling more human and emotionally resonant than interactions with other AI assistants. For people who want an AI to think through problems, explore ideas, or simply have a supportive conversation, Pi's interpersonal quality is its clearest strength.\n\nThe trade-off of Pi's conversational focus is operational depth. Pi is not designed to take action in your tools. Since July 2026 it has tools for reminders, to-do lists and shopping, but its site does not list email, calendar or project tool connections. It is a conversation partner first. If you want to think through how to approach a difficult email, Pi might help you structure your thinking. Actually drafting and sending that email, or triaging the thirty other messages in your inbox, is left for you to do manually.\n\nGAIA approaches personal AI from a productivity-first perspective without sacrificing conversational quality. GAIA's AI layer is built on leading language models, which means interactions feel natural and substantive. But GAIA also has operational depth: it is connected to Gmail, Google Calendar, Slack, GitHub, Notion, Todoist, Linear, and more, and it takes real actions in those tools. When you tell GAIA that you want your inbox organized, it actually organizes it. When you mention that you have a call tomorrow that you are not prepared for, GAIA generates a briefing document from your email history and prior context.\n\nFor professionals who value both conversational quality and operational capability, GAIA provides a more complete personal AI. The empathetic, high-quality conversation that Pi optimizes for is a feature of good AI assistants generally, but conversation without execution is incomplete for knowledge workers whose core challenge is managing the overwhelming volume of work that flows through their digital tools daily.",
   "rows": [
     {
       "feature": "Core approach",
@@ -27,7 +27,7 @@
     {
       "feature": "Proactive behavior",
       "gaia": "Continuously monitors inbox, calendar, and connected tools; executes tasks and surfaces insights autonomously",
-      "competitor": "Fully reactive: responds to conversation; no autonomous monitoring or action"
+      "competitor": "Mainly responds when you talk to it; it has reminders, but inbox or calendar monitoring is not listed on its site"
     },
     {
       "feature": "Email management",
@@ -37,22 +37,22 @@
     {
       "feature": "Task management",
       "gaia": "Native AI todo management with automatic task creation, priorities, deadlines, and semantic search",
-      "competitor": "Can help plan tasks and think through priorities conversationally; no task execution"
+      "competitor": "Reminders and to-do lists, plus help planning and weighing priorities in conversation"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Creates and edits Google Calendar events, finds free slots, generates meeting briefings automatically",
-      "competitor": "No calendar integration"
+      "competitor": "No calendar connection is listed on its site as of December 2026"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step automations with natural-language triggers across your integrations",
-      "competitor": "No workflow automation; conversational support only"
+      "competitor": "No workflow automation listed on its site; the focus is conversation, reminders and lists"
     },
     {
       "feature": "Integrations",
       "gaia": "MCP integrations: Gmail, Slack, GitHub, Linear, Notion, Todoist, Jira, Google Calendar, and more",
-      "competitor": "No third-party tool integrations"
+      "competitor": "No work tool integrations listed on its site as of December 2026"
     },
     {
       "feature": "Conversational quality",
@@ -61,18 +61,18 @@
     },
     {
       "feature": "Memory and context",
-      "gaia": "Graph-based persistent memory connecting tasks, emails, people, meetings, and projects across all tools",
-      "competitor": "Remembers conversation context and personal details shared across sessions"
+      "gaia": "Persistent memory of people, preferences and context that you can view, edit and delete",
+      "competitor": "Remembers conversation context and personal details, with memory improved in July 2026"
     },
     {
       "feature": "Source-available / self-hosting",
-      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: complete data ownership",
+      "gaia": "Source-available (PolyForm Noncommercial) and self-hostable: runs on your own server, with the AI model you choose",
       "competitor": "Proprietary closed-source; data processed by Inflection AI"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free to use; Pi Pro subscription for enhanced access"
+      "competitor": "Free to use Pi; no paid plan is listed on Inflection's site as of December 2026"
     }
   ],
   "gaiaAdvantages": [
@@ -80,7 +80,7 @@
     "Bidirectional tool integrations connecting conversation to real-world execution",
     "Graph-based memory connecting the full context of your work, not just conversation history",
     "Workflow automation converts natural-language instructions into multi-step cross-tool actions",
-    "Source-available and self-hostable for complete privacy and data ownership",
+    "Source-available and self-hostable on your own server, with the AI model you choose",
     "Combines conversational quality with operational depth: understands context and acts on it"
   ],
   "competitorAdvantages": [
@@ -100,15 +100,15 @@
     },
     {
       "question": "Does GAIA integrate with tools that Pi does not?",
-      "answer": "Yes. GAIA connects to Gmail, Google Calendar, Slack, GitHub, Linear, Notion, Todoist, Jira, and more via MCP with full read-write access. Pi has no third-party tool integrations — it is a conversation-only platform. If you want AI that can actually do things in your tools, GAIA is the appropriate choice."
+      "answer": "Yes. GAIA connects to Gmail, Google Calendar, Slack, GitHub, Linear, Notion, Todoist, Jira, and more via MCP and checks with you before anything you didn't clearly ask for. Pi's site does not list work tool integrations, though it has reminders and to-do lists. If you want AI that can actually do things in your tools, GAIA is the appropriate choice."
     },
     {
       "question": "Is GAIA private like Pi claims to be?",
-      "answer": "GAIA can be fully self-hosted on your own infrastructure, ensuring your conversations, tasks, and emails never leave your servers. This provides stronger privacy guarantees than any cloud-hosted AI, including Pi. Self-hosting GAIA is free for non-commercial use (plus your own model API costs) and gives you complete data sovereignty."
+      "answer": "GAIA can be self-hosted, so it runs on your own server with the AI model you choose. With an outside model, what a task needs is sent to it. GAIA never sells your data or trains AI on it. Inflection trains on Pi chats unless you opt out."
     },
     {
       "question": "Can Pi help with productivity like GAIA does?",
-      "answer": "Pi can help you think through how to approach work, organize your thoughts, and plan your day conversationally. But it cannot execute on any of that — it does not create tasks, send emails, or update your calendar. GAIA both thinks with you and acts for you, which is the meaningful difference for knowledge workers managing high workloads."
+      "answer": "Pi can help you think through work and keeps reminders and to-do lists. Its site does not list sending email or updating your calendar. GAIA both thinks with you and acts in your tools, which matters for knowledge workers with heavy workloads."
     }
   ],
   "relatedPersonas": [

@@ -1,38 +1,39 @@
+import type { ApprovalRequestData } from "@gaia/shared/chat/approvals";
 import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
 import { useRef } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ActivityIndicator, Text, View } from "react-native";
 import { ArrowDown02Icon } from "@/components/icons";
+import { PlanNotice } from "@/features/billing/PlanNotice";
+import type { Decide } from "@/features/chat/gaia/asks";
+import { WorkingRow } from "@/features/chat/gaia/WorkingRow";
 import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
+import { NewChatPage } from "@/features/chat/new-chat/NewChatPage";
+import type { NewChat } from "@/features/chat/new-chat/useNewChat";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { failureNote } from "@/features/mascot/notes/notes";
 import {
   FloatingFooter,
+  type FooterSpace,
   FooterSpacer,
-  useFooterSpace,
 } from "@/ui/FloatingFooter";
 import { useHeaderSpace } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
-import { NewChatHero } from "./NewChatHero";
-import { ThinkingRow } from "./ThinkingRow";
+import type { EmptyChat } from "./empty-chat";
 import { UserBubble } from "./UserBubble";
 
-interface ChatThreadProps {
+export interface ChatThreadProps {
   rows: readonly ChatListRow[];
-  /** What stands where the messages would be. */
-  emptyMode: "new" | "loading" | "failed";
+  emptyMode: EmptyChat;
+  /** Why its messages did not come. */
+  failure?: unknown;
   onReload: () => void;
   draft: string;
   onChangeDraft: (text: string) => void;
@@ -43,12 +44,15 @@ interface ChatThreadProps {
   onSuggestion: (text: string) => void;
   busy: boolean;
   inputRef: RefObject<TextInputRef | null>;
+  asks: readonly ApprovalRequestData[];
+  onDecide: Decide;
 }
 
 /** The scrolling thread, new-chat hero, jump-to-bottom pill and glass composer. */
 export function ChatThread({
   rows,
   emptyMode,
+  failure,
   onReload,
   draft,
   onChangeDraft,
@@ -59,14 +63,18 @@ export function ChatThread({
   onSuggestion,
   busy,
   inputRef,
-}: ChatThreadProps) {
+  asks,
+  onDecide,
+  footerSpace,
+  newChat,
+}: ChatThreadProps & { footerSpace: FooterSpace; newChat: NewChat }) {
+  const colors = useColors();
+  const styles = useStyles();
   const focusComposer = () => inputRef.current?.focus();
   const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
   const { scrollProps, hasLeft, goToEnd } = useFollowEnd(listRef, rows);
-  const insets = useSafeAreaInsets();
   const topPadding = useHeaderSpace();
-  const footerSpace = useFooterSpace();
 
   const handleSend = () => {
     onSend();
@@ -160,13 +168,13 @@ export function ChatThread({
             canRetry={item.canRetry}
             imageUrl={item.imageUrl}
             quote={item.quote}
-            statusText={item.statusText}
+            working={item.working}
             onRetry={() => onRetry(item.id)}
             onFollowUp={onFollowUp}
           />
         );
       case "loading":
-        return <ThinkingRow text={item.text} />;
+        return <WorkingRow line={item.working} />;
       default:
         return null;
     }
@@ -179,7 +187,19 @@ export function ChatThread({
 
   return (
     <View style={styles.flex}>
-      {hasRows ? (
+      {emptyMode === "loading" && !hasRows ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.textMuted} />
+        </View>
+      ) : emptyMode === "failed" && !hasRows ? (
+        <View style={styles.center}>
+          <GaiaNote
+            testID="chat-failed"
+            {...failureNote(failure)}
+            action={{ label: "Try again", onPress: onReload }}
+          />
+        </View>
+      ) : hasRows ? (
         <FlashList
           ref={listRef}
           data={rows as ChatListRow[]}
@@ -196,27 +216,11 @@ export function ChatThread({
           testID="chat-thread-list"
         />
       ) : (
-        <View style={[styles.flex, { paddingTop: insets.top }]}>
-          {emptyMode === "loading" ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={colors.textMuted} />
-            </View>
-          ) : emptyMode === "failed" ? (
-            <Pressable
-              accessibilityRole="button"
-              testID="chat-reload"
-              onPress={onReload}
-              style={styles.center}
-            >
-              <Text style={styles.unloaded}>
-                Couldn't load this chat. Tap to try again.
-              </Text>
-            </Pressable>
-          ) : (
-            <NewChatHero onSuggestion={handleSuggestion} />
-          )}
-          <FooterSpacer {...footerSpace} />
-        </View>
+        <NewChatPage
+          chat={newChat}
+          footerSpace={footerSpace}
+          onSuggestion={handleSuggestion}
+        />
       )}
 
       <FloatingFooter space={footerSpace}>
@@ -232,6 +236,7 @@ export function ChatThread({
             />
           </View>
         ) : null}
+        <PlanNotice />
         <Composer
           value={draft}
           onChangeText={onChangeDraft}
@@ -239,22 +244,18 @@ export function ChatThread({
           onStop={onStop}
           busy={busy}
           inputRef={inputRef}
+          onCaretAt={hasRows ? undefined : newChat.onCaretAt}
+          asks={asks}
+          onDecide={onDecide}
         />
       </FloatingFooter>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  unloaded: {
-    paddingHorizontal: 32,
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 15,
-    textAlign: "center",
-  },
   dayRow: {
     alignItems: "center",
     paddingTop: 10,
@@ -285,4 +286,4 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     alignItems: "center",
   },
-});
+}));

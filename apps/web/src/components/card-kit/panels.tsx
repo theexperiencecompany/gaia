@@ -47,7 +47,7 @@ interface PopupProps {
 export function Popup({ label, children }: Readonly<PopupProps>) {
   return (
     <Popover>
-      <GaiaButton shape="pill" variant="default-soft" size="sm">
+      <GaiaButton variant="default-soft" size="sm">
         {label}
       </GaiaButton>
       <Popover.Content

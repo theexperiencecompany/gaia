@@ -44,11 +44,11 @@ The reply arrives as `bubbles`, split once by the server (`apps/api/app/utils/me
 4. Add an entry to `CARD_RENDERERS`: `my_tool_name: (data) => <MyThingCard ... />`. Do NOT set a `key` on the returned element — sibling identity is owned by the keyed `<React.Fragment>` wrapper at the call site (stable keys the server puts on the item's `timeline`, not from payload content).
 5. Look at it on both: `/dev/tool-gallery` on the web, `gaiamobile://dev/cards?tool=my_tool_name` in a development build of the phone app.
 
-Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-zinc-800 p-4`, inner `rounded-2xl bg-zinc-900 p-3`, no borders) is the **default**, not a hard rule. A card with a deliberately distinct presentation may diverge — e.g. `SentNotificationCard.tsx` mimics an OS notification banner. `RateLimitCard.tsx` is a good reference for the default look.
+Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-card p-4`, inner `rounded-2xl bg-inset p-3`, no borders) is the **default**, not a hard rule. A card with a deliberately distinct presentation may diverge — e.g. `SentNotificationCard.tsx` mimics an OS notification banner. `RateLimitCard.tsx` is a good reference for the default look.
 
 ## Gotchas
 
-- **Tool cards and OpenUI render outside the bubble, never inside.** `imessage-from-them` background is `#27272a` (zinc-800), the same as a card's outer container, so a card placed inside the bubble is invisible. The mixed-part branch in `TextBubble` exists solely to lift openui segments out of the bubble. Cards are always siblings of bubbles, not children.
+- **Tool cards and OpenUI render outside the bubble, never inside.** `imessage-from-them` background is `card`, the same as a card's outer container, so a card placed inside the bubble is invisible. The mixed-part branch in `TextBubble` exists solely to lift openui segments out of the bubble. Cards are always siblings of bubbles, not children.
 - **A tool with no entry in `CARD_RENDERERS`** silently renders nothing. If a card does not appear, look there first.
 - **Card classes are read twice.** The web compiles them as they are; the phone splits them into box and text styles (`cards/native-classes.ts`). A class that only means something to a browser (`sticky`, a CSS mask) does nothing on the phone, so do not let a card depend on one.
 - **`GROUPED_TOOL_CARDS` changes your data shape.** A grouped renderer gets `Data[]` (or `Data[][]` for already-batched payloads like `email_fetch_data`); flatten/dedup inside the renderer as the existing entries do.

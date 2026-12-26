@@ -5,8 +5,6 @@ import { ConnectIcon, RedoIcon, RemoveCircleIcon } from "@icons";
 import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
-import { RaisedButton } from "@/components/ui/raised-button";
-
 /** The primary connect/retry action. */
 interface ConnectAction {
   /** Status "created" integrations retry instead of connecting fresh. */
@@ -71,14 +69,14 @@ export function NotConnectedActions({
 
   if (!connect.showRetry || !remove) {
     return (
-      <RaisedButton
-        color={connect.showRetry ? "#f5a524" : "#00bbff"}
+      <GaiaButton
+        variant={connect.showRetry ? "warning-soft" : "primary"}
         className="font-medium"
-        onClick={connect.onConnect}
-        disabled={connect.isPending}
+        onPress={connect.onConnect}
+        isDisabled={connect.isPending}
       >
         {connectButtonContent}
-      </RaisedButton>
+      </GaiaButton>
     );
   }
 
