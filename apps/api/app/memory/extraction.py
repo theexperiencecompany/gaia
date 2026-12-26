@@ -14,8 +14,13 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field, ValidationError
 
-from app.agents.llm.client import ainvoke_structured_gemini, silent_metered_config
+from app.agents.llm.client import (
+    StructuredCallOptions,
+    ainvoke_structured_gemini,
+    silent_metered_config,
+)
 from app.agents.llm.exceptions import LLM_FALLBACK_EXCEPTIONS, LLMNotConfiguredError
+from app.constants.llm import ReasoningLevel
 from app.constants.memory import (
     EXTRACTION_TRANSCRIPT_HEAD_CHARS,
     EXTRACTION_TRANSCRIPT_MAX_CHARS,
@@ -123,6 +128,7 @@ async def _invoke_structured(
     *,
     operation: str,
     user_id: str,
+    reasoning: ReasoningLevel | None = None,
 ) -> _StructuredT | None:
     """Structured-output call on the memory lane via ainvoke_structured_gemini.
 
@@ -132,6 +138,14 @@ async def _invoke_structured(
     memory. Returns None only when every provider failed.
     """
     try:
+        if reasoning is not None:
+            return await ainvoke_structured_gemini(
+                output_model,
+                messages,
+                label=f"memory:{operation}",
+                config=_silent_config(user_id),
+                options=StructuredCallOptions(reasoning=reasoning),
+            )
         return await ainvoke_structured_gemini(
             output_model, messages, label=f"memory:{operation}", config=_silent_config(user_id)
         )
@@ -278,6 +292,7 @@ async def rewrite_core_document(system_prompt: str, inputs: str, *, user_id: str
         [SystemMessage(content=system_prompt), HumanMessage(content=inputs)],
         operation="consolidate",
         user_id=user_id,
+        reasoning=ReasoningLevel.LIGHT,
     )
     return result.content if result else None
 
@@ -299,6 +314,7 @@ async def verify_core_document(
         ],
         operation="verify_document",
         user_id=user_id,
+        reasoning=ReasoningLevel.LIGHT,
     )
 
 
@@ -412,6 +428,7 @@ async def reconcile_facts(
         ],
         operation="reconcile",
         user_id=user_id,
+        reasoning=ReasoningLevel.LIGHT,
     )
     if result is None:
         log.error(

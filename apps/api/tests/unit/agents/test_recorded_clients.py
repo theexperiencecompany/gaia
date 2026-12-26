@@ -45,7 +45,13 @@ from app.agents.llm.recorded import (
 from app.agents.llm.wire import ModelRunnable
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.settings import settings
-from app.constants.llm import CLOUDFLARE_MODEL_NAME, DEFAULT_MODEL_NAME, LLMProviderName, ModelUse
+from app.constants.llm import (
+    CLOUDFLARE_MODEL_NAME,
+    DEFAULT_MODEL_NAME,
+    LLMProviderName,
+    ModelUse,
+    ReasoningLevel,
+)
 from app.constants.llm_ledger import LlmJob, LlmStep
 import app.patches  # noqa: F401 -- the patched usage readers are what production runs
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -558,6 +564,35 @@ def test_every_one_shot_client_is_recorded(provider: LLMProviderName) -> None:
     )
 
     assert isinstance(client, RecordedChatModel)
+
+
+@pytest.mark.usefixtures("_configured")
+def test_openrouter_helper_defaults_reasoning_off() -> None:
+    helper = one_shot_client(
+        LLMProviderName.OPENROUTER,
+        "some-model",
+        use=ModelUse.HELPER,
+        temperature=0.1,
+        reasoning=None,
+    )
+    judge = one_shot_client(
+        LLMProviderName.OPENROUTER,
+        "some-model",
+        use=ModelUse.JUDGE,
+        temperature=0.1,
+        reasoning=None,
+    )
+    light = one_shot_client(
+        LLMProviderName.OPENROUTER,
+        "some-model",
+        use=ModelUse.HELPER,
+        temperature=0.1,
+        reasoning=ReasoningLevel.LIGHT,
+    )
+
+    assert getattr(helper, "reasoning", None) == {"effort": "none"}
+    assert getattr(judge, "reasoning", None) is None
+    assert getattr(light, "reasoning", None) == {"effort": "minimal"}
 
 
 @pytest.mark.usefixtures("_configured")

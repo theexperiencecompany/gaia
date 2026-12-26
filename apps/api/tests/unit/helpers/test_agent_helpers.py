@@ -1412,3 +1412,46 @@ class TestRecentConversation:
         lines = agent_helpers.recent_conversation(history, ["send"])
 
         assert len(lines) == hil_constants.HIL_JUDGE_MAX_CONVERSATION_LINES
+
+
+async def test_spawned_subagent_downgrades_medium_reasoning_to_low() -> None:
+    parent_lane = ModelLane(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6-luna",
+        reasoning={"effort": "medium"},
+        provider_pin=None,
+    )
+    spawn_cfg = await build_agent_config(
+        identity=AgentIdentity(
+            conversation_id=CONV_ID,
+            user=FAKE_USER,
+            agent_name="spawned_subagent",
+        ),
+        thread=AgentThread(base_configurable={"lane": parent_lane.to_configurable()}),
+    )
+    executor_cfg = await build_agent_config(
+        identity=AgentIdentity(
+            conversation_id=CONV_ID,
+            user=FAKE_USER,
+            agent_name="executor",
+        ),
+        thread=AgentThread(base_configurable={"lane": parent_lane.to_configurable()}),
+    )
+    low_lane = ModelLane(
+        provider=LLMProviderName.OPENAI,
+        model="gpt-6-luna",
+        reasoning={"effort": "low"},
+        provider_pin=None,
+    )
+    low_cfg = await build_agent_config(
+        identity=AgentIdentity(
+            conversation_id=CONV_ID,
+            user=FAKE_USER,
+            agent_name="spawned_subagent",
+        ),
+        thread=AgentThread(base_configurable={"lane": low_lane.to_configurable()}),
+    )
+
+    assert spawn_cfg["configurable"]["lane"]["reasoning"] == {"effort": "low"}
+    assert executor_cfg["configurable"]["lane"]["reasoning"] == {"effort": "medium"}
+    assert low_cfg["configurable"]["lane"]["reasoning"] == {"effort": "low"}

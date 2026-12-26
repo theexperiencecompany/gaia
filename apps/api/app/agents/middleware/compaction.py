@@ -52,7 +52,7 @@ from app.agents.workspace.offload import (
     sniff_offload_fmt,
     tools_for_offload,
 )
-from app.constants.llm import DEFAULT_MAX_TOKENS
+from app.constants.llm import DEFAULT_MAX_TOKENS, REASONING_FIELD_ID
 from app.constants.llm_ledger import DIGEST_LABEL
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
@@ -262,7 +262,11 @@ async def _llm_summarize_output(
             ],
             # The run's own config names who the call is for. Silent, or its tokens would
             # stream as reply text: it runs inside the tool node.
-            config=merge_configs(ensure_config(), SILENT_LLM_CONFIG),
+            config=merge_configs(
+                ensure_config(),
+                SILENT_LLM_CONFIG,
+                {"configurable": {REASONING_FIELD_ID: {"effort": "low"}}},
+            ),
             label=DIGEST_LABEL,
             options=LLMInvokeOptions(max_attempts=1, timeout=COMPACTION_SUMMARY_TIMEOUT_SECONDS),
         )

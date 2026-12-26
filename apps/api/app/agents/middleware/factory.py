@@ -31,7 +31,7 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.general import COMMS_AGENT_NAME
+from app.constants.general import COMMS_AGENT_NAME, SPAWN_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     CODING_TOOL_NAMES,
@@ -174,6 +174,7 @@ def create_middleware_stack(
                 spawn_middleware_factory=lambda space: create_subagent_middleware(
                     # The child runs on the spawner's model, so it folds with it too.
                     chat_llm=chat_llm,
+                    agent_name=SPAWN_AGENT_NAME,
                     # No enabled=True here: a spawned child must not spawn again,
                     # and SubagentStackOptions defaults to enabled=False.
                     subagent=SubagentStackOptions(tool_space=space),

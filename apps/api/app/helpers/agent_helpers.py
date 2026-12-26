@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from app.agents.llm.lane import AgentRole, ModelLane, inherits_lane, resolve_lane
 from app.agents.llm.ttft import LLMTtftCallback
 from app.config.langfuse import build_langfuse_callback
+from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
     HIL_JUDGE_MAX_CONVERSATION_LINES,
@@ -466,6 +467,13 @@ async def build_agent_config(
         model_lane, resolved_plan = await resolve_lane(
             acting_user.user_id, lane.role, lane.dev_option
         )
+    if (
+        identity.agent_name == SPAWN_AGENT_NAME
+        and lane.dev_option is None
+        and model_lane.reasoning is not None
+        and model_lane.reasoning.get("effort") == "medium"
+    ):
+        model_lane = replace(model_lane, reasoning={"effort": "low"})
 
     current = _TurnScope(
         conversation_id=conversation_id,

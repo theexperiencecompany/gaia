@@ -437,6 +437,7 @@ class TestSpawnWiring:
         assert present(spawner._spawn_middleware_factory)("gmail") == []
         assert captured == {
             "chat_llm": chat_llm,
+            "agent_name": "spawned_subagent",
             "subagent": SubagentStackOptions(enabled=False, tool_space="gmail"),
         }
 

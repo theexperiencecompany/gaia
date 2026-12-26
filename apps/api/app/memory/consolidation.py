@@ -278,8 +278,8 @@ async def _rewrite_within_cap(
     so a document that ignored it was written anyway (production agenda.md:
     4,886 characters against a 2,500 cap, injected into every single turn).
     """
-    system_prompt = _system_prompt(doc_type, user_name)
-    human = _format_inputs(previous_content, inputs)
+    system_prompt = _system_prompt(doc_type)
+    human = _format_inputs(previous_content, inputs, user_name=user_name)
 
     for attempt in range(2):
         content = await rewrite_core_document(system_prompt, human, user_id=user_id)
@@ -391,13 +391,9 @@ def _apply_strikes(content: str, struck: list[str]) -> str:
     return "\n".join(kept).strip()
 
 
-def _system_prompt(doc_type: MemoryDocType, user_name: str) -> str:
-    """Return the consolidation system prompt for one doc, with shared fields filled."""
-    return _DOC_PROMPTS[doc_type].format(
-        max_chars=DOCUMENT_TARGET_MAX_CHARS,
-        current_date=f"{datetime.now(UTC):%A, %d %B %Y}",
-        user_name=user_name,
-    )
+def _system_prompt(doc_type: MemoryDocType) -> str:
+    """Return the cross-user cacheable consolidation system prompt for one doc."""
+    return _DOC_PROMPTS[doc_type].format(max_chars=DOCUMENT_TARGET_MAX_CHARS)
 
 
 async def _get_user_name(user_id: str) -> str:
@@ -461,11 +457,19 @@ def _facts_section(facts: list[MemoryRecord]) -> list[str]:
     return [f"## Every fact this document is written from\n{lines}"]
 
 
-def _format_inputs(previous_content: str, sections: list[str]) -> str:
-    """Build the human message for one rewrite: previous version + the fact corpus."""
+def _format_inputs(
+    previous_content: str,
+    sections: list[str],
+    *,
+    user_name: str = "the user",
+    current_date: datetime | None = None,
+) -> str:
+    """Build the human message for one rewrite: volatile owner/date, previous version, and facts."""
+    today = current_date or datetime.now(UTC)
     previous_block = previous_content.strip() or "(no previous version)"
     inputs_block = "\n\n".join(sections) if sections else "(no facts)"
     return (
+        f"The user is {user_name}. Today is {today:%A, %d %B %Y}.\n\n"
         "## Previous version of the document (a draft outranked by the facts below)\n"
         f"{previous_block}\n\n{inputs_block}"
     )

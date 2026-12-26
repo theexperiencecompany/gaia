@@ -149,3 +149,11 @@ def test_an_error_emitted_for_a_run_is_returned_as_its_failed_result(
 
     assert result == bash_tool._BashResult("Error: boom", failed=True)
     emit.assert_called_once()
+
+
+async def test_truncated_output_appends_full_log_pointer() -> None:
+    huge = "x" * 20_000
+    run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout=huge, stderr=""))
+    result = await _run_foreground(_sbx_with_run(run), _invocation("cat big.log"))
+    assert "[output truncated; full log at " in result.text
+    assert "rid.log]" in result.text

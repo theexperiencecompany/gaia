@@ -53,12 +53,20 @@ WORKER_TIERS = [
 class TestVolatileContentIsNotInTheCacheablePrefix:
     """create_agent_context_message stamped every subagent's per-turn content into the byte-stable prefix, moving the cache boundary on each query."""
 
-    @pytest.mark.parametrize("tier", WORKER_TIERS)
+    @pytest.mark.parametrize("tier", [AgentTier.EXECUTOR, AgentTier.WORKFLOW_AUTHORING])
     async def test_recalled_memories_are_in_the_volatile_slot(self, tier: AgentTier) -> None:
         messages = await effective_context(tier, ContextSeed(sources=VOLATILE_SOURCES))
 
         recall = text_of(message_in_slot(messages, PromptSlot.MEMORY_RECALL))
         assert "Ships on Fridays" in recall
+
+    async def test_spawn_skips_personal_memory_and_todos(self) -> None:
+        messages = await effective_context(AgentTier.SPAWN, ContextSeed(sources=VOLATILE_SOURCES))
+
+        joined = "\n".join(text_of(m) for m in messages)
+        assert "Prefers short answers." not in joined
+        assert "Ships on Fridays" not in joined
+        assert "Tracked: ship the context refactor" not in joined
 
     @pytest.mark.parametrize("tier", WORKER_TIERS)
     async def test_skills_are_in_the_cached_prefix(self, tier: AgentTier) -> None:
@@ -169,7 +177,7 @@ class TestAQueryChangeMovesOnlyTheVolatileSlot:
                 message_in_slot(second, slot)
             ), f"{slot.name} moved when only the query changed"
 
-    @pytest.mark.parametrize("tier", list(AgentTier))
+    @pytest.mark.parametrize("tier", [t for t in AgentTier if t is not AgentTier.SPAWN])
     async def test_the_difference_lands_in_the_volatile_slot(self, tier: AgentTier) -> None:
         messages = await effective_context(
             tier,

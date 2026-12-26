@@ -7,8 +7,8 @@ the conversation. Keeps the start (where errors usually appear) and the end
 
 from __future__ import annotations
 
-DEFAULT_HEAD_BYTES = 16 * 1024  # 16 KB
-DEFAULT_TAIL_BYTES = 4 * 1024  # 4 KB
+DEFAULT_HEAD_BYTES = 8 * 1024  # 8 KB
+DEFAULT_TAIL_BYTES = 2 * 1024  # 2 KB
 
 
 def truncate_head_tail(

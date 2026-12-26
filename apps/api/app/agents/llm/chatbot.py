@@ -5,6 +5,7 @@ from langchain_core.messages import AnyMessage, BaseMessage
 from app.agents.llm.client import ainvoke_llm, metered_config, resolve_model
 from app.agents.llm.exceptions import CHATBOT_OPERATIONAL_EXCEPTIONS
 from app.agents.llm.failure_fields import failed_call_fields
+from app.constants.llm import ReasoningLevel
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
@@ -20,7 +21,10 @@ async def chatbot(messages: list[AnyMessage], *, user_id: str) -> dict[str, list
         response = cast(
             BaseMessage,
             await ainvoke_llm(
-                resolve_model(), messages, config=metered_config(user_id), label="chatbot"
+                resolve_model(reasoning=ReasoningLevel.OFF),
+                messages,
+                config=metered_config(user_id),
+                label="chatbot",
             ),
         )
     except CHATBOT_OPERATIONAL_EXCEPTIONS as e:

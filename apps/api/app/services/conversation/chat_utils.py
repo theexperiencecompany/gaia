@@ -12,6 +12,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.conversation_service import (
     update_conversation_description,
 )
+from app.utils.general_utils import clip_text
 from app.utils.traced import traced
 from shared.py.wide_events import log
 
@@ -47,7 +48,7 @@ async def _generate_description_from_message(
 ) -> str:
     """Generate a conversation description from message context, metered to user_id."""
     user_message = (
-        _TurnContent.model_validate(last_message).content
+        clip_text(_TurnContent.model_validate(last_message).content, 800)
         if last_message
         else "New conversation started"
     )

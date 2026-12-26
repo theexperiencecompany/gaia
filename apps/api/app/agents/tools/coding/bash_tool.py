@@ -586,6 +586,8 @@ async def _run_foreground(
         parts.append("stdout:\n" + result.stdout)
     if result.stderr:
         parts.append("stderr:\n" + result.stderr)
+    if result.truncated and result.log_path:
+        parts.append(f"[output truncated; full log at {result.log_path}]")
     return _BashResult(
         "\n\n".join(parts), exit_code=result.exit_code, failed=bool(result.exit_code)
     )

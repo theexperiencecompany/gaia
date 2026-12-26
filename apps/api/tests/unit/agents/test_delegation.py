@@ -875,3 +875,23 @@ async def test_a_resumed_runs_call_record_holds_every_call_on_its_thread() -> No
     assert outcome.run_messages == tuple(thread)
     assert outcome.text == "done"
     read.assert_awaited_once_with(delegation.ctx)
+
+
+def test_spawned_subagent_result_is_capped_before_call_record() -> None:
+    spawn = _delegation()
+    oversized = "H" * 12_500 + "M" * 5_000 + "T" * 4_000
+    capped = delegation._result_text(spawn, oversized, [])
+    assert len(capped) < len(oversized)
+    assert capped.startswith("H" * 12_000)
+    assert capped.endswith("T" * 3_500)
+    assert "truncated 6000 chars from spawned subagent output" in capped
+
+    provider = replace(spawn, ctx=replace(spawn.ctx, agent_name="gmail_agent"))
+    assert delegation._result_text(provider, oversized, []) == oversized
+
+    workflow_spawn = replace(spawn, parent_configurable={**LIVE, "workflow_id": "wf-1"})
+    tool_msg = ToolMessage(content="ok", tool_call_id="c1", name="GMAIL_FETCH")
+    ai_msg = AIMessage(content="", tool_calls=[{"name": "GMAIL_FETCH", "args": {}, "id": "c1"}])
+    with_record = delegation._result_text(workflow_spawn, oversized, [ai_msg, tool_msg])
+    assert "truncated 6000 chars from spawned subagent output" in with_record
+    assert "GMAIL_FETCH" in with_record

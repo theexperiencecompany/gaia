@@ -178,8 +178,8 @@ class TestRewriteWithinCapInputs:
 
         call = boundaries.rewrite.await_args
         assert call.args == (
-            consolidation._system_prompt(MemoryDocType.MEMORY_MD, "Sam"),
-            consolidation._format_inputs("previous", ["## facts"]),
+            consolidation._system_prompt(MemoryDocType.MEMORY_MD),
+            consolidation._format_inputs("previous", ["## facts"], user_name="Sam"),
         )
         assert call.kwargs == {"user_id": USER}
 
@@ -643,13 +643,14 @@ class TestConsolidationInputs:
     async def test_the_owner_is_named_in_the_prompt_the_model_receives(
         self, boundaries: MagicMock
     ) -> None:
-        # people.md is the document that has to tell the user apart from the
-        # people in it, so its prompt is the one carrying the owner's name.
+        # people.md tells the user apart from the people in it, while keeping the
+        # system prompt cross-user cacheable: the owner and date ride the human turn.
         await consolidate(USER, [MemoryDocType.PEOPLE_MD])
 
-        system_prompt = boundaries.rewrite.await_args.args[0]
-        assert system_prompt == consolidation._system_prompt(MemoryDocType.PEOPLE_MD, "Sam")
-        assert "Sam" in system_prompt
+        system_prompt, human = boundaries.rewrite.await_args.args
+        assert system_prompt == consolidation._system_prompt(MemoryDocType.PEOPLE_MD)
+        assert "Sam" not in system_prompt
+        assert human.startswith("The user is Sam. Today is ")
 
     async def test_every_write_is_scoped_to_its_owner_and_document(
         self, boundaries: MagicMock
@@ -817,13 +818,22 @@ class TestInferDocTypes:
 @pytest.mark.unit
 class TestFormatInputs:
     def test_the_previous_version_is_labelled_as_outranked_by_the_facts(self) -> None:
-        assert consolidation._format_inputs("prev", ["## A", "## B"]) == (
+        assert consolidation._format_inputs(
+            "prev",
+            ["## A", "## B"],
+            user_name="Sam",
+            current_date=datetime(2026, 12, 26, tzinfo=UTC),
+        ) == (
+            "The user is Sam. Today is Saturday, 26 December 2026.\n\n"
             "## Previous version of the document (a draft outranked by the facts below)\n"
             "prev\n\n## A\n\n## B"
         )
 
     def test_a_first_rewrite_says_so_rather_than_leaving_a_blank(self) -> None:
-        assert consolidation._format_inputs("   ", []) == (
+        assert consolidation._format_inputs(
+            "   ", [], current_date=datetime(2026, 12, 26, tzinfo=UTC)
+        ) == (
+            "The user is the user. Today is Saturday, 26 December 2026.\n\n"
             "## Previous version of the document (a draft outranked by the facts below)\n"
             "(no previous version)\n\n(no facts)"
         )

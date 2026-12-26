@@ -48,6 +48,7 @@ from app.agents.prompts.delegation_prompts import (
     THREAD_BUSY_REFUSAL,
 )
 from app.constants.agents import AgentTag
+from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import (
     AgentConfigurable,
@@ -69,6 +70,11 @@ SUBAGENT_STREAM_ID_PREFIX = "subagent_"
 
 #: Longest task text kept on the running-subagent record.
 _TASK_SUMMARY_CHARS = 200
+
+#: Longest result text a spawned subagent may hand back into its parent's context.
+MAX_SUBAGENT_RESULT_CHARS = 16_000
+_SUBAGENT_RESULT_HEAD_CHARS = 12_000
+_SUBAGENT_RESULT_TAIL_CHARS = 3_500
 
 
 @dataclass(frozen=True)
@@ -355,6 +361,10 @@ async def _announce(delegation: Delegation, text: str) -> None:
 
 
 def _result_text(delegation: Delegation, text: str, run_messages: list[AnyMessage]) -> str:
+    if delegation.ctx.agent_name == SPAWN_AGENT_NAME and len(text) > MAX_SUBAGENT_RESULT_CHARS:
+        dropped = len(text) - _SUBAGENT_RESULT_HEAD_CHARS - _SUBAGENT_RESULT_TAIL_CHARS
+        marker = f"\n\n... [truncated {dropped} chars from spawned subagent output] ...\n\n"
+        text = f"{text[:_SUBAGENT_RESULT_HEAD_CHARS]}{marker}{text[-_SUBAGENT_RESULT_TAIL_CHARS:]}"
     return append_call_record(text, run_messages) if delegation.record_calls else text
 
 

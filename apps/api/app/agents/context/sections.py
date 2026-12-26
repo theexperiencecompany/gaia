@@ -295,6 +295,11 @@ async def _voice_reminder(ctx: SectionContext) -> str:
     return COMMS_VOICE_REMINDER
 
 
+#: Tiers that carry personal memory, todos, open items, and GAIA knowledge.
+#: Spawned subagents are disposable task slices briefed by their parent.
+_PERSONAL_TIERS = ALL_TIERS - {AgentTier.SPAWN}
+_PERSONAL_WORKER_TIERS = WORKER_TIERS - {AgentTier.SPAWN}
+
 #: The section × tier table. Ordering within a slot is by ``order``; the two
 #: run banners deliberately sort last so their directives land with recency,
 #: immediately before the conversation begins.
@@ -376,7 +381,7 @@ SECTIONS: tuple[Section, ...] = (
     Section(
         SectionId.OPEN_ITEMS,
         PromptSlot.MEMORY_RECALL,
-        frozenset({AgentTier.COMMS, *WORKER_TIERS}),
+        _PERSONAL_TIERS,
         75,
         build_open_items_block,
         budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
@@ -395,7 +400,7 @@ SECTIONS: tuple[Section, ...] = (
     Section(
         SectionId.CORE_MEMORY,
         PromptSlot.MEMORY_RECALL,
-        ALL_TIERS,
+        _PERSONAL_TIERS,
         5,
         build_core_memory_block,
         max_chars=4_200,
@@ -403,7 +408,7 @@ SECTIONS: tuple[Section, ...] = (
     Section(
         SectionId.AGENDA_ACTIVITY,
         PromptSlot.MEMORY_RECALL,
-        ALL_TIERS,
+        _PERSONAL_TIERS,
         10,
         build_agenda_and_activity_block,
         max_chars=2_200,
@@ -421,7 +426,7 @@ SECTIONS: tuple[Section, ...] = (
     Section(
         SectionId.MEMORY_RECALL,
         PromptSlot.MEMORY_RECALL,
-        WORKER_TIERS,
+        _PERSONAL_WORKER_TIERS,
         20,
         build_memory_recall_block,
         budget_seconds=MEMORY_RECALL_BUDGET_SECONDS,
@@ -429,7 +434,7 @@ SECTIONS: tuple[Section, ...] = (
     Section(
         SectionId.SAID_BEFORE,
         PromptSlot.MEMORY_RECALL,
-        ALL_TIERS,
+        _PERSONAL_TIERS,
         25,
         build_said_before_block,
         budget_seconds=SAID_BEFORE_BUDGET_SECONDS,
@@ -438,12 +443,16 @@ SECTIONS: tuple[Section, ...] = (
     Section(
         SectionId.GAIA_KNOWLEDGE,
         PromptSlot.MEMORY_RECALL,
-        ALL_TIERS,
+        _PERSONAL_TIERS,
         30,
         build_gaia_knowledge_block,
     ),
     Section(
-        SectionId.TRACKED_TODOS, PromptSlot.MEMORY_RECALL, ALL_TIERS, 50, build_tracked_todos_block
+        SectionId.TRACKED_TODOS,
+        PromptSlot.MEMORY_RECALL,
+        _PERSONAL_TIERS,
+        50,
+        build_tracked_todos_block,
     ),
     # Live state of work running beside the chat, read once as the turn starts.
     Section(

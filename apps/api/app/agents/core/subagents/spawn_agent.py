@@ -152,7 +152,8 @@ async def _build_spawn_graph(
         # task, not an agent that owns a task list or learns per-integration
         # facts about the user.
         "hooks_config": HookConfig(
-            pre_model_hooks=worker_pre_model_hooks(drains_subagent_inbox=True)
+            pre_model_hooks=worker_pre_model_hooks(drains_subagent_inbox=True),
+            require_finish_to_end=True,
         ),
     }
     kwargs.update(

@@ -941,6 +941,7 @@ def one_shot_client(
                 temperature,
                 reasoning,
                 model_name=model,
+                use=use,
                 fallback_model_names=HIL_JUDGE_FALLBACK_MODEL_NAMES
                 if use is ModelUse.JUDGE
                 else (),
@@ -994,6 +995,7 @@ def _openrouter_one_shot(
     reasoning: ReasoningLevel | None,
     *,
     model_name: str,
+    use: ModelUse = ModelUse.HELPER,
     fallback_model_names: tuple[str, ...] = (),
 ) -> ChatOpenRouter:
     """Re-point the cached default client at model_name, capped to HELPER_MAX_OUTPUT_TOKENS.
@@ -1006,8 +1008,11 @@ def _openrouter_one_shot(
     config: ProviderConfig = _require_provider_config(LLMProviderName.OPENROUTER)
     base = _build_default_llm(temperature, api_key=str(config.api_key), base_url=config.base_url)
     update: dict[str, object] = {"max_tokens": HELPER_MAX_OUTPUT_TOKENS, "model_name": model_name}
-    if reasoning is not None:
-        update["reasoning"] = {"effort": OPENROUTER_REASONING_EFFORT[reasoning]}
+    effective_reasoning = (
+        ReasoningLevel.OFF if reasoning is None and use is ModelUse.HELPER else reasoning
+    )
+    if effective_reasoning is not None:
+        update["reasoning"] = {"effort": OPENROUTER_REASONING_EFFORT[effective_reasoning]}
     routing = OPENROUTER_PROVIDER_ROUTING.get(model_name)
     model_kwargs: dict[str, object] = {**routing} if routing else {}
     if fallback_model_names:
