@@ -59,9 +59,11 @@ paths = [
 regexes = [
   '''^0123456789abcdef0123456789abcdef$''',
   '''sk_test_configured''',
+  '''^dGVzdF9tY3BfZW5jcnlwdGlvbl9rZXlfMzJfYnl0ZXM=$''',
+  # The 28-byte key it replaced, still in the history.
   '''^dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw==$''',
-  # gitleaks also reports the key's base64-decoded text
-  '''^test_encryption_key_32_bytes$''',
+  # gitleaks also reports each key's base64-decoded text
+  '''^test_(mcp_)?encryption_key_32_bytes$''',
   # The connector scrub and REST helper tests' made-up keys: scrubbing is proven on key-shaped text
   '''^re_live_9f8e7d6c5b4a3210fedcba$''',
   '''^sk-live-0123456789$''',
