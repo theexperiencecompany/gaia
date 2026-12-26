@@ -60,6 +60,7 @@ from app.workers.tasks.workflow_tasks import execute_workflow_as_playbook
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolDataEntry
 from shared.py.ids import new_object_id
+from tests._harness.waits import until
 from tests.conftest import FAKE_USER
 from tests.helpers import item_cards, item_text, shown_items
 from tests.integration.real.conftest import ConversationOwners
@@ -325,27 +326,27 @@ async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_ca
         )
     )
     assert await open_folded_stream(stream_id, conversation_id=conversation_id, user_id=user_id)
-    steps = 0
+    working = asyncio.Event()
+
+    async def told_to_stop() -> bool:
+        stopping = await stop_requested(stream_id)
+        working.set()
+        return stopping
 
     async def run() -> None:
-        nonlocal steps
-        while not await stop_requested(stream_id):
-            steps += 1
-            await asyncio.sleep(0.01)
+        await until(told_to_stop, "the work told to stop")
         await close_folded_stream(stream_id, conversation_id=conversation_id, user_id=user_id)
 
     running = asyncio.create_task(run())
-    await asyncio.sleep(0.05)
+    await working.wait()
     await record_user_stop(conversation_id, user_id, "stop-1")
     effects = runtime_ports().effects
     assert isinstance(effects, RecordingEffects)
     [cancel] = [call.argument for call in effects.calls if call.name == "cancel_work"]
     assert isinstance(cancel, tuple)
     await cancel_named_work(conversation_id, user_id, cancel, approval_ids=(), by=StopBy.USER)
-    async with asyncio.timeout(2):
-        await running
+    await running
 
-    assert steps > 0
     entries = await conversation_log_repository.read_log(conversation_id, user_id=user_id)
     [work] = [
         item

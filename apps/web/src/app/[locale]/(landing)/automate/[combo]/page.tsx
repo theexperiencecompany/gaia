@@ -66,6 +66,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/automate/${combo}`,
+    card: { title: `${data.toolA} + ${data.toolB}`, pose: "plug" },
     markdown: true,
     keywords: data.keywords,
     locale,
@@ -152,9 +153,7 @@ export default async function AutomateComboPage({ params }: PageProps) {
         <ComboUseCases data={data} t={t} />
         <ComboHowItWorks data={data} t={t} />
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-            {t("common.faq")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.faq")}</h2>
           <FAQAccordion faqs={data.faqs} />
         </section>
         <ComboIntegrationLinks

@@ -7,8 +7,10 @@ from unittest.mock import AsyncMock, patch
 from arq import Retry
 import pytest
 
+from app.constants.email import EmailTopic
+from app.constants.nurture import NurtureAudience
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
-from app.models.user_models import UserDocument
+from app.models.user_models import AccountDeletionState, UserDocument
 from app.workers.task_envelope import RETRY_BACKOFF_BASE
 from app.workers.tasks.user_tasks import (
     _should_send_inactive_email,
@@ -21,6 +23,7 @@ _FIND = "app.workers.tasks.user_tasks.user_repository.find_by_activity_status"
 _RECORD = "app.workers.tasks.user_tasks.user_repository.record_inactive_email"
 _REACTIVATE = "app.workers.tasks.user_tasks.reactivate_user"
 _LOG = "app.workers.tasks.user_tasks.log"
+_AUDIENCE = "app.workers.tasks.user_tasks.nurture_audience"
 
 
 def _make_db_user(
@@ -42,6 +45,12 @@ def _make_db_user(
 class TestShouldSendInactiveEmail:
     """Throttle policy for an idle user: one email per 7 days, two per idle episode, then stop."""
 
+    def test_a_locked_account_gets_no_nudge(self):
+        user = _make_db_user().model_copy(
+            update={"deletion": AccountDeletionState(erase_after=datetime.now(UTC))}
+        )
+        assert _should_send_inactive_email(user, datetime.now(UTC)) is False
+
     def test_email_sent_recently(self):
         now = datetime.now(UTC)
         user = UserDocument(
@@ -51,13 +60,20 @@ class TestShouldSendInactiveEmail:
         )
         assert _should_send_inactive_email(user, now) is False
 
-    def test_a_user_who_turned_email_off_is_never_emailed(self):
+    @pytest.mark.parametrize(
+        "off",
+        [
+            {"notification_channel_prefs": {"email": False}},
+            {"email_topic_prefs": {EmailTopic.TIPS: False}},
+        ],
+    )
+    def test_a_user_who_turned_email_or_tips_off_is_never_emailed(self, off):
         now = datetime.now(UTC)
         user = UserDocument(
             email="user@example.com",
             last_active_at=now - timedelta(days=10),
             last_inactive_email_sent=None,
-            notification_channel_prefs={"email": False},
+            **off,
         )
         assert _should_send_inactive_email(user, now) is False
 
@@ -133,9 +149,59 @@ class TestShouldSendInactiveEmail:
 class TestCheckInactiveUsers:
     """Tests for check_inactive_users ARQ task."""
 
+    @pytest.fixture(autouse=True)
+    def audience(self) -> Iterator[AsyncMock]:
+        with patch(_AUDIENCE, new=AsyncMock(return_value=NurtureAudience.HAS_ACCESS)) as mock:
+            yield mock
+
     @pytest.fixture
     def ctx(self) -> dict:
         return {}
+
+    async def test_who_never_paid_is_not_told_they_are_missed(self, ctx, audience: AsyncMock):
+        audience.return_value = NurtureAudience.NEVER_PAID
+        with (
+            patch(_FIND, new_callable=AsyncMock, return_value=[_make_db_user()]),
+            patch(_RECORD, new_callable=AsyncMock) as record,
+            patch(
+                "app.services.email.send_inactive_user_email", new_callable=AsyncMock
+            ) as mock_email,
+            patch(_LOG),
+        ):
+            await check_inactive_users(ctx)
+
+        mock_email.assert_not_awaited()
+        record.assert_not_awaited()
+
+    async def test_nobody_is_looked_up_when_users_cannot_be_emailed(self, ctx) -> None:
+        with (
+            patch("app.services.email.can_email_users", new=AsyncMock(return_value=False)),
+            patch(_FIND, new_callable=AsyncMock) as find,
+        ):
+            assert await check_inactive_users(ctx) == "skipped: email not configured"
+
+        find.assert_not_awaited()
+
+    async def test_the_next_person_is_still_nudged_after_one_who_never_paid(
+        self, ctx, audience: AsyncMock
+    ):
+        audiences = {
+            "507f1f77bcf86cd799439011": NurtureAudience.NEVER_PAID,
+            "507f1f77bcf86cd799439012": NurtureAudience.HAS_ACCESS,
+        }
+        audience.side_effect = audiences.__getitem__
+        users = [_make_db_user(user_id=user_id) for user_id in audiences]
+        with (
+            patch(_FIND, new_callable=AsyncMock, return_value=users),
+            patch(_RECORD, new_callable=AsyncMock),
+            patch(
+                "app.services.email.send_inactive_user_email", new_callable=AsyncMock
+            ) as mock_email,
+            patch(_LOG),
+        ):
+            await check_inactive_users(ctx)
+
+        assert [call.args[1] for call in mock_email.await_args_list] == ["507f1f77bcf86cd799439012"]
 
     async def test_no_inactive_users_sends_no_emails(self, ctx):
         with (

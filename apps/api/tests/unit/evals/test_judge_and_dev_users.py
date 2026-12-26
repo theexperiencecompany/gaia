@@ -12,16 +12,14 @@ header without the dev_bypass_user cookie authenticates the REST calls and
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import httpx
 from pydantic import BaseModel
 import pytest
-from scripts.evals.core import judge as judge_mod
-from scripts.evals.core.dev_users import DEFAULT_NAME, dev_client, grant_pro
+from scripts.evals.core import dev_users, judge as judge_mod
+from scripts.evals.core.dev_users import DEFAULT_NAME, dev_client, provision
 from scripts.evals.core.judge import DEFAULT_MAX_ATTEMPTS, criteria_block, judge, simulate
-from scripts.evals.suites.gaia_bench import DevExecutorTransport
 
 pytestmark = pytest.mark.unit
 
@@ -101,35 +99,37 @@ class TestDevClient:
         assert DEFAULT_NAME == "Alex"
 
 
-async def test_a_grant_goes_to_the_api_under_test_and_a_refusal_is_raised() -> None:
-    """Regression: it wrote to the harness's own database, which need not be the API's."""
-    asked: list[httpx.Request] = []
+class TestProvision:
+    """The user and its Pro plan are both made by the API under test, never by a local script."""
 
-    def seed(request: httpx.Request) -> httpx.Response:
-        asked.append(request)
-        return httpx.Response(404 if len(asked) > 1 else 200)
+    @pytest.fixture
+    def api(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, httpx.Response]:
+        self.sent: list[tuple[str, str]] = []
+        answers: dict[str, httpx.Response] = {}
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(seed)) as client:
-        await grant_pro(client, "http://api.test", "a@b.example")
-        with pytest.raises(httpx.HTTPStatusError):
-            await grant_pro(client, "http://api.test", "a@b.example")
+        def handle(request: httpx.Request) -> httpx.Response:
+            self.sent.append((request.url.path, request.read().decode()))
+            return answers.get(request.url.path, httpx.Response(200, json={}))
 
-    assert str(asked[0].url) == "http://api.test/api/v1/dev/seed"
-    assert json.loads(asked[0].content) == {"email": "a@b.example", "pro": True}
+        real_client = httpx.AsyncClient
+        monkeypatch.setattr(
+            dev_users.httpx,
+            "AsyncClient",
+            lambda **_: real_client(transport=httpx.MockTransport(handle)),
+        )
+        return answers
 
+    async def test_mints_then_grants_pro_on_the_target_api(
+        self, api: dict[str, httpx.Response]
+    ) -> None:
+        await provision("http://target", "a@b.dev")
+        assert [path for path, _ in self.sent] == ["/api/v1/dev/users", "/api/v1/dev/seed"]
+        assert '"pro":true' in self.sent[1][1].replace(" ", "")
 
-async def test_a_benchmark_user_is_put_on_a_plan_before_its_question_runs() -> None:
-    """Regression: a free user ran out of searches and page reads mid-question, scored as GAIA's miss."""
-    seen: list[tuple[str, object]] = []
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        seen.append((request.url.path, json.loads(request.content)))
-        return httpx.Response(201, json={})
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
-        await DevExecutorTransport(dataset_available=True)._mint_user(client, "b@evals.local")
-
-    assert seen == [
-        ("/api/v1/dev/users", {"email": "b@evals.local"}),
-        ("/api/v1/dev/seed", {"email": "b@evals.local", "pro": True}),
-    ]
+    @pytest.mark.parametrize("refused", ["/api/v1/dev/users", "/api/v1/dev/seed"])
+    async def test_a_refusal_names_its_status_and_body(
+        self, api: dict[str, httpx.Response], refused: str
+    ) -> None:
+        api[refused] = httpx.Response(404, text="no such dev user")
+        with pytest.raises(RuntimeError, match="HTTP 404: no such dev user"):
+            await provision("http://target", "a@b.dev")

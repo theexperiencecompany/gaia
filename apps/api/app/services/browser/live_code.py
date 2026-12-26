@@ -2,7 +2,9 @@
 
 The code itself is the secret: anyone holding it can watch and drive the
 session, so one is minted per handoff, lives only as long as that handoff may
-wait, and is revoked the moment the handoff is settled.
+wait, and is revoked the moment the handoff is settled. What it was minted for
+outlives it as long as a paused browser can be reopened: that opens no browser, it
+only lets the lapsed link's page ask GAIA, in the user's own chat, for a new one.
 """
 
 from __future__ import annotations
@@ -18,10 +20,12 @@ from app.constants.browser import (
     BROWSER_LIVE_CODE_ENTROPY_BYTES,
     BROWSER_LIVE_CODE_HANDOFF_PREFIX,
     BROWSER_LIVE_CODE_KEY_PREFIX,
+    BROWSER_LIVE_CODE_LAPSED_PREFIX,
     BROWSER_LIVE_CODE_REVOKED_PREFIX,
+    BROWSER_PAUSED_SECONDS,
 )
 from app.db.redis import redis_cache
-from app.schemas.browser import LiveCodeRecord
+from app.schemas.browser import LapsedCodeRecord, LiveCodeRecord
 from app.services.browser.capability_code import CapabilityCodes
 
 
@@ -45,14 +49,32 @@ def _revoked_channel(code: str) -> str:
     return f"{BROWSER_LIVE_CODE_REVOKED_PREFIX}{code}"
 
 
-async def mint_live_code(session_id: str, user_id: str, handoff_id: str) -> str:
+def _lapsed_key(code: str) -> str:
+    return f"{BROWSER_LIVE_CODE_LAPSED_PREFIX}{code}"
+
+
+async def mint_live_code(
+    session_id: str, user_id: str, handoff_id: str, conversation_id: str
+) -> str:
     """Create a short code that opens the session for its owner while this handoff waits."""
     ttl = BROWSER_AWAIT_USER_SECONDS
     code = await _CODES.mint(
         LiveCodeRecord(session_id=session_id, user_id=user_id, handoff_id=handoff_id), ttl=ttl
     )
     await redis_cache.client.set(_handoff_key(handoff_id), code, ex=ttl)
+    lapsed = LapsedCodeRecord(
+        conversation_id=conversation_id, user_id=user_id, handoff_id=handoff_id
+    )
+    await redis_cache.client.set(
+        _lapsed_key(code), lapsed.model_dump_json(), ex=ttl + BROWSER_PAUSED_SECONDS
+    )
     return code
+
+
+async def read_lapsed_code(code: str) -> LapsedCodeRecord | None:
+    """Return what code was minted for, whether or not it still opens anything; None once that is forgotten."""
+    raw = await redis_cache.client.get(_lapsed_key(code))
+    return None if raw is None else LapsedCodeRecord.model_validate_json(raw)
 
 
 async def revoke_handoff_live_code(handoff_id: str) -> None:

@@ -18,7 +18,7 @@ import {
 } from "@/features/settings/components/SettingsStates";
 import { postmarksQuery } from "@/features/settings/settings-api";
 import { fileSource } from "@/lib/api";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 const COLUMNS = 3;
 
@@ -26,6 +26,7 @@ const COLUMNS = 3;
 const localDay = (date: string) => new Date(`${date}T00:00:00`);
 
 function Stamp({ postmark }: { postmark: Postmark }) {
+  const styles = useStyles();
   const { city, country, stamp_url, card } = postmark;
   return (
     <View
@@ -50,6 +51,8 @@ function Stamp({ postmark }: { postmark: Postmark }) {
 
 /** A city still to collect; the last one counts every city the sheet leaves out. */
 function BlankStamp({ counts }: { counts: number | null }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.cell}>
       <View style={styles.stamp}>
@@ -63,6 +66,7 @@ function BlankStamp({ counts }: { counts: number | null }) {
 }
 
 export default function PostmarksRoute() {
+  const styles = useStyles();
   const { data, isError, refetch } = useQuery(postmarksQuery);
   const renderStamps = () => {
     if (!data)
@@ -75,7 +79,7 @@ export default function PostmarksRoute() {
     const { blanks, lastCounts } = stampSheet(postmarks.length, total, COLUMNS);
     return (
       <>
-        <BodyText className="px-1 text-sm text-zinc-400">
+        <BodyText className="px-1 text-sm text-ink-muted">
           {postmarks.length === 0
             ? "When a brief arrives as Air Mail, it carries the stamp of the city it was posted from. Your first one lands here."
             : `${postmarks.length} of ${total} cities. Every Air Mail brief carries the stamp of the city it was posted from.`}
@@ -99,7 +103,7 @@ export default function PostmarksRoute() {
   return <SettingsScreen title="Postmarks">{renderStamps()}</SettingsScreen>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   sheet: { flexDirection: "row", flexWrap: "wrap", rowGap: 20 },
   cell: { width: `${100 / COLUMNS}%`, alignItems: "center", gap: 2 },
   stamp: {
@@ -117,4 +121,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 16,
   },
-});
+}));

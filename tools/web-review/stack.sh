@@ -56,7 +56,7 @@ cmd_api() {
   local tree; tree=$(tree_of before)
   [ -f "$GIT_SOURCE/apps/api/.env" ] || die "no API env at $GIT_SOURCE/apps/api/.env"
   # The source env minus everything that would reach a real third party from a review run.
-  grep -vE '^(POSTHOG_PROJECT_TOKEN|RESEND_API_KEY|RESEND_AUDIENCE_ID|SLACK_DELIVERY_ALERTS_[A-Z_]+|TELEGRAM_BOT_TOKEN|DISCORD_BOT_TOKEN|KAPSO_[A-Z_]+|OPENROUTER_API_KEY|GOOGLE_API_KEY|DEV_AUTH_BYPASS_EMAIL|WORKOS_[A-Z_]+)=' \
+  grep -vE '^(POSTHOG_PROJECT_TOKEN|RESEND_API_KEY|SLACK_DELIVERY_ALERTS_[A-Z_]+|TELEGRAM_BOT_TOKEN|DISCORD_BOT_TOKEN|KAPSO_[A-Z_]+|OPENROUTER_API_KEY|GOOGLE_API_KEY|DEV_AUTH_BYPASS_EMAIL|WORKOS_[A-Z_]+)=' \
     "$GIT_SOURCE/apps/api/.env" > "$tree/apps/api/.env"
   # The bypass never calls WorkOS, but settings refuse to boot without its keys.
   printf 'WORKOS_API_KEY=review-unused\nWORKOS_CLIENT_ID=review-unused\nWORKOS_COOKIE_PASSWORD=review-unused-cookie-password-32chars-min\n' >> "$tree/apps/api/.env"
@@ -68,7 +68,7 @@ cmd_api() {
   (cd "$tree" && LLM_STUB_PORT=$STUB_PORT exec .venv/bin/python tools/llm-stub/server.py > "$RUN/stub.log" 2>&1) & echo $! > "$RUN/stub.pid"
   (
     cd "$tree/apps/api"
-    export ENV=development DEV_AUTH_BYPASS_EMAIL="$REVIEW_USER" GAIA_SIM_MODE=1 \
+    export ENV=development DEV_AUTH_BYPASS_EMAIL="$REVIEW_USER" GAIA_SIM_MODE=1 ENABLE_ACCOUNT_DELETION=true \
       OPENROUTER_BASE_URL="http://127.0.0.1:$STUB_PORT/api/v1" \
       HOST="http://localhost:$API_PORT" FRONTEND_URL="http://localhost:$(web_port before)"
     # The rate limiter keys on the client address; browser.mjs gives every page load its own (X-Forwarded-For),

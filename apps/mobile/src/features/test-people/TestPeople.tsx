@@ -1,15 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { toast } from "sonner-native";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { signInAsTestPerson, TEST_PEOPLE, type TestPersonId } from "./people";
 
 interface Choice {
@@ -19,6 +13,8 @@ interface Choice {
 
 /** GAIA Dev's list of made-up people: a tap signs in as one, "Start over" makes them new first. */
 export function TestPeople() {
+  const colors = useColors();
+  const styles = useStyles();
   const router = useRouter();
   const signIn = useMutation({
     mutationFn: ({ id, startOver }: Choice) =>
@@ -75,12 +71,12 @@ export function TestPeople() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   list: {
     borderRadius: 16,
     borderCurve: "continuous",
     paddingVertical: 10,
-    backgroundColor: "rgba(24,24,27,0.82)",
+    backgroundColor: colors.card,
   },
   heading: {
     paddingHorizontal: 16,
@@ -104,6 +100,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   again: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16 },
-  againLabel: { color: colors.accent, fontFamily: fonts.medium, fontSize: 14 },
+  againLabel: {
+    color: colors.accentText,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+  },
   pressed: { opacity: 0.6 },
-});
+}));

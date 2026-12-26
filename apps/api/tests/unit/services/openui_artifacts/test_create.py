@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Iterator
 from datetime import date
 import hashlib
-from typing import Any, get_args
+from typing import get_args
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
@@ -30,6 +30,7 @@ from shared.py.analytics.catalog.artifacts import (
     ArtifactFailureReasonName,
     ArtifactKindName,
 )
+from tests._harness.waits import never
 from tests.helpers import captured_wide_event, last_await
 
 _SVC = "app.services.openui_artifacts.create"
@@ -315,10 +316,6 @@ async def test_a_refusal_keeps_the_whole_request_in_the_log_for_reading(
 async def test_a_generation_past_its_time_limit_fails_as_a_timeout(
     capture: MagicMock, repo: MagicMock
 ) -> None:
-    async def never(*_: Any) -> GeneratedReply:
-        await asyncio.sleep(30)
-        raise AssertionError("unreachable")
-
     with (
         patch(f"{_SVC}.ARTIFACT_GENERATION_TIMEOUT_SECONDS", 0.05),
         patch(f"{_SVC}.write_program", never),

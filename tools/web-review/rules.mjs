@@ -83,7 +83,9 @@ export function collect(scopeSelector) {
 
     if (el.tagName === "svg") {
       const opacity = faint(el);
-      if (!off && rect.width <= 64) icons.push({ cls: name(el), text: label(el.closest("a,button,li,[role]") ?? el), ...place(rect), colour: rgba(style.color), opacity });
+      // In a button an icon is the colour of its words; a sidebar row is a menu item, so its icon keeps the full one.
+      const isWorded = Boolean(el.closest(".button:not(.gaia-nav-row)"));
+      if (!off && rect.width <= 64) icons.push({ cls: name(el), text: label(el.closest("a,button,li,[role]") ?? el), ...place(rect), colour: rgba(style.color), opacity, isWorded });
       continue;
     }
 
@@ -214,7 +216,7 @@ export function judge(found, picture, theme, { hovered = false } = {}) {
   for (const shadow of found.shadows) say("a shadow", shadow, "");
   for (const icon of found.icons) {
     if (!hovered && icon.opacity < FULL_STRENGTH) say("a faded icon", icon, icon.opacity.toFixed(2));
-    const pair = found.darkened.find(([word, bright]) => apart(word.slice(0, 3), bright.slice(0, 3)) > 8 && apart(word.slice(0, 3), icon.colour.slice(0, 3)) <= 1);
+    const pair = !icon.isWorded && found.darkened.find(([word, bright]) => apart(word.slice(0, 3), bright.slice(0, 3)) > 8 && apart(word.slice(0, 3), icon.colour.slice(0, 3)) <= 1);
     if (pair) say("an icon wears the word's darker shade", icon, hex(icon.colour.slice(0, 3)));
   }
   for (const mark of found.marks) {

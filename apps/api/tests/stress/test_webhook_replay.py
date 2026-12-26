@@ -37,6 +37,7 @@ from app.services.payments.payment_webhook_service import payment_webhook_servic
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.composio_webhook_worker import build_composio_webhook_worker
 from app.workers.tasks import composio_webhook_tasks
+from tests._harness.waits import quiet
 from tests.composio_webhook_queue import webhook_queue
 
 pytestmark = pytest.mark.stress
@@ -216,7 +217,7 @@ class TestComposioWebhookBurst:
             nonlocal running, busiest
             running += 1
             busiest = max(busiest, running)
-            await asyncio.sleep(0.001)
+            await quiet()
             running -= 1
             handled.release()
 

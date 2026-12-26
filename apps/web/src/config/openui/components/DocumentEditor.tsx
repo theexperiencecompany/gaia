@@ -97,12 +97,11 @@ function ToolbarButton({
 }: Readonly<ToolbarButtonProps>) {
   return (
     <GaiaButton
-      variant={active ? "default-solid" : "ghost"}
+      variant={active ? "default-soft" : "ghost"}
       size="sm"
       onPress={() => onClick()}
       tone={active ? "ink" : "muted"}
       hoverTone="ink"
-      shape="sm"
       inset="tight"
       className="h-7 min-w-7 text-xs font-semibold transition-colors duration-100"
     >
@@ -196,11 +195,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
             onPress={copyAsMarkdown}
             aria-label={copied ? "Copied" : "Copy as Markdown"}
           >
-            {copied ? (
-              <Tick01Icon size={14} className="text-success" />
-            ) : (
-              <Copy01Icon size={14} />
-            )}
+            {copied ? <Tick01Icon size={14} /> : <Copy01Icon size={14} />}
           </GaiaButton>
 
           {/* Divider */}
@@ -221,11 +216,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
                 tone={copied ? "default" : "muted"}
                 aria-label="Copy options"
               >
-                <ChevronDown
-                  width={12}
-                  height={12}
-                  className={copied ? "text-success" : undefined}
-                />
+                <ChevronDown width={12} height={12} />
               </GaiaButton>
             </DropdownTrigger>
             <Dropdown.Popover placement="bottom end">

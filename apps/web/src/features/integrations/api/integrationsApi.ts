@@ -5,7 +5,6 @@ import { getElectronAPI } from "@/lib/electron/api";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
 import type {
   AddIntegrationOutcome,
-  CommunityIntegration,
   ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
   IntegrationConnectOptions,
@@ -187,17 +186,6 @@ export const integrationsApi = {
     }),
 
   /**
-   * Get community integrations for the public marketplace
-   */
-  getCommunityIntegrations: (params?: {
-    sort?: "popular" | "recent" | "name";
-    category?: string;
-    limit?: number;
-    offset?: number;
-    search?: string;
-  }) => api.get("/api/v1/integrations/community", { query: params }),
-
-  /**
    * Get public integration details by integration ID (no auth required)
    */
   getPublicIntegration: (integrationId: string) =>
@@ -252,34 +240,6 @@ export const integrationsApi = {
     }
 
     return response;
-  },
-
-  /**
-   * Get native (platform) integrations for the public marketplace.
-   * Fetches from the public /integrations/config endpoint and normalizes
-   * to CommunityIntegration shape for card/list compatibility.
-   */
-  getNativeIntegrations: async (): Promise<CommunityIntegration[]> => {
-    const response = await integrationsApi.getIntegrationConfig();
-    return response.integrations
-      .filter((i) => i.source === "platform" && i.available !== false)
-      .sort((a, b) => (b.displayPriority ?? 0) - (a.displayPriority ?? 0))
-      .map((i) => ({
-        integrationId: i.id,
-        slug: i.slug,
-        name: i.name,
-        description: i.description,
-        category: i.category,
-        // The config endpoint carries no icon or tool list; cards resolve the
-        // icon by slug and the tool list is fetched per integration on demand.
-        iconUrl: null,
-        cloneCount: 0,
-        toolCount: 0,
-        tools: [],
-        publishedAt: null,
-        creator: null,
-        source: "platform" as const,
-      }));
   },
 
   /**

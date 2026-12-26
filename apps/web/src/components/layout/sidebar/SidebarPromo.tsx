@@ -5,7 +5,6 @@ import { CancelIcon, ZapIcon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import type { PaywallCopy } from "@/features/pricing/constants";
 
 const STORAGE_KEY = "sidebar-promo-collapsed:v1";
@@ -55,7 +54,6 @@ export function SidebarPromo({
             <div className="font-medium text-sm">{copy.heading}</div>
             <GaiaButton
               aria-label="Dismiss"
-              shape="pill"
               isIconOnly
               variant="ghost"
               size="sm"
@@ -78,14 +76,15 @@ export function SidebarPromo({
         </>
       )}
 
-      <RaisedButton
-        className={`w-full ${isCollapsed ? "" : "mt-2"}`}
-        size={"sm"}
-        onClick={onUpgrade}
+      <GaiaButton
+        fullWidth
+        className={isCollapsed ? undefined : "mt-2"}
+        size="sm"
+        onPress={onUpgrade}
       >
         <ZapIcon fill="currentColor" width={17} height={17} />
         {copy.cta}
-      </RaisedButton>
+      </GaiaButton>
     </div>
   );
 }

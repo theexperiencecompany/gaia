@@ -59,7 +59,7 @@ export function TriggerConnectionPrompt({
         </p>
       </div>
       <GaiaButton
-        variant="accent-soft"
+        variant="primary"
         size="sm"
         className="shrink-0"
         onPress={() => connectIntegration(integration.id)}

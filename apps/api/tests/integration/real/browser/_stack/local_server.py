@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-import time
 
 from starlette.types import ASGIApp
 import uvicorn
 
+from tests._harness.waits import until
 from tests.integration.real.browser._stack.tls import FixtureTls
 
 #: How long a local server gets to bind its port before the stack gives up on it.
 _START_SECONDS = 30.0
-_POLL_SECONDS = 0.05
 _STOP_GRACE_SECONDS = 5
 
 
@@ -47,15 +46,16 @@ async def serve_locally(
     )
     server = uvicorn.Server(config)
     task = asyncio.create_task(server.serve())
-    deadline = time.monotonic() + _START_SECONDS
-    while not server.started:
+
+    def serving() -> bool:
         if task.done():
             task.result()
             raise RuntimeError(f"{name} on port {port} exited before it started serving")
-        if time.monotonic() > deadline:
-            task.cancel()
-            raise RuntimeError(
-                f"{name} did not start serving on port {port} within {_START_SECONDS}s"
-            )
-        await asyncio.sleep(_POLL_SECONDS)
+        return server.started
+
+    try:
+        await until(serving, f"{name} serving on port {port}", within=_START_SECONDS)
+    except AssertionError:
+        task.cancel()
+        raise
     return LocalServer(name=name, port=port, server=server, task=task)

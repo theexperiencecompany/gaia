@@ -1,7 +1,7 @@
-"""Skip predicates for nurture steps: True means the user already does the taught thing.
+"""Nurture predicates: skip ones (True means the user already does the taught thing) and requirements.
 
-All predicates are async so SKIP_PREDICATES stays a uniform awaitable map,
-even for the few that only read the already-fetched user document.
+All are async so both maps stay uniform, even for the few that only read the
+already-fetched user document.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -14,6 +14,7 @@ from app.models.user_models import UserDocument
 from app.services.oauth.oauth_service import check_multiple_integrations_status
 from app.services.platform_link_service import linked_platforms_of
 from app.services.system_workflows.registry import UNLISTED_KEYS
+from shared.py.analytics.catalog.onboarding import OnboardingStep
 
 _TODOS_IN_USE_THRESHOLD = 5
 
@@ -56,6 +57,33 @@ async def has_workflow(user: UserDocument) -> bool:
 async def linked_platform(user: UserDocument) -> bool:  # NOSONAR python:S7503
     """Return True once the user linked any chat platform (WhatsApp/Telegram/Slack/Discord)."""
     return bool(linked_platforms_of(user))
+
+
+async def reached_price(user: UserDocument) -> bool:  # NOSONAR python:S7503
+    """Return True once the wizard showed the user the price."""
+    return bool(user.onboarding and OnboardingStep.PAYWALL_REACHED in user.onboarding.steps_reached)
+
+
+async def stopped_in_questions(user: UserDocument) -> bool:  # NOSONAR python:S7503
+    """Return True when some answers are saved but the last question never was."""
+    onboarding = user.onboarding
+    if onboarding is None or onboarding.completed:
+        return False
+    if OnboardingStep.QUESTIONS_ANSWERED in onboarding.steps_reached:
+        return False
+    return bool(onboarding.preferences and onboarding.preferences.profession)
+
+
+async def used_gaia(user: UserDocument) -> bool:
+    """Return True once the user typed a message to GAIA, from any surface."""
+    return await conversation_repository.has_sent_message(user.id)
+
+
+REQUIREMENTS: Mapping[str, Callable[[UserDocument], Awaitable[bool]]] = {
+    "stopped_in_questions": stopped_in_questions,
+    "reached_price": reached_price,
+    "used_gaia": used_gaia,
+}
 
 
 SKIP_PREDICATES: Mapping[str, Callable[[UserDocument], Awaitable[bool]]] = {

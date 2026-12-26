@@ -11,6 +11,7 @@ as the real bot is, so the browser stack runs one stack at a time per broker.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from pathlib import Path
 import secrets
@@ -65,6 +66,7 @@ class SimBot:
         self._read_at = 0
         self._chats: dict[str, Transcript] = {}
         self._tail: asyncio.Task[None] | None = None
+        self._stopping = asyncio.Event()
         self._env = child_environment(
             {
                 "GAIA_API_URL": api_url,
@@ -117,11 +119,11 @@ class SimBot:
                 return False
 
         await process.wait_until(answers, f"served gaia-sim on {self._control}")
-        self._tail = asyncio.create_task(self._read_forever())
+        self._tail = asyncio.create_task(self._read_until_stopped())
 
     async def stop(self) -> None:
         if self._tail is not None:
-            self._tail.cancel()
+            self._stopping.set()
             await asyncio.gather(self._tail, return_exceptions=True)
         if self.process is not None:
             self.process.stop()
@@ -169,10 +171,11 @@ class SimBot:
             queue = await channel.declare_queue(_OUTBOUND, passive=True)
             return not queue.declaration_result.message_count
 
-    async def _read_forever(self) -> None:
-        while True:
+    async def _read_until_stopped(self) -> None:
+        while not self._stopping.is_set():
             self._read_new()
-            await asyncio.sleep(_POLL_SECONDS)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stopping.wait(), _POLL_SECONDS)
 
     def _read_new(self) -> None:
         """Apply every whole line the bot appended since the last read."""

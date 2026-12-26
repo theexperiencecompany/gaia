@@ -38,6 +38,9 @@ override-dependencies = [
   "opentelemetry-exporter-otlp>=1.45.2",
 ]
 constraint-dependencies = [
+  # Before 1.31 loading a model holds the GIL, so even from a thread it froze every chat of a
+  # self-hosted server for seconds.
+  "onnxruntime>=1.31.0",
   "aiohttp>=3.14.4",
   "anyio>=4.14.2",
   "soupsieve>=4.0",
@@ -151,6 +154,7 @@ ignore_names = [
   "reclassify_all", # rescore CLI surface consumed only by unit tests (vulture excludes tests)
   "render_by_suite",  # rescore report helper consumed only by unit tests (vulture excludes tests)
   "contract_failures",  # prompt-contract API consumed only by test_prompt_contracts.py (vulture excludes tests)
+  "crawl",  # crawl4ai's strategy hook, called by AsyncWebCrawler (app/utils/crawl_browser_run.py)
   "reset_captured_loop",  # server-loop test cleanup consumed only by unit tests (vulture excludes tests)
   "downgrade",      # Alembic revision entry point, called by name by `alembic downgrade`
 ]

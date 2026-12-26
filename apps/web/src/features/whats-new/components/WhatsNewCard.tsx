@@ -68,7 +68,6 @@ export function WhatsNewCard() {
         />
         {/* Dismiss button */}
         <GaiaButton
-          shape="pill"
           isIconOnly
           variant="inset"
           size="sm"

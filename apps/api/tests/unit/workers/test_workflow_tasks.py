@@ -76,8 +76,10 @@ from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.links.placeholders import link_placeholder
 from app.services.links.urls import build_url
 from app.services.notification.orchestrator import Notified
+from app.services.scheduler_metrics import ScheduledTaskKind, ScheduledTaskOutcome
 from app.services.workflow.conversation_service import build_selected_workflow_data
 from app.services.workflow.execution_service import (
+    PlaybookFallbackFailed,
     WorkflowFireInterrupted,
     WorkflowFireTimedOut,
     WorkflowRunContinues,
@@ -120,7 +122,7 @@ from shared.py.analytics.context import (
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from shared.py.wide_events import WorkflowContext
-from tests.helpers import UNKNOWN_USER_ID, last_await, users_get
+from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, last_await, users_get
 from tests.workflow_run_ledger import RunLedger
 
 #: An owner id that names no GAIA user.
@@ -1695,6 +1697,57 @@ class TestExecuteWorkflowByIdNotifications:
         assert complete.await_args.kwargs["status"] == "failed"
         assert complete.await_args.kwargs["conversation_id"] == "conv_wf"
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize("after_a_replay", [False, True])
+    async def test_a_run_the_user_stopped_is_recorded_stopped_and_tells_them_nothing(
+        self, ctx, after_a_replay: bool
+    ) -> None:
+        """GAIA confirmed the stop where they asked for it, so a "failed" notice contradicted it."""
+        workflow = _make_workflow()
+        error: Exception = WorkflowTurnFailed(
+            "stopped", conversation_id="conv_wf", trace=[], stopped=True
+        )
+        if after_a_replay:
+            error = PlaybookFallbackFailed(error, conversation_id="conv_wf", trace=[])
+        p_sched, p_chat, p_create, p_complete = self._make_error_patches(workflow, error)
+        with (
+            p_sched,
+            p_chat,
+            p_create,
+            p_complete as complete,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock) as told,
+        ):
+            result = await execute_workflow_by_id(ctx, workflow.id)
+
+        assert result == f"Workflow {workflow.id} stopped by the user"
+        told.assert_not_awaited()
+        closed = complete.await_args.kwargs
+        assert (closed["status"], closed["end_reason"]) == ("stopped", RunEndReason.STOPPED_BY_USER)
+        assert (closed["summary"], closed["error_message"]) == (
+            workflow_tasks.RUN_STOPPED_SUMMARY,
+            None,
+        )
+        assert closed["conversation_id"] == "conv_wf"
+
+    async def test_a_scheduled_run_the_user_stopped_counts_as_no_failure(self, ctx) -> None:
+        workflow = _make_workflow()
+        error = WorkflowTurnFailed("stopped", conversation_id="conv_wf", trace=[], stopped=True)
+        p_sched, p_chat, p_create, p_complete = self._make_error_patches(workflow, error)
+        with (
+            p_sched,
+            p_chat,
+            p_create,
+            p_complete,
+            patch("app.workers.tasks.workflow_tasks.tell_user", new_callable=AsyncMock),
+            patch("app.workers.tasks.workflow_tasks.observe_scheduled_fire") as counted,
+            patch("app.workers.tasks.workflow_tasks._rearm_quietly", new_callable=AsyncMock) as arm,
+        ):
+            await execute_workflow_by_id(ctx, workflow.id, {"trigger_type": "schedule"})
+
+        counted.assert_called_once_with(ScheduledTaskKind.WORKFLOW, ScheduledTaskOutcome.STOPPED)
+        # Its schedule goes on: only this run was stopped.
+        arm.assert_awaited_once()
+
     async def test_notification_failure_during_error_is_swallowed(self, ctx):
         """If notification_service.notify fails during error handling, the exception is swallowed and the error result is still returned."""
         workflow = _make_workflow()
@@ -2533,6 +2586,7 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
                 execution_id="exec_1",
                 status="failed",
                 end_reason=RunEndReason.TIMED_OUT,
+                summary=None,
                 error_message=reason,
                 conversation_id=None,
                 trace=None,
@@ -2922,6 +2976,19 @@ class TestAFireWhoseRunOutlivedItsJob:
             record=failed,
         )
         seams["_record_success"].assert_not_awaited()
+
+    async def test_a_fire_the_user_stopped_while_it_continued_is_no_failure(
+        self, seams: dict[str, Any]
+    ) -> None:
+        stopped = WorkflowTurnFailed("stopped", conversation_id="conv_wf", trace=[], stopped=True)
+        seams["_finish_chat_fire"].side_effect = stopped
+
+        async with captured_wide_event() as event:
+            result = await continue_workflow_fire({}, self._wait())
+
+        assert result == "Workflow wf_morning stopped by the user after continuing"
+        assert last_await(seams["_record_execution_failure"]).kwargs == {"record": stopped}
+        assert not event.get("warnings") and not event.get("errors")
 
     def _batched_wait(self) -> FireWait:
         wait = self._wait()

@@ -2,10 +2,10 @@
   "slug": "clockify",
   "name": "Clockify",
   "domain": "clockify.me",
-  "tagline": "Free time tracker for teams and project billing",
-  "description": "Clockify is a free time tracking tool for teams, offering timesheets, project tracking, and billing reports. GAIA goes beyond time logging to proactively manage your tasks, email, and workflows with AI.",
+  "tagline": "Time tracker for teams and project billing",
+  "description": "Clockify is a time tracking tool for teams with timesheets, project tracking, billing reports and a free plan for up to 5 users. GAIA manages your tasks, email and workflows with AI.",
   "metaTitle": "Clockify Alternative: Clockify vs GAIA for Time and Tasks",
-  "metaDescription": "Clockify tracks time you log by hand. GAIA creates tasks from email, manages your calendar, and runs workflows. See how pricing compares.",
+  "metaDescription": "Clockify tracks time and timesheets for teams. GAIA creates tasks from email, manages your calendar and runs workflows. See how they compare.",
   "keywords": [
     "clockify alternative",
     "gaia vs clockify",
@@ -16,37 +16,37 @@
     "source-available clockify alternative",
     "clockify replacement {{CURRENT_YEAR}}"
   ],
-  "intro": "Clockify earned its massive user base by being genuinely free — unlimited users, unlimited projects, and no credit card required. For small teams and freelancers who need to track billable hours without paying per seat, it fills a gap that more expensive tools leave open. Its time sheet views, project reports, and basic invoicing capabilities make it a practical choice for straightforward time-tracking needs.\n\nBut Clockify, like most time trackers, is fundamentally reactive. It records what you tell it to record. It does not read your inbox to surface action items, automatically schedule tasks around your meetings, monitor your GitHub or Jira activity to understand project health, or automate the follow-up work that consumes so much of a knowledge worker's day. Every entry is manual, and the intelligence in your workflow remains locked inside your own head.\n\nGAIA approaches the problem differently. It is a proactive AI assistant that connects to the tools your team already uses — Gmail, Slack, Google Calendar, GitHub, Linear, Notion — and actively manages the work flowing through them. It creates tasks from emails, prepares meeting briefings, notifies you of blockers before they escalate, and runs multi-step workflows without manual intervention. Unlike Clockify, hosted GAIA is a paid plan (${{PRO_MONTHLY_PRICE}}/month), though it can be self-hosted free for non-commercial use (plus your own model API costs). Unlike Clockify, it does not just track your work — it helps you do it.",
+  "intro": "Clockify built its large user base on a generous free plan. Since 2026 that free Clockify plan covers up to 5 users, with unlimited time tracking. For small teams and freelancers who need to track hours, it is still an easy place to start. Its timesheet views and project reports, with invoicing on paid plans, make it a practical choice for straightforward time-tracking needs.\n\nBut Clockify, like most time trackers, is built around recording time. Its site does not list inbox triage, automatic scheduling of tasks around meetings, or cross-tool follow-up work. It does offer an auto tracker and an MCP server for AI agents.\n\nGAIA approaches the problem differently. It is a proactive AI assistant that connects to the tools your team already uses, such as Gmail, Slack, Google Calendar, GitHub, Linear and Notion, and actively manages the work flowing through them. It creates tasks from emails, prepares meeting briefings and runs multi-step workflows. Hosted GAIA is a paid plan (${{PRO_MONTHLY_PRICE}}/month), though it can be self-hosted free for non-commercial use (plus your own model API costs). It does not just track your work, it helps you do it.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive AI assistant that manages tasks, calendar, email, and workflows across your tools",
-      "competitor": "Free time tracker for logging hours against projects and clients"
+      "competitor": "Time tracker for projects and clients, with a free Clockify plan for up to 5 users"
     },
     {
       "feature": "Time entry",
       "gaia": "Focused on task execution and workflow automation rather than manual time logging",
-      "competitor": "One-click timer, manual entry, and automatic browser extension tracking"
+      "competitor": "Timer, manual entry, timesheet, calendar and an auto tracker for apps and websites"
     },
     {
       "feature": "Task management",
       "gaia": "AI auto-creates and prioritizes tasks from emails, Slack, and tool activity",
-      "competitor": "Basic task list per project; no AI prioritization"
+      "competitor": "Tasks under projects; its MCP server lets AI agents track time and pull reports"
     },
     {
       "feature": "Email integration",
       "gaia": "Reads inbox, creates tasks, drafts replies, and triages automatically",
-      "competitor": "No email integration"
+      "competitor": "Track time from emails in Gmail; no inbox triage listed"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Full Google Calendar sync: schedules work blocks, preps briefings, creates events",
-      "competitor": "Calendar view of time entries; no scheduling capability"
+      "competitor": "Calendar view with Google and Outlook events; paid plans add team scheduling"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step cross-tool workflows triggered by emails, events, and tool activity",
-      "competitor": "No workflow automation; Zapier/webhook integrations only"
+      "competitor": "Zapier, webhooks, an API and an MCP server; no built-in workflow builder listed"
     },
     {
       "feature": "Team collaboration",
@@ -66,7 +66,7 @@
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free plan and paid plans available; per-seat pricing."
+      "competitor": "A free Clockify plan for up to 5 users, then paid per-seat plans"
     }
   ],
   "gaiaAdvantages": [
@@ -75,18 +75,18 @@
     "Deep integrations with intelligent cross-tool orchestration",
     "Source-available (PolyForm Noncommercial) and free to self-host for non-commercial use",
     "Unified inbox, calendar, and task management in one assistant",
-    "Flat ${{PRO_MONTHLY_PRICE}}/month hosted plan with no per-seat pricing"
+    "One hosted plan at ${{PRO_MONTHLY_PRICE}}/month per person"
   ],
   "competitorAdvantages": [
-    "Genuinely unlimited free plan with no per-user charges",
+    "A free Clockify plan with unlimited time tracking for up to 5 users",
     "Comprehensive billable hour tracking with client invoicing",
     "Established team timesheet approval workflows"
   ],
-  "verdict": "Choose Clockify if your team needs free, structured billable hour tracking with team timesheets and project billing reports. Choose GAIA if you want an AI assistant that proactively manages your workflow — creating tasks, scheduling work, and automating cross-tool handoffs that Clockify was never designed to handle.",
+  "verdict": "Choose Clockify if your team needs structured time tracking with team timesheets and billing reports, with a free Clockify plan for up to 5 users. Choose GAIA if you want an AI assistant that proactively manages your workflow, creating tasks, scheduling work, and automating cross-tool handoffs that Clockify was never designed to handle.",
   "faqs": [
     {
       "question": "How does GAIA's pricing compare to Clockify's free plan?",
-      "answer": "Clockify's free plan is generous for unlimited users tracking time, while hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for non-commercial use (plus your own model API costs) with full data ownership. The price buys AI-powered task management, email integration, and workflow automation that Clockify does not offer at any price."
+      "answer": "The free Clockify plan covers up to 5 users with unlimited time tracking. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting is free for non-commercial use (plus your own model API costs). GAIA's price buys AI task management, email triage and cross-tool workflows, which Clockify does not list."
     },
     {
       "question": "Can GAIA replace Clockify for team time tracking?",
@@ -94,11 +94,11 @@
     },
     {
       "question": "Does GAIA integrate with Clockify?",
-      "answer": "GAIA connects to the productivity and communication tools where your work originates — Gmail, Slack, GitHub, Linear, Notion, and more. It can help reduce the need for manual time entry by automating the workflow Clockify is used to track."
+      "answer": "A direct Clockify connection is not built into GAIA, although Clockify offers its own MCP server for AI agents. GAIA connects to Gmail, Slack, GitHub, Linear, Notion and more, where your work originates."
     },
     {
       "question": "Is GAIA source-available?",
-      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can self-host it free for non-commercial use (plus your own model API costs) with complete control over your data and infrastructure. Clockify is a proprietary SaaS product with no self-hosting option."
+      "answer": "Yes. GAIA is source-available (PolyForm Noncommercial) on GitHub. You can self-host it free for non-commercial use (plus your own model API costs) running on your own server with the AI model you choose. Clockify is a proprietary SaaS product with no self-hosting option."
     },
     {
       "question": "Which is better for remote teams — Clockify or GAIA?",

@@ -1149,3 +1149,43 @@ def test_numbering_starts_over_once_no_approval_is_open() -> None:
         ]
     )
     assert numbers == [1, 1]
+
+
+# ---- what a conversation has going, by the entry behind it ----
+
+
+def _handed_off(task_id: str, cause: int) -> WorkStarted:
+    return WorkStarted(id=f"work:{task_id}", task_id=task_id, cause_through=cause, cause_from=cause)
+
+
+@pytest.mark.parametrize(
+    ("entries", "since"),
+    [
+        ([], None),
+        ([user("u1"), *replied("r", ["u1"], 1)], None),
+        ([notice("n"), fired("f")], 2),
+        ([notice("n"), fired("f"), _handed_off("t1", 2)], 2),
+        # Its result waits to be told: the run goes by its cause still, not by its own end.
+        ([notice("n"), fired("f"), _handed_off("t1", 2), finished("w", "t1")], 2),
+        ([_handed_off("t1", 0)], 1),
+    ],
+    ids=["empty", "answered", "fired", "working", "reporting", "work-opens-the-log"],
+)
+def test_a_conversation_goes_by_the_entry_behind_its_oldest_unfinished_work(
+    entries: list[Entry], since: int | None
+) -> None:
+    state, _ = fold(entries)
+
+    assert state.going_since == since
+
+
+def test_newer_work_never_hides_the_older_one_still_going() -> None:
+    state, _ = fold([user("u1"), _handed_off("t1", 1), user("u2"), _handed_off("t2", 3)])
+
+    assert state.going_since == 1
+
+
+def test_a_stopped_conversation_has_nothing_going() -> None:
+    state, _ = fold([fired("f"), _handed_off("t1", 1), stop("s")])
+
+    assert state.going_since is None

@@ -13,6 +13,7 @@ import {
   hairlineVariants,
   modalVariants,
 } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
 import { tabsVariants } from "@/components/shared/tabsVariants";
@@ -195,7 +196,7 @@ export const IntegrationInstructionsModal = ({
               </div>
             </Modal.Header>
 
-            <Modal.Body className="gap-3">
+            <Modal.Body className="flex flex-col gap-3">
               <Tabs
                 selectedKey={tab}
                 onSelectionChange={(key) => setTab(String(key))}
@@ -262,10 +263,12 @@ export const IntegrationInstructionsModal = ({
                         extraLinkProtocols={MENTION_PROTOCOLS}
                       />
                     ) : (
-                      <p className="py-12 text-center text-sm text-ink-faint">
-                        Nothing to preview yet. Switch to Write and add some
-                        guidance.
-                      </p>
+                      <EmptyState
+                        size="card"
+                        pose="pen"
+                        title="Nothing to preview yet"
+                        description="Switch to Write and tell GAIA how to use this app."
+                      />
                     )}
                   </div>
                 </Tabs.Panel>

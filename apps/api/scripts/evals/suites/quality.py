@@ -48,7 +48,7 @@ from opik.evaluation.metrics.base_metric import BaseMetric
 import yaml
 
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
-from scripts.evals.core.dev_users import grant_pro
+from scripts.evals.core.dev_users import provision
 from scripts.evals.core.gates import (
     ExtraGates,
     dispatched_gate,
@@ -68,6 +68,7 @@ from scripts.evals.core.prompt_gates import PROMPT_GATES
 from scripts.evals.core.providers import EvalConfig, ProviderConfig, judge_model
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.scorers import (
+    EXECUTOR_HANDOFF_TOOL,
     NOTHING_TO_INSPECT,
     BubbleBoundary,
     CommunicateGate,
@@ -81,7 +82,6 @@ from scripts.evals.core.types import Case, CaseRun, ProviderError
 from shared.py.conversation_wire import ToolDataEntry
 
 DEV_API_BASE = os.environ.get("EVALS_DEV_API_BASE", "http://localhost:9460")
-DEV_USERS_URL = f"{DEV_API_BASE}/api/v1/dev/users"
 DEV_USER_HEADER = "X-Dev-User"
 TURN_SEPARATOR = "\n---\n"
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "quality"
@@ -130,6 +130,10 @@ REACTION_KIND = "reaction"
 
 def turn_record(turn: Turn) -> TurnRecord:
     """Reduce a live turn into the record the suite gates on, with a compact journal for raw."""
+    calls = called_tools(turn.tool_data)
+    if turn.delegated:
+        # The hand-off itself sends no card; the work it started is what the wire shows.
+        calls.insert(0, {"name": EXECUTOR_HANDOFF_TOOL, "args": {}})
     raw: list[dict[str, Any]] = [{"type": "frame_kinds", "kinds": turn.frame_kinds}]
     raw.extend(_tool_data_summary(entry) for entry in turn.tool_data)
     if turn.follow_up_actions is not None:
@@ -141,7 +145,7 @@ def turn_record(turn: Turn) -> TurnRecord:
     return {
         "text": "" if turn.is_empty else turn.reply,
         "delivered": turn.delivered,
-        "tool_calls": called_tools(turn.tool_data),
+        "tool_calls": calls,
         "follow_up_actions": turn.follow_up_actions,
         "error": turn.error,
         "reaction": turn.reaction,
@@ -219,7 +223,7 @@ class ChatTransport:
                 asyncio.timeout(deadline),
                 httpx.AsyncClient(timeout=self._timeout) as client,
             ):
-                email = await self._mint_user(client, provider, self.case_email(case))
+                email = await self._mint_user(provider, self.case_email(case))
                 client.headers[DEV_USER_HEADER] = email
                 for turn_text in turns:
                     turn = await self._stream_turn(client, conversation_id, turn_text)
@@ -293,26 +297,12 @@ class ChatTransport:
         """
         return f"delivered+{self.user_prefix}-{case.id[:40]}-{uuid.uuid4().hex[:8]}@resend.dev"
 
-    async def _mint_user(
-        self, client: httpx.AsyncClient, provider: ProviderConfig, email: str
-    ) -> str:
-        """Create this case's user and return it, rather than storing on self.
-
-        One transport instance serves every case in a run, so storing the
-        identity on self let a concurrent case overwrite it mid-run, sending
-        another case's turn to a conversation it did not own.
-        """
-        resp = await client.post(DEV_USERS_URL, json={"email": email})
-        if resp.status_code not in (200, 201):
-            raise ProviderError(
-                provider.name,
-                f"dev users endpoint failed: HTTP {resp.status_code}: {(resp.text or '')[:200]}",
-            )
-        # GAIA is paid only: a user on no plan is answered with a 402.
+    async def _mint_user(self, provider: ProviderConfig, email: str) -> str:
+        """Provision this case's Pro user and return it, since one instance serves concurrent cases."""
         try:
-            await grant_pro(client, DEV_API_BASE, email)
-        except httpx.HTTPStatusError as e:
-            raise ProviderError(provider.name, f"dev Pro grant failed: {e}") from e
+            await provision(DEV_API_BASE, email)
+        except Exception as e:
+            raise ProviderError(provider.name, f"dev user provisioning failed: {e}") from e
         return email
 
     async def _stream_turn(

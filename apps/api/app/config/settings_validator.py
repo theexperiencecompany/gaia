@@ -218,7 +218,6 @@ class SettingsValidator:
                 name="Resend Email Service",
                 keys=[
                     "RESEND_API_KEY",
-                    "RESEND_AUDIENCE_ID",
                     "EMAIL_UNSUBSCRIBE_SECRET",
                     "EMAIL_FROM",
                 ],
@@ -316,6 +315,16 @@ class SettingsValidator:
                 description="Posthog analytics and event tracking",
                 affected_features="User behavior analytics and event tracking",
                 docs_url="https://posthog.com/docs/api",
+                selfhost_setup=False,
+            )
+        )
+        self.register_group(
+            SettingsGroup(
+                name="Posthog Erasure",
+                keys=["POSTHOG_PERSONAL_API_KEY", "POSTHOG_PROJECT_ID"],
+                description="Deleting a person's analytics when their account is erased",
+                affected_features="Account deletion: no account is erased until this is set",
+                docs_url="https://posthog.com/docs/privacy/data-deletion",
                 selfhost_setup=False,
             )
         )

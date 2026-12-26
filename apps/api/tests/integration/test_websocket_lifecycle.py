@@ -9,7 +9,6 @@ Tests exercise the real WebSocketManager and the real per-pod listener with
 mock WebSocket objects at the I/O boundary.
 """
 
-import asyncio
 import json
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -21,6 +20,7 @@ from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
 from app.core import websocket_broadcast_listener as listener
 from app.core.websocket_manager import WebSocketManager
 from app.db.redis import AsyncRedisCommands, redis_cache
+from tests._harness.waits import listened, until
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -36,6 +36,10 @@ def _make_ws(*, closed: bool = False) -> AsyncMock:
     ws.__hash__ = MagicMock(return_value=id(ws))
     ws.configure_mock(__eq__=lambda self, other: self is other)
     return ws
+
+
+def _frame_ids(ws: AsyncMock) -> list[str]:
+    return [call.args[0]["id"] for call in ws.send_json.await_args_list]
 
 
 # ---------------------------------------------------------------------------
@@ -331,18 +335,22 @@ class TestWebSocketBroadcastFanout:
 
         with patch.object(listener, "websocket_manager", manager):
             listener.websocket_broadcast_listener.start()
-            await asyncio.sleep(0.3)
+            await listened(fake_redis, WEBSOCKET_BROADCAST_CHANNEL)
             try:
-                await manager.broadcast_to_user(USER_A, {"type": "new_notification", "id": "n-123"})
-                for _ in range(40):
-                    if ws.send_json.await_count:
-                        break
-                    await asyncio.sleep(0.05)
-                await asyncio.sleep(0.3)
+                for frame_id in ("n-123", "after"):
+                    await manager.broadcast_to_user(
+                        USER_A, {"type": "new_notification", "id": frame_id}
+                    )
+                # Frames arrive in order, so a second copy of the first would sit between the two.
+                await until(
+                    lambda: _frame_ids(ws)[-1:] == ["after"],
+                    "the later broadcast delivered",
+                    seen=lambda: _frame_ids(ws),
+                )
             finally:
                 await listener.websocket_broadcast_listener.stop()
 
-        ws.send_json.assert_awaited_once_with({"type": "new_notification", "id": "n-123"})
+        assert _frame_ids(ws) == ["n-123", "after"]
 
     async def test_listener_ignores_malformed_and_incomplete_payloads(
         self, manager: WebSocketManager

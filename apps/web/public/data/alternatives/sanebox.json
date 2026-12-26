@@ -5,11 +5,11 @@
   "category": "email",
   "tagline": "The best SaneBox alternative depends on the job: free built-in filters, a bulk inbox cleaner, a new email client, or GAIA to act on the email that matters",
   "painPoints": [
-    "Only filters and organizes email, cannot draft, reply, or take action",
+    "Focused on email: it sorts, reminds and drafts, but does not work across your other apps",
     "Expensive for what is essentially a smart email filter",
-    "No calendar, task, or workflow integration",
+    "No calendar or cross-app workflow integration listed; tasks come from forwarding an email",
     "Works on top of your email client rather than replacing it",
-    "AI filtering requires training over days or weeks to be accurate"
+    "Filtering learns from how you handle mail, so misfiled messages need training by moving them"
   ],
   "metaTitle": "SaneBox Alternatives: Built-In Filters, Cleaners and AI",
   "metaDescription": "SaneBox alternatives by job: Gmail categories or Outlook Focused Inbox for sorting, GAIA when you also want replies drafted, tasks made and meetings scheduled.",
@@ -27,7 +27,7 @@
     "inbox zero AI",
     "email management AI"
   ],
-  "whyPeopleLook": "SaneBox is a paid filtering service that sits on top of your existing mailbox (Gmail, Outlook, iCloud, or any IMAP account). It looks at message headers rather than message bodies, moves low-priority mail into folders such as SaneLater and SaneNews, and sends a digest of what it moved. People look for SaneBox alternatives for three reasons: they want something cheaper or free, they no longer want a separate subscription just for filtering, or they want an assistant that does something with the important email instead of only sorting it. Pick the alternative by which of those you are after.\n\nIf you only want sorting, and want it cheaper: start with what your mailbox already includes at no cost. Gmail's inbox categories (Primary, Promotions, Social, Updates) plus filters, and Outlook's Focused Inbox, cover much of what SaneBox does. Add an unsubscribe pass on the senders you never read and most of the noise is gone.\n\nIf you want a one-off cleanup: inbox cleaners such as Clean Email and Mailstrom group your mail by sender so you can archive, delete, or unsubscribe in bulk, and set rules for future mail from those senders.\n\nIf you are willing to change email apps: Superhuman, Shortwave, Spark, and HEY each sort mail inside their own client, with split inboxes, a smart inbox, or HEY's Screener for first-time senders. The sorting comes with the app you read email in. HEY is its own email service, so it also means a new address.\n\nIf you want the important email handled, not just found: that is where GAIA fits. GAIA connects to Gmail or Outlook, reads the content of each message, and acts on it: it drafts replies, turns requests into todos, puts meetings on your calendar, and sends you a briefing of what needs a decision. A workflow that runs on new Gmail mail can label, summarize, or route messages as they arrive. GAIA does not copy SaneBox's folder training or its IMAP support. If your mail is on iCloud, Yahoo, or another IMAP-only provider, SaneBox works there and GAIA cannot connect.",
+  "whyPeopleLook": "SaneBox is a paid filtering service that sits on top of your existing mailbox (Gmail, Outlook, iCloud, or any IMAP account). It looks at message headers rather than message bodies, moves low-priority mail into folders such as SaneLater and SaneNews, and sends a digest of what it moved. An optional AI Bundle adds drafts and summaries. People look for SaneBox alternatives for three reasons: they want something cheaper or free, they no longer want a separate subscription just for filtering, or they want an assistant that does something with the important email instead of only sorting it. Pick the alternative by which of those you are after.\n\nIf you only want sorting, and want it cheaper: start with what your mailbox already includes at no cost. Gmail's inbox categories (Primary, Promotions, Social, Updates) plus filters, and Outlook's Focused Inbox, cover much of what SaneBox does. Add an unsubscribe pass on the senders you never read and most of the noise is gone.\n\nIf you want a one-off cleanup: inbox cleaners such as Clean Email and Mailstrom group your mail by sender so you can archive, delete, or unsubscribe in bulk, and set rules for future mail from those senders.\n\nIf you are willing to change email apps: Superhuman, Shortwave, Spark, and HEY each sort mail inside their own client, with split inboxes, a smart inbox, or HEY's Screener for first-time senders. The sorting comes with the app you read email in. HEY is its own email service, so it also means a new address.\n\nIf you want the important email handled, not just found: that is where GAIA fits. GAIA connects to Gmail or Outlook, reads the content of each message, and acts on it: it drafts replies, turns requests into todos, puts meetings on your calendar, and sends you a briefing of what needs a decision. A workflow that runs on new Gmail mail can label, summarize, or route messages as they arrive. GAIA does not copy SaneBox's folder training or its IMAP support. If your mail is on iCloud, Yahoo, or another IMAP-only provider, SaneBox works there and GAIA cannot connect.",
   "gaiaFitScore": 5,
   "gaiaReplaces": [
     "Intelligent inbox triage beyond folder sorting",
@@ -40,7 +40,7 @@
     "Takes action on email rather than just organizing it",
     "Full calendar and task integration beyond email filtering",
     "Proactive: surfaces urgent emails before you ask",
-    "Source-available with self-hosting for complete data privacy",
+    "Source-available, and can be self-hosted with the AI model you choose",
     "Acts on important email instead of only filtering it"
   ],
   "migrationSteps": [
@@ -57,7 +57,7 @@
     },
     {
       "question": "Is GAIA more expensive than SaneBox?",
-      "answer": "SaneBox is a paid service for filtering only. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with active email management, calendar, tasks, memory, and the rest of your tools included. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
+      "answer": "SaneBox is a paid email service, with AI drafting in its Dinner plan or as an add-on. GAIA Pro is ${{PRO_MONTHLY_PRICE}}/month with active email management, calendar, tasks, memory, and the rest of your tools included. Self-hosted GAIA is free for non-commercial use (plus your own model API costs)."
     },
     {
       "question": "Can GAIA train on my email patterns like SaneBox?",
@@ -84,7 +84,7 @@
     {
       "feature": "Core approach",
       "gaia": "Move from filtering to doing: an assistant that understands content and executes across tools",
-      "competitor": "Passive email filtering service: moves non-urgent messages into smart folders using machine-learning classification; never reads email body content"
+      "competitor": "Email filtering service that moves non-urgent mail into smart folders using header data; an optional AI Bundle adds drafts and summaries"
     },
     {
       "feature": "Email filtering",
@@ -94,27 +94,27 @@
     {
       "feature": "Email drafting",
       "gaia": "Reply drafts informed by conversation history, calendar availability, linked tasks, and sender memory",
-      "competitor": "No email drafting capability: SaneBox is a routing and filtering layer only; composing replies is left entirely to the user or their email client"
+      "competitor": "SaneDrafts, part of the optional AI Bundle, writes replies in your voice for you to review and send; included in the Dinner plan"
     },
     {
       "feature": "Task creation from email",
       "gaia": "Action items extracted into structured tasks with priorities, deadlines, and project links",
-      "competitor": "No task creation: SaneBox does not read or parse email content; users must manually forward or copy information to a separate task manager"
+      "competitor": "Forward an email and it becomes a to-do; no automatic extraction of tasks from message text is listed on its site"
     },
     {
       "feature": "Calendar integration",
       "gaia": "Events created and updated, slots found, meetings scheduled and briefed, all from email",
-      "competitor": "No calendar integration: SaneBox operates exclusively within email and has no awareness of your schedule or meeting context"
+      "competitor": "No calendar integration listed on its site as of December 2026"
     },
     {
       "feature": "Cross-tool workflows",
       "gaia": "Automations in words spanning email, calendar, Slack, Notion, GitHub, Linear, and the rest of your tools",
-      "competitor": "No workflow automation: SaneBox does not connect to tools outside email and has no automation engine"
+      "competitor": "Reminders, snooze and sender training run inside email; no automations with other apps are listed on its site"
     },
     {
       "feature": "Source-available",
-      "gaia": "Self-host with Docker for full data ownership and no training on your emails",
-      "competitor": "Closed-source proprietary SaaS; email metadata is processed on SaneBox servers; no self-hosting option available"
+      "gaia": "Self-host with Docker on your own server, with the AI model you choose",
+      "competitor": "Closed-source proprietary SaaS; filtering reads headers, and the opt-in AI Bundle processes content; no self-hosting listed"
     },
     {
       "feature": "Pricing",
@@ -122,5 +122,5 @@
       "competitor": "Paid plans only, no free tier; trial available."
     }
   ],
-  "updated": "2026-12-18"
+  "updated": "2026-12-25"
 }

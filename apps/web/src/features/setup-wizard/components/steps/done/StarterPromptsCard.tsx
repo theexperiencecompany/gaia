@@ -48,7 +48,6 @@ export function StarterPromptsCard({
               fullWidth
               variant="ghost"
               size="sm"
-              shape="md"
               onPress={() => {
                 appendToInput(prompt);
                 router.push("/c");
@@ -57,12 +56,9 @@ export function StarterPromptsCard({
               hoverTone="ink"
               className="h-11 justify-start gap-3 text-sm font-normal"
             >
-              <Icon size={18} className="shrink-0 text-ink-faint" />
+              <Icon size={18} className="shrink-0" />
               <span className="truncate text-left">{prompt}</span>
-              <ArrowRight02Icon
-                size={14}
-                className="ml-auto shrink-0 text-ink-ghost"
-              />
+              <ArrowRight02Icon size={14} className="ml-auto shrink-0" />
             </GaiaButton>
           </m.div>
         ))}

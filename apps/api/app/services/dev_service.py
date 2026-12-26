@@ -14,6 +14,7 @@ from fastapi import UploadFile
 
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.log_tags import LogTag
+from app.constants.mascot import MascotEyeStyle, MascotSkin
 from app.constants.notifications import DEV_SEED_NOTIFICATION_KIND, NotificationChannel
 from app.constants.payments import (
     DEV_PRO_PRODUCT_ID,
@@ -25,10 +26,12 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.user_mascots import user_mascot_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.files_models import FileDocument
+from app.models.mascot_models import Mascot
 from app.models.notification.notification_models import (
     ChannelConfig,
     NotificationContent,
@@ -90,7 +93,7 @@ async def mint_dev_user(email: str, name: str | None = None) -> UserDocument:
         picture_url=None,
         auth_method=None,
         # Same stored shape as real signup, but a minted dev user must never
-        # send a welcome email, join the marketing audience, or hit PostHog.
+        # send a welcome email or hit PostHog.
         external_side_effects=False,
     )
     log.info(f"{LogTag.DEV} minted dev user", email=email, user_id=str(user_id), is_new=is_new)
@@ -138,6 +141,24 @@ async def attach_dev_file(
     return document
 
 
+@unit_of_work
+async def _land_on_the_app(user_id: str) -> None:
+    """Put a seeded user past onboarding and the introduction to their GAIA."""
+    # Same complete_onboarding() gate/phase/bio placeholder, minus background
+    # personalization jobs (seeding must not depend on Redis workers).
+    await user_repository.complete_onboarding(
+        user_id,
+        phase=OnboardingPhase.COMPLETED,
+        bio_status=BioStatus.NO_GMAIL,
+        preferences=OnboardingPreferences(profession="Developer", response_style="casual"),
+    )
+    if await user_mascot_repository.get(user_id) is None:
+        await user_mascot_repository.save(
+            user_id,
+            Mascot(name="GAIA", skin=MascotSkin.GAIA, eye_style=MascotEyeStyle.SMOOTH),
+        )
+
+
 async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
     """Create deterministic sample data for an existing dev user via real services."""
     for platform in request.platform_links:
@@ -152,14 +173,7 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
     user = await require_dev_user(request.email)
     user_id = user.id
 
-    # Same complete_onboarding() gate/phase/bio placeholder, minus background
-    # personalization jobs (seeding must not depend on Redis workers).
-    await user_repository.complete_onboarding(
-        user_id,
-        phase=OnboardingPhase.COMPLETED,
-        bio_status=BioStatus.NO_GMAIL,
-        preferences=OnboardingPreferences(profession="Developer", response_style="casual"),
-    )
+    await _land_on_the_app(user_id)
 
     # The seeded platform_user_id is part of the seed CONTRACT (harness clients
     # inject messages as it) — it is returned in the response, never re-derived

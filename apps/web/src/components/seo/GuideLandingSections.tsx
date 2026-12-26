@@ -13,10 +13,13 @@ export function GuideHeader({ guide }: { readonly guide: GuideData }) {
         items={[{ label: "Home", href: "/" }, { label: guide.breadcrumbName }]}
       />
       <header className="mb-16">
-        <h1 className="mb-6 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-          {guide.heading}
-        </h1>
-        <div className={surfaceVariants({ size: "lg" })}>
+        <h1 className="title-page mb-6">{guide.heading}</h1>
+        <div
+          className={surfaceVariants({
+            size: "lg",
+            className: "rounded-4xl",
+          })}
+        >
           <p className="text-xl leading-relaxed text-ink">{guide.answer}</p>
         </div>
       </header>
@@ -31,9 +34,7 @@ export function GuideBodySection({
 }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-ink-strong">
-        {section.heading}
-      </h2>
+      <h2 className="title-section mb-4">{section.heading}</h2>
       <div className="space-y-4 text-lg leading-relaxed text-ink-body">
         {section.paragraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>

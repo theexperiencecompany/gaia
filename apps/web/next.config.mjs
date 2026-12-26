@@ -112,6 +112,9 @@ const nextConfig = {
   // Resolved above as `turbopackRoot` to handle worktrunk worktrees correctly.
   turbopack: {
     root: turbopackRoot,
+    // GAIA's art (features/mascot/config/art.ts) is 350 pictures looked up by path: only
+    // their addresses are wanted, not next/image's size and blur for each.
+    rules: { "*.webp": { condition: { query: "?url" }, type: "asset" } },
     // node:* aliases rewrite Node built-in specifiers to bare form so Turbopack
     // doesn't emit chunks named [externals]_node:foo_*.js — the colon is illegal
     // on NTFS and breaks `next build` on Windows during standalone tracing (breaks the Electron Windows installer). See vercel/next.js#86194.
@@ -237,6 +240,8 @@ const nextConfig = {
   },
   env: {
     NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
+    // Named even when unset: only then is it inlined, and self-host code dropped from a hosted build.
+    NEXT_PUBLIC_GAIA_SELFHOST: process.env.NEXT_PUBLIC_GAIA_SELFHOST ?? "",
   },
   // *.dev.tsx/*.dev.ts route only in development; production builds never
   // register them, so their pages/layouts/imports are absent from the build

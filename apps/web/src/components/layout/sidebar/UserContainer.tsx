@@ -29,7 +29,7 @@ export default function UserContainer() {
             <AvatarImage src={user?.picture ?? undefined} alt="User Avatar" />
             <AvatarFallback>
               <Image
-                src={"/images/avatars/default.webp"}
+                src={"/images/avatars/person.webp"}
                 width={30}
                 height={30}
                 alt="Default profile picture"
@@ -52,17 +52,9 @@ export default function UserContainer() {
           </div>
         </div>
         {isOpen ? (
-          <ChevronsDownUp
-            className="text-ink-faint transition"
-            width={20}
-            height={20}
-          />
+          <ChevronsDownUp className="transition" width={20} height={20} />
         ) : (
-          <ChevronsUpDown
-            className="text-ink-faint transition"
-            width={20}
-            height={20}
-          />
+          <ChevronsUpDown className="transition" width={20} height={20} />
         )}
       </GaiaButton>
     </SettingsMenu>

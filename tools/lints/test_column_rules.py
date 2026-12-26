@@ -93,6 +93,33 @@ def test_a_column_nothing_writes_is_flagged(tmp_path: Path) -> None:
     assert _details(dead_columns.check([table])) == ["NoteRow.pinned is never written in app/"]
 
 
+@pytest.mark.parametrize(
+    ("dumped", "picked", "missing"),
+    [
+        ("draft: Draft", "exclude_none=True", []),
+        ("draft: Draft", "include={title_only}", ["NoteRow.pinned is never written in app/"]),
+        ("draft", "", ["NoteRow.pinned is never written in app/"]),
+    ],
+)
+def test_a_column_a_dumped_parameter_carries_is_written(
+    tmp_path: Path, dumped: str, picked: str, missing: list[str]
+) -> None:
+    table = _table(tmp_path, "    pinned: Mapped[bool] = mapped_column(Text)\n")
+    _write(
+        tmp_path,
+        "api/app/models/drafts.py",
+        "from pydantic import BaseModel\nclass Draft(BaseModel):\n    pinned: bool\n",
+    )
+    _write(
+        tmp_path,
+        "api/app/services/notes.py",
+        _USES_TITLE
+        + f"def g({dumped}):\n    return Note(**draft.model_dump({picked}))\n"
+        + "def h(row):\n    return row.pinned\n",
+    )
+    assert _details(dead_columns.check([table])) == missing
+
+
 def test_a_column_that_is_read_and_written_is_clean(tmp_path: Path) -> None:
     table = _table(tmp_path, "    pinned: Mapped[bool] = mapped_column(Text)\n")
     _write(

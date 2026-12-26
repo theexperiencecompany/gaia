@@ -8,7 +8,8 @@
  * 2. Acquire single-instance lock
  * 3. On `app.ready`:
  *    a. Register IPC handlers and the updater
- *    b. Show the main window **immediately** and load the web app into it
+ *    b. Show the main window **immediately** and load the web app into it, or
+ *       GAIA's own sign-in window for somebody signed out
  * 4. When the renderer signals `window-ready`, handle a queued deep link
  * 5. Only then create the hidden background surfaces (assistant popup,
  *    wake-word listener) — two extra renderers competing with the main
@@ -28,6 +29,7 @@ import { applyLaunchAtLogin, launchedHidden } from "./bridge/launch-at-login";
 import { registerBridgeLogoutHook } from "./bridge/logout-hook";
 import { createBridgeTray } from "./bridge/tray";
 import { handleDeepLink } from "./deep-link";
+import { type SignInKind, whichSignIn } from "./first-launch/which-sign-in";
 import { registerIpcHandlers } from "./ipc";
 import { registerPopupShortcut } from "./popup-shortcut";
 import { registerLinuxDevProtocol, registerProtocol } from "./protocol";
@@ -42,9 +44,21 @@ import {
 import {
   createMainWindow,
   getMainWindow,
+  hasPendingDeepLink,
+  hasSession,
   markMainWindowReady,
   setPendingDeepLink,
 } from "./windows/main";
+import {
+  endSignIn,
+  handleSignInLink,
+  type InBrowser,
+  isSignInOpen,
+  openSignIn,
+  registerSignInScheme,
+  type SignInEnd,
+  showSignIn,
+} from "./windows/sign-in";
 import {
   createWakeListenerWindow,
   destroyWakeListenerWindow,
@@ -72,6 +86,7 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 /** Register gaia:// protocol handler. */
 registerProtocol();
 registerLinuxDevProtocol();
+registerSignInScheme();
 
 // ---------------------------------------------------------------------------
 // Single-instance lock
@@ -80,9 +95,11 @@ registerLinuxDevProtocol();
 /** Whether the hidden background surfaces have been created. */
 let backgroundSurfacesCreated = false;
 
-/** Whether the visible surfaces (main window, popup shortcut) have been
- * booted. A `--hidden` login launch defers this until the user opens GAIA. */
-let mainSurfaceBooted = false;
+/** Whether what comes with the first main window (popup shortcut, app icon) is set up. */
+let mainExtrasReady = false;
+
+/** Set when GAIA's own sign-in failed: the web app's page is used until the next launch. */
+let isSignInBroken = false;
 
 /** Set once a quit starts. The deferred popup must not be created after it: its
  * close handler dismisses instead of closing, which would cancel the quit. */
@@ -140,62 +157,114 @@ function scheduleBackgroundSurfaces(): void {
   setTimeout(createBackgroundSurfaces, BACKGROUND_SURFACES_DELAY_MS);
 }
 
-/**
- * Boot the visible surfaces — main window, popup shortcut, and the
- * ready fallback. Idempotent: the normal launch
- * calls it at `ready`, while a `--hidden` login launch defers it until the user
- * opens GAIA from the tray.
- */
-function bootMainSurface(): void {
-  if (mainSurfaceBooted) return;
-  mainSurfaceBooted = true;
+/** Set up what the first main window brings with it. */
+function setUpMainExtras(): void {
+  if (mainExtrasReady) return;
+  mainExtrasReady = true;
+  applyPersistedAppIcon();
+  // Safe before the popup windows exist — toggling is a guarded no-op until
+  // createBackgroundSurfaces() runs.
+  registerPopupShortcut();
+}
 
-  // A hidden launch may have hidden the Dock — restore it now that a window
-  // is coming.
-  if (process.platform === "darwin") app.dock?.show();
+/** Bring the main window to the front, creating it when there is none. */
+function openMainWindow(): void {
+  const win = getMainWindow();
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    return;
+  }
 
   // The window's first requests go to these two; open the connections now.
   session.defaultSession.preconnect({ url: getAppOrigin() });
   session.defaultSession.preconnect({ url: getApiOrigin() });
 
-  createMainWindow().catch(console.error);
-  applyPersistedAppIcon();
-
-  // Safe before the popup windows exist — toggling is a guarded no-op until
-  // createBackgroundSurfaces() runs.
-  registerPopupShortcut();
+  createMainWindow(replaceMainWithSignIn).catch(console.error);
+  setUpMainExtras();
 
   setTimeout(() => {
+    if (!getMainWindow()) return;
     const pendingUrl = markMainWindowReady();
     if (pendingUrl) void handleDeepLink(pendingUrl, getMainWindow());
     scheduleBackgroundSurfaces();
   }, FALLBACK_SHOW_TIMEOUT_MS);
 }
 
-/**
- * Bring the main window to the foreground, booting the visible surfaces first
- * if a `--hidden` launch never created them. Used by the tray's "Open GAIA"
- * and by macOS Dock `activate`.
- */
-function openMainSurface(): void {
-  const win = getMainWindow();
-  if (win && !win.isDestroyed()) {
-    if (process.platform === "darwin") app.dock?.show();
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
+function startSignIn(kind: SignInKind, behind?: InBrowser): void {
+  openSignIn(kind, afterSignIn, behind);
+}
+
+/** GAIA's own sign-in is over: open what comes next. */
+function afterSignIn(how: SignInEnd): void {
+  if (how === "skipped") {
+    startSignIn("window");
     return;
   }
-  bootMainSurface();
+  if (how === "google" || how === "page") {
+    startSignIn("window", how);
+    return;
+  }
+  if (how === "own-server") {
+    openServerForm();
+    return;
+  }
+  if (how === "failed") isSignInBroken = true;
+  openMainWindow();
+}
+
+/** They signed out, or their session ran out: the web app is on its login page. */
+function replaceMainWithSignIn(): void {
+  if (isSignInBroken || isSignInOpen()) return;
+  startSignIn("window");
+  getMainWindow()?.destroy();
+}
+
+/** Open the app for whoever is here: GAIA's own sign-in, or the web app. */
+async function openApp(): Promise<void> {
+  const kind = await whichSignIn({
+    platform: process.platform,
+    settings: getDesktopSettings(),
+    hasPendingLink: hasPendingDeepLink(),
+    hasSession,
+  });
+  if (isSignInOpen()) return;
+  if (kind && !isSignInBroken) startSignIn(kind);
+  else openMainWindow();
+}
+
+/** Bring GAIA to the front: the window that is open, or the one that should be. */
+function openMainSurface(): void {
+  // A hidden launch leaves the Dock hidden; a window is coming now.
+  if (process.platform === "darwin") app.dock?.show();
+  if (isSignInOpen()) showSignIn();
+  else if (getMainWindow()) openMainWindow();
+  else openApp().catch(console.error);
 }
 
 /** Bring up the main window on the server form, from the tray's
  * "Change Server…". */
 function openServerForm(): void {
-  openMainSurface();
+  if (isSignInOpen()) {
+    endSignIn("own-server");
+    return;
+  }
+  if (process.platform === "darwin") app.dock?.show();
+  openMainWindow();
   const win = getMainWindow();
-  if (!win || win.isDestroyed()) return;
-  loadServerForm(win, "choose").catch(console.error);
+  if (win) loadServerForm(win, "choose").catch(console.error);
+}
+
+/** Take a `gaia://` link to whichever window is waiting for it. */
+function openLink(url: string): void {
+  if (isSignInOpen()) {
+    handleSignInLink(url).catch(console.error);
+    return;
+  }
+  const win = getMainWindow();
+  if (win) void handleDeepLink(url, win);
+  else setPendingDeepLink(url);
 }
 
 /** If this Mac is paired and auto-start is on, bring the tunnel up on launch so
@@ -222,26 +291,15 @@ if (!gotTheLock) {
     console.log("[Main] Second instance detected");
 
     const url = commandLine.find((arg) => arg.startsWith("gaia://"));
-    if (url) void handleDeepLink(url, getMainWindow());
-
-    const win = getMainWindow();
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
+    if (url) openLink(url);
+    openMainSurface();
   });
 
   // macOS: deep link while the app is already running
   app.on("open-url", (event, url) => {
     event.preventDefault();
     console.log("[Main] open-url event received");
-
-    const win = getMainWindow();
-    if (win && !win.isDestroyed()) {
-      void handleDeepLink(url, win);
-    } else {
-      setPendingDeepLink(url);
-    }
+    openLink(url);
   });
 
   // -----------------------------------------------------------------------
@@ -271,7 +329,7 @@ if (!gotTheLock) {
     if (launchedHidden()) {
       if (process.platform === "darwin") app.dock?.hide();
     } else {
-      bootMainSurface();
+      openApp().catch(console.error);
     }
 
     // Watch the session cookie so signing out tears down the bridge device (R5),

@@ -4,7 +4,7 @@ Every test imports the real production code in app.utils.timezone and asserts
 on actual behaviour. If a primitive were deleted, the matching test would fail.
 """
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -27,6 +27,7 @@ from app.utils.timezone import (
     is_valid_timezone,
     is_within_local_daytime,
     resolve_home_timezone,
+    utc_midnight,
 )
 from tests.helpers import present
 
@@ -404,3 +405,7 @@ class TestAgeSince:
         now = datetime(2026, 11, 13, 12, 0, tzinfo=UTC)
         with time_machine.travel(now, tick=False):
             assert timezone_module.age_since(now - ago) == age
+
+
+def test_a_utc_day_begins_at_its_own_midnight() -> None:
+    assert utc_midnight(date(2026, 12, 25)) == datetime(2026, 12, 25, tzinfo=UTC)

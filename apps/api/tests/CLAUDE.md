@@ -75,15 +75,37 @@ behavior belongs in `test:real`, not in the default run.
 - **Fixtures catalog** — search before you build:
   - `tests/conftest.py` — env fence, `client` / `unauthed_client` (ASGITransport), `fake_user` / `fake_user_2`, `fake_redis` (per-test fakeredis behind `redis_cache`; any tier whose code path touches Redis without a real-services fixture)
   - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_database_url` / `worker_rabbitmq_url`
+  - `tests/_harness/worker_redis.py` — `worker_redis`, the async Redis client on this worker's database and Pub/Sub channels; `WorkerRedis.wait_for_listener`, for before a publish
+  - `tests/_harness/waits.py` — every way to wait: `until` (poll something outside the loop, with what never came and what was last seen), `quiet` (every other task has run as far as it can), `never` (a provider that hangs), `listened`. The one file that sleeps: `tests/meta/test_no_fixed_sleeps.py` refuses a sleep anywhere else
+  - `tests/_harness/loop_clock.py` — `LoopClock`, an event-loop clock only the test moves, for a deadline that must pass at a chosen moment
   - `tests/factories.py` — `make_user`, `make_conversation`, `make_state`, `make_config`
   - `tests/integration_account_factories.py` — `make_integration_account`, `make_integration_record` (kept apart for the same reason; `tests/factories.py` is imported by every unit conftest)
   - `tests/browser_factories.py` — `element`, `form`, `refusal_info` (kept apart likewise, so a base revision without this browser stack can still collect the unit tree)
   - `tests/unit/conftest.py` — `mock_redis`
   - `tests/e2e/_harness/graph_run.py` — `RecordingFakeModel` (`last_chat_messages`, `chat_messages_log`), `CallAllToolsModel`, `comms_graph` / `executor_graph`, `run_graph`, `GraphRun`
-  - `tests/integration/real/db_fixtures.py` — `redis_url`, `postgres_url`, `pg_engine`, `real_redis` (shared by e2e and real-infra suites)
+  - `tests/integration/real/db_fixtures.py` — `redis_url`, `postgres_url`, `pg_engine`, `real_redis`, `checkpointer_manager`, `pg_checkpointer`, `memory_saver` (registered for the integration, e2e and contract suites). Asking for a store puts the test behind the `real_services` gate
   - `tests/integration/real/conftest.py` — `conversation_owners` (the Postgres users rows behind the conversations a test seeds; each owner's conversations, entries and approvals are deleted after the test) and `make_conversation` (a head plus logged messages)
   - `tests/contracts/postgres/conftest.py` — `pg_engine` (a migrated database emptied per test), `make_user`, `conversation` (a head owned by `UID`) and `log` (the stored conversation log on a fake clock)
 - **Copy-from-me scaffolds** live in `tests/_template/` (`_service_example.py`, `_endpoint_example.py`) — underscore-prefixed so pytest never collects them; copy and rename.
+
+## Beside other workers
+
+CI runs four workers at once on one Postgres, one Redis and four loaded vCPUs. A test that
+passes alone and fails there has one of these causes, and the harness owns the fix for each:
+
+- **A store another worker uses.** Each worker has its own Postgres database, Redis database
+  and Pub/Sub channels, and the app's settings and `os.environ` name them. Never read
+  `DATABASE_URL` or `REDIS_URL` in a test (`tests/meta/test_worker_isolation.py` refuses it). A
+  test that asked for no Postgres and reaches one fails on `..._test_asked_for_no_postgres_...`.
+- **Schema work inside a test.** A worker's database is migrated once, as a release does it,
+  LangGraph's tables included. Concurrent index builds wait for every open transaction, so DDL
+  beside other tests hangs.
+- **A wall-clock budget on a loaded machine.** `unhurried_context` lifts the prompt sections'
+  budgets on the tiers with real stores. For a deadline under test, move a `LoopClock`; never
+  shorten the deadline and hope the work comes first.
+- **Reading before the work is done.** Await the task, the event or the drain
+  (`drain_background_runs`, `rig.settle`), or wait with `tests/_harness/waits.py`; a sleep is a guess
+  about the machine, and `tests/meta/test_no_fixed_sleeps.py` refuses it.
 
 ## Environment & hermeticity
 

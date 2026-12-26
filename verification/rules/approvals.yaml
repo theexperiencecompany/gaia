@@ -94,6 +94,15 @@
   harm: 'high - an approval that wakes the work twice or never'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
 
+- id: 'approvals.decision_read_as_a_decision'
+  rule: 'An approval''s decision reaches the work that asked as that decision, whether its run is live, ending or over, never as a new request.'
+  source: 'apps/api/app/services/hil/ledger_decide.py'
+  code: 'apps/api/app/agents/core/background/executor_runner.py'
+  kind: sequence/concurrency
+  tool: tla-py model
+  harm: 'medium - an honest report of the skip is refused, and the work ends as stuck'
+  status: 'covered-by:verification/python-protocols/executor_inbox/model.py'
+
 - id: 'approvals.undecided_expire'
   rule: 'An approval nobody decided expires, and its waiting work is told and ended once.'
   source: 'apps/api/app/services/hil/ledger_decide.py:13'

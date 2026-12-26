@@ -11,7 +11,6 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator, Mapping
 from dataclasses import dataclass
 import shutil
-import time
 from typing import Protocol, cast
 import uuid
 
@@ -25,6 +24,7 @@ from app.config.settings import settings
 from app.constants.files import S3_WRITE_PROBE_KEY, BlobKind, S3AddressingStyle
 from app.services.blob_store import blob_store, ensure_blob_store_ready, s3_blob_store
 from app.utils.errors import AppError
+from tests._harness.waits import until
 from tests.conftest import FAKE_USER
 from tests.helpers import pick_free_port
 
@@ -60,16 +60,15 @@ async def _docker(*args: str) -> str:
 
 
 async def _wait_until_live(endpoint_url: str) -> None:
-    deadline = time.monotonic() + READY_DEADLINE_SECONDS
     async with httpx.AsyncClient(timeout=2.0) as http:
-        while time.monotonic() < deadline:
+
+        async def live() -> bool:
             try:
-                if (await http.get(f"{endpoint_url}/minio/health/live")).status_code == 200:
-                    return
+                return (await http.get(f"{endpoint_url}/minio/health/live")).status_code == 200
             except httpx.TransportError:
-                pass
-            await asyncio.sleep(0.2)
-    raise AssertionError(f"MinIO at {endpoint_url} was not live within {READY_DEADLINE_SECONDS}s")
+                return False
+
+        await until(live, f"MinIO live at {endpoint_url}", within=READY_DEADLINE_SECONDS)
 
 
 @pytest.fixture

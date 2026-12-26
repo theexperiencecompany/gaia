@@ -89,10 +89,11 @@ export default function LinkedAccountsSettings() {
                       isIconOnly
                       size="sm"
                       variant="ghost"
+                      tone="muted"
                       aria-label={`More for ${name}`}
                       isDisabled={isLoading || connectingPlatform != null}
                     >
-                      <MoreHorizontalIcon className="size-4 text-ink-muted" />
+                      <MoreHorizontalIcon className="size-4" />
                     </GaiaButton>
                     <DropdownPopover placement="bottom end">
                       <DropdownMenu
@@ -121,7 +122,7 @@ export default function LinkedAccountsSettings() {
                     </Chip>
                   )}
                   <GaiaButton
-                    variant="accent-soft"
+                    variant="default-soft"
                     size="sm"
                     aria-label={`Connect ${name}`}
                     onPress={() => connect(platform)}

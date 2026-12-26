@@ -33,6 +33,7 @@ from app.services.composio.langchain_composio_service import LangchainProvider
 from app.services.integrations import integration_accounts
 from app.utils import errors
 from app.utils.errors import AppError
+from tests._harness.waits import never
 from tests.factories import make_composio_not_found, make_composio_tool
 from tests.integration_account_factories import EXPIRED_AT
 
@@ -564,12 +565,8 @@ class TestTheReconnectPromptIsBounded:
             provider, _raises(make_composio_not_found(DEAD_ACCOUNT_BODY, "no account"))
         )
 
-        async def _slow(*_a: object, **_k: object) -> str:
-            await asyncio.sleep(1)
-            return "the reconnect prompt"
-
         with (
-            patch(f"{MODULE}._expire_and_request_reconnect", _slow),
+            patch(f"{MODULE}._expire_and_request_reconnect", never),
             patch(f"{MODULE}._RECONNECT_PROMPT_TIMEOUT_S", 0.01),
             patch(f"{MODULE}.log") as mock_log,
         ):

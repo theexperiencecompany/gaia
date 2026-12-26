@@ -2,7 +2,7 @@ import type { ChartData } from "@gaia/shared/chat";
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Line, Path, Rect, Text as SvgText } from "react-native-svg";
-import { useResolveClassNames } from "uniwind";
+import { useColors } from "@/ui/theme";
 import { Text } from "./elements";
 
 const HEIGHT = 220;
@@ -147,11 +147,10 @@ const PLOTS: Record<string, typeof AxisPlot | undefined> = {
 
 export function Chart({ data }: { data: ChartData }) {
   const [width, setWidth] = useState(0);
-  const accent = useResolveClassNames("text-accent").color as string;
-  const muted = useResolveClassNames("text-zinc-500").color as string;
+  const { accent, textMuted: muted } = useColors();
   const Plot = PLOTS[data.type];
   if (!Plot)
-    return <Text className="text-zinc-500">Unsupported chart type</Text>;
+    return <Text className="text-ink-faint">Unsupported chart type</Text>;
   return (
     <View
       style={{ height: HEIGHT }}
