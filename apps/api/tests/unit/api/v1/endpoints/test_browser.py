@@ -26,6 +26,7 @@ import pytest
 from tests.conftest import FAKE_USER
 from tests.helpers import captured_wide_event, present
 
+from app.api.v1 import browser_sign_in
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.api.v1.endpoints import browser as browser_ep, browser_live_view as live_view_ep
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
@@ -731,7 +732,7 @@ class TestFinishHandoffSignIn:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
-        monkeypatch.setattr(browser_ep, "finish_sign_in", finish)
+        monkeypatch.setattr(browser_sign_in, "finish_sign_in", finish)
 
         async with captured_wide_event() as event:
             resp = await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
@@ -770,10 +771,45 @@ class TestFinishHandoffSignIn:
         detail: str,
     ) -> None:
         monkeypatch.setattr(
-            browser_ep, "finish_sign_in", AsyncMock(side_effect=raised, return_value=None)
+            browser_sign_in, "finish_sign_in", AsyncMock(side_effect=raised, return_value=None)
         )
 
         with pytest.raises(HTTPException) as exc:
             await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
 
         assert (exc.value.status_code, exc.value.detail) == (code, detail)
+
+
+class TestLinkSignIn:
+    """A sign-in made from a texted link: the code opens its own hand-off and no other."""
+
+    async def test_the_link_names_the_page_and_takes_the_login_as_its_owner(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(browser_sign_in, "finish_sign_in", finish)
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+
+        page = await live_view_ep.read_link_sign_in(code)
+        made = SiteLoginRequest(url=page.url, cookies=[])
+        settled = await live_view_ep.finish_link_sign_in(code, made)
+
+        assert (page.handoff_id, page.url) == (_HANDOFF, "https://accounts.test/login")
+        assert settled.status is HandoffStatus.COMPLETED
+        finish.assert_awaited_once_with(_HANDOFF, USER_ID, made)
+
+    async def test_a_link_that_opens_nothing_names_no_page_and_takes_no_login(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        finish = AsyncMock()
+        monkeypatch.setattr(browser_sign_in, "finish_sign_in", finish)
+        made = SiteLoginRequest(url="https://accounts.test/login", cookies=[])
+
+        for answer in (
+            live_view_ep.read_link_sign_in("unknown"),
+            live_view_ep.finish_link_sign_in("unknown", made),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                await answer
+            assert exc.value.status_code == 404
+        finish.assert_not_awaited()

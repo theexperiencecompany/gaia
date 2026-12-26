@@ -1,0 +1,18 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "7N4H4A28DG.io.heygaia.gaiamobile",
+          "7N4H4A28DG.io.heygaia.gaiamobile.dev"
+        ],
+        "components": [
+          {
+            "/": "/live/*",
+            "comment": "A browser step GAIA hands over"
+          }
+        ]
+      }
+    ]
+  }
+}

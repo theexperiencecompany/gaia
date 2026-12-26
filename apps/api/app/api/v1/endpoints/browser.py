@@ -17,13 +17,13 @@ from typing import Annotated, cast
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from playwright.sync_api import StorageState
 
+from app.api.v1.browser_sign_in import settle_phone_sign_in
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.config.settings import settings
 from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_HANDOFF_NOT_OWNED_DETAIL,
     BROWSER_IMPORT_TOKEN_TTL_SECONDS,
-    BROWSER_LOGIN_KEPT_DETAIL,
 )
 from app.constants.log_tags import LogTag
 from app.schemas.browser import (
@@ -40,14 +40,11 @@ from app.schemas.browser import (
 from app.services.analytics_service import capture
 from app.services.browser import registry
 from app.services.browser.exceptions import (
-    BrowserClosedLoginKept,
     BrowserHandoffNotOwned,
-    SiteLoginRefused,
 )
 from app.services.browser.handoff_buttons import decide_handoff_by_button
 from app.services.browser.import_token import consume_import_token, mint_import_token
 from app.services.browser.profiles import forget_saved_login, list_saved_logins
-from app.services.browser.site_login import finish_sign_in
 from app.services.browser.storage_persistence import import_browser_profile
 from app.services.browser.takeover_token import TAKEOVER_TOKEN_TTL_SECONDS, create_takeover_token
 from app.services.browser.tasks import delete_browser_task, list_browser_tasks
@@ -90,25 +87,7 @@ async def finish_handoff_sign_in(
 ) -> HandoffDecisionResponse:
     """Sign the waiting browser in with a login the user made on their phone, and carry on."""
     log.set(user={"id": user_id}, browser={"handoff_id": handoff_id, "operation": "phone_sign_in"})
-    try:
-        resolved = await finish_sign_in(handoff_id, user_id, payload)
-    except BrowserHandoffNotOwned as exc:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail=BROWSER_HANDOFF_NOT_OWNED_DETAIL
-        ) from exc
-    except BrowserClosedLoginKept as exc:
-        raise HTTPException(
-            status_code=status.HTTP_410_GONE, detail=BROWSER_LOGIN_KEPT_DETAIL
-        ) from exc
-    except SiteLoginRefused as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
-        ) from exc
-    if resolved is None:
-        raise HTTPException(status_code=status.HTTP_410_GONE, detail=BROWSER_HANDOFF_GONE_DETAIL)
-    log.set(browser={"handoff_status": resolved.value})
-    log.audit("signed GAIA's browser in from the phone", actor=user_id, handoff_id=handoff_id)
-    return HandoffDecisionResponse(handoff_id=handoff_id, status=resolved)
+    return await settle_phone_sign_in(handoff_id, user_id, payload)
 
 
 @router.get("/sessions/{session_id}/live-view-token")

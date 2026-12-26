@@ -1,20 +1,23 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
-import { Alert01Icon } from "@/components/icons";
+import { Alert01Icon, Tick02Icon } from "@/components/icons";
 import { GlassSurface } from "@/ui/glass";
 import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
 
 interface AuthStatusScreenProps {
   testID: string;
-  phase: "confirm" | "working" | "error";
+  phase: "confirm" | "working" | "done" | "error";
   /** Stands for the way of signing in while the card asks. */
   icon?: ReactNode;
   title: string;
   message: string;
   onBack: () => void;
-  /** What "Sign in" does while the card asks. */
+  /** What the way out says; by default it leads to the sign-in screen. */
+  backLabel?: string;
+  /** What the button does while the card asks. */
   onConfirm?: () => void;
+  confirmLabel?: string;
 }
 
 /** Shared card for the QR / OAuth deep-link landing routes: asks, signs in, or says what went wrong. */
@@ -25,7 +28,9 @@ export function AuthStatusScreen({
   title,
   message,
   onBack,
+  backLabel,
   onConfirm,
+  confirmLabel = "Sign in",
 }: AuthStatusScreenProps) {
   const colors = useColors();
   const styles = useStyles();
@@ -37,6 +42,7 @@ export function AuthStatusScreen({
             <ActivityIndicator size="small" color={colors.accent} />
           )}
           {phase === "error" && <Alert01Icon size={24} color={colors.danger} />}
+          {phase === "done" && <Tick02Icon size={24} color={colors.success} />}
           {phase === "confirm" && icon}
         </View>
         <Text style={styles.title}>{title}</Text>
@@ -47,7 +53,7 @@ export function AuthStatusScreen({
           <View style={styles.confirm}>
             <RaisedButton
               testID={`${testID}-confirm`}
-              label="Sign in"
+              label={confirmLabel}
               onPress={onConfirm}
             />
           </View>
@@ -63,7 +69,8 @@ export function AuthStatusScreen({
             ]}
           >
             <Text style={styles.buttonLabel}>
-              {phase === "confirm" ? "Not now" : "Back to sign in"}
+              {backLabel ??
+                (phase === "confirm" ? "Not now" : "Back to sign in")}
             </Text>
           </Pressable>
         )}

@@ -25,7 +25,7 @@ from app.services.browser.exceptions import (
 )
 from app.services.browser.host_client import HostAddress
 from app.services.browser.live import LiveBrowser
-from app.services.browser.site_login import finish_sign_in, sign_in_page
+from app.services.browser.site_login import finish_sign_in, sign_in_page, waiting_sign_in
 from app.services.browser.store import PendingHandoff, load_record, save_record
 from tests.unit.services.browser.conftest import browser_owner, live_browser
 
@@ -262,3 +262,27 @@ async def test_a_hand_off_whose_browser_moved_on_takes_no_login(
 
     assert await finish_sign_in("h1", _USER, _made(".shop.com")) is None
     assert host.seeded == []
+
+
+async def test_a_texted_link_opens_the_page_its_browser_waits_to_be_signed_in_on(
+    host: _Host,
+) -> None:
+    await _waiting(on="https://auth.openai.com/log-in", start="https://chatgpt.com/")
+
+    page = await waiting_sign_in("h1")
+
+    assert page is not None
+    assert page.model_dump() == {
+        "handoff_id": "h1",
+        "url": "https://chatgpt.com/",
+        "sites": ["chatgpt.com", "openai.com"],
+    }
+
+
+async def test_a_texted_link_for_another_kind_of_step_or_an_old_one_opens_no_sign_in(
+    host: _Host,
+) -> None:
+    await _waiting(category=SensitiveCategory.PAYMENT)
+
+    assert await waiting_sign_in("h1") is None
+    assert await waiting_sign_in("h0") is None

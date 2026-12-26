@@ -40,7 +40,10 @@ export function ViewerScreen({ title, onRetry, children }: ViewerScreenProps) {
           icon={Cancel01Icon}
           iconSize={18}
           accessibilityLabel="Close"
-          onPress={router.back}
+          // Opened straight from a link, there is nothing to go back to.
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/")
+          }
         />
       </View>
       {onRetry ? (

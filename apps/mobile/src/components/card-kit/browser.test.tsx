@@ -35,11 +35,15 @@ const SIGN_IN: BrowserHandoffSnapshot = {
   saves_login: true,
   live_view_url: null,
   sign_in_url: "https://shop.com/login",
+  sign_in_sites: ["shop.com"],
 };
 const LOGIN = { url: "https://shop.com/", cookies: [], origins: [] };
 
+const settle = vi.fn();
+
 function Ask({ handoff }: { handoff: BrowserHandoffSnapshot }) {
-  return useHandoffView(handoff, { kind: "mobile" }).signIn || "no sign-in";
+  const { signIn } = useHandoffView(handoff, { kind: "mobile" });
+  return signIn?.(settle) ?? "no sign-in";
 }
 
 type Surface = Parameters<typeof useBrowserSurface>[0];
@@ -63,6 +67,7 @@ describe("signing in to a site on the phone", () => {
   // The button once greyed out for good when the sheet was closed without signing in.
   it("can be opened again after it was closed without signing in", async () => {
     signInToSite.mockResolvedValueOnce(null).mockResolvedValueOnce(LOGIN);
+    post.mockResolvedValueOnce({ status: "completed" });
     show(<Ask handoff={SIGN_IN} />);
 
     pressSignIn();
@@ -76,6 +81,11 @@ describe("signing in to a site on the phone", () => {
       expect(post).toHaveBeenCalledWith("/browser/handoffs/h1/login", LOGIN),
     );
     expect(post).toHaveBeenCalledTimes(1);
+    expect(signInToSite).toHaveBeenCalledWith(SIGN_IN.sign_in_url, [
+      "shop.com",
+    ]);
+    // The card then says it is done, so "I'm done" cannot be pressed on a step that is over.
+    await waitFor(() => expect(settle).toHaveBeenCalledWith("completed"));
   });
 
   it("says why GAIA could not use the sign-in, and lets the user try again", async () => {
@@ -126,6 +136,21 @@ describe("the browser's latest picture on the card", () => {
     );
 
     expect(screen.getByText("Step 2")).toBeTruthy();
+  });
+
+  // A sign-in asked for before any picture came had no way left into the live browser.
+  it("still offers the live browser when no step has a picture", async () => {
+    show(
+      <Screen
+        state={{
+          phase: { ...phase, working: false },
+          session: { session_id: "s1" } as Surface["session"],
+          steps: [step(1, null)],
+        }}
+      />,
+    );
+
+    expect(await screen.findByText("Use the live browser")).toBeTruthy();
   });
 
   it("is gone once the run ended", () => {

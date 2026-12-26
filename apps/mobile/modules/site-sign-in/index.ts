@@ -17,12 +17,20 @@ const SiteSignIn = requireOptionalNativeModule<{
 /** Whether this app can open the sign-in sheet: iOS only, in builds that carry it. */
 export const canSignInToSites = SiteSignIn !== null;
 
+/** Whether a cookie's domain is one of the sites, or under one. */
+const isOnSites = (domain: string, sites: readonly string[]) => {
+  const host = domain.replace(/^\./, "").toLowerCase();
+  return sites.some((site) => host === site || host.endsWith(`.${site}`));
+};
+
 /**
  * Opens the real site on the phone for the user to sign in to; null when they close it.
- * Passwords stay between them and the site: only what the site stored comes back.
+ * Passwords stay between them and the site: only what `sites` stored comes back, so a
+ * login to the Google or Apple account used on the way never leaves the phone.
  */
 export async function signInToSite(
   url: string,
+  sites: readonly string[],
 ): Promise<SiteLoginRequest | null> {
   if (!SiteSignIn) throw new Error("This app has no sign-in sheet");
   const login = await SiteSignIn.signIn(url);
@@ -30,7 +38,7 @@ export async function signInToSite(
   const stored = JSON.parse(login.localStorage) as [string, string][];
   return {
     url: login.url,
-    cookies: login.cookies,
+    cookies: login.cookies.filter(({ domain }) => isOnSites(domain, sites)),
     origins: stored.length
       ? [
           {

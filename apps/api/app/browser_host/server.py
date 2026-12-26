@@ -45,7 +45,7 @@ from app.browser_host.page_reads import photograph, read_fields, read_load, rest
 from app.browser_host.proxy import run_cdp_proxy
 from app.browser_host.pumps import is_closed
 from app.browser_host.screencast import run_live_view
-from app.browser_host.storage import add_login
+from app.browser_host.storage import LoginNotTaken, add_login
 from app.browser_host.typing import FieldNotForSecretError, FieldNotOnSiteError, type_into_focus
 from app.browser_host.wire import (
     ConflictReason,
@@ -376,16 +376,22 @@ async def give_browser(request: Request, session: LiveSession, payload: HolderRe
 
 @router.post("/sessions/{session_id}/login", status_code=204)
 async def seed_login(request: Request, session: LiveSession, payload: SeedLoginRequest) -> None:
-    """Sign the open session in with a login made elsewhere, and open its page; 409 when that page is not public."""
+    """Sign the open session in with a login made elsewhere, and open its page; 409 when it cannot."""
     log.set(browser={"session_id": session.session_id, "operation": "seed_login"})
-    if await refused_address(payload.url) is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.ADDRESS_NOT_PUBLIC)
 
     async def seed() -> None:
-        async with focused_page(_host, session, timeout=_LOGIN_PAGE_TIMEOUT_SECONDS) as page:
-            await add_login(
-                session.mux, session.context_id, page, payload.url, payload.storage_state
-            )
+        if await refused_address(payload.url) is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.ADDRESS_NOT_PUBLIC)
+        try:
+            async with focused_page(_host, session, timeout=_LOGIN_PAGE_TIMEOUT_SECONDS) as page:
+                await add_login(
+                    session.mux, session.context_id, page, payload.url, payload.storage_state
+                )
+        except LoginNotTaken as exc:
+            log.warning(f"{LogTag.BROWSER} A phone's login was not taken", error=str(exc))
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, detail=ConflictReason.LOGIN_NOT_TAKEN
+            ) from exc
 
     await _within_deadline(request, seed)
     log.audit("login added to a session", session_id=session.session_id)

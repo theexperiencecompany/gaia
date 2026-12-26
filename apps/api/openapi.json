@@ -4660,6 +4660,13 @@
             "default": null,
             "title": "Session Id"
           },
+          "sign_in_sites": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sign In Sites",
+            "type": "array"
+          },
           "sign_in_url": {
             "anyOf": [
               {
@@ -28484,6 +28491,33 @@
         "title": "ShortLinkTargetType",
         "type": "string"
       },
+      "SignInPageResponse": {
+        "description": "Where a texted link's sign-in is made on the phone, and the sites whose login may come back.",
+        "properties": {
+          "handoff_id": {
+            "title": "Handoff Id",
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handoff_id",
+          "url",
+          "sites"
+        ],
+        "title": "SignInPageResponse",
+        "type": "object"
+      },
       "SignupRequest": {
         "additionalProperties": false,
         "description": "Body of POST /api/v1/auth/signup; invite is the token from an invite link.",
@@ -28539,7 +28573,6 @@
             "items": {
               "$ref": "#/components/schemas/ImportedCookie"
             },
-            "minItems": 1,
             "title": "Cookies",
             "type": "array"
           },
@@ -40983,6 +41016,79 @@
         ]
       }
     },
+    "/api/v1/browser/live/{code}/login": {
+      "post": {
+        "description": "Sign the waiting browser in with a login made on the phone from a texted link: its code is the authority.",
+        "operationId": "browser_finish_link_sign_in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffDecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Finish Link Sign In",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
     "/api/v1/browser/live/{code}/reopen": {
       "post": {
         "description": "Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.",
@@ -41034,6 +41140,69 @@
           }
         },
         "summary": "Reopen Lapsed Live View",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
+    "/api/v1/browser/live/{code}/sign-in": {
+      "get": {
+        "description": "The page a texted link's sign-in is made on, for a phone that opens the real site; 404 when it is for none.",
+        "operationId": "browser_read_link_sign_in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Read Link Sign In",
         "tags": [
           "Browser"
         ]

@@ -12,8 +12,9 @@ from urllib.parse import urlsplit
 from playwright.sync_api import StorageState
 
 from app.browser_host.wire import SeedLoginRequest
+from app.config.settings import settings
 from app.constants.browser import HandoffDecision, HandoffStatus, SensitiveCategory
-from app.schemas.browser import SiteLoginRequest
+from app.schemas.browser import SignInPageResponse, SiteLoginRequest
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
     BrowserClosedLoginKept,
@@ -26,7 +27,7 @@ from app.services.browser.handoff_buttons import decide_handoff_by_button
 from app.services.browser.live import update_record
 from app.services.browser.registry import get_handoff_entry
 from app.services.browser.storage_persistence import save_storage_state, storage_state_for_host
-from app.services.browser.store import BrowserRecord, load_record
+from app.services.browser.store import BrowserRecord, PendingHandoff, load_record
 from app.utils.sites import host_of, on_site, registrable_domain, site_of
 from shared.py.wide_events import log
 
@@ -36,6 +37,11 @@ _SECURE_SCHEME = "https"
 def _site(url: str | None) -> str | None:
     host = host_of(url)
     return registrable_domain(host) if host is not None else None
+
+
+def sign_in_sites(handed_over_on: str, start_url: str | None) -> set[str]:
+    """Return the sites a sign-in may be for, by registrable domain: where it was asked, and where the task started."""
+    return {site for page in (handed_over_on, start_url) if (site := _site(page)) is not None}
 
 
 def sign_in_page(handed_over_on: str, start_url: str | None) -> str:
@@ -50,15 +56,50 @@ def sign_in_page(handed_over_on: str, start_url: str | None) -> str:
 
 
 def _login_for(sites: set[str], login: SiteLoginRequest) -> StorageState | None:
-    """Return the part of login that belongs to sites, their subdomains included; None when that holds no cookie."""
+    """Return the part of login that belongs to sites, their subdomains included; None when that holds nothing."""
 
     def belongs(host: str | None) -> bool:
         return host is not None and any(on_site(host.lower(), site) for site in sites)
 
-    cookies = [c.model_dump(by_alias=True) for c in login.cookies if belongs(c.domain)]
-    origins = [o.model_dump(by_alias=True) for o in login.origins if belongs(host_of(o.origin))]
+    cookies = [cookie for cookie in login.cookies if belongs(cookie.domain)]
+    origins = [origin for origin in login.origins if belongs(host_of(origin.origin))]
     log.set_ns("browser", login_cookies=len(cookies), login_origins=len(origins))
-    return {"cookies": cookies, "origins": origins} if cookies else None
+    # Some sites keep the whole login in localStorage and set no cookie.
+    if not cookies and not any(origin.local_storage for origin in origins):
+        return None
+    return {
+        "cookies": [cookie.model_dump(by_alias=True) for cookie in cookies],
+        "origins": [origin.model_dump(by_alias=True) for origin in origins],
+    }
+
+
+def _accepted(asked: PendingHandoff, start_url: str | None, made: SiteLoginRequest) -> StorageState:
+    """Return the part of a login the waiting step takes, or raise SiteLoginRefused saying why it takes none."""
+    if asked.category is not SensitiveCategory.CREDENTIALS:
+        raise SiteLoginRefused("This step is not a sign-in")
+    sites = sign_in_sites(asked.url, start_url)
+    if urlsplit(made.url).scheme != _SECURE_SCHEME or _site(made.url) not in sites:
+        raise SiteLoginRefused("The sign-in did not finish on the site it was asked for")
+    login = _login_for(sites, made)
+    if login is None:
+        raise SiteLoginRefused("The site kept no login on the phone")
+    return login
+
+
+async def waiting_sign_in(handoff_id: str) -> SignInPageResponse | None:
+    """Return where the sign-in a browser waits on is made; None when it waits on none."""
+    entry = await get_handoff_entry(handoff_id)
+    record = await load_record(entry.conversation_id) if entry is not None else None
+    if record is None or record.handoff is None or record.handoff.handoff_id != handoff_id:
+        return None
+    asked = record.handoff
+    if asked.category is not SensitiveCategory.CREDENTIALS:
+        return None
+    return SignInPageResponse(
+        handoff_id=handoff_id,
+        url=sign_in_page(asked.url, record.start_url),
+        sites=sorted(sign_in_sites(asked.url, record.start_url)),
+    )
 
 
 async def finish_sign_in(
@@ -78,21 +119,14 @@ async def finish_sign_in(
     record = await load_record(entry.conversation_id)
     if record is None or record.handoff is None or record.handoff.handoff_id != handoff_id:
         return None
-    if record.handoff.category is not SensitiveCategory.CREDENTIALS:
-        raise SiteLoginRefused("This step is not a sign-in")
-    sites = {
-        site for page in (record.handoff.url, record.start_url) if (site := _site(page)) is not None
-    }
-    if urlsplit(made.url).scheme != _SECURE_SCHEME or _site(made.url) not in sites:
-        raise SiteLoginRefused("The sign-in did not finish on the site it was asked for")
-    login = _login_for(sites, made)
-    if login is None:
-        raise SiteLoginRefused("The site kept no login on the phone")
+    login = _accepted(record.handoff, record.start_url, made)
     try:
         await host_client.seed_login(
             record.host, SeedLoginRequest(url=made.url, storage_state=login)
         )
     except BrowserSessionGone as exc:
+        if not settings.BROWSER_PERSIST_LOGINS:
+            return None
         for host in {host_of(made.url), host_of(record.start_url)}:
             if host is not None:
                 await save_storage_state(user_id, host, storage_state_for_host(login, host))
@@ -102,7 +136,9 @@ async def finish_sign_in(
 
     def signed_in(held: BrowserRecord) -> BrowserRecord:
         # The sign-in host is marked as the hand-off settles; the site itself holds the login too.
-        held.host.mark_authenticated(made.url)
+        # Only in the browser that took it: another may have opened in this conversation meanwhile.
+        if held.host.session_id == record.host.session_id:
+            held.host.mark_authenticated(made.url)
         return held
 
     await update_record(entry.conversation_id, signed_in)

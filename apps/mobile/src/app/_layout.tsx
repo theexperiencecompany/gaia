@@ -158,6 +158,7 @@ export default function RootLayout() {
                   <Stack.Screen name="auth/qr" />
                   <Stack.Screen name="auth/scan" />
                   <Stack.Screen name="auth/callback" />
+                  <Stack.Screen name="live/[code]" />
                   <Stack.Screen
                     name="settings"
                     options={{ animation: "default" }}

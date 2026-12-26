@@ -94,6 +94,8 @@ class BrowserHandoffSnapshot(BaseModel):
     #: The page a phone app opens to sign in on the phone itself (POST /handoffs/{id}/login takes the
     #: login); None when the step is not a sign-in.
     sign_in_url: str | None = None
+    #: The sites, by registrable domain, whose cookies that login may hold: the phone sends no other's.
+    sign_in_sites: list[str] = Field(default_factory=list)
 
 
 class BrowserResultSnapshot(BaseModel):
@@ -253,11 +255,20 @@ class ImportedOrigin(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class SignInPageResponse(BaseModel):
+    """Where a texted link's sign-in is made on the phone, and the sites whose login may come back."""
+
+    #: The hand-off it settles, which GAIA's app answers as its signed-in user, so a link sent by anyone else takes no login.
+    handoff_id: str
+    url: str
+    sites: list[str]
+
+
 class SiteLoginRequest(BaseModel):
     """A sign-in the user finished on their own phone: the page it ended on and what that site stored there."""
 
     url: str
-    cookies: list[ImportedCookie] = Field(min_length=1)
+    cookies: list[ImportedCookie]
     origins: list[ImportedOrigin] = Field(default_factory=list)
 
 

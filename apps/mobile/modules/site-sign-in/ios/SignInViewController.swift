@@ -90,18 +90,25 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
     ]
   }
 
+  /// What the page stored and whose it is, read in one go: a page that moves on meanwhile
+  /// would otherwise have the next site's storage sent under this one's name.
+  private static let readPage = """
+    ({ url: location.href, origin: location.origin,
+       localStorage: JSON.stringify(Object.entries(localStorage)) })
+    """
+
   private func handBack() {
     navigationItem.rightBarButtonItem?.isEnabled = false
     let page = webView!
-    guard let url = page.url else { return close(with: nil) }
-    page.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
-      page.evaluateJavaScript("JSON.stringify(Object.entries(localStorage))") { stored, _ in
-        self?.close(with: [
-          "url": url.absoluteString,
-          "cookies": cookies.map(Self.describe),
-          "origin": Self.origin(of: url),
-          "localStorage": stored as? String ?? "[]",
-        ])
+    page.evaluateJavaScript(Self.readPage) { [weak self] read, _ in
+      guard var login = read as? Login else {
+        self?.navigationItem.rightBarButtonItem?.isEnabled = true
+        self?.tell("This page could not be read", "Wait for it to load, then try again.")
+        return
+      }
+      page.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+        login["cookies"] = cookies.map(Self.describe)
+        self?.close(with: login)
       }
     }
   }
@@ -109,11 +116,6 @@ final class SignInViewController: UIViewController, WKNavigationDelegate, WKUIDe
   private func close(with login: Login?) {
     let finish = self.finish
     dismiss(animated: true) { finish(login) }
-  }
-
-  private static func origin(of url: URL) -> String {
-    let port = url.port.map { ":\($0)" } ?? ""
-    return "\(url.scheme ?? "https")://\(url.host ?? "")\(port)"
   }
 
   private static func describe(_ cookie: HTTPCookie) -> Login {

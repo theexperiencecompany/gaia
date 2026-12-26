@@ -39,6 +39,12 @@ class Evaluation(CdpModel):
     exception_details: ExceptionDetails | None = None
 
 
+class Navigation(CdpModel):
+    """Page.navigate's reply; a page that did not open says why here, not as an error."""
+
+    error_text: str | None = None
+
+
 class EvaluationReply(CdpModel):
     """A page-JavaScript command's whole reply frame; an error frame carries no result."""
 

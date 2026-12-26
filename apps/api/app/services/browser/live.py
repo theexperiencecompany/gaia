@@ -290,6 +290,8 @@ async def open_browser(
         browser = await attached_browser(owner)
         if browser is not None:
             browser.secrets.add(secrets)
+            # A sign-in met from here belongs to this page's task, not to the one the browser opened for.
+            browser.record.start_url = start_url
             return browser, False
         await charge()
         return await _open(owner, start_url, task, RunSecrets(secrets)), True

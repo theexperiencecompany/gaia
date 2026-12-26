@@ -134,6 +134,8 @@ class ConflictReason(StrEnum):
     NOT_JUDGEABLE = "not_judgeable"
     #: A login whose page is not at a public address.
     ADDRESS_NOT_PUBLIC = "address_not_public"
+    #: A login whose page did not open, or would not store it.
+    LOGIN_NOT_TAKEN = "login_not_taken"
     FIELD_NOT_ON_SITE = "field_not_on_site"
     FIELD_NOT_FOR_SECRET = "field_not_for_secret"  # nosec B105 -- a refusal reason, not a credential
 

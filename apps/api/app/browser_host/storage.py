@@ -24,6 +24,7 @@ from app.browser_host.cdp_mux import (
     cdp_call,
     cdp_detach,
 )
+from app.browser_host.cdp_shapes import Evaluation, Navigation
 from app.browser_host.storage_state_types import LocalStorageEntry, OriginState
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
@@ -108,17 +109,23 @@ async def _set_cookies(mux: CdpMux, context_id: str, cookies: list[StorageStateC
     )
 
 
+class LoginNotTaken(Exception):
+    """The page a login is for did not open, or refused to store it; trying again from the start is safe."""
+
+
 async def add_login(
     mux: CdpMux, context_id: str, page_session: str, url: str, login: StorageState
 ) -> None:
-    """Add a login to a context already in use and open url with it on the given page."""
+    """Add a login to a context already in use and open url with it on the given page, or raise LoginNotTaken."""
     await _set_cookies(mux, context_id, login["cookies"])
-    await cdp_call(mux, "Page.navigate", {"url": url}, session_id=page_session)
+    opened = await cdp_call(mux, "Page.navigate", {"url": url}, session_id=page_session)
+    if (why := Navigation.model_validate(opened).error_text) is not None:
+        raise LoginNotTaken(why)
     if not login["origins"]:
         return
     # localStorage is written from inside its own page, which then loads again to read it.
     for origin in login["origins"]:
-        await cdp_call(
+        stored = await cdp_call(
             mux,
             "Runtime.evaluate",
             {
@@ -128,6 +135,8 @@ async def add_login(
             },
             session_id=page_session,
         )
+        if (thrown := Evaluation.model_validate(stored).exception_details) is not None:
+            raise LoginNotTaken(thrown.text)
     await cdp_call(mux, "Page.reload", session_id=page_session)
 
 

@@ -6,6 +6,7 @@ import type {
 } from "@gaia/shared/api/generated";
 import type { LiveSurface } from "@gaia/shared/cards/browser-task";
 import type { BrowserTaskState } from "@gaia/shared/cards/useBrowserTask";
+import type { SettleHandoff } from "@gaia/shared/cards/useHandoffDecision";
 import type { BrowserHandoffSnapshot } from "@gaia/shared/conversation/browser-cards.types";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -102,25 +103,27 @@ function LatestScreen({
   onOpen: (() => void) | undefined;
 }>) {
   const latest = steps.filter((step) => step.screenshot).at(-1);
-  if (!latest?.screenshot) return null;
+  if (!latest && !onOpen) return null;
   // On the user's turn it is also how to do the step there, when a site refuses the app's own sheet.
   const label = isWorking ? "Watch live" : "Use the live browser";
   return (
     <Box className="gap-2">
-      <Press
-        onPress={onOpen}
-        disabled={!onOpen}
-        className="w-full overflow-hidden rounded-xl"
-        aria-label={label}
-      >
-        <Picture
-          src={latest.screenshot}
-          alt={latest.goal}
-          width={1280}
-          height={800}
-          className="h-auto w-full"
-        />
-      </Press>
+      {latest?.screenshot && (
+        <Press
+          onPress={onOpen}
+          disabled={!onOpen}
+          className="w-full overflow-hidden rounded-xl"
+          aria-label={label}
+        >
+          <Picture
+            src={latest.screenshot}
+            alt={latest.goal}
+            width={1280}
+            height={800}
+            className="h-auto w-full"
+          />
+        </Press>
+      )}
       {onOpen && (
         <Button variant="default-soft" size="sm" onPress={onOpen}>
           <Text>{label}</Text>
@@ -135,12 +138,21 @@ export function useHandoffView(
   handoff: BrowserHandoffSnapshot,
   _surface: LiveSurface,
 ) {
+  const url = handoff.sign_in_url;
   return {
     screen: null,
     pageUrl: null,
-    signIn: canSignInToSites && handoff.sign_in_url && (
-      <SignInButton handoffId={handoff.handoff_id} url={handoff.sign_in_url} />
-    ),
+    signIn:
+      canSignInToSites && url
+        ? (settle: SettleHandoff) => (
+            <SignInButton
+              handoffId={handoff.handoff_id}
+              url={url}
+              sites={handoff.sign_in_sites ?? []}
+              onSettled={settle}
+            />
+          )
+        : null,
   };
 }
 
@@ -148,29 +160,33 @@ export function useHandoffView(
 function SignInButton({
   handoffId,
   url,
-}: Readonly<{ handoffId: string; url: string }>) {
-  const [state, setState] = useState<"waiting" | "open" | "signed-in">(
-    "waiting",
-  );
+  sites,
+  onSettled,
+}: Readonly<{
+  handoffId: string;
+  url: string;
+  sites: readonly string[];
+  onSettled: SettleHandoff;
+}>) {
+  const [isOpen, setIsOpen] = useState(false);
   const signIn = async () => {
-    setState("open");
+    setIsOpen(true);
     try {
-      const login = await signInToSite(url);
-      if (login) await browserApi.finishSignIn(handoffId, login);
+      const login = await signInToSite(url, sites);
       // Closing the sheet hands nothing over, so the user can open it again.
-      setState(login ? "signed-in" : "waiting");
+      if (login)
+        onSettled((await browserApi.finishSignIn(handoffId, login)).status);
     } catch (error) {
-      setState("waiting");
       toast.error("GAIA could not use this sign-in", {
         description: error instanceof Error ? error.message : undefined,
       });
     }
+    setIsOpen(false);
   };
   return (
     <Button
       className="flex-1 font-semibold"
-      isPending={state === "open"}
-      isDisabled={state === "signed-in"}
+      isPending={isOpen}
       onPress={() => void signIn()}
     >
       <Text>Sign in</Text>
