@@ -3,7 +3,7 @@
 
 <div align="center">
 
-<img src="apps/web/public/images/readme/github-header.webp" alt="GAIA: get a workday back every week" width="100%" />
+<img src="apps/web/public/images/readme/github-header.webp" alt="GAIA: your personal assistant for work and life" width="100%" />
 
 # GAIA
 
