@@ -54,7 +54,7 @@ function generateDownloadSchema(): WithContext<SoftwareApplication> {
     softwareVersion: "Latest",
     releaseNotes: `${siteConfig.url}/download`,
     author: organizationRef,
-    screenshot: `${siteConfig.url}/images/screenshots/desktop_dock.png`,
+    screenshot: `${siteConfig.url}/images/screenshots/mac_dock.png`,
   };
 }
 
