@@ -337,9 +337,6 @@ BROWSER_IDLE_SECONDS = 15 * 60
 #: While the executor waits on the user (an approval, an ask, a handoff) the browser
 #: holds its context this long; then it is paused, to be reopened where it was.
 BROWSER_AWAIT_USER_SECONDS = 30 * 60
-#: How long the sandbox's runner outlives its last cell: the longest a live browser waits
-#: untouched, so a cell after an approval still finds the executor's variables.
-BROWSER_RUNNER_IDLE_SECONDS = max(BROWSER_IDLE_SECONDS, BROWSER_AWAIT_USER_SECONDS)
 #: How long the user's approval of a step a pause released stands on the reopened page.
 BROWSER_CARRIED_APPROVAL_SECONDS = 5 * 60
 #: How long a paused browser can still be reopened where it was.
@@ -360,6 +357,11 @@ BROWSER_OPENING_MAX_HOLD_SECONDS = 120
 #: A record outlives its deadline by this much, so its holder (checking every
 #: BROWSER_DEADLINE_CHECK_SECONDS) always finds it past due and releases it instead of finding it gone.
 BROWSER_RELEASE_GRACE_SECONDS = int(3 * BROWSER_DEADLINE_CHECK_SECONDS)
+#: How long the sandbox's runner outlives its last cell: past the longest a live browser waits
+#: untouched and its release, since the page closes with the runner and a pause must still read it.
+BROWSER_RUNNER_IDLE_SECONDS = (
+    max(BROWSER_IDLE_SECONDS, BROWSER_AWAIT_USER_SECONDS) + BROWSER_RELEASE_GRACE_SECONDS
+)
 #: The longest lease a host grants: the longest a record lives, waiting on the user.
 BROWSER_SESSION_LEASE_MAX_SECONDS = BROWSER_AWAIT_USER_SECONDS + BROWSER_RELEASE_GRACE_SECONDS
 #: The origin of the notice that says a browser closed while no run was reporting.

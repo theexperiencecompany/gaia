@@ -612,7 +612,7 @@ async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecret
         user_id=record.user_id,
         task=record.task,
         source=record.source,
-        url=info.url or "",
+        url=_waits_at(record) if info.url in (None, "", BROWSER_BLANK_URL) else info.url,
         fields=[_kept(field, secrets) for field in fields],
         secret_names=record.secret_names,
         user_step=record.user_step,
@@ -623,6 +623,12 @@ async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecret
     await save_paused(conversation_id, paused)
     if not await _end_unattended(conversation_id, record.user_id, BrowserEnd.PAUSED):
         await take_paused(conversation_id)
+
+
+def _waits_at(record: BrowserRecord) -> str:
+    """Return the last page known of a browser whose own is gone: where it asked the user, or opened."""
+    asked = record.handoff or record.user_step
+    return asked.url if asked is not None else record.start_url or ""
 
 
 def _kept(field: FieldValue, secrets: RunSecrets) -> FieldValue:

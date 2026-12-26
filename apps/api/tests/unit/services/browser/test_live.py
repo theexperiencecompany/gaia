@@ -779,19 +779,27 @@ async def test_a_browser_paused_on_a_hand_off_remembers_which(
     assert paused is not None and paused.handoff_id == "h1"
 
 
-async def test_a_browser_paused_before_its_page_had_an_address_keeps_none(
-    host: _Host, renewer: _Renewals
+@pytest.mark.parametrize("lost", [None, "about:blank"])
+async def test_a_browser_paused_once_its_page_is_gone_keeps_the_one_it_waited_on(
+    host: _Host, renewer: _Renewals, lost: str | None
 ) -> None:
+    """A blank page kept to reopen failed every site in that chat for as long as the pause was kept."""
     browser = await _open()
-    await update_record("c1", _waiting)
-    host.client.url = None
+    login = "https://shop.test/login"
+    browser.record.handoff = PendingHandoff(
+        handoff_id="h1",
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url=login,
+    )
+    await browser.touch()
+    host.client.url = lost
     renewer.expire_after = 1
 
     await live._hold(browser)
 
     paused = await take_paused("c1")
-    assert paused is not None
-    assert paused.url == ""
+    assert paused is not None and paused.url == login
 
 
 async def test_an_idle_browser_past_its_window_is_closed_and_not_kept(
