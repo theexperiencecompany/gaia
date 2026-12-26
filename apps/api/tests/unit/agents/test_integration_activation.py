@@ -32,8 +32,8 @@ from app.agents.core.subagents.integration_activation import (
 )
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
-from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.core.registry import Tool
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.integrations import ConnectMode
 from app.constants.llm import OPENING_STEP_METADATA_KEY
 from app.constants.log_tags import LogTag
