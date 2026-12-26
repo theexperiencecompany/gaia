@@ -1,30 +1,13 @@
 "use client";
 
-import { figureBox } from "@shared/mascot/figure";
-import type { MascotActivity } from "@shared/mascot/state";
-import dynamic from "next/dynamic";
-import { useMemo, useRef, useState } from "react";
-import { Press } from "@/components/card-kit/press";
+import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
+import { useMemo, useState } from "react";
 import { useDealtSkins } from "@/features/landing/components/home/gaias/DealtSkins";
-import {
-  nextSkin,
-  type Skin,
-} from "@/features/landing/components/home/gaias/skins";
-import { useOnlyOneAwake } from "@/features/landing/components/home/gaias/useOnlyOneAwake";
+import { nextSkin } from "@/features/landing/components/home/gaias/skins";
+import { WakingGaia } from "@/features/landing/components/home/gaias/WakingGaia";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
-import { bounce } from "@/lib/bounce";
 
-// Only a pointer brings one to life, so the page never pays for a crowd.
-const MascotCanvas = dynamic(
-  () =>
-    import("@/features/mascot/components/MascotCanvas").then((m) => ({
-      default: m.MascotCanvas,
-    })),
-  { ssr: false },
-);
-
-const RESTING: MascotActivity = { state: "idle" };
-const LABEL = "Give this GAIA another look";
+const RESTING: HandsFullActivity = { state: "idle" };
 
 interface GaiaOrbProps {
   /** Its place in the visit's order of skins. */
@@ -33,72 +16,19 @@ interface GaiaOrbProps {
   size: number;
 }
 
-/** Somebody's GAIA, in the skin the page dealt it. */
+/** Somebody's GAIA, in the skin the page dealt it; each click puts it in another. */
 export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
   const skins = useDealtSkins();
-  return (
-    <div style={{ width: size, height: size }}>
-      <Orb initialSkin={skins[turn % skins.length]} size={size} />
-    </div>
-  );
-}
-
-/** It wakes up when pointed at, and a click makes it bounce into another skin. */
-function Orb({
-  initialSkin,
-  size,
-}: Readonly<{ initialSkin: Skin; size: number }>) {
-  const ballRef = useRef<HTMLDivElement>(null);
-  const [skin, setSkin] = useState(initialSkin);
-  const [isAwake, wake] = useOnlyOneAwake();
-  const [isShown, setIsShown] = useState(false);
+  const [skin, setSkin] = useState(skins[turn % skins.length]);
   const look = useMemo(() => ({ skin, eye_style: "smooth" as const }), [skin]);
-  const box = useMemo(() => figureBox(size), [size]);
-
-  const change = () => {
-    setSkin(nextSkin(skin));
-    bounce(ballRef.current);
-  };
-
-  const wakeUp = () => {
-    setIsShown(false);
-    wake();
-  };
-
   return (
-    <div
-      ref={ballRef}
-      className="pointer-events-auto relative shrink-0 select-none"
-      style={{ width: size, height: size }}
-    >
-      {!(isAwake && isShown) && (
-        <MascotStill look={look} size={size} loading="lazy" />
-      )}
-      {isAwake ? (
-        <MascotCanvas
-          look={look}
-          activity={RESTING}
-          pokeLabel={LABEL}
-          onPoke={change}
-          box={box}
-          onShown={() => setIsShown(true)}
-          ballRef={ballRef}
-          size={size}
-        />
-      ) : (
-        <Press
-          aria-label={LABEL}
-          className="absolute inset-0 cursor-pointer rounded-full outline-accent"
-          // A finger's tap must land on this same button, so it only wakes afterwards.
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") wakeUp();
-          }}
-          onPress={() => {
-            change();
-            wakeUp();
-          }}
-        />
-      )}
-    </div>
+    <WakingGaia
+      look={look}
+      activity={RESTING}
+      size={size}
+      label="Give this GAIA another look"
+      onPoke={() => setSkin(nextSkin(skin))}
+      still={<MascotStill look={look} size={size} loading="lazy" />}
+    />
   );
 }

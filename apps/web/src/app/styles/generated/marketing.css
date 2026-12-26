@@ -48,6 +48,7 @@
 @source "../../../config/appConfig.tsx";
 @source "../../../config/botPlatforms.ts";
 @source "../../../config/brandLogos.ts";
+@source "../../../config/livingPoses.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../data/tools.ts";
@@ -189,6 +190,7 @@
 @source "../../../components/shared/LetterModal.tsx";
 @source "../../../components/shared/letterMotion.ts";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../components/shared/LivingGaia.tsx";
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PageGaia.tsx";
@@ -1052,10 +1054,12 @@
 @source "../../../features/landing/components/home/gaias/AppRow.tsx";
 @source "../../../features/landing/components/home/gaias/AppTile.tsx";
 @source "../../../features/landing/components/home/gaias/DealtSkins.tsx";
+@source "../../../features/landing/components/home/gaias/FriendGaia.tsx";
 @source "../../../features/landing/components/home/gaias/GaiaOrb.tsx";
 @source "../../../features/landing/components/home/gaias/Scatter.tsx";
 @source "../../../features/landing/components/home/gaias/skins.ts";
 @source "../../../features/landing/components/home/gaias/useOnlyOneAwake.ts";
+@source "../../../features/landing/components/home/gaias/WakingGaia.tsx";
 @source "../../../features/landing/components/home/traits/AsksFirst.tsx";
 @source "../../../features/landing/components/home/traits/letterImage.ts";
 @source "../../../features/landing/components/home/traits/letters.ts";

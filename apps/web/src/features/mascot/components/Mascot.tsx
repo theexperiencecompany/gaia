@@ -29,6 +29,10 @@ interface MascotProps {
   isAlive?: boolean;
   /** On screen when the page opens: what it needs is fetched with the page, not once it runs. One to a page. */
   isFirst?: boolean;
+  /** What stands here until it is alive, when that is not its plain self. */
+  still?: ReactNode;
+  /** Stays behind its still until its act has begun, so what it holds never pops in. */
+  settles?: boolean;
   /** What it does; keep its identity between renders. */
   activity?: HandsFullActivity;
   /** Names a click on it for a screen reader, and lets it be clicked. */
@@ -52,6 +56,8 @@ export function Mascot({
   size,
   isAlive = false,
   isFirst = false,
+  still,
+  settles = false,
   activity = RESTING,
   pokeLabel,
   onPoke,
@@ -80,13 +86,13 @@ export function Mascot({
       )}
       style={{ width: size, height: size }}
     >
-      {!(moves && isAwake) && (
-        <MascotStill look={look} size={size} isFirst={isFirst} />
-      )}
+      {!(moves && isAwake) &&
+        (still ?? <MascotStill look={look} size={size} isFirst={isFirst} />)}
       {moves && (
         <MascotCanvas
           look={look}
           activity={activity}
+          settles={settles}
           pokeLabel={pokeLabel}
           onPoke={onPoke}
           box={box}

@@ -3,7 +3,7 @@
 import type { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
 import { useLivingMascot } from "@/features/mascot/hooks/useLivingMascot";
 import { type BallPlace, useThrow } from "@/features/mascot/hooks/useThrow";
@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 
 /** As long as the fade in below. */
 const FADE_MS = 200;
+/** By now an act has brought out what it holds. */
+const SETTLE_MS = 1100;
 
 interface MascotCanvasProps {
   look: MascotLook;
@@ -24,6 +26,8 @@ interface MascotCanvasProps {
   box: ReturnType<typeof figureBox>;
   /** It has faded in over its still, which can go. */
   onShown: () => void;
+  /** Shown only once its act has begun, for one that takes the place of a picture of it. */
+  settles?: boolean;
   /** The ball itself. */
   ballRef: RefObject<HTMLElement | null>;
   /** The ball's width in pixels. */
@@ -42,6 +46,7 @@ export function MascotCanvas({
   onPoke,
   box,
   onShown,
+  settles = false,
   ballRef,
   size,
   canThrow = false,
@@ -65,11 +70,18 @@ export function MascotCanvas({
   useEffect(() => {
     onShownRef.current = onShown;
   });
+  const [isSettled, setIsSettled] = useState(false);
   useEffect(() => {
     if (!isReady) return;
-    const faded = setTimeout(() => onShownRef.current(), FADE_MS);
-    return () => clearTimeout(faded);
-  }, [isReady]);
+    const wait = settles ? SETTLE_MS : 0;
+    const settled = setTimeout(() => setIsSettled(true), wait);
+    const faded = setTimeout(() => onShownRef.current(), wait + FADE_MS);
+    return () => {
+      clearTimeout(settled);
+      clearTimeout(faded);
+    };
+  }, [isReady, settles]);
+  const isShown = isReady && (isSettled || !settles);
 
   return (
     <>
@@ -78,7 +90,7 @@ export function MascotCanvas({
         aria-hidden
         className={cn(
           "pointer-events-none absolute max-w-none transition-opacity duration-200 ease-out",
-          !isReady && "opacity-0",
+          !isShown && "opacity-0",
         )}
         style={{
           left: box.left,
