@@ -17,6 +17,7 @@
 @source "../../../components/shared/buttonVariants.ts";
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../hooks/ui/useMediaQuery.ts";
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
 @source "../../../lib/theme/bootScript.ts";
@@ -45,6 +46,7 @@
 @source "../../../features/mascot/lib/hands.ts";
 @source "../../../features/mascot/lib/pictures.ts";
 @source "../../../features/mascot/lib/pointer.ts";
+@source "../../../features/mascot/lib/preloadMascot.ts";
 @source "../../../features/not-found/components/Board.tsx";
 @source "../../../features/not-found/components/BoxScene.tsx";
 @source "../../../features/not-found/components/HeldProp.tsx";

@@ -4,7 +4,6 @@ import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { useEffect, useRef, useState } from "react";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import { preloadMascot } from "@/features/mascot/lib/preloadMascot";
 
 const RESTING: HandsFullActivity = { state: "idle" };
 /** Every so many clicks it is delighted: hearts one time, confetti the next. */
@@ -20,16 +19,18 @@ interface HomeGaiaProps {
   size: number;
   /** What it does; keep its identity between renders. */
   activity?: HandsFullActivity;
+  /** On screen when the page opens. */
+  isFirst?: boolean;
 }
 
 /** The homepage's own GAIA, alive: click it and it answers. */
 export function HomeGaia({
   size,
   activity = RESTING,
+  isFirst = false,
 }: Readonly<HomeGaiaProps>) {
   const clicksRef = useRef(0);
   const [treat, setTreat] = useState<HandsFullActivity | null>(null);
-  preloadMascot();
 
   useEffect(() => {
     if (!treat) return;
@@ -50,6 +51,7 @@ export function HomeGaia({
       look={DEFAULT_MASCOT}
       size={size}
       isAlive
+      isFirst={isFirst}
       activity={treat ?? activity}
       pokeLabel="Say hi to GAIA"
       onPoke={poke}

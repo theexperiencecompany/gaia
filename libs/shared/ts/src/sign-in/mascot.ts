@@ -16,10 +16,14 @@ async function open(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
 ): Promise<Rive> {
-  const buffer = await unpack(files.animation);
   const { Alignment, Fit, Layout, Rive, RuntimeLoader } = files.player.code;
   RuntimeLoader.setWasmUrl(files.player.wasm);
   RuntimeLoader.setWasmFallbackUrl(null);
+  // Together: the player compiles while the animation is still arriving.
+  const [buffer] = await Promise.all([
+    unpack(files.animation),
+    RuntimeLoader.awaitInstance(),
+  ]);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
       buffer,

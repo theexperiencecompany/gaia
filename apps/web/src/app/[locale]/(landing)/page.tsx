@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import LandingPageClient from "@/app/[locale]/(landing)/client";
 import JsonLd from "@/components/seo/JsonLd";
+import { dealSkins } from "@/features/landing/components/home/gaias/skins";
 import { WorkflowIconElementsProvider } from "@/features/workflows/components/shared/WorkflowIconElements";
 import { EXPLORE_WORKFLOWS_LIMIT } from "@/features/workflows/constants/explore";
 import { getExploreWorkflowsServer } from "@/features/workflows/lib/serverWorkflowsApi";
@@ -83,7 +84,7 @@ export default async function LandingPage() {
       <WorkflowIconElementsProvider
         icons={workflowIconElements(exploreWorkflows)}
       >
-        <LandingPageClient />
+        <LandingPageClient skins={dealSkins()} />
       </WorkflowIconElementsProvider>
     </>
   );

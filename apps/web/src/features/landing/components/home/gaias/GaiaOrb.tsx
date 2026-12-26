@@ -5,10 +5,10 @@ import type { MascotActivity } from "@shared/mascot/state";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState } from "react";
 import { Press } from "@/components/card-kit/press";
+import { useDealtSkins } from "@/features/landing/components/home/gaias/DealtSkins";
 import {
   nextSkin,
   type Skin,
-  useDealtSkins,
 } from "@/features/landing/components/home/gaias/skins";
 import { useOnlyOneAwake } from "@/features/landing/components/home/gaias/useOnlyOneAwake";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
@@ -40,16 +40,12 @@ interface GaiaOrbProps {
   size: number;
 }
 
-/** Somebody's GAIA, in another skin on every load. */
+/** Somebody's GAIA, in the skin the page dealt it. */
 export function GaiaOrb({ turn, size }: Readonly<GaiaOrbProps>) {
   const skins = useDealtSkins();
   return (
     <div style={{ width: size, height: size }}>
-      {skins && (
-        <div className="animate-in transition-none duration-500 fade-in zoom-in-75 motion-reduce:animate-none">
-          <Orb initialSkin={skins[turn % skins.length]} size={size} />
-        </div>
-      )}
+      <Orb initialSkin={skins[turn % skins.length]} size={size} />
     </div>
   );
 }
@@ -83,7 +79,9 @@ function Orb({
       className="pointer-events-auto relative shrink-0 select-none"
       style={{ width: size, height: size }}
     >
-      {!(isAwake && isShown) && <MascotStill look={look} size={size} />}
+      {!(isAwake && isShown) && (
+        <MascotStill look={look} size={size} loading="lazy" />
+      )}
       {isAwake ? (
         <MascotCanvas
           look={look}
