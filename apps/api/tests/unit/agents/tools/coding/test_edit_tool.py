@@ -246,10 +246,39 @@ async def test_do_edit_old_string_not_found_is_clean_error() -> None:
     async with _do_edit_env(b"hello") as (sbx, mock_atomic, mock_emit, mock_publish):
         out = await _do_edit(sbx, _target(), _patch("nope", "X"))
 
-    assert out == "Error: old_string not found in file"
+    assert out == "Error: old_string not found in file. The file reads now:\nhello"
     mock_atomic.assert_not_awaited()
     mock_emit.assert_not_called()
     mock_publish.assert_not_awaited()
+
+
+#: Past the size a file is shown whole at.
+_LONG_NOTE = "\n".join(
+    [*(f"entry {n} about something else" for n in range(100)), "Status: waiting", "Owner: Rahul"]
+)
+
+
+@pytest.mark.parametrize(
+    ("content", "meant", "error"),
+    [
+        (
+            _LONG_NOTE,
+            "Status: waiting.\nOwner: rahul",
+            "Error: old_string not found in file. The closest text in it is:\n"
+            "Status: waiting\nOwner: Rahul",
+        ),
+        (_LONG_NOTE, "zzzz", "Error: old_string not found in file"),
+        (_LONG_NOTE * 20, "Status: waiting.", "Error: old_string not found in file"),
+        (_LONG_NOTE, "Status: waiting." + " " * 2_000, "Error: old_string not found in file"),
+    ],
+    ids=["near-miss", "nothing-close", "huge-file", "huge-patch"],
+)
+async def test_a_missed_edit_of_a_long_file_shows_the_text_it_most_likely_meant(
+    content: str, meant: str, error: str
+) -> None:
+    async with _do_edit_env(content.encode()) as (sbx, mock_atomic, _emit, _publish):
+        assert await _do_edit(sbx, _target(), _patch(meant, "X")) == error
+    mock_atomic.assert_not_awaited()
 
 
 async def test_do_edit_read_failure_aborts_before_any_write() -> None:

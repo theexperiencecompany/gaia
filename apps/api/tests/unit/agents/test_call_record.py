@@ -14,7 +14,9 @@ from app.agents.core.subagents.call_record import (
     _compact_json,
     _truncated_arg,
     append_call_record,
+    reports_failure,
     successful_call_lines,
+    tool_call_failed,
 )
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.general import FINISH_TASK_NAME
@@ -326,3 +328,30 @@ async def test_an_empty_result_is_still_marked_empty_when_a_middleware_appended_
     ]
 
     assert successful_call_lines(messages) == ["list_todos({})" + EMPTY_RESULT_SUFFIX]
+
+
+@pytest.mark.parametrize(
+    ("result", "failed"),
+    [
+        ("Error: file not found at /workspace/canvas.md", True),
+        ("Error editing todo notes: the row is gone", True),
+        ("Error in semantic search: timeout", True),
+        ("\nError: unknown command 'lst'", True),
+        ("Errors: 0, warnings: 3", False),
+        ("Error budgets explained: a guide", False),
+        ("3 mails, one titled Error: disk full", False),
+        ({"error": "no such field"}, True),
+        ({"messages": []}, False),
+        (None, False),
+    ],
+)
+def test_a_result_that_opens_by_naming_an_error_reports_a_failure(
+    result: object, failed: bool
+) -> None:
+    assert reports_failure(result) is failed
+
+
+def test_a_plain_text_error_under_a_normal_status_is_a_failed_call() -> None:
+    missed = ToolMessage(content="Error: old_string not found in file", tool_call_id="tc1")
+    assert tool_call_failed(missed)
+    assert not tool_call_failed(_ok("tc1"))
