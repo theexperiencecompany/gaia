@@ -8,6 +8,7 @@ ModelOutput reaches the very next model call through the drain hook.
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import TypedDict, cast
 
 from langchain_core.messages import AnyMessage, HumanMessage
@@ -62,6 +63,7 @@ from app.services.conversation.ports import (
     RunEvent,
     StepLimitReached,
 )
+from app.services.conversation.quiet_thread import cache_expired, spent_notes
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 
@@ -257,6 +259,8 @@ class CommsGraphRunner:
         # Inputs still owed an answer, and what the user pinned, outlive summarization word for word.
         inputs = kept.owed | set(_answered(batch.waking))
         verbatim = verbatim_message_ids(thread, inputs, kept.pinned)
+        if cache_expired(snapshot.created_at, datetime.now(UTC)):
+            messages = [*spent_notes(thread, messages), *messages]
         state = {**turn.state, "messages": messages, "verbatim_message_ids": verbatim}
         return CommsGraphRun(claim, graph, config, turn, state, self._confirm)
 

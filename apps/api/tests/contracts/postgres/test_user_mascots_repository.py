@@ -62,6 +62,17 @@ async def test_saving_again_clears_what_it_no_longer_wears(mascots: UserMascotRe
     assert await _look(mascots, OWNER) == plain
 
 
+@pytest.mark.parametrize("headwear", MascotHeadwear)
+async def test_every_hat_the_app_offers_can_be_saved(
+    mascots: UserMascotRepository, headwear: MascotHeadwear
+) -> None:
+    hatted = RONIN.model_copy(update={"headwear": headwear})
+
+    await mascots.save(OWNER, hatted)
+
+    assert await _look(mascots, OWNER) == hatted
+
+
 @pytest.mark.parametrize(
     ("column", "value"),
     [

@@ -61,6 +61,12 @@ def test_an_unchanged_request_past_the_promised_lifetime_expired() -> None:
     assert _break(_shape(GROWN), at=late) is CacheBreak.EXPIRED
 
 
+def test_history_rewritten_after_its_cache_expired_cost_nothing_so_the_expiry_is_named() -> None:
+    late = 1_000.0 + PROMPT_CACHE_LIFETIME_SECONDS + 1
+
+    assert _break(_shape([PROMPT, HumanMessage("shorter")]), at=late) is CacheBreak.EXPIRED
+
+
 def test_a_fold_that_kept_the_tools_and_prompt_warm_still_rewrote_history() -> None:
     """Partly cached is still broken: the thread's own turns were read at full price."""
     assert (

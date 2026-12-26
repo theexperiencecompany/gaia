@@ -63,7 +63,7 @@ function unused(roots: postcss.Root[], used: Set<string>, lib: Set<string>) {
   // `--color-reddit` is read as `text-reddit`; `--animate-shine` as `animate-shine`.
   const readAsUtility = (token: string) => {
     const name = token.replace(
-      /^--(?:color-|animate-|font-|radius-|z-index-|background-image-|inset-shadow-)?/,
+      /^--(?:color-|animate-|font-|radius-|z-index-|background-image-|inset-shadow-|spacing-)?/,
       "",
     );
     return [...used, ...inCss].some((word) => word.endsWith(`-${name}`));

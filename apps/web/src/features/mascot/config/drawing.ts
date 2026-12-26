@@ -88,3 +88,11 @@ export const EYES = [
   { id: "left", x: -40, y: 36, tilt: -14, scale: 1 },
   { id: "right", x: 80, y: 32, tilt: 14, scale: 0.93 },
 ] as const;
+
+/** The calendar page it holds up: its band, what is written on that, the paper and the day. */
+export const CALENDAR_PAGE = {
+  band: "#e0453a",
+  month: "#ffffff",
+  paper: "#fdf8f0",
+  day: "#33302c",
+} as const;

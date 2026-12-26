@@ -8,6 +8,7 @@ import {
   type ThemePreference,
   useThemePreference,
 } from "@/lib/theme/theme";
+import { cn } from "@/lib/utils";
 
 const CHOICES: readonly {
   theme: ThemePreference;
@@ -19,11 +20,18 @@ const CHOICES: readonly {
   { theme: "system", label: "Same as this device", icon: ComputerIcon },
 ];
 
-/** Light, dark, or whatever the device is set to. */
-export function ThemeSwitch() {
+/** Light, dark, or whatever the device is set to. `isFlat` where it sits on a sheet of its own shade, which would hide its pill. */
+export function ThemeSwitch({
+  isFlat = false,
+}: Readonly<{ isFlat?: boolean }>) {
   const chosen = useThemePreference();
   return (
-    <fieldset className="flex items-center rounded-full bg-glass p-0.5">
+    <fieldset
+      className={cn(
+        "flex items-center rounded-full p-0.5",
+        !isFlat && "bg-glass",
+      )}
+    >
       <legend className="sr-only">Theme</legend>
       {CHOICES.map(({ theme, label, icon: Icon }) => (
         <GaiaButton

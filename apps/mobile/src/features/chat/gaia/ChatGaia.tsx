@@ -1,3 +1,4 @@
+import type { Gaze } from "@gaia/shared/mascot/act.types";
 import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
 import type { View } from "react-native";
@@ -13,7 +14,6 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Mascot } from "@/features/mascot/components/Mascot";
-import type { Gaze } from "@/features/mascot/components/MascotCanvas";
 import type { Place } from "@/features/mascot/place";
 import type { FooterSpace } from "@/ui/FloatingFooter";
 import { layout } from "@/ui/theme";

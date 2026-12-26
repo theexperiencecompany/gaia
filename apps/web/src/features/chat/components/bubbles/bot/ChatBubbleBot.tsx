@@ -1,4 +1,5 @@
 // ChatBubbleBot.tsx
+import { finishedPart } from "@shared/cards/thread/live-steps";
 import { timelineShows } from "@shared/conversation";
 import { type ReactNode, useMemo, useRef } from "react";
 
@@ -10,6 +11,7 @@ import {
 import { shouldShowTextBubble } from "@/features/chat/utils/messageContentUtils";
 import type {
   BubbleGrouping,
+  BubbleTurn,
   ChatBubbleBotProps,
 } from "@/types/features/chatBubbleTypes";
 import { BotBubbleAvatar, BotBubbleFooter } from "./BotBubbleChrome";
@@ -22,6 +24,7 @@ export default function ChatBubbleBot(
   props: ChatBubbleBotProps & {
     disableActions?: boolean;
     hideAvatar?: boolean;
+    turn?: BubbleTurn;
     grouping?: BubbleGrouping;
     children?: ReactNode;
     /** Per-part reveal cadence; see TextBubble. */
@@ -42,12 +45,18 @@ export default function ChatBubbleBot(
     error,
     disableActions = false,
     hideAvatar = false,
+    turn = "earlier",
     grouping,
     children,
     onRetry,
     isRetrying,
   } = props;
   const partChoreography = resolvePartChoreography(props.partChoreography);
+  // The call under way is in the line under a working message, not in its list yet.
+  const timeline =
+    turn === "working" && props.timeline
+      ? finishedPart(props.timeline)
+      : props.timeline;
 
   const actionsRef = useRef<HTMLDivElement>(null);
   const { handleMouseOver, handleMouseOut } = useActionsHover(
@@ -61,7 +70,11 @@ export default function ChatBubbleBot(
   const renderedComponent = image_data ? (
     <ImageBubble {...props} image_data={image_data} />
   ) : (
-    <TextBubble {...props} partChoreography={partChoreography} />
+    <TextBubble
+      {...props}
+      timeline={timeline}
+      partChoreography={partChoreography}
+    />
   );
 
   const itShouldShowTextBubble = shouldShowTextBubble(
@@ -87,7 +100,7 @@ export default function ChatBubbleBot(
     imageData: image_data,
     isConvoSystemGenerated,
     systemPurpose,
-    showsTools: !!props.timeline && timelineShows(props.timeline),
+    showsTools: !!timeline && timelineShows(timeline),
     stopped: props.stopped,
     emailProcessingPurpose: SystemPurpose.EMAIL_PROCESSING,
   });
@@ -112,22 +125,31 @@ export default function ChatBubbleBot(
     >
       {/*
         Alignment is structural, not per-message. Every bot bubble reserves
-        the avatar lane via a constant left pad (same width as the `ml-10.75`
+        the avatar lane via a constant left pad (same width as the `ml-avatar-lane`
         actions row below), so grouped bubbles can never drift sideways. The
-        logo is an absolute overlay pinned to that lane — it never affects
+        avatar is an absolute overlay pinned to that lane — it never affects
         layout flow — and only the last bubble of a consecutive group (i.e.
         not grouped-with-next) actually renders it.
       */}
       <div className="relative">
-        {showAvatar && <BotBubbleAvatar delaySeconds={logoDelay} />}
+        {showAvatar && (
+          <BotBubbleAvatar
+            delaySeconds={logoDelay}
+            isNewest={turn !== "earlier"}
+          />
+        )}
 
-        <div className={`chatbubblebot_parent ${hideAvatar ? "" : "pl-10.75"}`}>
+        <div
+          className={`chatbubblebot_parent ${hideAvatar ? "" : "pl-avatar-lane"}`}
+        >
           <div className="flex w-full flex-col gap-2">
             <div className="chat_bubble_container">{renderedComponent}</div>
           </div>
         </div>
       </div>
 
+      {/* The room a footer would take, so the next message is as far off as ever. */}
+      {!showBubbleChrome && !disableActions && <div className="h-8" />}
       {showBubbleChrome && (
         <BotBubbleFooter
           actionsRef={actionsRef}

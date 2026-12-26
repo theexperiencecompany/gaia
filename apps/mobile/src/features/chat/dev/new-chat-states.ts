@@ -1,7 +1,7 @@
 import { shuffleStarterPrompts } from "@gaia/shared/chat";
+import { type Moment, openingFor } from "@gaia/shared/mascot/moments";
 import type { FirstStep } from "../new-chat/first-steps";
 import { openSteps } from "../new-chat/first-steps";
-import { type Moment, openingFor } from "../new-chat/moments";
 import type { NewChatContent } from "../new-chat/useNewChat";
 
 interface MadeUpDay {

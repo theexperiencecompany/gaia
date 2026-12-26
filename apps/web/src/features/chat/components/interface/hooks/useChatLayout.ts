@@ -9,7 +9,6 @@ import { useConversationRow } from "@/features/chat/hooks/useConversationList";
 interface UseChatLayoutReturn {
   hasMessages: boolean;
   chatRef: React.RefObject<HTMLDivElement | null>;
-  dummySectionRef: React.RefObject<HTMLDivElement | null>;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   fileUploadRef: React.RefObject<{
     attachFiles: (files: File[]) => Promise<void>;
@@ -25,7 +24,6 @@ export const useChatLayout = (): UseChatLayoutReturn => {
   const conversation = useConversationRow(convoIdParam);
 
   const chatRef = useRef<HTMLDivElement>(null);
-  const dummySectionRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileUploadRef = useRef<{
     attachFiles: (files: File[]) => Promise<void>;
@@ -43,7 +41,6 @@ export const useChatLayout = (): UseChatLayoutReturn => {
   return {
     hasMessages,
     chatRef,
-    dummySectionRef,
     inputRef,
     fileUploadRef,
     router,

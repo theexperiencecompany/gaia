@@ -24,7 +24,7 @@ from langgraph.errors import GraphBubbleUp
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.agents.core.subagents.call_record import is_error_envelope
+from app.agents.core.subagents.call_record import reports_failure
 from app.agents.tools.core.shown_args import shown_args
 from app.agents.tools.run_record import (
     append_call,
@@ -265,7 +265,7 @@ def _finished(call: RecordedCall, output: object, *, failed: bool) -> RecordedCa
             # whether it answered with an error envelope or its own handle_tool_error.
             "failed": failed
             or (isinstance(output, ToolMessage) and output.status == "error")
-            or is_error_envelope(parse_result(digest)),
+            or reports_failure(parse_result(digest)),
         }
     )
 
