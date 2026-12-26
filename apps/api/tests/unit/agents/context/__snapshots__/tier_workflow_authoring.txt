@@ -339,12 +339,13 @@
     
     Reply in plain English.
     </user_instructions>
-    Session directory: /workspace/sessions/conv-1
-    Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
     ## Available skills
     - inbox-triage
 
 [2] system markers=memory_recall
+    Session directory: /workspace/sessions/conv-1
+    Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
+    
     What you remember about this user (memory core):
     - Prefers short answers.
     
