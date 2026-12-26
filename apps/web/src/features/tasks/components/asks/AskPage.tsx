@@ -72,8 +72,7 @@ export function AskPage({
       due={dueWords(task)}
       settings={
         <Unfold isOpen={isSettings}>
-          {/* The rows reach past the words they line up with, so they light up whole. */}
-          <div className="px-2 pt-3">
+          <div className="pt-3">
             <TaskSettings
               page={page}
               isWhenOpen={isWhenOpen}

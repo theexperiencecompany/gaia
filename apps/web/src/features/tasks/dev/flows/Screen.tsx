@@ -8,6 +8,7 @@ import { AskItemLine } from "@/features/tasks/components/asks/AskItemLine";
 import { AskPage } from "@/features/tasks/components/asks/AskPage";
 import { DeckCardBody } from "@/features/tasks/components/deck/DeckCardBody";
 import { DeckControls } from "@/features/tasks/components/deck/DeckControls";
+import { TaskPage } from "@/features/tasks/components/page/TaskPage";
 import TaskRow from "@/features/tasks/components/TaskRow";
 import type { Shown } from "@/features/tasks/dev/flows/flow.types";
 import { type CardDeck, useDeckCard } from "@/features/tasks/hooks/useDeckCard";
@@ -94,7 +95,17 @@ export function Screen({ shows }: { shows: Shown }) {
     return <Message text={shows.text} buttons={shows.buttons} />;
   const task = toTask(shows.task);
   if (shows.on === "row") return <Row task={task} />;
-  if (!isAsking(task)) return null;
+  if (!isAsking(task))
+    return (
+      <div className="h-190 bg-page">
+        <TaskPage
+          saved={task}
+          place={{ at: 1, of: 1 }}
+          onOpen={nothing}
+          onClose={nothing}
+        />
+      </div>
+    );
   if (shows.on === "phone") return <PhoneCard task={task} />;
   return (
     <div className="h-190 bg-page">

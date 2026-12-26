@@ -48,7 +48,7 @@ export function WordsAnswer({
               shape: "xl",
               // Safari zooms the page into a field set smaller than this.
               className:
-                "field-sizing-content max-h-40 min-h-20 resize-none px-4 py-3 text-base leading-6",
+                "field-sizing-content max-h-40 min-h-20 resize-none text-base leading-6",
             }),
           }),
         })}

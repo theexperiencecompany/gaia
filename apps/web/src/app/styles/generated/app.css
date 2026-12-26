@@ -1158,6 +1158,7 @@
 @source "../../../features/tasks/api/tasksApi.ts";
 @source "../../../features/tasks/components/AppIcon.tsx";
 @source "../../../features/tasks/components/BoardHeader.tsx";
+@source "../../../features/tasks/components/ChipRow.tsx";
 @source "../../../features/tasks/components/clippedTitle.ts";
 @source "../../../features/tasks/components/editorField.ts";
 @source "../../../features/tasks/components/EventPane.tsx";

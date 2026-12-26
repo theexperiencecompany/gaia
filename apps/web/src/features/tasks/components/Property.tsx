@@ -22,8 +22,6 @@ interface PropertyProps {
   after?: ReactNode;
 }
 
-const ROW = "-mx-2 w-[calc(100%+1rem)] min-w-0 gap-3 text-sm leading-5";
-
 function Contents({
   icon,
   children,
@@ -37,7 +35,7 @@ function Contents({
     <>
       <span
         className={cn(
-          "flex size-5 shrink-0 items-center justify-center",
+          "flex size-4 shrink-0 items-center justify-center",
           color ?? "text-ink-faint",
         )}
       >
@@ -57,7 +55,7 @@ function Contents({
   );
 }
 
-/** One property as a row you can press: its icon says what it is, its words say the value. */
+/** One property as a chip you can press: its icon says what it is, its words say the value. */
 export function Property({
   onPress,
   ...props
@@ -65,11 +63,11 @@ export function Property({
   return (
     <GaiaButton
       size="sm"
-      variant="property"
+      variant="default-soft"
       inset="tight"
       aria-label={props.label}
       onPress={onPress}
-      className={cn(ROW, "h-8 justify-start")}
+      className="h-8 max-w-full min-w-0 gap-1.5 text-sm font-normal"
     >
       <Contents {...props} />
     </GaiaButton>

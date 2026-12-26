@@ -2,15 +2,13 @@
 
 import dynamic from "next/dynamic";
 
-/** The board measures its screens in the browser. */
-const FlowBoard = dynamic(
+/** The boards measure their screens in the browser. */
+const Flows = dynamic(
   () =>
-    import("@/features/tasks/dev/flows/FlowBoard").then(
-      ({ FlowBoard: Board }) => Board,
-    ),
+    import("@/features/tasks/dev/flows/Flows").then(({ Flows: Page }) => Page),
   { ssr: false },
 );
 
 export default function FlowsPage() {
-  return <FlowBoard />;
+  return <Flows />;
 }

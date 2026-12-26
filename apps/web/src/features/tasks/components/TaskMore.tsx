@@ -1,6 +1,6 @@
 "use client";
 
-import { Popover, Switch, Tooltip } from "@heroui/react";
+import { Popover, Tooltip } from "@heroui/react";
 import {
   Comment01Icon,
   Link01Icon,
@@ -9,7 +9,6 @@ import {
 } from "@icons";
 import Image from "next/image";
 
-import { switchVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
 import {
   NOTIFICATION_CHANNEL_ICONS,
@@ -23,7 +22,6 @@ import {
   Property,
 } from "@/features/tasks/components/Property";
 import { PRIORITIES } from "@/features/tasks/components/priorities";
-import { Section } from "@/features/tasks/components/Section";
 import WhenEnds from "@/features/tasks/components/WhenEnds";
 import { useSendPlaces } from "@/features/tasks/hooks/useSendPlaces";
 import { isRepeating, takesPriority } from "@/features/tasks/model/taskModel";
@@ -32,8 +30,6 @@ import { watchEndsLabel } from "@/features/tasks/model/watchModel";
 import { endsLabel } from "@/features/tasks/model/whenModel";
 
 type Update = (patch: Partial<Task>) => void;
-
-const smallSwitch = switchVariants({ size: "sm" });
 
 /** Where updates go unless the task says otherwise: the user's own notification setting. */
 const USUAL = "usual";
@@ -114,55 +110,32 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
 
 const NAMES = new Intl.ListFormat("en");
 
-/** Whether GAIA may change anything in the apps; the whole row switches it. */
-function ReadOnlyRow({ task, update }: { task: Task; update: Update }) {
+/** Whether GAIA may change anything in the apps; pressing it switches. */
+function ReadOnlyChip({ task, update }: { task: Task; update: Update }) {
   const isOn = task.isReadOnly;
   const names = NAMES.format(task.apps.map((app) => app.name));
   return (
     <Tooltip delay={300}>
-      <Tooltip.Trigger
-        render={(props) => (
-          <div
-            {...props}
-            className="-mx-2 rounded-lg transition-colors hover:bg-tint"
-          />
-        )}
-      >
-        <Switch
-          aria-label="Only read from apps"
-          isSelected={isOn}
-          onChange={(isReadOnly) => update({ isReadOnly })}
-          className="w-full"
+      <Tooltip.Trigger>
+        <Property
+          label="Only read from apps"
+          icon={<SquareLock01Icon className="size-4" />}
+          isUnset={!isOn}
+          onPress={() => update({ isReadOnly: !isOn })}
         >
-          <Switch.Content className="w-full">
-            <span className="flex h-8 w-full items-center gap-3 px-2 text-sm font-normal">
-              <span className="flex size-5 shrink-0 items-center justify-center text-ink-faint">
-                <SquareLock01Icon className="size-4" />
-              </span>
-              <span className={isOn ? "text-ink" : "text-ink-faint"}>
-                Only read from apps
-              </span>
-              <span className="ml-auto flex">
-                <Switch.Control className={smallSwitch.control()}>
-                  <Switch.Thumb className={smallSwitch.thumb()} />
-                </Switch.Control>
-              </span>
-            </span>
-          </Switch.Content>
-        </Switch>
+          {isOn ? "Only reads from apps" : "Can change things in apps"}
+        </Property>
       </Tooltip.Trigger>
       <Tooltip.Content placement="top" className="max-w-64">
-        GAIA can look things up in {names} for this task, but can't send, edit
-        or delete anything there.
+        {isOn
+          ? `GAIA can look things up in ${names} for this task, but can't send, edit or delete anything there.`
+          : `GAIA can also send, edit and delete in ${names} for this task, and asks you first where it matters.`}
       </Tooltip.Content>
     </Tooltip>
   );
 }
 
-/**
- * The settings most tasks never need, behind one line that counts how many are
- * set. Only GAIA's tasks have any; one that can't apply is never offered.
- */
+/** The settings most tasks never need, after the others: only GAIA's tasks have any, and one that can't apply is never offered. */
 export default function TaskMore({
   task,
   update,
@@ -177,76 +150,43 @@ export default function TaskMore({
   const canReadOnly = task.apps.length > 0;
   const canStop = isRepeating(task.when) || task.when.kind === "watch";
   const canPrioritise = takesPriority(task.when);
-  if (
-    task.assignee === "you" ||
-    !(
-      canSend ||
-      canReadOnly ||
-      canStop ||
-      canPrioritise ||
-      task.related.length > 0
-    )
-  )
-    return null;
-  const count = [
-    canSend && task.channel,
-    canReadOnly && task.isReadOnly,
-    canStop && !task.when.watch && task.when.ends,
-    canPrioritise && task.priority !== "none",
-    task.related.length > 0,
-  ].filter(Boolean).length;
+  if (task.assignee === "you") return null;
   return (
-    <div className="pt-3">
-      <Section
-        title="More"
-        after={
-          count > 0 && (
-            <span
-              title={`${count} of these settings in use`}
-              className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent/20 px-1.5 text-xs font-medium tabular-nums text-accent"
-            >
-              {count}
-            </span>
-          )
-        }
-      >
-        {canSend && (
-          <PickProperty
-            label="Send to"
-            heading="Send updates to"
-            prefix="Sends to"
-            choices={sendChoices(places)}
-            value={task.channel ?? USUAL}
-            onPick={(key) =>
-              update({ channel: key === USUAL ? undefined : key })
-            }
-          />
-        )}
-        {canReadOnly && <ReadOnlyRow task={task} update={update} />}
-        {canStop && <StopsRow task={task} update={update} />}
-        {canPrioritise && (
-          <PickProperty
-            label="Priority"
-            choices={PRIORITIES}
-            value={task.priority}
-            unset="none"
-            onPick={(priority) => update({ priority })}
-          />
-        )}
-        {task.related.map((other) => (
-          <Property
-            key={other.id}
-            label={`Open ${other.title}`}
-            prefix="Related to"
-            icon={<Link01Icon className="size-4" />}
-            onPress={() => onOpen(other)}
-          >
-            <span title={other.title} className="truncate">
-              {other.title}
-            </span>
-          </Property>
-        ))}
-      </Section>
-    </div>
+    <>
+      {canSend && (
+        <PickProperty
+          label="Send to"
+          heading="Send updates to"
+          prefix="Sends to"
+          choices={sendChoices(places)}
+          value={task.channel ?? USUAL}
+          onPick={(key) => update({ channel: key === USUAL ? undefined : key })}
+        />
+      )}
+      {canReadOnly && <ReadOnlyChip task={task} update={update} />}
+      {canStop && <StopsRow task={task} update={update} />}
+      {canPrioritise && (
+        <PickProperty
+          label="Priority"
+          choices={PRIORITIES}
+          value={task.priority}
+          unset="none"
+          onPick={(priority) => update({ priority })}
+        />
+      )}
+      {task.related.map((other) => (
+        <Property
+          key={other.id}
+          label={`Open ${other.title}`}
+          prefix="Related to"
+          icon={<Link01Icon className="size-4" />}
+          onPress={() => onOpen(other)}
+        >
+          <span title={other.title} className="truncate">
+            {other.title}
+          </span>
+        </Property>
+      ))}
+    </>
   );
 }

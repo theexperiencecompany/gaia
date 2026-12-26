@@ -19,7 +19,7 @@ export function FlowBoard() {
     [dayId],
   );
   return (
-    <div className="h-dvh w-full bg-page">
+    <div className="h-full w-full bg-page">
       <ReactFlow
         key={dayId ?? "all"}
         nodes={nodes}
