@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
+from langchain_core.language_models import LanguageModelLike
 from langchain_core.messages import (
     AIMessage,
     AIMessageChunk,
@@ -293,7 +294,7 @@ def asked(
     """Return an ask_user call: the ending that needs no work, as the run waits on the user."""
     return call(
         ASK_USER_TOOL_NAME,
-        {"question": question, "about": about},
+        {"so_far": "", "question": question, "about": about},
         call_id=call_id or f"ask-{uuid4().hex[:8]}",
     )
 
@@ -371,7 +372,7 @@ class CallAllToolsModel(RecordingFakeModel):
 async def executor_graph(
     script: Sequence[Mapping[str, object] | Sequence[Mapping[str, object]] | str | BaseMessage],
     store: InMemoryStore | None = None,
-    model: RecordingFakeModel | None = None,
+    model: LanguageModelLike | None = None,
 ) -> AsyncGenerator[Any]:
     """Build the REAL executor graph, with only the model and the I/O seams replaced.
 
@@ -400,7 +401,8 @@ async def executor_graph(
         async with _build_graph.build_executor_graph(
             chat_llm=llm, in_memory_checkpointer=True
         ) as graph:
-            _SCRIPTED_MODELS[id(graph)] = llm
+            if isinstance(llm, RecordingFakeModel):
+                _SCRIPTED_MODELS[id(graph)] = llm
             try:
                 yield graph
             finally:
@@ -411,7 +413,7 @@ async def executor_graph(
 async def comms_graph(
     script: Sequence[Any],
     store: InMemoryStore | None = None,
-    model: RecordingFakeModel | None = None,
+    model: LanguageModelLike | None = None,
     checkpointer_manager: Any | None = None,
 ) -> AsyncGenerator[Any]:
     """Build the REAL comms graph, with only the model and the external edges replaced.
@@ -481,7 +483,8 @@ async def comms_graph(
         async with _build_graph.build_comms_graph(
             chat_llm=llm, in_memory_checkpointer=checkpointer_manager is None
         ) as graph:
-            _SCRIPTED_MODELS[id(graph)] = llm
+            if isinstance(llm, RecordingFakeModel):
+                _SCRIPTED_MODELS[id(graph)] = llm
             _MEMORY_DOUBLES[id(graph)] = memory
             try:
                 yield graph

@@ -79,3 +79,5 @@ class QuestionAnsweredPayload(BaseModel):
     conversation_id: str
     question: str
     answer: str
+    #: The user's message that answered it; None when an event they caused did, and code worded it.
+    typed: str | None = None

@@ -38,6 +38,7 @@ class GaiaAgentState(AgentState[object], total=False):
     verbatim_message_ids: list[str]
     todos: list[Todo]
     work_log: list[WorkRecord]
+    opens_with: list[str]
 
 
 def to_agent_state(state: State) -> GaiaAgentState:
@@ -49,6 +50,8 @@ def to_agent_state(state: State) -> GaiaAgentState:
         agent_state["todos"] = state["todos"]
     if "work_log" in state:
         agent_state["work_log"] = state["work_log"]
+    if "opens_with" in state:
+        agent_state["opens_with"] = state["opens_with"]
     jump_to = state.get("jump_to")
     if jump_to in {"tools", "model", "end"}:
         agent_state["jump_to"] = jump_to

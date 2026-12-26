@@ -8,6 +8,7 @@ altered when it grows.
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from enum import Enum, StrEnum
 import types
 from typing import Literal, TypedDict, TypeVar, Union, Unpack, cast, get_args, get_origin, override
@@ -20,6 +21,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Interval,
+    Numeric,
     Table,
     Text,
     TypeDecorator,
@@ -90,6 +92,22 @@ class AwareDateTime(TypeDecorator[datetime]):
     ) -> TypeEngine[datetime] | TypeEngine[timedelta]:
         """Bind a timedelta added to the column as an interval; anything else is a time like the column."""
         return Interval() if isinstance(value, timedelta) else self
+
+
+def exact_usd(amount: float) -> Decimal:
+    """Return amount as the short decimal it means: a float bound as it is stores its whole binary expansion."""
+    return Decimal(str(amount))
+
+
+class UsdAmount(TypeDecorator[float]):
+    """A numeric column of dollars, written exactly and read back as a float."""
+
+    impl = Numeric(asdecimal=False)
+    cache_ok = True
+
+    @override
+    def process_bind_param(self, value: float | None, dialect: Dialect) -> Decimal | None:
+        return None if value is None else exact_usd(value)
 
 
 class ColumnOptions(TypedDict, total=False):

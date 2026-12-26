@@ -1,15 +1,20 @@
 """Every JEV caller names a failed call with the one classification beside the transport."""
 
+from collections.abc import Iterator
 import json
 
 import httpx
 from pydantic import BaseModel, ValidationError
 import pytest
 
-from app.constants.hil import JevFailure
+from app.constants.hil import HIL_JEV_MODEL_NAME, JevFailure
+from app.constants.llm_ledger import LlmJob, LlmStep
 from app.services.hil import jev_client
 from app.services.hil.jev_client import JevUnconfiguredError, jev_failure, post_decisions
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.model_wire import UPSTREAM, USAGE, LedgerRecorder, ModelWire, served
+
+USER = "6a40d2f0c1b2a3d4e5f60718"
 
 
 class _Shape(BaseModel):
@@ -87,3 +92,71 @@ async def test_a_development_openrouter_base_moves_the_decisions_call_with_it(
     await post_decisions({}, {})
 
     assert [str(request.url) for request in seen] == [decisions]
+
+
+@pytest.fixture
+def _jev_on_the_wire(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelWire]:
+    with ModelWire() as wire:
+
+        async def configured(_provider: object) -> ProviderConfig:
+            return ProviderConfig(api_key="sk-or-test", base_url=wire.base_url)
+
+        monkeypatch.setattr(jev_client, "resolve", configured)
+        # Built here: a client keeps to the loop it was first used on.
+        monkeypatch.setattr(jev_client, "jev_http_client", httpx.AsyncClient())
+        yield wire
+
+
+async def test_a_decision_writes_its_row_at_the_price_openrouter_states(
+    _jev_on_the_wire: ModelWire, llm_ledger: LedgerRecorder
+) -> None:
+    await post_decisions({}, {}, label="email_verdict", user_id=USER)
+
+    row = await llm_ledger.row()
+    assert (row.agent_name, row.user_id, row.step, row.charge_to_budget) == (
+        "email_verdict",
+        USER,
+        LlmStep.JUDGE,
+        False,
+    )
+    assert (row.input_tokens, row.output_tokens, row.cached_tokens, row.reasoning_tokens) == (
+        USAGE.input_tokens,
+        USAGE.output_tokens,
+        0,
+        0,
+    )
+    assert (row.cost_usd, row.cost_source) == (USAGE.cost, "provider")
+    assert (row.model_served, row.provider, row.generation_id) == (
+        served(HIL_JEV_MODEL_NAME),
+        UPSTREAM,
+        "gen-dec-1",
+    )
+
+
+async def test_a_decision_that_states_only_its_input_is_still_a_paid_call(
+    monkeypatch: pytest.MonkeyPatch, llm_ledger: LedgerRecorder
+) -> None:
+    async def configured(_provider: object) -> ProviderConfig:
+        return ProviderConfig(api_key="sk-or-test", base_url=None)
+
+    def answer(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"answers": {}, "usage": {"cost": 0.001}})
+
+    monkeypatch.setattr(jev_client, "resolve", configured)
+    monkeypatch.setattr(
+        jev_client, "jev_http_client", httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    )
+
+    await post_decisions({}, {}, label="email_verdict")
+
+    row = await llm_ledger.row()
+    assert (row.input_tokens, row.output_tokens, row.cost_usd) == (0, 0, 0.001)
+
+
+async def test_an_unlabelled_decision_is_recorded_as_unattributed(
+    _jev_on_the_wire: ModelWire, llm_ledger: LedgerRecorder
+) -> None:
+    await post_decisions({}, {})
+
+    row = await llm_ledger.row()
+    assert (row.job, row.step) == (LlmJob.UNATTRIBUTED, LlmStep.UNATTRIBUTED)

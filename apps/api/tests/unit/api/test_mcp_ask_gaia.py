@@ -26,10 +26,10 @@ from app.services.conversation import ask as ask_service, outcome
 from app.services.conversation.event_stream import read_frames
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import current_analytics_context
-from shared.py.conversation_wire import ReplyOutcome
+from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyOutcome
 from tests.connected_app_mcp import mcp_client_session
-from tests.helpers import present
-from tests.unit.services.conversation.log_helpers import asked, settled, started
+from tests.helpers import TEST_FILE_LINKS, present
+from tests.unit.services.conversation.log_helpers import asked, finished, settled, started
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
 pytestmark = pytest.mark.unit
@@ -287,6 +287,89 @@ async def test_work_waiting_on_approval_is_pending_with_what_gaia_said_about_it(
     assert result.structuredContent["approvals"] == [{"approval_id": "ap-1", "url": page}]
     assert result.structuredContent["reply"] == "Approve the email in GAIA and I'll send it."
     assert f"approve an action in GAIA at {page}" in _text(result)
+
+
+@pytest.mark.regression
+async def test_an_answer_gaia_gave_in_parts_comes_back_whole(chat: _Chat) -> None:
+    """Regression (bench): "my calendar tomorrow, and the weather?" came back without the weather."""
+
+    def in_parts(message_id: str) -> list[Entry]:
+        return [
+            started("w1", "task-1", 1).model_copy(update={"answers": (message_id,)}),
+            Reply(id="o1", reply_id="r1", attempt_id="1.1"),
+            settled("s1", [message_id], 1),
+            Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="Dublin will be wet."),
+            settled("s2", [], 0, reply_id="r2", outcome=ReplyOutcome.INTERIM),
+            finished("f1", "task-1"),
+            Reply(
+                id="o3",
+                reply_id="r3",
+                attempt_id="1.2",
+                text=f"You have one meeting.{NEW_MESSAGE_BREAKER}Take a coat.",
+            ),
+            settled("s3", ["f1", message_id], 7, reply_id="r3"),
+        ]
+
+    chat.turn = in_parts
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool(
+            "ask_gaia", {"message": "what's on tomorrow, and will it rain in Dublin?"}
+        )
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["status"] == "replied"
+    assert _text(result) == "Dublin will be wet.\n\nYou have one meeting.\n\nTake a coat."
+
+
+async def test_what_gaia_said_before_its_work_ended_is_in_a_pending_answer(chat: _Chat) -> None:
+    chat.turn = lambda message_id: [
+        started("w1", "task-1", 1).model_copy(update={"answers": (message_id,)}),
+        Reply(id="o1", reply_id="r1", attempt_id="1.1"),
+        settled("s1", [message_id], 1),
+        Reply(id="o2", reply_id="r2", attempt_id="1.1/1", text="Dublin will be wet."),
+        settled("s2", [], 0, reply_id="r2", outcome=ReplyOutcome.INTERIM),
+    ]
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("ask_gaia", {"message": "my calendar, and the weather?"})
+
+    assert result.structuredContent is not None
+    assert result.structuredContent["status"] == "pending"
+    assert result.structuredContent["reply"] == "Dublin will be wet."
+
+
+@pytest.mark.parametrize("still_working", [False, True], ids=["answered", "pending"])
+async def test_a_file_gaia_made_is_linked_in_its_own_conversation(
+    chat: _Chat, still_working: bool
+) -> None:
+    def turn(message_id: str) -> list[Entry]:
+        work = started("w1", "task-1", 1).model_copy(update={"answers": (message_id,)})
+        said = _reply(message_id, "Here it is: [report](artifacts/report.pdf)")
+        return [work, *said] if still_working else said
+
+    chat.turn = turn
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("ask_gaia", {"message": "write the report"})
+
+    assert result.structuredContent is not None
+    page = TEST_FILE_LINKS.conversation_page(result.structuredContent["conversation_id"])
+    assert result.structuredContent["reply"] == f"Here it is: [report]({page})"
+
+
+async def test_what_a_stopped_reply_had_said_is_in_a_pending_answer(chat: _Chat) -> None:
+    """A stopped reply answers no message: only the seqs it was for say whose it is."""
+    stopped = settled("s1", [], 1, outcome=ReplyOutcome.STOPPED)
+    log = chat.runtime.log
+    message = UserMessage(id="m1", text="plan my trip", surface=ConversationSource.MCP)
+    logged = (await log.append("c1", USER_ID, message)).logged
+    for entry in (
+        Reply(id="o1", reply_id="r1", attempt_id="1.1", text="Looking at flights."),
+        stopped.model_copy(update={"answered_seqs": (logged.seq,)}),
+    ):
+        await log.append("c1", USER_ID, entry)
+
+    pending = await ask_service._pending(log, "c1", USER_ID, logged)
+
+    assert pending.reply == "Looking at flights."
 
 
 async def test_a_failed_turn_says_why(chat: _Chat) -> None:

@@ -1,14 +1,15 @@
 """ChatOpenAI for the endpoints that speak OpenAI's API without streaming quite like OpenAI."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from typing import override
 
-from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
+from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
 from langchain_core.messages import AIMessageChunk, BaseMessage
 from langchain_core.messages.ai import UsageMetadata
 from langchain_core.outputs import ChatGenerationChunk
 from langchain_openai import ChatOpenAI
 
+from app.agents.llm.recorded import RecordedChatModel
 from app.agents.llm.stream_metadata import keep_first_response_key
 
 _FINISH_REASON = "finish_reason"
@@ -39,7 +40,7 @@ class _StreamReducer:
         return ChatGenerationChunk(message=AIMessageChunk(content="", usage_metadata=self._usage))
 
 
-class ChatOpenAICompatible(ChatOpenAI):
+class OpenAICompatibleWire(ChatOpenAI):
     """ChatOpenAI for an endpoint that may repeat its usage or finish_reason while it streams.
 
     LangChain adds up every usage frame, so a gateway that sends the running total on each
@@ -47,23 +48,6 @@ class ChatOpenAICompatible(ChatOpenAI):
     call; Workers AI: 66/56 for 33/28, its finish_reason three times). Only the last usage
     frame and the first finish_reason leave.
     """
-
-    @override
-    def _stream(
-        self,
-        messages: list[BaseMessage],
-        stop: list[str] | None = None,
-        run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: object,
-    ) -> Iterator[ChatGenerationChunk]:
-        reducer = _StreamReducer()
-        # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
-        for chunk in super()._stream(  # pragma: no mutate
-            messages, stop=stop, run_manager=run_manager, **kwargs
-        ):
-            yield reducer.reduce(chunk)
-        if (closing := reducer.closing_usage()) is not None:
-            yield closing
 
     @override
     async def _astream(
@@ -81,3 +65,7 @@ class ChatOpenAICompatible(ChatOpenAI):
             yield reducer.reduce(chunk)
         if (closing := reducer.closing_usage()) is not None:
             yield closing
+
+
+class ChatOpenAICompatible(RecordedChatModel, OpenAICompatibleWire):
+    """The client GAIA builds for such an endpoint: recorded from the stream as it leaves here, its usage counted once."""

@@ -66,12 +66,13 @@ def describe_call(
     phrase = _phrase(spec, facts)
     if account:
         phrase += f" as {account}"
+    details = [fact.detail() for fact in facts if fact.role not in HIL_SENTENCE_ROLES]
     return ApprovalDescription(
         action=spec.action,
         headline=_capitalise(phrase),
-        details=[f.detail() for f in facts if f.role not in HIL_SENTENCE_ROLES][
-            :HIL_DESCRIPTION_MAX_DETAILS
-        ],
+        details=(
+            details if tool_name in HIL_TOOL_DESCRIPTIONS else details[:HIL_DESCRIPTION_MAX_DETAILS]
+        ),
         changes=[] if amended_args is None else _changed(facts, _facts(spec, amended_args, clock)),
     )
 

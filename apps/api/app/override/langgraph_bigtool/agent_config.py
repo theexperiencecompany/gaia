@@ -18,6 +18,8 @@ from app.override.langgraph_bigtool.hooks import HookType
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult
 
 RetrieveToolsResponse = RetrieveToolsResult | list[str]
+#: Whether a model message's calls end the turn once they ran (not None), or go back to the model.
+TurnEnding = Callable[[AIMessage, RunnableConfig], object | None]
 
 
 @dataclass(frozen=True)
@@ -52,8 +54,7 @@ class HookConfig:
     pre_model_hooks: list[HookType] | None = None
     end_graph_hooks: list[HookType] | None = None
     require_finish_to_end: bool = False
-    #: Whether a model message's calls end the turn once they ran (not None), or go back to the model.
-    turn_ending: Callable[[AIMessage, RunnableConfig], object | None] | None = None
+    turn_ending: TurnEnding | None = None
 
 
 @dataclass(frozen=True)

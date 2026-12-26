@@ -1,5 +1,6 @@
 /** The Worker in front of the app, in workerd: what the edge may cache, and what is added to a page after the cache. */
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import {
   mkdirSync,
   mkdtempSync,
@@ -8,8 +9,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { type IncomingMessage, request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { buffer } from "node:stream/consumers";
+import { brotliCompressSync } from "node:zlib";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deployProps } from "../../worker/deploy-key.mjs";
@@ -73,6 +77,21 @@ interface StaticBucket {
   ): Promise<unknown>;
 }
 
+const TIGHTLY_PACKED = brotliCompressSync("tightly packed");
+const PLAYER = "/_next/static/media/player.1a2b.wasm";
+const ANIMATION = "/_next/static/media/gaia.riv.1a2b.gz";
+/** A build from before the packed copies has none. */
+const UNPACKED_PLAYER = "/_next/static/media/player.old1.wasm";
+
+function asset(url: string): Response {
+  const { pathname } = new URL(url);
+  if (pathname === `${PLAYER}.br` || pathname === `${ANIMATION}.br`)
+    return new Response(TIGHTLY_PACKED);
+  if (pathname.includes("/old-") || pathname.endsWith(".br"))
+    return new Response("not found", { status: 404 });
+  return new Response("body{color:red}");
+}
+
 let workDir: string;
 const workers: Record<string, Miniflare> = {};
 
@@ -111,10 +130,7 @@ beforeAll(() => {
       })),
       bindings: { CSP_MODE: mode, GAIA_LINK_HOST: "links.test" },
       serviceBindings: {
-        ASSETS: (request: { url: string }) =>
-          (new URL(request.url).pathname.includes("/old-")
-            ? new Response("not found", { status: 404 })
-            : new Response("body{color:red}")) as never,
+        ASSETS: ({ url }: { url: string }) => asset(url) as never,
       },
       r2Buckets: ["WEB_STATIC_R2_BUCKET"],
     });
@@ -303,6 +319,48 @@ describe("files of an earlier build", () => {
   it("answer 404 once no build that recent had them", async () => {
     const response = await get("/_next/static/chunks/old-pruned.js");
     expect(response.status).toBe(404);
+  });
+});
+
+describe("GAIA's player and animation", () => {
+  /** What goes over the wire: dispatchFetch would already have unpacked it. */
+  async function sent(pathname: string, encodings: string) {
+    const address = new URL(pathname, await workers.enforce.ready);
+    const [response] = (await once(
+      request(address, { headers: { "accept-encoding": encodings } }).end(),
+      "response",
+    )) as [IncomingMessage];
+    return { headers: response.headers, body: await buffer(response) };
+  }
+
+  it.each([
+    [PLAYER, "application/wasm"],
+    [`${ANIMATION}?unpacked`, "application/x-rive"],
+  ])("sends %s as it was packed at build time", async (pathname, type) => {
+    const { headers, body } = await sent(pathname, "br, gzip");
+
+    expect(headers["content-encoding"]).toBe("br");
+    expect(headers["content-type"]).toBe(type);
+    expect(headers["cache-control"]).toBe(
+      "public, max-age=31536000, immutable, no-transform",
+    );
+    expect(body).toEqual(TIGHTLY_PACKED);
+  });
+
+  it("unpacks it for a browser that cannot", async () => {
+    const { headers, body } = await sent(PLAYER, "identity");
+
+    expect(headers["content-encoding"]).toBeUndefined();
+    expect(body.toString()).toBe("tightly packed");
+  });
+
+  it.each([
+    ["a build that has no packed copy", UNPACKED_PLAYER],
+    ["a page from before it could ask", ANIMATION],
+  ])("sends the file itself to %s", async (_who, pathname) => {
+    const response = await get(pathname);
+
+    expect(await response.text()).toBe("body{color:red}");
   });
 });
 

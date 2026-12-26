@@ -178,6 +178,9 @@ OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on a reply code writes in place of a model call (the
 # budget wall, a browser run's stop); the accounting middleware meters nothing for it.
 STOP_ANSWER_METADATA_KEY = "stop_answer"
+# The response_metadata flag on the step a run opens with, which code writes to load what the
+# run was handed: no model call to meter, and no work of the run's own.
+OPENING_STEP_METADATA_KEY = "opening_step"
 # The response_metadata keys marking a reply a fallback provider served, and the
 # model it served: read by the SSE downgrade notice and priced by accounting.
 FELL_BACK_METADATA_KEY = "gaia_fell_back"
@@ -221,6 +224,12 @@ NO_PROGRESS_WRAPUP_NOTICE = (
 # finish_task and ask_user are how a run ends, not work it did: counting them would
 # let a run that only declared itself finished pass for one that did something.
 COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
+# Why a finish_task sharing its step is refused: the other calls run, so its result was
+# written before theirs were known.
+FINISH_BESIDE_OTHER_CALLS = (
+    "finish_task was called beside other calls, so its result cannot rest on theirs. They "
+    "ran: read what they returned, then call finish_task alone"
+)
 # What the executor is told when the finish gate refuses its stop; {problem} names why.
 # Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
 FINISH_GATE_REFUSAL = (
@@ -291,6 +300,9 @@ TOOL_TIMEOUT_BACKSTOP_BUFFER_SECONDS = 15
 # sample: one turn's callback list is shared by the comms call and its title,
 # follow-up and memory side calls, which the run-level agent name cannot separate.
 LLM_LABEL_METADATA_KEY: Final = "llm_label"
+# Run-metadata key ainvoke_llm sets on every call it makes: whether it is an agent graph's own
+# step, which is charged to the user's allowance, or a helper's, which never is.
+LLM_AGENT_STEP_METADATA_KEY: Final = "llm_agent_step"
 #: The llm_calls agent_name of a history summary, so its spend and duration can be read apart.
 HISTORY_FOLD_LABEL: Final = "history_fold"
 
@@ -310,12 +322,20 @@ AUX_SESSION_SUFFIX = "-aux"
 # budget: pass a tighter value on a user-blocking path, or timeout=None to opt out entirely.
 LLM_INVOKE_TIMEOUT_SECONDS = 300
 
+# Follow-up suggestions are of use only while their reply is still being read. In 21 days of
+# production calls the median took 2.5 s, p99 9.7 s and none over 30 s.
+FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS = 20
+
 # Longest a streaming model call may go before its first chunk. Healthy TTFT is p50 ~2 s,
 # p90 ~5 s; no Workers AI call in 3 days took over 60 s, 11 of 12,575 took 30-60 s.
 LLM_FIRST_CHUNK_DEADLINE_SECONDS = 45
 # Longest silence between two chunks of one streaming reply; a healthy high-effort
 # reply's longest measured gap was 24 s (see DEV_LLM_READ_TIMEOUT_SECONDS).
 LLM_CHUNK_IDLE_DEADLINE_SECONDS = 60
+# Longest an unstreamed call may take to answer, whole. The slowest of 11,360 real answers in 30
+# days took 123 s (24,000 tokens); the 7 past 180 s were hung calls, one of them for 54 tokens.
+# Half the ceiling above, so a second attempt still fits.
+LLM_REPLY_DEADLINE_SECONDS = 150
 
 # Near-deterministic default for every LLM call; creative tasks opt into more
 # variation via resolve_model(temperature=...).
@@ -337,9 +357,8 @@ HIL_JUDGE_MODEL_NAME = "google/gemini-3.5-flash-lite"
 # rate limits, downtime, and moderation refusals — never on verdicts. The
 # fallback's bias is fail-safe (it over-asks rather than over-approves).
 HIL_JUDGE_FALLBACK_MODEL_NAMES: tuple[str, ...] = (DEFAULT_MODEL_NAME,)
-# Stand-in when a call reports no model id. Priced at DEFAULT_PRICING rather
-# than its real rate, so its appearance is an alertable bug, not a benign
-# default — both metering routes log it loudly.
+# Stand-in when a call names no model id. It has no price, so its appearance is an
+# alertable bug, not a benign default: the ledger records it as unpriced, with an error.
 UNKNOWN_MODEL_NAME = "unknown"
 # No explicit routing: OpenRouter's default + session_id sticky measured BEST
 # (82.2%) vs. a first-party `only` pin (64-66%). Same id as the graph on its own
@@ -390,6 +409,8 @@ WHISPER_MODEL_NAME: Final = "whisper-1"
 # The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
 AUDIO_TRANSCRIPTION_LABEL = "audio_transcription"
 OPENAI_IMAGE_SIZE: Final = "1024x1024"
+# What the ledger names the hosted generator, whose Worker does not say which model it runs.
+HOSTED_IMAGE_MODEL_NAME: Final = "hosted-image-worker"
 HOSTED_IMAGE_GENERATION_URL = "https://generateimage.aryanranderiya1478.workers.dev/"
 IMAGE_GENERATION_TIMEOUT_SECONDS = 1000
 
@@ -417,6 +438,9 @@ OPENAI_ENCRYPTED_REASONING = "reasoning.encrypted_content"
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
 ARTIFACT_REASONING_EFFORT: Final = "none"
+# The first GPT version that caches at the breakpoints a request marks; an older one rejects
+# the field with a 400 (gpt-5.5, 5.4, 5.2, 4.1 and 4o, probed live 2026-12-23).
+OPENAI_BREAKPOINT_MIN_VERSION: Final = (5, 6)
 # OpenAI rejects a longer prompt_cache_key with a 400 (string_above_max_length).
 OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
 # OpenCode's gateway 400s (MissingSessionID) a request without this header: it routes by session.

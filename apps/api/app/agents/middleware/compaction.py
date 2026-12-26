@@ -15,7 +15,6 @@ step limit). Triggers: per-tool (exceeds max_output_chars) or thread-level
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -32,9 +31,11 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
+from langchain_core.runnables import ensure_config
+from langchain_core.runnables.config import merge_configs
 from langgraph.types import Command
 
-from app.agents.llm.client import SILENT_LLM_CONFIG
+from app.agents.llm.client import SILENT_LLM_CONFIG, LLMInvokeOptions, ainvoke_llm
 from app.agents.llm.lane import run_input_window
 from app.agents.llm.multimodal import (
     MessageContent,
@@ -52,6 +53,7 @@ from app.agents.workspace.offload import (
     tools_for_offload,
 )
 from app.constants.llm import DEFAULT_MAX_TOKENS
+from app.constants.llm_ledger import DIGEST_LABEL
 from app.constants.log_tags import LogTag
 from app.constants.offload import (
     OFFLOAD_BULK_SCRIPT_INSTRUCTION,
@@ -244,20 +246,21 @@ async def _llm_summarize_output(
     """
     prompt = f"Tool: {tool_name}\n\nOutput to digest:\n{_summary_input_sample(content_str)}"
     try:
-        response = await asyncio.wait_for(
-            summary_llm.ainvoke(
-                [
-                    SystemMessage(
-                        content=_COMPACTION_SUMMARIZER_SYSTEM_PROMPT.format(
-                            max_chars=COMPACTION_SUMMARY_MAX_CHARS
-                        )
-                    ),
-                    HumanMessage(content=prompt),
-                ],
-                # Runs inside the tool node: without silent its tokens stream as reply text.
-                config=SILENT_LLM_CONFIG,
-            ),
-            timeout=COMPACTION_SUMMARY_TIMEOUT_SECONDS,
+        response = await ainvoke_llm(
+            summary_llm,
+            [
+                SystemMessage(
+                    content=_COMPACTION_SUMMARIZER_SYSTEM_PROMPT.format(
+                        max_chars=COMPACTION_SUMMARY_MAX_CHARS
+                    )
+                ),
+                HumanMessage(content=prompt),
+            ],
+            # The run's own config names who the call is for. Silent, or its tokens would
+            # stream as reply text: it runs inside the tool node.
+            config=merge_configs(ensure_config(), SILENT_LLM_CONFIG),
+            label=DIGEST_LABEL,
+            options=LLMInvokeOptions(max_attempts=1, timeout=COMPACTION_SUMMARY_TIMEOUT_SECONDS),
         )
     except Exception as e:
         log.warning(

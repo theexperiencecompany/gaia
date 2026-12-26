@@ -31,7 +31,11 @@ from app.agents.context.text import (
     SAID_BEFORE_HEADER,
 )
 from app.agents.context.tiers import AgentTier
-from app.agents.prompts.new_user_prompts import NewUserFacts, build_new_user_guidance
+from app.agents.prompts.new_user_prompts import (
+    NewUserFacts,
+    build_new_user_guidance,
+    build_signup_background,
+)
 from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
@@ -360,7 +364,7 @@ def _mail_facts(onboarding: OnboardingSubdocument | None) -> tuple[str | None, s
 
 
 async def build_new_user_guidance_block(ctx: SectionContext) -> str:
-    """Per-need first-conversation playbooks, while the user is still new.
+    """Per-need guidance while the user is still new, then one line of what they came for.
 
     The needs check runs BEFORE the conversation count, so users who predate
     the persona questions never pay for the lookup at all.
@@ -387,7 +391,7 @@ async def build_new_user_guidance_block(ctx: SectionContext) -> str:
         )
         return ""
     if conversations > NEW_USER_CONVERSATION_LIMIT:
-        return ""
+        return build_signup_background(needs, other_need)
     profession = preferences.get("profession")
     inbox_summary, mail_portrait = _mail_facts(ctx.onboarding)
     return build_new_user_guidance(
@@ -426,6 +430,7 @@ async def build_workspace_session_banner(ctx: SectionContext) -> str:
 
 
 def format_active_todo_banner(todo: TodoDocument) -> str:
+    """Return the banner that binds a run to todo and names the files it writes to."""
     folder = f"/workspace/gaia-tasks/{folder_name(todo.id, todo.title)}"
     files = f"{folder}/canvas.md, {folder}/activity.md"
     if todo.observations_content:
@@ -523,10 +528,10 @@ async def build_connected_integrations_manifest(
 
 
 async def _manifest_row(item: ConnectedIntegration, accounts: dict[str, str]) -> str:
-    """One manifest line: the integration, its accounts on record, and its tool summary."""
+    """One manifest line: the integration, its accounts on record, and what it can do."""
     iid, name = item["id"], item["name"]
     row = f"- {name} ({iid})" if name and name != iid else f"- {iid}"
-    return f"{row}{accounts.get(iid, '')}{await _tool_summary(iid)}"
+    return f"{row}{accounts.get(iid, '')}{await _what_it_does(iid)}"
 
 
 async def _account_rows(user_id: str) -> dict[str, str]:
@@ -549,19 +554,24 @@ async def _account_rows(user_id: str) -> dict[str, str]:
     }
 
 
-#: How many tool names a manifest row shows. Enough for the model to see what an
-#: integration is for ("create issue, list pull requests, ..."), few enough that
+#: How many tool names the row of an app we wrote no description of shows. Enough for the
+#: model to see what it is for ("create issue, list pull requests, ..."), few enough that
 #: ten connected integrations stay a screen, not a catalogue.
 MANIFEST_TOOL_SAMPLE_SIZE = 5
 
 
-async def _tool_summary(integration_id: str) -> str:
-    """Return ": N tools, e.g. a, b, c" for a connected integration, or "" when it has none.
+async def _what_it_does(integration_id: str) -> str:
+    """Return ": " and what a connected integration can do: what we wrote about it, else a tool sample.
 
-    Read from the registry (the same catalogue retrieve_tools searches). A
-    listing failure keeps the bare row: the connection is real even when
-    its tool list isn't readable right now.
+    Never how many tools: the registry grows when a run activates the integration, and a changed
+    count moved every later request of the conversation off its cached prefix. A listing failure
+    keeps the bare row, since the connection is real.
     """
+    integration = get_integration_by_id(integration_id)
+    # A toolkit an admin or a user added carries its provider's own text, which may be empty.
+    is_ours = integration is not None and integration.origin == "code"
+    if is_ours and integration.subagent_config is not None:
+        return f": {integration.subagent_config.capabilities}"
     try:
         tools = await get_integration_tool_list(integration_id)
     except Exception as e:
@@ -578,7 +588,7 @@ async def _tool_summary(integration_id: str) -> str:
         humanize_tool_name(tool.name, integration_id).lower()
         for tool in tools[:MANIFEST_TOOL_SAMPLE_SIZE]
     )
-    return f": {len(tools)} tools, e.g. {sample}"
+    return f": e.g. {sample}"
 
 
 async def build_connected_devices_manifest(user_id: str, header: str) -> str:

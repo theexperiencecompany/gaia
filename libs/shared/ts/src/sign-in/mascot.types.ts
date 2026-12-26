@@ -2,6 +2,13 @@ import type { decodeImage } from "@rive-app/webgl2";
 import type { MascotActivity } from "../mascot/activity";
 import type { ComposedLook, PictureSlot } from "../mascot/composeLook";
 
+declare global {
+  interface Window {
+    /** Downloads of GAIA's files that the page's HTML started, by full address. */
+    gaiaFiles?: Record<string, Promise<Response>> | undefined;
+  }
+}
+
 /** A picture as the animated file takes it; the player does not export the type. */
 export type MascotPicture = Awaited<ReturnType<typeof decodeImage>>;
 

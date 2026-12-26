@@ -6,9 +6,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { DealSkins } from "./DealSkins";
 import { GaiaOrb } from "./GaiaOrb";
 
-vi.mock("@/features/mascot/components/MascotCanvas", () => ({
-  MascotCanvas: () => null,
-}));
+// Its living self is still on its way.
+vi.mock(
+  "@/features/mascot/components/MascotCanvas",
+  () => new Promise(() => undefined),
+);
 
 const page = (
   <>
@@ -61,4 +63,25 @@ it("keeps the ones it dealt when React takes over, and gives a clicked one anoth
   fireEvent.click(first);
   expect(pictures(root)[0]).not.toBe(dealt[0]);
   expect(pictures(root)[1]).toBe(dealt[1]);
+});
+
+it("gives another look on every click, the first ones too, while its living self is on its way", async () => {
+  const root = load();
+  await act(async () => {
+    hydrateRoot(root, page);
+  });
+  const first = () => screen.getAllByRole("button")[0];
+  const seen = [pictures(root)[0]];
+
+  await act(async () => {
+    fireEvent.pointerEnter(first(), { pointerType: "mouse" });
+  });
+  for (let click = 0; click < 3; click++) {
+    await act(async () => {
+      fireEvent.click(first());
+    });
+    seen.push(pictures(root)[0]);
+  }
+
+  expect(new Set(seen).size).toBe(4);
 });

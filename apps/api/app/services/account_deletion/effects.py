@@ -13,7 +13,6 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.device_tokens import device_token_repository
 from app.db.repositories.users import user_repository
 from app.models.outbox_models import (
-    RETIRED_DELETION_TASKS,
     AccountDeletionTask,
     AccountDeletionWork,
 )
@@ -117,5 +116,5 @@ async def run_deletion_work(work: AccountDeletionWork) -> None:
         log.info(f"{LogTag.WORKER} deletion taken back; nothing to do", task=work.task.value)
         return
     user = await user_repository.get(work.user_id)
-    if user is not None and work.task not in RETIRED_DELETION_TASKS:
+    if user is not None:
         await _TASKS[work.task](user, work)

@@ -1,5 +1,6 @@
 """The production turn of a comms attempt: its run config and the system prompt, context and clock around its inputs."""
 
+from collections.abc import Sequence
 from typing import Literal, cast
 from uuid import uuid4
 
@@ -27,7 +28,6 @@ from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
     AgentTurn,
-    background_authorization,
     build_agent_config,
     recent_conversation,
     recent_user_messages,
@@ -36,6 +36,7 @@ from app.models.agent_config import AgentConfigurable
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import (
     Batch,
+    FinishedWork,
     StepClaim,
     UserMessage,
     WorkFinished,
@@ -47,6 +48,7 @@ from app.services.conversation.comms_input import work_cards_note, work_files_no
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.log_store_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
+from app.services.conversation.request_booking import booking_of_turn
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.settled_asks import settled_asks
 from app.services.conversation.todo_wake import todo_runs_reported
@@ -54,6 +56,7 @@ from app.services.conversation.turns_before import turns_before
 from app.services.conversation.workspace import schedule_last_active_touch
 from app.services.delivery.chat_channel import proactive_surface, resolve_proactive_target
 from app.services.delivery.presence import presence_before
+from app.services.hil.their_words import TheirWords, words_for_workflow
 from app.services.quiet_hours import message_class
 from app.utils.auth_utils import require_owner
 from app.utils.user_preferences_utils import onboarding_preferences
@@ -78,7 +81,16 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         mode: Literal["interactive", "background"] = "interactive"
         if fired is not None:
             user, mode = user.with_timezone(fired.timezone), "background"
-        source = await _reply_surface(claim, said)
+        answered = fired.trigger.answered_in_their_words if fired else None
+        their_words = (
+            (await words_for_workflow(fired.workflow.id, claim.user_id)).with_answer(answered)
+            if fired
+            else TheirWords()
+        )
+        chat = await _chat_surface(claim, said)
+        # A background or workflow conversation has no surface of its own: its reply is sent on
+        # to wherever the user is reached, the same target delivery uses.
+        source = chat or proactive_surface(await resolve_proactive_target(claim.user_id))
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
         # Work that finished with no one asking switched no surface, so it gets no presence note.
         last_said = said[-1] if said else None
@@ -104,8 +116,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         )
         user_preferences, writing_style = onboarding_preferences(user.onboarding)
         # What the HIL judge reads the batch in: the user's earlier turns ("draft it" before
-        # "send it") and the replies they were shown. A workflow fire is authorized by its
-        # own title and description instead.
+        # "send it") and the replies they were shown. A workflow fire is authorized by what
+        # they wrote or said for it instead, never by the chat its runs report in.
         before = (
             []
             if fired
@@ -113,6 +125,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
             )
         )
+        finished = await _finished_work(claim, batch)
+        booked = await booking_of_turn(claim, batch, finished)
         config = await build_agent_config(
             identity=AgentIdentity(
                 conversation_id=claim.conversation_id,
@@ -127,19 +141,24 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 execution_mode=mode,
                 source=source.value,
                 user_messages=(
-                    _workflow_authorization(fired) if fired else recent_user_messages(before, texts)
+                    list(their_words.typed) if fired else recent_user_messages(before, texts)
                 ),
-                # A workflow fire is authorized by its own words alone, never the chat's.
-                recent_conversation=[] if fired else recent_conversation(before, texts),
+                recent_conversation=(
+                    list(their_words.chat) if fired else recent_conversation(before, texts)
+                ),
+                answered=answered,
                 user_request=query,
                 user_preferences=user_preferences,
                 writing_style=writing_style,
                 workflow_id=fired.workflow.id if fired else None,
+                job=booked.job,
                 presence=presence,
             ),
         )
         configurable = cast(AgentConfigurable, config[CONF])
         configurable["conversation_step"] = step_turn_ref(claim, batch)
+        configurable["reports_automation"] = chat is None
+        configurable["booked_request_id"] = booked.request_id
         # Whoever spoke last, a turn in a conversation an app opened serves that app's asks.
         if grant_id := await conversation_repository.connected_app_grant_id(
             claim.conversation_id, user_id=claim.user_id
@@ -155,7 +174,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             config=config,
             opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
             closing=[
-                *await _decided_note(claim, batch),
+                *await _decided_note(claim, finished),
                 *await _delivery_note(claim, batch, source),
                 context.clock,
             ],
@@ -178,13 +197,17 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         )
 
 
-async def _decided_note(claim: StepClaim, batch: Batch) -> list[AnyMessage]:
-    """Tell a reply how its finished work's requests were settled, so it never asks them again or calls a skipped one done."""
+async def _finished_work(claim: StepClaim, batch: Batch) -> list[FinishedWork]:
+    """Return the finished work the batch reports, oldest first."""
     seqs = {logged.seq for logged in batch.waking if isinstance(logged.entry, WorkFinished)}
     if not seqs:
         return []
     state = await runtime_ports().log.state(claim.conversation_id, claim.user_id)
-    finished = [work for work in state.finished_work if work.seq in seqs]
+    return [work for work in state.finished_work if work.seq in seqs]
+
+
+async def _decided_note(claim: StepClaim, finished: Sequence[FinishedWork]) -> list[AnyMessage]:
+    """Tell a reply how its finished work's requests were settled, so it never asks them again or calls a skipped one done."""
     lines = [
         DECIDED_APPROVAL_LINE.format(summary=row.summary, settled=SETTLED_AS[row.outcome])
         for row in await settled_asks(claim.conversation_id, claim.user_id, finished)
@@ -230,16 +253,6 @@ def _workflow_run(batch: Batch) -> WorkflowRun | None:
     return first.run if isinstance(first, WorkflowFired) else None
 
 
-def _workflow_authorization(run: WorkflowRun) -> list[str]:
-    """Return what authorizes the run's gated calls: its workflow's own title and description."""
-    return background_authorization(
-        [],
-        execution_mode="background",
-        workflow_title=run.workflow.title,
-        workflow_description=run.workflow.description,
-    )
-
-
 def _stamp_workflow_run(configurable: AgentConfigurable, run: WorkflowRun) -> None:
     """Carry the fire onto the run: its record, and how its result is delivered.
 
@@ -265,17 +278,14 @@ def _analytics(said: list[UserMessage], fired: WorkflowRun | None) -> AnalyticsC
     return UNPROMPTED
 
 
-async def _reply_surface(claim: StepClaim, said: list[UserMessage]) -> ConversationSource:
-    """Return the surface the reply is read on, which picks its prompt.
+async def _chat_surface(claim: StepClaim, said: list[UserMessage]) -> ConversationSource | None:
+    """Return the chat surface the reply is read on, which picks its prompt; None when no chat asked for it.
 
-    The newest message's, else the conversation's own. A background or workflow conversation has no
-    surface of its own: its reply is sent on to wherever the user is reached, the same target delivery uses.
+    The newest message's, else the conversation's own.
     """
     if said:
         return said[-1].surface
     stored = await conversation_repository.get_source(claim.conversation_id, user_id=claim.user_id)
     if stored is None:
         raise not_found(claim.conversation_id)
-    if stored in USER_CHAT_SOURCES:
-        return stored
-    return proactive_surface(await resolve_proactive_target(claim.user_id))
+    return stored if stored in USER_CHAT_SOURCES else None

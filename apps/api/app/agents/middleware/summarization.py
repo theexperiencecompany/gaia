@@ -8,10 +8,10 @@ or, for a tier that has none, by asking the executor to read it.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from functools import partial
 import json
 import time
 from typing import Literal, NamedTuple, TypedDict, cast, override
@@ -29,11 +29,13 @@ from langchain_core.messages import (
     AIMessage,
     AnyMessage,
     HumanMessage,
+    MessageLikeRepresentation,
     RemoveMessage,
     ToolCall,
     ToolMessage,
     get_buffer_string,
 )
+from langchain_core.messages.ai import OutputTokenDetails, UsageMetadata
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.runnables import RunnableConfig, ensure_config
 from langchain_core.runnables.config import merge_configs
@@ -164,11 +166,38 @@ class ArchivedMessage(TypedDict, total=False):
     name: str | None
 
 
-# LangChain's default scales by the provider's reported usage, which covers the whole
-# request (prompt slots, tool schemas), so a count of the history alone would balloon.
-_count_text_tokens: TokenCounter = partial(
-    count_tokens_approximately, use_usage_metadata_scaling=False
-)
+def _without_encrypted_reasoning(
+    message: MessageLikeRepresentation,
+) -> tuple[MessageLikeRepresentation, int]:
+    """Return message less its encrypted reasoning, and the tokens that reasoning is billed as.
+
+    The whole message and zero when it carries none, or its provider reported no count.
+    """
+    if not isinstance(message, AIMessage) or not isinstance(message.content, list):
+        return message, 0
+    shown = [
+        block
+        for block in message.content
+        if not (isinstance(block, dict) and "encrypted_content" in block)
+    ]
+    usage: UsageMetadata | None = message.usage_metadata
+    details: OutputTokenDetails = usage.get("output_token_details", {}) if usage else {}
+    billed = details.get("reasoning")
+    if billed is None or len(shown) == len(message.content):
+        return message, 0
+    return message.model_copy(update={"content": shown}), billed
+
+
+def _count_history_tokens(messages: Iterable[MessageLikeRepresentation]) -> int:
+    """Estimate what messages cost as history.
+
+    Reasoning replays as an encrypted blob about 20 characters a token, so counted as text
+    one thought read as 5 to 15 times its size and kept a run past the fold trigger. Never
+    scaled by the reported usage, which covers the whole request, tools included.
+    """
+    counted = [_without_encrypted_reasoning(message) for message in messages]
+    shown = count_tokens_approximately([message for message, _ in counted])
+    return shown + sum(billed for _, billed in counted)
 
 
 class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
@@ -189,7 +218,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         ),
         keep: ContextSize = ("messages", 15),
         archive: ArchiveReader | None = "read_tool",
-        token_counter: TokenCounter = _count_text_tokens,
+        token_counter: TokenCounter = _count_history_tokens,
         run: RunFolds = RunFolds(),
     ) -> None:
         # The summary call runs inside the graph, so without the silent flag
@@ -625,23 +654,24 @@ def _render_folded(folded: _FoldedMessages, recorded: str | None = None) -> str:
 def _foldable(conversation: list[AnyMessage], cutoff: int) -> _FoldedMessages:
     """Return what to fold: history before the running turn, else that turn's finished steps.
 
-    Never the running turn's request nor the notes opening it (its recall block).
+    Never the running turn's request nor the notes around it (its recall block and clock).
     With only an old summary or notes before it (a long executor run), its finished
     tool steps fold instead; cutoff is already a safe tool-pair boundary.
     """
     request = _running_request(conversation)
     if not request:
         return _FoldedMessages(older=conversation[:cutoff], progress=[])
-    opening, start = request.start, request.stop - 1
-    before = conversation[: min(opening, cutoff)]
+    before = conversation[: min(request.start, cutoff)]
     if any(not (is_conversation_summary(m) or is_gaia_authored_note(m)) for m in before):
         return _FoldedMessages(older=before, progress=[])
-    steps = conversation[start + 1 : cutoff]
+    steps = conversation[request.stop : cutoff]
     # Nothing new to fold: re-summarizing the old summary alone frees no context.
     if not steps:
         return _FoldedMessages(older=[], progress=[])
-    asked = extract_text_content(conversation[start].content)
-    return _FoldedMessages(older=before, progress=steps, request=asked)
+    asked = next(m for m in conversation[request.start :] if not is_gaia_authored_note(m))
+    return _FoldedMessages(
+        older=before, progress=steps, request=extract_text_content(asked.content)
+    )
 
 
 def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -650,14 +680,19 @@ def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:
 
 
 def _running_request(conversation: list[AnyMessage]) -> range:
-    """Return the indices of the running turn's request and the notes opening it; empty when none."""
+    """Return the indices of the running turn's request and the notes around it; empty when none.
+
+    Its clock closes it: folded away with the first steps, the run no longer knew what day it was.
+    """
     start = running_turn_start(conversation)
     if start is None:
         return range(0)
-    opening = start
+    opening, end = start, start + 1
     while opening > 0 and is_gaia_authored_note(conversation[opening - 1]):
         opening -= 1
-    return range(opening, start + 1)
+    while end < len(conversation) and is_gaia_authored_note(conversation[end]):
+        end += 1
+    return range(opening, end)
 
 
 def _took_running_steps(conversation: list[AnyMessage], folded: list[AnyMessage]) -> bool:

@@ -71,3 +71,6 @@ WAIT_MET_TRIGGER: Final = "gaia_wait_met"
 QUESTION_ANSWERED_TRIGGER: Final = "gaia_question_answered"
 #: The workflow run context key carrying why the run was started.
 WAIT_MET_CONTEXT_KEY: Final = "wait_met"
+#: What the user typed to answer a workflow run's question, which may authorize the run it resumes.
+#: Only the question's own resume sets it: a run-now's context never carries it in.
+ANSWERED_CONTEXT_KEY: Final = "answered_in_their_words"

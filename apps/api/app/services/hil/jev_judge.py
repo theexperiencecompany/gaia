@@ -19,6 +19,7 @@ from functools import partial
 from app.constants.hil import (
     ASK_CREDENTIAL,
     ASK_NO_MATCH,
+    ASK_NO_REQUEST,
     ASK_NOT_CONFIDENT,
     ASK_OBJECTION,
     ASK_RECENTLY_DENIED,
@@ -41,11 +42,13 @@ from app.constants.hil import (
     PERMISSION_SCOPE_PHRASES,
     JevChoice,
 )
+from app.constants.llm_ledger import HIL_INTENT_LABEL
 from app.constants.log_tags import LogTag
 from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
 from app.services.hil.intent import (
     CONTAINED_RUN_REASON,
     GO_AHEAD_RUN_REASON,
+    NO_REQUEST_REASON,
     STANDING_RUN_REASON,
     AssistantTurns,
     AutoContext,
@@ -90,7 +93,9 @@ DecisionsTransport = Callable[
 ]
 
 #: The judge's prod transport: JEV on the model its lines were tuned on.
-JUDGE_TRANSPORT: DecisionsTransport = partial(post_decisions, model=HIL_JEV_JUDGE_MODEL_NAME)
+JUDGE_TRANSPORT: DecisionsTransport = partial(
+    post_decisions, model=HIL_JEV_JUDGE_MODEL_NAME, label=HIL_INTENT_LABEL
+)
 
 
 async def ask_jev(
@@ -326,6 +331,7 @@ def decide_from_verdict(
 
     A call runs unasked only when nothing objects, and then only when the user's words
     authorize it, its effect is contained, or their reply is the go-ahead for exactly it.
+    With no words of theirs, only a permission they granted runs it.
     """
     log.info(
         f"{LogTag.HIL} JEV judge",
@@ -402,7 +408,9 @@ def _standing_decision(
 def _runs_contained(verdict: JevVerdict, case: JevCase, *, contained_line: float) -> bool:
     """Whether the call's effect is contained enough to run, with no recent denial of this tool."""
     return (
-        verdict.contained is not None
+        case.call.can_be_contained
+        and bool(case.user_messages)
+        and verdict.contained is not None
         and verdict.contained >= contained_line
         and case.history.denied_recent == 0
     )
@@ -411,7 +419,8 @@ def _runs_contained(verdict: JevVerdict, case: JevCase, *, contained_line: float
 def _runs_on_go_ahead(verdict: JevVerdict, case: JevCase, *, go_ahead_line: float) -> bool:
     """Whether the user's reply is surely the go-ahead for this call, and it acts on a known thing."""
     return (
-        verdict.go_ahead is not None
+        bool(case.user_messages)
+        and verdict.go_ahead is not None
         and verdict.go_ahead >= go_ahead_line
         and bool(case.shown_turns)
         and case.history.denied_recent == 0
@@ -452,6 +461,8 @@ def _authorization_decision(
     verdict: JevVerdict, case: JevCase, *, accept_line: float
 ) -> IntentDecision:
     """Whether the user's own words authorize the call, through the code vetoes."""
+    if not case.user_messages:
+        return IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
     choice, confidence, call = verdict.choice, verdict.confidence, case.call
     if map_jev_choice(choice, confidence, accept_line=accept_line) != "accept":
         return IntentDecision(

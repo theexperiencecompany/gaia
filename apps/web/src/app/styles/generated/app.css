@@ -79,6 +79,7 @@
 @source "../../../layouts/RootProviders.tsx";
 @source "../../../layouts/SidebarLayout.tsx";
 @source "../../../layouts/SidebarSkeleton.tsx";
+@source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/cartoKey.ts";
@@ -657,6 +658,7 @@
 @source "../../../features/auth/api/serverSetupStatusApi.ts";
 @source "../../../features/auth/components/AccountLockedScreen.tsx";
 @source "../../../features/auth/components/ImpersonationBanner.tsx";
+@source "../../../features/auth/components/LazyLoginModal.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
@@ -890,6 +892,7 @@
 @source "../../../features/mascot/api/mascotApi.ts";
 @source "../../../features/mascot/components/AccessoryPicker.tsx";
 @source "../../../features/mascot/components/BodyPicker.tsx";
+@source "../../../features/mascot/components/EarlyMascotFiles.tsx";
 @source "../../../features/mascot/components/EyePicker.tsx";
 @source "../../../features/mascot/components/LazyMascotCustomiser.tsx";
 @source "../../../features/mascot/components/LookTile.tsx";
@@ -916,7 +919,6 @@
 @source "../../../features/mascot/lib/hands.ts";
 @source "../../../features/mascot/lib/pictures.ts";
 @source "../../../features/mascot/lib/pointer.ts";
-@source "../../../features/mascot/lib/preloadMascot.ts";
 @source "../../../features/mascot/lib/turns.ts";
 @source "../../../features/memory/api/memoryApi.ts";
 @source "../../../features/memory/components/AddMemoryModal.tsx";

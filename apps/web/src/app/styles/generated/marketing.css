@@ -64,10 +64,11 @@
 @source "../../../i18n/translatedRoutes.ts";
 @source "../../../layouts/AnalyticsLayout.tsx";
 @source "../../../layouts/HeroUIProvider.tsx";
+@source "../../../layouts/LandingBackground.tsx";
 @source "../../../layouts/LandingProvidersLayout.tsx";
 @source "../../../layouts/queryPersister.ts";
 @source "../../../layouts/QueryProvider.tsx";
-@source "../../../layouts/RootProviders.tsx";
+@source "../../../layouts/SiteProviders.tsx";
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/blog.ts";
@@ -485,6 +486,7 @@
 @source "../../../features/auth/api/signInHost.ts";
 @source "../../../features/auth/components/AuthShell.tsx";
 @source "../../../features/auth/components/GaiaCard.tsx";
+@source "../../../features/auth/components/LazyLoginModal.tsx";
 @source "../../../features/auth/components/LoginForm.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/LoginView.tsx";
@@ -605,6 +607,7 @@
 @source "../../../features/landing/data/personaFaqs.ts";
 @source "../../../features/mail/api/mailApi.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
+@source "../../../features/mascot/components/EarlyMascotFiles.tsx";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
 @source "../../../features/mascot/components/MascotSpinner.tsx";
@@ -621,7 +624,6 @@
 @source "../../../features/mascot/lib/hands.ts";
 @source "../../../features/mascot/lib/pictures.ts";
 @source "../../../features/mascot/lib/pointer.ts";
-@source "../../../features/mascot/lib/preloadMascot.ts";
 @source "../../../features/mascot/lib/turns.ts";
 @source "../../../features/not-found/components/Board.tsx";
 @source "../../../features/not-found/components/BoxScene.tsx";

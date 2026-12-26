@@ -13497,6 +13497,17 @@
             ],
             "title": "Eventtype"
           },
+          "hangoutLink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hangoutlink"
+          },
           "htmlLink": {
             "anyOf": [
               {
@@ -13554,6 +13565,17 @@
             ],
             "title": "Recurrence"
           },
+          "recurringEventId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurringeventid"
+          },
           "start": {
             "anyOf": [
               {
@@ -13574,6 +13596,17 @@
               }
             ],
             "title": "Summary"
+          },
+          "transparency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transparency"
           }
         },
         "title": "GoogleCalendarEventResource",
@@ -32893,11 +32926,6 @@
             },
             "title": "Input Schema",
             "type": "object"
-          },
-          "observed_call_count": {
-            "default": 0,
-            "title": "Observed Call Count",
-            "type": "integer"
           },
           "observed_output_schema": {
             "anyOf": [

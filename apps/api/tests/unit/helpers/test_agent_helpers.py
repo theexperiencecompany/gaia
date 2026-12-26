@@ -1,7 +1,6 @@
 """Comprehensive tests for app/helpers/agent_helpers.py."""
 
 from collections.abc import Iterator
-import inspect
 from typing import ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
@@ -26,7 +25,6 @@ from app.helpers.agent_helpers import (
     AgentTurn,
     _build_agent_callbacks,
     _stamp_langfuse,
-    background_authorization,
     build_agent_config,
 )
 from app.models.agent_config import AgentConfigurable
@@ -34,6 +32,7 @@ from app.models.agent_models import AgentUserContext, run_analytics_context
 from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
+from app.models.typed_answer import TypedAnswer
 from app.utils.general_utils import clip_text
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
@@ -730,6 +729,25 @@ class TestBuildAgentConfig:
         assert child["apps_read_only"] is True
         assert "apps_read_only" not in unflagged
 
+    async def test_what_the_user_answered_a_run_reaches_every_child(self):
+        """A subagent's approval parks the run too, and the run it resumes goes on with the answer."""
+
+        identity = AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor")
+        both = TypedAnswer(question="Which of them?", words="Both")
+        root = (await build_agent_config(identity=identity, turn=AgentTurn(answered=both)))[
+            "configurable"
+        ]
+        child = (
+            await build_agent_config(
+                identity=identity,
+                thread=AgentThread(base_configurable=cast(AgentConfigurable, root)),
+            )
+        )["configurable"]
+        unanswered = (await build_agent_config(identity=identity))["configurable"]
+
+        assert root["answered"] == child["answered"] == both
+        assert "answered" not in unanswered
+
     async def test_usage_metadata_callback(self):
         usage_cb = MagicMock()
         config = await build_agent_config(
@@ -822,75 +840,6 @@ class TestBuildAgentConfig:
         assert config["configurable"]["conversation_source"] == "telegram"
         assert config["configurable"]["source_category"] == "bot"
         assert config["metadata"]["source_channel"] == "telegram"
-
-
-# ---------------------------------------------------------------------------
-# build_initial_state
-# ---------------------------------------------------------------------------
-
-
-class TestBackgroundAuthorization:
-    """Schedule text authorizes background runs the way words authorize live turns."""
-
-    def test_interactive_runs_pass_through_untouched(self) -> None:
-        turns = ["send it"]
-        assert (
-            background_authorization(
-                turns,
-                execution_mode="interactive",
-                workflow_title="Morning briefing",
-                todo_title="Brief me",
-            )
-            is turns
-        )
-
-    def test_workflow_definition_is_appended_as_standing_authorization(self) -> None:
-        out = background_authorization(
-            ["Execute workflow: Morning briefing"],
-            execution_mode="background",
-            workflow_title="Morning briefing",
-            workflow_description="Emails my calendar and top emails",
-        )
-        assert out[0] == "Execute workflow: Morning briefing"
-        assert out[1] == "Scheduled workflow: Morning briefing. Emails my calendar and top emails"
-
-    @pytest.mark.parametrize(
-        ("title", "description", "expected"),
-        [
-            ("Morning briefing", "", "Scheduled workflow: Morning briefing"),
-            ("", "Emails my calendar", "Scheduled workflow. Emails my calendar"),
-        ],
-    )
-    def test_either_display_field_alone_still_authorizes(
-        self, title: str, description: str, expected: str
-    ) -> None:
-        out = background_authorization(
-            ["run it"],
-            execution_mode="background",
-            workflow_title=title,
-            workflow_description=description,
-        )
-        assert out == ["run it", expected]
-
-    def test_generated_content_never_authorizes(self) -> None:
-        # Steps and execution prompts may be LLM-generated (GeneratedStep), so the
-        # function does not even accept them — only human-written display fields
-        # travel. A generated step naming a recipient grounds nothing.
-        params = set(inspect.signature(background_authorization).parameters)
-        assert "workflow_steps" not in params
-        assert "workflow_prompt" not in params
-
-    def test_todo_title_is_added_unless_the_prompt_covers_it(self) -> None:
-        assert background_authorization(
-            ["check calendar and brief me"], execution_mode="background", todo_title="Brief me"
-        ) == ["check calendar and brief me", "Tracked todo: Brief me"]
-        assert background_authorization(
-            ["Brief me on today"], execution_mode="background", todo_title="Brief me"
-        ) == ["Brief me on today"]
-
-    def test_a_run_with_no_schedule_text_is_unchanged(self) -> None:
-        turns = ["health check"]
-        assert background_authorization(turns, execution_mode="background") is turns
 
 
 # ---------------------------------------------------------------------------

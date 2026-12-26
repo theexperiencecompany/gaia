@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import tomllib
@@ -10,6 +10,7 @@ import tomllib
 import httpx
 
 from .types import PriceBook, ProviderHealth, ProviderPrice
+from .wire_meter import WirePrice
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.toml"
 
@@ -40,6 +41,7 @@ class EvalConfig:
     rotation_order: list[str]
     default_max_usd: float
     judge: dict[str, str]
+    wire_prices: dict[str, WirePrice] = field(default_factory=dict)
 
 
 def _env_or_empty(*names: str) -> str:
@@ -77,8 +79,8 @@ def load_config(path: Path = CONFIG_PATH) -> EvalConfig:
         base = _env_or_empty(p.get("base_url_env", ""))
         key = _env_or_empty(p.get("api_key_env", ""))
         model_env = p.get("model_env", "")
-        model = _env_or_empty(model_env)
-        if not model_env:
+        model = p.get("model") or _env_or_empty(model_env)
+        if not model and not model_env:
             # Only a lane that declares NO model env gets the default model. A
             # declared-but-unresolved model_env must not be silently replaced —
             # the substitution once pointed the gemini lane at a model id it
@@ -102,6 +104,9 @@ def load_config(path: Path = CONFIG_PATH) -> EvalConfig:
         rotation_order=list(raw["rotation"]["order"]),
         default_max_usd=float(raw["cost"].get("default_max_usd", 8.0)),
         judge=dict(raw["judge"]),
+        wire_prices={
+            model: WirePrice(**price) for model, price in raw.get("wire_prices", {}).items()
+        },
     )
 
 

@@ -57,6 +57,7 @@ import docstring_slop
 import mutation_pragmas
 import no_service_classes
 import no_silent_fallback
+import provider_boundary
 import repository_boundaries
 import repository_mapping
 import route_contract
@@ -78,6 +79,7 @@ RULES = (
     sql_reserved_words,
     comms_graph_owner,
     no_silent_fallback,
+    provider_boundary,
     tool_dump_boundary,
     timezone_parse_display_only,
     docstring_slop,
@@ -99,6 +101,7 @@ _FILE_LOCAL_RULES = frozenset(
         "mutation_pragmas",
         "no_service_classes",
         "no_silent_fallback",
+        "provider_boundary",
         "repository_boundaries",
         "route_contract",
         "sql_boundary",

@@ -30,11 +30,11 @@ const PRERENDER_DIR = join(NEXT_DIR, "server", "app");
  * when it is needed (next/dynamic, import()); raise the limit only for code the first view needs.
  */
 const PAGES = [
-  { page: "en", maxScriptKB: 425 },
-  { page: "en/pricing", maxScriptKB: 480 },
-  { page: "en/compare/motion", maxScriptKB: 490 },
-  { page: "en/for/consultants", maxScriptKB: 500 },
-  { page: "en/blog/why-open-source", maxScriptKB: 650 },
+  { page: "en", maxScriptKB: 330 },
+  { page: "en/pricing", maxScriptKB: 385 },
+  { page: "en/compare/motion", maxScriptKB: 345 },
+  { page: "en/for/consultants", maxScriptKB: 365 },
+  { page: "en/blog/why-open-source", maxScriptKB: 565 },
   // The sign-in card needs React, the router and GAIA's player, and nothing of the site's.
   { page: "en/login", maxScriptKB: 300 },
   { page: "en/signup", maxScriptKB: 300 },

@@ -12,7 +12,6 @@ from functools import cache
 from urllib.parse import urlparse
 
 import httpx
-from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
@@ -103,7 +102,7 @@ def build_custom_chat_model(
     max_tokens: int,
     endpoint: CustomEndpoint,
     reasoning: ReasoningLevel | None = None,
-) -> ChatOpenAI:
+) -> ChatOpenAICompatible:
     """Build the endpoint's chat model for the API that DEV_LLM_API names.
 
     ChatOpenAI, not ChatOpenRouter: the OpenRouter SDK requires a system

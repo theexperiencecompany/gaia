@@ -14,13 +14,13 @@ from app.constants.hil import (
     HIL_JUDGE_MAX_ASSISTANT_CHARS,
     HIL_JUDGE_MAX_CONVERSATION_LINES,
     HIL_JUDGE_MAX_EARLIER_USER_CHARS,
-    HIL_JUDGE_MAX_TURN_CHARS,
     HIL_JUDGE_MAX_USER_TURNS,
 )
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DevModelOption,
 )
+from app.constants.llm_ledger import LlmJob
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import (
     AgentConfigurable,
@@ -35,7 +35,9 @@ from app.models.chat_models import ConversationSource, SourceCategory
 from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
+from app.models.typed_answer import TypedAnswer
 from app.services.delivery.presence import read_presence
+from app.services.llm_jobs import job_of_run
 from app.utils.general_utils import clip_text
 
 
@@ -197,40 +199,6 @@ def recent_conversation(history: list[MessageDict], current: list[str]) -> list[
     return [*reversed(kept), *window]
 
 
-def background_authorization(
-    turns: list[str],
-    *,
-    execution_mode: str,
-    workflow_title: str = "",
-    workflow_description: str = "",
-    todo_title: str = "",
-) -> list[str]:
-    """Append a background run's schedule text as standing authorization.
-
-    A scheduled workflow/todo is a standing directive, so its human-written
-    display fields (title, description ONLY) authorize like a live turn's words —
-    the judge grounds calls against them verbatim. Step lists and execution
-    prompts may be LLM-generated and never authorize; interactive runs pass through.
-    """
-    if execution_mode != "background":
-        return turns
-    extra: list[str] = []
-    title = workflow_title.strip()
-    description = workflow_description.strip()
-    if title or description:
-        extra.append(
-            "Scheduled workflow"
-            + (f": {title}" if title else "")
-            + (f". {description}" if description else "")
-        )
-    label = todo_title.strip()
-    if label and not any(label in turn for turn in turns):
-        extra.append(f"Tracked todo: {label}")
-    if not extra:
-        return turns
-    return turns + [clip_text(text, HIL_JUDGE_MAX_TURN_CHARS) for text in extra]
-
-
 # Replaces 22 flat keyword-only parameters, bundled into five groups: AgentIdentity
 # (who/where), AgentLane (model lane), AgentThread (parent inheritance), AgentTurn
 # (what this turn is about), AgentTracing (spans/tokens) — each optional but identity.
@@ -312,8 +280,15 @@ class AgentTurn:
     """The workflow this fire belongs to, on a top-level run only. Child runs
     inherit it from the parent's configurable."""
 
+    job: LlmJob | None = None
+    """What the run's model calls are booked as, on a top-level run whose caller knows
+    better than the workflow or todo it works on; read from those when omitted."""
+
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
+
+    answered: TypedAnswer | None = None
+    """What the user typed to answer this run's question; child runs inherit it."""
 
     user_messages: list[str] | None = None
     """The user's own recent turns, verbatim, oldest first (see
@@ -393,6 +368,20 @@ def _stamp_langfuse(
         metadata["langfuse_trace_id"] = effective_trace_id
     if effective_tags:
         metadata["langfuse_tags"] = effective_tags
+
+
+def _inherit_stamps(configurable: AgentConfigurable, inherited: AgentConfigurableView) -> None:
+    """Copy what a comms turn stamped on its own run after building it, which every run below it carries whole."""
+    if booked := inherited.booked_request_id:
+        configurable["booked_request_id"] = booked
+    if workflow_id := inherited.workflow_id:
+        configurable["workflow_id"] = workflow_id
+        configurable["workflow_title"] = inherited.workflow_title
+        configurable["workflow_delivery"] = inherited.workflow_delivery
+        configurable["workflow_message_class"] = inherited.workflow_message_class
+    # No run a connected app's ask starts may widen its tools.
+    if grant_id := inherited.connected_app_grant_id:
+        configurable["connected_app_grant_id"] = grant_id
 
 
 async def build_agent_config(
@@ -538,6 +527,14 @@ async def build_agent_config(
 
     # root_request_id was resolved above, before the callbacks were built.
 
+    # Named once, at the root. A child whose parent was stored before runs named their job
+    # goes without, and its calls are booked by the workflow or todo they carry.
+    job = inherited.job or turn.job
+    if job is None and parent is None:
+        job = await job_of_run(
+            acting_user.user_id, workflow_id=turn.workflow_id, todo_id=resolved.active_todo_id
+        )
+
     configurable: AgentConfigurable = {
         "thread_id": thread_id or conversation_id,
         # The TRUE conversation id (see _inherit_from_parent_configurable), NOT
@@ -562,6 +559,7 @@ async def build_agent_config(
         # ``lane`` is inherited by children; the binding keys are always
         # re-derived from it, so the two can never drift apart.
         "lane": model_lane.to_configurable(),
+        "job": job,
         "selected_tool": resolved.selected_tool,
         "tool_category": resolved.tool_category,
         "subagent_id": resolved.subagent_id,
@@ -588,18 +586,10 @@ async def build_agent_config(
 
     if turn.apps_read_only or inherited.apps_read_only:
         configurable["apps_read_only"] = True
+    if answered := turn.answered or inherited.answered:
+        configurable["answered"] = answered
 
-    # A workflow fire stamps its workflow on the comms configurable; the executor
-    # and its spawned subagents inherit it whole, the way root_request_id is.
-    if workflow_id := inherited.workflow_id:
-        configurable["workflow_id"] = workflow_id
-        configurable["workflow_title"] = inherited.workflow_title
-        configurable["workflow_delivery"] = inherited.workflow_delivery
-        configurable["workflow_message_class"] = inherited.workflow_message_class
-
-    # Inherited the same way: no run a connected app's ask starts may widen its tools.
-    if grant_id := inherited.connected_app_grant_id:
-        configurable["connected_app_grant_id"] = grant_id
+    _inherit_stamps(configurable, inherited)
 
     metadata: dict[str, object] = {
         "user_id": acting_user.user_id,

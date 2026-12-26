@@ -65,6 +65,13 @@ class TestConnectedAppGrantsRepository:
         assert stored.status is ConnectedAppGrantStatus.ACTIVE
         assert (stored.revoked_at, stored.revoke_reason) == (None, None)
 
+    async def test_a_credential_finds_its_grant_with_no_user_named(self, repo):
+        theirs = await repo.create(_grant(user_id=OTHER))
+        await repo.create(_grant())
+
+        assert await repo.get_any(theirs.id) == theirs
+        assert await repo.get_any("6812f0b3c9a14e2b7d5a9fff") is None
+
     async def test_a_second_active_grant_to_one_app_is_refused(self, repo):
         await repo.create(_grant())
 

@@ -1,38 +1,26 @@
 """Docstrings for integration management tools."""
 
 FIND_INTEGRATIONS = """
-INTEGRATIONS (FIND): Look up the user's integrations and search for ones they could add,
-without connecting anything.
+Look up the user's integrations and search for ones they could add, without connecting anything.
 
-Use this when the user asks what is connected or available ("what integrations do I have?",
-"is Gmail connected?", "do you work with Notion?", "what can you connect to for project
-management?"), when you need an integration's exact name or id before connecting it, or when a
-task needs an app you have not confirmed is connected.
+Use it when the user asks what is connected or available ("is Gmail connected?", "what can you
+connect to for project management?"), when you need an integration's exact name or id, or when
+a task needs an app you have not confirmed is connected.
 
-PARAMETERS:
-- `query` (str, optional): Free text such as "email", "project management" or "Splitwise".
-  Omit it to list every integration the user has. A query also searches the public marketplace
-  and Composio's app catalog for integrations the user has not added yet.
+query: free text such as "email", "project management" or "Splitwise"; it also searches the
+public marketplace and Composio's catalog. Omit it to list every integration the user has.
 
-RETURN VALUE:
-- `integrations`: hits, the user's own first and connected ones before the rest. Each hit has
-  id, name, description, category, source, status, slug and icon_url.
-  - `source`: "platform" (built into GAIA), "custom" (the user's own), "public" (a marketplace
-    listing), or "composio" (an app Composio offers).
-  - `status`: "connected", "created" (added but never authorized), "expired" (needs
-    reconnecting), "not_connected", "not_added" (public and composio hits only), or
-    "needs_setup" (a composio app an instance admin must set up with its own credentials
-    before anyone can add it; tell the user that, never that the app does not exist).
-- `truncated`: true when more matches exist than were returned; narrow the query.
-- `query`: the query you passed.
+Returns integrations (the user's own first, connected ones before the rest), and truncated when
+more matched than were returned. On each hit:
+- source: "platform" (built into GAIA), "custom" (the user's own), "public" (a marketplace
+  listing) or "composio" (an app Composio offers).
+- status: only "connected" can be used right now. "created" was never authorized, "expired"
+  needs reconnecting, "not_added" is not on the user's account yet, and "needs_setup" needs an
+  instance admin's credentials first: tell the user that, never that the app does not exist.
 
-NOTES:
-- "public" and "composio" hits are NOT yet added to the user's account. Connecting is the
-  executor's job (connect_integration); if you are the front-door agent, hand it over with
-  call_executor. Marketplace listings are also shown to the user as cards, so do not list
-  them again in your reply.
-- Only "connected" integrations can be used right now.
-- An empty list means GAIA does not have it; say so plainly and never invent an integration.
+Connecting is the executor's job (connect_integration); the front-door agent hands it over with
+call_executor. Marketplace listings are shown to the user as cards, so do not list them again.
+An empty list means GAIA does not have it: say so plainly and never invent an integration.
 
 Routing playbook: read skill gaia-integrations.
 """
@@ -61,57 +49,32 @@ Routing playbook: read skill gaia-integrations.
 """
 
 CONNECT_INTEGRATION = """
-INTEGRATIONS (CONNECT): Connect apps to the user's account by name, add another account to one
-they have, reconnect an expired one, or add a custom MCP server.
+Connect apps to the user's account by name, add another account to one they have, reconnect an
+expired one, or add a custom MCP server.
 
-Use this when the user asks to connect, add or set up an app ("connect Gmail", "add Splitwise",
-"hook up the Sentry MCP server"), or when a task needs an app that is not connected. When the
-user names an app, call this tool directly: it does the lookup itself, so calling
-find_integrations first is unnecessary.
+Use it when the user asks to connect, add or set up an app, or when a task needs one that is
+not connected. When the user names an app, call it directly: it does the lookup itself (GAIA's
+own integrations and the user's, then Composio's catalog). To remove an account, use
+disconnect_integration.
 
-PARAMETERS:
-- `integration_ids` (List[str]): The apps' own names or ids ("Gmail", "gmail", "Splitwise",
-  "DeepWiki"), never a description such as "DeepWiki MCP server". Several apps can be connected
-  in one call. With `server_url` it must hold exactly one entry: the server's display name.
-- `mode`: "connect" (default), "add_account" for another account on an app the user already
-  has (GAIA supports several accounts per app; if you are not sure they want another, tell
-  them which accounts are connected and ask), or "reconnect" when they ask to reconnect or
-  refresh access.
-- `account`: with "reconnect", the expired account to sign back in, by its listed name. It
-  keeps its name and stays primary if it was.
-- `server_url` (str, optional): The exact MCP endpoint URL of a custom server, e.g.
-  "https://mcp.sentry.dev/mcp". Pass it whenever the user gives you a server link, in the
-  same call. An explicit URL wins over every name lookup, so a Composio app that shares the
-  name can never take the add over. Never guess the URL. The user sees the name and URL on an
-  approval card and must approve before anything connects, so you do not need to ask separately.
+A server_url wins over every name lookup and is approved by the user on a card that shows it,
+so pass it in the same call whenever they give you a link, and do not ask separately. When you
+are not sure they want another account on an app they have, tell them which are connected and ask.
 
-HOW EACH NAME IS RESOLVED (in order):
-1. With `server_url`: a built-in integration served at that URL, else a custom MCP server there.
-2. A built-in GAIA integration or one the user already added, connected or not.
-3. A custom MCP server the user already added.
-4. An app in Composio's catalog that GAIA can add on this deployment; it is added to the
-   account for the user to authorize. An app GAIA can't add returns "a server URL is needed"
-   on cloud, and the admin copy on a self-hosted instance.
+Returns one line per app:
+- already connected: nothing more to do.
+- needs connection: a connect card is now shown; ask them to click it. Put no URL in your reply
+  on a UI client. On a text-only client (bots, background runs) the result holds a link: relay
+  it as written.
+- a server URL is needed: no app matched, or it is only reachable through its MCP server. Find
+  the vendor's official MCP endpoint with web_search_tool or fetch_webpages and call again with
+  the name and server_url, else ask the user for the link. NEVER guess the URL.
+- rejected: the app is unavailable, or the URL is unsafe or unreachable; it says why.
+- custom server added: connected with its tool count and integration id, or saved but not
+  connected.
 
-RETURN VALUE (plain text, one line per app):
-- already connected: nothing more to do. For another account, call again with
-  mode="add_account".
-- needs connection: a connect card is now shown to the user. Ask them to click it. Do NOT put
-  any URL in your reply on a UI client; the card handles it. On text-only clients (bots,
-  background runs) the result contains a link; relay it as written.
-- a server URL is needed: no app matched, or the app is only reachable through its MCP
-  server. Use web_search_tool / fetch_webpages to find the vendor's official MCP endpoint,
-  then call this tool again with the name and `server_url`. If you cannot find one, ask the
-  user for the link. NEVER guess the URL.
-- rejected: the app is unavailable, or the URL is unsafe or unreachable; the message says why.
-- custom server added: connected with its tool count and integration id, or saved but could
-  not connect.
-
-SECURITY (non-negotiable):
-- NEVER ask the user to paste an API key or token to you, and never accept one as an argument.
-  Servers that need a token are handed to a secure UI form instead.
-
-To remove an account, use disconnect_integration.
+NEVER ask the user to paste an API key or token to you, and never accept one as an argument:
+servers that need a token are handed to a secure form.
 
 Routing playbook: read skill gaia-integrations.
 """

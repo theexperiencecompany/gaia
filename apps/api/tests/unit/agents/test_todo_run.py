@@ -36,6 +36,7 @@ from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
+from app.models.agent_config import ConversationLine
 from app.models.conversation_log_models import (
     ConversationState,
     LiveWork,
@@ -46,9 +47,11 @@ from app.models.conversation_log_models import (
     WorkFinished,
     WorkOutcome,
 )
+from app.models.typed_answer import TypedAnswer
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation.outcome import EntryOutcome
+from app.services.hil.their_words import TheirWords
 from app.utils import background_tasks
 from app.utils.errors import ConversationNotFoundError
 from shared.py.conversation_wire import ReplyOutcome
@@ -64,6 +67,8 @@ REQUEST = TodoRunRequest(
     task="Execute the following scheduled task: Watch the Acme thread",
     conversation_id="run-conv",
     fresh_thread=False,
+    their_words=TheirWords(("Tracked todo: Watch the Acme thread",)),
+    answered=TypedAnswer(question="Which flat?", words="The one on Hill Road"),
 )
 WOKE = LoggedEntry(seq=3, at=datetime.now(UTC), entry=TodoWoke(id="todo:run_1", run=RUN))
 
@@ -166,6 +171,9 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
         await run_todo_on_executor(replace(REQUEST, on_started=started))
 
     assert seams.order == ["started", "wake", "run"]
+    # Its calls are booked under its wake, where the turn that reports it will be too.
+    configurable = last_await(run).kwargs["configurable"]
+    assert configurable["booked_request_id"] == "run-conv:todo:run_1"
     dispatched = last_await(run).kwargs["run"]
     assert dispatched.task_id == seams.task_ids[0]
     assert UUID(dispatched.task_id).version == 4
@@ -253,6 +261,8 @@ class TestARunPastItsTimeSlot:
             REQUEST.todo_run,
         )
         assert paused.root_request_id == "root-run"
+        # What the user answered it stands for the rest of the run, however many slots it takes.
+        assert paused.answered == REQUEST.answered
         seams.finish.assert_not_awaited()
 
     async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
@@ -575,6 +585,41 @@ class TestTheExecutorThreadReset:
         assert last_await(seams.release).args[0] == "run-conv"
 
 
+async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_whole() -> None:
+    built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    chat: tuple[ConversationLine, ...] = (
+        {"speaker": "user", "text": "pay the rent"},
+        {"speaker": "assistant", "text": "From which account?"},
+    )
+    with patch.object(todo_run, "build_agent_config", built):
+        await _todo_run_configurable(
+            replace(REQUEST, their_words=TheirWords(), answered=None), "stream-1"
+        )
+        nobody = last_await(built).kwargs["turn"]
+        await _todo_run_configurable(
+            replace(
+                REQUEST,
+                their_words=TheirWords(("pay the rent",), chat),
+                answered=TypedAnswer(question="Pay it on the 1st?", words="y" * 9_000),
+            ),
+            "stream-1",
+        )
+        answered = last_await(built).kwargs["turn"]
+
+    # Memory still searches by the todo's name; only what may let a call run is left out.
+    # A long message is as likely to end on "but send nothing yet" as to start on it.
+    assert (nobody.user_messages, nobody.user_request) == ([], "Watch the Acme thread")
+    assert answered.user_messages == ["pay the rent", "y" * 9_000]
+    assert nobody.answered is None
+    # GAIA's own lines say what a bare "yes" answers; they come beside the user's words, never as them.
+    assert nobody.recent_conversation == []
+    assert answered.recent_conversation == [
+        chat[0],
+        {"speaker": "assistant", "text": "Pay it on the 1st?"},
+        {"speaker": "user", "text": "y" * 9_000},
+    ]
+
+
 async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> None:
     """What a comms turn would have handed the executor, built without one."""
     user = AuthenticatedUser(
@@ -584,7 +629,7 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
             {"preferences": {"profession": "engineer"}, "writing_style": {"summary": "terse"}}
         ),
     )
-    request = replace(REQUEST, user=user, task="brief")
+    request = replace(REQUEST, user=user, task="brief", integration_ids=("gmail",))
     built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
     with patch.object(todo_run, "build_agent_config", built):
         configurable = await _todo_run_configurable(request, "stream-1")
@@ -592,6 +637,7 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert configurable == {
         "thread_id": "run-conv",
         "stream_id": "stream-1",
+        "integration_ids": ["gmail"],
     }
     kwargs = last_await(built).kwargs
     assert kwargs["identity"].conversation_id == "run-conv"
@@ -600,7 +646,7 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert kwargs["lane"].role is AgentRole.EXECUTOR
     turn = kwargs["turn"]
     assert (turn.active_todo_id, turn.execution_mode) == ("todo_1", "background")
-    assert turn.user_messages == ["Tracked todo: Watch the Acme thread"]
+    assert turn.user_messages == ["Tracked todo: Watch the Acme thread", "The one on Hill Road"]
     assert turn.user_preferences == {"profession": "engineer"}
     assert turn.writing_style == {"summary": "terse"}
 
@@ -662,6 +708,7 @@ class TestARunThatFinishedHandsItsResultOn:
             "user_id": "user-1",
             "stream_id": "s",
             "root_request_id": "root-run",
+            "booked_request_id": "run-conv:todo:run_1",
         }
         run = kwargs["run"]
         task_id = seams.task_ids[-1]

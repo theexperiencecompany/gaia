@@ -130,6 +130,18 @@ class WorkflowRow(Base):
     source_todo_id: Mapped[str | None] = mapped_column(Text)
     created_via: Mapped[str | None] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
+    worded_through_seq: Mapped[int | None] = mapped_column(
+        Integer,
+        server_default="0",
+        comment="The last log entry of source_conversation_id when GAIA wrote the title or"
+        " description; NULL while they are the user's or our code's. The default trusts nothing",
+    )
+    titled_by_gaia: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default="false",
+        comment="GAIA has reworded the title of a description that is the user's",
+    )
     source_integration: Mapped[str | None] = mapped_column(Text)
     system_workflow_key: Mapped[str | None] = mapped_column(Text)
     integration_ids: Mapped[list[str]] = mapped_column(

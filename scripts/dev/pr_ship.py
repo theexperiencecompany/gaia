@@ -6,7 +6,8 @@ together on a batch branch (lint, tests, mutation and everything else the PR's o
 skip) and lands each one as its own squash merge on master. An ejected PR gets a comment
 from gitea-mq. Each PR is refused when it is not open, a draft, has unresolved review
 threads, or has a title the master ruleset rejects; more than MAX_FILES changed files is a
-warning. Then:
+warning, and so is a changed module CI mutates with no passed mutation run on the PR's head
+commit, since only the queue would find out. Then:
 
   - a PR on master is labelled as it is: nothing is merged, squashed or pushed, so the checks
     its last push already passed still hold and it enters a batch at once. It is refused when
@@ -34,7 +35,8 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gaia_gh import eprint, exit_code, parse_repo
-from lib.github import GitHub, GitHubError, Json, field_of
+from lib.github import GitHub, GitHubError, Json, field_of, records, text_of
+from mutation import is_mutation_target
 from pr_comments import fetch_threads
 from pr_conflicts import BASE_BRANCH, git
 
@@ -48,11 +50,14 @@ TITLE_PATTERN = re.compile(
 )
 GH_STACK_REBASE_CONFLICT = 3
 CONFLICTING = "CONFLICTING"
+#: A mutation shard's check; plain "mutation" is the job a run skipped.
+MUTATION_CHECK = "mutation ("
 
 PR_QUERY = """
 query($owner:String!,$name:String!,$number:Int!){
   repository(owner:$owner,name:$name){ pullRequest(number:$number){
-    number url title state isDraft mergeable headRefName baseRefName changedFiles
+    number url title state isDraft mergeable headRefName headRefOid baseRefName changedFiles
+    files(first: 100){ nodes{ path changeType } }
     stack{ number entries(first: 100){ nodes{ pullRequest{ number state } } } }
   } } }
 """
@@ -75,10 +80,13 @@ class PrState:
     is_draft: bool
     mergeable: str
     head: str
+    head_sha: str
     base: str
     changed_files: int
     in_stack: bool
     unresolved_threads: int
+    # The changed modules CI mutates, among its first 100 files.
+    mutated: tuple[str, ...]
     # The other open PRs of its native gh stack: GitHub's stack merge needs every one mergeable.
     stack_members: tuple[int, ...] = ()
 
@@ -115,12 +123,20 @@ def read_pr(repo: Repo, number: int) -> PrState:
         is_draft=field_of(pr, "isDraft", bool),
         mergeable=field_of(pr, "mergeable", str),
         head=field_of(pr, "headRefName", str),
+        head_sha=field_of(pr, "headRefOid", str),
         base=field_of(pr, "baseRefName", str),
         changed_files=field_of(pr, "changedFiles", int),
         in_stack=isinstance(pr.get("stack"), dict),
         unresolved_threads=sum(1 for thread in threads if not thread.get("isResolved")),
+        mutated=mutated_modules(pr),
         stack_members=open_stack_members(pr, number),
     )
+
+
+def mutated_modules(pr: Json) -> tuple[str, ...]:
+    files = records(field_of(pr, "files", dict), "nodes")
+    kept = (field_of(f, "path", str) for f in files if f.get("changeType") != "DELETED")
+    return tuple(path for path in kept if is_mutation_target(path))
 
 
 def open_stack_members(pr: Json, number: int) -> tuple[int, ...]:
@@ -221,6 +237,31 @@ def ship_one(repo: Repo, pr: PrState, cwd: str | None = None) -> None:
     repo.github.post(repo.labels_path(pr.number), {"labels": [QUEUE_LABEL]})
 
 
+def mutation_passed(repo: Repo, sha: str) -> bool:
+    """Whether every mutation shard of one run on this commit passed."""
+    path = f"repos/{repo.owner}/{repo.name}/commits/{sha}/check-runs?per_page=100"
+    suites: dict[int, list[str]] = {}
+    for check in repo.github.each(path, "check_runs"):
+        if field_of(check, "name", str).startswith(MUTATION_CHECK):
+            suite = field_of(field_of(check, "check_suite", dict), "id", int)
+            suites.setdefault(suite, []).append(text_of(check, "conclusion"))
+    return any(set(conclusions) == {"success"} for conclusions in suites.values())
+
+
+def warn_unproven(repo: Repo, pr: PrState) -> None:
+    if not pr.mutated or mutation_passed(repo, pr.head_sha):
+        return
+    print(
+        f"pr:ship: warning: #{pr.number} changes {len(pr.mutated)} module(s) the queue mutation-tests "
+        f"({', '.join(pr.mutated[:3])}{', ...' if len(pr.mutated) > 3 else ''}), and no mutation run "
+        f"on GitHub has passed for its commit {pr.head_sha[:9]}. If the queue finds a survivor, it "
+        f"ejects the PR and every PR in the batch is tested again. Find out first:\n"
+        f"  gh workflow run ci.yml --ref {pr.head} -f base={pr.base} -f only='[\"mutation\"]'",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
 def ship(repo: Repo, numbers: list[int], cwd: str | None = None) -> None:
     prs = [read_pr(repo, number) for number in numbers]
     # Every PR is checked before any is touched, so a refusal on the last one costs nothing.
@@ -235,6 +276,9 @@ def ship(repo: Repo, numbers: list[int], cwd: str | None = None) -> None:
     for pr in prs:
         ship_one(repo, pr, cwd)
         print(f"queued: {pr.url} — dashboard {repo.dashboard(pr.number)}", flush=True)
+    # After the labels, so a failure to read the checks never keeps a PR out of the queue.
+    for pr in prs:
+        warn_unproven(repo, pr)
 
 
 def positive_int(raw: str) -> int:

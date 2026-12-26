@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from scripts.evals.core.scorers import ToolCallCorrectness
+import pytest
+from scripts.evals.core.scorers import ToolCallCorrectness, validate_tool_expectations
 
 from tests.helpers import present
 
@@ -152,3 +153,14 @@ def test_reason_distinguishes_wrong_args_from_never_called() -> None:
         f"wrong-args failure did not name the argument: {wrong!r}"
     )
     assert wrong != never
+
+
+def test_a_list_as_an_expected_argument_is_refused_when_the_case_loads() -> None:
+    """Regression: a label case asked for ["Label_1"] and failed two runs that did it right."""
+    added = [{"name": "LABEL", "args": {"add_label_ids": ["Label_1"]}}]
+    assert _score(added, [{"tool": "LABEL", "args": {"add_label_ids": "Label_1"}}]) == 1.0
+
+    with pytest.raises(ValueError, match="names a list"):
+        validate_tool_expectations(
+            "x", {"tool_calls": [{"tool": "LABEL", "args": {"add_label_ids": ["Label_1"]}}]}
+        )

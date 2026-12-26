@@ -9,12 +9,13 @@ from enum import StrEnum
 from importlib import import_module
 from io import TextIOWrapper
 import os
+from pathlib import Path
 import sys
 from typing import Final
 
 from pydantic import ValidationError
 
-from .core import baseline, runner
+from .core import baseline, runner, spend
 from .core.counterfeit import check_suite, format_report, summary_counts
 from .core.dashboards import build as build_dashboards
 from .core.flaky import report as flaky_report
@@ -45,6 +46,8 @@ def _load_suites() -> None:
         "smoke",
         "memory",
         "capability",
+        "chat",
+        "jobs",
         "gaia_bench",
         "quality",
         "comms",
@@ -71,6 +74,7 @@ class Command(StrEnum):
     INGEST_CHECK = "ingest-check"
     RESCORE = "rescore"
     COMPARE = "compare"
+    SPEND = "spend"
     FLAKY = "flaky"
     SWEEP = "sweep"
     DASHBOARDS = "dashboards"
@@ -105,6 +109,7 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--from", dest="from_case", help="start at case id")
     run_p.add_argument("--only", help="comma list of exact case ids to run")
     run_p.add_argument("--only-failed", action="store_true", help="only re-run failed cases")
+    run_p.add_argument("--repeat", type=int, default=1, help="run each case N times (id, id#2, …)")
     run_p.add_argument("--providers", help="comma list, e.g. nous,opencode")
     run_p.add_argument("--exclude", help="comma list of providers to exclude")
     run_p.add_argument("--max-usd", type=float, help="hard run cost cap")
@@ -187,6 +192,13 @@ def _parser() -> argparse.ArgumentParser:
         "every later comparison against it prints the reason",
     )
 
+    spend_p = sub.add_parser(
+        Command.SPEND,
+        help="compare two builds on the same cases: success first, then cost (free, from journals)",
+    )
+    spend_p.add_argument("--before", required=True, help="comma list of run ids or run directories")
+    spend_p.add_argument("--after", required=True, help="comma list of run ids or run directories")
+
     sub.add_parser(
         Command.FLAKY, help="cases whose verdict changes between runs (free, from journals)"
     )
@@ -215,6 +227,7 @@ def _run(cfg: EvalConfig, args: argparse.Namespace) -> None:
         from_case=args.from_case,
         only=args.only.split(",") if args.only else None,
         only_failed=args.only_failed,
+        repeat=args.repeat,
         providers=args.providers.split(",") if args.providers else None,
         exclude=args.exclude.split(",") if args.exclude else None,
         max_usd=args.max_usd,
@@ -259,6 +272,19 @@ def _compare(cfg: EvalConfig, args: argparse.Namespace) -> int:
     return 0 if comparison.ok else 1
 
 
+def _spend(cfg: EvalConfig, args: argparse.Namespace) -> int:
+    del cfg
+    before, after = (
+        spend.load_side(
+            [Path(run) if Path(run).is_dir() else runner.RUNS_DIR / run for run in runs.split(",")]
+        )
+        for runs in (args.before, args.after)
+    )
+    comparison = spend.compare(before, after)
+    print(comparison.render())
+    return 0 if comparison.ok else 1
+
+
 def _sweep(cfg: EvalConfig, args: argparse.Namespace) -> int:
     del cfg, args
     sweeps = plan(runner.RUNS_DIR)
@@ -279,6 +305,7 @@ _COMMANDS: Final[Mapping[Command, Callable[[EvalConfig, argparse.Namespace], int
     Command.DASHBOARDS: lambda _cfg, _args: build_dashboards(),
     Command.RESCORE: _rescore,
     Command.COMPARE: _compare,
+    Command.SPEND: _spend,
     Command.FLAKY: lambda _cfg, _args: print(flaky_report(runner.RUNS_DIR)),
     Command.SWEEP: _sweep,
     Command.VERIFY: lambda cfg, args: _verify(cfg, args.suite),

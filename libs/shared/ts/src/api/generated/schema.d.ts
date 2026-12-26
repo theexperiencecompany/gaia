@@ -12990,6 +12990,8 @@ export interface components {
             end?: components["schemas"]["GoogleCalendarEventDateTime"] | null;
             /** Eventtype */
             eventType?: string | null;
+            /** Hangoutlink */
+            hangoutLink?: string | null;
             /** Htmllink */
             htmlLink?: string | null;
             /** Id */
@@ -12999,9 +13001,13 @@ export interface components {
             organizer?: components["schemas"]["GoogleCalendarPerson"] | null;
             /** Recurrence */
             recurrence?: string[] | null;
+            /** Recurringeventid */
+            recurringEventId?: string | null;
             start?: components["schemas"]["GoogleCalendarEventDateTime"] | null;
             /** Summary */
             summary?: string | null;
+            /** Transparency */
+            transparency?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -21706,11 +21712,6 @@ export interface components {
             input_schema: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
-            /**
-             * Observed Call Count
-             * @default 0
-             */
-            observed_call_count?: number;
             /** Observed Output Schema */
             observed_output_schema?: {
                 [key: string]: components["schemas"]["JsonValue"];

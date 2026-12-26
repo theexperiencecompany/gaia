@@ -229,7 +229,6 @@ class TestSandboxExecuteRoute:
             description="Fetch emails.",
             input_schema={"type": "object"},
             observed_output_schema={"type": "object"},
-            observed_call_count=12,
         )
         with (
             patch(f"{BUDGET}.redis_cache", _redis_with_counts(total=1, rate=1)),

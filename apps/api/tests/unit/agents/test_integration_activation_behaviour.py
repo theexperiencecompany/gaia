@@ -146,7 +146,7 @@ class TestActivationHeader:
     def test_stamped_capped_mcp_server_points_at_retrieve_tools(self) -> None:
         activated = ActivatedTools(total=11, bind=[], preload=[], docs="", preload_capped=True)
 
-        header = _activation_header("posthog", activated, stamped=True)
+        header = _activation_header("posthog", activated, stamped=True, guided=False)
 
         assert header == (
             "Integration 'posthog' is now active with 11 tools. "
@@ -160,6 +160,7 @@ class TestActivationHeader:
             "gmail",
             ActivatedTools(5, [], [], "", tool_names=[f"TOOL_{i}" for i in range(5)]),
             True,
+            guided=False,
         )
 
         assert header == (

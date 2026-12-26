@@ -27,6 +27,7 @@ from langgraph.graph.message import add_messages
 import pytest
 
 from app.agents.context.slots import (
+    APP_GUIDE_MARKER,
     DYNAMIC_CONTEXT_MARKER,
     MEMORY_RECALL_MARKER,
     TIME_CONTEXT_MARKER,
@@ -126,6 +127,27 @@ class TestTheRequestIsAppendOnly:
             ("human", "question 3"),
             ("human", "clock 3"),
         ]
+
+    def test_every_app_guide_leads_ahead_of_what_is_the_users(
+        self, provider: LLMProviderName | None
+    ) -> None:
+        """Behind the user's context a guide would be written for each user anew."""
+        thread = _Thread(provider)
+        thread.write(_turn(1))
+        for app in ("gmail", "slack"):
+            guide = SystemMessage(f"{app} guide", additional_kwargs={APP_GUIDE_MARKER: app})
+            thread.write([guide])
+        first = thread.call(AIMessage(content="answer 1"))
+        thread.write(_turn(2))
+        second = thread.call(AIMessage(content="answer 2"))
+
+        assert _wire(first)[:4] == [
+            ("system", "static prompt"),
+            ("system", "gmail guide"),
+            ("system", "slack guide"),
+            ("system", "stable context"),
+        ]
+        assert _wire(second)[: len(first)] == _wire(first)
 
     def test_stale_leading_copies_are_pruned_from_the_thread(
         self, provider: LLMProviderName | None

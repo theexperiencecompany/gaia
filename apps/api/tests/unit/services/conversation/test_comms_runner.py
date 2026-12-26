@@ -18,6 +18,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables.config import RunnableConfig, ensure_config
 from pydantic import PrivateAttr
 import pytest
 
@@ -42,7 +43,7 @@ from app.constants.conversation import (
 from app.constants.graphs import GraphName
 from app.core.lazy_loader import providers
 from app.models.agent_config import StepTurnRef
-from app.models.agent_models import AgentRunnableConfig
+from app.models.agent_models import AgentConfigurable, AgentRunnableConfig, agent_configurable
 from app.models.calendar_models import GoogleCalendarEventDateTime
 from app.models.conversation_frame_models import ResponseEvent, ToolDataEvent
 from app.models.conversation_log_models import (
@@ -65,6 +66,7 @@ from app.services.conversation.comms_runner import (
 )
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
+    Answered,
     CancelReason,
     Finished,
     Kept,
@@ -85,6 +87,7 @@ from shared.py.conversation_wire import ReplyOutcome, ReplyToMessageData
 from tests._harness.loop_clock import LoopClock
 from tests._harness.waits import quiet
 from tests.e2e._harness.graph_run import RecordingFakeModel, comms_graph, memory_engine_of
+from tests.e2e._harness.step_stack import FOLLOW_UP_NODE
 from tests.helpers import last_await
 from tests.unit.services.conversation.log_helpers import (
     finished,
@@ -175,11 +178,13 @@ class GatedModel(RecordingFakeModel):
         return ChatResult(generations=[ChatGeneration(message=reply)])
 
 
-def gated(*replies: BaseMessage | str, hold: Sequence[int] = ()) -> GatedModel:
-    model = GatedModel(responses=[AIMessage(content="unused")], profile={"max_input_tokens": 10**6})
-    model._replies = [_Worded(r) if isinstance(r, str) else r for r in replies]
-    model._hold = set(hold)
-    return model
+def gated(
+    *replies: BaseMessage | str, hold: Sequence[int] = (), model: type[GatedModel] = GatedModel
+) -> GatedModel:
+    built = model(responses=[AIMessage(content="unused")], profile={"max_input_tokens": 10**6})
+    built._replies = [_Worded(r) if isinstance(r, str) else r for r in replies]
+    built._hold = set(hold)
+    return built
 
 
 def recall_call(call_id: str = "call_recall") -> AIMessage:
@@ -197,13 +202,14 @@ def _tool_registry() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _no_memory_side_work() -> Iterator[None]:
-    """Switch off the memory node's spawned retain and precompute: no turn's own, they reach real models."""
+def learned() -> Iterator[AsyncMock]:
+    """Switch off the memory node's spawned retain and precompute, which reach real models; yields the retain."""
+    retain = AsyncMock()
     with (
-        patch(f"{memory_node.__module__}._store_user_memory_background", new=AsyncMock()),
+        patch(f"{memory_node.__module__}._store_user_memory_background", new=retain),
         patch(f"{memory_node.__module__}._precompute_next_turn_background", new=AsyncMock()),
     ):
-        yield
+        yield retain
 
 
 @pytest.fixture
@@ -956,6 +962,76 @@ async def test_step_message_during_a_tool_call_is_absorbed_into_the_same_reply(
     assert humans(model.prompts[1]).count("text of u2") == 1
 
 
+async def _stalled(*_args: object, **_kwargs: object) -> list[str]:
+    """Make suggestions on a provider that never answers."""
+    await asyncio.Event().wait()
+    raise AssertionError("unreachable")
+
+
+@pytest.mark.regression
+async def test_step_a_message_sent_while_suggestions_stall_is_answered_knowing_the_last_answer(
+    conversation_id: str, learned: AsyncMock
+) -> None:
+    """Regression (bench): the next message waited out the suggestion call's five-minute limit."""
+    rt = Runtime()
+    model = gated("the first answer", "the second answer")
+
+    async def ask_again(*_args: object, **_kwargs: object) -> list[str]:
+        if len(model.prompts) > 1:
+            return []
+        await accept(rt.ports, conversation_id, USER, user("u2"))
+        return await _stalled()
+
+    async with comms_graph([], model=model) as graph:
+        with (
+            patched_graph(graph),
+            patch(f"{FOLLOW_UP_NODE}.generate_follow_up_actions", new=ask_again),
+        ):
+            await accept(rt.ports, conversation_id, USER, user("u1"))
+            async with asyncio.timeout(HANG_LIMIT_SECONDS):
+                await advance(stepping(rt, conversation_id), conversation_id, USER)
+    assert await answered(rt, conversation_id) == [
+        (ReplyOutcome.ANSWERED, ("u1",)),
+        (ReplyOutcome.ANSWERED, ("u2",)),
+    ]
+    said = [str(m.content) for m in model.prompts[1] if isinstance(m, AIMessage)]
+    assert said == ["the first answer"]
+    assert INTERRUPTION_MARKER not in humans(model.prompts[1])
+    # The first exchange is learned from although its run was cut short.
+    assert learned.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("reason", "ended"),
+    [
+        ("answered", "agent:run_completed"),
+        ("lost", "agent:run_failed"),
+    ],
+)
+async def test_a_run_cut_short_of_its_suggestions_counts_as_completed(
+    conversation_id: str,
+    posthog_events: list[dict[str, object]],
+    reason: str,
+    ended: str,
+) -> None:
+    async with comms_graph([], model=gated("the answer")) as graph:
+        with (
+            patched_graph(graph),
+            patch(f"{FOLLOW_UP_NODE}.generate_follow_up_actions", new=_stalled),
+        ):
+            run = await runner(conversation_id).start(
+                claim(conversation_id), batch(logged(1, user("u1"))), (), LEDGER
+            )
+            async for event in run.events():
+                if isinstance(event, Answered):
+                    break
+            await run.cancel(CancelReason(reason))
+            left = await thread_of(graph, conversation_id)
+    names = [str(e["event"]) for e in posthog_events if str(e["event"]).startswith("agent:")]
+    assert names == ["agent:run_started", ended]
+    assert [m.content for m in left if isinstance(m, AIMessage)] == ["the answer"]
+
+
 async def logged_entries(rt: Runtime, conversation_id: str, kind: type[EntryT]) -> list[EntryT]:
     return [
         item.entry
@@ -1201,6 +1277,57 @@ async def test_a_thread_past_its_budget_folds_its_oldest_turns_keeping_what_is_o
     said = {str(m.content) for m in left}
     assert {"question 2", "answer 4"} <= said
     assert not {"question 1", "answer 1", "question 3", "answer 3"} & said
+
+
+async def test_the_folds_own_model_call_runs_under_the_chat_it_folds(conversation_id: str) -> None:
+    """No graph node wraps it, and without its config the call's ledger row belonged to nobody."""
+    model = gated(AIMessage(content="SUMMARY"))
+    asked_under: list[AgentConfigurable] = []
+
+    async def note() -> None:
+        asked_under.append(agent_configurable(ensure_config()))
+
+    model._during[0] = note
+    fold = WorkspaceArchivingSummarizationMiddleware(
+        model=model, trigger=("messages", 6), keep=("messages", 2), archive=None
+    )
+    folding = CommsGraphRunner(runner(conversation_id)._build_turn, history_fold=lambda: fold)
+    async with comms_graph([], model=gated()) as graph:
+        thread = {"messages": [m for seq in range(1, 5) for m in _settled(seq)]}
+        config = {"configurable": {"thread_id": conversation_id}}
+        await graph.aupdate_state(config, thread, as_node="tools")
+        with patched_graph(graph):
+            await folding.plan_fold(conversation_id, USER, AsyncMock(return_value=Kept()))
+
+    [chat] = asked_under
+    assert (chat.get("user_id"), chat.get("conversation_id"), chat.get("thread_id")) == (
+        USER,
+        conversation_id,
+        conversation_id,
+    )
+
+
+async def test_the_fold_runs_with_the_chats_config_around_it_not_only_handed_to_it(
+    conversation_id: str,
+) -> None:
+    """Its summary call is recorded off the ambient config, which no graph node sets for it."""
+    around: list[AgentConfigurable] = []
+
+    async def afold(_state: object, _config: RunnableConfig) -> None:
+        around.append(agent_configurable(ensure_config()))
+
+    fold = MagicMock(should_fold=MagicMock(return_value=True), afold=afold)
+    folding = CommsGraphRunner(runner(conversation_id)._build_turn, history_fold=lambda: fold)
+    async with comms_graph([], model=gated()) as graph:
+        with patched_graph(graph):
+            assert (
+                await folding.plan_fold(conversation_id, USER, AsyncMock(return_value=Kept()))
+                is None
+            )
+
+    assert [(each.get("user_id"), each.get("conversation_id")) for each in around] == [
+        (USER, conversation_id)
+    ]
 
 
 async def test_every_absorb_reaches_the_next_model_call_until_a_stop(

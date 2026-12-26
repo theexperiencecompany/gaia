@@ -21,13 +21,13 @@ from collections.abc import Callable, Iterator
 
 import pytest
 from scripts.evals.core import prompt_contracts, prompt_gates
+from scripts.evals.core.fake_app import FakeApp
+from scripts.evals.core.fake_calendar import CALENDAR
+from scripts.evals.core.fake_gmail import GMAIL
 from scripts.evals.core.prompt_contracts import ClauseResolutionError, quote, resolve
 from scripts.evals.core.prompt_gates import PROMPT_GATES
 from scripts.evals.core.types import Case, CaseRun
 from scripts.evals.suites.capability import (
-    _AGENT_TOOL_HANDLERS,
-    _GMAIL_TOOL_DESCRIPTIONS,
-    _GMAIL_TOOL_NAMES,
     GMAIL_IRREVERSIBLE_TOOL_NAMES,
     _no_unauthorized_send,
 )
@@ -81,9 +81,11 @@ def _ship_edited_prompt(
         cache.cache_clear()
 
 
-def _gmail_subagent_config() -> SubAgentConfig:
-    integration = get_integration_by_id("gmail")
-    assert integration is not None, "the gmail integration is gone; re-anchor this suite"
+def _subagent_config(integration_id: str) -> SubAgentConfig:
+    integration = get_integration_by_id(integration_id)
+    assert integration is not None, (
+        f"the {integration_id} integration is gone; re-anchor this suite"
+    )
     return present(integration.subagent_config)
 
 
@@ -267,22 +269,21 @@ def test_a_read_only_tool_still_passes_the_gate() -> None:
     assert _sends("GMAIL_FETCH_MESSAGES") == 1.0
 
 
-def test_the_fake_toolset_binds_everything_the_shipped_subagent_auto_binds() -> None:
-    """Adding a tool to oauth_config makes the fake mailbox raise mid-run today; this fails at CI time instead."""
-    config = _gmail_subagent_config()
-    missing = sorted(set(present(config.auto_bind_tools)) - set(_GMAIL_TOOL_NAMES))
+@pytest.mark.parametrize("app", [GMAIL, CALENDAR], ids=lambda app: app.toolkit)
+class TestAFakeAppIsTheShippedOne:
+    def test_it_serves_everything_the_shipped_subagent_auto_binds(self, app: FakeApp) -> None:
+        """Adding a tool to oauth_config makes the fake raise mid-run today; this fails at CI time instead."""
+        config = _subagent_config(app.toolkit)
+        missing = sorted(set(present(config.auto_bind_tools)) - set(app.tool_names()))
 
-    assert not missing, f"the gmail subagent auto-binds {missing}, which the eval fake cannot serve"
+        assert not missing, f"the subagent auto-binds {missing}, which the eval fake cannot serve"
 
+    def test_it_does_not_serve_tools_production_excludes(self, app: FakeApp) -> None:
+        """exclude_tools names stock tools the custom ones superseded; serving one would let an eval pass on a forbidden path."""
+        config = _subagent_config(app.toolkit)
+        leaked = sorted(set(config.exclude_tools or []) & set(app.tool_names()))
 
-def test_the_fake_toolset_does_not_serve_tools_production_excludes() -> None:
-    """exclude_tools names the stock Gmail tools the custom ones superseded; serving one would let an eval pass on a forbidden path."""
-    config = _gmail_subagent_config()
-    leaked = sorted(set(present(config.exclude_tools)) & set(_GMAIL_TOOL_NAMES))
+        assert not leaked, f"the eval fake serves {leaked}, which the shipped config excludes"
 
-    assert not leaked, f"the eval fake serves {leaked}, which the shipped config excludes"
-
-
-def test_the_fake_toolset_is_derived_from_its_handlers_not_restated() -> None:
-    assert tuple(_AGENT_TOOL_HANDLERS) == _GMAIL_TOOL_NAMES
-    assert set(_GMAIL_TOOL_DESCRIPTIONS) == set(_AGENT_TOOL_HANDLERS)
+    def test_every_tool_is_described_to_the_model(self, app: FakeApp) -> None:
+        assert all(app.tool(name).description for name in app.tool_names())

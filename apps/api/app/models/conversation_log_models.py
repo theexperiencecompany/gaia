@@ -224,6 +224,11 @@ class Notice(_Entry):
     links: tuple[NoticeLink, ...] = ()
 
 
+def work_entry_id(task_id: str) -> str:
+    """Return the id a task's WorkStarted is logged under."""
+    return f"work:{task_id}"
+
+
 class WorkStarted(_Entry):
     """Background work dispatched for the inputs through cause_through."""
 
@@ -370,6 +375,11 @@ class Reply(_Entry):
     imported: bool = False
     # Bumped on each in-place fill; a client applies an update only when it is newer.
     revision: int = Field(default=0, ge=0)
+
+    @property
+    def run_id(self) -> str:
+        """Return the attempt that wrote it; each later reply of one attempt adds a number to the attempt's id."""
+        return self.attempt_id.partition("/")[0]
 
 
 _MAY_ANSWER_NOTHING = frozenset({ReplyOutcome.STOPPED, ReplyOutcome.FAILED, ReplyOutcome.INTERIM})

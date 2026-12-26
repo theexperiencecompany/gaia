@@ -189,7 +189,7 @@ class RuntimeEffects:
         if said is None:
             return
         decision = await decide_reaction(
-            said.text, _previous_reply_text(recent, message_id), said.surface
+            said.text, _previous_reply_text(recent, message_id), said.surface, user_id=user_id
         )
         if decision.emoji is None:
             return

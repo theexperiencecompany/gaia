@@ -1,5 +1,6 @@
 # A worker run (executor, provider and spawned subagents) folds its oldest turns once its
 # foldable history passes this; the fixed prefix (prompt, tool schemas, brief, ~47K) never counts.
+# Replaying nine team threads, 48K to 96K cost within 3% of each other.
 WORKER_FOLD_TRIGGER_TOKENS = 48_000
 # History a worker keeps word for word after a fold.
 WORKER_FOLD_KEEP_TOKENS = 16_000

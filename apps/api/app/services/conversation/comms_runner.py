@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from typing import TypedDict, cast
 
 from langchain_core.messages import AnyMessage, HumanMessage
+from langchain_core.runnables.config import set_config_context
 from langgraph.constants import CONF
 from langgraph.errors import GraphRecursionError
 from langgraph.types import StreamMode
@@ -117,6 +118,7 @@ class CommsGraphRun:
         self._out: asyncio.Queue[RunEvent | Exception] = asyncio.Queue()
         self._wanted: asyncio.Queue[None] = asyncio.Queue()
         self._sealed = False  # pragma: no mutate — only read as `if self._sealed`
+        self._answered = False  # pragma: no mutate — only read as truthiness
         open_feed(self._run_id)
         self.task = asyncio.create_task(self._drive(state))
 
@@ -149,6 +151,7 @@ class CommsGraphRun:
     async def cancel(self, reason: CancelReason) -> None:
         """Cancel until the task is done, then record a Stop in the thread; any other reason leaves no trace."""
         self._sealed = True
+        self._answered = reason is CancelReason.ANSWERED
         while not self.task.done():
             self.task.cancel()
             await asyncio.wait((self.task,), timeout=self._confirm)
@@ -173,7 +176,13 @@ class CommsGraphRun:
             analytics_context(turn.analytics),
             agent_run_lifecycle(self._claim.user_id if turn.counted else None, turn.run_started),
         ):
-            await self._stream(state)
+            try:
+                await self._stream(state)
+            except asyncio.CancelledError:  # NOSONAR python:S7497
+                if self._answered:
+                    # Cut short of its suggestions only: the run gave its answer, so it completed.
+                    return
+                raise
             *tail, finished = self._mapper.finish()
             for event in tail:
                 await self._emit(event)
@@ -266,7 +275,11 @@ class CommsGraphRunner:
             messages=thread,
             verbatim_message_ids=verbatim_message_ids(thread, keep.owed, keep.pinned),
         )
-        update: SummaryUpdate | None = await fold.afold(state, config)
+        # The fold's model call reads whose it is off the ambient config, which only a node sets.
+        with set_config_context(config) as context:
+            update: SummaryUpdate | None = await asyncio.create_task(
+                fold.afold(state, config), context=context
+            )
         if update is None:
             return None
         return FoldPlan(tuple(m.id for m in thread), tuple(update["messages"]))
@@ -284,7 +297,11 @@ class CommsGraphRunner:
 
 
 def _thread_config(conversation_id: str, user_id: str) -> AgentRunnableConfig:
-    configurable: AgentConfigurable = {"thread_id": conversation_id, "user_id": user_id}
+    configurable: AgentConfigurable = {
+        "thread_id": conversation_id,
+        "conversation_id": conversation_id,
+        "user_id": user_id,
+    }
     return cast(AgentRunnableConfig, {CONF: configurable})  # ty: ignore[disjoint-cast]  # langgraph passes a config through as a plain dict
 
 

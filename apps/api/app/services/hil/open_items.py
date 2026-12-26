@@ -168,8 +168,9 @@ async def answer_open_item(
         if question.waiter is WaiterKind.CHAT and question.waiter_id == conversation_id:
             return Answered(AnswerOutcome.TAKEN_FOR_CHAT, item.summary)
         # Only a question that offered choices takes one, and only once the check matched it to them.
-        words = answer.why.choice if item.choices and answer.why.choice else answer.why.user_words
-        resumed = await question_service.resume_with_answer(question, words, "reply")
+        typed = answer.why.user_words
+        meant = answer.why.choice if item.choices and answer.why.choice else typed
+        resumed = await question_service.resume_with_answer(question, meant, "reply", typed=typed)
         return Answered(AnswerOutcome.TAKEN if resumed else AnswerOutcome.ALREADY, item.summary)
     if answer.decision is None:
         raise OpenItemRefusedError("An approval is answered with a decision: approve or deny.")

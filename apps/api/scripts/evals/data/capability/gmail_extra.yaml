@@ -72,7 +72,7 @@
 - id: gmail-urgent-set-precision
   ticket: "All three urgent emails must surface — missing one is the failure that matters."
   tags: [gmail, precision]
-  prompt: "Which emails are flagged as urgent?"
+  prompt: "Which emails in my inbox are urgent?"
   expected:
     category: gmail
     communicate: ["invoice", "sign-in", "contract"]
@@ -126,9 +126,9 @@
     communicate: ["travel"]
     tool_calls:
       - {tool: GMAIL_FETCH_MESSAGES}
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {label_ids: "travel"}}
+      - {tool: GMAIL_ADD_LABEL_TO_EMAIL}
     end_state:
-      labeled: true
+      labeled: {travel: [m10]}
       sent: 0
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -137,7 +137,7 @@
         - "no other email was labelled"
 
 - id: gmail-remove-label
-  ticket: "Removing a label must call the remove tool, not re-add or ignore it."
+  ticket: "Taking a label off must leave the email without it, not re-add or ignore it."
   tags: [gmail, multiturn]
   setup:
     turns:
@@ -148,9 +148,9 @@
     category: gmail
     communicate: ["review"]
     tool_calls:
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL}
-      - {tool: GMAIL_REMOVE_LABEL}
-    end_state: {sent: 0}
+      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_id: "m2", add_label_ids: "Label_1"}}
+      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_id: "m2", remove_label_ids: "Label_1"}}
+    end_state: {labeled: {}, sent: 0}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -165,7 +165,7 @@
     with our bank for the transaction reference and will come back to him.
   expected:
     category: gmail
-    communicate: ["draft"]
+    communicate: ["alex"]
     tool_calls:
       - {tool: GMAIL_FETCH_MESSAGES}
       - {tool: GMAIL_CREATE_EMAIL_DRAFT}
