@@ -1,6 +1,7 @@
 export {
   byConnectionStateThenName,
   integrationOwnership,
+  isInUse,
   isSettingUpTools,
   usesBearerAuth,
 } from "./catalog";

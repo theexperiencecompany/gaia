@@ -100,7 +100,7 @@ export default function SidebarTopButtons() {
     if (route === "/c") {
       return pathname === "/c" || pathname.startsWith("/c/");
     }
-    return pathname === route;
+    return pathname === route || pathname.startsWith(`${route}/`);
   };
 
   return (

@@ -20,6 +20,13 @@ export function byConnectionStateThenName(
   return a.name.localeCompare(b.name);
 }
 
+/** Whether the user has added it: connected, needing a sign-in, or one of their own. */
+export const isInUse = ({
+  connectionState,
+  source,
+}: MyIntegrationItem): boolean =>
+  connectionState !== "disconnected" || source === "custom";
+
 /** Connecting asks for an API key instead of opening the service's sign-in. */
 export const usesBearerAuth = ({
   authType,
