@@ -111,6 +111,12 @@ def owed_results(run_id: str) -> frozenset[int]:
     return frozenset(_LEDGERS[run_id].results)
 
 
+def has_open_work(config: RunnableConfig) -> bool:
+    """Return whether this run still owes an unanswered user message or an untold finished result."""
+    ledger = _run_ledger(config)
+    return ledger is not None and bool(ledger.open or ledger.results)
+
+
 def keep_silent(config: RunnableConfig) -> None:
     """Record that the model chose to say nothing about the results it was given so far."""
     ledger = _run_ledger(config)

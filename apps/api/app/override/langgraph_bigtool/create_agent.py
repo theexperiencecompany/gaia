@@ -40,7 +40,9 @@ from langgraph.types import RetryPolicy, Send
 from langgraph_bigtool.tools import get_default_retrieval_tool, get_store_arg
 from pydantic import TypeAdapter
 
+from app.agents.core.comms_ledger import has_open_work
 from app.agents.core.outcome_review import finish_gate
+from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.llm.client import (
     LLMInvokeOptions,
     ainvoke_llm,
@@ -63,7 +65,7 @@ from app.constants.agents import (
     AgentTag,
     wrap_agent_payload,
 )
-from app.constants.general import COMMS_AGENT_NAME, FINISH_TASK_NAME
+from app.constants.general import CALL_EXECUTOR_NAME, COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
     FINISH_BESIDE_OTHER_CALLS,
     FINISH_GATE_REFUSAL,
@@ -955,10 +957,14 @@ def _answered_by_a_stop(message: AnyMessage) -> bool:
     )
 
 
+_HANDOFF_REFUSAL_PREFIXES = ("Error:", "Error ", "Not dispatched:", "Internal error:")
+
+
 def _after_tools(turn_ending: TurnEnding, exit_node: str) -> Callable[[State, RunnableConfig], str]:
     """Route out of the tools node: end the turn after calls that end it, else back to the model.
 
-    A turn-ending call that failed goes back to the model like any failed call, to correct it.
+    A turn-ending call that failed, a refused hand-off, or a hand-off leaving open work goes back
+    to the model to handle it.
     """
 
     def route(state: State, config: RunnableConfig) -> str:
@@ -966,13 +972,21 @@ def _after_tools(turn_ending: TurnEnding, exit_node: str) -> Callable[[State, Ru
         if message is None or turn_ending(message, config) is None:
             return "agent"
         call_ids = {call["id"] for call in message.tool_calls}
+        handed_off = any(call["name"] == CALL_EXECUTOR_NAME for call in message.tool_calls)
         failed = any(
             isinstance(result, ToolMessage)
             and result.tool_call_id in call_ids
-            and result.status == "error"
+            and (
+                tool_call_failed(result)
+                or (
+                    result.name == CALL_EXECUTOR_NAME
+                    and extract_text_content(result.content).startswith(_HANDOFF_REFUSAL_PREFIXES)
+                )
+            )
             for result in state["messages"]
         )
-        return "agent" if failed else exit_node
+        still_owing = handed_off and has_open_work(config)
+        return "agent" if failed or still_owing else exit_node
 
     return route
 

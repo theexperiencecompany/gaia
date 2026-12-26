@@ -9,9 +9,11 @@ from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.core import agent_utils
+from app.agents.tools.comms_turn_tools import ReactArgs
 from app.agents.tools.core.registry import init_tool_registry
 from app.constants.chat import ConversationSource
 from app.constants.comms import REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.core.lazy_loader import providers
 from app.db.repositories.short_links import short_link_repository
 from app.models.conversation_frame_models import (
@@ -373,3 +375,58 @@ async def test_the_reply_outcome_keeps_its_link_placeholders(live_link: AsyncMoc
     await mapper.map(answer(f"see {PLACEHOLDER}"))
     assert mapper.finish()[-1] == Finished(outcome=Replied(text=f"see {PLACEHOLDER}"))
     live_link.assert_not_awaited()
+
+
+async def test_call_executor_ends_the_turn_and_retry_resets_answered() -> None:
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    handoff = ending(
+        CALL_EXECUTOR_NAME,
+        task="Check inbox",
+        for_messages=[1],
+        acceptance_criteria=["Inbox summarized"],
+        desired_outcome="Surface urgent mail",
+        time_horizon="one_shot",
+    )
+    mapper = CommsEventMapper("u-1", WEB_RUN)
+    assert ModelOutput(has_tool_calls=False) in await mapper.map(handoff)
+    handoff_done = mapper.finish()[-1]
+    assert isinstance(handoff_done, Finished)
+    assert isinstance(handoff_done.outcome, Replied)
+    assert handoff_done.outcome.text == ""
+    assert handoff_done.outcome.tool_data[0]["data"]["tool_name"] == CALL_EXECUTOR_NAME
+
+    paired_mapper = CommsEventMapper("u-1", WEB_RUN)
+    paired = updated(
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": CALL_EXECUTOR_NAME,
+                    "args": {
+                        "task": "Check inbox",
+                        "for_messages": [1],
+                        "acceptance_criteria": ["Done"],
+                        "desired_outcome": "Summary",
+                        "time_horizon": "one_shot",
+                    },
+                    "id": "e1",
+                },
+                {"name": REACT_TOOL_NAME, "args": {"emoji": "👍", "message_id": 1}, "id": "r1"},
+            ],
+            id="m1",
+        )
+    )
+    assert ModelOutput(has_tool_calls=False) in await paired_mapper.map(paired)
+    paired_done = paired_mapper.finish()[-1]
+    assert isinstance(paired_done, Finished)
+    assert isinstance(paired_done.outcome, Replied)
+    assert paired_done.outcome.text == ""
+    assert isinstance(paired_mapper._ending, ReactArgs)
+    assert paired_mapper._ending.emoji == "👍"
+
+    retry_mapper = CommsEventMapper("u-1", WEB_RUN)
+    await retry_mapper.map(handoff)
+    assert retry_mapper._answered is True
+    await retry_mapper.map(ending(REACT_TOOL_NAME, emoji="bad-emoji", message_id=1))
+    assert retry_mapper._answered is False

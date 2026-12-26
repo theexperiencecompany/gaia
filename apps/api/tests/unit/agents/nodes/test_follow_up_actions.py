@@ -349,11 +349,14 @@ class TestFollowUpActionsNode:
         assert {"main_response_complete": True} in written_values
         assert {"follow_up_actions": suggested_actions} in written_values
 
-        # [static_system, dynamic_context]: tool names live in dynamic_context so the
-        # static prefix stays byte-identical across users (prompt-cache friendly).
+        # [static_system, dynamic_human]: tool names live in the HumanMessage so the
+        # static system prefix stays byte-identical across users and tool_choice="auto"
+        # fires reliably on providers that return empty replies on [System, System].
         assert len(captured_llm_inputs) == 1
         msgs = captured_llm_inputs[0]
         assert len(msgs) == 2
+        assert isinstance(msgs[0], SystemMessage)
+        assert isinstance(msgs[1], HumanMessage)
         dynamic_context = msgs[1].content
         assert "xyztest_invoice_tool" in dynamic_context
         assert "xyztest_sms_tool" in dynamic_context
@@ -433,8 +436,10 @@ class TestFollowUpActionsNode:
 
         assert len(captured_invocations) == 1
         llm_msgs = captured_invocations[0]
-        # Two messages, not three — the context is carried once, never repeated as a human turn.
+        # Two messages, not three — the context is carried once as a HumanMessage.
         assert len(llm_msgs) == 2
+        assert isinstance(llm_msgs[0], SystemMessage)
+        assert isinstance(llm_msgs[1], HumanMessage)
 
         # With 6 input messages and a window of 4, only messages 2-5 must appear.
         context_msg = llm_msgs[1]

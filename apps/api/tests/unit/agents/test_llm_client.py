@@ -3894,6 +3894,25 @@ class TestBindStickySession:
             "extra_headers": {OPENCODE_SESSION_HEADER: "conv-1"},
         }
 
+    @pytest.mark.parametrize(
+        ("key", "expected"),
+        [
+            ("conv-123-comms_agent", "gaia-shared-comms_agent"),
+            ("conv-123-executor_agent", "gaia-shared-executor_agent"),
+            ("memory-u1", "memory-u1"),
+        ],
+    )
+    def test_opencodes_gateway_shares_sessions_per_agent_class(
+        self, key: str, expected: str
+    ) -> None:
+        node = ChatOpenAI(
+            model="m", api_key=SecretStr("k"), base_url=f"https://{OPENCODE_HOST}/zen/go/v1"
+        ).bind_tools([])
+
+        bound = wire_module.bind_sticky_session(node, key)
+
+        assert self._bound(bound)["extra_headers"] == {OPENCODE_SESSION_HEADER: expected}
+
     def test_a_client_that_marks_its_shared_prefix_gets_no_key(self) -> None:
         """Regression: a key per conversation gave every conversation a cache of its own, so each began cold."""
         node = ChatOpenAIDirect(model="gpt-6-luna", api_key=SecretStr("k")).bind_tools([])

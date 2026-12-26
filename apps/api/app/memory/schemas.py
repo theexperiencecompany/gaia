@@ -52,33 +52,18 @@ def event_day(kind: str, occurred_start: datetime | None) -> date | None:
 class ExtractedEntity(BaseModel):
     """A named entity mentioned by a fact (person, place, project, ...)."""
 
-    name: str = Field(
-        description=(
-            "Canonical name of the entity exactly as the user refers to it, "
-            "e.g. 'Nadia', 'Acme Corp', 'San Francisco', 'GAIA'. Use the most "
-            "complete form seen in the conversation (prefer 'Sarah Chen' over 'Sarah')."
-        )
-    )
+    name: str = Field(description="Most complete canonical name seen (e.g. 'Sarah Chen').")
     entity_type: MemoryEntityType = Field(
-        description="What kind of thing this entity is: person, place, organization, project, topic, or other."
+        description="person, place, organization, project, topic, or other."
     )
 
 
 class ExtractedEdge(BaseModel):
     """A directed relationship between two entities, with provenance in the fact."""
 
-    source: str = Field(
-        description="Name of the source entity. Must match the name of an entity listed on the same fact."
-    )
-    relationship: str = Field(
-        description=(
-            "Short lowercase verb phrase describing how source relates to target, "
-            "e.g. 'is dating', 'works at', 'lives in', 'is building', 'manages'."
-        )
-    )
-    target: str = Field(
-        description="Name of the target entity. Must match the name of an entity listed on the same fact."
-    )
+    source: str = Field(description="Source entity name from this fact's entities.")
+    relationship: str = Field(description="Short lowercase verb phrase (e.g. 'works at').")
+    target: str = Field(description="Target entity name from this fact's entities.")
 
 
 class ExtractedFact(BaseModel):
@@ -86,80 +71,42 @@ class ExtractedFact(BaseModel):
 
     content: str = Field(
         description=(
-            "The fact as a single atomic assertion: one claim only, fully "
-            "self-contained, written in third person with all pronouns resolved "
-            "to real names, and including concrete names and absolute dates. "
-            "Example: \"Sam's girlfriend Nadia's birthday is March 12.\" "
-            "Never write vague fragments like 'likes it' or 'her birthday is soon'."
+            "One self-contained third-person atomic fact with real names and absolute dates "
+            "(e.g. \"Sam's girlfriend Nadia's birthday is March 12.\")."
         )
     )
     shelf_life: MemoryShelfLife = Field(
         description=(
-            "Decide this first: it routes the assertion. One of 'durable', "
-            "'state', 'task' or 'journal', and only here, never in 'kind'. "
-            "How long this assertion stays true. 'durable': identity, "
-            "relationships, preferences, style, health, values, long-run goals, and "
-            "anything that happened in the user's life outside this chat (a visit, an "
-            "event attended, a purchase, a gift, someone met), with its date. Never expires. 'state': a value that was only true as of a "
-            "moment (counts, balances, metrics, connection status, deployment "
-            "state, open bugs, in-flight applications, anything you would write "
-            "'as of <date>'); never a past event. Expires. 'task': a commitment, deadline or "
-            "intention. Becomes an agenda item, never a plain fact. 'journal': "
-            "what this conversation was about, anything GAIA itself recommended, produced, "
-            "drafted or advised, or a world fact merely looked up. Becomes a "
-            "journal line, never a fact. When torn between durable and state, "
-            "choose state."
+            "durable (permanent/past events), state (point-in-time, expires), "
+            "task (agenda only), or journal (diary/GAIA output). Tie-break durable/state -> state."
         )
     )
     kind: MemoryKind = Field(
-        description=(
-            "Exactly 'fact' or 'experience', nothing else: a task or journal "
-            "item still takes one of these two here, its shelf life goes in "
-            "'shelf_life'. 'fact' for knowledge about the user and their world "
-            "(preferences, relationships, identity mappings, context, commitments); "
-            "'experience' for something that happened, big or small (an event attended, a "
-            "trip, a purchase, a gift, someone met, a decision made)."
-        )
+        description="'fact' (knowledge/prefs/relations) or 'experience' (past event)."
     )
     category_path: str = Field(
-        description=(
-            "Folder this fact files under, lowercase-kebab-case, at most three "
-            "segments separated by '/', e.g. 'relationships', 'work/gaia', "
-            "'preferences/restaurants'. You MUST reuse an existing folder from "
-            "the provided folder tree whenever one fits; only create a new "
-            "folder when nothing existing is appropriate."
-        )
+        description="Lowercase-kebab folder (max 3 segments); reuse existing tree folders."
     )
     entities: list[ExtractedEntity] = Field(
         default_factory=list,
-        description="Named entities this fact mentions. Empty if the fact mentions none.",
+        description="Named entities mentioned.",
     )
     edges: list[ExtractedEdge] = Field(
         default_factory=list,
-        description=(
-            "Entity-to-entity relationships this fact asserts, using names from "
-            "'entities'. Empty if the fact asserts no relationship."
-        ),
+        description="Relations between names in entities.",
     )
     occurred_start: StatedDatetime | None = Field(
         default=None,
-        description=(
-            "When the described event starts/started, as an absolute datetime "
-            "resolved against today's date. Null for timeless facts like preferences."
-        ),
+        description="Absolute start datetime (null for timeless facts).",
     )
     occurred_end: StatedDatetime | None = Field(
         default=None,
-        description="When the described event ends/ended, if it spans time. Usually null.",
+        description="Absolute end datetime if spanning time; usually null.",
     )
     importance: float = Field(
         ge=0.0,
         le=1.0,
-        description=(
-            "How much this fact matters long-term: 0.9-1.0 life-defining "
-            "(partner, job, home city, health), 0.6-0.8 stable preferences and "
-            "recurring context, 0.3-0.5 incidental but worth keeping."
-        ),
+        description="0.9-1.0 life-defining, 0.6-0.8 stable, 0.3-0.5 incidental.",
     )
 
     @property
@@ -172,26 +119,14 @@ class AgendaUpdate(BaseModel):
     """One open loop this conversation opened or closed."""
 
     item: str = Field(
-        description=(
-            "The open loop itself, phrased as the commitment: 'Sam owes the "
-            "landlord a signed lease by March 3', not 'Sam mentioned the lease'. "
-            "Self-contained and in third person, like a fact. When closing an "
-            "item, copy its line from the open agenda you were given."
-        )
+        description="Self-contained third-person commitment; copy open-agenda line verbatim when closing."
     )
     due: StatedDatetime | None = Field(
         default=None,
-        description=(
-            "The day it must be done by, or the day it happens, as an absolute date resolved "
-            "against today: 'by Friday', 'on March 3', 'tomorrow'. Null when none was said."
-        ),
+        description="Absolute due/event date if stated; else null.",
     )
     resolved: bool = Field(
-        description=(
-            "True when this conversation CLOSED the loop (it was delivered, "
-            "cancelled, or otherwise finished), the matching agenda item is "
-            "then retired. False when it opens or restates an open loop."
-        )
+        description="True when closed/done/cancelled; False when opened/restated."
     )
 
 
@@ -200,24 +135,15 @@ class ExtractedMemoryBatch(BaseModel):
 
     facts: list[ExtractedFact] = Field(
         default_factory=list,
-        description="All durable atomic facts extracted from the conversation. Empty if nothing is worth remembering.",
+        description="Durable atomic facts (empty if none).",
     )
     episode_entries: list[str] = Field(
         default_factory=list,
-        description=(
-            "3-8 terse past-tense journal lines covering what the user did or "
-            "discussed AND what GAIA did for them, e.g. 'Asked GAIA to draft a "
-            "birthday email for Nadia' / 'GAIA scheduled the dentist appointment "
-            "for Friday 3pm'."
-        ),
+        description="3-8 terse past-tense diary lines (user actions + GAIA outcomes).",
     )
     agenda_updates: list[AgendaUpdate] = Field(
         default_factory=list,
-        description=(
-            "Open loops opened or closed in this conversation: new commitments, "
-            "deadlines, things GAIA owes the user, or previously open items now "
-            "resolved. Empty if the conversation changed no open loops."
-        ),
+        description="Open loops opened or closed (empty if none).",
     )
 
     @field_validator("facts", mode="wrap")

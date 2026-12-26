@@ -225,15 +225,15 @@ CLAUSES: tuple[Clause, ...] = (
     Clause(
         name="acknowledge_exactly_once",
         source="comms",
-        starts_at="## Actions: three moments",
+        starts_at="## Actions: two moments",
         ends_before="Task brief for call_executor:",
-        governs="the three moments: silent call, a reaction or one short ack, then the outcome",
+        governs="the two moments: silent hand-off (ends turn immediately), then the outcome",
         depends_on=("data/quality/bubbles.yaml", "data/quality/multiturn_extra.yaml"),
     ),
     Clause(
         name="never_echo_task_id",
         source="comms",
-        starts_at="2. Right after call_executor hands it off:",
+        starts_at="1. Handing off:",
         governs="the internal task_id is never shown to the user",
         depends_on=(GATE_INTERNAL_MACHINERY,),
     ),

@@ -1297,6 +1297,71 @@ class TestWhatTheNodeSpawns:
 
         assert background.call_args.kwargs["turn"].user_name == "Sam"
 
+    async def test_pure_handoff_turn_defers_memory_extraction_until_delivery(self) -> None:
+        """Pure call_executor turns skip extraction without advancing the mark; delivery ingests the user's words and the report."""
+        spawn, store = self._spawn_capture()
+        config: RunnableConfig = {
+            "configurable": {"user_id": "u1", "thread_id": "t1", "conversation_id": "c1"}
+        }
+        fake_redis = _fake_redis(None)
+        handoff_messages: list[AnyMessage] = [
+            HumanMessage(content="I moved to Berlin; check my Acme emails", id="m1"),
+            AIMessage(
+                content="", tool_calls=[{"name": "call_executor", "args": {}, "id": "e1"}], id="m2"
+            ),
+        ]
+        with (
+            patch(f"{NODE}._store_user_memory_background", new_callable=AsyncMock) as background,
+            patch(f"{NODE}.spawn_background_task", spawn),
+            patch(f"{NODE}.redis_cache", fake_redis),
+        ):
+            await memory_node(State(messages=handoff_messages), config, store)
+        background.assert_not_called()
+        fake_redis.client.set.assert_not_awaited()
+
+        delivery_messages: list[AnyMessage] = [
+            *handoff_messages,
+            ToolMessage(content="Handed to executor.", tool_call_id="e1", id="m3"),
+            HumanMessage(content="[Background work finished.] Found two emails.", id="m4"),
+            AIMessage(content="Found two urgent emails from Acme.", id="m5"),
+        ]
+        engine = MagicMock()
+        engine.retain = AsyncMock(return_value=None)
+        with (
+            patch(f"{NODE}.redis_cache", fake_redis),
+            patch(
+                f"{NODE}.conversation_repository.is_system_generated",
+                AsyncMock(return_value=False),
+            ),
+            patch(f"{NODE}.memory_engine", engine),
+        ):
+            await _store_user_memory_background(
+                messages=delivery_messages,
+                turn=IngestTurn(
+                    user_id="u1",
+                    session_id="t1",
+                    extraction_prompt=None,
+                    subagent_id=None,
+                    user_name="Sam",
+                    conversation_id="c1",
+                ),
+            )
+        engine.retain.assert_awaited_once()
+        retained_transcript = engine.retain.call_args.args[1]
+        assert any(
+            entry["role"] == "user" and "I moved to Berlin" in entry["content"]
+            for entry in retained_transcript
+        )
+        assert any(
+            entry["role"] == "gaia" and "Found two urgent emails from Acme." in entry["content"]
+            for entry in retained_transcript
+        )
+        fake_redis.client.set.assert_awaited_once_with(
+            MEMORY_INGEST_MARK_KEY.format(user_id="u1", thread_id="t1"),
+            "m5",
+            ex=MEMORY_INGEST_MARK_TTL,
+        )
+
 
 class TestConversationSummaryIsNotUserSpeech:
     """Regression: the summary rides the thread as a HumanMessage and was read as the user's words.

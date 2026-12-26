@@ -19,7 +19,7 @@ from app.agents.core.messages import TurnContext, build_turn_context
 from app.agents.llm.lane import AgentRole
 from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
-from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
+from app.agents.prompts.openui_prompts import OPENUI_CORE_PROMPT
 from app.agents.tools.core.registry import ToolRegistry
 from app.constants.chat import ConversationSource
 from app.constants.conversation import (
@@ -390,7 +390,7 @@ async def test_a_background_result_for_a_telegram_user_is_written_with_the_teleg
     stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
     with patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)):
         system = (await build_turn_context("report", replace(scope, presence=None))).chain[0]
-    assert OPENUI_INSTRUCTIONS not in str(system.content)
+    assert OPENUI_CORE_PROMPT not in str(system.content)
 
 
 async def test_finished_work_with_no_one_asking_is_unprompted_and_quiet_by_default(
@@ -589,7 +589,7 @@ async def test_finished_work_is_answered_with_the_prompt_of_the_conversations_ow
     stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
     with patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)):
         system = (await build_turn_context("report", scope)).chain[0]
-    assert (OPENUI_INSTRUCTIONS in str(system.content)) is renders_openui
+    assert (OPENUI_CORE_PROMPT in str(system.content)) is renders_openui
 
 
 async def test_a_spoken_turn_is_answered_with_the_voice_prompt_not_the_apps(seams: Seams) -> None:
@@ -603,7 +603,7 @@ async def test_a_spoken_turn_is_answered_with_the_voice_prompt_not_the_apps(seam
         patch("app.agents.core.messages.presence_note_message", AsyncMock(return_value=None)),
     ):
         system = (await build_turn_context("what's on today", scope)).chain[0]
-    assert OPENUI_INSTRUCTIONS not in str(system.content)
+    assert OPENUI_CORE_PROMPT not in str(system.content)
     assert "read aloud" in str(system.content)
 
 
@@ -620,7 +620,7 @@ async def test_an_outside_apps_message_is_answered_with_the_mcp_prompt_not_the_a
         patch("app.agents.core.messages.presence_note_message", AsyncMock(return_value=None)),
     ):
         system = (await build_turn_context("what's on today", scope)).chain[0]
-    assert OPENUI_INSTRUCTIONS not in str(system.content)
+    assert OPENUI_CORE_PROMPT not in str(system.content)
     assert "outside AI app" in str(system.content)
 
 

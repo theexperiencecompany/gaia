@@ -27,6 +27,7 @@ from app.agents.context.slots import (
 from app.agents.llm.multimodal import extract_text_content
 from app.config.oauth_config import get_memory_extraction_prompt
 from app.constants.conversation import LOG_SEQ
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.log_tags import LogTag
 from app.constants.memory import (
     FORGET_MEMORY_TOOL,
@@ -342,6 +343,35 @@ async def _precompute_next_turn_background(
             await precompute_next_turn(user_id, conversation_id, messages)
 
 
+def _is_pure_handoff_turn(messages: Sequence[AnyMessage]) -> bool:
+    """Whether the latest turn only delegated via call_executor without replying in words."""
+    last_human = -1
+    for index in range(len(messages) - 1, -1, -1):
+        msg = messages[index]
+        if (
+            isinstance(msg, HumanMessage)
+            and slot_of(msg) is PromptSlot.CONVERSATION
+            and not is_gaia_authored_note(msg)
+        ):
+            last_human = index
+            break
+    if last_human < 0:
+        return False
+    handoff_idx = -1
+    for index in range(last_human + 1, len(messages)):
+        msg = messages[index]
+        if isinstance(msg, AIMessage) and any(
+            call["name"] == CALL_EXECUTOR_NAME for call in msg.tool_calls
+        ):
+            handoff_idx = index
+    if handoff_idx < 0:
+        return False
+    return not any(
+        isinstance(msg, AIMessage) and extract_text_content(msg.content).strip()
+        for msg in messages[handoff_idx:]
+    )
+
+
 async def memory_node(
     state: State,
     config: RunnableConfig,
@@ -380,6 +410,10 @@ async def memory_node(
     # An app's ask_gaia text is the app's, not the user disclosing anything about themselves.
     if configurable.get("connected_app_grant_id"):
         log.debug(f"{LogTag.AGENT} Memory learning skipped", reason="connected_app_conversation")
+        return state
+
+    if _is_pure_handoff_turn(messages):
+        log.debug(f"{LogTag.AGENT} Memory learning deferred: pure handoff turn")
         return state
 
     task = spawn_background_task(

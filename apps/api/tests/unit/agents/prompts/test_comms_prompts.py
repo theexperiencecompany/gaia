@@ -205,9 +205,7 @@ class TestTheOutcomeLineCommsNarratesUnder:
 
 def test_the_hand_off_acknowledgment_never_names_the_final_act_an_approval_may_hold() -> None:
     """Comms acknowledged a browser hand-off with "submitting now" while the submit waited on approval."""
-    moment = COMMS_AGENT_PROMPT.split("2. Right after call_executor")[1].split(
-        "3. When the result"
-    )[0]
+    moment = COMMS_AGENT_PROMPT.split("1. Handing off:")[1].split('2. When "[Background')[0]
     assert "never its final act" in moment
     assert "may wait on their approval" in moment
 

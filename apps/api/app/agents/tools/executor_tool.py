@@ -109,7 +109,7 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     task: Annotated[
         str,
-        "Task to execute (never add time limits the user did not say, e.g. 'today' on mail triage).",
+        "1-2 crisp sentences with resolved details/IDs/emails/URLs/pinned tool (verbatim message rides automatically; never restate it, explain searching, or add unstated time limits like 'today').",
     ],
     for_messages: Annotated[
         list[int],
@@ -117,11 +117,11 @@ async def call_executor(
     ],
     acceptance_criteria: Annotated[
         list[str],
-        "Required checklist of user-visible conditions that prove done.",
+        "1-3 concise user-visible done checks (<=10 words each).",
     ],
     desired_outcome: Annotated[
         str,
-        "One-line end goal beyond the literal ask.",
+        "End goal beyond literal ask (<=12 words).",
     ],
     time_horizon: Annotated[
         TimeHorizon,

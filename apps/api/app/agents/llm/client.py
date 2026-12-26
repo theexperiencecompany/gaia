@@ -914,7 +914,7 @@ def resolve_model(
             temperature=temperature,
             max_tokens=HELPER_MAX_OUTPUT_TOKENS,
             endpoint=custom_endpoint(),
-            reasoning=reasoning,
+            reasoning=reasoning or ReasoningLevel.OFF,
         )
     route = one_shot_route(use, exclude)
     if route is None:
@@ -985,7 +985,7 @@ def one_shot_client(
                 temperature=temperature,
                 max_tokens=HELPER_MAX_OUTPUT_TOKENS,
                 endpoint=custom_endpoint(),
-                reasoning=reasoning,
+                reasoning=reasoning or ReasoningLevel.OFF,
             )
 
 

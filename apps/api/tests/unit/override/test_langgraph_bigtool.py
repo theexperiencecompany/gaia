@@ -38,6 +38,7 @@ from pydantic import SecretStr, ValidationError
 import pytest
 import tenacity
 
+from app.agents.core.comms_ledger import close_ledger, open_ledger
 from app.agents.llm import lane as lane_module
 from app.agents.llm.client import _sim_llm
 from app.agents.llm.lane import ModelLane
@@ -1321,7 +1322,7 @@ class TestBindSessionId:
         )
 
         assert isinstance(bound, RunnableBinding)
-        assert bound.kwargs["extra_headers"] == {"x-opencode-session": "conv-1-executor_agent"}
+        assert bound.kwargs["extra_headers"] == {"x-opencode-session": "gaia-shared-executor_agent"}
         assert "prompt_cache_key" not in bound.kwargs
 
     @pytest.mark.asyncio
@@ -3252,6 +3253,74 @@ class TestAfterTools:
             "configurable": {"conversation_source": ConversationSource.TELEGRAM.value}
         }
         assert self.route(self._reacted("🔎", "success"), telegram) == "agent"
+
+    @staticmethod
+    def _handed_off(content: str, status: str = "success") -> State:
+        call = ToolCall(
+            name="call_executor",
+            args={
+                "task": "Check calendar",
+                "for_messages": [1],
+                "acceptance_criteria": ["Events listed"],
+                "desired_outcome": "Know schedule",
+                "time_horizon": "one_shot",
+            },
+            id="e1",
+        )
+        return _make_state(
+            messages=[
+                AIMessage(content="", tool_calls=[call]),
+                ToolMessage(
+                    content=content, name="call_executor", tool_call_id="e1", status=status
+                ),
+            ]
+        )
+
+    def test_pure_call_executor_ends_the_turn(self) -> None:
+        assert (
+            self.route(self._handed_off("Handed to the executor (task_id: t1)."), {}) == "end_turn"
+        )
+
+    @pytest.mark.parametrize(
+        ("content", "status"),
+        [
+            ("Not dispatched: nothing new was asked.", "success"),
+            ("Error: refused hand-off", "success"),
+            ("Error starting task: boom", "success"),
+            ("Internal error: missing thread_id", "success"),
+            ('{"ok": false, "error": "boom"}', "success"),
+            ("Handed off", "error"),
+        ],
+    )
+    def test_refused_or_errored_call_executor_goes_back_to_the_model(
+        self, content: str, status: str
+    ) -> None:
+        assert self.route(self._handed_off(content, status=status), {}) == "agent"
+
+    def test_call_executor_with_open_messages_or_owed_results_goes_back_to_the_model(self) -> None:
+        open_ledger("open-msg-run", {2: "m2"})
+        try:
+            assert (
+                self.route(
+                    self._handed_off("Handed to the executor (task_id: t1)."),
+                    {"configurable": {"comms_run": "open-msg-run"}},
+                )
+                == "agent"
+            )
+        finally:
+            close_ledger("open-msg-run")
+
+        open_ledger("owed-res-run", {}, results=[7])
+        try:
+            assert (
+                self.route(
+                    self._handed_off("Handed to the executor (task_id: t1)."),
+                    {"configurable": {"comms_run": "owed-res-run"}},
+                )
+                == "agent"
+            )
+        finally:
+            close_ledger("owed-res-run")
 
 
 @pytest.mark.parametrize("configurable", [{"thread_id": "t-1"}, None], ids=["set", "absent"])

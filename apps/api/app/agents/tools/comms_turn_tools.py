@@ -13,13 +13,21 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCal
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import InjectedState
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
 
 from app.agents.core.comms_ledger import Closing, attach_files, close, keep_silent
 from app.agents.llm.multimodal import extract_text_content
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import LOG_SEQ
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.reactions import (
     EMOJI_PRESENTATION_SELECTOR,
     OFFENSIVE_REACTION_EMOJI,
@@ -54,6 +62,16 @@ class StaySilentArgs(BaseModel):
         default_factory=list,
         description=f"{_HANDLES} Empty when no message is open (a background result, a hand-off).",
     )
+
+
+class HandedOffArgs(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    task: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    for_messages: list[int]
+    acceptance_criteria: list[str]
+    desired_outcome: str
+    time_horizon: str
 
 
 def reaction_refusal(emoji: str, config: RunnableConfig) -> str | None:
@@ -144,21 +162,22 @@ for _closer in (answered, react, stay_silent):
     _closer.handle_tool_error = True
 
 
-_ENDINGS: dict[str, type[AnsweredArgs | ReactArgs | StaySilentArgs]] = {
+_ENDINGS: dict[str, type[AnsweredArgs | ReactArgs | StaySilentArgs | HandedOffArgs]] = {
     ANSWERED_TOOL_NAME: AnsweredArgs,
     REACT_TOOL_NAME: ReactArgs,
     STAY_SILENT_TOOL_NAME: StaySilentArgs,
+    CALL_EXECUTOR_NAME: HandedOffArgs,
 }
 
 
 def turn_ending(
     message: AIMessage, config: RunnableConfig
-) -> AnsweredArgs | ReactArgs | StaySilentArgs | None:
+) -> AnsweredArgs | ReactArgs | StaySilentArgs | HandedOffArgs | None:
     """Return how a model message ends the turn; None when it calls work, or calls nothing.
 
     Only a message whose every call is a turn ending, each valid by its schema and a reaction
     the run's surface accepts, ends the turn: an invalid one goes back to the model as a failed call.
-    A reaction or silence wins over answered when a step makes both: it decides the outcome.
+    A reaction or silence wins over answered or hand-off when a step makes both: it decides the outcome.
     """
     calls: list[ToolCall] = message.tool_calls
     if not calls or any(call["name"] not in _ENDINGS for call in calls):
@@ -172,5 +191,5 @@ def turn_ending(
         for ending in endings
     ):
         return None
-    wordless = [ending for ending in endings if not isinstance(ending, AnsweredArgs)]
+    wordless = [ending for ending in endings if isinstance(ending, ReactArgs | StaySilentArgs)]
     return wordless[0] if wordless else endings[0]

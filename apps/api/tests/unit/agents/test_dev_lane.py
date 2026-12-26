@@ -200,12 +200,22 @@ class TestTheApiMode:
         assert llm.temperature == 0.4
 
     @pytest.mark.usefixtures("forced")
-    def test_no_reasoning_level_runs_at_light_effort_not_the_models_medium(self) -> None:
-        llm = resolve_model()
+    def test_one_shots_default_to_reasoning_off_while_graph_client_keeps_light(self) -> None:
+        helper = resolve_model()
+        memory = resolve_model(ModelUse.MEMORY)
+        light = resolve_model(reasoning=ReasoningLevel.LIGHT)
+        assert isinstance(helper, ChatOpenAI)
+        assert helper.reasoning == {"effort": "none"}
+        assert helper.reasoning_effort is None
+        assert isinstance(memory, ChatOpenAI)
+        assert memory.reasoning == {"effort": "none"}
+        assert isinstance(light, ChatOpenAI)
+        assert light.reasoning == {"effort": "low"}
 
-        assert isinstance(llm, ChatOpenAI)
-        assert llm.reasoning == {"effort": "low"}
-        assert llm.reasoning_effort is None
+        graph_llm = client_module.init_custom_llm().loader_func()
+        assert isinstance(graph_llm, RunnableConfigurableFields)
+        assert isinstance(graph_llm.default, ChatOpenAI)
+        assert graph_llm.default.reasoning == {"effort": "low"}
 
     @pytest.mark.usefixtures("endpoint")
     def test_the_graph_client_keeps_the_endpoints_output_budget(self) -> None:

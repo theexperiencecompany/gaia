@@ -89,16 +89,9 @@ async def generate_follow_up_actions(
             FollowUpActions,
             [
                 SystemMessage(content=SUGGEST_FOLLOW_UP_ACTIONS),
-                SystemMessage(
-                    content=dynamic_context,
-                    additional_kwargs={
-                        "dynamic_context": True,
-                        "memory_message": True,
-                    },
-                ),
-                # The context text already lives in the dynamic-context system
-                # message above — sending it again as the human message was a
-                # pure duplicate (~350 tokens of per-turn uncached weight).
+                # Human role: DeepSeek v4.1 Flash emits empty replies (no tool call)
+                # on [System, System] with tool_choice="auto".
+                HumanMessage(content=dynamic_context),
             ],
             label="follow_up_actions",
             options=StructuredCallOptions(timeout=FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS),

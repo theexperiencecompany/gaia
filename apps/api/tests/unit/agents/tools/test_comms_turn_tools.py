@@ -19,6 +19,7 @@ from app.agents.core.comms_ledger import (
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT
 from app.agents.tools.comms_turn_tools import (
     AnsweredArgs,
+    HandedOffArgs,
     ReactArgs,
     answered,
     react,
@@ -30,6 +31,7 @@ from app.agents.tools.comms_turn_tools import (
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import LOG_SEQ
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.reactions import TELEGRAM_REACTION_PALETTE, THANKS_REACTION_EMOJI
 from tests.tool_helpers import tool_coroutine
 
@@ -250,3 +252,37 @@ def test_an_attachment_only_call_with_null_handles_ends_the_turn() -> None:
     assert turn_ending(AIMessage(content="Here.", tool_calls=[call]), {"configurable": {}}) == (
         AnsweredArgs(attach=["summary.md"])
     )
+
+
+def _handoff_call(**overrides: object) -> ToolCall:
+    args: dict[str, object] = {
+        "task": "Check unread mail from Acme",
+        "for_messages": [1],
+        "acceptance_criteria": ["Acme mail summarized"],
+        "desired_outcome": "Know if Acme needs a reply",
+        "time_horizon": "one_shot",
+        "integration_ids": ["gmail"],
+    }
+    args.update(overrides)
+    return ToolCall(name=CALL_EXECUTOR_NAME, args=args, id="exec-1")
+
+
+def test_call_executor_ends_the_turn_and_react_wins_over_it() -> None:
+    handoff = _handoff_call()
+    assert isinstance(turn_ending(AIMessage(content="", tool_calls=[handoff]), {}), HandedOffArgs)
+    paired = [
+        handoff,
+        ToolCall(name=REACT_TOOL_NAME, args={"emoji": "👍", "message_id": 1}, id="r1"),
+    ]
+    assert turn_ending(AIMessage(content="", tool_calls=paired), {}) == ReactArgs(
+        emoji="👍", message_id=1
+    )
+
+
+def test_invalid_or_mixed_call_executor_does_not_end_the_turn() -> None:
+    assert turn_ending(AIMessage(content="", tool_calls=[_handoff_call(task="   ")]), {}) is None
+    mixed = [
+        _handoff_call(),
+        ToolCall(name="web_search_tool", args={"query": "x"}, id="ws-1"),
+    ]
+    assert turn_ending(AIMessage(content="", tool_calls=mixed), {}) is None
