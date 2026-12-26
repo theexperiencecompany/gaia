@@ -96,6 +96,7 @@ class OutboxRow(Base):
             "seq",
             postgresql_where=column("status") == OutboxStatus.PENDING.value,
         ),
+        Index("ix_outbox_effect_updated_at", "effect", "updated_at"),
         Index(
             "ix_outbox_updated_at_done",
             "updated_at",

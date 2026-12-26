@@ -13,6 +13,7 @@ import {
 import { PlayIcon, RedoIcon, SparklesIcon, ZapIcon } from "@icons";
 import { isWorkflowStatusFresh } from "@shared/todos";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -253,23 +254,20 @@ export default function WorkflowSection({
     workflowBody = <WorkflowSteps steps={workflow.steps} />;
   } else {
     workflowBody = (
-      <div className="space-y-4 py-4 text-center">
-        <div className="text-ink-muted">
-          <SparklesIcon className="mx-auto mb-2 h-8 w-8 text-ink-faint" />
-          {error ? (
-            <p className="text-sm text-danger">Generation failed. Try again?</p>
-          ) : (
-            <p className="text-sm">No workflow generated yet</p>
-          )}
-        </div>
-        <GaiaButton variant="accent-soft" size="sm" onPress={handleGenerate}>
-          <SparklesIcon className="h-4 w-4" />
-          {error ? "Retry" : "Generate Workflow"}
+      <EmptyState
+        size="card"
+        pose={error ? "stuck" : "idea"}
+        title={error ? "That didn't work" : "No workflow yet"}
+        description={
+          error
+            ? "Nothing was changed. Try it again."
+            : "GAIA can plan the steps to get this done."
+        }
+      >
+        <GaiaButton variant="primary" size="sm" onPress={handleGenerate}>
+          {error ? "Try again" : "Generate workflow"}
         </GaiaButton>
-        <p className="mx-auto max-w-sm text-xs text-ink-faint">
-          AI will create a step-by-step workflow to help complete this todo
-        </p>
-      </div>
+      </EmptyState>
     );
   }
 
@@ -304,13 +302,9 @@ export default function WorkflowSection({
                     isPending={isGenerating}
                     isDisabled={isGenerating}
                   >
-                    {!isGenerating && (
-                      <RedoIcon className="h-4 w-4 text-ink-muted" />
-                    )}
+                    {!isGenerating && <RedoIcon className="h-4 w-4" />}
                     {isGenerating ? "Regenerating..." : "Regenerate"}
-                    {!isGenerating && (
-                      <ChevronDown className="h-3 w-3 text-ink-muted" />
-                    )}
+                    {!isGenerating && <ChevronDown className="h-3 w-3" />}
                   </GaiaButton>
                 </DropdownTrigger>
                 <DropdownPopover placement="bottom end">
@@ -344,7 +338,7 @@ export default function WorkflowSection({
                 isDisabled={isGenerating}
               >
                 <RedoIcon
-                  className={`h-4 w-4 text-ink-muted ${isGenerating ? "animate-spin" : ""}`}
+                  className={`h-4 w-4 ${isGenerating ? "animate-spin" : ""}`}
                 />
               </GaiaButton>
             )}

@@ -105,7 +105,6 @@ export default function ModelSelectorDevControls() {
   return (
     <Popover>
       <GaiaButton
-        shape="pill"
         isIconOnly
         size="sm"
         variant="ghost"
@@ -113,7 +112,7 @@ export default function ModelSelectorDevControls() {
         // Tint accent when a non-default model is pinned, so it's obvious at a
         // glance that the dev override is active.
         tone={useDefaultModels ? "muted" : "accent"}
-        hoverTone="accent"
+        hoverTone="ink"
       >
         <CpuIcon width={20} height={20} />
       </GaiaButton>

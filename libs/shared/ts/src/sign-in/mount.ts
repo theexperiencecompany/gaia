@@ -1,6 +1,6 @@
 import { type Door, wireDoor } from "./door";
 import type { ServerHost } from "./host.types";
-import type { MascotFiles } from "./mascot";
+import type { MascotFiles } from "./mascot.types";
 import { Opening } from "./opening";
 import { askForServer } from "./server";
 import { type Sounds, setStage } from "./stage";

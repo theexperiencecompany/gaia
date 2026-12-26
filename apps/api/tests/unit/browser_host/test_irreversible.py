@@ -171,6 +171,25 @@ def test_a_box_that_is_not_consent_to_terms_is_not_final(text: str) -> None:
     assert _click(_checkbox(text)) is None
 
 
+@pytest.mark.parametrize(
+    ("words", "kind"),
+    [
+        ("Place order", IrreversibleKind.PAY),
+        ("Delete account", IrreversibleKind.DELETE),
+        ("Send me offers", None),
+        ("Remote", None),
+        ("", None),
+    ],
+)
+def test_a_box_ticked_by_a_label_that_pays_or_deletes_asks_and_no_other_does(
+    words: str, kind: IrreversibleKind | None
+) -> None:
+    box = _checkbox(words, owner=_consent_form(button=_button("Save")))
+
+    assert _click(box.model_copy(update={"clicked_label": words})) is kind
+    assert _click(box) is None
+
+
 def test_a_light_form_whose_boxes_are_not_consent_is_judged_by_its_submit_alone() -> None:
     owner = PageForm(
         fields=(FormField(type="text", autocomplete=""),),
@@ -209,6 +228,35 @@ def test_a_pay_send_or_delete_word_outranks_a_safe_prefix_and_matches_its_forms(
 )
 def test_a_noun_or_a_filter_behind_a_safe_prefix_stays_safe(label: str) -> None:
     assert _click(_button(label)) is None
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("label", ["New request", "+ New feature request", "New post", "New reply"])
+def test_a_button_that_names_a_new_thing_only_opens_its_form(label: str) -> None:
+    """Asked to file two requests, GAIA waited on an approval to open the form and never filed them."""
+    assert _click(_button(label)) is None
+    assert _click(_link(label)) is None
+
+
+@pytest.mark.parametrize(
+    ("target", "kind"),
+    [
+        (_button("New request", "submit", substantial=True), IrreversibleKind.SUBMIT),
+        (_button("Request a new card"), IrreversibleKind.SUBMIT),
+        (_button("Post new reply"), IrreversibleKind.SEND),
+        (_button("NEW Subscribe"), IrreversibleKind.PAY),
+        (_button("New: delete account"), IrreversibleKind.DELETE),
+        (_button("New: delete post"), IrreversibleKind.DELETE),
+        (_button("New submit request"), IrreversibleKind.SUBMIT),
+        (_link("New request", "post"), IrreversibleKind.SUBMIT),
+        (
+            element("New request", tag="button", input_type="submit", form=form(substantial=False)),
+            IrreversibleKind.SUBMIT,
+        ),
+    ],
+)
+def test_new_excuses_no_label_that_commits(target: PageElement, kind: IrreversibleKind) -> None:
+    assert _click(target) is kind
 
 
 @pytest.mark.parametrize(

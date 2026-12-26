@@ -70,7 +70,7 @@ export function ConnectedActions({
       {publicSlug && (
         <Tooltip>
           <LinkButton
-            variant="accent-soft"
+            variant="default-soft"
             isIconOnly={useIconOnly}
             className="w-full"
             href={marketplacePath(publicSlug)}
@@ -116,7 +116,7 @@ export function ConnectedActions({
             isPending={publish.isPending}
             isDisabled={publish.isPending}
             aria-label="Publish"
-            variant="accent-soft"
+            variant="default-soft"
           >
             {!publish.isPending && <GlobalIcon width={18} height={18} />}
             {!useIconOnly && "Publish"}

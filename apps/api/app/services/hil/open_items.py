@@ -39,6 +39,7 @@ from app.services.hil.answer_check import (
     load_said_turn,
     offers_choice,
     reason_refusal,
+    untied_refusal,
     words_refusal,
 )
 from app.services.hil.describe import call_titles
@@ -148,6 +149,9 @@ async def answer_open_item(
     if (refused := words_refusal(item, answer.why, said)) is not None:
         raise OpenItemRefusedError(refused)
     if not answer.sure:
+        # Asking "did you mean it?" about an older item turned a yes to something else into three messages.
+        if (refused := untied_refusal(item, answer.why, said)) is not None:
+            raise OpenItemRefusedError(refused)
         # Nothing is answered, so the reason and choice a commit needs are not asked for.
         return Answered(AnswerOutcome.UNSURE, item.summary)
     rivals = [other for other in waiting if other.id != item.id]
@@ -168,8 +172,9 @@ async def answer_open_item(
         if question.waiter is WaiterKind.CHAT and question.waiter_id == conversation_id:
             return Answered(AnswerOutcome.TAKEN_FOR_CHAT, item.summary)
         # Only a question that offered choices takes one, and only once the check matched it to them.
-        words = answer.why.choice if item.choices and answer.why.choice else answer.why.user_words
-        resumed = await question_service.resume_with_answer(question, words, "reply")
+        typed = answer.why.user_words
+        meant = answer.why.choice if item.choices and answer.why.choice else typed
+        resumed = await question_service.resume_with_answer(question, meant, "reply", typed=typed)
         return Answered(AnswerOutcome.TAKEN if resumed else AnswerOutcome.ALREADY, item.summary)
     if answer.decision is None:
         raise OpenItemRefusedError("An approval is answered with a decision: approve or deny.")

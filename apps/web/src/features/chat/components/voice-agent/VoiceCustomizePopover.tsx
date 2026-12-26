@@ -42,7 +42,7 @@ export function VoiceCustomizePopover() {
 
   return (
     <Popover>
-      <GaiaButton shape="pill" variant="tertiary">
+      <GaiaButton variant="default-soft">
         <EditIcon className="h-4 w-4" />
         Customise voice
       </GaiaButton>

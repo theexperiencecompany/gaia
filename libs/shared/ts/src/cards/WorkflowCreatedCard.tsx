@@ -50,9 +50,8 @@ export function WorkflowCreatedCard({
         </Paragraph>
         <WorkflowTriggerChip trigger={workflow.trigger_config} />
         <Button
-          variant="accent-soft"
+          variant="default-soft"
           size="sm"
-          shape="md"
           isPending={isOpening}
           onPress={open}
           className="mt-1 w-full font-medium"

@@ -1,7 +1,8 @@
 "use client";
-import { ChatBotIcon, Mail01Icon, StarIcon } from "@icons";
+import { Mail01Icon, StarIcon } from "@icons";
 import { DISPLAY_STATE } from "@shared/conversation";
 import React, { memo, useState } from "react";
+import { GaiaIcon } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { SystemPurpose } from "@/features/chat/api/chatApi";
 import { useConversationDisplay } from "@/features/chat/live/useLiveChat";
@@ -59,10 +60,7 @@ export const ChatTab = memo(function ChatTab({
       if (systemPurpose === SystemPurpose.EMAIL_PROCESSING)
         return <Mail01Icon {...iconProps} />;
 
-      if (systemPurpose === SystemPurpose.WORKFLOW_EXECUTION)
-        return <ChatBotIcon {...iconProps} />;
-
-      return <ChatBotIcon {...iconProps} />;
+      return <GaiaIcon {...iconProps} />;
     }
 
     if (starred) return <StarIcon className={ICON_SIZE} {...iconProps} />;
@@ -87,7 +85,7 @@ export const ChatTab = memo(function ChatTab({
         inset="tight"
         tone={isUnread ? "strong" : readTone}
         hoverTone={isUnread || isActive ? "none" : "body"}
-        variant={isActive ? "default-soft" : "ghost"}
+        variant={isActive ? "nav-active" : "nav"}
         onClick={() => setButtonHovered(false)}
       >
         {getIcon() &&

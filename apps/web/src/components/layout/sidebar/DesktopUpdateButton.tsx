@@ -14,7 +14,6 @@ export function DesktopUpdateButton() {
     <Tooltip>
       <Tooltip.Trigger>
         <GaiaButton
-          shape="pill"
           variant="default-soft"
           size="sm"
           className="h-7 w-fit"

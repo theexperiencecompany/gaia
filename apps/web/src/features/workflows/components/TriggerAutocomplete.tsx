@@ -1,14 +1,8 @@
-import {
-  ComboBox,
-  EmptyState,
-  Header,
-  Label,
-  ListBox,
-  Skeleton,
-} from "@heroui/react";
+import { ComboBox, Header, Label, ListBox, Skeleton } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { ComboBoxInput } from "@/components/shared/ComboBoxInput";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
@@ -156,7 +150,7 @@ export function TriggerAutocomplete({
               Object.keys(groupedTriggers).length > 2 ? "min-h-75" : "h-fit"
             }
             renderEmptyState={() => (
-              <EmptyState>No matching triggers found.</EmptyState>
+              <EmptyState size="line" title="No triggers match" />
             )}
           >
             {renderTriggerSections(groupedTriggers, integrationStatusMap)}

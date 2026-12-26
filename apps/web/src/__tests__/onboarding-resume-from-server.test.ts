@@ -72,14 +72,55 @@ describe("a device with no draft resumes from the account's answers", () => {
   it.each([
     [["questions_answered", "paid_reveal_seen"], "platformPick"],
     [["questions_answered", "paywall_reached"], "paidReveal"],
-    [["questions_answered"], "paidReveal"],
+    [["questions_answered"], "customise"],
   ] as const)("after steps %j a paying user is at %s", (steps, stage) => {
     const { result } = renderWizard({
       ...answeredOnServer,
       steps_reached: [...steps],
     });
 
-    expect(getStage(result.current, true)).toBe(stage);
+    expect(getStage(result.current, true, false)).toBe(stage);
+  });
+
+  it("never asks again somebody who dressed their GAIA on the phone", () => {
+    // This browser was left in the middle of the step.
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, false, true)).toBe("payment");
+  });
+
+  it("does not send a run from before the customise step back to it", () => {
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+    const [key] = Object.keys(localStorage);
+    const { mascotChosen: _, ...older } = JSON.parse(
+      localStorage.getItem(key) ?? "",
+    );
+    localStorage.setItem(key, JSON.stringify(older));
+
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, false, false)).toBe("payment");
+  });
+
+  it("opens the customise step again after a reload in the middle of it", () => {
+    savePersisted(USER, {
+      ...initialState,
+      questionIndex: questions.length,
+      preferencesPersisted: true,
+    });
+
+    const { result } = renderWizard(answeredOnServer);
+
+    expect(getStage(result.current, true, false)).toBe("customise");
   });
 
   it.each([

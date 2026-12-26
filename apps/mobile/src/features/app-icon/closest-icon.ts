@@ -4,7 +4,7 @@ import {
   SKIN_GROUPS,
 } from "@gaia/shared/mascot/options";
 import { MASCOT_SKINS } from "@gaia/shared/mascot/skinCatalog";
-import { APP_ICONS, type AppIcon } from "./catalog";
+import { APP_ICONS, type AppIcon, GAIA_ICON } from "./catalog";
 
 /** Hue says more about whose GAIA it is than how light it is. */
 const HUE_COUNTS = 3;
@@ -81,5 +81,5 @@ export function closestIcon(look: MascotLook): AppIcon {
       skinsApart(icon.look.skin, look.skin);
     if (nearer !== 0) return nearer > 0 ? icon : best;
     return sharedClothes(icon, look) > sharedClothes(best, look) ? icon : best;
-  });
+  }, GAIA_ICON);
 }

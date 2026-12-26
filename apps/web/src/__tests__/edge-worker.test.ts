@@ -1,5 +1,6 @@
 /** The Worker in front of the app, in workerd: what the edge may cache, and what is added to a page after the cache. */
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import {
   mkdirSync,
   mkdtempSync,
@@ -8,8 +9,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { type IncomingMessage, request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { buffer } from "node:stream/consumers";
+import { brotliCompressSync } from "node:zlib";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deployProps } from "../../worker/deploy-key.mjs";
@@ -26,7 +30,7 @@ const APP_PATH_ROUTES = {
   "/[locale]/(landing)/[guide]/page": "/[locale]/[guide]",
   "/[locale]/(main)/c/page": "/[locale]/c",
   "/[locale]/(main)/c/[id]/page": "/[locale]/c/[id]",
-  "/[locale]/(unindexed)/login/page": "/[locale]/login",
+  "/[locale]/(sign-in)/login/page": "/[locale]/login",
   "/api/public-pages/revalidate/route": "/api/public-pages/revalidate",
 };
 const PRERENDER_MANIFEST = {
@@ -40,7 +44,7 @@ const PRERENDER_MANIFEST = {
 
 // Stands in for OpenNext's worker: it echoes what reached the app, and answers each route as Next would.
 const BASE_WORKER = `
-const PAGE = '<html><head><link rel="stylesheet" href="${STYLESHEET}"/><script>self.inline = 1</script><script src="${UNLISTED_SCRIPT}"></script></head><body></body></html>';
+const PAGE = '<html><head><link rel="stylesheet" href="${STYLESHEET}"/><script>self.inline = 1</script><script src="${UNLISTED_SCRIPT}"></script></head><body class="site"><main></main></body></html>';
 export default {
   async fetch(request) {
     const { pathname } = new URL(request.url);
@@ -71,6 +75,21 @@ interface StaticBucket {
     value: string,
     options: { httpMetadata: { contentType: string } },
   ): Promise<unknown>;
+}
+
+const TIGHTLY_PACKED = brotliCompressSync("tightly packed");
+const PLAYER = "/_next/static/media/player.1a2b.wasm";
+const ANIMATION = "/_next/static/media/gaia.riv.1a2b.gz";
+/** A build from before the packed copies has none. */
+const UNPACKED_PLAYER = "/_next/static/media/player.old1.wasm";
+
+function asset(url: string): Response {
+  const { pathname } = new URL(url);
+  if (pathname === `${PLAYER}.br` || pathname === `${ANIMATION}.br`)
+    return new Response(TIGHTLY_PACKED);
+  if (pathname.includes("/old-") || pathname.endsWith(".br"))
+    return new Response("not found", { status: 404 });
+  return new Response("body{color:red}");
 }
 
 let workDir: string;
@@ -111,10 +130,7 @@ beforeAll(() => {
       })),
       bindings: { CSP_MODE: mode, GAIA_LINK_HOST: "links.test" },
       serviceBindings: {
-        ASSETS: (request: { url: string }) =>
-          (new URL(request.url).pathname.includes("/old-")
-            ? new Response("not found", { status: 404 })
-            : new Response("body{color:red}")) as never,
+        ASSETS: ({ url }: { url: string }) => asset(url) as never,
       },
       r2Buckets: ["WEB_STATIC_R2_BUCKET"],
     });
@@ -306,10 +322,55 @@ describe("files of an earlier build", () => {
   });
 });
 
+describe("GAIA's player and animation", () => {
+  /** What goes over the wire: dispatchFetch would already have unpacked it. */
+  async function sent(pathname: string, encodings: string) {
+    const address = new URL(pathname, await workers.enforce.ready);
+    const [response] = (await once(
+      request(address, { headers: { "accept-encoding": encodings } }).end(),
+      "response",
+    )) as [IncomingMessage];
+    return { headers: response.headers, body: await buffer(response) };
+  }
+
+  it.each([
+    [PLAYER, "application/wasm"],
+    [`${ANIMATION}?unpacked`, "application/x-rive"],
+  ])("sends %s as it was packed at build time", async (pathname, type) => {
+    const { headers, body } = await sent(pathname, "br, gzip");
+
+    expect(headers["content-encoding"]).toBe("br");
+    expect(headers["content-type"]).toBe(type);
+    expect(headers["cache-control"]).toBe(
+      "public, max-age=31536000, immutable, no-transform",
+    );
+    expect(body).toEqual(TIGHTLY_PACKED);
+  });
+
+  it("unpacks it for a browser that cannot", async () => {
+    const { headers, body } = await sent(PLAYER, "identity");
+
+    expect(headers["content-encoding"]).toBeUndefined();
+    expect(body.toString()).toBe("tightly packed");
+  });
+
+  it.each([
+    ["a build that has no packed copy", UNPACKED_PLAYER],
+    ["a page from before it could ask", ANIMATION],
+  ])("sends the file itself to %s", async (_who, pathname) => {
+    const response = await get(pathname);
+
+    expect(await response.text()).toBe("body{color:red}");
+  });
+});
+
 describe("stylesheets", () => {
-  it("travels inside a marketing page", async () => {
+  // Link previews give up on a head that does not close within 300 KB of the page.
+  it("travels inside a marketing page, past the head its share tags are in", async () => {
     const html = await (await get("/pricing")).text();
-    expect(html).toContain(`<style data-href="${STYLESHEET}">body{color:red}`);
+    expect(html).toContain(
+      `<body class="site"><style data-href="${STYLESHEET}">body{color:red}`,
+    );
     expect(html).not.toContain('rel="stylesheet"');
   });
 

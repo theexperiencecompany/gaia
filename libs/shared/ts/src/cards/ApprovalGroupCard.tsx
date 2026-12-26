@@ -84,7 +84,7 @@ export function ApprovalGroupCard({ items }: Readonly<ApprovalGroupCardProps>) {
           </Button>
           {pending.length >= 3 && (
             <Button
-              variant="outline"
+              variant="default-soft"
               size="sm"
               isDisabled={batchSubmitting !== null}
               onPress={() => setSheetOpen(true)}

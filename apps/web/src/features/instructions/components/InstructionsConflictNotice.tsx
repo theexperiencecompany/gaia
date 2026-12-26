@@ -30,7 +30,7 @@ export const InstructionsConflictNotice = ({
     <div className="flex shrink-0 gap-2">
       <GaiaButton
         size="sm"
-        variant="secondary"
+        variant="default-soft"
         onPress={onLoadLatest}
         isPending={isRefreshing}
         isDisabled={isSaving}

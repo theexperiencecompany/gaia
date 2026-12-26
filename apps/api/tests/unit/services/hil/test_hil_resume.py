@@ -17,6 +17,7 @@ import pytest
 from app.constants.hil import APPROVAL_TICKET_CONTEXT_KEY
 from app.constants.todos import TodoActivityEvent
 from app.models.conversation_log_models import ApprovalDecided
+from app.models.typed_answer import TypedAnswer
 from app.services.hil.errors import ResumeNotQueuedError, UnknownResumeOwnerError
 from app.services.hil.prompts import RESUMED_WORKFLOW_LEAD
 from app.services.hil.resume import (
@@ -29,6 +30,7 @@ from app.services.hil.ticket import approval_ticket
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import HilResumed
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
+from tests.helpers import last_await
 
 MODULE = "app.services.hil.resume"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -46,6 +48,7 @@ def _row(**overrides: Any) -> MagicMock:
     row.feedback = None
     row.owner_run_type = None
     row.owner_id = None
+    row.answered = None
     row.created_at = datetime.now(UTC)
     for key, value in overrides.items():
         setattr(row, key, value)
@@ -121,10 +124,28 @@ class TestResumeTodo:
 
 
 class TestResumeWorkflow:
+    async def test_what_they_had_answered_goes_on_with_the_run_and_is_kept_no_longer(self) -> None:
+        queue = AsyncMock(return_value=True)
+        answered = TypedAnswer(question="Which database?", words="Use Tasks")
+        row = _row(owner_run_type="workflow", owner_id="wf-7", answered=answered)
+        with (
+            patch(
+                "app.services.workflow.queue_service.WorkflowQueueService.queue_workflow_execution",
+                new=queue,
+            ),
+            patch(f"{MODULE}.approval_ledger_repository.forget_answer", AsyncMock()) as forget,
+        ):
+            await _resume_workflow(row, "wf-7", _YES)
+
+        assert last_await(queue).kwargs == {"answered": answered}
+        forget.assert_awaited_once_with("ap_bg1")
+
     async def test_requeued_with_the_ticket_to_redeem(self) -> None:
         queued: dict[str, Any] = {}
 
-        async def _fake_queue(workflow_id: str, user_id: str, context: Any) -> bool:
+        async def _fake_queue(
+            workflow_id: str, user_id: str, context: Any, *, answered: TypedAnswer | None
+        ) -> bool:
             queued.update(workflow_id=workflow_id, user_id=user_id, context=context)
             return True
 
@@ -189,7 +210,9 @@ class TestResumedEvent:
         )
 
     async def test_workflow_resume_emits_event_with_user_id(self) -> None:
-        async def _fake_queue(workflow_id: str, user_id: str, context: Any) -> bool:
+        async def _fake_queue(
+            workflow_id: str, user_id: str, context: Any, *, answered: TypedAnswer | None
+        ) -> bool:
             return True
 
         with (
@@ -277,6 +300,7 @@ class TestResumeRouting:
                     f"{RESUMED_WORKFLOW_LEAD}\n{approval_ticket(_row(owner_run_type='workflow'), _YES)}"
                 )
             },
+            answered=None,
         )
         seams.enqueue.assert_not_awaited()
 

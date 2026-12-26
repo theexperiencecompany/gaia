@@ -1,8 +1,8 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { ApiError } from "@shared/api";
 import { useEffect, useState } from "react";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 import { openLinkInBrowser } from "../api/linkViewerApi";
 import type { GatedOutcome, LinkResolution } from "../types";
@@ -53,7 +53,7 @@ export function GatedLinkView({ slug }: Readonly<{ slug: string }>) {
   if (!resolution) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-page">
-        <Spinner size="lg" />
+        <MascotSpinner />
       </main>
     );
   }

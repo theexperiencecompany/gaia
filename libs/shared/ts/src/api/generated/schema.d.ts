@@ -6346,7 +6346,7 @@ export interface paths {
         };
         /**
          * Read Phone First Steps
-         * @description The phone app's own four steps; every ``done`` is derived server-side.
+         * @description The four steps the web and the phone show; every ``done`` is derived server-side.
          */
         get: operations["first_steps_read_phone_first_steps"];
         put?: never;
@@ -12253,6 +12253,11 @@ export interface components {
          */
         EmailTopicPreferences: {
             /**
+             * News
+             * @default true
+             */
+            news: boolean;
+            /**
              * Tips
              * @default true
              */
@@ -12268,6 +12273,8 @@ export interface components {
          * @description Request body for turning sorts of email on or off; one left out is untouched.
          */
         EmailTopicPreferencesUpdate: {
+            /** News */
+            news?: boolean | null;
             /** Tips */
             tips?: boolean | null;
             /** Updates */
@@ -12628,7 +12635,10 @@ export interface components {
             /** User Id */
             user_id: string;
         };
-        /** FirstStep */
+        /**
+         * FirstStep
+         * @description One step of the first checklist, and whether the user has done it.
+         */
         FirstStep: {
             /**
              * Done
@@ -12652,7 +12662,10 @@ export interface components {
             /** Collapsed */
             collapsed: boolean;
         };
-        /** FirstStepsResponse */
+        /**
+         * FirstStepsResponse
+         * @description The first checklist, which web tabs opened before the four steps still read.
+         */
         FirstStepsResponse: {
             /**
              * Collapsed
@@ -13047,6 +13060,8 @@ export interface components {
             end?: components["schemas"]["GoogleCalendarEventDateTime"] | null;
             /** Eventtype */
             eventType?: string | null;
+            /** Hangoutlink */
+            hangoutLink?: string | null;
             /** Htmllink */
             htmlLink?: string | null;
             /** Id */
@@ -13056,9 +13071,13 @@ export interface components {
             organizer?: components["schemas"]["GoogleCalendarPerson"] | null;
             /** Recurrence */
             recurrence?: string[] | null;
+            /** Recurringeventid */
+            recurringEventId?: string | null;
             start?: components["schemas"]["GoogleCalendarEventDateTime"] | null;
             /** Summary */
             summary?: string | null;
+            /** Transparency */
+            transparency?: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -14532,7 +14551,7 @@ export interface components {
          * @description What sits on its head.
          * @enum {string}
          */
-        MascotHeadwear: "fisherman-beanie" | "bucket-hat" | "dad-cap" | "beret" | "straw-hat" | "western-hat" | "laurel" | "crown" | "hoodie" | "bear-hood" | "cat-hood" | "grad-cap" | "santa" | "wizard" | "flower-crown" | "antlers" | "party-hat" | "bow" | "flower";
+        MascotHeadwear: "fisherman-beanie" | "bucket-hat" | "dad-cap" | "experience-cap" | "beret" | "straw-hat" | "western-hat" | "laurel" | "crown" | "hoodie" | "bear-hood" | "cat-hood" | "grad-cap" | "santa" | "wizard" | "flower-crown" | "antlers" | "party-hat" | "bow" | "flower";
         /**
          * MascotNeckwear
          * @description What hangs round its neck.
@@ -16948,7 +16967,10 @@ export interface components {
             /** Style Summary */
             style_summary: string;
         };
-        /** PhoneFirstStep */
+        /**
+         * PhoneFirstStep
+         * @description One of the four steps, and whether the user has done it.
+         */
         PhoneFirstStep: {
             /**
              * Done
@@ -16959,11 +16981,14 @@ export interface components {
         };
         /**
          * PhoneFirstStepKey
-         * @description What someone who starts on their phone does first, in display order.
+         * @description What someone does first, in display order; the web and the phone show the same.
          * @enum {string}
          */
         PhoneFirstStepKey: "set_up_gaia" | "connect_gmail" | "hand_over_job" | "connect_calendar" | "pick_brief_time";
-        /** PhoneFirstStepsResponse */
+        /**
+         * PhoneFirstStepsResponse
+         * @description The four steps the web and the phone show.
+         */
         PhoneFirstStepsResponse: {
             /**
              * Steps
@@ -21790,11 +21815,6 @@ export interface components {
             input_schema: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
-            /**
-             * Observed Call Count
-             * @default 0
-             */
-            observed_call_count?: number;
             /** Observed Output Schema */
             observed_output_schema?: {
                 [key: string]: components["schemas"]["JsonValue"];

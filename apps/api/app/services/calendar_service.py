@@ -38,6 +38,7 @@ from app.models.calendar_models import (
     GoogleConferenceSolutionKey,
 )
 from app.models.integrations.composio import ProxyErrorMeta
+from app.services.calendar_events import bound_patch
 from app.services.composio.proxy_client import ProxyMethod, ProxyRequest, proxy_request
 from app.utils.calendar_utils import CALENDAR_API_BASE, calendar_events_endpoint
 from app.utils.errors import AppError, IntegrationNotConnectedError
@@ -794,20 +795,6 @@ def _merge_event_bounds(
     return _merged_timed_bounds(event, existing_start, existing_end)
 
 
-def _bound_patch(
-    bound: GoogleCalendarEventDateTime, stored: GoogleCalendarEventDateTime | None
-) -> dict[str, object]:
-    """Return the start/end to patch in, clearing each stored key it no longer has.
-
-    A patch merges into the stored bound: an event moved between timed and all-day would keep both kinds.
-    """
-    old = cast("dict[str, object]", stored.model_dump()) if stored else {}
-    return {
-        **dict.fromkeys(old),
-        **cast("dict[str, object]", bound.model_dump(exclude_none=True)),
-    }
-
-
 async def update_calendar_event(
     event: EventUpdateRequest,
     user_id: str,
@@ -838,8 +825,8 @@ async def update_calendar_event(
     body = cast("dict[str, object]", write.model_dump(exclude_none=True))
     if bounds is not None:
         start, end = bounds
-        body["start"] = _bound_patch(start, existing_event.start)
-        body["end"] = _bound_patch(end, existing_event.end)
+        body["start"] = bound_patch(start, existing_event.start)
+        body["end"] = bound_patch(end, existing_event.end)
 
     try:
         updated_event = GoogleCalendarEventResource.model_validate(

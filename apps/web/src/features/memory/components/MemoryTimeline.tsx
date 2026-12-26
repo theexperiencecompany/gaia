@@ -1,15 +1,15 @@
 "use client";
 
 import { Accordion, Skeleton } from "@heroui/react";
-import { BookOpen01Icon, Calendar01Icon } from "@icons";
+import { Calendar01Icon } from "@icons";
 import type { MemoryEpisode } from "@shared/api/generated";
 import { toneVariants } from "@shared/cards/tone";
 import { addDays, format, isToday, parseISO, subDays } from "date-fns";
 import { type ReactNode, useEffect, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import { memoryApi } from "@/features/memory/api/memoryApi";
-import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { JOURNAL_RANGE_DAYS } from "@/features/memory/constants";
 
 const ISO_DATE_FORMAT = "yyyy-MM-dd";
@@ -62,10 +62,10 @@ export function MemoryTimeline() {
     );
   } else if (episodes.length === 0) {
     timelineContent = (
-      <MemoryEmptyState
-        icon={BookOpen01Icon}
-        title="No journal entries in this range"
-        description="GAIA writes a short journal line for each conversation. Days fill in as you talk."
+      <EmptyState
+        pose="pen"
+        title="Nothing written in these days"
+        description="GAIA writes a short line about each conversation, so days fill in as you talk."
       />
     );
   } else {
@@ -141,7 +141,6 @@ export function MemoryTimeline() {
           <GaiaButton
             isIconOnly
             size="sm"
-            shape="md"
             variant="default-soft"
             aria-label="Previous two weeks"
             onPress={() => setRangeEnd(subDays(rangeEnd, JOURNAL_RANGE_DAYS))}
@@ -151,7 +150,6 @@ export function MemoryTimeline() {
           <GaiaButton
             isIconOnly
             size="sm"
-            shape="md"
             variant="default-soft"
             aria-label="Next two weeks"
             isDisabled={atToday}

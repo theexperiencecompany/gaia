@@ -65,7 +65,6 @@ async def newcomer(
     tasks = "app.workers.tasks.signup_email_tasks"
     with (
         patch(f"{tasks}.send_welcome_email", AsyncMock()) as welcome,
-        patch(f"{tasks}.add_marketing_contact", AsyncMock()),
         patch("app.services.oauth.oauth_service.track_signup"),
     ):
         user_id, is_new = await store_user_info(

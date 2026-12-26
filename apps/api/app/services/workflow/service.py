@@ -1,5 +1,6 @@
 from datetime import datetime
 import secrets
+from typing import NamedTuple
 
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationChannel
@@ -34,6 +35,7 @@ from app.models.workflow_models import (
 from app.services.analytics_service import capture
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.briefing.held import release_on_tell_me_now
+from app.services.hil.their_words import words_end_at
 from app.services.integrations.integration_status import get_all_integrations_status
 from app.services.public_pages import invalidate_public_pages
 from app.services.system_workflows.registry import UNLISTED_KEYS, behaviour_of
@@ -126,6 +128,30 @@ async def ensure_public_workflow_slug(workflow: WorkflowDocument) -> None:
     raise RuntimeError(
         f"Failed to backfill a slug for workflow {workflow.id} after {_SLUG_MAX_RETRIES} retries"
     )
+
+
+class ByGaia(NamedTuple):
+    """An edit GAIA made for the user, and the chat it was working in."""
+
+    conversation_id: str | None
+
+
+async def _note_whose_wording(
+    update: WorkflowUpdate, current: Workflow, user_id: str, by_gaia: ByGaia | None
+) -> None:
+    """Record who an update leaves the title and description worded by; one that changes neither leaves that be."""
+    sent = update.model_dump(include={"title", "description"}, exclude_unset=True)
+    if all(text == getattr(current, name) for name, text in sent.items()):
+        return
+    if by_gaia is None:
+        update.worded_through_seq, update.titled_by_gaia = None, False
+        return
+    if update.description in (None, current.description):
+        # The description is what the work was asked in: a rename leaves its words, and whose, alone.
+        update.titled_by_gaia = True
+        return
+    update.source_conversation_id = by_gaia.conversation_id
+    update.worded_through_seq = await words_end_at(by_gaia.conversation_id, user_id)
 
 
 class WorkflowService:
@@ -239,6 +265,12 @@ class WorkflowService:
         missing_integrations = await compute_missing_integrations(
             compute_required_integrations(steps, trigger_config), user_id
         )
+        # Read before any trigger is registered: only the insert below takes those back.
+        worded_through_seq = (
+            await words_end_at(source_conversation_id, user_id)
+            if created_via is WorkflowOrigin.CHAT_AGENT
+            else None
+        )
         activated = not missing_integrations
         trigger_ids: list[str] = []
         if activated:
@@ -273,6 +305,7 @@ class WorkflowService:
             integration_ids=await filter_existing_integration_ids(request.integration_ids),
             created_via=created_via,
             source_conversation_id=source_conversation_id,
+            worded_through_seq=worded_through_seq,
         )
         try:
             created: Workflow = await workflow_repository.create(document)
@@ -440,12 +473,14 @@ class WorkflowService:
         user_timezone: str | None = None,
         *,
         next_run_base: datetime | None = None,
+        by_gaia: ByGaia | None = None,
     ) -> Workflow | None:
         """Update an existing workflow with timezone awareness.
 
         New triggers are registered before the row is written and the ones it stops naming are
         removed after, so the stored ids are live however the update ends. A rewritten schedule's
-        next run is the first occurrence after next_run_base (default: now).
+        next run is the first occurrence after next_run_base (default: now). by_gaia says GAIA made
+        the edit, and in which chat; without it, the user did.
         """
         # Track state for potential rollback. registered_trigger_ids is declared
         # out here because the compensation block in the `except` below reads it on
@@ -469,6 +504,7 @@ class WorkflowService:
             # request so every value below is read as a typed attribute.
             provided = request.model_fields_set
             update = WorkflowUpdate(**request.model_dump(exclude_unset=True, exclude={"gate"}))
+            await _note_whose_wording(update, current_workflow, user_id, by_gaia)
             delivery = request.delivery or current_workflow.delivery
             if delivery is not WorkflowDelivery.NOW:
                 if request.delivery_channel is not None:
@@ -731,7 +767,6 @@ class WorkflowService:
                 raise ValueError(f"Failed to update workflow {workflow_id}")
 
             execution_id = new_execution_id()
-
             success = await WorkflowQueueService.queue_workflow_execution(
                 workflow_id,
                 user_id,

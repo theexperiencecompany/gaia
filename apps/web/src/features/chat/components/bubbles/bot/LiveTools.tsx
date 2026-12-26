@@ -30,17 +30,11 @@ export function LiveTools({ live }: Readonly<LiveToolsProps>) {
   };
   return (
     <div className="flex items-center gap-2">
-      <GaiaButton
-        shape="pill"
-        size="sm"
-        variant="default-soft"
-        onPress={() => void paste()}
-      >
+      <GaiaButton size="sm" variant="default-soft" onPress={() => void paste()}>
         <ClipboardIcon className="size-4" />
         Paste
       </GaiaButton>
       <GaiaButton
-        shape="pill"
         size="sm"
         variant="default-soft"
         isIconOnly

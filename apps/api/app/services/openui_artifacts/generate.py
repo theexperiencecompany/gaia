@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 import time
 
-from openai import APIError, AsyncOpenAI
+from openai import APIError
 from openai.types.responses import (
     ResponseCompletedEvent,
     ResponseIncompleteEvent,
@@ -19,6 +19,7 @@ from openai.types.responses import (
     ResponseUsage,
 )
 
+from app.agents.llm.openai_sdk import OpenAIAccess, ResponseRequest, stream_response
 from app.config.settings import settings
 from app.constants.llm import (
     ARTIFACT_MODEL_NAME,
@@ -26,6 +27,7 @@ from app.constants.llm import (
     SIM_STUB_API_KEY,
     SIM_STUB_BASE_URL,
 )
+from app.constants.llm_ledger import ARTIFACT_LABEL
 from app.constants.openui_artifacts import (
     ARTIFACT_MAX_OUTPUT_TOKENS,
     ARTIFACT_PROMPTS_DIR,
@@ -33,9 +35,9 @@ from app.constants.openui_artifacts import (
 )
 from app.constants.providers import CredentialProviderName
 from app.models.openui_artifact_models import ArtifactKind
-from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
+from app.services.llm_attribution import CallSubject
+from app.services.llm_metering import CallOwner
 from app.services.providers.provider_credentials_service import resolve
-from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import AppError
 
 ARTIFACT_PROMPTS: dict[ArtifactKind, str] = {
@@ -102,45 +104,16 @@ def repair_input(brief: str, program: str, problems: list[str]) -> str:
     )
 
 
-async def _client() -> AsyncOpenAI:
+async def _access() -> OpenAIAccess:
     if settings.GAIA_SIM_MODE:
-        return AsyncOpenAI(
-            api_key=SIM_STUB_API_KEY, base_url=settings.OPENROUTER_BASE_URL or SIM_STUB_BASE_URL
-        )
+        return OpenAIAccess(SIM_STUB_API_KEY, settings.OPENROUTER_BASE_URL or SIM_STUB_BASE_URL)
     config = await resolve(CredentialProviderName.OPENAI)
     if config is None or not config.api_key:
         raise ArtifactModelNotConfiguredError(
             message="artifacts need an OpenAI key",
             fix="set OPENAI_API_KEY or add an OpenAI credential in Settings > Providers",
         )
-    return AsyncOpenAI(api_key=config.api_key)
-
-
-def _meter(request: ArtifactRequest, usage: ResponseUsage | None, duration_ms: int) -> None:
-    if usage is None:
-        return
-    cached = usage.input_tokens_details.cached_tokens if usage.input_tokens_details else 0
-    reasoning = usage.output_tokens_details.reasoning_tokens if usage.output_tokens_details else 0
-    spawn_background_task(
-        record_llm_call(
-            user_id=request.user_id,
-            model_name=ARTIFACT_MODEL_NAME,
-            usage=TokenUsage(
-                input_tokens=usage.input_tokens,
-                output_tokens=usage.output_tokens,
-                cached_tokens=cached,
-                reasoning_tokens=reasoning,
-            ),
-            context=LLMCallContext(
-                agent_name="create_artifact",
-                background=False,
-                charge_to_budget=True,
-                conversation_id=request.conversation_id,
-                duration_ms=duration_ms,
-            ),
-        ),
-        name="artifact_meter_call",
-    )
+    return OpenAIAccess(config.api_key)
 
 
 def _raise_incomplete(event: ResponseIncompleteEvent) -> None:
@@ -164,44 +137,48 @@ async def generate_reply(
     request: ArtifactRequest, model_input: str, on_delta: DeltaSink | None = None
 ) -> GeneratedReply:
     """Stream one reply, handing each text delta to on_delta as it arrives."""
-    client = await _client()
+    access = await _access()
     started = time.perf_counter()
     text: list[str] = []
     newlines = 0
     first_component_ms: float | None = None
     usage: ResponseUsage | None = None
     try:
-        stream = await client.responses.create(
-            model=ARTIFACT_MODEL_NAME,
-            instructions=ARTIFACT_PROMPTS[request.kind],
-            input=model_input,
-            reasoning={"effort": ARTIFACT_REASONING_EFFORT},
-            max_output_tokens=ARTIFACT_MAX_OUTPUT_TOKENS,
-            prompt_cache_key=f"artifact-openui-{request.kind.value}",
-            stream=True,
-        )
-        async for event in stream:
-            if isinstance(event, ResponseTextDeltaEvent):
-                text.append(event.delta)
-                newlines += event.delta.count("\n")
-                # root's line and the first statement after it are both complete
-                if first_component_ms is None and newlines >= 2:
-                    first_component_ms = (time.perf_counter() - started) * 1000
-                if on_delta is not None:
-                    await on_delta(event.delta)
-            elif isinstance(event, ResponseRefusalDeltaEvent):
-                raise ArtifactRefusedError(message="the artifact model refused the request")
-            elif isinstance(event, ResponseCompletedEvent):
-                usage = event.response.usage
-            elif isinstance(event, ResponseIncompleteEvent):
-                usage = event.response.usage
-                _raise_incomplete(event)
+        async with stream_response(
+            access,
+            ResponseRequest(
+                model=ARTIFACT_MODEL_NAME,
+                instructions=ARTIFACT_PROMPTS[request.kind],
+                model_input=model_input,
+                reasoning_effort=ARTIFACT_REASONING_EFFORT,
+                max_output_tokens=ARTIFACT_MAX_OUTPUT_TOKENS,
+                prompt_cache_key=f"artifact-openui-{request.kind.value}",
+            ),
+            CallSubject(ARTIFACT_LABEL),
+            # The user asked for the artifact, so it counts against their allowance.
+            CallOwner(
+                user_id=request.user_id, conversation_id=request.conversation_id, charged=True
+            ),
+        ) as events:
+            async for event in events:
+                if isinstance(event, ResponseTextDeltaEvent):
+                    text.append(event.delta)
+                    newlines += event.delta.count("\n")
+                    # root's line and the first statement after it are both complete
+                    if first_component_ms is None and newlines >= 2:
+                        first_component_ms = (time.perf_counter() - started) * 1000
+                    if on_delta is not None:
+                        await on_delta(event.delta)
+                elif isinstance(event, ResponseRefusalDeltaEvent):
+                    raise ArtifactRefusedError(message="the artifact model refused the request")
+                elif isinstance(event, ResponseCompletedEvent):
+                    usage = event.response.usage
+                elif isinstance(event, ResponseIncompleteEvent):
+                    _raise_incomplete(event)
     except APIError as exc:
         if _refused(exc):
             raise ArtifactRefusedError(message="the provider refused the artifact request") from exc
         raise
-    finally:
-        _meter(request, usage, round((time.perf_counter() - started) * 1000))
     return GeneratedReply(
         text="".join(text),
         input_tokens=usage.input_tokens if usage else 0,

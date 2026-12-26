@@ -61,7 +61,7 @@ export const LockedCategorySection: React.FC<LockedCategorySectionProps> = ({
         </div>
 
         {!isConnected && (
-          <GaiaButton size="sm" variant="accent-soft" onPress={handleConnect}>
+          <GaiaButton size="sm" variant="default-soft" onPress={handleConnect}>
             <IntegrationIcon
               integrationId={requiredIntegration.id}
               iconUrl={integration?.iconUrl}

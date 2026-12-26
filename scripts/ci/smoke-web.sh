@@ -23,7 +23,7 @@
 #           when it did.
 #   edge-cache
 #           Read one page of each kind until Cloudflare answers it from its edge cache, and
-#           fail on a page it never does, or on a sign-in page it does.
+#           fail on a page it never does, or on a page made for one visitor that it does.
 #   indexnow
 #           Submit to IndexNow the pages this deploy changed: the files changed
 #           since the last run whose production deploy succeeded and whose IndexNow

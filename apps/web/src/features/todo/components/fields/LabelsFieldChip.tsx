@@ -85,7 +85,7 @@ export default function LabelsFieldChip({
                 <GaiaButton
                   aria-label="Add label"
                   size="sm"
-                  variant="tertiary"
+                  variant="default-soft"
                   tone={canAddLabel ? "ink" : "ghost"}
                   isIconOnly
                   isDisabled={!canAddLabel}

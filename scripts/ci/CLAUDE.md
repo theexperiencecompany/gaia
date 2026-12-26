@@ -192,14 +192,22 @@ estimated: each shard uploads `mutation-durations-N` (`shard.durations.json`,
 the seconds every started module took), `detect` runs `mutation.py history` to
 download those from the five newest completed runs on `gitea-mq/` batch branches, and `plan` costs a
 measured module at its newest measurement, falling back to the estimate. A
-module an earlier run already proved clean is not mutated again (on a manual run its own branch's earlier manual runs count too; a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
-carries `shard.proofs.json`, each clean module's `ModuleWork.proof_key()` (a
-hash of the module, its changed lines, its mapped tests and the conftests above
-them, the shared test catalog, `uv.lock` and the mutation engine), and `plan`
-drops a module whose key an earlier same-repo batch run proved. It
+changed line an earlier run already proved clean is not mutated again (on a manual run its own branch's earlier manual runs count too; a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
+carries `shard.proofs.json`, a `LineProof` per module or piece that passed. It
+holds the lines it mutated, the changed lines its survivors were judged against,
+and `ModuleWork.proof_key()` (a hash of the module, its mapped tests and the
+conftests above them, the shared test catalog, `uv.lock` and the mutation
+engine). `plan` takes the proven lines away before it costs and splits a module,
+and drops the module when none is left. Proofs are per line, not per piece,
+because pieces are cut from measured speeds and the next plan cuts elsewhere. A
+proof counts only while every changed line is among those it was judged against:
+a mutant is made by the line it starts on and judged by the line that differs, so
+once the diff grows an old "clean" may hide a survivor. `plan`
 re-publishes the proofs it used as `mutation-durations-reused`, so none ages out
-of the five-run window. Before this, #2232's 513 modules (about 10 hours of
-mutation) re-ran in full on every push. A
+of the five-run window. Before proofs, #2232's 513 modules (about 10 hours of
+mutation) re-ran in full on every push; kept only per whole module, the 56 split
+modules of the Tasks landing (17 of 21 shard hours, one run holds 11) started
+from zero on every run and could never finish. A
 plan is never topped up to fill a wave: on GitHub-hosted runners every shard
 paid ~70-160 s of checkout and install (a 3-shard run spent 377 s of setup on
 71 s of mutants). A plan above `MAX_SHARDS` (24, far under GitHub's 256-job
@@ -240,14 +248,13 @@ shard died is red through that shard's lane, and the survivors are the union of
 the part lanes'. `shard.durations.json` keys a part by its label
 (`<module> (part i/k)`), and `history` turns a run that measured every part of
 a split back into one module duration (the sum, less the overhead the extra
-parts paid); a run that measured only some parts measured nothing. Every part
+parts paid); a run that measured only some parts, or only the lines an earlier run
+left, measured nothing. Every part
 pays mutmut's stats and clean-test passes again, which is far more than the
 20 s overhead for a big module (`conversations.py`'s stats pass alone took
 262 s), so the next plan's measured cost corrects a split the estimate got wrong.
-When proof records land (#2241, open), a part writes its proof under its own
-label with its `scope` in the key, only on pass, and `unproven` counts a module
-as proven only when every part of one split in one run is; that is where "proof
-only for a fully passed module" lives, so no part proof stands in for the module.
+A part that passed proves its own `scope` and nothing else, so what is left of the
+module is mutated by the next run however that one cuts it.
 
 The services pool used to pin `--max-children 1`: the suite isolates Redis DBs,
 Mongo and Postgres databases per `PYTEST_XDIST_WORKER` (`tests/helpers.py`

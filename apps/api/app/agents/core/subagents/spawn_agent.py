@@ -15,8 +15,8 @@ SubagentMiddleware, so importing it from this side would close a cycle.
 """
 
 import asyncio
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, ItemsView, Iterator, Mapping, Sequence
+from typing import Any, override
 
 from langchain_core.language_models import LanguageModelLike
 from langchain_core.tools import BaseTool
@@ -45,6 +45,44 @@ SpawnGraphCacheKey = tuple[str, str, tuple[str, ...], bool, bool]
 
 _graph_cache: dict[SpawnGraphCacheKey, CompiledAgentGraph] = {}
 _cache_lock = asyncio.Lock()
+
+
+class _SpawnTools(Mapping[str, BaseTool]):
+    """The parent's live registry less what a spawn may never call, plus finish_task.
+
+    Live, not a copy: the graph is compiled once, and an integration activated after that
+    registers tools the next spawn inherits.
+    """
+
+    def __init__(self, registry: Mapping[str, BaseTool], excluded: set[str]) -> None:
+        self._registry = registry
+        self._excluded = frozenset(excluded)
+
+    @override
+    def __getitem__(self, name: str) -> BaseTool:
+        if name == FINISH_TASK_NAME:
+            return finish_task
+        if name in self._excluded:
+            raise KeyError(name)
+        return self._registry[name]
+
+    @override
+    def __iter__(self) -> Iterator[str]:
+        yield FINISH_TASK_NAME
+        for name in self._registry:
+            if name != FINISH_TASK_NAME and name not in self._excluded:
+                yield name
+
+    @override
+    def __len__(self) -> int:
+        return sum(1 for _ in self)
+
+    @override
+    def items(self) -> ItemsView[str, BaseTool]:
+        """Return every pair from one read of the registry: it rebuilds itself on each lookup by name."""
+        tools = {name: tool for name, tool in self._registry.items() if name not in self._excluded}
+        tools[FINISH_TASK_NAME] = finish_task
+        return tools.items()
 
 
 def _cache_key(
@@ -104,10 +142,7 @@ async def _build_spawn_graph(
     # ``excluded_tool_names`` always contains spawn_subagent (SubagentMiddleware
     # adds it), so a spawned subagent cannot spawn again — the middleware stack
     # below is built with SubagentStackOptions(enabled=False) for the same reason.
-    scoped_tools: dict[str, BaseTool] = {
-        name: tool for name, tool in registry.items() if name not in excluded_tool_names
-    }
-    scoped_tools[FINISH_TASK_NAME] = finish_task
+    scoped_tools = _SpawnTools(registry, excluded_tool_names)
 
     kwargs: dict[str, Any] = {
         "llm": llm,
@@ -124,7 +159,7 @@ async def _build_spawn_graph(
         build_create_agent_tool_kwargs(
             runtime,
             tool_space=tool_space,
-            bindable_tool_names=set(scoped_tools.keys()),
+            bindable_tool_names=scoped_tools.keys(),
         )
     )
 

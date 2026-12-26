@@ -1,97 +1,47 @@
-"use client";
-
-import { Tooltip } from "@heroui/react";
 import { TwitterIcon } from "@shared/cards/brand-icons";
-import Image from "next/image";
 import Link from "next/link";
 import { DiscordIcon, Github, WhatsappIcon } from "@/components/shared/icons";
 import { siteConfig } from "@/lib/seo";
 
 import GetStartedButton from "../shared/GetStartedButton";
-import { TextSoftBlurIn } from "../shared/TextSoftBlurIn";
 
 const SOCIAL_LINKS = [
-  {
-    href: siteConfig.links.twitter,
-    ariaLabel: "GAIA on X",
-    icon: <TwitterIcon width={20} height={20} aria-hidden="true" />,
-    label: "Twitter",
-  },
+  { href: siteConfig.links.twitter, label: "GAIA on X", Icon: TwitterIcon },
   {
     href: siteConfig.links.whatsapp,
-    ariaLabel: "GAIA on WhatsApp",
-    icon: <WhatsappIcon width={20} height={20} aria-hidden="true" />,
-    label: "WhatsApp",
+    label: "GAIA on WhatsApp",
+    Icon: WhatsappIcon,
   },
   {
     href: siteConfig.links.discord,
-    ariaLabel: "GAIA on Discord",
-    icon: <DiscordIcon width={20} height={20} aria-hidden="true" />,
-    label: "Discord",
+    label: "GAIA on Discord",
+    Icon: DiscordIcon,
   },
-  {
-    href: siteConfig.links.repo,
-    ariaLabel: "GAIA on GitHub",
-    icon: <Github width={20} height={20} aria-hidden="true" />,
-    label: "GitHub",
-  },
+  { href: siteConfig.links.repo, label: "GAIA on GitHub", Icon: Github },
 ];
 
-export default function FinalSection({
-  showSocials = true,
-}: Readonly<{
-  showSocials?: boolean;
-}>) {
+/** The end of every page: no picture of its own, as the footer's valley begins under it and lights it from behind. */
+export default function FinalSection() {
   return (
-    <div className="relative w-full px-4 py-10 sm:px-6 sm:py-14">
-      <div className="on-media relative mx-auto flex min-h-110 w-full max-w-7xl flex-col items-center justify-center gap-4 overflow-hidden rounded-4xl px-4 py-20 sm:min-h-130 sm:px-6">
-        <Image
-          src="/images/wallpapers/creation_of_adam.webp"
-          alt=""
-          width={1672}
-          height={941}
-          sizes="100vw"
-          className="absolute inset-0 z-0 h-full w-full object-cover object-center"
-        />
-        {/* Legibility scrim over the Earth photo. */}
-        <div className="pointer-events-none absolute inset-0 z-10 bg-scrim/30" />
-        {/* Soft outline in the design language — slightly thick, low opacity. */}
-        <div className="pointer-events-none absolute inset-0 z-30 rounded-4xl border-2 border-line" />
-
-        <div className="relative z-20 flex w-full max-w-5xl flex-col items-center justify-center gap-4 text-center">
-          <TextSoftBlurIn
-            text="Stop doing everything yourself"
-            as="h2"
-            className="z-10 px-2 text-center text-display leading-display font-serif font-normal tracking-tight text-ink-strong md:text-6xl"
-            gradient="var(--gradient-on-dark)"
-          />
-
-          <p className="z-1 mb-3 max-w-sm px-4 text-base leading-6 font-light text-ink sm:mb-6 sm:max-w-(--breakpoint-md) sm:px-0 sm:text-xl sm:leading-7 md:text-2xl">
-            Join thousands of professionals who gave their grunt work to GAIA.
-          </p>
-
-          <GetStartedButton size="large" text="Get Started" />
-
-          {showSocials && (
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-ink-body sm:mt-6 max-[700px]:hidden">
-              {SOCIAL_LINKS.map(({ href, ariaLabel, icon, label }) => (
-                <Tooltip key={href}>
-                  <Tooltip.Trigger aria-label={ariaLabel}>
-                    <Link
-                      href={href}
-                      aria-label={ariaLabel}
-                      className="flex justify-center p-1 transition hover:scale-110 hover:text-ink-strong"
-                    >
-                      {icon}
-                    </Link>
-                  </Tooltip.Trigger>
-                  <Tooltip.Content placement="bottom">{label}</Tooltip.Content>
-                </Tooltip>
-              ))}
-            </div>
-          )}
-        </div>
+    <section className="flex flex-col items-center px-6 pt-36 pb-10 text-center sm:pt-44">
+      <h2 className="title-page">Stop doing everything yourself</h2>
+      <p className="mt-5 mb-8 text-balance text-lg text-ink-muted sm:text-xl">
+        Join thousands of professionals who gave their grunt work to GAIA.
+      </p>
+      <GetStartedButton size="lg" text="Get Started" />
+      <div className="mt-7 flex items-center gap-5 text-ink-muted">
+        {SOCIAL_LINKS.map(({ href, label, Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            title={label}
+            aria-label={label}
+            className="-m-1.5 p-1.5 transition-colors hover:text-ink-strong"
+          >
+            <Icon width={20} height={20} aria-hidden="true" />
+          </Link>
+        ))}
       </div>
-    </div>
+    </section>
   );
 }

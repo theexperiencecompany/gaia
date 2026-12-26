@@ -224,6 +224,11 @@ class Notice(_Entry):
     links: tuple[NoticeLink, ...] = ()
 
 
+def work_entry_id(task_id: str) -> str:
+    """Return the id a task's WorkStarted is logged under."""
+    return f"work:{task_id}"
+
+
 class WorkStarted(_Entry):
     """Background work dispatched for the inputs through cause_through."""
 
@@ -329,6 +334,13 @@ class WorkFinished(_Entry):
         """Return whether the run ended leaving its proposals to the user, so its approvals still wait."""
         return self.continued_by_decision and self.outcome is WorkOutcome.DONE
 
+    @property
+    def shown_to_model(self) -> bool:
+        """Return whether the result says anything: stopped work, and work that delivered its own result, do not."""
+        if self.outcome is WorkOutcome.CANCELLED:
+            return False
+        return bool(self.report or self.note) or not self.nothing_for_user
+
 
 class WaitMet(_Entry):
     """The user did what this conversation's work was waiting on; it wakes the step like a message."""
@@ -363,6 +375,11 @@ class Reply(_Entry):
     imported: bool = False
     # Bumped on each in-place fill; a client applies an update only when it is newer.
     revision: int = Field(default=0, ge=0)
+
+    @property
+    def run_id(self) -> str:
+        """Return the attempt that wrote it; each later reply of one attempt adds a number to the attempt's id."""
+        return self.attempt_id.partition("/")[0]
 
 
 _MAY_ANSWER_NOTHING = frozenset({ReplyOutcome.STOPPED, ReplyOutcome.FAILED, ReplyOutcome.INTERIM})

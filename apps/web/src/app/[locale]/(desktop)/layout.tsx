@@ -1,6 +1,7 @@
 import "../../styles/app.css";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import RootProviders from "@/layouts/RootProviders";
 
 /**
  * Routes in this group are loaded exclusively by the Electron desktop
@@ -16,5 +17,5 @@ export const metadata: Metadata = {
 export default function DesktopLayout({
   children,
 }: Readonly<{ children: ReactNode }>) {
-  return <>{children}</>;
+  return <RootProviders>{children}</RootProviders>;
 }

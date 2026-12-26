@@ -56,6 +56,7 @@ export async function generateMetadata({
     title: t("category_meta_title", values),
     description: t("category_meta_description", values),
     path: glossaryCategoryPath(category.slug),
+    card: { title: category.label, pose: "reading" },
     keywords: [
       `${category.label} glossary`,
       `${category.label} terms`,

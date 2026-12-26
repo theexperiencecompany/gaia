@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { StillCard } from "@/features/auth/components/StillCard";
+import { LOGIN_PATH } from "@/features/auth/constants";
 import { currentUserQueryOptions } from "@/features/auth/hooks/useCurrentUser";
 import { setupStatusQueryOptions } from "@/features/settings/hooks/useSetupStatus";
 import { opensSetupWizard } from "@/features/setup-wizard/utils/setupWizardRoute";
@@ -66,8 +67,8 @@ export default function RedirectPage() {
             );
         }
 
-        // Redirect to login page on error
-        router.replace("/login");
+        // The sign-in card shows no toasts: it says for itself that it failed.
+        router.replace(`${LOGIN_PATH}?error=1`);
         return;
       }
 

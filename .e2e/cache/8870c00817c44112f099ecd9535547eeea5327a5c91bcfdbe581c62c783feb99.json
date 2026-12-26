@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-25T22:12:36.324Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Engineering\" in \"Founder / CEO\"",
+        "target": {
+          "role": "button",
+          "name": "Engineering",
+          "within": "Founder / CEO"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Continue\"",
+        "target": {
+          "role": "button",
+          "name": "Continue"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Inbox out of control\" in \"PRs waiting on me\"",
+        "target": {
+          "role": "button",
+          "name": "Inbox out of control",
+          "within": "PRs waiting on me"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Continue\"",
+        "target": {
+          "role": "button",
+          "name": "Continue"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Friend or colleague\"",
+        "target": {
+          "role": "button",
+          "name": "Friend or colleague"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Continue\"",
+        "target": {
+          "role": "button",
+          "name": "Continue"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/onboarding-complete.e2e.ts::onboarding%20completion::a%20fresh%20account%20runs%20the%20wizard%20to%20the%20plan%20step%20and%20reaches%20the%20Dodo%20test%20checkout",
+      "targetId": "web",
+      "instructionDigest": "9a8fd75fcbfe138fa3f6d76a4282b83dce9e77d92a1a7458ef78313dbd6cb6fc",
+      "paramsDigest": "df880281927a153dffd5a05b91da0d2a3a6b56783561d19981f8e0986debfd40",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Answered the onboarding questions: picked Engineering (profession), Inbox out of control (need), and Friend or colleague (source), pressing Continue after each. The wizard advanced to the \"Meet your GAIA\" step (heading and customization panel), where I changed nothing.",
+    "startPath": "/onboarding",
+    "endPath": "/onboarding",
+    "endAnchors": [
+      {
+        "role": "heading",
+        "name": "Meet your GAIA"
+      },
+      {
+        "text": "Give it a name and a look. You can change both whenever you like."
+      },
+      {
+        "role": "button",
+        "name": "Eyes",
+        "states": [
+          "expanded"
+        ]
+      },
+      {
+        "role": "button",
+        "name": "Normal",
+        "states": [
+          "pressed"
+        ]
+      },
+      {
+        "role": "button",
+        "name": "Pixelated"
+      },
+      {
+        "text": "Eye colour"
+      },
+      {
+        "role": "button",
+        "name": "Match the skin",
+        "states": [
+          "pressed"
+        ]
+      },
+      {
+        "role": "button",
+        "name": "White eyes"
+      }
+    ],
+    "endWaitMs": 20943,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

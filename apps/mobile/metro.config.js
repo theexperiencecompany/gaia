@@ -1,6 +1,8 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const { withUniwindConfig } = require("uniwind/metro");
+const fs = require("fs");
 const path = require("path");
+const { gunzipSync } = require("zlib");
 const {
   writeNativeTheme,
 } = require("../../libs/shared/ts/src/styles/native-theme.cjs");
@@ -16,6 +18,15 @@ writeNativeTheme(
     path.join(projectRoot, "theme.css"),
   ],
   path.join(projectRoot, "generated/theme.css"),
+);
+// The sign-in card's animation of GAIA, unpacked: the phone's player reads no packed file.
+fs.writeFileSync(
+  path.join(projectRoot, "generated/gaia.riv"),
+  gunzipSync(
+    fs.readFileSync(
+      path.join(workspaceRoot, "libs/shared/ts/src/sign-in/gaia.riv.gz"),
+    ),
+  ),
 );
 
 const config = getDefaultConfig(projectRoot);

@@ -84,7 +84,6 @@ export function LoginForm({ safeReturnUrl }: Readonly<LoginFormProps>) {
       {/* Self-host has one admin and no email recovery — surface the CLI reset path. This form only renders on local-auth instances (see login/page.tsx). */}
       <div className="flex justify-end">
         <GaiaButton
-          shape="pill"
           variant="ghost"
           size="sm"
           onPress={() => setShowResetHelp(true)}

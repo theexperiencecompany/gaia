@@ -98,6 +98,9 @@ class AiLlmCallCompleted(ServerEvent):
     budget_per_user_day: ClassVar[int] = 2500
 
     feature: Identifier
+    # An LlmJob and an LlmStep value: the work the call was for, and what it did inside it.
+    job: Identifier | None = None
+    step: Identifier | None = None
     agent_name: Identifier
     background: bool
     charge_to_budget: bool
@@ -107,10 +110,11 @@ class AiLlmCallCompleted(ServerEvent):
     input_tokens: int
     output_tokens: int
     cached_tokens: int
+    cache_write_tokens: int = 0
     reasoning_tokens: int
     total_tokens: int
     cost_usd: float
-    cost_source: Literal["provider", "table"]
+    cost_source: Literal["provider", "table", "estimated", "unpriced"]
     status: Literal["ok", "error"]
     error_family: Identifier | None = None
     finish_reason: Identifier | None = None

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-11T09:01:02.295Z",
+  "createdAt": "2026-12-26T11:35:40.396Z",
   "payload": {
     "actions": [
       {
@@ -28,7 +28,7 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Checked \"Mark Renew the passport complete\"; the todo left the active list (Inbox 2→1, Completed 0→1) while neighbor \"Book the dentist\" remains active. 1 task shown.",
+    "summary": "Checked \"Mark Renew the passport complete\" on Todos; the todo left the list, Completed went 0→1, task count 2→1, and neighbor \"Book the dentist\" remains active/unchecked.",
     "startPath": "/todos",
     "endPath": "/todos",
     "endAnchors": [
@@ -36,26 +36,14 @@
         "text": "1 task"
       },
       {
-        "role": "heading",
-        "name": "First steps"
+        "role": "button",
+        "name": "Inbox 1",
+        "text": "Inbox"
       },
       {
-        "text": "Say hi"
-      },
-      {
-        "text": "Hand GAIA its first job"
-      },
-      {
-        "text": "Connect an integration"
-      },
-      {
-        "text": "Add Gmail, Calendar or Notion"
-      },
-      {
-        "text": "Link a messaging app"
-      },
-      {
-        "text": "Chat from WhatsApp or Slack"
+        "role": "button",
+        "name": "Completed 1",
+        "text": "Completed"
       }
     ],
     "goneAnchors": [
@@ -88,7 +76,7 @@
         "name": "Renew the passport"
       }
     ],
-    "endWaitMs": 16626,
+    "endWaitMs": 14986,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",

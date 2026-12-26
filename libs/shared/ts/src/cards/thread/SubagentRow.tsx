@@ -15,6 +15,7 @@ import { surfaceVariants } from "../surface";
 import { WaitingForApprovalPill } from "./approval-marks";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import { StepRow } from "./StepRow";
+import { STEP_ICON_PX } from "./step-icon";
 import type { EnrichedSubagentGroup, StepCallbacks } from "./thread.types";
 
 function deriveSubagentSteps(
@@ -46,7 +47,7 @@ function SubagentIcon({ group }: Readonly<{ group: EnrichedSubagentGroup }>) {
     <IntegrationIcon
       integrationId={group.tool_category ?? "subagent"}
       iconUrl={group.icon_url}
-      size={21}
+      size={STEP_ICON_PX}
       showBackground
     />
   );
@@ -298,10 +299,10 @@ export function SubagentRow({
   return (
     <Box className="flex items-stretch gap-2 pb-2">
       <Box className="flex flex-col items-center self-stretch">
-        <Box className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
+        <Box className="min-h-8 min-w-7 flex items-center justify-center shrink-0">
           <SubagentIcon group={group} />
         </Box>
-        {!isLast && <Box className="w-px flex-1 bg-control min-h-4" />}
+        {!isLast && <Box className="w-px flex-1 bg-control min-h-2" />}
       </Box>
       <Box className="flex-1 min-w-0">
         {isRunning ? (

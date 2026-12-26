@@ -494,13 +494,16 @@ class Settings(BrowserHostSettings):
 
     # Email & Communication
     RESEND_API_KEY: str | None = None
-    RESEND_AUDIENCE_ID: str | None = None
     # Cloudflare Email Sending, used when EMAIL_PROVIDER=cloudflare.
     CLOUDFLARE_EMAIL_ACCOUNT_ID: str | None = None
     CLOUDFLARE_EMAIL_API_TOKEN: str | None = None
     EMAIL_UNSUBSCRIBE_SECRET: str | None = None
     # Addresses a development instance may really email; every other email it owes is dropped.
     EMAIL_TEST_RECIPIENTS: frozenset[str] = frozenset()
+    # Held by Mailroom, the founders' email dashboard; unset, broadcasts have no routes here.
+    MAILROOM_TOKEN: str | None = None
+    # Accounts a broadcast's test goes to, by address.
+    BROADCAST_TEST_RECIPIENTS: frozenset[str] = frozenset()
     # Signs single-purpose file-share grants (fetched by Composio during tool
     # execution). Dedicated secret so share tokens are domain-separated from
     # unsubscribe links.

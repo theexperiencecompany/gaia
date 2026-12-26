@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from app.agents.core.comms_ledger import Closing, attach_files, close, still_open
+from app.agents.core.comms_ledger import Closing, attach_files, close, keep_silent, still_open
 from app.constants.hil import (
     DECISION_OUTCOME,
     ApprovalDecision,
@@ -60,6 +60,7 @@ from app.services.conversation.ports import (
     Unsettled,
 )
 from app.services.conversation.reducer import amend_refusal, reduce, stamped
+from app.utils.errors import ConversationNotFoundError
 from shared.py.analytics import Dedupe
 from shared.py.analytics.context import AnalyticsContext
 from shared.py.approvals import ApprovalDecider
@@ -561,6 +562,7 @@ class ScriptedRun:
                 self._close(Closing.SILENT, owing[:-1])
             case Silent():
                 self._close(Closing.SILENT, None)
+                keep_silent({"configurable": {"comms_run": self._ledger}})
             case _:
                 self._close(Closing.ANSWERED, None)
 
@@ -893,6 +895,16 @@ class Runtime:
             tick=self.ticks.tick,
             links=TEST_FILE_LINKS,
         )
+
+    async def read_log(
+        self, conversation_id: str, *, user_id: str, ids: Sequence[str]
+    ) -> list[LoggedEntry] | None:
+        """Read entries by id as the repository does, for code that asks it past the port."""
+        try:
+            logged = await self.log.read_after(conversation_id, user_id, 0)
+        except ConversationNotFoundError:
+            return None
+        return [item for item in logged if item.entry.id in ids]
 
     async def entries(self) -> list[LoggedEntry]:
         return list(await self.log.read_after(CONVERSATION, USER, 0))

@@ -623,6 +623,31 @@ is a blanket.
 
 ---
 
+## provider-boundary
+
+**Rule:** only a provider module may build a model client or call a model
+provider's endpoint.
+
+- A chat or embedding class of a `langchain_<provider>` package is never called
+  directly, in a provider module either: build the class of the same name from
+  `app.agents.llm.recorded`. Subclassing one is for `SUBCLASSING_MODULES`.
+- A provider SDK's client (`AsyncOpenAI`, `genai.Client`, ...), a provider URL or
+  its constant, and a provider API path belong to `RAW_MODULES`.
+- A module in `RAW_MODULES` must open `recorded_call`.
+
+**Why:** the `llm_calls` row is written where the provider answers, so a caller
+cannot forget it. A client built elsewhere spends money no row records. Until
+December 2026 fold summaries, tool digests, document chunk summaries, JEV
+decisions and embeddings did exactly that: 14-41% of sampled spend.
+
+**Fix:** take a chat model from `app.agents.llm.client` (`resolve_model`,
+`init_llm`). For an API LangChain has no client for, add an operation to the raw
+module that owns the provider, inside `async with recorded_call(...)`, and call
+that. A new raw module goes in `RAW_MODULES` in the same change.
+
+**No allowlist and no baseline.** Types, exceptions and `isinstance` checks
+against a provider's classes are not findings.
+
 ## tool-dump-boundary
 
 **Rule:** every `model_dump()` call under `app/agents/tools/` must pass

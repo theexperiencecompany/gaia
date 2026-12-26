@@ -1,11 +1,11 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
-import { Clock04Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { formatDuration, formatRelativeDate } from "@shared/utils";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronRight } from "@/components/shared/icons";
 import { ShareLinkControls } from "@/features/short-links/components/ShareLinkControls";
@@ -109,15 +109,12 @@ export default function WorkflowExecutionHistory({
 
   if (executions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-8 text-center">
-        <div className="mb-3 rounded-full bg-panel p-3">
-          <Clock04Icon className="h-5 w-5 text-ink-faint" />
-        </div>
-        <p className="text-sm text-ink-muted">No executions yet</p>
-        <p className="text-xs text-ink-faint">
-          Run this workflow to see execution history
-        </p>
-      </div>
+      <EmptyState
+        size="card"
+        pose="waiting"
+        title="No runs yet"
+        description="Run this workflow and each run is kept here."
+      />
     );
   }
 

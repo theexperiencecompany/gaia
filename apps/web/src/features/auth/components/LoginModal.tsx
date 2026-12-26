@@ -2,7 +2,7 @@
 
 import { Modal } from "@heroui/react";
 import { Login02Icon } from "@icons";
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   DESKTOP_LOGIN_PATH,
   LOGIN_PATH,
@@ -81,9 +81,10 @@ function SignInButton({ onSignIn }: Readonly<{ onSignIn: () => void }>) {
   const destination = isElectron ? DESKTOP_LOGIN_PATH : LOGIN_PATH;
 
   return (
-    <RaisedButton
-      className="text-base w-full"
-      onClick={() => {
+    <GaiaButton
+      size="lg"
+      fullWidth
+      onPress={() => {
         track("navigation:cta_clicked", {
           location: "login_modal",
           destination,
@@ -95,6 +96,6 @@ function SignInButton({ onSignIn }: Readonly<{ onSignIn: () => void }>) {
     >
       <Login02Icon width={22} height={22} />
       Sign in
-    </RaisedButton>
+    </GaiaButton>
   );
 }

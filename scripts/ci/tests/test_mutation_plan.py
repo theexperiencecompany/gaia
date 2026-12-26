@@ -13,7 +13,8 @@ the module list). The script's own `matrix` subcommand — the diff filtering
 between those two — runs for real. Nothing here runs mutmut.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 import importlib.util
 import json
 import math
@@ -23,7 +24,8 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import ClassVar
+from types import ModuleType
+from typing import ClassVar, cast
 
 from github_fake import REPO, Reply, serve
 import pytest
@@ -32,6 +34,7 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PLAN_SCRIPT = REPO_ROOT / "scripts" / "ci" / "mutation.py"
 REPORT_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "mutation_report.py"
+CLASSIFIER = REPO_ROOT / "scripts" / "test" / "mutation_classify.py"
 GITHUB_LIB = REPO_ROOT / "scripts" / "ci" / "lib" / "github.py"
 
 
@@ -105,21 +108,22 @@ def harness(tmp_path: Path) -> PlanRun:
     def run(
         matrix: list[dict[str, object]],
         measured: dict[str, dict[str, float]] | None = None,
-        proofs: dict[str, dict[str, str]] | None = None,
+        proofs: dict[str, list[dict[str, object]]] | None = None,
         bounds: dict[str, dict[str, dict[str, float]]] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
         # measured: run id -> {module: seconds}, as `history` lands earlier runs' shards.
-        # proofs: run id -> {module: proof key}, the clean modules those shards proved.
+        # proofs: run id -> what each of its shards recorded, {module: its proof records}.
         history = tmp_path / "history"
         shutil.rmtree(history, ignore_errors=True)
         for run_id, durations in (measured or {}).items():
             shard = history / run_id / "mutation-durations-0"
             shard.mkdir(parents=True)
             (shard / "shard.durations.json").write_text(json.dumps(durations))
-        for run_id, proven in (proofs or {}).items():
-            shard = history / run_id / "mutation-durations-1"
-            shard.mkdir(parents=True)
-            (shard / "shard.proofs.json").write_text(json.dumps(proven))
+        for run_id, shards in (proofs or {}).items():
+            for number, proven in enumerate(shards):
+                shard = history / run_id / f"mutation-durations-1{number}"
+                shard.mkdir(parents=True)
+                (shard / "shard.proofs.json").write_text(json.dumps(proven))
         # bounds: run id -> {label: {seconds, mutants}}, the runs those shards stopped at their cap.
         for run_id, bounded in (bounds or {}).items():
             shard = history / run_id / "mutation-durations-2"
@@ -854,32 +858,45 @@ class TestAModuleOverTheBudgetIsSplitIntoParts:
 
 
 # ---------------------------------------------------------------------------
-# Reuse — a module this PR already proved clean, at the same content, is not
+# Reuse — a line of a module already proved clean, at the same content, is not
 # mutated again. #2232 changed 513 modules: about 10 hours of mutation that
 # every push repeated in full, past what 24 shards can finish, so 121 modules
-# never reached a verdict at all.
+# never reached a verdict at all. Kept per module only, the same happened to a
+# landing with 56 modules over the shard budget (17 of 21 shard hours): no one
+# shard proves a split module, so every run started those from zero.
 # ---------------------------------------------------------------------------
 
 REUSED_MODULE = "app/a.py"
 REUSED_TEST = "tests/unit/test_a.py"
+Lines = list[list[int]]
 
 
-def _sandbox_key(tmp_path: Path, entry: dict[str, object]) -> str:
-    """Compute `entry`'s proof key with the sandboxed planner's own code."""
-    spec = importlib.util.spec_from_file_location(
-        "sandbox_mutation", tmp_path / "scripts" / "ci" / "mutation.py"
-    )
+@contextmanager
+def _sandboxed(tmp_path: Path) -> Generator[ModuleType]:
+    """Load the sandboxed planner itself, for the key it computes and the records a shard writes."""
+    scripts = str(tmp_path / "scripts" / "ci")
+    spec = importlib.util.spec_from_file_location("sandbox_mutation", f"{scripts}/mutation.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     # Registered first: its dataclasses resolve their own module while they are built.
     sys.modules[spec.name] = module
-    sys.path.insert(0, str(tmp_path / "scripts" / "ci"))
+    sys.path.insert(0, scripts)
     try:
         spec.loader.exec_module(module)
+        yield module
     finally:
-        sys.path.remove(str(tmp_path / "scripts" / "ci"))
+        sys.path.remove(scripts)
         del sys.modules[spec.name]
-    return str(module.ModuleWork.from_matrix(entry).proof_key())
+
+
+def _proved(
+    tmp_path: Path, entry: dict[str, object], lines: Lines, judged: Lines | None = None
+) -> dict[str, object]:
+    """Return what a shard records of a run that found these lines clean, judged against judged."""
+    with _sandboxed(tmp_path) as planner:
+        key = planner.ModuleWork.from_matrix(entry).proof_key()
+    judged = judged or cast("Lines", entry["changed_lines"])
+    return {str(entry["module"]): [{"key": key, "judged": judged, "lines": lines}]}
 
 
 def _write(tmp_path: Path, relative: str, text: str) -> None:
@@ -888,20 +905,30 @@ def _write(tmp_path: Path, relative: str, text: str) -> None:
     path.write_text(text)
 
 
+def _reused_entry(changed: Lines, mutants: dict[int, int]) -> dict[str, object]:
+    return {
+        "module": REUSED_MODULE,
+        "testfiles": [REUSED_TEST],
+        "changed_lines": changed,
+        "mutants": sum(mutants.values()),
+        "mutant_lines": [[line, count] for line, count in mutants.items()],
+    }
+
+
 class TestReuse:
     @pytest.fixture
     def proven(self, tmp_path: Path, harness: PlanRun) -> dict[str, object]:
         _write(tmp_path, f"apps/api/{REUSED_MODULE}", "def f():\n    return 1\n")
         _write(tmp_path, f"apps/api/{REUSED_TEST}", "def test_f():\n    assert f() == 1\n")
         _write(tmp_path, "apps/api/tests/conftest.py", "")
-        return _entry(REUSED_MODULE, [REUSED_TEST], [2])
+        return _reused_entry([[2, 9]], {2: 1, 5: 1, 9: 1})
 
     def test_a_module_proven_at_the_same_content_is_not_mutated_again(
         self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
     ) -> None:
-        key = _sandbox_key(tmp_path, proven)
+        record = _proved(tmp_path, proven, [[2, 9]])
 
-        process, outputs = harness([proven], proofs={"101": {REUSED_MODULE: key}})
+        process, outputs = harness([proven], proofs={"101": [record]})
 
         assert process.returncode == 0, process.stderr
         assert outputs["count"] == "0"
@@ -910,22 +937,96 @@ class TestReuse:
     def test_a_reused_proof_is_carried_into_this_runs_artifact(
         self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
     ) -> None:
-        key = _sandbox_key(tmp_path, proven)
+        useful, stale = _proved(tmp_path, proven, [[2, 4]]), _proved(tmp_path, proven, [[5, 9]])
+        cast("list[dict[str, object]]", stale[REUSED_MODULE])[0]["key"] = "0" * 64
 
-        harness([proven], proofs={"101": {REUSED_MODULE: key}})
+        harness([proven], proofs={"101": [useful, stale]})
+
+        assert json.loads((tmp_path / "carried.proofs.json").read_text()) == useful
+
+    def test_a_proof_several_runs_carried_is_carried_on_once(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        """Every plan republished each run's copy, so one proof multiplied by the runs read, every run."""
+        one, other = _proved(tmp_path, proven, [[2, 4]]), _proved(tmp_path, proven, [[5, 9]])
+
+        harness([proven], proofs={"101": [one, other], "205": [one], "309": [one, other]})
 
         carried = json.loads((tmp_path / "carried.proofs.json").read_text())
-        assert carried == {REUSED_MODULE: key}
+        records = cast("list[dict[str, object]]", carried[REUSED_MODULE])
+        assert sorted(json.dumps(r["lines"]) for r in records) == ["[[2, 4]]", "[[5, 9]]"]
 
     def test_only_the_unproven_modules_are_planned(
         self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
     ) -> None:
-        key = _sandbox_key(tmp_path, proven)
+        record = _proved(tmp_path, proven, [[2, 9]])
         fresh = _entry("app/b.py", [UNIT_TEST], [1])
 
-        _, outputs = harness([proven, fresh], proofs={"101": {REUSED_MODULE: key}})
+        _, outputs = harness([proven, fresh], proofs={"101": [record]})
 
         assert [[m["module"] for m in group] for group in _groups(outputs)] == [["app/b.py"]]
+
+    def test_only_the_unproven_lines_are_planned_and_judged_against_every_changed_line(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        record = _proved(tmp_path, proven, [[2, 4], [9, 9]])
+
+        process, outputs = harness([proven], proofs={"101": [record]})
+
+        ((rest,),) = _groups(outputs)
+        assert (rest["scope"], rest["part"], rest["ranges"]) == ("[[5,8]]", "1/1", "[[2,9]]")
+        with _sandboxed(tmp_path) as planner:
+            assert planner.ModuleWork.from_group(rest).is_rest
+        assert rest["mutants"] == "1"
+        assert f"{REUSED_MODULE}: 4 of 8 changed lines left" in process.stdout
+
+    @pytest.mark.parametrize("runs", [("101", "101"), ("101", "205")], ids=["one run", "two runs"])
+    def test_what_two_shards_proved_of_one_module_counts_together(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object], runs: tuple[str, str]
+    ) -> None:
+        proofs: dict[str, list[dict[str, object]]] = {}
+        for run, lines in zip(runs, ([[2, 5]], [[6, 9]]), strict=True):
+            proofs.setdefault(run, []).append(_proved(tmp_path, proven, lines))
+
+        _, outputs = harness([proven], proofs=proofs)
+
+        assert outputs["count"] == "0"
+
+    def test_pieces_cut_elsewhere_next_time_keep_the_lines_already_proven(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        """Pieces follow measured speeds, so the next plan cuts the same module at other lines."""
+        budget = int((SHARD_BUDGET_SECONDS - OVERHEAD) / UNIT_RATE)
+        big = _reused_entry([[10, 17]], dict.fromkeys(range(10, 18), budget // 2))
+        _, first = harness([big])
+        cut = [json.loads(p["scope"]) for group in _groups(first) for p in group]
+        assert sorted(cut) == [[[10, 11]], [[12, 13]], [[14, 15]], [[16, 17]]]
+
+        slower = {f"{REUSED_MODULE} (part 1/4)": {"seconds": 1075, "mutants": budget}}
+        record = _proved(tmp_path, big, [[12, 13]])
+        _, second = harness([big], proofs={"101": [record]}, bounds={"101": slower})
+
+        again = [json.loads(p["scope"]) for group in _groups(second) for p in group]
+        assert sorted(again) == [
+            [[10, 10]],
+            [[11, 11]],
+            [[14, 14]],
+            [[15, 15]],
+            [[16, 16]],
+            [[17, 17]],
+        ]
+
+    def test_a_module_measured_whole_costs_only_its_share_for_the_lines_left(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        record = _proved(tmp_path, proven, [[2, 5]])
+
+        _, outputs = harness(
+            [proven], {"101": {REUSED_MODULE: OVERHEAD + 90.0}}, proofs={"101": [record]}
+        )
+
+        ((rest,),) = _groups(outputs)
+        assert float(rest["seconds"]) == OVERHEAD + 30.0
 
     @pytest.mark.parametrize(
         "changed",
@@ -942,35 +1043,94 @@ class TestReuse:
             "apps/api/tests/hypothesis_profiles.py",
         ],
     )
-    def test_a_change_to_anything_the_proof_rests_on_mutates_it_again(
+    def test_a_change_to_anything_the_proof_rests_on_mutates_every_line_again(
         self, tmp_path: Path, harness: PlanRun, proven: dict[str, object], changed: str
     ) -> None:
-        key = _sandbox_key(tmp_path, proven)
+        record = _proved(tmp_path, proven, [[2, 4]])
         target = tmp_path / changed
         _write(tmp_path, changed, (target.read_text() if target.exists() else "") + "\n# edit\n")
 
-        _, outputs = harness([proven], proofs={"101": {REUSED_MODULE: key}})
+        _, outputs = harness([proven], proofs={"101": [record]})
 
-        assert outputs["count"] == "1"
+        ((whole,),) = _groups(outputs)
+        assert "scope" not in whole
 
-    def test_new_changed_lines_in_a_proven_module_mutate_it_again(
+    def test_a_diff_that_grew_mutates_the_proven_lines_again(
         self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
     ) -> None:
-        key = _sandbox_key(tmp_path, proven)
+        """A mutant is made by the line it starts on and judged by the line that differs.
 
-        _, outputs = harness(
-            [_entry(REUSED_MODULE, [REUSED_TEST], [1, 2])], proofs={"101": {REUSED_MODULE: key}}
+        Clean on line 2 while line 3 was not this diff's says nothing once line 3 is.
+        """
+        record = _proved(tmp_path, proven, [[2, 2], [4, 9]], judged=[[2, 2], [4, 9]])
+
+        _, outputs = harness([proven], proofs={"101": [record]})
+
+        ((whole,),) = _groups(outputs)
+        assert (whole["ranges"], "scope" in whole) == ("[[2,9]]", False)
+
+    def test_a_survivor_that_was_not_the_diffs_shows_once_the_base_moves(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        """The call starts on line 2, and the argument no test notices is on line 3."""
+        call = "    return send(\n        {}=1,\n    )\n"
+        mutated = (
+            "mutants_x_f__mutmut = {}\n"
+            f"def x_f__mutmut_orig():\n{call.format('retries')}"
+            f"def x_f__mutmut_1():\n{call.format('XXretriesXX')}"
+            "mutants_x_f__mutmut['_mutmut_orig'] = x_f__mutmut_orig\n"
+            "mutants_x_f__mutmut['x_f__mutmut_1'] = x_f__mutmut_1\n"
         )
+        for root, source in (("apps/api", None), ("work", None), ("work/mutants", mutated)):
+            source = source or f"def f():\n{call.format('retries')}"
+            _write(tmp_path, f"{root}/{REUSED_MODULE}", source)
 
-        assert outputs["count"] == "1"
+        def judged(ranges: str) -> str:
+            survivor = "app.a.x_f__mutmut_1: survived"
+            return subprocess.run(
+                [sys.executable, CLASSIFIER, survivor, tmp_path / "work", ranges, REUSED_MODULE],
+                capture_output=True,
+                text=True,
+                check=False,
+            ).stdout.strip()
+
+        before = _reused_entry([[2, 2]], {2: 1})
+        assert judged("[[2,2]]") == "UNCHANGED:3"
+        record = _proved(tmp_path, before, [[2, 2]])
+        _, outputs = harness([before], proofs={"101": [record]})
+        assert outputs["count"] == "0"
+
+        _, outputs = harness([_reused_entry([[2, 3]], {2: 1})], proofs={"101": [record]})
+
+        ((again,),) = _groups(outputs)
+        assert "scope" not in again
+        assert judged(again["ranges"]) == "CHANGED:3"
+
+    def test_a_diff_that_shrank_keeps_its_proven_lines(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        record = _proved(tmp_path, proven, [[1, 5]], judged=[[1, 20]])
+
+        _, outputs = harness([proven], proofs={"101": [record]})
+
+        ((rest,),) = _groups(outputs)
+        assert rest["scope"] == "[[6,9]]"
 
     def test_a_proof_for_another_module_proves_nothing(
         self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
     ) -> None:
-        key = _sandbox_key(tmp_path, proven)
+        (records,) = _proved(tmp_path, proven, [[2, 9]]).values()
 
-        _, outputs = harness([proven], proofs={"101": {"app/other.py": key}})
+        _, outputs = harness([proven], proofs={"101": [{"app/other.py": records}]})
 
+        assert outputs["count"] == "1"
+
+    def test_a_proof_from_before_lines_were_kept_is_left_alone(
+        self, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        process, outputs = harness([proven], proofs={"101": [{REUSED_MODULE: "0" * 64}]})
+
+        assert process.returncode == 0, process.stderr
         assert outputs["count"] == "1"
 
 

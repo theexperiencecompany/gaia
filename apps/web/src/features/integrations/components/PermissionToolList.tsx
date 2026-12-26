@@ -4,6 +4,7 @@ import { InputGroup, Switch } from "@heroui/react";
 import { Search01Icon } from "@icons";
 import type { IntegrationToolEntry } from "@shared/integrations";
 import { inputVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   type IntegrationPermissions,
@@ -138,9 +139,7 @@ export const PermissionToolList = ({
       })}
 
       {visible.length === 0 && (
-        <p className="py-8 text-center text-xs text-ink-faint">
-          No tools match.
-        </p>
+        <EmptyState size="line" title="No tools match" />
       )}
     </PermissionCard>
   );

@@ -5,7 +5,7 @@ left alone: an account erased since would only make it smaller.
 """
 
 from collections.abc import Iterable
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import (
     ColumnElement,
@@ -34,6 +34,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import EntryKind
 from app.models.payment_models import PlanType, SubscriptionStatus
 from app.models.product_total_models import DailyProductTotal, DailyProductTotalUpdate
+from app.utils.timezone import utc_midnight
 
 #: A total's day, metric, plan, surface and count.
 _Total = Select[tuple[date, str, str, str, int]]
@@ -70,7 +71,7 @@ class DailyProductTotalsRepository(PostgresRepository[DailyProductTotal, DailyPr
     @unit_of_work
     async def count_day(self, day: date) -> int:
         """Count every metric of one UTC day, all or none; return how many totals were written."""
-        start = datetime.combine(day, time.min, UTC)
+        start = utc_midnight(day)
         end = start + timedelta(days=1)
         return sum(
             [

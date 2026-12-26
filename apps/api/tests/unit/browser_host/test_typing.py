@@ -12,6 +12,7 @@ from app.browser_host import typing as typing_mod, typing as typing_module
 from app.browser_host.cdp_mux import CDPTimeoutError
 from app.browser_host.elements import PAGE_ELEMENT
 from app.browser_host.gate_records import SecretDocument
+from app.browser_host.page_inspector import FOCUSED_ELEMENT_SCRIPT
 from app.browser_host.typing import NOT_A_SECRET_FIELD, FieldNotOnSiteError, type_into_focus
 from tests.browser_factories import element
 from tests.unit.browser_host.conftest import FakeMux, make_host, make_session
@@ -51,6 +52,21 @@ async def test_a_secret_is_typed_into_a_field_on_its_site_and_remembered() -> No
     assert [s for m, _, s in engine.calls if m == "Input.insertText"] == ["host-page"]
     assert session.typed_secrets == {"hunter2"}
     assert session.secret_documents == {SecretDocument("frame-1", "loader-1")}
+
+
+@pytest.mark.regression
+async def test_a_secret_replaces_what_the_field_already_holds() -> None:
+    """A second try typed the password after the first one, and the site refused both."""
+    engine = _engine(_field("https://github.com/login"))
+
+    await type_into_focus(make_host(mux=engine), make_session(mux=engine), "hunter2", "github.com")
+
+    typed_at = engine.calls.index(("Input.insertText", {"text": "hunter2"}, "host-page"))
+    assert engine.calls[typed_at - 1] == (
+        "Runtime.evaluate",
+        {"expression": f"{FOCUSED_ELEMENT_SCRIPT}.select()"},
+        "host-page",
+    )
 
 
 @pytest.mark.parametrize(
@@ -169,3 +185,28 @@ async def test_an_engine_that_stops_answering_fails_the_typing_at_its_timeout(
             await type_into_focus(make_host(mux=engine), session, "hunter2", "github.com")
 
     assert session.typed_secrets == set()
+
+
+async def test_an_engine_that_stops_answering_while_the_field_is_cleared_fails_at_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(typing_mod, "_TYPING_TIMEOUT_SECONDS", 0.01)
+    engine = _engine(_field("https://github.com/login"))
+    answer = engine.send_raw
+
+    async def send_raw(
+        method: str, params: dict[str, Any] | None = None, *, session_id: str | None = None
+    ) -> dict[str, Any]:
+        if params == {"expression": f"{FOCUSED_ELEMENT_SCRIPT}.select()"}:
+            await asyncio.Event().wait()
+        return await answer(method, params, session_id=session_id)
+
+    monkeypatch.setattr(engine, "send_raw", send_raw)
+
+    with pytest.raises(CDPTimeoutError, match=r"Runtime\.evaluate"):
+        async with asyncio.timeout(1):
+            await type_into_focus(
+                make_host(mux=engine), make_session(mux=engine), "hunter2", "github.com"
+            )
+
+    assert "Input.insertText" not in engine.methods

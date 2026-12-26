@@ -1,9 +1,5 @@
-import {
-  type Activity,
-  type MascotFiles,
-  type MascotHandle,
-  wakeMascot,
-} from "./mascot";
+import { wakeMascot } from "./mascot";
+import type { Activity, MascotFiles, MascotHandle } from "./mascot.types";
 import { FEEL, type Feel, Springs } from "./spring";
 
 /** The animated file's canvas, and the ball drawn in it. */

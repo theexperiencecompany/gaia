@@ -76,3 +76,11 @@ def test_every_mascot_picture_is_sent(tmp_path: Path) -> None:
 
     assert any("/skin/chrome/" in picture for picture in pictures)
     assert _skipped((REPO_ROOT / ".easignore").read_text(), pictures, tmp_path) == []
+
+
+def test_the_animation_the_build_unpacks_is_sent(tmp_path: Path) -> None:
+    """metro.config.js makes the phone's animation from it, so no build works without it."""
+    packed = "libs/shared/ts/src/sign-in/gaia.riv.gz"
+
+    assert (REPO_ROOT / packed).exists()
+    assert _skipped((REPO_ROOT / ".easignore").read_text(), [packed], tmp_path) == []

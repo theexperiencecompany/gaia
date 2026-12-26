@@ -256,8 +256,8 @@ class TestDocumentShell:
         families = re.findall(r"@font-face\{font-family:'([^']+)'", faces)
 
         assert families == [
-            "Aeonik Extended",
-            "Aeonik Extended",
+            "GAIA Soft",
+            "GAIA Soft",
             "TeX Gyre Heros",
             "TeX Gyre Heros",
             "TeX Gyre Heros",

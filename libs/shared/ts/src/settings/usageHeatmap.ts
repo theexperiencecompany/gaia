@@ -60,14 +60,22 @@ export function heatmapWeeks({ days }: UsageActivity): {
   return { weeks, max: Math.max(1, ...days.map((d) => d.count)) };
 }
 
-/** The month to write above a week: its name where a new one starts. */
+/** Fewer weeks than this and a month's name runs into the next one's on a phone. */
+const NAMED_FROM_WEEKS = 4;
+
+/** The month to write above a week: its name where a new one starts, unless the first is only its end. */
 export function monthAbove(
   weeks: readonly HeatmapCell[][],
   index: number,
 ): string {
   const monthOf = (week: HeatmapCell[]) => week[0].date.slice(0, 7);
+  const month = monthOf(weeks[index]);
   const isNew =
-    index === 0 || monthOf(weeks[index]) !== monthOf(weeks[index - 1]);
+    index === 0
+      ? weeks
+          .slice(0, NAMED_FROM_WEEKS)
+          .every((week) => monthOf(week) === month)
+      : month !== monthOf(weeks[index - 1]);
   return isNew ? formatDateUTC(weeks[index][0].date, "month") : "";
 }
 

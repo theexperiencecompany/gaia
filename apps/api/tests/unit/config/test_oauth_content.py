@@ -28,3 +28,19 @@ def _copy(integration_id: str) -> list[str]:
 )
 def test_copy_claims_no_trigger_the_integration_lacks(integration_id: str) -> None:
     assert [text for text in _copy(integration_id) if TRIGGER_CLAIM.search(text)] == []
+
+
+#: The act of looking something up, never a thing with a like name ("organizing to-do lists").
+_LOOKS_UP = re.compile(
+    r"\b(read|search|find|view|query|check|list|brows|fetch|receiv)ing\b|\bsearches\b"
+)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("integration_id", "capabilities"),
+    [(i.id, i.subagent_config.capabilities) for i in OAUTH_INTEGRATIONS if i.subagent_config],
+)
+def test_an_apps_description_says_what_it_reads(integration_id: str, capabilities: str) -> None:
+    """The chat agent takes the description for all the app can do: one that only writes is never asked."""
+    assert _LOOKS_UP.search(capabilities), integration_id

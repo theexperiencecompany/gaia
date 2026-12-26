@@ -9,6 +9,7 @@ import {
   getMarketplacePath,
   getNativeIntegrations,
   getPublicIntegration,
+  marketplaceSlugsToPrerender,
 } from "./serverMarketplaceApi";
 
 const SLUGS = ["gmail", "slack", "notion", "github", "linear"];
@@ -67,8 +68,63 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe("marketplaceSlugsToPrerender", () => {
+  const CATALOG_SIZE = 200;
+
+  function stubCatalog(): void {
+    const integrations = Array.from({ length: CATALOG_SIZE }, (_, index) => ({
+      ...NATIVE_CONFIG.integrations[0],
+      id: `app${index}`,
+      slug: `app${index}`,
+    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: Request) =>
+        Response.json(
+          input.url.includes("/integrations/config")
+            ? { integrations }
+            : {
+                // The first shares its page with a native integration.
+                integrations: [{ slug: "app0" }, { slug: "my_tool" }],
+                total: 2,
+                has_more: false,
+              },
+        ),
+      ),
+    );
+  }
+
+  it("is every integration for a build that presents the API token", async () => {
+    vi.stubEnv("INTERNAL_API_TOKEN", "t0ken");
+    stubCatalog();
+
+    const slugs = await marketplaceSlugsToPrerender();
+
+    expect(slugs).toHaveLength(CATALOG_SIZE + 1);
+    expect(slugs.at(-1)).toBe("my-tool");
+  });
+
+  it("is a few for a build without it, which spends its address's share of the live API", async () => {
+    vi.stubEnv("INTERNAL_API_TOKEN", "");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    stubCatalog();
+
+    expect(await marketplaceSlugsToPrerender()).toEqual([
+      "app0",
+      "app1",
+      "app2",
+      "app3",
+      "app4",
+    ]);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("INTERNAL_API_TOKEN"),
+    );
+  });
 });
 
 describe("marketplace reads during the build", () => {

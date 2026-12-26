@@ -72,9 +72,9 @@ function ContactRequestForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-6" {...formProps}>
+    <form onSubmit={onSubmit} className="grid gap-4" {...formProps}>
       {isVisitor && (
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             className={fieldVariants({ labelPlacement: "inside" })}
             type="email"
@@ -172,7 +172,7 @@ function ContactRequestForm({
           <Turnstile
             ref={visitor.turnstileRef}
             siteKey={TURNSTILE_SITE_KEY}
-            options={{ appearance: "interaction-only", theme: "dark" }}
+            options={{ appearance: "interaction-only", theme: "auto" }}
             onError={visitor.onVerificationError}
             onSuccess={visitor.onVerified}
           />
@@ -187,7 +187,7 @@ function ContactRequestForm({
         </p>
       )}
 
-      <div className="flex justify-end">
+      <div className="mt-2 flex">
         <GaiaButton
           type="submit"
           isDisabled={isSubmitting || (isVisitor && !TURNSTILE_SITE_KEY)}

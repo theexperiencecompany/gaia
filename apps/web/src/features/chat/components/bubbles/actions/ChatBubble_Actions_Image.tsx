@@ -72,7 +72,6 @@ export default function ChatBubble_Actions_Image({
         <GaiaButton
           aria-label={fullWidth ? undefined : "Download image"}
           className="h-fit w-fit"
-          shape={fullWidth ? "sm" : "default"}
           isIconOnly={!fullWidth}
           style={{ minWidth: "22px" }}
           variant={fullWidth ? "primary" : "text"}
@@ -81,7 +80,7 @@ export default function ChatBubble_Actions_Image({
           onPress={downloadFromSrc}
         >
           <DownloadSquare01Icon className={`cursor-pointer`} height="22" />
-          <span className="text-on-bright">{fullWidth ? "Download" : ""}</span>
+          {fullWidth && "Download"}
         </GaiaButton>
         <Tooltip.Content
           className={overlayVariants({

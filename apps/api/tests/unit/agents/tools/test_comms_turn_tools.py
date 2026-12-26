@@ -2,7 +2,7 @@ from collections.abc import Iterator
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import ToolException
+from langchain_core.tools import BaseTool, ToolException
 import pytest
 
 from app.agents.core.comms_ledger import (
@@ -12,6 +12,7 @@ from app.agents.core.comms_ledger import (
     close_ledger,
     drain,
     open_ledger,
+    owed_results,
     peek_attached,
     still_open,
 )
@@ -199,6 +200,23 @@ async def test_naming_a_message_not_open_answers_the_model_instead_of_raising(
         "name messages still open in this conversation (open now: #1, #2, #3); not open: #9"
     )
     assert set(still_open(RUN)) == {1, 2, 3}
+
+
+@pytest.mark.parametrize(("closer", "still_owed"), [(stay_silent, False), (answered, True)])
+async def test_only_staying_silent_gives_up_on_telling_a_result(
+    closer: BaseTool, still_owed: bool
+) -> None:
+    open_ledger("result-run", {}, [7])
+    config: RunnableConfig = {"configurable": {"comms_run": "result-run"}}
+    said = [asked(1), AIMessage(content="on it")]
+    args: dict[str, object] = (
+        {"message_ids": [1], "messages": said} if still_owed else {"reason": "nothing new"}
+    )
+    try:
+        await tool_coroutine(closer, str)(config=config, **args)
+        assert bool(owed_results("result-run")) is still_owed
+    finally:
+        close_ledger("result-run")
 
 
 def test_a_reaction_beside_answered_decides_how_the_turn_ends() -> None:

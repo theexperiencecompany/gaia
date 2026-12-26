@@ -61,7 +61,7 @@ describe("the year as weeks", () => {
   it("names a month only over the week it starts in", () => {
     const { weeks } = heatmapWeeks(activity(40));
     expect(weeks.map((_, index) => monthAbove(weeks, index))).toEqual([
-      "Nov",
+      "",
       "Dec",
       "",
       "",
@@ -70,6 +70,18 @@ describe("the year as weeks", () => {
       "",
     ]);
   });
+
+  it.each([
+    [3, ""],
+    [4, "Dec"],
+  ])(
+    "with %i weeks of the first month, writes %j above it",
+    (weeksIn, name) => {
+      const { weeks } = heatmapWeeks(activity(60));
+      // From the first Sunday in December; January starts four weeks on.
+      expect(monthAbove(weeks.slice(5 - weeksIn), 0)).toBe(name);
+    },
+  );
 
   it("is no picture under two weeks", () => {
     expect(heatmapWeeks(activity(13)).weeks).toEqual([]);

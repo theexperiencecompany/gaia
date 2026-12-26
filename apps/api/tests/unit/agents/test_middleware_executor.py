@@ -29,6 +29,7 @@ from langchain_core.messages import (
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langchain_google_genai.chat_models import _parse_chat_history
+from langgraph.store.memory import InMemoryStore
 import pytest
 
 from app.agents.middleware.executor import (
@@ -41,7 +42,7 @@ from app.agents.middleware.executor import (
 )
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
-from app.agents.middleware.runtime_adapter import BigtoolToolRuntime
+from app.agents.middleware.runtime_adapter import BigtoolRuntime, BigtoolToolRuntime
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.override.langgraph_bigtool.utils import State
 from shared.py.analytics import UserId
@@ -295,6 +296,23 @@ class TestMiddlewareExecutorInit:
 
 
 class TestExecuteBeforeModel:
+    async def test_a_middleware_is_handed_the_runs_config_and_store(self) -> None:
+        """A fold archives by the config's user."""
+        seen: list[BigtoolRuntime] = []
+
+        class _Keeps(AgentMiddleware[Any, Any]):
+            async def abefore_model(self, state: Any, runtime: Any) -> None:
+                seen.append(runtime)
+
+        config = _make_config(user_id="u1")
+        store = InMemoryStore()
+
+        await MiddlewareExecutor([_Keeps()]).execute_before_model(_make_state(), config, store)
+
+        (runtime,) = seen
+        assert runtime.config == config
+        assert runtime.store is store
+
     @patch(
         "app.agents.middleware.executor.BigtoolRuntime.from_graph_context",
         return_value=MagicMock(),

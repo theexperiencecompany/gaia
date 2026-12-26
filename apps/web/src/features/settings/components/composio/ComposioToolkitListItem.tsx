@@ -34,7 +34,7 @@ export function ComposioToolkitListItem({
 
   return (
     <GaiaButton
-      variant={isSelected ? "secondary" : "ghost"}
+      variant={isSelected ? "default-soft" : "ghost"}
       size="sm"
       className="h-auto w-full shrink-0 justify-start gap-3 text-left"
       onPress={() => onSelect(toolkit.slug)}

@@ -29,6 +29,11 @@ class Crashed:
     error: Exception
 
 
+@dataclass(frozen=True)
+class MovedOn:
+    """The run's answer settled, and the step has something newer to do than wait for its suggestions."""
+
+
 @dataclass
 class Pump:
     """The run's event stream with at most one pull in flight across ticks."""
@@ -37,7 +42,7 @@ class Pump:
     pending: asyncio.Task[RunEvent] | None = None
 
 
-Ending = Verdict | Finished | Crashed
+Ending = Verdict | Finished | Crashed | MovedOn
 _Signal = RunEvent | Tick | Crashed
 
 

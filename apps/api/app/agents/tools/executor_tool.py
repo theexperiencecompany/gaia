@@ -109,7 +109,9 @@ async def call_executor(
     tool_call_id: Annotated[str, InjectedToolCallId],
     task: Annotated[
         str,
-        "The task to execute - describe what needs to be done",
+        "The task to execute - describe what needs to be done. Never add a limit the user did "
+        "not say: 'who do I need to reply to today?' and 'who is waiting on me today?' say "
+        "when they act, not when the mail came.",
     ],
     for_messages: Annotated[
         list[int],
@@ -130,8 +132,9 @@ async def call_executor(
     ],
     time_horizon: Annotated[
         TimeHorizon,
-        "one_shot (done in this run), deadline (must happen by a date) or ongoing "
-        "(needs attention over days). Deadline and ongoing work must leave a "
+        "one_shot (done in this run; something set up to repeat by itself counts: an event "
+        "every Tuesday, a daily reminder), deadline (must happen by a date) or ongoing "
+        "(needs GAIA's attention over days). Deadline and ongoing work must leave a "
         "follow-up that wakes on its own.",
     ],
     defaults_assumed: Annotated[
@@ -152,6 +155,12 @@ async def call_executor(
         list[str] | None,
         "With answer_words: every part of the same message that asks for something new, copied "
         "exactly, such as 'add Dune 3 to my calendar'. Those words never answer the question.",
+    ] = None,
+    integration_ids: Annotated[
+        list[str] | None,
+        "The apps the task works in, so the executor starts holding their tools: each by its id "
+        "in your connected integrations (['gmail', 'googlecalendar']), 'todos' for the user's "
+        "own todo list, 'reminders' for a reminder. Omit any you are not sure it needs.",
     ] = None,
     active_todo_id: Annotated[
         str | None,
@@ -180,6 +189,8 @@ async def call_executor(
     configurable: AgentConfigurable = {**base_configurable}
     if active_todo_id:
         configurable["active_todo_id"] = active_todo_id
+    if integration_ids:
+        configurable["integration_ids"] = integration_ids
     conversation_id = configurable.get("thread_id", "")
 
     if not conversation_id:
@@ -375,7 +386,11 @@ async def _dispatch_executor(
                 handoff=handoff,
             ):
                 return _NOT_STARTED_STOPPED
-            await ExecutorInbox(conversation_id).append(task_id, task)
+            # The live run is past its opening step, so it activates these itself.
+            needs = ", ".join(configurable.get("integration_ids") or [])
+            await ExecutorInbox(conversation_id).append(
+                task_id, f"{task}\n\nIntegrations it needs: {needs}" if needs else task
+            )
             log.info(
                 f"{LogTag.TOOL} Executor busy — task handed to the live run",
                 task_id=task_id,
@@ -445,8 +460,7 @@ async def cancel_executor(
     config: RunnableConfig,
     task_ids: Annotated[
         list[str],
-        "Ids to cancel: task_ids of this chat, or ids of work listed as running outside it. "
-        "Empty list = cancel ALL of this chat's work (running + pending), nothing outside it.",
+        "task_ids of this chat, or ids of work listed as running outside it. Empty = all of this chat's.",
     ] = [],  # noqa: B006 -- empty default is the cancel-all sentinel; list is never mutated
     message: Annotated[
         str | None,
@@ -455,31 +469,19 @@ async def cancel_executor(
         "stop, so prefer this over a separate call_executor for a redirect.",
     ] = None,
 ) -> str:
-    """Cancel background executor tasks by their task_ids, or work running outside this chat by its id.
+    """Cancel this chat's background work by task_id, or work running outside this chat by its id.
 
-    task_ids behavior:
-    - Empty list [] = cancel EVERYTHING in this chat (running task + all queued).
-      Use for: "stop everything", "cancel all", or generic "stop that".
-    - Specific task_ids = cancel only those (running or pending), keep rest.
-      Use for: "cancel the search task" / "stop the second one".
-      Match user intent to task_ids from call_executor responses in
-      conversation history (e.g. "Handed to the executor (task_id: abc-123)").
-    - An id from the list of what runs outside this chat (a workflow run, a to-do
-      run, another chat's work) = stop that run and everything else in its chat.
-      When several could be the one they mean, ask which, by name and start time.
-      When nothing matches, the answer lists what is running outside this chat now.
+    Only when the user EXPLICITLY asks to stop, cancel or abort ("stop that", "kill that
+    task", "don't do that anymore"). Never because they changed the subject, asked something
+    new, or said "nevermind" about a NEW request.
 
-    For a redirect ("stop that, do X instead") pass ``message="X"``. The stop
-    and the new instruction reach the executor together, so it cannot resume the
-    abandoned task before hearing what to do instead.
-
-    CRITICAL: NEVER use this tool unless the user EXPLICITLY asks to stop,
-    cancel, or abort. Valid triggers: "stop that", "cancel it", "abort",
-    "kill that task", "don't do that anymore", "cancel the X task".
-
-    DO NOT use if the user is just changing the subject, asking a new
-    question, or saying "nevermind" about a NEW request. Only the USER
-    decides to cancel.
+    - [] stops EVERYTHING in this chat, running and queued: "stop everything", a generic "stop that".
+    - Named task_ids stop only those: "stop the second one". Match what they mean to the ids
+      call_executor answered with, e.g. "Handed to the executor (task_id: abc-123)".
+    - An id from the list of what runs outside this chat (a workflow run, a to-do run, another
+      chat's work) stops that run and everything else in its chat. When several could be the
+      one they mean, ask which, by name and start time. When nothing matches, the answer lists
+      what is running outside this chat now.
     """
     configurable: AgentConfigurable = agent_configurable(config)
     conversation_id = configurable.get("thread_id", "")

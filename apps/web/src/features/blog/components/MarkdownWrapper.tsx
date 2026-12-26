@@ -63,7 +63,7 @@ const BLOG_MARKDOWN: Components = {
   h1: ({ children, ...props }) => (
     <h1
       id={headingId(children)}
-      className="mt-14 mb-5 text-5xl font-semibold tracking-tight text-ink scroll-mt-28"
+      className="title-page mt-14 mb-5 scroll-mt-28"
       {...props}
     >
       {children}
@@ -72,7 +72,7 @@ const BLOG_MARKDOWN: Components = {
   h2: ({ children, ...props }) => (
     <h2
       id={headingId(children)}
-      className="mt-12 mb-4 text-4xl font-semibold tracking-tight text-ink scroll-mt-28"
+      className="title-section mt-12 mb-4 scroll-mt-28"
       {...props}
     >
       {children}

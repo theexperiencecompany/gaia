@@ -63,8 +63,6 @@ async def cloudflare(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[respx.Rou
         type(settings), "deployment", replace(settings.deployment, emails_anyone=True)
     )
     monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "unit-test-secret")
-    # The marketing list is Resend's whoever sends, and its SDK is not behind respx.
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", None)
     get_email_provider.cache_clear()
     with respx.mock:
         yield respx.post(SEND_URL).mock(return_value=ACCEPTED)
@@ -286,28 +284,22 @@ async def test_a_restored_person_hears_no_more_of_the_deletion_and_gets_their_us
     pg_engine: AsyncEngine, cloudflare: respx.Route, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", "s" * 32)
-    monkeypatch.setattr(settings, "RESEND_AUDIENCE_ID", "aud")
-    monkeypatch.setattr(settings, "RESEND_API_KEY", "resend")
     user = await person_to_erase(pg_engine, subscribed=False)
     cloudflare.side_effect = [THROTTLED]
-    with patch("app.services.email.providers.resend_provider.resend.Contacts") as contacts:
-        await _lock(user)
-        await drain_outbox()
-        assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}
-        cloudflare.side_effect = None
-        await lifecycle.restore_account(user.id)
+    await _lock(user)
+    await drain_outbox()
+    assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}
+    cloudflare.side_effect = None
+    await lifecycle.restore_account(user.id)
 
-        await send_pro_subscription_email(
-            "Gone", user.email, user_id=user.id, idempotency_key="receipt"
-        )
-        reminded = await EmailChannelAdapter({}).deliver(
-            PlainEmail(title="Reminder: call Mira", body="At 5pm", kind=EmailKind.NOTIFICATION),
-            user.id,
-        )
-        await _drain_all(pg_engine)
+    await send_pro_subscription_email(
+        "Gone", user.email, user_id=user.id, idempotency_key="receipt"
+    )
+    reminded = await EmailChannelAdapter({}).deliver(
+        PlainEmail(title="Reminder: call Mira", body="At 5pm", kind=EmailKind.NOTIFICATION),
+        user.id,
+    )
+    await _drain_all(pg_engine)
 
     assert reminded.status is NotificationStatus.DELIVERED
     assert sorted(_subjects(cloudflare)) == ["Reminder: call Mira", "Welcome to GAIA Pro! 🚀"]
-    # Off the marketing list since the lock, and only that: a restore does not undo an opt-out.
-    contacts.remove.assert_called_once_with(audience_id="aud", email=user.email)
-    contacts.create.assert_not_called()

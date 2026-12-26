@@ -1,9 +1,9 @@
-"""Enqueue side of signup's outbound ESP deliveries.
+"""Enqueue side of signup's welcome email.
 
 The job itself lives in app/workers/tasks/signup_email_tasks.py; this is the
 one place its name and its per-user job id are derived, because the two callers
 must agree on both. Signup enqueues here, and the recovery sweep re-enqueues
-here for anyone whose delivery stamps are still missing — if their ids ever
+here for anyone whose stamp is still missing — if their ids ever
 diverged, a sweep overlapping a still-queued signup job would send the welcome
 email twice.
 
@@ -26,7 +26,7 @@ def signup_email_job_id(user_id: str) -> str:
 
 
 async def enqueue_signup_emails(pool: ArqRedis, user_id: str) -> Job | None:
-    """Queue one user's signup deliveries, deduped against an existing job.
+    """Queue one user's welcome email, deduped against an existing job.
 
     Only the user id is queued: the stored row is the single source of the
     address and the name, so a sweep re-enqueue cannot disagree with signup

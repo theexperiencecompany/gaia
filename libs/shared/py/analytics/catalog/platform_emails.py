@@ -18,6 +18,7 @@ PlatformEmailKind = Literal[
     "billing",
     "support",
     "account",
+    "news",
 ]
 
 

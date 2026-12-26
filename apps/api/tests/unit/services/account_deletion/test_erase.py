@@ -264,7 +264,6 @@ async def test_every_kind_of_file_is_deleted() -> None:
     ("step", "seam", "asked"),
     [
         ("juicefs", "delete_user_workspace", UID),
-        ("resend", "remove_marketing_contact", USER.email),
         ("posthog", "forget_posthog_person", UID),
         ("langfuse", "forget_langfuse_traces", UID),
     ],

@@ -27,6 +27,11 @@ const TOPICS: {
     description:
       "Ideas for what to hand over, badges, and a nudge when you've been away.",
   },
+  {
+    topic: "news",
+    label: "News and offers",
+    description: "What's new in GAIA, and a deal now and then.",
+  },
 ];
 
 /** What GAIA emails, while email is on. */

@@ -13,6 +13,7 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.constants.chat import ConversationSource
+from app.constants.llm_ledger import REACTION_ACK_LABEL
 from app.constants.reactions import (
     REACTION_CONTEXT_MAX_CHARS,
     REACTION_EMOJI_INSTRUCTIONS,
@@ -122,7 +123,11 @@ def read_reaction(
 
 
 async def decide_reaction(
-    message_text: str, previous_assistant_text: str, surface: ConversationSource
+    message_text: str,
+    previous_assistant_text: str,
+    surface: ConversationSource,
+    *,
+    user_id: str | None = None,
 ) -> ReactionDecision:
     """Ask JEV whether to react and with which emoji the surface accepts; any failure is no reaction."""
     palette = REACTION_PALETTE_BY_SURFACE.get(surface, REACTION_PALETTE)
@@ -130,7 +135,9 @@ async def decide_reaction(
     try:
         async with asyncio.timeout(REACTION_TIMEOUT_SECONDS):
             body = await post_decisions(
-                *reaction_request(message_text, previous_assistant_text, palette)
+                *reaction_request(message_text, previous_assistant_text, palette),
+                label=REACTION_ACK_LABEL,
+                user_id=user_id,
             )
         decision = read_reaction(body, palette)
     except Exception as e:

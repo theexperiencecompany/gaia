@@ -45,8 +45,8 @@ function AnswersSaveStatus({
       <m.div className="flex flex-col items-start gap-3" {...MOTION_FADE_UP}>
         <OnboardingBotBubble lines={[ANSWERS_SAVE_FAILED_MESSAGE]} />
         <OnboardingCTAButton
-          className="sm:ml-10.75"
-          onClick={answersSave.retry}
+          className="sm:ml-avatar-lane"
+          onPress={() => answersSave.retry()}
         >
           {FINISH_RETRY_LABEL}
         </OnboardingCTAButton>
@@ -56,7 +56,7 @@ function AnswersSaveStatus({
   return (
     <Spinner
       size="sm"
-      className="sm:ml-10.75"
+      className="sm:ml-avatar-lane"
       aria-label={ANSWERS_SAVING_LABEL}
     />
   );

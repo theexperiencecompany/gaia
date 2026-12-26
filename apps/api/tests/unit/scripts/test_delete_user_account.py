@@ -107,7 +107,7 @@ async def test_a_dry_run_shows_what_would_go_and_erases_nothing(
         "conversations: 1",
         "e2b sandboxes: ['sbx']",
         "chat accounts: ['telegram']",
-        "steps: subscription, composio, chat_accounts, sandbox, files, checkpoints, juicefs, resend, emails,"
+        "steps: subscription, composio, chat_accounts, sandbox, files, checkpoints, juicefs, emails,"
         " posthog, langfuse, redis, workos, postgres",
         "",
         "DRY-RUN complete. To delete, rerun with:",

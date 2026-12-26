@@ -17,6 +17,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Self-host GAIA with one command: the installer sets up the GAIA CLI, downloads GAIA and starts it. Keep it running with gaia status, doctor, update and backup.",
   path: "/cli",
+  card: { title: "Your own GAIA, on your own machine", pose: "coder" },
   markdown: true,
   keywords: [
     "GAIA CLI",

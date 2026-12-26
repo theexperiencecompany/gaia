@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
+import re
 from types import MappingProxyType
 
 from app.constants.cache import ONE_DAY_TTL
@@ -73,6 +74,8 @@ TURN_CONTEXT_ID_SUFFIX = ":turn"
 REACTION_NOTE = "[You already reacted {emoji} to this message.]"
 #: What a user message starts with for the comms model: the handle its closing tools name it by.
 MESSAGE_HANDLE = "[#{seq}] "
+#: The handle at the start of a thread message: only what the user wrote carries one.
+USER_MESSAGE_OPENING = re.compile(re.escape(MESSAGE_HANDLE).replace(r"\{seq\}", r"\d+"))
 #: Closes a message an outside app relayed; the app's text can never carry it.
 APP_MESSAGE_CLOSE = "</connected_app_message>"
 #: How a message an outside app relayed over MCP reads to the model: the app's words, fenced.
@@ -86,6 +89,14 @@ STILL_OPEN_NOTE = (
     "[Still open, never named by answered, react, stay_silent or call_executor:\n{messages}\n"
     "If you already answered one, just name it with answered and write nothing more. Otherwise "
     "answer it and name it, or hand it to call_executor.]"
+)
+#: Said to a run that tried to end with a finished result it never told the user. The way out turns on
+#: what the result says of itself: told to compare it with an earlier one, models hid changed facts.
+UNTOLD_RESULT_NOTE = (
+    "[You ended without a word, so the user has not heard the finished work's result above: an "
+    'earlier "on it" does not tell them. Tell them now, even when it looks like one you told them '
+    "before: a changed date, count, name or status is news. The one exception is a result that "
+    "itself says nothing has changed since the last check: then call stay_silent and write no text.]"
 )
 STILL_OPEN_LINE = '#{seq} "{text}"'
 #: Suffix of the id of the still-open note, after the batch's anchor.

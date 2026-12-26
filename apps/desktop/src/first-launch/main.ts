@@ -105,7 +105,7 @@ async function start(): Promise<void> {
     host.getPointer(),
     gaia.wake(),
     sound.load(),
-    document.fonts.load("600 20px Aeonik"),
+    document.fonts.load('600 20px "Gaia Soft"'),
   ]);
   const wallpaper = await hangWallpaper(url);
   drawHush();

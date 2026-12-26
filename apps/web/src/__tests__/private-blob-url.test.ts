@@ -8,7 +8,7 @@ describe("isPrivateBlobUrl", () => {
 
   it.each([
     "https://res.cloudinary.com/demo/image/upload/a.png",
-    "/images/avatars/default.webp",
+    "/images/avatars/person.webp",
     "blob:http://localhost:3000/abc",
     "",
     undefined,

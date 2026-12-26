@@ -701,16 +701,15 @@ class TestFindEventInput:
     def test_valid_minimal(self):
         m = FindEventInput(query="standup")
         assert m.query == "standup"
-        assert m.calendar_id == "primary"
+        assert m.time_min is None
 
     def test_valid_full(self):
         m = FindEventInput(
             query="standup",
-            calendar_id="work",
             time_min="2025-01-01T00:00:00",
             time_max="2025-12-31T23:59:59",
         )
-        assert m.calendar_id == "work"
+        assert m.time_max == "2025-12-31T23:59:59"
 
     def test_missing_query(self):
         with pytest.raises(ValidationError):

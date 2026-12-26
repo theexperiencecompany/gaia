@@ -1,20 +1,14 @@
-import type {
-  ComposedLook,
-  PictureSlot,
+import {
+  type ComposedLook,
+  PICTURE_PX,
+  type PictureSlot,
+  pictureKey,
 } from "@gaia/shared/mascot/composeLook";
 import { heldLogoPath } from "@gaia/shared/mascot/heldLogos";
 import { type RiveImage, RiveImages } from "@rive-app/react-native";
 import { mascotNative } from "../../../../modules/mascot";
 import { artFile } from "./art";
 
-/** The pixels the animated file lays its pictures out for: the shell covers the ball, the rest the whole figure. */
-const PICTURE_PX: Record<PictureSlot, number> = {
-  skin: 880,
-  lookBack: 1000,
-  lookBody: 1000,
-  lookFace: 1000,
-  lookTop: 1000,
-};
 /** Enough to flick through the wardrobe without reading a look twice. */
 const KEPT = 40;
 
@@ -32,12 +26,6 @@ function once(key: string, load: () => Promise<RiveImage>): Promise<RiveImage> {
     if (oldest !== undefined) loaded.delete(oldest);
   }
   return picture;
-}
-
-/** What a picture setting shows for a look, by name: the same name is the same picture. */
-export function pictureKey(look: ComposedLook, slot: PictureSlot): string {
-  const badge = slot === "lookTop" && look.badge ? look.badge.text : "";
-  return [slot, ...look.pictures[slot], badge].filter(Boolean).join(" ");
 }
 
 /** The one picture a setting takes for a look; undefined when nothing goes there. */

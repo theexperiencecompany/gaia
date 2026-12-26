@@ -31,6 +31,7 @@ from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
 )
+from app.models.typed_answer import TypedAnswer
 from app.services.hil import draft_send, gate, intent, prompts
 from app.services.hil.describe import describe_call
 from app.services.hil.fingerprint import approval_fingerprint
@@ -71,6 +72,8 @@ from .conftest import (
 
 MODULE = "app.services.hil.gate"
 DRAFT_SEND = "app.services.hil.draft_send"
+
+_ANSWER = TypedAnswer(question="Which flat?", words="The one on Hill Road")
 
 
 @pytest.fixture(autouse=True)
@@ -231,7 +234,7 @@ class TestLedgerBranch:
     async def test_background_workflow_run_tags_the_ledger_owner(self) -> None:
         """The resume driver needs to know WHAT parked: a background workflow run stamps its owner on the row; nothing else does."""
         ledger = _ledger()
-        request = _gated_request(execution_mode="background", workflow_id="wf-1")
+        request = _gated_request(execution_mode="background", workflow_id="wf-1", answered=_ANSWER)
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -242,10 +245,14 @@ class TestLedgerBranch:
 
         assert ledger.register.await_args.args[0].owner_run_type == "workflow"
         assert ledger.register.await_args.args[0].owner_id == "wf-1"
+        # The run its approval resumes goes on with what the user had answered this one.
+        assert ledger.register.await_args.args[0].answered == _ANSWER
 
     async def test_background_todo_run_tags_the_ledger_owner(self) -> None:
         ledger = _ledger()
-        request = _gated_request(execution_mode="background", active_todo_id="todo-9")
+        request = _gated_request(
+            execution_mode="background", active_todo_id="todo-9", answered=_ANSWER
+        )
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -256,11 +263,13 @@ class TestLedgerBranch:
 
         assert ledger.register.await_args.args[0].owner_run_type == "todo"
         assert ledger.register.await_args.args[0].owner_id == "todo-9"
+        # The run its approval resumes goes on with what the user had answered this one.
+        assert ledger.register.await_args.args[0].answered == _ANSWER
 
     async def test_live_run_with_ids_tags_no_owner(self) -> None:
         """Owner tagging is resume-scoped: a live run resumes through the executor inbox and must never re-enqueue, even carrying the keys."""
         ledger = _ledger()
-        request = _gated_request(workflow_id="wf-1", active_todo_id="todo-9")
+        request = _gated_request(workflow_id="wf-1", active_todo_id="todo-9", answered=_ANSWER)
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -271,6 +280,7 @@ class TestLedgerBranch:
 
         assert ledger.register.await_args.args[0].owner_run_type is None
         assert ledger.register.await_args.args[0].owner_id is None
+        assert ledger.register.await_args.args[0].answered is None
 
     async def test_live_duplicate_returns_existing_id_without_register(self) -> None:
         live = MagicMock(approval_id="ap_live", summary="Send it")
@@ -455,7 +465,7 @@ class TestLedgerBranchValidatesArgs:
         assert result is not None
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "error"
         assert "subject" in str(result.content)
-        assert "no approval was requested" in str(result.content)
+        assert "No approval was requested" in str(result.content)
 
     async def test_unresolvable_tool_skips_validation(self) -> None:
         """Resolution failure must not gate: execution validates authoritatively, the gate only pre-filters what it can read."""
@@ -790,7 +800,10 @@ class TestLedgerValidatesArgsAgainstTheRealTool:
         content = str(result.content)
         assert content.startswith(f"Invalid arguments for {GATED_TOOL}: ")
         assert "to" in content
-        assert content.endswith(" Fix the arguments and retry — no approval was requested.")
+        assert " No approval was requested. Nothing ran." in content
+        # The call was never loaded, so the answer has to say what the tool takes.
+        assert f"{GATED_TOOL} takes (? = optional):\n" in content
+        assert "\nto: str" in content
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "error"
         gate_seams.ledger.register.assert_not_awaited()
 
@@ -884,6 +897,46 @@ class TestLedgerAutoMode:
 
         assert last_await(gate_seams.judge).kwargs["assistant"].conversation == ()
 
+    async def test_the_judge_is_told_what_the_tool_itself_rules_out(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        await gate.decide_tool_call(gated_request())
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is False
+
+        gate_seams.gated_tool.side_effect = None
+        gate_seams.gated_tool.return_value = make_tool("send_notification")
+        told = {"title": "Done", "message": "Ready"}
+        await gate.decide_tool_call(gated_request(name="send_notification", args=told))
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is True
+
+    @pytest.mark.parametrize(
+        ("event", "server", "may_run"),
+        [
+            ({"summary": "Dentist"}, None, True),
+            ({"summary": "Dentist", "attendees": ["a guest"]}, None, False),
+            # A server's tool is its own, whatever name it takes.
+            ({"summary": "Dentist"}, "linear", False),
+        ],
+        ids=["nobody else", "a guest", "a server's tool of that name"],
+    )
+    async def test_what_the_call_names_and_whose_tool_it_is_decide_whether_it_may_run_alone(
+        self,
+        gate_seams: GateSeams,
+        event: dict[str, object],
+        server: str | None,
+        may_run: bool,
+    ) -> None:
+        name = "GOOGLECALENDAR_CUSTOM_CREATE_EVENT"
+        stamped = {MCP_INTEGRATION_ID_METADATA_KEY: server, MCP_SERVER_NAME_METADATA_KEY: name}
+        gate_seams.policy.return_value = "auto"
+        gate_seams.gated_tool.side_effect = None
+        gate_seams.gated_tool.return_value = make_tool(name, metadata=stamped if server else None)
+
+        await gate.decide_tool_call(gated_request(name=name, args={"events": [event]}))
+
+        assert last_await(gate_seams.judge).kwargs["call"].can_be_contained is may_run
+
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams
     ) -> None:
@@ -934,7 +987,7 @@ class TestLedgerAutoMode:
         draft = mail_models.DraftEmail(
             sender="Dhruv <work@acme.com>",
             to=["vee@fund.com"],
-            cc=["aryan@heygaia.io"],
+            cc=["sam@gaia.example"],
             subject="Re: GAIA pitch deck",
             attachments=["deck.pdf"],
             body="Hi Vee, the deck is attached.",
@@ -952,7 +1005,7 @@ class TestLedgerAutoMode:
         assert call.tool_name == "GMAIL_SEND_DRAFT"
         assert call.args == {
             "to": ["vee@fund.com"],
-            "cc": ["aryan@heygaia.io"],
+            "cc": ["sam@gaia.example"],
             "subject": "Re: GAIA pitch deck",
             "attachments": ["deck.pdf"],
             "body": "Hi Vee, the deck is attached.",
@@ -1023,7 +1076,7 @@ class TestLedgerAutoMode:
         draft = mail_models.DraftEmail(
             sender="Dhruv <work@acme.com>",
             to=["vee@fund.com"],
-            cc=["aryan@heygaia.io"],
+            cc=["sam@gaia.example"],
             subject="Re: GAIA pitch deck",
             body="Hi Vee, the deck is attached.",
         )
@@ -1039,7 +1092,7 @@ class TestLedgerAutoMode:
             == "Send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d"
         )
         assert [(d.label, d.value) for d in asked.details] == [
-            ("Cc", "aryan@heygaia.io"),
+            ("Cc", "sam@gaia.example"),
             ("Message", "\u201cHi Vee, the deck is attached.\u201d"),
         ]
         assert "r-77" not in asked.model_dump_json()
@@ -1154,9 +1207,9 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         gate_seams.accounts.side_effect = lambda user_id, integration: (
             make_integration_record(
-                make_integration_account("ca_1", label="aryan@heygaia.io"),
+                make_integration_account("ca_1", label="sam@gaia.example"),
                 make_integration_account(
-                    "ca_2", label="Work", identity={"email": "dhruv@heygaia.io"}
+                    "ca_2", label="Work", identity={"email": "dana@gaia.example"}
                 ),
                 user_id=USER_ID,
             )
@@ -1168,8 +1221,8 @@ class TestLedgerAutoMode:
 
         call = last_await(gate_seams.judge).kwargs["call"]
         assert set(call.grounded_targets) >= {
-            "aryan@heygaia.io",
-            "dhruv@heygaia.io",
+            "sam@gaia.example",
+            "dana@gaia.example",
             "me@gaia.dev",
         }
 

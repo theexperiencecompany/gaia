@@ -79,7 +79,7 @@ export function ComposioSetupSettings() {
       >
         <div className="flex justify-end p-2">
           <GaiaButton
-            variant="accent-soft"
+            variant="default-soft"
             size="sm"
             isDisabled={!canBrowse}
             onPress={() => openCatalog(null)}

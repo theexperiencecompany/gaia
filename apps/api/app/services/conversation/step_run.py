@@ -3,7 +3,12 @@
 from collections.abc import Sequence
 
 from app.agents.core.comms_ledger import close_ledger, open_ledger, owe, still_open
-from app.constants.conversation import STILL_OPEN_LINE, STILL_OPEN_NOTE, STILL_OPEN_QUOTE_CHARS
+from app.constants.conversation import (
+    STILL_OPEN_LINE,
+    STILL_OPEN_NOTE,
+    STILL_OPEN_QUOTE_CHARS,
+    UNTOLD_RESULT_NOTE,
+)
 from app.models.conversation_frame_models import (
     MessageBoundaryEvent,
     ResponseEvent,
@@ -18,7 +23,7 @@ from app.models.conversation_log_models import (
     UserMessage,
     Verdict,
 )
-from app.services.conversation.placement import owed
+from app.services.conversation.placement import owed, results_owed
 from app.services.conversation.ports import (
     Answered,
     CancelReason,
@@ -43,7 +48,15 @@ from app.services.conversation.step_attempt import (
     waking_entry,
 )
 from app.services.conversation.step_endings import end_attempt, fail_attempt, finish_run
-from app.services.conversation.step_pump import Crashed, Ending, Pump, Tick, close_pump, next_signal
+from app.services.conversation.step_pump import (
+    Crashed,
+    Ending,
+    MovedOn,
+    Pump,
+    Tick,
+    close_pump,
+    next_signal,
+)
 from app.services.conversation.step_writes import (
     append_opening,
     opening_reply,
@@ -51,6 +64,7 @@ from app.services.conversation.step_writes import (
     retract_attempt,
     set_comms,
     settle_passed,
+    untold,
 )
 from app.services.conversation.verdict import merge_group, verdict
 from app.utils.hot_path import reply_shown
@@ -61,7 +75,7 @@ async def run_attempt(
 ) -> None:
     """Run one comms attempt to its end, in a second run when the first ends owing messages; every run is dead when this returns."""
     attempt.view.phase_set(await set_comms(ports, attempt.claim, CommsPhase.THINKING))
-    open_ledger(attempt.ledger, owed(attempt.batch.waking))
+    open_ledger(attempt.ledger, owed(attempt.batch.waking), results_owed(attempt.batch.waking))
     try:
         note = None
         while True:
@@ -120,14 +134,17 @@ async def _run_once(
 
 
 def still_open_note(attempt: Attempt) -> str:
-    """Return the note telling the run which messages it still owes."""
+    """Return the note telling the run which messages it still owes, and that it told no result."""
     owing = still_open(attempt.ledger)
     lines = [
         STILL_OPEN_LINE.format(seq=logged.seq, text=logged.entry.text[:STILL_OPEN_QUOTE_CHARS])
         for logged in attempt.handed
         if logged.seq in owing and isinstance(logged.entry, UserMessage)
     ]
-    return STILL_OPEN_NOTE.format(messages="\n".join(lines))
+    notes = [STILL_OPEN_NOTE.format(messages="\n".join(lines))] if lines else []
+    if untold(attempt):
+        notes.append(UNTOLD_RESULT_NOTE)
+    return "\n".join(notes)
 
 
 async def _watch(ports: RuntimePorts, attempt: Attempt, run: CommsRun) -> Ending:
@@ -136,11 +153,6 @@ async def _watch(ports: RuntimePorts, attempt: Attempt, run: CommsRun) -> Ending
     try:
         while True:
             signal = await next_signal(pump, ports.tick)
-            if attempt.answered is not None or attempt.continuing:
-                # Settled, or going on in another run: later inputs are the next attempt's.
-                if isinstance(signal, Finished | Crashed):
-                    return signal
-                continue
             if isinstance(signal, ModelOutput | Summarized):
                 # Already checkpointed when its event arrives: this event can never be restarted.
                 _commit_quietly(attempt)
@@ -151,10 +163,28 @@ async def _watch(ports: RuntimePorts, attempt: Attempt, run: CommsRun) -> Ending
                 return signal
             if isinstance(signal, Answered):
                 attempt.answered = await finish_run(ports, attempt, signal.outcome)
-            elif not isinstance(signal, Tick | Summarized):
+                return await _await_suggestions(ports, attempt, pump)
+            if not isinstance(signal, Tick | Summarized):
                 await _handle(ports, attempt, run, signal)
     finally:
         await close_pump(pump)
+
+
+async def _await_suggestions(ports: RuntimePorts, attempt: Attempt, pump: Pump) -> Ending:
+    """Wait for the settled run's follow-up suggestions, until an input or a Stop needs the step."""
+    conversation_id, user_id = attempt.claim.conversation_id, attempt.claim.user_id
+    state = attempt.view.newest
+    while not (
+        attempt.continuing or state.unsettled_waking or state.stopped_through >= attempt.batch.start
+    ):
+        signal = await next_signal(pump, ports.tick)
+        if isinstance(signal, Finished | Crashed):
+            return signal
+        if isinstance(signal, Tick):
+            hint = await ports.log.hint(conversation_id, user_id)
+            if hint.head > state.head:
+                state = await ports.log.state(conversation_id, user_id)
+    return MovedOn()
 
 
 async def _decide(ports: RuntimePorts, attempt: Attempt) -> Verdict:
@@ -204,7 +234,7 @@ async def _handle(
             await settle_passed(ports, attempt)
             if has_tool_calls and attempt.joiners:
                 await run.absorb(attempt.joiners)
-                owe(attempt.ledger, owed(attempt.joiners))
+                owe(attempt.ledger, owed(attempt.joiners), results_owed(attempt.joiners))
                 attempt.handed = (*attempt.handed, *attempt.joiners)
                 attempt.joiners = ()
                 # The open reply sits above them: it can answer none, so it ends before more shows.

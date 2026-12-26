@@ -33,6 +33,7 @@ from app.agents.core.agent_utils import IntegrationMetadata, StreamWriterCallabl
 from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.session import claim_tool_output, note_tool_output_owner
 from app.agents.core.background.subagent_channel import SubagentCancel
+from app.agents.core.delegation_window import asks_for_playbook
 from app.agents.core.graph_manager import (
     CompiledAgentGraph,
     GraphManager,
@@ -56,6 +57,7 @@ from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     NO_ANSWER_NOTICE,
+    PLAYBOOK_TOOL_NAMES,
     RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
     AgentTag,
@@ -142,6 +144,7 @@ class SubagentInitialState(TypedDict, total=False):
     intent: str | None
     integration_usernames: dict[str, str]
     selected_tool_ids: list[str]
+    opens_with: list[str]
 
 
 @dataclass(frozen=True)
@@ -1146,29 +1149,17 @@ async def prepare_executor_execution(
         user_name=configurable.get("user_name"),
     )
 
-    # When comms provides a known tool_category, hint the executor to go straight
-    # to activate_integration(...) and skip the catalog discovery call — removes
-    # one redundant round-trip where comms already knows the category.
+    # The app of the tool the user picked opens with those the run was handed.
     enhanced_task = task
+    opens_with = list(configurable.get("integration_ids") or [])
     tool_category = configurable.get("tool_category")
     selected_tool = configurable.get("selected_tool")
-    resolved_category = get_subagent_by_id(tool_category) if tool_category else None
-    if tool_category and resolved_category:
-        tool_hint = f"the '{selected_tool}' tool" if selected_tool else "the user's request"
-        enhanced_task = (
-            f"{task}\n\n"
-            f"DIRECT EXECUTION HINT: This request should be handled by "
-            f"'{tool_category}'. Skip retrieve_tools discovery and directly "
-            f'call activate_integration(integration_id="{tool_category}"), then '
-            f"act on {tool_hint} yourself with its tools."
-        )
-        log.set(
-            executor_prep={
-                "direct_hint_applied": True,
-                "tool_category": tool_category,
-                "selected_tool": selected_tool,
-            }
-        )
+    if tool_category and (picked := get_subagent_by_id(tool_category)):
+        opens_with.append(picked.id)
+        if selected_tool:
+            enhanced_task = (
+                f"{task}\n\nThe user picked the '{selected_tool}' tool for this: use it."
+            )
 
     # The executor owns send_notification but only sees the task text comms
     # writes, so inject the notification mode here (keyed off this run's own
@@ -1189,7 +1180,7 @@ async def prepare_executor_execution(
         ):
             enhanced_task = f"{enhanced_task}\n\n{files_block}"
 
-    # The unenhanced task keeps the DIRECT EXECUTION HINT out of semantic search;
+    # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
     # request_query lets the executor reuse the recall comms made on the same message.
     messages = await build_initial_messages(
         system_message=system_message,
@@ -1210,7 +1201,12 @@ async def prepare_executor_execution(
         config=config,
         configurable=new_configurable,
         integration_id=EXECUTOR_INTEGRATION_ID,
-        initial_state={"messages": messages, "todos": []},
+        initial_state={
+            "messages": messages,
+            "todos": [],
+            "selected_tool_ids": list(PLAYBOOK_TOOL_NAMES) if asks_for_playbook(task) else [],
+            "opens_with": opens_with,
+        },
         user_id=user_id,
         stream_id=stream_id,
     ), None

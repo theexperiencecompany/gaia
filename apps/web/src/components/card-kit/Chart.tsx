@@ -1,4 +1,3 @@
-import { Spinner } from "@heroui/react";
 import type { ChartData } from "@shared/chat";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -12,6 +11,7 @@ import {
   loadRecharts,
   type RechartsModule,
 } from "@/components/ui/chart-loader";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 const createChartConfig = (yLabel: string): ChartConfig => ({
   value: {
@@ -69,7 +69,7 @@ export function Chart({ data: chart_data }: Readonly<{ data: ChartData }>) {
     }
     return (
       <div className="flex h-64 w-full items-center justify-center rounded-lg bg-inset">
-        <Spinner size="sm" />
+        <MascotSpinner size="inline" />
       </div>
     );
   }

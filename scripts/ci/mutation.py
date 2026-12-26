@@ -48,7 +48,8 @@ Env contract:
           SHARD_LOG (shard.log), GITHUB_STEP_SUMMARY. Writes <shard>.verdict.json
           beside the log (the replay artifact), <shard>.durations.json (each
           finished module's seconds, which the next plan reads), <shard>.lower-bounds.json
-          (the cap each module stopped at its own cap ran for) and one verdict per module through
+          (the cap each module stopped at its own cap ran for), <shard>.proofs.json (the lines it
+          found clean, which the next plan does not mutate again) and one verdict per module through
           `verdict.py emit` into the directory `verdict.py dir` reports.
   module  MUTMUT_WORKDIR_BASE, MUTMUT_MAX_CHILDREN, MUTMUT_KEEP_WORKDIR,
           MUTATION_VERDICT_DIR (where the module RECORD lands),
@@ -164,8 +165,8 @@ QUEUE_BRANCH_PREFIX = "gitea-mq/"
 MANUAL_EVENT = "workflow_dispatch"
 # A run that never finished its shards uploaded nothing worth downloading.
 UNMEASURED_CONCLUSIONS = frozenset({"cancelled", "skipped"})
-# The clean modules a shard proved, keyed by what the proof rests on (ModuleWork.proof_key):
-# plan reads them from the same history and does not mutate a module whose key is proven.
+# The lines a shard proved clean, by module (LineProof): plan reads them from the same history
+# and does not mutate them again.
 PROOFS_SUFFIX = ".proofs.json"
 # A run stopped at its own derived cap measured only a floor: {label: {seconds, mutants}}.
 # plan costs the module at no less than that rate, so the next split cuts it finer.
@@ -288,6 +289,8 @@ class ModuleWork:
     scope: str = ""
     part: int = 1
     parts: int = 1
+    # Earlier runs proved the module's other changed lines, so its seconds are not the module's.
+    is_rest: bool = False
 
     @property
     def needs_services(self) -> bool:
@@ -295,8 +298,8 @@ class ModuleWork:
 
     @property
     def part_label(self) -> str:
-        """Return "i/k" for part i of a module split into k, or "" for a whole module."""
-        return f"{self.part}/{self.parts}" if self.parts > 1 else ""
+        """Return "i/k" for piece i of the k that hold the lines to mutate, or "" for a whole module."""
+        return f"{self.part}/{self.parts}" if self.scope else ""
 
     @property
     def label(self) -> str:
@@ -336,7 +339,7 @@ class ModuleWork:
         return int(min(scaled, SHARD_DEADLINE_SECONDS - MODULE_WRAPUP_SECONDS))
 
     def proof_key(self) -> str:
-        """Hash everything a clean verdict rests on: change any of it and the module is mutated again."""
+        """Hash what a clean verdict rests on beside the changed lines: change any of it and none is proven."""
         tests = [API_ROOT / test for test in self.testfiles]
         conftests = {
             directory / "conftest.py"
@@ -353,7 +356,7 @@ class ModuleWork:
                 *REPO_ROOT.glob(MUTMUT_HELPERS_GLOB),
             }
         )
-        digest = hashlib.sha256(self.ranges.encode())
+        digest = hashlib.sha256()
         for path in inputs:
             digest.update(f"\0{path.relative_to(REPO_ROOT)}\0".encode())
             digest.update(path.read_bytes() if path.is_file() else b"<absent>")
@@ -393,6 +396,7 @@ class ModuleWork:
             scope=item.get("scope", ""),
             part=part,
             parts=parts,
+            is_rest="rest" in item,
         )
 
     def to_group(self) -> dict[str, str]:
@@ -409,6 +413,8 @@ class ModuleWork:
         if self.part_label:
             group["scope"] = self.scope
             group["part"] = self.part_label
+        if self.is_rest:
+            group["rest"] = "yes"
         return group
 
 
@@ -663,11 +669,11 @@ def _share(seconds: float | None, mutants: int, total: int, setup: float) -> flo
 
 
 def _parts(work: ModuleWork, groups: list[list[int]]) -> list[ModuleWork]:
-    """Return one part per group of lines, each mutating the changed lines from the last part's end.
+    """Return one part per group of lines, each mutating the lines to mutate from the last part's end.
 
     A measured or bounded module's seconds are shared out by mutants.
     """
-    ranges = json.loads(work.ranges)
+    ranges = json.loads(work.scope or work.ranges)
     bounds = [0, *(group[-1] for group in groups[:-1]), math.inf]
     parts = []
     for index, group in enumerate(groups):
@@ -824,15 +830,65 @@ def floor_rates(history: Path) -> dict[str, float]:
     return floors
 
 
-def proven_keys(history: Path) -> dict[str, set[str]]:
-    """Read every proof earlier runs recorded or carried forward."""
-    proven: dict[str, set[str]] = {}
-    if not history.is_dir():
-        return proven
+@dataclass(frozen=True)
+class LineProof:
+    """Changed lines of one module that a run found clean, and what that says holds for.
+
+    A mutant is made by the line it starts on and judged by the line that differs, in the changed
+    lines of its day. So `lines` stay proven only for a diff whose changed lines are all in `judged`.
+    """
+
+    key: str
+    judged: list[list[int]]
+    lines: list[list[int]]
+
+    @classmethod
+    def of(cls, work: ModuleWork) -> LineProof:
+        """Return what a clean run of this module, or of a piece of it, proves."""
+        judged = json.loads(work.ranges)
+        return cls(work.proof_key(), judged, json.loads(work.scope) if work.scope else judged)
+
+    def holds_for(self, key: str, changed: set[int]) -> bool:
+        return self.key == key and changed <= _lines_in(self.judged)
+
+
+def _lines_in(ranges: Sequence[Sequence[int]]) -> set[int]:
+    return {line for start, end in ranges for line in range(start, end + 1)}
+
+
+def _ranges_over(lines: set[int]) -> list[list[int]]:
+    """Return the fewest inclusive ranges that hold exactly these lines."""
+    ranges: list[list[int]] = []
+    for line in sorted(lines):
+        if ranges and ranges[-1][1] == line - 1:
+            ranges[-1][1] = line
+        else:
+            ranges.append([line, line])
+    return ranges
+
+
+def _write_proofs(path: Path, proofs: dict[str, list[LineProof]]) -> None:
+    path.write_text(
+        json.dumps(
+            {module: [dataclasses.asdict(p) for p in found] for module, found in proofs.items()}
+        )
+    )
+
+
+def line_proofs(history: Path) -> dict[str, list[LineProof]]:
+    """Read every proof earlier runs recorded or carried forward, by module."""
+    found: dict[str, list[LineProof]] = {}
     for path in sorted(history.glob(f"*/*/*{PROOFS_SUFFIX}")):
-        for module, key in json.loads(path.read_text()).items():
-            proven.setdefault(module, set()).add(key)
-    return proven
+        for module, recorded in json.loads(path.read_text()).items():
+            # A run from before lines were kept wrote one hash a module, which matches none now.
+            if not isinstance(recorded, list):
+                continue
+            known = found.setdefault(module, [])
+            for proof in (LineProof(**fields) for fields in recorded):
+                # Each run carries the proofs of the runs before it: kept once, or they multiply.
+                if proof not in known:
+                    known.append(proof)
+    return found
 
 
 def batch_runs(repo: str) -> list[str]:
@@ -906,30 +962,66 @@ def cmd_history(_args: list[str]) -> int:
     return 0
 
 
+def _without(work: ModuleWork, proven: set[int]) -> ModuleWork | None:
+    """Return the module with only its unproven changed lines to mutate; None when none is left."""
+    left = _lines_in(json.loads(work.ranges)) - proven
+    if not left:
+        return None
+    mutant_lines = tuple((line, count) for line, count in work.mutant_lines if line in left)
+    mutants = sum(count for _, count in mutant_lines)
+    total = max(work.mutants, 1)
+    return dataclasses.replace(
+        work,
+        scope=_compact(_ranges_over(left)),
+        mutants=mutants,
+        mutant_lines=mutant_lines,
+        measured=_share(work.measured, mutants, total, work.setup_seconds),
+        at_least=_share(work.at_least, mutants, total, work.setup_seconds),
+        is_rest=True,
+    )
+
+
 def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]:
-    """Drop the modules an earlier run proved clean at the same proof key."""
-    proven = proven_keys(Path(history)) if history else {}
-    reused = {work.module: work.proof_key() for work in modules}
-    reused = {module: key for module, key in reused.items() if key in proven.get(module, set())}
+    """Take away the changed lines earlier runs proved clean, and the modules with none left."""
+    recorded = line_proofs(Path(history)) if history else {}
+    reused: dict[str, list[LineProof]] = {}
+    left: list[ModuleWork] = []
+    told: list[str] = []
+    for work in modules:
+        if work.module not in recorded:
+            left.append(work)
+            continue
+        changed, key = _lines_in(json.loads(work.ranges)), work.proof_key()
+        held = [proof for proof in recorded[work.module] if proof.holds_for(key, changed)]
+        if not held:
+            left.append(work)
+            continue
+        reused[work.module] = held
+        proven = set().union(*(_lines_in(proof.lines) for proof in held))
+        rest = _without(work, proven)
+        if rest is not None:
+            left.append(rest)
+        told.append(
+            f"  {work.module}: {len(changed - proven)} of {len(changed)} changed lines left"
+        )
     carried = os.environ.get("MUTATION_PROOFS_OUT")
     if carried:
         # Re-published by this run, so a proof never ages out of the HISTORY_RUNS window.
-        Path(carried).write_text(json.dumps(reused))
-    if reused:
+        _write_proofs(Path(carried), reused)
+    if told:
         print(
-            f"{len(reused)} module(s) already proven clean by an earlier run, with the module, its "
-            "tests and this tool unchanged since — not mutated again:"
+            f"{len(told)} module(s) with lines already proven clean by an earlier run, with the "
+            "module, its tests and this tool unchanged since — not mutated again:"
         )
-        for module in sorted(reused):
-            print(f"  {module}")
-    return [work for work in modules if work.module not in reused]
+        print("\n".join(sorted(told)))
+    return left
 
 
 def cmd_plan(_args: list[str]) -> int:
     history = os.environ.get("MUTATION_HISTORY_DIR")
     measured = measured_durations(Path(history)) if history else {}
     floors = floor_rates(Path(history)) if history else {}
-    modules = [
+    changed = [
         dataclasses.replace(
             work,
             measured=measured.get(work.module),
@@ -939,8 +1031,9 @@ def cmd_plan(_args: list[str]) -> int:
                 else None
             ),
         )
-        for work in unproven(_parse_matrix(changed_matrix()), history)
+        for work in _parse_matrix(changed_matrix())
     ]
+    modules = unproven(changed, history)
     entries = [part for work in modules for part in split(work)]
     for work in entries:
         if work.part == 1 and work.parts > 1:
@@ -1169,20 +1262,25 @@ def _run_verdict(run: ModuleRun, record_dir: Path) -> report.ModuleVerdict:
 
 
 def write_history(
-    work: Sequence[ModuleWork],
     runs: Sequence[ModuleRun],
     verdicts: Sequence[report.ModuleVerdict],
     durations: Path,
 ) -> None:
-    """Record what the next plan reads: run seconds, capped runs' floors, clean whole modules' proofs.
+    """Record what the next plan reads: run seconds, capped runs' floors, and the lines proved clean.
 
-    Only a run that graded its mutants measured the module. A run stopped at its own cap took
-    at least that cap; an error, the operator's cap or a run never started says nothing. A split module's parts run in different shards, so no one
-    shard proves the module.
+    Only a run that graded its mutants measured the module, and only a run of all its changed
+    lines measured the whole of it. A run stopped at its own cap took at least that cap; an error,
+    the operator's cap or a run never started says nothing. Only a pass proves its lines.
     """
     pairs = list(zip(runs, verdicts, strict=True))
     durations.write_text(
-        json.dumps({run.work.label: run.seconds for run, v in pairs if v.status in GRADED})
+        json.dumps(
+            {
+                run.work.label: run.seconds
+                for run, v in pairs
+                if v.status in GRADED and not run.work.is_rest
+            }
+        )
     )
     Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + LOWER_BOUNDS_SUFFIX).write_text(
         json.dumps(
@@ -1193,15 +1291,12 @@ def write_history(
             }
         )
     )
-    whole = {entry.module: entry for entry in work if not entry.part_label}
-    Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX).write_text(
-        json.dumps(
-            {
-                verdict.module: whole[verdict.module].proof_key()
-                for verdict in verdicts
-                if verdict.status == Status.PASS and verdict.module in whole
-            }
-        )
+    proofs: dict[str, list[LineProof]] = {}
+    for run, verdict in pairs:
+        if verdict.status == Status.PASS:
+            proofs.setdefault(run.work.module, []).append(LineProof.of(run.work))
+    _write_proofs(
+        Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX), proofs
     )
 
 
@@ -1271,7 +1366,7 @@ def cmd_shard(_args: list[str]) -> int:
         verdicts, repo_root=REPO_ROOT, verdict_out=verdict_root(), out=shard_verdict
     )
     shutil.rmtree(record_dir)
-    write_history(work, runs, verdicts, shard_durations)
+    write_history(runs, verdicts, shard_durations)
 
     failed = [run for run in runs if run.exit_code != 0]
     if not failed:

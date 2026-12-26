@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { track } from "@/lib/analytics";
@@ -21,6 +22,7 @@ import { WhatsNewSlide } from "./WhatsNewSlide";
 export function WhatsNewModal() {
   const { isModalOpen, modalInitialIndex, closeModal } = useWhatsNewModal();
   const markAllSeen = useWhatsNewStore((s) => s.markAllSeen);
+  const dismissCard = useWhatsNewStore((s) => s.dismissCard);
   const { releases, latest, isLoading } = useReleases();
   const hasMarkedSeenRef = useRef(false);
 
@@ -80,6 +82,12 @@ export function WhatsNewModal() {
     }
   }, [isModalOpen, modalInitialIndex]);
 
+  // The sidebar's card has done its job once its release has been read.
+  const close = () => {
+    if (latest) dismissCard(latest.id);
+    closeModal();
+  };
+
   const showControls = !isLoading && releases.length > 0;
   const release = releases[selectedIndex];
 
@@ -92,9 +100,11 @@ export function WhatsNewModal() {
     );
   } else if (releases.length === 0) {
     releaseBody = (
-      <p className="py-8 text-center text-sm text-ink-faint">
-        No releases found.
-      </p>
+      <EmptyState
+        size="card"
+        title="No releases yet"
+        description="What's new in GAIA shows up here."
+      />
     );
   } else {
     releaseBody = (
@@ -116,7 +126,7 @@ export function WhatsNewModal() {
   }
 
   return (
-    <Modal isOpen={isModalOpen} onOpenChange={closeModal}>
+    <Modal isOpen={isModalOpen} onOpenChange={close}>
       <Modal.Backdrop variant="blur">
         <Modal.Container>
           <Modal.Dialog className={modalVariants({ size: "2xl" })}>
@@ -145,7 +155,7 @@ export function WhatsNewModal() {
                 <div className="flex items-center gap-1">
                   <GaiaButton
                     isIconOnly
-                    variant="tertiary"
+                    variant="default-soft"
                     tone="muted"
                     hoverTone="strong"
                     size="sm"
@@ -158,7 +168,7 @@ export function WhatsNewModal() {
                   </GaiaButton>
                   <GaiaButton
                     isIconOnly
-                    variant="tertiary"
+                    variant="default-soft"
                     tone="muted"
                     hoverTone="strong"
                     size="sm"

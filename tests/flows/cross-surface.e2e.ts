@@ -122,7 +122,7 @@ test.describe("cross-surface", {
         .waitFor({ timeout: TURN_MS });
       await screen
         .getByRole("button", { name: "Regenerate", exact: true })
-        .or(screen.getByText("Generation failed. Try again?", { exact: false }))
+        .or(screen.getByText("That didn't work", { exact: false }))
         .waitFor({ timeout: TURN_MS });
 
       await expect(
@@ -131,9 +131,7 @@ test.describe("cross-surface", {
       await expect(
         screen
           .getByRole("button", { name: "Regenerate", exact: true })
-          .or(
-            screen.getByText("Generation failed. Try again?", { exact: false }),
-          ),
+          .or(screen.getByText("That didn't work", { exact: false })),
         "the worker's failed generation is the outcome the open todo shows",
       ).toBeVisible();
       await expect(

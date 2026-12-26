@@ -20,7 +20,7 @@ export function GlossaryTermGrid({
           className={surfaceVariants({
             size: "lg",
             className:
-              "group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+              "rounded-4xl group flex flex-col gap-2 transition-colors hover:bg-card-hover",
           })}
         >
           <Heading className="mb-2 text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">

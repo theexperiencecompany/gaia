@@ -61,6 +61,7 @@ from app.services.canvas_markdown import (
     with_section_appended,
 )
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
+from app.services.hil.their_words import words_end_at
 from app.services.question_service import open_todo_questions
 from app.services.storage._vfs_common import folder_name
 from app.services.todo_activity import (
@@ -387,6 +388,9 @@ class TrackedTodoService:
                     "delivery": delivery,
                     "reads_only_from_apps": reads_only_from_apps,
                     "parent_todo_id": parent_todo_id,
+                    # What they typed for the finished work lets nothing of the new work run unasked.
+                    "source_conversation_id": source_conversation_id,
+                    "worded_through_seq": await words_end_at(source_conversation_id, user_id),
                     **{field: value for field, value in given.items() if value is not None},
                 }
             )
@@ -421,6 +425,8 @@ class TrackedTodoService:
         canvas_content = _with_ownership(canvas_content, done_when, evidence)
         if problems := canvas_problems(canvas_content):
             raise CanvasShapeError(problems)
+        # Read before the insert: a failure after it leaves a to-do without its files behind.
+        worded_through = await words_end_at(source_conversation_id, user_id)
         result = await TodoService.create_todo(
             todo, user_id, external_ref=external_ref, parent_todo_id=parent_todo_id
         )
@@ -452,6 +458,7 @@ class TrackedTodoService:
                 activity_content=activity_content,
                 log_content=log_content,
                 source_conversation_id=source_conversation_id,
+                worded_through_seq=worded_through,
                 waiting_on=schedule.waiting_on,
             ),
         )

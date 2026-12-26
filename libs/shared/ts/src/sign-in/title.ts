@@ -1,7 +1,7 @@
 /** What GAIA says in the window's title, one line melting into the next. */
 
 import type { Gaia } from "./gaia";
-import type { Activity } from "./mascot";
+import type { Activity } from "./mascot.types";
 import { EASE } from "./stage";
 
 const ASK = "Hand me";

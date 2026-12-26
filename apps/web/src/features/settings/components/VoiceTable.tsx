@@ -18,6 +18,7 @@ import {
 import { toneVariants } from "@shared/cards/tone";
 import { useCallback, useDeferredValue, useMemo } from "react";
 import { tableVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { VoiceOption } from "@/features/settings/api/voiceApi";
 import { GenderIcon } from "@/features/settings/components/VoiceFilters";
@@ -115,7 +116,6 @@ function VoiceCell({
             onKeyDown={(e) => e.stopPropagation()}
           >
             <GaiaButton
-              shape="pill"
               isIconOnly
               size="sm"
               variant="ghost"
@@ -212,7 +212,6 @@ function VoiceCell({
           onKeyDown={(e) => e.stopPropagation()}
         >
           <GaiaButton
-            shape="pill"
             isIconOnly
             size="sm"
             variant="default-soft"
@@ -375,7 +374,11 @@ export function VoiceTable({
             isLoading ? (
               <Spinner size="sm" aria-label="Loading voices" />
             ) : (
-              "No voices match your filters"
+              <EmptyState
+                size="card"
+                title="No voices match your filters"
+                description="Try another language or country."
+              />
             )
           }
         >

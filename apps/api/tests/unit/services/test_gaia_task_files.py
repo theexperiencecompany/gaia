@@ -468,6 +468,25 @@ class TestWriteFile:
 
         assert last_await(activity).args[2] == f"{RUN_STARTED}\n{mine}"
 
+    @pytest.mark.regression
+    async def test_an_entry_added_above_ones_logged_meanwhile_goes_last(
+        self, writers: tuple[AsyncMock, AsyncMock, AsyncMock]
+    ) -> None:
+        """Regression: GAIA logged a schedule change beside the edit, so 95% of email runs had it refused."""
+        _canvas, activity, _syslog = writers
+        rescheduled = "- 2026-10-01T08:04:10+00:00 [scheduled] run_at=2026-10-04 by=gaia"
+        doc = _doc(activity_content=f"{RUN_STARTED}\n{rescheduled}\n")
+        mine = "- 2026-10-01T08:04:12+00:00 [checked] still waiting\n  for the signed quote"
+
+        refusal = await write_file(
+            TaskFile(doc, GaiaTaskFile.ACTIVITY),
+            _writer(),
+            f"{RUN_STARTED}\n{mine}\n{rescheduled}\n",
+        )
+
+        assert refusal is None
+        assert last_await(activity).args[2] == f"{RUN_STARTED}\n{rescheduled}\n{mine}\n"
+
     async def test_an_undated_line_may_repeat(
         self, writers: tuple[AsyncMock, AsyncMock, AsyncMock]
     ) -> None:

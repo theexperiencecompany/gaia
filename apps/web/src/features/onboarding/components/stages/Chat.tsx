@@ -35,7 +35,7 @@ export function Chat({ status }: Readonly<{ status: MutationStatus }>) {
       {isWaitingOnServer(status) && (
         <Spinner
           size="sm"
-          className="sm:ml-10.75"
+          className="sm:ml-avatar-lane"
           aria-label="Finishing setup"
         />
       )}
@@ -51,7 +51,7 @@ export function ChatComposer({
   if (isWaitingOnServer(submission.status)) return null;
   return (
     <ComposerCTA>
-      <OnboardingCTAButton onClick={submission.submit}>
+      <OnboardingCTAButton onPress={submission.submit}>
         {submission.status === "error" ? FINISH_RETRY_LABEL : FINISH_CTA_LABEL}
       </OnboardingCTAButton>
     </ComposerCTA>

@@ -56,7 +56,6 @@ export function DeleteAccountRow() {
               <Modal.Footer>
                 <GaiaButton
                   variant="ghost"
-                  shape="md"
                   isDisabled={isDeleting}
                   onPress={() => setOpen(false)}
                 >
@@ -64,7 +63,6 @@ export function DeleteAccountRow() {
                 </GaiaButton>
                 <GaiaButton
                   variant="danger"
-                  shape="md"
                   isPending={isDeleting}
                   onPress={() => deleteAccount()}
                 >

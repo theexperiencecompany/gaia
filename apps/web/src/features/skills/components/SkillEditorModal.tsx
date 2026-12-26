@@ -14,6 +14,7 @@ import { Github01Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
@@ -112,7 +113,7 @@ function InstructionsField({
           {value.trim() ? (
             <MarkdownRenderer content={value} hideCodeToolbar />
           ) : (
-            <p className="text-xs text-ink-faint">Nothing to preview yet.</p>
+            <EmptyState size="line" title="Nothing to preview yet" />
           )}
         </div>
       )}

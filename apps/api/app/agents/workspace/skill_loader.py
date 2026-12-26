@@ -175,7 +175,7 @@ def skills_by_subagent() -> dict[str, list[BuiltinSkill]]:
 
     Keys are subagent ids (gmail, googlecalendar, …) plus the special
     "executor" key for general-purpose skills that don't belong to a single
-    integration (e.g. create-artifacts, task-management).
+    integration (e.g. create-artifacts, plan-my-day).
     """
     grouped: dict[str, list[BuiltinSkill]] = {}
     for skill in load_builtin_skills():

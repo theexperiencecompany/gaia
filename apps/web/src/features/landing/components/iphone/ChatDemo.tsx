@@ -9,8 +9,7 @@ import type { BotPlatform } from "@shared/constants/platforms";
 import Image from "next/image";
 import type React from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { SiteLink } from "@/components/seo/SiteLink";
-import { RaisedButton } from "@/components/ui/raised-button";
+import { LinkButton } from "@/components/shared/LinkButton";
 import { SIGNUP_PATH } from "@/features/auth/constants";
 import { BOT_LINKS } from "@/features/bots/constants";
 import { cn } from "@/lib/utils";
@@ -137,12 +136,18 @@ function DemoCtaIcon({
 function DemoCta({ platform }: Readonly<{ platform: ChatPlatform }>) {
   const { label, href, accent } = DEMO_CTA[platform];
   return (
-    <SiteLink href={href} className="chat-bubble-pop mt-1 w-fit">
-      <RaisedButton tone="picked" style={{ "--picked": accent }} size="sm">
+    <div className="chat-bubble-pop on-media mt-1 w-fit">
+      <LinkButton
+        href={href}
+        variant="picked"
+        size="sm"
+        tone="strong"
+        style={{ "--picked": accent }}
+      >
         <DemoCtaIcon platform={platform} color="currentColor" />
         {label}
-      </RaisedButton>
-    </SiteLink>
+      </LinkButton>
+    </div>
   );
 }
 

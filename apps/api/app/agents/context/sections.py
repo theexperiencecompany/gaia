@@ -50,7 +50,11 @@ from app.agents.skills.discovery import get_available_skills_text
 from app.agents.workspace.skill_loader import target_to_subagent
 from app.agents.workspace.system_docs import integration_skills_block
 from app.constants.chat import USER_CHAT_SOURCES
-from app.constants.context import CONTEXT_SECTION_BUDGET_SECONDS, CONTEXT_SECTION_MAX_CHARS
+from app.constants.context import (
+    CONTEXT_SECTION_BUDGET_SECONDS,
+    CONTEXT_SECTION_MAX_CHARS,
+    NEEDED_SECTION_BUDGET_SECONDS,
+)
 from app.constants.log_tags import LogTag
 from app.constants.memory import (
     FAST_RECALL_BUDGET_SECONDS,
@@ -298,6 +302,7 @@ SECTIONS: tuple[Section, ...] = (
         ALL_TIERS,
         22,
         _global_instructions,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
     ),
     # Only the tiers that call write tools can act on this; comms delegates and
     # the approval gate is the one confirmation.
@@ -319,18 +324,12 @@ SECTIONS: tuple[Section, ...] = (
         build_new_user_guidance_block,
     ),
     Section(
-        SectionId.WORKSPACE_SESSION,
-        PromptSlot.DYNAMIC_STABLE,
-        WORKER_TIERS,
-        30,
-        build_workspace_session_banner,
-    ),
-    Section(
         SectionId.INTEGRATIONS_MANIFEST,
         PromptSlot.DYNAMIC_STABLE,
         frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
         40,
         _integrations_manifest,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
     ),
     Section(
         SectionId.CONNECTED_DEVICES,
@@ -338,6 +337,7 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
         45,
         _connected_devices,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
     ),
     # Capability info, not retrieval: pure function of user + agent, Redis-
     # cached 12h (was re-read every worker call in the volatile slot). Same
@@ -352,6 +352,15 @@ SECTIONS: tuple[Section, ...] = (
         frozenset({AgentTier.COMMS, *WORKER_TIERS}),
         75,
         build_open_items_block,
+        budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
+    ),
+    # Names this run's own folder, so it stays out of the block a user's runs share.
+    Section(
+        SectionId.WORKSPACE_SESSION,
+        PromptSlot.MEMORY_RECALL,
+        WORKER_TIERS,
+        2,
+        build_workspace_session_banner,
     ),
     # The memory core's documents, not the whole core: the agenda and the
     # activity journal are split off into their own volatile section, because

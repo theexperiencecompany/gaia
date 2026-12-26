@@ -2,15 +2,23 @@
 
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from typing import ClassVar
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    AnyMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolCall,
+    ToolMessage,
+)
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool as langchain_tool
 from langgraph.types import Command
 import pytest
 
+from app.agents.context.slots import APP_GUIDE_MARKER, PromptSlot, slot_of
 from app.agents.context.text import ACTIVATION_MULTI_ACCOUNT_POINTER
 from app.agents.core.subagents import integration_activation
 from app.agents.core.subagents.integration_activation import (
@@ -24,13 +32,15 @@ from app.agents.core.subagents.integration_activation import (
 )
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
+from app.agents.tools.core.registry import Tool
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.integrations import ConnectMode
+from app.constants.llm import OPENING_STEP_METADATA_KEY
 from app.constants.log_tags import LogTag
 from app.constants.mcp import ACTIVATION_TOOL_INDEX_MAX, MCP_PRELOAD_ALL_MAX
 from app.db.repositories.integrations import integration_repository
 from app.services.mcp.mcp_errors import MCPAuthorizationRequiredError
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, named_tools
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
 _MOD = "app.agents.core.subagents.integration_activation"
@@ -76,15 +86,6 @@ def _custom_mcp() -> CustomMcpSubagent:
     return CustomMcpSubagent(id="abc123", name="Scholar", managed_by="mcp")
 
 
-def _named_tools(*names: str) -> list[BaseTool]:
-    tools: list[BaseTool] = []
-    for name in names:
-        fake = MagicMock()
-        fake.name = name
-        tools.append(fake)
-    return tools
-
-
 def _mcp_client(tools: list[BaseTool]) -> MagicMock:
     client = MagicMock()
     client.ensure_connected = AsyncMock(return_value=tools)
@@ -93,12 +94,12 @@ def _mcp_client(tools: list[BaseTool]) -> MagicMock:
 
 class TestMcpPreloadNames:
     def test_a_small_server_preloads_every_tool(self) -> None:
-        tools = _named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX)))
+        tools = named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX)))
 
         assert _mcp_preload_names(_custom_mcp(), tools) == [t.name for t in tools]
 
     def test_a_large_custom_server_preloads_none(self) -> None:
-        tools = _named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
+        tools = named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
 
         assert _mcp_preload_names(_custom_mcp(), tools) == []
 
@@ -106,7 +107,7 @@ class TestMcpPreloadNames:
         target = _auth_mcp()
         target.config.auto_bind_tools = ["t3", "ghost"]
         target.config.extra_initial_tools = ["t1", "t3"]
-        tools = _named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
+        tools = named_tools(*(f"t{i}" for i in range(MCP_PRELOAD_ALL_MAX + 1)))
 
         async with captured_wide_event() as event:
             assert _mcp_preload_names(target, tools) == ["t3", "t1"]
@@ -138,7 +139,7 @@ class TestActivationContext:
     async def test_every_section_lands_in_order_for_this_integration_and_user(
         self, sources: dict[str, MagicMock]
     ) -> None:
-        context = await _activation_context(_subagent(), "u1", False)
+        context = await _activation_context(_subagent(), "u1", False, guided=False)
 
         assert context == "\n\n".join(
             [
@@ -164,7 +165,7 @@ class TestActivationContext:
         monkeypatch.setattr(integration_repository, "get", lookup)
         custom = CustomMcpSubagent(id="abc123", name="Scholar", managed_by="mcp")
 
-        context = await _activation_context(custom, "u1", True)
+        context = await _activation_context(custom, "u1", True, guided=False)
 
         sections = context.split("\n\n")
         assert sections[0] == "## Scholar: what it is\nSearches papers."
@@ -179,7 +180,7 @@ class TestActivationContext:
     ) -> None:
         sources["integration_skills_block"].return_value = ""
 
-        assert await _activation_context(_subagent(notes=""), None, False) == ""
+        assert await _activation_context(_subagent(notes=""), None, False, guided=False) == ""
         sources["get_instructions"].assert_not_awaited()
 
     async def test_enrichment_failure_degrades_to_partial_and_is_logged(
@@ -189,7 +190,7 @@ class TestActivationContext:
         sources["get_instructions"].side_effect = ConnectionError("database down")
 
         async with captured_wide_event() as event:
-            context = await _activation_context(_subagent(), "u1", False)
+            context = await _activation_context(_subagent(), "u1", False, guided=False)
 
         assert context == "## gmail: how it works\nYou manage gmail."
         assert event["warnings"] == [
@@ -205,10 +206,129 @@ class TestActivationContext:
         self, sources: dict[str, MagicMock]
     ) -> None:
         """Activation runs once per conversation; an account added later must not be hidden by a stale copy."""
-        context = await _activation_context(_subagent(), "u1", True)
+        context = await _activation_context(_subagent(), "u1", True, guided=False)
 
         assert ACTIVATION_MULTI_ACCOUNT_POINTER.format(integration="Gmail") in context.split("\n\n")
         sources["build_provider_metadata_block"].assert_not_awaited()
+
+
+class TestAppGuide:
+    """What activating an integration tells everyone alike opens the request, billed once for all."""
+
+    #: A run handed gmail: GAIA's own first step asked for it, and no model has been called yet.
+    OPENING: ClassVar[list[AnyMessage]] = [
+        HumanMessage("what came in today?"),
+        AIMessage("", response_metadata={OPENING_STEP_METADATA_KEY: True}),
+    ]
+    GUIDE = (
+        "# App guide: gmail\nIt applies once activate_integration says gmail is active.\n\n"
+        "## gmail: how it works\nYou manage gmail.\n\n## Workspace skills\n- triage\n\nDOCS"
+    )
+
+    @pytest.fixture(autouse=True)
+    def _gmail(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        answers: dict[str, MagicMock] = {
+            "get_integration_target": AsyncMock(return_value=_subagent()),
+            "check_integration_connection": AsyncMock(return_value=None),
+            "_has_several_accounts": AsyncMock(return_value=False),
+            "_activate_tools": AsyncMock(return_value=ActivatedTools(40, [], ["GMAIL_X"], "DOCS")),
+            "mark_active": AsyncMock(),
+            "get_instructions": AsyncMock(return_value="Always CC me."),
+            "build_provider_metadata_block": AsyncMock(return_value="- email: me@x.com"),
+            "get_available_skills_text": AsyncMock(return_value="- my-own-skill"),
+            "integration_skills_block": MagicMock(return_value="## Workspace skills\n- triage"),
+        }
+        for name, answer in answers.items():
+            monkeypatch.setattr(f"{_MOD}.{name}", answer)
+
+    async def _load(self, history: list[AnyMessage]) -> tuple[list[AnyMessage], str]:
+        """Return the guides a gmail activation adds to history, and its reply."""
+        loaded = await integration_activation.load_integration(
+            "gmail", {"user_id": "u1", "conversation_id": "c9"}, history
+        )
+        *guides, reply = loaded.messages("call1")
+        return guides, str(reply.content)
+
+    async def test_an_app_a_run_opens_with_puts_its_guide_in_the_shared_opening(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        skills = MagicMock(return_value="## Workspace skills\n- triage")
+        monkeypatch.setattr(f"{_MOD}.integration_skills_block", skills)
+        guides, reply = await self._load(self.OPENING)
+
+        assert [guide.content for guide in guides] == [self.GUIDE]
+        assert skills.call_args_list[0] == call("gmail")
+        assert slot_of(guides[0]) is PromptSlot.APP_GUIDE
+        # The user's own part, which would split the shared text per user, stays in the reply.
+        assert "Always CC me." in reply
+        assert "me@x.com" in reply
+        assert "my-own-skill" in reply
+        assert "preloaded in its app guide, near the top of this conversation: NOT bound" in reply
+        assert not [part for part in ("You manage gmail.", "triage", "DOCS") if part in reply]
+
+    async def test_a_spawn_given_the_app_opens_on_the_same_guide(self) -> None:
+        spawn = await integration_activation.preload_integrations(["gmail"], {"user_id": "u1"})
+
+        guide = next(m for m in spawn.messages if isinstance(m, SystemMessage))
+        assert guide.content == self.GUIDE
+
+    async def test_an_app_loaded_once_the_model_has_answered_is_explained_in_the_reply(
+        self,
+    ) -> None:
+        guides, reply = await self._load([*self.OPENING, AIMessage("On it.")])
+
+        assert guides == []
+        assert reply.endswith("## Workspace skills\n- triage\n\nDOCS")
+        assert "You manage gmail." in reply
+
+    async def test_a_guide_already_in_the_thread_is_not_sent_again(self) -> None:
+        """A fold drops the activation reply but keeps the opening, guide included."""
+        guide = SystemMessage(self.GUIDE, additional_kwargs={APP_GUIDE_MARKER: "gmail"})
+
+        guides, reply = await self._load([guide, AIMessage("On it.")])
+
+        assert guides == []
+        assert "DOCS" not in reply
+        assert "Always CC me." in reply
+
+    async def test_a_guide_from_before_a_tool_changed_does_not_stand_in_for_todays(self) -> None:
+        """The opening outlives a fold and a deploy; the reply then carries the schemas as they are."""
+        old = SystemMessage(
+            "# App guide: gmail\nOLD DOCS", additional_kwargs={APP_GUIDE_MARKER: "gmail"}
+        )
+
+        guides, reply = await self._load([old, AIMessage("On it.")])
+
+        assert guides == []
+        assert reply.endswith("DOCS")
+        assert "the schemas section at the end of this message" in reply
+
+    async def test_spawns_given_the_same_apps_in_another_order_open_alike(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def resolve(integration_id: str) -> MagicMock:
+            subagent = _subagent()
+            subagent.id = integration_id
+            return subagent
+
+        monkeypatch.setattr(f"{_MOD}.get_integration_target", resolve)
+        opened = [
+            [m.content for m in spawn.messages if isinstance(m, SystemMessage)]
+            for spawn in [
+                await integration_activation.preload_integrations(apps, {"user_id": "u1"})
+                for apps in (["slack", "gmail"], ["gmail", "slack", "gmail"])
+            ]
+        ]
+
+        assert opened[0] == opened[1]
+        assert len(opened[0]) == 2
+
+    async def test_another_apps_guide_says_nothing_about_this_one(self) -> None:
+        slack = SystemMessage("slack", additional_kwargs={APP_GUIDE_MARKER: "slack"})
+
+        guides, _ = await self._load([slack, *self.OPENING])
+
+        assert [guide.content for guide in guides] == [self.GUIDE]
 
 
 class TestHasSeveralAccounts:
@@ -246,17 +366,14 @@ class TestActivateTools:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         registry = MagicMock()
-        registry.get_category.return_value = MagicMock(
-            tools=[SimpleNamespace(name="TOOL_A"), SimpleNamespace(name="TOOL_B")]
-        )
+        tools = named_tools("TOOL_A", "TOOL_B")
+        registry.get_category.return_value = MagicMock(tools=[Tool(tool) for tool in tools])
         register = AsyncMock(return_value="gmail_toolkit")
         monkeypatch.setattr(f"{_MOD}.register_integration_tools", register)
         monkeypatch.setattr(f"{_MOD}.get_tool_registry", AsyncMock(return_value=registry))
         subagent = _subagent()
 
-        assert await _activate_tools(subagent) == ActivatedTools(
-            2, [], [], "", tool_names=["TOOL_A", "TOOL_B"]
-        )
+        assert await _activate_tools(subagent) == ActivatedTools(2, [], [], "", tools=tools)
         register.assert_awaited_once_with(subagent)
         registry.get_category.assert_called_once_with("gmail_toolkit")
 
@@ -313,8 +430,8 @@ def _split_registry(known: set[str], integration_names: set[str]) -> MagicMock:
     """Build a registry mock that classifies integration_names as execute-routed."""
     registry = MagicMock()
     registry.get_tool_meta.side_effect = lambda n: MagicMock() if n in known else None
-    registry.get_category_of_tool.side_effect = (
-        lambda n: "int_cat" if n in integration_names else "general"
+    registry.get_category_of_tool.side_effect = lambda n: (
+        "int_cat" if n in integration_names else "general"
     )
 
     def _get_category(name: str) -> MagicMock:
@@ -433,7 +550,7 @@ class TestAutoBind:
             ["GMAIL_FETCH_MESSAGES"],
             "",
         )
-        assert len(activated.tool_names) == 40
+        assert len(activated.tools) == 40
         assert {
             "msg": f"{LogTag.AGENT} Activation preloaded tools but rendered no docs",
             "integration": "gmail",
@@ -446,14 +563,17 @@ class TestActivationHeader:
 
     PRELOAD_NOTE = (
         "1 integration tool(s) are preloaded in the schemas section at the end of this "
-        "message — NOT bound, do NOT call them by name. Run them "
+        "message: NOT bound, do NOT call them by name. Run them "
         'with execute(task_description="...", tool_name="<NAME>", data={...}) '
         "built from those schemas."
     )
 
     def test_bound_helpers_and_a_searchable_preload(self) -> None:
         header = _activation_header(
-            "gmail", ActivatedTools(40, ["query_json", "grep"], ["GMAIL_X"], "D"), True
+            "gmail",
+            ActivatedTools(40, ["query_json", "grep"], ["GMAIL_X"], "D"),
+            True,
+            guided=False,
         )
 
         assert header == (
@@ -464,12 +584,16 @@ class TestActivationHeader:
         )
 
     def test_the_remaining_count_never_goes_negative(self) -> None:
-        header = _activation_header("gmail", ActivatedTools(1, [], ["GMAIL_X"], "D"), True)
+        header = _activation_header(
+            "gmail", ActivatedTools(1, [], ["GMAIL_X"], "D"), True, guided=False
+        )
 
         assert "one of the other 0." in header
 
     def test_an_unstamped_preload_asks_for_exact_names(self) -> None:
-        header = _activation_header("gmail", ActivatedTools(40, [], ["GMAIL_X"], "D"), False)
+        header = _activation_header(
+            "gmail", ActivatedTools(40, [], ["GMAIL_X"], "D"), False, guided=False
+        )
 
         assert header == (
             f"Integration 'gmail' is now active with 40 tools. {self.PRELOAD_NOTE} "
@@ -479,7 +603,9 @@ class TestActivationHeader:
         )
 
     def test_a_preload_that_rendered_no_docs_is_not_described_as_preloaded(self) -> None:
-        header = _activation_header("gmail", ActivatedTools(40, [], ["GMAIL_X"], ""), True)
+        header = _activation_header(
+            "gmail", ActivatedTools(40, [], ["GMAIL_X"], ""), True, guided=False
+        )
 
         assert header == (
             "Integration 'gmail' is now active with 40 tools. "
@@ -487,7 +613,9 @@ class TestActivationHeader:
         )
 
     def test_bound_helpers_alone_need_no_retrieve_guidance(self) -> None:
-        header = _activation_header("gmail", ActivatedTools(40, ["query_json"], [], ""), True)
+        header = _activation_header(
+            "gmail", ActivatedTools(40, ["query_json"], [], ""), True, guided=False
+        )
 
         assert header == (
             "Integration 'gmail' is now active with 40 tools. "
@@ -496,7 +624,7 @@ class TestActivationHeader:
         )
 
     def test_an_unstamped_activation_asks_for_exact_names(self) -> None:
-        header = _activation_header("gmail", ActivatedTools(40, [], [], ""), False)
+        header = _activation_header("gmail", ActivatedTools(40, [], [], ""), False, guided=False)
 
         assert header == (
             "Integration 'gmail' is now active with 40 tools. Use retrieve_tools with exact "
@@ -504,8 +632,20 @@ class TestActivationHeader:
             f"integration in this run. {SPAWN_LINE}\n\n"
         )
 
+    def test_one_of_gaias_own_areas_names_its_tools_as_ones_to_call_by_name(self) -> None:
+        """Regression: it read "active with 0 tools", and live runs sent a bound tool through execute."""
+        header = _activation_header(
+            "todos", ActivatedTools(0, ["create_todo", "list_todos"], [], ""), False, guided=False
+        )
+
+        assert header == (
+            "Integration 'todos' is now active. Its 2 tools are ALREADY BOUND: create_todo, "
+            "list_todos. Call each directly by its own name, never through execute. "
+            f"{SPAWN_LINE}\n\n"
+        )
+
     def test_nothing_registered_points_away_from_retrieve_tools(self) -> None:
-        header = _activation_header("todos", ActivatedTools(0, [], [], ""), False)
+        header = _activation_header("todos", ActivatedTools(0, [], [], ""), False, guided=False)
 
         assert header == (
             "Integration 'todos' is now active with 0 tools. It registered no tools of its own "
@@ -514,26 +654,31 @@ class TestActivationHeader:
         )
 
     def test_zero_tools_with_an_undocumented_preload_is_not_called_empty(self) -> None:
-        header = _activation_header("gmail", ActivatedTools(0, [], ["GMAIL_X"], ""), False)
+        header = _activation_header(
+            "gmail", ActivatedTools(0, [], ["GMAIL_X"], ""), False, guided=False
+        )
 
         assert "It registered no tools of its own" not in header
         assert "Use retrieve_tools with exact tool names" in header
 
-    def test_remaining_tool_names_are_indexed_up_to_the_cap(self) -> None:
+    def test_remaining_tools_are_listed_with_their_data_up_to_the_cap(self) -> None:
         names = [f"TOOL_{i}" for i in range(60)]
         header = _activation_header(
             "gmail",
-            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tool_names=names),
+            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tools=named_tools(*names)),
             True,
+            guided=False,
         )
 
-        shown = ", ".join(names[:ACTIVATION_TOOL_INDEX_MAX])
+        shown = ", ".join(f"{name}{{x:int}}" for name in names[:ACTIVATION_TOOL_INDEX_MAX])
         assert header == (
             "Integration 'gmail' is now active with 60 tools. "
             "1 helper tool(s) are ALREADY BOUND and callable right now: BOUND_TOOL. "
             "Call those directly. "
-            "Other gmail tools by name: "
+            "Other gmail tools, each with the data it takes (? = optional): "
             f"{shown} (+10 more — retrieve_tools finds them by name). "
+            "Run one of these with execute right away, without loading it first; only one shown "
+            "with no data at all is loaded by name before it runs. "
             f"{SPAWN_LINE}\n\n"
         )
 
@@ -546,8 +691,8 @@ class TestActivateIntegrationTool:
         call_id: str = "call1",
         **kwargs: str,
     ) -> tuple[ToolCall, RunnableConfig]:
-        # messages is injected from graph state at run time; a direct invoke passes it.
-        args: dict[str, object] = {**kwargs, "messages": history or []}
+        # messages is injected from graph state at run time, where the model has already spoken.
+        args: dict[str, object] = {**kwargs, "messages": history or [AIMessage("On it.")]}
         return (
             {"args": args, "name": "activate_integration", "type": "tool_call", "id": call_id},
             {"configurable": configurable or {}},
@@ -556,7 +701,6 @@ class TestActivateIntegrationTool:
     @staticmethod
     def _history_after(command: Command, integration_id: str, call_id: str) -> list[AnyMessage]:
         """Build the run's history once an activation call and its reply have landed in it."""
-        reply = command.update["messages"][0]
         asked = AIMessage(
             content="",
             tool_calls=[
@@ -568,11 +712,11 @@ class TestActivateIntegrationTool:
                 }
             ],
         )
-        return [asked, reply]
+        return [asked, *command.update["messages"]]
 
     @staticmethod
     def _text(command: Command) -> str:
-        return str(command.update["messages"][0].content)
+        return str(command.update["messages"][-1].content)
 
     @staticmethod
     def _bound(command: Command) -> list[str]:
@@ -630,9 +774,10 @@ class TestActivateIntegrationTool:
                 result = await activate_integration.ainvoke(call, run_cfg)
 
         activate_tools.assert_awaited_once_with(connected.return_value, "u1")
-        context.assert_awaited_once_with(connected.return_value, "u1", False)
+        context.assert_awaited_once_with(connected.return_value, "u1", False, guided=False)
         assert self._text(result) == (
-            _activation_header("gmail", ActivatedTools(7, [], [], ""), False) + "PROMPT + SKILLS"
+            _activation_header("gmail", ActivatedTools(7, [], [], ""), False, guided=False)
+            + "PROMPT + SKILLS"
         )
         assert event["activation"] == {
             "integration": "gmail",
@@ -640,6 +785,7 @@ class TestActivateIntegrationTool:
             "bound_now": 0,
             "preloaded": 0,
             "context_length": len("PROMPT + SKILLS"),
+            "guided": False,
         }
 
     async def test_an_empty_context_says_so_and_docs_trail_the_reply(
@@ -660,7 +806,7 @@ class TestActivateIntegrationTool:
 
         assert self._text(result) == (
             _activation_header(
-                "gmail", ActivatedTools(40, ["query_json"], ["GMAIL_X"], "DOCS"), True
+                "gmail", ActivatedTools(40, ["query_json"], ["GMAIL_X"], "DOCS"), True, guided=False
             )
             + f"{NO_CONTEXT}\n\nDOCS"
         )
@@ -705,7 +851,7 @@ class TestActivateIntegrationTool:
         several.assert_awaited_once_with("gmail", "u1")
         # Account tools cost context on every turn; the agent retrieves them when it needs one.
         assert self._bound(result) == ["query_json"]
-        context.assert_awaited_once_with(connected.return_value, "u1", True)
+        context.assert_awaited_once_with(connected.return_value, "u1", True, guided=False)
 
     async def test_an_activation_still_in_history_is_not_reloaded(
         self, connected: AsyncMock
@@ -918,7 +1064,7 @@ class TestActivateIntegrationTool:
         )
 
     async def test_a_connected_mcp_preloads_every_schema_binds_nothing_and_stamps(self) -> None:
-        client = _mcp_client(_named_tools("search", "fetch"))
+        client = _mcp_client(named_tools("search", "fetch"))
         render = AsyncMock(return_value="DOCS")
         mark = AsyncMock()
         async with captured_wide_event() as event:
@@ -933,7 +1079,7 @@ class TestActivateIntegrationTool:
         mark.assert_awaited_once_with("c9", "perplexity")
         assert self._text(result) == (
             _activation_header(
-                "perplexity", ActivatedTools(2, [], ["search", "fetch"], "DOCS"), True
+                "perplexity", ActivatedTools(2, [], ["search", "fetch"], "DOCS"), True, guided=False
             )
             + "CTX\n\nDOCS"
         )
@@ -945,10 +1091,25 @@ class TestActivateIntegrationTool:
             "bound_now": 0,
             "preloaded": 2,
             "context_length": len("CTX"),
+            "guided": False,
         }
 
+    async def test_a_users_own_mcp_server_never_goes_in_the_shared_opening(self) -> None:
+        """Its tools are that user's, so a guide of them would be shared with nobody."""
+        client = _mcp_client(named_tools("search"))
+        with self._mcp_run(_custom_mcp(), client, AsyncMock(return_value="DOCS"), AsyncMock()):
+            call, run_cfg = self._invoke(
+                {"user_id": "u1", "conversation_id": "c9"},
+                history=TestAppGuide.OPENING,
+                integration_id="abc123",
+            )
+            result = await activate_integration.ainvoke(call, run_cfg)
+
+        assert [type(message) for message in result.update["messages"]] == [ToolMessage]
+        assert self._text(result).endswith("CTX\n\nDOCS")
+
     async def test_a_large_custom_mcp_preloads_nothing_and_points_at_retrieve_tools(self) -> None:
-        tools = _named_tools(*(f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)))
+        tools = named_tools(*(f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)))
         render = AsyncMock(return_value="")
         with self._mcp_run(_custom_mcp(), _mcp_client(tools), render, AsyncMock()):
             call, run_cfg = self._invoke(
@@ -966,13 +1127,16 @@ class TestActivateIntegrationTool:
                     [],
                     "",
                     preload_capped=True,
-                    tool_names=[f"tool_{i}" for i in range(MCP_PRELOAD_ALL_MAX + 2)],
+                    tools=tools,
                 ),
                 True,
+                guided=False,
             )
             + "CTX"
         )
-        assert "Other abc123 tools by name: tool_0" in self._text(result)
+        assert "Other abc123 tools, each with the data it takes (? = optional): tool_0{" in (
+            self._text(result)
+        )
         assert "tool_11" in self._text(result)
         assert f"more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded" in (
             self._text(result)
@@ -1184,7 +1348,7 @@ def test_another_tools_artifact_never_reads_as_an_activation() -> None:
         artifact={"activated_integration": ["not", "a", "string"]},
     )
 
-    assert integration_activation._still_active([foreign], "gmail") is False
+    assert integration_activation.still_active([foreign], "gmail") is False
 
 
 def test_only_registry_backed_integrations_are_registered() -> None:

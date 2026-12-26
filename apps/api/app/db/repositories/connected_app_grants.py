@@ -180,7 +180,7 @@ class ConnectedAppGrantsRepository(
 
     async def get_any(self, grant_id: str) -> ConnectedAppGrantDocument | None:
         """Read a grant by id with no user in scope: the token exchange presents only a credential."""
-        return await self._read_entity(grant_id, None)
+        return await self._fetch(grant_id)
 
 
 connected_app_grant_repository = ConnectedAppGrantsRepository()

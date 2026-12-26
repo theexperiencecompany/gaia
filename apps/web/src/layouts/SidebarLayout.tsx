@@ -44,7 +44,7 @@ export const CustomSidebarTrigger = ({
 
   return (
     <SidebarHeaderButton
-      onClick={handleToggle}
+      onPress={handleToggle}
       aria-label="Toggle Sidebar"
       className={className}
       tooltip={
@@ -58,9 +58,9 @@ export const CustomSidebarTrigger = ({
       }
     >
       {open ? (
-        <SidebarLeft01Icon className="max-h-5 min-h-5 max-w-5 min-w-5 text-ink-faint transition group-hover/btn:text-accent" />
+        <SidebarLeft01Icon className="max-h-5 min-h-5 max-w-5 min-w-5" />
       ) : (
-        <SidebarRight01Icon className="max-h-5 min-h-5 max-w-5 min-w-5 text-ink-faint transition group-hover/btn:text-accent" />
+        <SidebarRight01Icon className="max-h-5 min-h-5 max-w-5 min-w-5" />
       )}
     </SidebarHeaderButton>
   );

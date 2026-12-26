@@ -1,5 +1,6 @@
 import { sendDecision } from "@gaia/shared/cards/sendDecision";
 import { DISPLAY_STATE, sendingLoadingRow } from "@gaia/shared/conversation";
+import { useChatActivity } from "@gaia/shared/mascot/useChatActivity";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused, useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -17,7 +18,6 @@ import {
 } from "@/features/chat/draft-store";
 import { waitingAsks } from "@/features/chat/gaia/asks";
 import { tapOnFirstChip } from "@/features/chat/gaia/first-chat";
-import { useChatActivity } from "@/features/chat/gaia/useChatActivity";
 import { useWorkingLine } from "@/features/chat/gaia/useWorkingLine";
 import {
   retryMessage,

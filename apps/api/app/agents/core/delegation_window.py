@@ -19,6 +19,7 @@ from app.agents.context.slots import (
 )
 from app.agents.llm.multimodal import extract_text_content
 from app.constants.agents import (
+    PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
     REQUEST_AGENT_TAGS,
     leading_agent_tag,
@@ -30,6 +31,14 @@ def is_playbook_nudge(message: AnyMessage) -> bool:
     return isinstance(message, HumanMessage) and (
         extract_text_content(message.content) == PLAYBOOK_DECISION_NUDGE_MESSAGE
     )
+
+
+def asks_for_playbook(brief: str) -> bool:
+    """Return whether a run's brief asks it to decide on its workflow's playbook.
+
+    The tag opens a paragraph; the same string quoted inside a user's own request does not.
+    """
+    return any(line.strip() == PLAYBOOK_CHECK_TAG for line in brief.splitlines())
 
 
 def _is_internal_payload(message: AnyMessage) -> bool:

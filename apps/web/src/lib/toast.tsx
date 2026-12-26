@@ -8,10 +8,8 @@ import type {
   ReactNode,
 } from "react";
 import { type SileoOptions, type SileoPosition, sileo } from "sileo";
-import {
-  GaiaButton,
-  type GaiaButtonVariant,
-} from "@/components/shared/GaiaButton";
+import type { GaiaButtonVariant } from "@/components/shared/buttonVariants.types";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 
 // Mutable holder for a toast's id. sileo returns the id only after the toast is
 // created, but dismiss controls (rendered inside the toast) need it on click,
@@ -56,11 +54,9 @@ const ACTION_VARIANT = {
   success: "success-soft",
   error: "danger-soft",
   warning: "warning-soft",
-  info: "accent-soft",
+  info: "default-soft",
   loading: "default-soft",
 } as const satisfies Record<ToastState, GaiaButtonVariant>;
-// shape md (12px) on the 28px-tall button reads as a rounded rectangle; a
-// larger radius would exceed half the height and clamp into a full pill.
 
 // sileo renders the toast as a <button>, so its controls can't be buttons; HeroUI's render type only allows one.
 const renderAsDiv = (
@@ -91,7 +87,6 @@ function ToastControls({
           render={renderAsDiv}
           size="sm"
           variant={ACTION_VARIANT[state]}
-          shape="md"
           fullWidth
           className="h-7 min-w-0 text-xs font-medium"
           onPress={action.onClick}
@@ -104,7 +99,6 @@ function ToastControls({
           render={renderAsDiv}
           size="sm"
           variant="default-soft"
-          shape="md"
           fullWidth
           tone="muted"
           className="h-7 min-w-0 text-xs font-medium"

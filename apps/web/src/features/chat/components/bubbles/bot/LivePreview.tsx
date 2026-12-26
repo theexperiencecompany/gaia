@@ -50,7 +50,6 @@ export function LivePreview({
         <span className="text-xs font-medium text-ink-body">Live preview</span>
         {surface.kind === "card" && (
           <GaiaButton
-            shape="pill"
             isIconOnly
             size="sm"
             variant="ghost"
@@ -64,7 +63,6 @@ export function LivePreview({
         )}
         {surface.kind === "mobile" && (
           <GaiaButton
-            shape="pill"
             isIconOnly
             size="sm"
             variant="ghost"
@@ -89,7 +87,6 @@ export function LivePreview({
       {surface.kind === "card" && (
         <div className="mt-2 px-0.5">
           <GaiaButton
-            shape="pill"
             size="sm"
             variant="ghost"
             tone="muted"
@@ -105,7 +102,6 @@ export function LivePreview({
       {surface.kind === "mobile" && (
         <div className="mt-2 px-0.5">
           <LinkButton
-            shape="pill"
             href={pageUrl}
             target="_blank"
             rel="noopener noreferrer"

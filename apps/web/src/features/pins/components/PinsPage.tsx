@@ -1,18 +1,19 @@
 "use client";
 
 import { SearchField } from "@heroui/react";
-import { PinIcon } from "@icons";
 import { itemText } from "@shared/conversation";
 import { useEffect, useMemo, useState } from "react";
 import { hairlineVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { shapeVariants } from "@/components/shared/shape";
-import Spinner from "@/components/ui/spinner";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { PinCard } from "@/features/pins/components/PinCard";
 import { usePins } from "@/features/pins/hooks/usePins";
 
 export default function Pins() {
   const { pins: fetchedResults, loading, fetchPins } = usePins();
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const isSearching = searchQuery.trim() !== "";
 
   useEffect(() => {
     fetchPins();
@@ -30,7 +31,7 @@ export default function Pins() {
       <div className="overflow-y-auto">
         {loading ? (
           <div className="flex h-[90vh] items-center justify-center">
-            <Spinner />
+            <MascotSpinner />
           </div>
         ) : (
           <div className="flex flex-wrap justify-center gap-4 pb-8">
@@ -47,23 +48,20 @@ export default function Pins() {
                   ))}
                 </div>
               ) : (
-                <div className="flex h-[90vh] flex-col items-center justify-center text-center">
-                  <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-card">
-                    <PinIcon className="h-8 w-8 text-ink-faint" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-medium text-ink-strong">
-                      {searchQuery.trim().length > 0
-                        ? "No pins match your search"
-                        : "No pinned messages yet"}
-                    </h3>
-                    <p className="mt-1 text-sm text-ink-muted">
-                      {searchQuery.trim().length > 0
-                        ? "Try adjusting your search terms or clear the filter"
-                        : "PinIcon important messages during conversations to find them easily later"}
-                    </p>
-                  </div>
-                </div>
+                <EmptyState
+                  className="h-[90vh] justify-center"
+                  pose={isSearching ? "box" : "folder"}
+                  title={
+                    isSearching
+                      ? "No pins match your search"
+                      : "No pinned messages yet"
+                  }
+                  description={
+                    isSearching
+                      ? "Try other words, or clear the search."
+                      : "Pin a message in any chat and it waits for you here."
+                  }
+                />
               )}
             </div>
           </div>

@@ -129,8 +129,8 @@ or a skin axis, except where an entry says it is a founder-approved layout chang
    those declarations. `editions/fonts/` holds the subset WOFF2 files, their
    licences and `fonts.json`, built by `scripts/build_edition_fonts.py` from pinned
    sources. `explorer_render.py` embeds, as data URIs, only the families the drawn
-   family is set in (`edition_fonts.EDITION_FAMILIES`). Playfair Display and Aeonik
-   Extended moved out of `assets.json` into that directory. A type axis whose
+   family is set in (`edition_fonts.EDITION_FAMILIES`). Playfair Display and GAIA
+   Soft moved out of `assets.json` into that directory. A type axis whose
    options now draw the same face is one option: broadsheet's masthead, gradient's
    and exhibition's heads, librarycard's, menu's, memo's, almanac's, flightplan's,
    instrument's and metromap's faces. The invoice keeps only its Heros figures, so a
@@ -144,7 +144,7 @@ or a skin axis, except where an entry says it is a founder-approved layout chang
    Cutive has no italic. Exhibition's tags take the row's sans, upright, and the
    "Programme for the day" label over the first section is gone. The weekly's day
    and numeral labels take the row's sans. Playfair's section count is set in the
-   heading's italic. Swiss's times take the row face, so an Aeonik skin never
+   heading's italic. Swiss's times take the row face, so a GAIA Soft skin never
    mixes faces in a row. Broadsheet drops the kicker above each section heading
    and keeps its rule as the section's top border. Librarycard's and the
    receipt's section headings are bold, and the Instrument's lamps are 700, the

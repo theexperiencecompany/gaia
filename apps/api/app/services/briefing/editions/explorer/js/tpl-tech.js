@@ -236,7 +236,7 @@ ${grain("bp-g", 0.85)}${folds}
 .t-instrument .brush { position: absolute; inset: 0; z-index: -1; background: repeating-linear-gradient(90deg, rgba(255,255,255,.012) 0 1px, transparent 1px 3px); }
 .t-instrument .lbl { font-size: 15px; font-weight: 700; letter-spacing: 0; color: var(--soft); text-shadow: 0 1px 0 rgba(255,255,255,.06), 0 -1px 0 rgba(0,0,0,.6); }
 .t-instrument .top { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 14px; border-bottom: 1px solid var(--hair); }
-.t-instrument .brand { font: 700 34px/1 'Aeonik Extended', var(--face); letter-spacing: .01em; }
+.t-instrument .brand { font: 700 34px/1 'GAIA Soft', var(--face); letter-spacing: .01em; }
 .t-instrument .serial { text-align: right; line-height: 1.6; }
 .t-instrument .deck { font-size: 24px; line-height: 1.3; margin-top: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--hair); }
 .t-instrument .mod { position: relative; margin-top: 22px; background: var(--plate); border-radius: 6px; padding: 16px 18px;

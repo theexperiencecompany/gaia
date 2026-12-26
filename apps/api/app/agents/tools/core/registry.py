@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import ItemsView, Iterator, KeysView, Mapping, Sequence, ValuesView
+from collections.abc import ItemsView, Iterator, Mapping, Sequence, ValuesView
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast, override
 
@@ -99,13 +99,6 @@ class DynamicToolDict(Mapping[str, BaseTool]):
         all_tools = dict(self._registry._get_tool_dict_internal())
         all_tools.update(self._extra_tools)
         return all_tools.values()
-
-    @override
-    def keys(self) -> KeysView[str]:
-        """Return all tool names (registry + extras) as a KeysView."""
-        all_tools = dict(self._registry._get_tool_dict_internal())
-        all_tools.update(self._extra_tools)
-        return all_tools.keys()
 
     @override
     def items(self) -> ItemsView[str, BaseTool]:
@@ -536,9 +529,8 @@ class ToolRegistry:
                 destructive_tools={"delete_todo", "bulk_delete_todos", "delete_project"},
             ),
         )
-        # Reminder tools are executor-direct (no reminders subagent): a non-delegated
-        # category in the general space, so the executor discovers them through
-        # retrieve_tools like any other general tool (not statically bound).
+        # A non-delegated category in the general space: activating "reminders" binds these, and
+        # a search finds them without it.
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],

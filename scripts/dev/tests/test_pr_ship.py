@@ -23,6 +23,8 @@ from github_fake import FakeGitHub, Reply, Request, serve
 import pr_ship
 
 BRANCH = "feat/thing"
+SHA = "5fd0c1a2b3c4d5e6f708192a3b4c5d6e7f809102"
+MODULE = "apps/api/app/services/thing.py"
 LABELS_PATH = "/repos/o/r/issues/7/labels"
 URL = "https://github.com/o/r/pull/7"
 GIT_ENV = {
@@ -81,6 +83,8 @@ def pr_node(**overrides: Any) -> dict[str, Any]:
         "isDraft": False,
         "mergeable": "MERGEABLE",
         "headRefName": BRANCH,
+        "headRefOid": SHA,
+        "files": {"nodes": [{"path": "f0.txt", "changeType": "ADDED"}]},
         "baseRefName": "master",
         "changedFiles": 3,
         "stack": None,
@@ -210,6 +214,82 @@ def test_a_big_pr_ships_with_a_warning_to_stack_it(
     serve_pr(api, pr_node(changedFiles=318))
     assert pr_ship.main(["7"]) == 0
     assert "warning: #7 changes 318 files" in capsys.readouterr().err
+    assert labelled(api)
+
+
+def changes(*files: tuple[str, str]) -> dict[str, Any]:
+    nodes = [{"path": path, "changeType": kind} for path, kind in files]
+    return pr_node(files={"nodes": nodes})
+
+
+def serve_checks(api: FakeGitHub, *checks: tuple[int, str, str | None]) -> None:
+    runs = [
+        {"name": name, "conclusion": conclusion, "check_suite": {"id": suite}}
+        for suite, name, conclusion in checks
+    ]
+    api.on("GET", f"/repos/o/r/commits/{SHA}/check-runs$", Reply(body={"check_runs": runs}))
+
+
+@pytest.mark.parametrize(
+    "checks",
+    [
+        [],
+        [(1, "mutation", "skipped"), (1, "quality-gate", "success")],
+        [(2, "mutation (shard 1/1 (2 modules))", None)],
+        [(2, "mutation (shard 1/2)", "success"), (2, "mutation (shard 2/2)", "failure")],
+        [(3, "gitea-mq/mutation (shard 1/1)", "success")],
+    ],
+    ids=["no-checks", "push-checks-only", "still-running", "one-shard-failed", "a-batchs-run"],
+)
+def test_a_changed_module_no_mutation_run_has_passed_ships_with_a_warning(
+    repos: Path,
+    api: FakeGitHub,
+    capsys: pytest.CaptureFixture[str],
+    checks: list[tuple[int, str, str | None]],
+) -> None:
+    """Eight PRs were ejected for survivors in one night, each restarting everyone's batch."""
+    serve_pr(api, changes((MODULE, "MODIFIED")))
+    serve_checks(api, *checks)
+    assert pr_ship.main(["7"]) == 0
+    assert labelled(api)
+    err = capsys.readouterr().err
+    assert f"warning: #7 changes 1 module(s) the queue mutation-tests ({MODULE})" in err
+    assert f"""gh workflow run ci.yml --ref {BRANCH} -f base=master -f only='["mutation"]'""" in err
+
+
+def test_one_fully_passed_mutation_run_is_proof_whatever_an_earlier_one_said(
+    repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve_pr(api, changes((MODULE, "MODIFIED")))
+    serve_checks(
+        api,
+        (1, "mutation (shard 1/1)", "failure"),
+        (2, "mutation (shard 1/2)", "success"),
+        (2, "mutation (shard 2/2)", "success"),
+    )
+    assert pr_ship.main(["7"]) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_a_pr_that_changes_no_mutated_module_is_not_asked_for_a_run(
+    repos: Path, api: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    serve_pr(
+        api,
+        changes(
+            (MODULE, "DELETED"),
+            ("apps/api/tests/unit/test_thing.py", "ADDED"),
+            ("apps/web/src/app/page.tsx", "MODIFIED"),
+        ),
+    )
+    assert pr_ship.main(["7"]) == 0
+    assert capsys.readouterr().err == ""
+    assert not any("check-runs" in r.path for r in api.requests)
+
+
+def test_a_pr_stays_queued_when_its_checks_cannot_be_read(repos: Path, api: FakeGitHub) -> None:
+    serve_pr(api, changes((MODULE, "MODIFIED")))
+    assert pr_ship.main(["7"]) != 0
     assert labelled(api)
 
 

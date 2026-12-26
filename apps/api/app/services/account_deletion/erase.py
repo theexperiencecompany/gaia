@@ -47,7 +47,7 @@ from app.services.account_deletion.trackers import forget_langfuse_traces, forge
 from app.services.blob_store import delete_owner_blobs
 from app.services.composio.composio_service import get_composio_service
 from app.services.conversation_service import delete_checkpoint_threads
-from app.services.email import forget_recipient, remove_marketing_contact
+from app.services.email import forget_recipient
 from app.services.payments.dodo_cancel import cancel_all_for_deletion
 from app.services.payments.payment_service import payment_service
 from app.services.platform_link_service import PlatformLinkService, linked_platforms_of, stored_link
@@ -126,10 +126,6 @@ async def _delete_workspace(user: UserDocument) -> None:
     await delete_user_workspace(user.id)
 
 
-async def _remove_contact(user: UserDocument) -> None:
-    await remove_marketing_contact(user.email)
-
-
 async def _forget_emails(user: UserDocument) -> None:
     keys = await outbox_repository.email_keys_naming(user.id, user.email)
     await forget_recipient(user.email, keys)
@@ -175,7 +171,6 @@ STEPS: Final = (
     Step("files", _delete_blobs),
     Step("checkpoints", _delete_checkpoints),
     Step("juicefs", _delete_workspace),
-    Step("resend", _remove_contact),
     Step("emails", _forget_emails),
     Step("posthog", _forget_in_posthog),
     Step("langfuse", _forget_in_langfuse),

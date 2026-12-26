@@ -18,6 +18,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "Get the GAIA desktop app for macOS (Intel and Apple Silicon), Windows, and Linux: your AI assistant for email, calendar, and tasks, one shortcut away.",
   path: "/download",
+  card: { title: "Download GAIA", pose: "download" },
   markdown: true,
   keywords: [
     "GAIA Download",
@@ -53,7 +54,7 @@ function generateDownloadSchema(): WithContext<SoftwareApplication> {
     softwareVersion: "Latest",
     releaseNotes: `${siteConfig.url}/download`,
     author: organizationRef,
-    screenshot: `${siteConfig.url}/images/screenshots/desktop_dock.png`,
+    screenshot: `${siteConfig.url}/images/screenshots/mac_dock.png`,
   };
 }
 

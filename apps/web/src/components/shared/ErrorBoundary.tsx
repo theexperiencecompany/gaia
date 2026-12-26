@@ -71,10 +71,7 @@ class ErrorBoundary extends React.Component<
             </p>
           )}
           <div className="flex items-center gap-4 pt-5">
-            <GaiaButton
-              variant="default-solid"
-              onPress={() => window.location.replace("/")}
-            >
+            <GaiaButton onPress={() => window.location.replace("/")}>
               <Home01Icon width={20} />
               Home
             </GaiaButton>

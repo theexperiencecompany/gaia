@@ -441,8 +441,6 @@ services:
       GAIA_BACKEND_URL: http://localhost:${API_HOST_PORT:-8000}
     env_file:
       - ../../apps/api/.env
-    volumes:
-      - voice_agent_models:/home/appuser/.cache/huggingface
     restart: on-failure
     network_mode: host
 
@@ -708,7 +706,6 @@ volumes:
   redis_data:
   jfs_meta_data:
   rabbitmq_data:
-  voice_agent_models:
   loki_data:
   grafana_data:
   prometheus_data:

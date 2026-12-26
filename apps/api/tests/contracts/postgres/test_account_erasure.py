@@ -35,7 +35,10 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.models.integration_models import UserIntegrationDocument
-from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork
+from app.models.outbox_models import (
+    AccountDeletionTask,
+    AccountDeletionWork,
+)
 from app.models.payment_models import PlanType, SubscriptionStatus
 from app.models.user_models import (
     AuthenticatedUser,
@@ -77,7 +80,6 @@ _SEAMS = {
     "juicefs": "delete_user_workspace",
     "posthog": "forget_posthog_person",
     "langfuse": "forget_langfuse_traces",
-    "resend": "remove_marketing_contact",
     "emails": "forget_recipient",
 }
 
@@ -158,7 +160,6 @@ class TestAsking:
         assert await _outbox_tasks(pg_engine, user.id) == [
             "disconnect_apps",
             "end_subscription",
-            "leave_marketing",
             "stop_work",
             "tell_owner",
             "unlink_chats",

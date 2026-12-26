@@ -60,6 +60,7 @@ export async function generateMetadata({
     title: pageTitle(page, total),
     description: pageDescription(page, total),
     path: hubPagePath(MARKETPLACE_PATH, page),
+    card: { title: "Integrations for your apps", pose: "plug" },
   });
 }
 
@@ -91,11 +92,9 @@ export default async function MarketplaceDirectoryPage({ params }: PageProps) {
           generateBreadcrumbSchema(breadcrumbs),
         ]}
       />
-      <div className="min-h-screen pt-16 pb-16">
-        <div className="relative z-1 mx-auto mt-10 max-w-7xl px-6">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-foreground md:text-7xl">
-            Integration Marketplace
-          </h1>
+      <div className="pt-32">
+        <div className="mx-auto max-w-6xl px-6">
+          <h1 className="title-page mb-4">Integration Marketplace</h1>
           <MarketplaceDirectory hubPage={hubPage} totalPages={pages.length} />
         </div>
         <FinalSection />

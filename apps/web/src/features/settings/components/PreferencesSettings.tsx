@@ -129,7 +129,7 @@ function IdentitySettingsSection({
         }
         stacked
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-sm:flex-wrap">
           <GaiaButton
             size="sm"
             variant="default-soft"

@@ -18,7 +18,6 @@ from pydantic import ValidationError
 import pytest
 import time_machine
 
-from app.agents.core.graph_builder import build_graph
 from app.agents.tools import tracked_todo_tools
 from app.agents.tools.tracked_todo_formatting import (
     format_subscription_lines,
@@ -1022,23 +1021,8 @@ class TestFormatTrackedTodoFull:
 
 
 class TestToolsAreReachable:
-    """The subscription tools are always loaded, not semantically retrieved.
-
-    A tool the model cannot see at the moment a reply-watching todo is created is
-    a tool that never gets used — and retrieval only surfaces tools it was asked
-    to search for.
-    """
-
-    def test_they_are_bound_to_the_executor_up_front(self) -> None:
-        for name in (
-            "list_trigger_fields",
-            "subscribe_todo_to_trigger",
-            "unsubscribe_todo_from_trigger",
-        ):
-            assert name in build_graph.EXECUTOR_BOUND_TOOL_IDS, f"{name} is not bound up front"
-
     def test_they_are_exported_from_the_tool_module(self) -> None:
-        # initial_tool_ids naming a tool the registry never exports binds nothing.
+        # The executor loads them by name, and a name the registry never exports loads nothing.
         exported = {t.name for t in tracked_todo_tools.tools}
 
         assert {

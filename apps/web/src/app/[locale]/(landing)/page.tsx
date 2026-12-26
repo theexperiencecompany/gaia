@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 
 import LandingPageClient from "@/app/[locale]/(landing)/client";
 import JsonLd from "@/components/seo/JsonLd";
-import { getLatestRelease } from "@/features/landing/utils/getLatestRelease";
 import { WorkflowIconElementsProvider } from "@/features/workflows/components/shared/WorkflowIconElements";
 import { EXPLORE_WORKFLOWS_LIMIT } from "@/features/workflows/constants/explore";
 import { getExploreWorkflowsServer } from "@/features/workflows/lib/serverWorkflowsApi";
@@ -54,7 +53,6 @@ async function getExploreWorkflowsForIcons() {
 }
 
 export default async function LandingPage() {
-  const latestRelease = getLatestRelease();
   const webPageSchema = generateWebPageSchema(
     siteConfig.name,
     siteConfig.description,
@@ -85,7 +83,7 @@ export default async function LandingPage() {
       <WorkflowIconElementsProvider
         icons={workflowIconElements(exploreWorkflows)}
       >
-        <LandingPageClient latestRelease={latestRelease} />
+        <LandingPageClient />
       </WorkflowIconElementsProvider>
     </>
   );

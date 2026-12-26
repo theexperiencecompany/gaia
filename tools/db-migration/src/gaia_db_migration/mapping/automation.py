@@ -110,6 +110,13 @@ def workflow_origin(document: RawDocument) -> RawDocument:
     return {**document, "created_via": origin.value}
 
 
+def workflow_wording(document: RawDocument) -> RawDocument:
+    """Say who wrote a workflow's title and description, as migration 0033 does: the user or our code, else GAIA."""
+    is_codes = bool(document.get("system_workflow_key") or document.get("is_explore"))
+    is_gaias = document.get("created_via") in (None, WorkflowOrigin.CHAT_AGENT.value)
+    return {**document, "worded_through_seq": 0 if is_gaias and not is_codes else None}
+
+
 def workflow_schedule_in_trigger(document: RawDocument) -> RawDocument:
     """Fold the top-level repeat and scheduled_at copies into trigger_config, which wins on conflict."""
     trigger = document.get(TRIGGER_CONFIG)
@@ -368,6 +375,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
                 explore_templates_inactive,
                 disabled_integration_trigger_stays_off,
                 workflow_origin,
+                workflow_wording,
                 workflow_schedule_in_trigger,
                 retired_trigger_to_successor,
                 workflow_trigger_today,

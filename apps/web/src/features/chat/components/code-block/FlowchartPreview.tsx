@@ -204,7 +204,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Zoom out"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={handleZoomOut}
             isIconOnly
@@ -216,7 +216,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Reset zoom"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={resetZoom}
             isIconOnly
@@ -228,7 +228,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Zoom in"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={handleZoomIn}
             isIconOnly
@@ -241,7 +241,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Reset pan and zoom"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={() => {
               resetPan();
@@ -257,7 +257,7 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
         <Tooltip>
           <GaiaButton
             aria-label="Download diagram"
-            variant="default-solid"
+            variant="default-soft"
             size="sm"
             onPress={handleDownload}
             isIconOnly

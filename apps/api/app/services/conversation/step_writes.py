@@ -2,7 +2,14 @@
 
 from collections.abc import Sequence
 
-from app.agents.core.comms_ledger import Closure, clear_attached, drain, peek_attached, still_open
+from app.agents.core.comms_ledger import (
+    Closure,
+    clear_attached,
+    drain,
+    owed_results,
+    peek_attached,
+    still_open,
+)
 from app.models.chat_models import ReactionBy
 from app.models.conversation_frame_models import (
     EntryUpdatedFrame,
@@ -88,9 +95,14 @@ async def _settle_named(
         return None
     await end_above(ports, attempt, [logged for logged in attempt.handed if logged.seq in named])
     riders = () if still_open(attempt.ledger) else _riders(attempt)
-    covers = tuple(logged for logged in attempt.handed if logged.seq in named or logged in riders)
     reply = base_reply(attempt)
     worded = bool(reply.text or reply.tool_data)
+    kept_owed = untold(attempt)
+    covers = tuple(
+        logged
+        for logged in attempt.handed
+        if logged.seq in named or (logged in riders and logged not in kept_owed)
+    )
     stored = await conclude(
         ports, attempt, reply, ReplyOutcome.ANSWERED if worded else ReplyOutcome.SILENT, covers
     )
@@ -102,6 +114,17 @@ def _riders(attempt: Attempt) -> tuple[LoggedEntry, ...]:
     """Return the unanswered inputs no closing tool names: everything but owed user messages."""
     owing = owed(attempt.handed)
     return tuple(logged for logged in attempt.unanswered if logged.seq not in owing)
+
+
+def untold(attempt: Attempt) -> tuple[LoggedEntry, ...]:
+    """Return the finished results no reply told the user, nor the model chose to keep silent about.
+
+    None while the open reply has words: it tells them as it settles. Cards alone tell nothing.
+    """
+    if base_reply(attempt).text.strip():
+        return ()
+    results = owed_results(attempt.ledger)
+    return tuple(logged for logged in attempt.unanswered if logged.seq in results)
 
 
 def next_segment(attempt: Attempt) -> None:

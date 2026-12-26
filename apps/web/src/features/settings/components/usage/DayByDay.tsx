@@ -14,6 +14,7 @@ import {
 import type { UsageActivity } from "@shared/types";
 import { formatCompactNumber } from "@shared/utils";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
@@ -158,7 +159,6 @@ function TokenScaleLine({ tokens }: Readonly<{ tokens: number }>) {
       </p>
       {lines.length > 1 && (
         <GaiaButton
-          shape="pill"
           isIconOnly
           size="sm"
           variant="ghost"
@@ -315,7 +315,7 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
           </Tabs.List>
         </Tabs>
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-3">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="min-w-0 truncate text-sm text-ink-faint">
           <span className="font-medium tabular-nums text-ink-body">
             {formatCompactNumber(total)}
@@ -343,9 +343,11 @@ export function DayByDay({ activity }: Readonly<{ activity: UsageActivity }>) {
       </div>
 
       {isEmpty ? (
-        <div className="flex h-28 w-full items-center justify-center text-sm text-ink-ghost">
-          Nothing in the last {rangeLabel}.
-        </div>
+        <EmptyState
+          size="line"
+          title={`Nothing in the last ${rangeLabel}`}
+          className="my-8"
+        />
       ) : (
         <DayChart rows={rows} metric={metric} range={range} />
       )}

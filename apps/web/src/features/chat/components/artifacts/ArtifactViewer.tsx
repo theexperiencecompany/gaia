@@ -1,6 +1,5 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { Cancel01Icon, Download02Icon } from "@icons";
 import type { ReactNode } from "react";
 import { usePanelDrawsClose } from "@/components/layout/sidebar/RightSidebarSlot";
@@ -9,6 +8,7 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { artifactPdfDownloadUrl } from "@/features/artifacts/api/artifactsApi";
 import { useArtifact } from "@/features/artifacts/hooks/useArtifact";
 import { LazyArtifactRenderer } from "@/features/artifacts/LazyArtifactRenderer";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { ShareLinkControls } from "@/features/short-links/components/ShareLinkControls";
 import { useCloseRightSidebar } from "@/stores/layoutStore";
 
@@ -30,7 +30,7 @@ export function ArtifactViewer({
   if (isPending) {
     artifactBody = (
       <div className="flex justify-center p-10">
-        <Spinner size="sm" />
+        <MascotSpinner size="inline" />
       </div>
     );
   } else if (error) {

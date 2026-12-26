@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from app.constants.memory import HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL
+
 CATALOG_STORE_PROVIDER = "catalog_store"
 CATALOG_EMBEDDINGS_PROVIDER = "catalog_embeddings"
 
@@ -23,6 +25,13 @@ KNOWLEDGE_NAMESPACE = "gaia_knowledge"
 GAIA_KNOWLEDGE_PATH = Path(__file__).resolve().parents[4] / "docs" / "GAIA.md"
 # A heading section shorter than this carries no answer by itself and is not indexed.
 KNOWLEDGE_MIN_SECTION_CHARS = 50
+# Below this a section is not about what was asked. Per embedder, each keeps 21 of 24 questions
+# about GAIA; of 140 everyday requests 8%, 31% and 47% still get a section (2026-12-24).
+KNOWLEDGE_MIN_SIMILARITY = {
+    GEMINI_EMBEDDING_MODEL: 0.655,
+    HOSTED_EMBEDDING_MODEL.name: 0.33,
+    LOCAL_EMBEDDING_MODEL.name: 0.555,
+}
 
 # Documents embedded and written per request: the ~1.6k-tool catalog lands in a handful of
 # commits, so a failure part-way keeps what was written and the next boot resumes the diff.

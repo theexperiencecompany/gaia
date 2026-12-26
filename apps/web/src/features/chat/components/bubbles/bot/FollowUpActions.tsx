@@ -46,7 +46,7 @@ export default function FollowUpActions({
           },
         },
       }}
-      className="flex max-w-xl flex-wrap gap-2 pt-3 pb-1"
+      className="flex max-w-xl flex-wrap gap-2 pt-2"
     >
       {actions.map((action) => (
         <m.div
@@ -58,7 +58,7 @@ export default function FollowUpActions({
         >
           <GaiaButton
             className="text-xs transition-colors"
-            variant="outline"
+            variant="default-soft"
             tone="muted"
             hoverTone="foreground"
             size="sm"

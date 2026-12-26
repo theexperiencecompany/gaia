@@ -555,8 +555,8 @@ class TestBuildExecutorGraph:
             ) as graph:
                 assert graph is deps["compiled"]
 
-    async def test_executor_is_built_with_the_completion_guard_and_skill_tool(self):
-        """require_finish_to_end opts the executor into the completion check; save_learned_skill is bound up front, not retrieved."""
+    async def test_executor_is_built_with_the_completion_guard(self):
+        """require_finish_to_end opts the executor into the completion check."""
         with ExitStack() as stack:
             deps = _apply_patches(stack)
             from app.agents.core.graph_builder.build_graph import build_executor_graph
@@ -569,7 +569,6 @@ class TestBuildExecutorGraph:
         assert kwargs["hooks_config"].require_finish_to_end is True
         # Asking the user is the run's other ending: the turn ends once ask_user ran.
         assert kwargs["hooks_config"].turn_ending is asks_user
-        assert "save_learned_skill" in kwargs["tools_config"].initial_tool_ids
 
     async def test_activate_integration_is_the_only_integration_entry_and_handoff_is_gone(self):
         """Every integration, per-user MCP included, activates in-context: handoff is neither bound nor registered."""
@@ -678,6 +677,11 @@ class TestBuildExecutorGraph:
             mock_ca.assert_called_once()
             kwargs = mock_ca.call_args.kwargs
             assert kwargs["agent_config"].agent_name == "executor_agent"
+            # Its own tools (todos, steering) are not in the shared registry, and load by name too.
+            loader = deps["mocks"][f"{_MOD}.get_retrieve_tools_function"]
+            assert set(loader.call_args.kwargs["bindable_tool_names"]) == set(
+                mock_ca.call_args.args[1]
+            )
             # Exact equality, not membership: a renamed id silently drops that tool
             # from the executor's initial bind set, and membership passes as long as
             # one name survives. activate_integration leads unconditionally.
@@ -695,36 +699,15 @@ class TestBuildExecutorGraph:
                 "bash",
                 "query_json",
                 "grep",
-                "deep_research",
-                "list_running_subagents",
-                "message_subagent",
-                "cancel_subagent",
                 "read_manual",
-                "find_integrations",
-                "connect_integration",
-                "disconnect_integration",
                 "create_tracked_todo",
                 "update_tracked_todo",
                 "complete_tracked_todo",
                 "search_todo_context",
                 "list_tracked_todos",
-                "list_trigger_fields",
-                "subscribe_todo_to_trigger",
-                "unsubscribe_todo_from_trigger",
-                "save_learned_skill",
-                "update_skill",
-                "get_user_instructions",
-                "update_user_instructions",
-                BrowserTool.OPEN,
                 "search_memory",
                 "create_artifact",
-                "read_run_record",
-                "write_playbook",
-                "decline_playbook",
-                "read_playbook",
-                "disable_playbook",
-                "add_device",
-                "approve_device_pairing",
+                BrowserTool.OPEN,
                 "list_devices",
                 "run_on_device",
             ]
@@ -755,6 +738,11 @@ class TestBuildExecutorGraph:
                     "list_running_subagents",
                     "message_subagent",
                     "cancel_subagent",
+                    "read_run_record",
+                    "read_playbook",
+                    "write_playbook",
+                    "decline_playbook",
+                    "disable_playbook",
                     "update_user_instructions",
                     *BROWSER_SESSION_TOOLS,
                     "ask_user",

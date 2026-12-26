@@ -2,6 +2,7 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { TodoItem } from "@/features/todo/components/TodoItem";
 import type { Project, Todo, TodoUpdate } from "@/types/features/todoTypes";
 
@@ -42,10 +43,11 @@ export default function TodoList({
 
   if (sortedTodos.length === 0) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center text-ink-muted sm:min-w-5xl">
-        <p className="mb-2 text-lg">No tasks found</p>
-        <p className="text-sm">Create a new task to get started</p>
-      </div>
+      <EmptyState
+        pose="list"
+        title="Nothing to do"
+        description="Add a task, or tell GAIA and it lands here."
+      />
     );
   }
 

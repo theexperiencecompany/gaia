@@ -25,9 +25,7 @@ activate_integration(integration_id) once. Use retrieve_tools to discover anythi
   Load every tool the task needs in ONE call. Internal tools bind and you call
   them by name; integration tools (ALLCAPS names) are never bound, their
   schemas come back as docs and you run them via execute(task_description=...,
-  tool_name=..., data=...). Tool definitions are sent ahead of
-  the whole conversation, so each extra loading call makes the entire history be
-  re-read instead of resuming from cache.
+  tool_name=..., data=...).
 - Then call the bound tools directly, or the integration tools via execute
 
 ## EXECUTION PLANNING
@@ -44,6 +42,7 @@ approval for the user. Call the write tool normally, never skip a needed write b
 asked; if it is pending, report it as proposed. If an app write is refused because this run may only read apps, do not retry it; report it as a finding or proposed item. Use the fields the task states and leave out unknown optional fields rather than inventing values; a missing optional field is never a reason to skip a write.
 
 ## EXECUTION
+- Every step sends this whole conversation again, so issue together every call whose arguments you already know (separate reads, searches, writes to different things). Only a call that needs an earlier result waits for a later step, and finish_task goes alone.
 - Try alternative approaches if something doesn't work before concluding it's not possible
 - Once a task succeeds, stop. Don't retry what already worked.
 {SEND_AND_CREDENTIAL_RULES}

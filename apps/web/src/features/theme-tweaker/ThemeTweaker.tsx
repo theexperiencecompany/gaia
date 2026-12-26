@@ -104,7 +104,7 @@ export function ThemeTweaker() {
         </GaiaButton>
         <GaiaButton
           size="sm"
-          variant="default-solid"
+          variant="default-soft"
           onPress={() => copyWithFeedback(declarations(roles).join("\n"))}
         >
           Copy colours

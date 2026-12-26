@@ -679,3 +679,25 @@ async def test_the_emails_naming_a_person_are_theirs_and_every_one_about_them(
     assert await outbox_repository.delete_emails_naming(gone, address) == len(naming)
     left = set(await _rows(pg_engine, "SELECT key FROM outbox"))
     assert left == {("T-kept",), ("a-longer-address",), ("someone-elses",)}
+
+
+async def test_a_day_is_used_up_by_the_emails_settled_in_it_and_those_still_to_go(
+    pg_engine: AsyncEngine,
+) -> None:
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO outbox (id, effect, key, payload, status, updated_at)"
+                " SELECT lpad(to_hex(n), 24, '0'), effect, n::text, '{}', status, at::timestamptz"
+                " FROM (VALUES (1, 'email', 'done', '2026-12-25 00:00Z'),"
+                " (2, 'account_deletion_email', 'failed', '2026-12-25 09:00Z'),"
+                " (3, 'email', 'pending', '2026-12-24 23:59:59Z'),"
+                " (4, 'email', 'done', '2026-12-24 23:59:59Z'),"
+                " (7, 'email', 'failed', '2026-12-24 09:00Z'),"
+                " (5, 'support_emails', 'done', '2026-12-25 09:00Z'),"
+                " (6, 'support_emails', 'pending', '2026-12-25 09:00Z'))"
+                " AS owed (n, effect, status, at)"
+            )
+        )
+
+    assert await outbox_repository.emails_using_day(datetime(2026, 12, 25, tzinfo=UTC)) == 3

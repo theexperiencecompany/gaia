@@ -18,6 +18,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_gate_models import AuthoredGate, GateEdit
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowOrigin
+from app.services.workflow.service import ByGaia
 from app.services.workflow.subagent_output import FinalizedOutput
 from app.services.workflow.workflow_utils import (
     WorkflowConfigError,
@@ -234,14 +235,17 @@ class TestApplyWorkflowEdit:
                 workflow=workflow,
                 user_id=USER_ID,
                 writer=writer,
-                run=AgentConfigurableView(),
+                run=AgentConfigurableView(conversation_id="chat-1"),
             )
 
         mock_update.assert_awaited_once()
         workflow_id, request, user_id = last_await(mock_update).args
         assert (workflow_id, user_id) == (workflow.id, USER_ID)
         # The default timezone reaches both the service call and the new config.
-        assert last_await(mock_update).kwargs == {"user_timezone": "UTC"}
+        assert last_await(mock_update).kwargs == {
+            "user_timezone": "UTC",
+            "by_gaia": ByGaia("chat-1"),
+        }
         # exclude_unset is what keeps a trigger edit from rewriting the prompt.
         assert set(request.model_dump(exclude_unset=True)) == {"trigger_config"}
         assert request.trigger_config is not None

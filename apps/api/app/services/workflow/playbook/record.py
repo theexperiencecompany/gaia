@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field
+import json
 import re
 from typing import Annotated, cast
 
@@ -23,6 +24,7 @@ from app.agents.tools.execute.unwrap import (
     execute_call_note,
     unwrap_execute_call,
 )
+from app.constants.browser import SECRET_MASK
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.playbook_models import (
     MAX_FOR_EACH_ITEMS,
@@ -369,6 +371,16 @@ def _build_step(item: _Placed, issues: list[PlaybookIssue]) -> ToolStep | ForEac
                 where=f"{item.where}.call",
                 problem=f"{pick.call} failed in this run "
                 f"({call.result_digest[:_FAILURE_MAX_CHARS]}); pick the call that succeeded",
+            )
+        )
+        return None
+    if SECRET_MASK in json.dumps(call.args):
+        issues.append(
+            PlaybookIssue(
+                kind=PlaybookRefusal.HIDDEN_ARG,
+                where=f"{item.where}.call",
+                problem=f"{pick.call} was sent something its record hides, so a replay could "
+                "not send it again; decline the playbook instead",
             )
         )
         return None
