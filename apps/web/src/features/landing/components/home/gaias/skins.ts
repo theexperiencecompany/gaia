@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 export type Skin = MascotLook["skin"];
 
 /** The skins an orb goes through, mixed so that each looks nothing like the one before. */
-const SKINS: readonly Skin[] = [
+export const SKINS: readonly Skin[] = [
   "koi-pond",
   "race-day",
   "lavender",
@@ -39,13 +39,20 @@ function shuffled<T>(items: readonly T[]): readonly T[] {
   return deck;
 }
 
-let dealt: readonly Skin[] | null = null;
+declare global {
+  interface Window {
+    /** This visit's order of skins, dealt by DealSkins before the page is drawn. */
+    gaiaSkins?: readonly Skin[] | undefined;
+  }
+}
+
 const deal = () => {
-  dealt ??= shuffled(SKINS);
-  return dealt;
+  window.gaiaSkins ??= shuffled(SKINS);
+  return window.gaiaSkins;
 };
+const undealt = () => SKINS;
 const neverChanges = () => () => undefined;
 
-/** The skins in this visit's order, new on every load; null until the page is alive, as the server cannot know it. */
+/** The skins in this visit's order, new on every load. The page's HTML has them undealt, and DealSkins puts that right. */
 export const useDealtSkins = () =>
-  useSyncExternalStore(neverChanges, deal, () => null);
+  useSyncExternalStore(neverChanges, deal, undealt);

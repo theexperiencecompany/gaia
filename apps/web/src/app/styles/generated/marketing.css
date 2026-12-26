@@ -624,6 +624,7 @@
 @source "../../../features/mascot/lib/pictures.ts";
 @source "../../../features/mascot/lib/pointer.ts";
 @source "../../../features/mascot/lib/preloadMascot.ts";
+@source "../../../features/mascot/lib/turns.ts";
 @source "../../../features/not-found/components/Board.tsx";
 @source "../../../features/not-found/components/BoxScene.tsx";
 @source "../../../features/not-found/components/HeldProp.tsx";
@@ -1050,6 +1051,7 @@
 @source "../../../features/landing/components/home/chat/useActing.ts";
 @source "../../../features/landing/components/home/chat/useStories.ts";
 @source "../../../features/landing/components/home/gaias/AppTile.tsx";
+@source "../../../features/landing/components/home/gaias/DealSkins.tsx";
 @source "../../../features/landing/components/home/gaias/GaiaOrb.tsx";
 @source "../../../features/landing/components/home/gaias/Scatter.tsx";
 @source "../../../features/landing/components/home/gaias/skins.ts";

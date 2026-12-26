@@ -12,14 +12,31 @@ async function unpack(url: string): Promise<ArrayBuffer> {
   return new Response(unpacked).arrayBuffer();
 }
 
+const unpacked = new Map<string, Promise<ArrayBuffer>>();
+
+/** One download for every GAIA on the page. */
+function animation(url: string): Promise<ArrayBuffer> {
+  const known = unpacked.get(url);
+  if (known) return known;
+  const file = unpack(url);
+  unpacked.set(url, file);
+  // A failed download must not be what the next one gets.
+  file.catch(() => unpacked.delete(url));
+  return file;
+}
+
 async function open(
   canvas: HTMLCanvasElement,
   files: MascotFiles,
 ): Promise<Rive> {
-  const buffer = await unpack(files.animation);
   const { Alignment, Fit, Layout, Rive, RuntimeLoader } = files.player.code;
   RuntimeLoader.setWasmUrl(files.player.wasm);
   RuntimeLoader.setWasmFallbackUrl(null);
+  // Together: the player compiles while the animation is still arriving.
+  const [buffer] = await Promise.all([
+    animation(files.animation),
+    RuntimeLoader.awaitInstance(),
+  ]);
   return new Promise((resolve, reject) => {
     const rive = new Rive({
       buffer,

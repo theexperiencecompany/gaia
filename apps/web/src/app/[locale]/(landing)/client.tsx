@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { HydrateOnVisible } from "@/components/shared/HydrateOnVisible";
+import { DealSkins } from "@/features/landing/components/home/gaias/DealSkins";
 import { HomeHero } from "@/features/landing/components/home/HomeHero";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
 import { homepageFAQs } from "@/lib/faq";
@@ -53,6 +54,7 @@ export default function LandingPageClient() {
 
   return (
     <LazyMotionProvider>
+      <DealSkins />
       {/* The one place that sets the space between sections; none brings its own. */}
       <div className="flex flex-col gap-28 sm:gap-40">
         <HomeHero />
