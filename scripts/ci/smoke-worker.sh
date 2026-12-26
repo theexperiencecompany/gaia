@@ -99,8 +99,13 @@ for entry in "${ROUTES[@]}"; do
   fail=1
 done
 
-if ! ( cd "$REPO_ROOT" && SMOKE_BASE_URL="$BASE_URL" pnpm exec e2e run --config e2e.worker.config.ts ); then
+export SMOKE_BASE_URL="$BASE_URL"
+if ! pnpm exec e2e run --config e2e.worker.config.ts --target chrome; then
   echo "::error::the browser check failed on the booted worker"
+  fail=1
+fi
+if ! pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts; then
+  echo "::error::the check in Safari's engine failed on the booted worker"
   fail=1
 fi
 

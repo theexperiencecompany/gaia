@@ -60,7 +60,8 @@ const CSP_DIRECTIVES = [
   ["font-src", "'self'", "data:", "https://cdn.jsdelivr.net"],
   ["img-src", "'self'", "data:", "blob:", "https:"],
   ["media-src", "'self'", "data:", "blob:", "https:"],
-  ["connect-src", "'self'", "https:", "wss:", ...(apiOrigin ? [apiOrigin] : [])],
+  // blob: GAIA's player is handed its wasm from memory (EarlyMascotFiles.tsx).
+  ["connect-src", "'self'", "blob:", "https:", "wss:", ...(apiOrigin ? [apiOrigin] : [])],
   [
     "frame-src",
     "'self'",
