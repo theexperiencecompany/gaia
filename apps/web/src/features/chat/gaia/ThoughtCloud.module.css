@@ -1,9 +1,13 @@
-/* Grows from GAIA's top right corner. Everything is one colour and overlaps, so it reads as one cloud. */
+/* Over GAIA's head: a cloud and three dots, each with its own rim, so they overlap like separate pieces.
+   Over a small GAIA at the page's edge the cloud starts where GAIA does, so it is never cut off. */
 .thought {
   --cloud: var(--color-input);
+  --rim: var(--color-control-hover);
   position: absolute;
-  bottom: 90%;
-  left: 78%;
+  bottom: 96%;
+  inset-inline: 0;
+  display: flex;
+  justify-content: safe center;
   z-index: 20;
   pointer-events: none;
 }
@@ -12,51 +16,81 @@
   position: absolute;
   border-radius: 50%;
   background: var(--cloud);
+  box-shadow: 0 0 0 1.5px var(--rim);
 }
 .small {
   composes: dot;
   bottom: -2px;
-  left: 0;
+  left: calc(50% + 12px);
   width: 5px;
   height: 5px;
 }
 .middle {
   composes: dot;
-  bottom: 2px;
-  left: 4px;
+  bottom: 3px;
+  left: calc(50% + 7px);
   width: 8px;
   height: 8px;
 }
 .large {
   composes: dot;
-  bottom: 8px;
-  left: 9px;
+  bottom: 10px;
+  left: calc(50% + 1px);
   width: 11px;
   height: 11px;
 }
 
 .cloud {
-  position: absolute;
-  bottom: 25px;
-  left: -10px;
+  position: relative;
+  flex-shrink: 0;
+  margin-bottom: 28px;
+  isolation: isolate;
   min-width: 84px;
   padding: 9px 20px;
-  border-radius: 999px;
-  background: var(--cloud);
-  transform-origin: 25% 120%;
+  transform-origin: 50% 120%;
 }
 
-/* Five round puffs along its edge, placed by share so they spread with the word. */
+/* One rim round the whole cloud, back to front: the puffs' rims, the middle with its rim, the puffs, the middle again.
+   The puffs are placed by share, so they spread with the word. */
+.cloud::before {
+  content: "";
+  position: absolute;
+  inset: -11px -4px -8px;
+  z-index: -2;
+  background:
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 14% 24% / 30px 30px,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 46% 0 / 38px 38px,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 84% 14% / 32px 32px,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 30% 100% / 28px 28px,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 72% 100% / 32px 32px;
+  background-repeat: no-repeat;
+}
+.cloud::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--cloud);
+  box-shadow: 0 0 0 1.5px var(--rim);
+}
 .puffs {
   position: absolute;
   inset: -11px -4px -8px;
   background:
-    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 14% 24% / 30px 30px,
-    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 46% 0 / 38px 38px,
-    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 84% 14% / 32px 32px,
-    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 30% 100% / 28px 28px,
-    radial-gradient(circle closest-side, var(--cloud) 97%, transparent) 72% 100% / 32px 32px;
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - 2px), transparent) 14% 24% / 30px 30px,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - 2px), transparent) 46% 0 / 38px 38px,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - 2px), transparent) 84% 14% / 32px 32px,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - 2px), transparent) 30% 100% / 28px 28px,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - 2px), transparent) 72% 100% / 32px 32px;
   background-repeat: no-repeat;
+}
+.puffs::after {
+  content: "";
+  position: absolute;
+  inset: 11px 4px 8px;
+  border-radius: 999px;
+  background: var(--cloud);
 }
 
 .word {

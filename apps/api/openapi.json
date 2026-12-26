@@ -12731,6 +12731,7 @@
         "type": "object"
       },
       "FirstStep": {
+        "description": "One step of the first checklist, and whether the user has done it.",
         "properties": {
           "done": {
             "description": "Derived server-side from a real signal at read time",
@@ -12774,6 +12775,7 @@
         "type": "object"
       },
       "FirstStepsResponse": {
+        "description": "The first checklist, which web tabs opened before the four steps still read.",
         "properties": {
           "collapsed": {
             "description": "Whether the user collapsed the checklist to its header",
@@ -22215,6 +22217,7 @@
         "type": "object"
       },
       "PhoneFirstStep": {
+        "description": "One of the four steps, and whether the user has done it.",
         "properties": {
           "done": {
             "description": "Derived server-side from a real signal at read time",
@@ -22245,6 +22248,7 @@
         "type": "string"
       },
       "PhoneFirstStepsResponse": {
+        "description": "The four steps the web and the phone show.",
         "properties": {
           "steps": {
             "description": "The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it",

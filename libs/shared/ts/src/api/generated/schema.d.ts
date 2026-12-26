@@ -12565,7 +12565,10 @@ export interface components {
             /** User Id */
             user_id: string;
         };
-        /** FirstStep */
+        /**
+         * FirstStep
+         * @description One step of the first checklist, and whether the user has done it.
+         */
         FirstStep: {
             /**
              * Done
@@ -12589,7 +12592,10 @@ export interface components {
             /** Collapsed */
             collapsed: boolean;
         };
-        /** FirstStepsResponse */
+        /**
+         * FirstStepsResponse
+         * @description The first checklist, which web tabs opened before the four steps still read.
+         */
         FirstStepsResponse: {
             /**
              * Collapsed
@@ -16876,7 +16882,10 @@ export interface components {
             /** Style Summary */
             style_summary: string;
         };
-        /** PhoneFirstStep */
+        /**
+         * PhoneFirstStep
+         * @description One of the four steps, and whether the user has done it.
+         */
         PhoneFirstStep: {
             /**
              * Done
@@ -16891,7 +16900,10 @@ export interface components {
          * @enum {string}
          */
         PhoneFirstStepKey: "set_up_gaia" | "connect_gmail" | "hand_over_job" | "connect_calendar" | "pick_brief_time";
-        /** PhoneFirstStepsResponse */
+        /**
+         * PhoneFirstStepsResponse
+         * @description The four steps the web and the phone show.
+         */
         PhoneFirstStepsResponse: {
             /**
              * Steps
