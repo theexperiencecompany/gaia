@@ -18,6 +18,7 @@ from app.agents.core.subagents.subagent_runner import compose_executor_brief
 from app.agents.tools.executor_tool import call_executor
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
+    LAST_ACTION_RULE,
     TIME_HORIZON_BRIEF,
     TimeHorizon,
 )
@@ -66,7 +67,7 @@ class TestComposeTaskBrief:
             "triage my inbox"
             "\n\n"
             "Definition of done (every item must be true before you finish):\n"
-            f"- promos archived\n- offer flagged\n{DONE_EVIDENCE_RULE}"
+            f"- promos archived\n- offer flagged\n{DONE_EVIDENCE_RULE}\n{LAST_ACTION_RULE}"
         )
 
 
@@ -90,7 +91,7 @@ class TestIntentInTheBrief:
             "Defaults assumed (name them in your report):\n- 9am for friday"
             "\n\n"
             "Definition of done (every item must be true before you finish):\n"
-            f"- a reminder fires friday\n{DONE_EVIDENCE_RULE}"
+            f"- a reminder fires friday\n{DONE_EVIDENCE_RULE}\n{LAST_ACTION_RULE}"
         )
 
     @pytest.mark.usefixtures("fake_redis")

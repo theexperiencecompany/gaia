@@ -350,14 +350,14 @@ async def run_on_device(device_id: str, command: str, config: RunnableConfig) ->
     device = next((d for d in devices if d.id == device_id), None)
     if device is None:
         return (
-            f"No device '{device_id}' is linked to your account. "
+            f"Error: no device '{device_id}' is linked to your account. "
             "Call list_devices to see your paired machines and their ids."
         )
 
     try:
         result = await run_device_command(device_id, command)
     except DeviceExecError as e:
-        return f"Could not run the command: {e}"
+        return f"Error: could not run the command: {e}"
     except Exception as e:
         log.error(f"{LogTag.TOOL} Error running command on device", error_type=type(e).__name__)
         return f"Error running the command: {e!s}"

@@ -1012,8 +1012,8 @@ REFUSALS = {
             kind=DispatchErrorKind.INVALID_ARGS,
             detail="subject: Field required",
             hint=(
-                "Fix `data` to match the GMAIL_SEND_EMAIL schema shown by retrieve_tools, "
-                "then retry."
+                "Nothing ran. Fix `data` and retry once. GMAIL_SEND_EMAIL takes (? = optional):\n"
+                "recipient: str  # [minLength: 1]\nsubject: str  # [minLength: 1]\nmax_results?: int  # [default: 25]"
             ),
         ),
         warning="execute: args failed schema validation",

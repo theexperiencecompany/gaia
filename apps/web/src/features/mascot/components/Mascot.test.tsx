@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { DEFAULT_MASCOT } from "@shared/mascot/options";
-import { act, render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { Suspense } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -62,5 +63,29 @@ describe("Mascot", () => {
     expect(root.querySelector("canvas")).toBeNull();
     expect(root.querySelector("img")).not.toBeNull();
     expect(complaints).not.toHaveBeenCalled();
+  });
+
+  it("never makes the page around it wait while its living self loads", async () => {
+    vi.resetModules();
+    // The app's own next/dynamic, which suspends; vitest resolves the pages router's, which does not.
+    vi.doMock("next/dynamic", async () => ({
+      default: (await import("next/dist/shared/lib/app-dynamic")).default,
+    }));
+    vi.doMock(
+      "@/features/mascot/components/MascotCanvas",
+      () => new Promise(() => undefined),
+    );
+    preferCalm(false);
+    const { Mascot: Loading } = await import("./Mascot");
+    render(
+      <Suspense fallback={<p>the page is gone</p>}>
+        <p>the page</p>
+        <Loading look={DEFAULT_MASCOT} size={100} isAlive isFirst />
+      </Suspense>,
+    );
+    await act(async () => undefined);
+
+    expect(screen.queryByText("the page is gone")).toBeNull();
+    expect(screen.getByText("the page")).toBeDefined();
   });
 });

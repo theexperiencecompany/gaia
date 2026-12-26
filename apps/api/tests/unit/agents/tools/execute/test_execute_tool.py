@@ -400,7 +400,7 @@ class TestTicketIdentity:
                 space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
         revoke.assert_not_awaited()
-        assert result.output == 'Name the ticket: revoke needs data {"id": "<approval_id>"}.'
+        assert result.output == 'Error: name the ticket. revoke needs data {"id": "<approval_id>"}.'
 
     async def test_a_ticket_name_with_no_handler_fails_loud(self) -> None:
         with pytest.raises(ValueError, match="Unknown ticket operation 'redeem'."):

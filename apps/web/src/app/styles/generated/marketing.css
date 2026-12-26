@@ -46,6 +46,7 @@
 @source "../../../config/appConfig.tsx";
 @source "../../../config/botPlatforms.ts";
 @source "../../../config/brandLogos.ts";
+@source "../../../config/livingPoses.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../data/tools.ts";
@@ -70,6 +71,7 @@
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/blog.ts";
+@source "../../../lib/bounce.ts";
 @source "../../../lib/canonicalLinks.ts";
 @source "../../../lib/cartoKey.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
@@ -180,6 +182,7 @@
 @source "../../../components/shared/LetterModal.tsx";
 @source "../../../components/shared/letterMotion.ts";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../components/shared/LivingGaia.tsx";
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PageGaia.tsx";
@@ -697,6 +700,7 @@
 @source "../../../features/use-cases/lib/serverTemplatesApi.ts";
 @source "../../../features/use-cases/lib/templateCopies.ts";
 @source "../../../features/use-cases/utils/templateAuthor.ts";
+@source "../../../../../../libs/shared/ts/src/cards/thread/live-steps.ts";
 @source "../../[locale]/(landing)/about/page.tsx";
 @source "../../[locale]/(landing)/agency-owners/AgencyClient.tsx";
 @source "../../[locale]/(landing)/bots/page.tsx";
@@ -936,12 +940,18 @@
 @source "../../../features/landing/components/home/chat/StoryPhone.tsx";
 @source "../../../features/landing/components/home/chat/useActing.ts";
 @source "../../../features/landing/components/home/chat/useStories.ts";
+@source "../../../features/landing/components/home/gaias/AppIcon.tsx";
 @source "../../../features/landing/components/home/gaias/AppTile.tsx";
 @source "../../../features/landing/components/home/gaias/DealSkins.tsx";
+@source "../../../features/landing/components/home/gaias/FriendGaia.tsx";
 @source "../../../features/landing/components/home/gaias/GaiaOrb.tsx";
+@source "../../../features/landing/components/home/gaias/HeroScene.tsx";
 @source "../../../features/landing/components/home/gaias/Scatter.tsx";
+@source "../../../features/landing/components/home/gaias/sceneItems.ts";
 @source "../../../features/landing/components/home/gaias/skins.ts";
 @source "../../../features/landing/components/home/gaias/useOnlyOneAwake.ts";
+@source "../../../features/landing/components/home/gaias/useParallax.ts";
+@source "../../../features/landing/components/home/gaias/WakingGaia.tsx";
 @source "../../../features/landing/components/home/traits/AsksFirst.tsx";
 @source "../../../features/landing/components/home/traits/letterImage.ts";
 @source "../../../features/landing/components/home/traits/letters.ts";

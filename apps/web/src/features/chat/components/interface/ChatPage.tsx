@@ -51,14 +51,8 @@ const MainChat = React.memo(function MainChat() {
     void loadTranscript();
   }, []);
 
-  const {
-    hasMessages,
-    chatRef,
-    dummySectionRef,
-    inputRef,
-    fileUploadRef,
-    convoIdParam,
-  } = useChatLayout();
+  const { hasMessages, chatRef, inputRef, fileUploadRef, convoIdParam } =
+    useChatLayout();
 
   useConversationSync(convoIdParam || null);
   useActiveConversation(convoIdParam);
@@ -138,11 +132,7 @@ const MainChat = React.memo(function MainChat() {
   }
 
   const newChat = (
-    <NewChatLayout
-      dummySectionRef={dummySectionRef}
-      dragHandlers={dragHandlers}
-      composerProps={composerProps}
-    />
+    <NewChatLayout dragHandlers={dragHandlers} composerProps={composerProps} />
   );
 
   return (

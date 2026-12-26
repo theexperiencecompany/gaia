@@ -11,6 +11,7 @@ from typing import Final
 import httpx
 from pydantic import JsonValue
 
+from app.agents.core.subagents.call_record import reports_failure
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.constants.tasks import (
     WATCH_READ_MAX_BYTES,
@@ -225,8 +226,9 @@ async def _from_app(user_id: str, tool: str, arguments: dict[str, JsonValue]) ->
         return _APP_FAILURES.get(result.error.kind, _APP_LOST)
     output = result.output
     answer = parse_result(output) if isinstance(output, str) else output
-    if (failure := envelope_failure(answer)) is not None:
-        log.warning("tasks.watch_app_refused", tool_name=tool, failure=failure[:200])
+    if reports_failure(answer):
+        said = envelope_failure(answer) or str(answer)
+        log.warning("tasks.watch_app_refused", tool_name=tool, failure=said[:200])
         return _APP_FAILED
     try:
         return json_page(answer, f"app:{tool}")

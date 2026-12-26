@@ -6,6 +6,7 @@ import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 // Must match `_add_category(...)` in apps/api/app/agents/tools/core/registry.py —
 // `billing` shipped with no icon entry, so it silently rendered with no icon.
+// Past chats still show steps of the retired reminders, todos, tracked_todos and workflows.
 const BUILTIN_TOOL_CATEGORIES = [
   "account",
   "billing",
@@ -21,6 +22,7 @@ const BUILTIN_TOOL_CATEGORIES = [
   "search",
   "skills",
   "support",
+  "tasks",
   "todos",
   "tracked_todos",
   "weather",

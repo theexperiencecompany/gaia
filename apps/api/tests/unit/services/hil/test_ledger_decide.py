@@ -1046,7 +1046,7 @@ class TestRevokeTicket:
                 caller="executor_other-conv",
             )
 
-        assert "No pending approval" in text
+        assert text.startswith("Error: no pending approval")
         dispatch.assert_not_awaited()
 
     async def test_revoke_cross_user_forbidden(self) -> None:
@@ -2232,7 +2232,7 @@ class TestRevokeMessages:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
 
         assert await self._revoke() == (
-            "Cannot revoke 'ap_1': already approved. Report that to the user instead of retrying."
+            "Error: cannot revoke 'ap_1': already approved. Report that to the user instead of retrying."
         )
         seams.repo.get_by_approval_id.assert_awaited_once_with("ap_1")
 
@@ -2240,7 +2240,7 @@ class TestRevokeMessages:
         seams.rows["ap_1"] = _doc()
 
         assert await self._revoke(caller="slack_conv-1") == (
-            "Cannot revoke 'ap_1': it belongs to another worker. "
+            "Error: cannot revoke 'ap_1': it belongs to another worker. "
             "Only its proposer or the executor can withdraw it."
         )
 
@@ -2253,7 +2253,7 @@ class TestRevokeMessages:
         )
 
         assert await self._revoke() == (
-            "Cannot revoke 'ap_1': already approved. Report that to the user instead of retrying."
+            "Error: cannot revoke 'ap_1': already approved. Report that to the user instead of retrying."
         )
         seams.repo.settle.assert_awaited_once_with(
             "ap_1", ApprovalOutcome.APPROVED, decided_by=None, feedback=None

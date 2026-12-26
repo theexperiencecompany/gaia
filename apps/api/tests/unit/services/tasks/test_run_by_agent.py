@@ -344,7 +344,7 @@ async def test_an_answer_goes_on_in_the_chat_that_asked(world: SimpleNamespace) 
     request = _handed(world)
     assert (request.conversation_id, request.fresh_thread, request.continues) == ("c9", False, None)
     assert request.todo_run.wake == TodoRunWake(
-        kind=TaskWakeKind.APPROVAL, trigger_names=[], approval_summary="Sent it"
+        kind=TaskWakeKind.APPROVAL, trigger_names=[], approval_summary="Sent it", answered="yes"
     )
     assert request.answered == TypedAnswer(question="Send it?", words="yes")
     world.chat.assert_not_awaited()

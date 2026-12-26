@@ -319,10 +319,10 @@ async def test_an_apps_ask_redeems_an_approval_of_its_own_conversation(
     redeem.assert_awaited_once()
 
 
-async def test_an_apps_ask_is_told_to_fix_its_args_with_its_own_tools(
+async def test_wrong_args_are_answered_with_the_ones_the_tool_takes(
     connected: dict[str, bool],
 ) -> None:
-    """GAIA's model in the ask read the schema with retrieve_tools; the app's get_tool_schema is not its."""
+    """Naming a tool to read them with would be wrong for one of its two readers, and cost a step."""
     in_the_ask: RunnableConfig = {
         "configurable": {**CONFIG["configurable"], "conversation_id": CONVERSATION}
     }
@@ -338,7 +338,7 @@ async def test_an_apps_ask_is_told_to_fix_its_args_with_its_own_tools(
 
     assert result.error is not None
     assert result.error.kind is DispatchErrorKind.INVALID_ARGS
-    assert "shown by retrieve_tools" in result.error.hint
+    assert "title: str" in result.error.hint
 
 
 def _gmail_tool() -> BaseTool:

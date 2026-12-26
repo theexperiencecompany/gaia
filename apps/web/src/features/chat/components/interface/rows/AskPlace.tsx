@@ -6,7 +6,7 @@ export function AskPlace({
   children,
 }: Readonly<{ isCompact?: boolean; children: ReactNode }>) {
   return (
-    <div className={isCompact ? "mt-1.5" : "mt-1.5 pl-10.75 max-sm:pl-0"}>
+    <div className={isCompact ? "mt-1.5" : "mt-1.5 pl-avatar-lane max-sm:pl-0"}>
       <div className="max-w-2xl">{children}</div>
     </div>
   );

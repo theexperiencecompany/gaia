@@ -34,6 +34,7 @@ from app.agents.tools.coding.edit_tool import (
     EditTarget,
     _do_edit,
     _edit_task_file,
+    _likely_blocks,
     _maybe_edit_task_file,
     _read_editable_content,
     _validate_patch,
@@ -245,10 +246,103 @@ async def test_do_edit_old_string_not_found_is_clean_error() -> None:
     async with _do_edit_env(b"hello") as (sbx, mock_atomic, mock_emit, mock_publish):
         out = await _do_edit(sbx, _target(), _patch("nope", "X"))
 
-    assert out == "Error: old_string not found in file"
+    assert out == "Error: old_string not found in file. The file reads now:\nhello"
     mock_atomic.assert_not_awaited()
     mock_emit.assert_not_called()
     mock_publish.assert_not_awaited()
+
+
+#: Past the size a file is shown whole at.
+_LONG_NOTE = "\n".join(
+    [*(f"entry {n} about something else" for n in range(100)), "Status: waiting", "Owner: Rahul"]
+)
+
+
+@pytest.mark.parametrize(
+    ("content", "meant", "error"),
+    [
+        (
+            _LONG_NOTE,
+            "Status: waiting.\nOwner: rahul",
+            "Error: old_string not found in file. The closest text in it is:\n"
+            "Status: waiting\nOwner: Rahul",
+        ),
+        (
+            _LONG_NOTE.replace("\n", "\r\n") + "\r\n",
+            "Status: waiting.\r\nOwner: rahul",
+            "Error: old_string not found in file. The closest text in it is:\n"
+            "Status: waiting\r\nOwner: Rahul",
+        ),
+        (
+            _LONG_NOTE.replace("waiting", "waiting XX  "),
+            "Status: waiting XX.",
+            "Error: old_string not found in file. The closest text in it is:\nStatus: waiting XX  ",
+        ),
+        (
+            _LONG_NOTE,
+            "Status: waiting\nOwner: Rahul Sharma",
+            "Error: old_string not found in file. The closest text in it is:\n"
+            "Status: waiting\nOwner: Rahul",
+        ),
+        (
+            "Status: waiting X\n" + _LONG_NOTE.replace("Status: waiting", "Done"),
+            "Hi\nStatus: waiting.",
+            "Error: old_string not found in file. The closest text in it is:\nStatus: waiting X",
+        ),
+        (_LONG_NOTE, "zzzz", "Error: old_string not found in file"),
+        (_LONG_NOTE * 20, "Status: waiting.", "Error: old_string not found in file"),
+        (_LONG_NOTE, "Status: waiting." + " " * 2_000, "Error: old_string not found in file"),
+    ],
+    ids=[
+        "near-miss",
+        "windows-line-endings",
+        "spaces-at-the-end",
+        "longest-line-last",
+        "first-line-of-the-file",
+        "nothing-close",
+        "huge-file",
+        "huge-patch",
+    ],
+)
+async def test_a_missed_edit_of_a_long_file_shows_the_text_it_most_likely_meant(
+    content: str, meant: str, error: str
+) -> None:
+    async with _do_edit_env(content.encode()) as (sbx, mock_atomic, _emit, _publish):
+        assert await _do_edit(sbx, _target(), _patch(meant, "X")) == error
+    mock_atomic.assert_not_awaited()
+
+
+def test_a_file_of_alike_lines_is_compared_in_only_so_many_places() -> None:
+    """Every place in a file of 4,000 braces was compared, which held the event loop for 2 s."""
+    blocks = _likely_blocks("}\n" * 4_000, "}\n" * 999 + "x")
+    assert blocks == ["\n".join("}" * 1_000)] * 20
+
+
+def _note(size: int) -> str:
+    """Return a note of size characters that ends on the line an edit is after."""
+    end = "\nStatus: waiting"
+    return "x" * (size - len(end)) + end
+
+
+@pytest.mark.parametrize(
+    ("content", "meant", "shows"),
+    [
+        (_note(2_000), "zzzz", "The file reads now"),
+        (_note(2_001), "Status: waiting.", "The closest text in it is"),
+        (_note(50_000), "Status: waiting.", "The closest text in it is"),
+        (_note(50_001), "Status: waiting.", None),
+        (_note(1_990) + "\n" + "y" * 1_999, "y" * 1_999 + "z", "The closest text in it is"),
+        (_note(1_990) + "\n" + "y" * 2_000, "y" * 2_000 + "z", None),
+    ],
+    ids=["whole", "past-whole", "largest-file", "past-file", "largest-patch", "past-patch"],
+)
+async def test_what_a_missed_edit_shows_changes_exactly_at_its_limits(
+    content: str, meant: str, shows: str | None
+) -> None:
+    async with _do_edit_env(content.encode()) as (sbx, _atomic, _emit, _publish):
+        error = await _do_edit(sbx, _target(), _patch(meant, "X"))
+    missed = "Error: old_string not found in file"
+    assert error == missed if shows is None else error.startswith(f"{missed}. {shows}")
 
 
 async def test_do_edit_read_failure_aborts_before_any_write() -> None:

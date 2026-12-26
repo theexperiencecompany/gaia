@@ -5,15 +5,13 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 
-import { WaveSpinnerSquare } from "@/components/shared/WaveSpinnerSquare";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 interface LoadingIndicatorProps {
   loadingText: string;
   progress?: ToolProgress;
-  noPadding?: boolean;
-  /** Replaces the default wave spinner (e.g. the orb in the popup). */
-  spinner?: ReactNode;
+  /** Shown while no tool has an icon of its own. */
+  spinner: ReactNode;
 }
 
 const slideUp = {
@@ -31,10 +29,10 @@ function formatCategoryName(category: string): string {
   return category.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** The desktop popup's loading line. */
 export function LoadingIndicator({
   loadingText,
   progress,
-  noPadding = false,
   spinner,
 }: Readonly<LoadingIndicatorProps>) {
   const prefix =
@@ -45,14 +43,14 @@ export function LoadingIndicator({
   return (
     <m.div
       data-testid="chat-loading-row"
-      className={`flex items-center gap-4 text-sm font-medium pt-2 ${noPadding ? "" : "mt-3 pl-11.5"}`}
+      className="flex items-center gap-4 pt-2 text-sm font-medium"
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={transition}
     >
       {/* Per-tool icon first (e.g. take_screenshot), then the category
-          icon, then the host spinner (orb in the popup), then the wave. */}
+          icon, then the spinner. */}
       {(progress?.tool_name &&
         getToolCategoryIcon(progress.tool_name, {
           size: 20,
@@ -73,7 +71,7 @@ export function LoadingIndicator({
             },
             progress.icon_url ?? undefined,
           )) ||
-        spinner || <WaveSpinnerSquare />}
+        spinner}
       <AnimatePresence mode="wait">
         <m.span
           key={loadingText}

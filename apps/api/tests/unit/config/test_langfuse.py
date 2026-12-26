@@ -1,6 +1,8 @@
 """The Langfuse export budget, which is the whole of this module's tuning."""
 
 import os
+import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -120,3 +122,26 @@ def test_a_finish_reaches_the_client_the_provider_built(monkeypatch: pytest.Monk
     langfuse_config.emit_finish_observation(outcome="done", refused=False, agent_name="executor")
 
     client.start_observation.return_value.end.assert_called_once_with()
+
+
+@pytest.mark.regression
+def test_the_app_sends_through_its_own_client_not_a_librarys() -> None:
+    """mcp_use built a client on import, and the SDK keeps the first per key, so ours was ignored."""
+    boot = """
+import tests.offline_env
+import os
+os.environ.update(LANGFUSE_HOST="http://127.0.0.1:9", LANGFUSE_PUBLIC_KEY="pk", LANGFUSE_SECRET_KEY="sk")
+import app.services.mcp.mcp_client
+from langfuse._client.resource_manager import LangfuseResourceManager as clients
+from app.config.langfuse import build_langfuse_callback, init_langfuse
+assert "mcp_use" in __import__("sys").modules
+init_langfuse()
+build_langfuse_callback()
+print("exporter:", type(clients._instances["pk"].span_exporter).__name__, flush=True)
+os._exit(0)
+"""
+    ran = subprocess.run(
+        [sys.executable, "-c", boot], capture_output=True, text=True, timeout=120, check=False
+    )
+
+    assert "exporter: SlimSpanExporter" in ran.stdout, ran.stderr[-2000:]

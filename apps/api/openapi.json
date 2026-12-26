@@ -12831,6 +12831,7 @@
         "type": "object"
       },
       "FirstStep": {
+        "description": "One step of the first checklist, and whether the user has done it.",
         "properties": {
           "done": {
             "description": "Derived server-side from a real signal at read time",
@@ -12874,6 +12875,7 @@
         "type": "object"
       },
       "FirstStepsResponse": {
+        "description": "The first checklist, which web tabs opened before the four steps still read.",
         "properties": {
           "collapsed": {
             "description": "Whether the user collapsed the checklist to its header",
@@ -17043,6 +17045,7 @@
           "fisherman-beanie",
           "bucket-hat",
           "dad-cap",
+          "experience-cap",
           "beret",
           "straw-hat",
           "western-hat",
@@ -21942,6 +21945,7 @@
         "type": "object"
       },
       "PhoneFirstStep": {
+        "description": "One of the four steps, and whether the user has done it.",
         "properties": {
           "done": {
             "description": "Derived server-side from a real signal at read time",
@@ -21960,7 +21964,7 @@
         "type": "object"
       },
       "PhoneFirstStepKey": {
-        "description": "What someone who starts on their phone does first, in display order.",
+        "description": "What someone does first, in display order; the web and the phone show the same.",
         "enum": [
           "set_up_gaia",
           "connect_gmail",
@@ -21972,6 +21976,7 @@
         "type": "string"
       },
       "PhoneFirstStepsResponse": {
+        "description": "The four steps the web and the phone show.",
         "properties": {
           "steps": {
             "description": "The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it",
@@ -63154,7 +63159,7 @@
     },
     "/api/v1/user/first-steps/phone": {
       "get": {
-        "description": "The phone app's own four steps; every ``done`` is derived server-side.",
+        "description": "The four steps the web and the phone show; every ``done`` is derived server-side.",
         "operationId": "first_steps_read_phone_first_steps",
         "responses": {
           "200": {

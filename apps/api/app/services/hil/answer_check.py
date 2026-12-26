@@ -184,6 +184,13 @@ def reason_refusal(
     return choice_refusal(item, why.choice)
 
 
+def untied_refusal(item: OpenItem, why: Justification, said: SaidTurn) -> str | None:
+    """Return why the message can't be about the item at all: no reason ties them; None when one could."""
+    if any(_anchor_refusal(item, replace(why, anchor=a), said) is None for a in _ANCHORS):
+        return None
+    return f"“{item.summary}” isn't what they answered. {_NOTHING_TIES}"
+
+
 def _asked_after(item: OpenItem, said: SaidTurn) -> bool:
     """Return whether the item was asked after the message was sent."""
     return said.at is not None and item.created_at is not None and said.at < item.created_at

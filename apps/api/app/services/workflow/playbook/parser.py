@@ -22,7 +22,7 @@ from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 import yaml
 
-from app.agents.core.subagents.call_record import is_error_envelope
+from app.agents.core.subagents.call_record import reports_failure
 from app.agents.tools.core.registry import get_tool_registry
 from app.models.integrations.composio_hooks import JsonSchemaNode
 from app.models.playbook_models import (
@@ -303,7 +303,7 @@ def _check_source(
     call = _take_source(walk, path)
     if step.id:
         walk.step_results[step.id] = StepResult(value=call.result)
-    if is_error_envelope(call.result):
+    if reports_failure(call.result):
         walk.issues.append(
             PlaybookIssue(
                 kind=PlaybookRefusal.FAILED_CALL,
@@ -326,6 +326,8 @@ class _ToolFailure(BaseModel):
 
 def _envelope_error(result: object) -> str:
     """Return what a failed tool said about its own failure, as one phrase."""
+    if isinstance(result, str):
+        return result[:_ARGS_IN_MESSAGE_MAX_CHARS]
     if isinstance(result, dict):
         failure = _ToolFailure.model_validate(result)
         reported = failure.error or failure.message

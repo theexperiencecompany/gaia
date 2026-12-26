@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from datetime import timedelta
 from enum import StrEnum
+import re
 from types import MappingProxyType
 
 from app.constants.cache import ONE_DAY_TTL
@@ -73,6 +74,8 @@ TURN_CONTEXT_ID_SUFFIX = ":turn"
 REACTION_NOTE = "[You already reacted {emoji} to this message.]"
 #: What a user message starts with for the comms model: the handle its closing tools name it by.
 MESSAGE_HANDLE = "[#{seq}] "
+#: The handle at the start of a thread message: only what the user wrote carries one.
+USER_MESSAGE_OPENING = re.compile(re.escape(MESSAGE_HANDLE).replace(r"\{seq\}", r"\d+"))
 #: Closes a message an outside app relayed; the app's text can never carry it.
 APP_MESSAGE_CLOSE = "</connected_app_message>"
 #: How a message an outside app relayed over MCP reads to the model: the app's words, fenced.

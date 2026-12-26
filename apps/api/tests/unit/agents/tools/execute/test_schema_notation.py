@@ -11,6 +11,7 @@ from app.agents.tools.execute.schema_notation import (
     render_args_budgeted,
     render_compact_type,
     render_compact_type_budgeted,
+    render_signature,
 )
 from app.utils.general_utils import clip_text
 from tests.helpers import unchecked
@@ -296,7 +297,73 @@ class TestBudgetedCompactType:
         )
 
 
+_LABEL: dict[str, JsonValue] = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "color": {"type": "object", "properties": {"text": {"type": "string"}}},
+    },
+    "required": ["id"],
+}
+
+
 @pytest.mark.unit
+class TestSignature:
+    @pytest.mark.parametrize(
+        ("budget", "signature"),
+        [
+            (35, "PATCH{id:str, color?:{text?:str}}"),
+            (33, "PATCH{id:str, color?:{text?:str}}"),
+            (32, "PATCH"),
+        ],
+    )
+    def test_args_show_whole_or_not_at_all(self, budget: int, signature: str) -> None:
+        assert render_signature("PATCH", _LABEL, budget) == signature
+
+    @pytest.mark.parametrize("schema", [{"type": "object"}, {"type": "object", "properties": {}}])
+    def test_a_tool_that_takes_nothing_shows_empty_data(self, schema: dict[str, JsonValue]) -> None:
+        assert render_signature("STOP", schema, 160) == "STOP{}"
+
+    @pytest.mark.parametrize(
+        ("choices", "shown"),
+        [("abcdef", '"a"|"b"|"c"|"d"|"e"|"f"'), ("abcdefg", "str")],
+        ids=["six", "seven"],
+    )
+    def test_a_long_list_of_choices_shows_as_its_type(self, choices: str, shown: str) -> None:
+        members: list[JsonValue] = list(choices)
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"kind": {"type": "string", "enum": members}},
+            "required": ["kind"],
+        }
+        assert render_signature("ADD", schema, 160) == f"ADD{{kind:{shown}}}"
+
+    def test_a_field_that_must_be_sent_stays_required_even_when_it_takes_null(self) -> None:
+        nullable: dict[str, JsonValue] = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"id": nullable, "note": nullable},
+            "required": ["id"],
+        }
+        assert render_signature("LOOKUP", schema, 160) == "LOOKUP{id:null|str, note?:str}"
+
+    def test_a_required_null_field_stays_required_inside_objects_and_unions(self) -> None:
+        nullable: dict[str, JsonValue] = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        inner: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"id": nullable},
+            "required": ["id"],
+        }
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"one": inner, "any": {"anyOf": [inner, {"type": "integer"}]}},
+            "required": ["one", "any"],
+        }
+        assert (
+            render_signature("PUT", schema, 160) == "PUT{one:{id:null|str}, any:int|{id:null|str}}"
+        )
+
+
 class TestInlineLocalRefs:
     def test_a_ref_is_replaced_by_its_definition_and_defs_are_dropped(self) -> None:
         schema: dict[str, JsonValue] = {

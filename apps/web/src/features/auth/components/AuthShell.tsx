@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { PageGaia } from "@/components/shared/PageGaia";
-import type { GaiaPose } from "@/config/gaiaPoses";
+import type { PagePose } from "@/config/livingPoses";
 
 interface AuthShellProps {
-  pose: GaiaPose;
+  pose: PagePose;
   title: string;
   subtitle: string;
   children: ReactNode;
