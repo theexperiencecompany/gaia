@@ -2,6 +2,7 @@ import type {
   ChecklistItemUpdateRequest,
   TaskCreateRequest,
   TaskDecideRequest,
+  TaskInsteadRequest,
   TaskRewriteRequest,
   TaskUpdateRequest,
 } from "@shared/api/generated";
@@ -110,17 +111,12 @@ export const tasksApi = {
       silent: true,
     }),
 
-  /** Says yes to one action with a change, which GAIA makes before it does it. */
-  allowWithChange: async (approvalId: string, change: string) => {
-    const { success } = await api.post(
-      "/api/v1/approvals/{approval_id}/decision",
-      {
-        path: { approval_id: approvalId },
-        body: { decision: "approve", feedback: change },
-      },
-    );
-    if (!success) throw new Error("This was answered already");
-  },
+  /** Says what to do in place of what it stopped at: a yes with a change, or a no with something else. */
+  instead: (taskId: string, body: TaskInsteadRequest) =>
+    api.post(`${TASK}/ask/instead`, {
+      path: { task_id: taskId },
+      body,
+    }),
 
   /** Takes that yes or no back while it is still held. */
   takeBackDecision: (taskId: string) =>
@@ -175,15 +171,5 @@ export const tasksApi = {
   readWatch: (sentence: string) =>
     api.post("/api/v1/tasks/watch", {
       body: { sentence },
-    }),
-
-  publish: (taskId: string) =>
-    api.put(`${TASK}/template`, {
-      path: { task_id: taskId },
-    }),
-
-  unpublish: (taskId: string) =>
-    api.delete(`${TASK}/template`, {
-      path: { task_id: taskId },
     }),
 };

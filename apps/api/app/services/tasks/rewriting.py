@@ -13,6 +13,7 @@ from app.services.analytics_service import capture
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
 from app.services.mail.email_verdict import user_profile
+from app.services.tasks.instead import set_aside
 from app.services.tasks.reading import require_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.tasks import TaskAskRewritten
@@ -23,11 +24,12 @@ _ATTEMPTS = 2
 class _Rewritten(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    is_change: bool = Field(description="False when what they wrote is no change to the text")
     text: str = Field(description="The whole text with the change made, and nothing else")
 
 
-async def rewrite(user_id: str, task_id: str, request: TaskRewriteRequest) -> str:
-    """Return the text with the change made; everything they did not mention stays as it is."""
+async def rewrite(user_id: str, task_id: str, request: TaskRewriteRequest) -> str | None:
+    """Return the text with the change made; None when they want something else than this text, which GAIA then does."""
     task = await require_task(user_id, task_id)
     fence, about = untrusted_fence(), await user_profile(user_id)
     parts = [
@@ -39,7 +41,7 @@ async def rewrite(user_id: str, task_id: str, request: TaskRewriteRequest) -> st
     ]
 
     async def _held(answer: _Rewritten) -> _Rewritten | Rejected[_Rewritten]:
-        if answer.text.strip():
+        if answer.text.strip() or not answer.is_change:
             return answer
         return Rejected(["text is empty"], REWRITE_REJECTED)
 
@@ -59,5 +61,8 @@ async def rewrite(user_id: str, task_id: str, request: TaskRewriteRequest) -> st
             salvage=None,
         ),
     )
+    if not written.is_change:
+        await set_aside(user_id, task, request)
+        return None
     capture(UserId(user_id), TaskAskRewritten())
     return written.text.strip()

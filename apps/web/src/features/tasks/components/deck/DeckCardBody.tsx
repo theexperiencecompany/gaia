@@ -1,12 +1,10 @@
 "use client";
 
-import { LinkButton } from "@/components/shared/LinkButton";
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
 import { AskDue } from "@/features/tasks/components/asks/AskDue";
 import { AskHeading } from "@/features/tasks/components/asks/AskHeading";
 import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { Story } from "@/features/tasks/components/asks/Story";
-import { taskPath } from "@/features/tasks/constants";
 import type { DeckCardState } from "@/features/tasks/hooks/useDeckCard";
 import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
@@ -48,16 +46,6 @@ export function DeckCardBody({
           />
         </GaiaSays>
       </Story>
-      <LinkButton
-        href={taskPath(task.id)}
-        size="sm"
-        variant="quiet"
-        tone="muted"
-        hoverTone="ink"
-        className="text-sm"
-      >
-        Open in GAIA
-      </LinkButton>
     </div>
   );
 }

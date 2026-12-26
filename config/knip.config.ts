@@ -294,7 +294,7 @@ const config: KnipConfig = {
         // Next.js App Router conventions
         "src/app/**/page.{ts,tsx}",
         // Dev-only routes: next.config.mjs adds the dev.tsx page extension in development.
-        "src/app/**/page.dev.{ts,tsx}",
+        "src/app/**/{page,route}.dev.{ts,tsx}",
         "src/app/**/layout.{ts,tsx}",
         "src/app/**/loading.{ts,tsx}",
         "src/app/**/error.{ts,tsx}",

@@ -8,7 +8,6 @@ import {
   PauseIcon,
   PlayIcon,
   ReloadIcon,
-  Share01Icon,
   StopCircleIcon,
 } from "@icons";
 import type { ComponentType } from "react";
@@ -23,7 +22,6 @@ interface MenuActions {
   resume: () => void;
   reset: () => void;
   remove: () => void;
-  togglePublished: () => void;
 }
 
 interface MenuAction {
@@ -46,7 +44,7 @@ const canBeReminder = (task: Task) =>
 /** The "..." menu: Stop for a one-off GAIA task, Pause for a repeating one, Delete for all. */
 function taskMenu(
   task: Task,
-  { update, resume, reset, remove, togglePublished }: MenuActions,
+  { update, resume, reset, remove }: MenuActions,
 ): MenuAction[] {
   const isGaia = task.assignee === "gaia";
   const isOff = task.state === "paused";
@@ -66,14 +64,6 @@ function taskMenu(
         ? { key: "resume", label: "Resume", Icon: PlayIcon, onPress: resume }
         : { key: "pause", label: "Pause", Icon: PauseIcon, onPress: stop },
     );
-  // One GAIA set up itself is on Explore already, or belongs to nobody else.
-  if (isGaia && repeats && !task.isByGaia)
-    actions.push({
-      key: "publish",
-      label: task.isPublished ? "Unpublish" : "Publish to Explore",
-      Icon: Share01Icon,
-      onPress: togglePublished,
-    });
   if (canBeReminder(task))
     actions.push({
       key: "reminder",

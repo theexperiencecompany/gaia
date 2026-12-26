@@ -22,6 +22,7 @@ from app.services.hil.errors import UnknownResumeOwnerError
 from app.services.hil.prompts import (
     TASK_DENIED_NOTE,
     TASK_EXPIRED_NOTE,
+    TASK_INSTEAD_NOTE,
     TASK_NOT_APPROVED_ASK,
 )
 from app.services.hil.ticket import approval_ticket
@@ -80,13 +81,19 @@ async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) ->
         if starts_again(triggers.get(task_id, [])):
             return
     said = f' They said: "{row.feedback}".' if row.feedback else ""
-    note = TASK_DENIED_NOTE if outcome is ApprovalOutcome.DENIED else TASK_EXPIRED_NOTE
+    note = TASK_EXPIRED_NOTE.format(action=row.summary, said=said)
+    if outcome is ApprovalOutcome.DENIED:
+        note = (
+            TASK_INSTEAD_NOTE.format(action=row.summary, words=row.feedback)
+            if row.feedback
+            else TASK_DENIED_NOTE.format(action=row.summary)
+        )
     await task_event_repository.answer(
         row.user_id,
         task_id,
         f"approval:{row.approval_id}",
         TaskAnswer(
-            note=note.format(action=row.summary, said=said),
+            note=note,
             conversation_id=row.conversation_id,
             answered=(
                 TypedAnswer(

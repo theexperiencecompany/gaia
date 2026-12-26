@@ -46,7 +46,7 @@ export function DraftMail({
           words={words}
           onWords={onWords}
           onRewrite={
-            onRewrite && ((now, change) => onRewrite(now, change, name))
+            onRewrite && ((now, change) => onRewrite(now, change, { to: name }))
           }
           facts={facts}
         />

@@ -8,7 +8,10 @@ import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
 import type { Kept } from "@/features/tasks/hooks/useKeptEdits";
 import { useTaskChat } from "@/features/tasks/hooks/useTaskChat";
 import { ticksOf } from "@/features/tasks/model/askEdits";
-import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import type {
+  AskingTask,
+  Rewrite,
+} from "@/features/tasks/model/askModel.types";
 import { toast } from "@/lib/toast";
 
 /** Every answer an ask can take. onAnswered runs once the server has it, so the next one can be shown. */
@@ -24,6 +27,13 @@ export function useAskAnswer(
     task.ask.actions.map((action) => action.id),
     kept,
   );
+
+  /** What you wrote was no change to a text: GAIA does that now, and those stop waiting for you. */
+  const wentElsewhere = async (count: number) => {
+    toast.success(ON_IT);
+    await refresh();
+    if (count === task.ask.actions.length) onAnswered?.();
+  };
 
   return {
     isBusy,
@@ -41,14 +51,16 @@ export function useAskAnswer(
         keep(await tasksApi.answer(task.id, text));
         offerUndo(ON_IT, async () => [await tasksApi.takeBackAnswer(task.id)]);
       }),
-    rewrite: async (now: string, change: string, to?: string) => {
+    rewrite: (async (now, change, { to, approvalIds = [] } = {}) => {
       const { text } = await tasksApi.rewrite(task.id, {
         text: now,
         change,
         to: to ?? null,
+        approval_ids: approvalIds,
       });
+      if (text === null) await wentElsewhere(approvalIds.length);
       return text;
-    },
+    }) satisfies Rewrite,
     decide: (
       decision: TaskDecideRequest["decision"],
       /** What you changed, by the approval it is for. */
@@ -76,13 +88,12 @@ export function useAskAnswer(
           async () => [await tasksApi.takeBackDecision(task.id)],
         );
       }),
-    /** Yes to one action, but with a change; the others still wait. */
-    allowWithChange: (id: string, change: string) =>
+    /** What to do in place of one action; the others still wait. */
+    instead: (id: string, words: string) =>
       give(
         async () => {
-          await tasksApi.allowWithChange(id, change);
-          toast.success("GAIA is making the change");
-          await refresh();
+          keep(await tasksApi.instead(task.id, { approval_ids: [id], words }));
+          toast.success(ON_IT);
         },
         { isAll: task.ask.actions.length === 1 },
       ),

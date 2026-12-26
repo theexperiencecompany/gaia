@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { ArrowUpRight01Icon } from "@icons";
 import {
   AnimatePresence,
   domMax,
@@ -9,11 +10,13 @@ import {
 } from "motion/react";
 import { useState } from "react";
 
+import { LinkButton } from "@/components/shared/LinkButton";
 import { AppMark } from "@/features/tasks/components/asks/AppMark";
 import { DeckCard } from "@/features/tasks/components/deck/DeckCard";
 import { DeckControls } from "@/features/tasks/components/deck/DeckControls";
 import { DeckMessage } from "@/features/tasks/components/deck/DeckMessage";
 import { UndoLine } from "@/features/tasks/components/deck/UndoLine";
+import { taskPath } from "@/features/tasks/constants";
 import { useDeck } from "@/features/tasks/hooks/useDeck";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 
@@ -75,8 +78,19 @@ export function DeckScreen({ token }: { token: string }) {
             "Needs you"
           )}
           {front && (
-            <span className="ml-auto shrink-0 tabular-nums">
+            <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">
               {deck.total - deck.waiting.length + 1} of {deck.total}
+              <LinkButton
+                isIconOnly
+                href={taskPath(front.id)}
+                size="sm"
+                variant="quiet"
+                tone="muted"
+                hoverTone="ink"
+                aria-label="Open in GAIA"
+              >
+                <ArrowUpRight01Icon className="size-4" />
+              </LinkButton>
             </span>
           )}
         </header>

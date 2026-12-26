@@ -1,6 +1,7 @@
 "use client";
 
 import { tasksApi } from "@/features/tasks/api/tasksApi";
+import { ON_IT } from "@/features/tasks/constants";
 import { useGiveAnswer } from "@/features/tasks/hooks/useGiveAnswer";
 import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@/features/tasks/model/askEdits";
 import { QUICK_REPLIES_ID } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import { toast } from "@/lib/toast";
 
 /** The short replies read and sent together; one left out waits on a line of its own. */
 export function useQuickAnswer(replies: AskingTask[], onAnswered?: () => void) {
@@ -42,8 +44,12 @@ export function useQuickAnswer(replies: AskingTask[], onAnswered?: () => void) {
       const to = task.ask.draft?.to_name ?? null;
       const { text } = await during(
         kept,
-        tasksApi.rewrite(task.id, { text: now, change, to }),
+        tasksApi.rewrite(task.id, { text: now, change, to, approval_ids: [] }),
       );
+      if (text === null) {
+        toast.success(ON_IT);
+        await refresh();
+      }
       return text;
     },
     send: () =>

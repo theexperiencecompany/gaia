@@ -304,8 +304,14 @@ TASK_APPROVED_NOT_DONE_NOTE = (
 )
 #: Hands a task's run the user's no.
 TASK_DENIED_NOTE = (
-    "The user did not approve: {action}.{said} It was not done and must not be tried another way. "
+    "The user did not approve: {action}. It was not done and must not be tried another way. "
     "Carry on with whatever does not need it, or finish."
+)
+#: Hands a task's run what the user wrote in place of a yes: what they want instead, or why not.
+TASK_INSTEAD_NOTE = (
+    'You asked to do this: {action}. The user did not say yes and wrote: "{words}". It was not done. '
+    "Do what they wrote. When it asks for nothing now, keep what it tells you, look again when it "
+    "matters, and carry on with whatever does not need this, or finish."
 )
 #: GAIA's line before what the user typed with a no, so nobody reads the words as a yes to it.
 TASK_NOT_APPROVED_ASK = "May I do this: {action}? It was not approved, and they wrote:"

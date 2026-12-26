@@ -18,6 +18,7 @@ export function TickRow({
   app,
   title,
   about,
+  aside,
   isChanged,
   isOpen,
   onOpen,
@@ -32,6 +33,8 @@ export function TickRow({
   app?: string | null;
   title: string;
   about?: string;
+  /** Said quietly at the far end: the address behind a name. */
+  aside?: string;
   isChanged: boolean;
   isOpen: boolean;
   onOpen: () => void;
@@ -80,7 +83,12 @@ export function TickRow({
               </span>
             )}
           </span>
-          <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+          <span className="ml-auto flex max-w-1/2 shrink-0 items-center gap-2 pl-2">
+            {aside && (
+              <span title={aside} className="truncate text-sm text-ink-faint">
+                {aside}
+              </span>
+            )}
             {isChanged && <span className="text-sm text-accent">Changed</span>}
             <ChevronDown
               className={cn(

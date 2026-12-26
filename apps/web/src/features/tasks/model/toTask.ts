@@ -159,7 +159,6 @@ function panelOf(
       isByGaia: false,
       isFromChat: false,
       isReadOnly: false,
-      isPublished: false,
       isInbox: false,
     };
   return {
@@ -175,7 +174,6 @@ function panelOf(
     isByGaia: task.origin === "system",
     isFromChat: task.origin === "chat",
     isReadOnly: task.reads_only_from_apps,
-    isPublished: task.is_published,
     isInbox: task.is_inbox,
   };
 }

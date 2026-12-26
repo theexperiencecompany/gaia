@@ -29,7 +29,7 @@ export function ActionList({
   own,
   same,
   onRewrite,
-  onChange,
+  onInstead,
   isFirstOpen,
   shown,
 }: {
@@ -40,7 +40,7 @@ export function ActionList({
   /** Makes one change in all of them. */
   same?: SameChange;
   onRewrite?: Rewrite;
-  onChange?: AskAnswer["allowWithChange"];
+  onInstead?: AskAnswer["instead"];
   isFirstOpen: boolean;
   /** How many are listed before the rest is asked for. */
   shown: number;
@@ -120,7 +120,7 @@ export function ActionList({
               words={own?.of(action.id)}
               onWords={own && ((words) => own.set(action.id, words))}
               onRewrite={onRewrite}
-              onChange={onChange}
+              onInstead={onInstead}
               isShared={isShared}
               afterChange={changeOthers(action.id)}
             />

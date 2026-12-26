@@ -5,6 +5,10 @@ export const taskPath = (id: string) => `${TASKS_PATH}/${id}`;
 /** An answer is held this long, as the server holds it, so you can take it back. */
 export const HOLD_MS = 8_000;
 
+/** What the line to GAIA is for, where there is no text to change and where there is one. */
+export const INSTEAD = "Say what to do instead";
+export const CHANGE_OR_INSTEAD = "Change it, or say what to do instead";
+
 /** Said once GAIA has an answer to its question. */
 export const ON_IT = "GAIA is on it";
 

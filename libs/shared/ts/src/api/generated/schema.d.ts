@@ -5653,6 +5653,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task_id}/ask/instead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Do This Instead
+         * @description Tell a task what to do in place of what it stopped at: a yes with a change, or a no with something else.
+         */
+        post: operations["tasks_do_this_instead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task_id}/ask/read": {
         parameters: {
             query?: never;
@@ -20180,6 +20200,19 @@ export interface components {
             to: string;
         };
         /**
+         * TaskInsteadRequest
+         * @description What the user wants in place of what a task stopped at.
+         */
+        TaskInsteadRequest: {
+            /**
+             * Approval Ids
+             * @description The approvals it is for; empty for all the task waits on
+             */
+            approval_ids?: string[];
+            /** Words */
+            words: string;
+        };
+        /**
          * TaskLatestRun
          * @description The task's newest run.
          */
@@ -20343,6 +20376,11 @@ export interface components {
          */
         TaskRewriteRequest: {
             /**
+             * Approval Ids
+             * @description The approvals their words are about, should they be no change to a text
+             */
+            approval_ids?: string[];
+            /**
              * Change
              * @description What to change, as they would say it
              */
@@ -20363,8 +20401,11 @@ export interface components {
          * @description The text with the change made.
          */
         TaskRewriteResponse: {
-            /** Text */
-            text: string;
+            /**
+             * Text
+             * @description Null when they wrote something else for GAIA to do, which it now goes on with
+             */
+            text: string | null;
         };
         /**
          * TaskRunCall
@@ -23938,6 +23979,7 @@ export type TaskDetailResponse = components['schemas']['TaskDetailResponse'];
 export type TaskDocumentKind = components['schemas']['TaskDocumentKind'];
 export type TaskFlag = components['schemas']['TaskFlag'];
 export type TaskGoingOut = components['schemas']['TaskGoingOut'];
+export type TaskInsteadRequest = components['schemas']['TaskInsteadRequest'];
 export type TaskLatestRun = components['schemas']['TaskLatestRun'];
 export type TaskLink = components['schemas']['TaskLink'];
 export type TaskListResponse = components['schemas']['TaskListResponse'];
@@ -41008,6 +41050,59 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_do_this_instead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInsteadRequest"];
+            };
+        };
         responses: {
             /** @description Client Error */
             "4XX": {

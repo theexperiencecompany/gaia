@@ -52,7 +52,7 @@ export function AskCard({
             found={now.found}
             onReply={answer.reply}
             onAskGaia={answer.talk}
-            onChange={answer.allowWithChange}
+            onInstead={answer.instead}
             {...edits.fields}
           />
         </GaiaSays>

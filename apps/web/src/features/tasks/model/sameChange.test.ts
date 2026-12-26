@@ -30,11 +30,12 @@ describe("sameChangeOf", () => {
       "say thanks",
       texts,
     );
-    expect(now().underWay).toBe(3);
+    // The first goes alone, to see whether it is a change at all.
+    expect(now().underWay).toBe(1);
     release[0]();
     await expect.poll(() => now().shared?.progress?.done).toBe(1);
     expect(now().own).toEqual({ a: "a. Thanks!" });
-    expect(now().underWay).toBe(2);
+    await expect.poll(() => now().underWay).toBe(2);
     for (const finish of release.slice(1)) finish();
     await run;
     expect(now()).toMatchObject({
@@ -42,6 +43,17 @@ describe("sameChangeOf", () => {
       shared: { said: "say thanks" },
     });
     expect(now().shared?.progress).toBeUndefined();
+  });
+
+  it("stops at the first when you want something else than these texts, for all of them at once", async () => {
+    const asked: (string[] | undefined)[] = [];
+    await sameChangeOf(kept(), (_now, _change, about) => {
+      asked.push(about?.approvalIds);
+      return Promise.resolve(null);
+    }).run("no, wait until January", texts);
+    expect(asked).toEqual([["a", "b", "c"]]);
+    expect(now().own).toEqual({});
+    expect(now().shared?.missed).toBeUndefined();
   });
 
   it("leaves a text it could not change as it was, and names it to try again", async () => {

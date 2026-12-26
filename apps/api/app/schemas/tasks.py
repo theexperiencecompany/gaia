@@ -326,12 +326,32 @@ class TaskRewriteRequest(BaseModel):
     text: _OwnWords = Field(description="The text as it stands now")
     change: _OwnWords = Field(description="What to change, as they would say it")
     to: str | None = Field(default=None, max_length=300, description="Who it goes to")
+    approval_ids: list[str] = Field(
+        default_factory=list,
+        max_length=TASK_APPROVALS_AT_ONCE,
+        description="The approvals their words are about, should they be no change to a text",
+    )
 
 
 class TaskRewriteResponse(ResponseModel):
     """The text with the change made."""
 
-    text: str
+    text: str | None = Field(
+        description="Null when they wrote something else for GAIA to do, which it now goes on with"
+    )
+
+
+class TaskInsteadRequest(BaseModel):
+    """What the user wants in place of what a task stopped at."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    approval_ids: list[str] = Field(
+        default_factory=list,
+        max_length=TASK_APPROVALS_AT_ONCE,
+        description="The approvals it is for; empty for all the task waits on",
+    )
+    words: _OwnWords
 
 
 class LinkAnswer(StrEnum):

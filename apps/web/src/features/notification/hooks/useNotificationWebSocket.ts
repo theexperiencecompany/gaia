@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { createElement, useCallback, useEffect, useRef } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { MarkdownRenderer } from "@/features/chat";
 import { notificationKeys } from "@/features/notification/api/queryKeys";
+import { taskPath } from "@/features/tasks/constants";
 import { toast } from "@/lib/toast";
 import { isSafeInternalPath } from "@/lib/url-safety";
 import { wsManager } from "@/lib/websocket/WebSocketManager";
+import { useChatStore } from "@/stores/chatStore";
 import type {
   NotificationAction,
   NotificationView,
@@ -95,8 +97,12 @@ function handleDeliveredNotification(
   notification: NotificationView,
   router: AppRouter,
   isOnboarding: boolean,
+  isInSight: (taskId: string) => boolean,
 ) {
-  if (!isOnboarding) {
+  const about = notification.details;
+  const taskId = about && "task_id" in about ? about.task_id : undefined;
+  // It is on the page in front of them already.
+  if (!isOnboarding && !(taskId && isInSight(taskId))) {
     showDeliveredToast(notification, router);
   }
 }
@@ -109,8 +115,15 @@ export function useNotificationWebSocket() {
   const pathname = usePathname();
   // Ref keeps handleMessage stable so the ws listener isn't re-registered.
   const pathnameRef = useRef(pathname);
+  const { id: openChatId } = useParams<{ id?: string }>();
+  const openTaskId = useChatStore(
+    ({ conversations }) =>
+      conversations.find(({ id }) => id === openChatId)?.taskId,
+  );
+  const openTaskRef = useRef(openTaskId);
   useEffect(() => {
     pathnameRef.current = pathname;
+    openTaskRef.current = openTaskId;
   });
 
   const handleMessage = useCallback(
@@ -121,7 +134,14 @@ export function useNotificationWebSocket() {
       if (message.type === "notification.delivered" && message.notification) {
         const isOnboarding =
           pathnameRef.current?.includes("/onboarding") ?? false;
-        handleDeliveredNotification(message.notification, router, isOnboarding);
+        handleDeliveredNotification(
+          message.notification,
+          router,
+          isOnboarding,
+          (taskId) =>
+            pathnameRef.current?.endsWith(taskPath(taskId)) === true ||
+            openTaskRef.current === taskId,
+        );
       }
     },
     [queryClient, router],

@@ -5,9 +5,9 @@ import { Clock01Icon, Tick02Icon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { WordsAnswer } from "@/features/tasks/components/deck/WordsAnswer";
 import { MessageField } from "@/features/tasks/components/MessageField";
-import type { Deck } from "@/features/tasks/hooks/useDeck";
-import { useDeckCard } from "@/features/tasks/hooks/useDeckCard";
+import { type CardDeck, useDeckCard } from "@/features/tasks/hooks/useDeckCard";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ export function DeckControls({
   onThrow,
 }: {
   task: AskingTask;
-  deck: Deck;
+  deck: CardDeck;
   lean?: Way;
   onThrow: (way: Way, what?: Throw) => void;
 }) {
@@ -31,6 +31,14 @@ export function DeckControls({
     deck,
   );
   const main = yes?.label ?? needed;
+  if (!main && saying)
+    return (
+      <WordsAnswer
+        later={later.label}
+        onLater={() => onThrow("later", later)}
+        onAnswer={onSay}
+      />
+    );
   return (
     <div className="shrink-0 space-y-3">
       <div className="flex items-center gap-2">
@@ -38,12 +46,7 @@ export function DeckControls({
           variant="default-soft"
           isDisabled={isChanging}
           onPress={() => onThrow("later", later)}
-          className={cn(
-            SWELLS,
-            "shrink-0",
-            !main && "flex-1",
-            lean === "later" && "scale-108",
-          )}
+          className={cn(SWELLS, "shrink-0", lean === "later" && "scale-108")}
         >
           <Clock01Icon className="size-5" />
           {later.label}

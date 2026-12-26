@@ -6,9 +6,11 @@ the tool registry (app/agents/tools/core/registry.py), the single source of trut
 for every tool in the app.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Final, Literal
 
 from app.constants.browser import (
@@ -84,6 +86,26 @@ GMAIL_SEND_DRAFT_TOOL = "GMAIL_SEND_DRAFT"
 HELD_ANSWER_LOST_AFTER = timedelta(minutes=10)
 #: What GAIA is told when the user's own words cannot be put into the call as it is stored.
 OWN_WORDS_CHANGE = "Use exactly these words, and change nothing else: {words}"
+#: Whether what the user wrote in place of a yes or a no still wants the thing done, changed.
+HIL_INSTEAD_QUESTION_KEY = "still_wanted"
+HIL_INSTEAD_INSTRUCTIONS = (
+    "GAIA asked to do something and the user wrote this instead of pressing yes or no. Do they "
+    "still want it done now, only changed?"
+)
+HIL_INSTEAD_CRITERIA: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "true": (
+            "it should happen now with a change or a condition: 'yes, but at 8', 'make it 20%', "
+            "'send it to Bea too', 'friendlier'"
+        ),
+        "false": (
+            "it should not happen now: a no, 'not this week', 'wait until January', something else "
+            "in its place, news that makes it pointless, or a question back"
+        ),
+    }
+)
+#: Under this it is a no that carries their words; neither runs what was asked as it stood.
+HIL_INSTEAD_LINE = 0.5
 #: Every call that puts a mail in somebody's inbox.
 GMAIL_SENDING_TOOLS = frozenset(
     {GMAIL_SEND_DRAFT_TOOL, "GMAIL_SEND_EMAIL", "GMAIL_REPLY_TO_THREAD"}

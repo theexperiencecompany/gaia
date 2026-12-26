@@ -1,5 +1,10 @@
 import type { LinkAnswerRequest } from "@shared/api/generated";
-import { ON_IT, taskPath } from "@/features/tasks/constants";
+import {
+  CHANGE_OR_INSTEAD,
+  INSTEAD,
+  ON_IT,
+  taskPath,
+} from "@/features/tasks/constants";
 import { writtenOf } from "@/features/tasks/model/actionModel";
 import { canWait, decideLabel } from "@/features/tasks/model/askButtons";
 import {
@@ -144,13 +149,12 @@ export function sayingOf(
   if (kind !== "draft" && (kind !== "approval" || edits.ticked.length === 0))
     return undefined;
   const texts = textsOf(task, edits);
-  // GAIA goes ahead with these once it has made the change, so the line says yes too.
-  if (!texts) return { label: "Yes, but change something" };
+  if (!texts) return { label: INSTEAD };
   return {
     label:
       texts.length === 1
-        ? "Tell GAIA what to change"
-        : `Change all ${texts.length} the same way`,
+        ? CHANGE_OR_INSTEAD
+        : `Change all ${texts.length}, or say what to do instead`,
     texts,
   };
 }

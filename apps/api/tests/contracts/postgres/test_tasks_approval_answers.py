@@ -18,7 +18,7 @@ from app.models.task_models import TaskAnswer
 from app.models.typed_answer import TypedAnswer
 from app.services.hil import resume
 from app.services.hil.errors import UnknownResumeOwnerError
-from app.services.hil.prompts import TASK_DENIED_NOTE, TASK_EXPIRED_NOTE
+from app.services.hil.prompts import TASK_DENIED_NOTE, TASK_EXPIRED_NOTE, TASK_INSTEAD_NOTE
 from app.services.hil.resume import resume_task_after_approval, tell_task_no
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import HilResumed
@@ -97,13 +97,11 @@ async def test_a_yes_is_kept_once_with_the_call_it_allows_for_the_chat_that_aske
 @pytest.mark.parametrize(
     ("outcome", "feedback", "note"),
     [
-        (DENIED, None, TASK_DENIED_NOTE.format(action="Send Sam the quote", said="")),
+        (DENIED, None, TASK_DENIED_NOTE.format(action="Send Sam the quote")),
         (
             DENIED,
             "10% cheaper first",
-            TASK_DENIED_NOTE.format(
-                action="Send Sam the quote", said=' They said: "10% cheaper first".'
-            ),
+            TASK_INSTEAD_NOTE.format(action="Send Sam the quote", words="10% cheaper first"),
         ),
         (EXPIRED, None, TASK_EXPIRED_NOTE.format(action="Send Sam the quote", said="")),
     ],

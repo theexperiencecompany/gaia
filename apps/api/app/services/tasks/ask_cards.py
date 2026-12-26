@@ -6,17 +6,16 @@ from app.constants.tasks import TaskNeed
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.task_models import TaskAsk
-from app.schemas.hil_schemas import BatchDecisionItem
 from app.schemas.tasks import (
     LinkAnswer,
     LinkAnswerRequest,
     TaskDecideRequest,
     TaskResponse,
 )
-from app.services.hil.ledger_decide import decide_ledger_batch
 from app.services.tasks import allowing, reading, talking, writing
 from app.services.tasks.asks import asks_of
 from app.services.tasks.errors import nothing_asked, rule_broken
+from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
 
 
@@ -85,28 +84,12 @@ async def _decide(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> Non
 
 
 async def _hear(user_id: str, ask: TaskAsk, request: LinkAnswerRequest) -> None:
-    """Take the user's words as the answer to what the card asks, or as a yes with a change."""
+    """Take the user's words as the answer to what the card asks, or as what to do instead."""
     words = request.words or ""
     match ask.kind:
         case TaskNeed.QUESTION:
             await talking.answer(user_id, ask.task_id, words)
         case TaskNeed.APPROVAL:
-            await _change_each(user_id, ask, request.approval_ids, words)
+            await do_instead(user_id, ask.task_id, request.approval_ids, words)
         case _:
             raise rule_broken("Open the task in GAIA to talk about this")
-
-
-async def _change_each(user_id: str, ask: TaskAsk, chosen: list[str], words: str) -> None:
-    """Allow every action the user chose, each with their change; raise when one of them did not take it."""
-    waiting = [action.id for action in ask.actions if not chosen or action.id in chosen]
-    if not waiting:
-        raise nothing_asked()
-    outcomes = await decide_ledger_batch(
-        user_id,
-        [
-            BatchDecisionItem(approval_id=each, decision="approve", feedback=words)
-            for each in waiting
-        ],
-    )
-    if not all(outcome.resolved for outcome in outcomes):
-        raise nothing_asked()

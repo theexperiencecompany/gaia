@@ -8,6 +8,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { DraftField } from "@/features/tasks/components/asks/DraftField";
 import { ReviewedText } from "@/features/tasks/components/asks/ReviewedText";
 import { MessageField } from "@/features/tasks/components/MessageField";
+import { CHANGE_OR_INSTEAD } from "@/features/tasks/constants";
 import type { IsShared } from "@/features/tasks/model/ownParts";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ export function OwnText({
   /** Unset where it can only be read. */
   onWords?: (words: string | undefined) => void;
   /** Has GAIA change it; unset where GAIA is told in another way. */
-  onRewrite?: (now: string, change: string) => Promise<string>;
+  onRewrite?: (now: string, change: string) => Promise<string | null>;
   facts?: AskFact[];
   /** What the texts beside it say too. */
   isShared?: IsShared;
@@ -47,7 +48,9 @@ export function OwnText({
     setHasFailed(false);
     setIsRewriting(true);
     try {
-      onWords?.(await onRewrite(now, said));
+      const changed = await onRewrite(now, said);
+      if (changed === null) return true;
+      onWords?.(changed);
       setAsked(said);
       return true;
     } catch {
@@ -100,10 +103,7 @@ export function OwnText({
                   inert={isRewriting}
                   className={cn(isRewriting && "invisible")}
                 >
-                  <MessageField
-                    label="Tell GAIA what to change"
-                    onSend={change}
-                  />
+                  <MessageField label={CHANGE_OR_INSTEAD} onSend={change} />
                 </div>
                 {isRewriting && (
                   <p

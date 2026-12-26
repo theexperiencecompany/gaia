@@ -15,8 +15,11 @@ import {
 import type { CardEdits } from "@/features/tasks/model/deckModel.types";
 import { toast } from "@/lib/toast";
 
+/** What a card needs of its deck. */
+export type CardDeck = Pick<Deck, "rewrite" | "say">;
+
 /** One card of the deck with what you did to it, and what each way to answer it comes to. */
-export function useDeckCard(task: AskingTask, { rewrite, say }: Deck) {
+export function useDeckCard(task: AskingTask, { rewrite, say }: CardDeck) {
   const kept = useKeptEdits(keyOf(task));
   const { fields, made } = useAskEdits(kept, (...change) =>
     rewrite(task.id, ...change),
@@ -37,7 +40,11 @@ export function useDeckCard(task: AskingTask, { rewrite, say }: Deck) {
       return true;
     }
     try {
-      const changed = await fields.onRewrite(text.now, words, text.to);
+      const changed = await fields.onRewrite(text.now, words, {
+        to: text.to,
+        approvalIds: task.ask.draft ? [] : [text.id],
+      });
+      if (changed === null) return true;
       if (task.ask.draft) fields.onWords(changed);
       else fields.own.set(text.id, changed);
       return true;

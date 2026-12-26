@@ -30,12 +30,18 @@ export interface AskGroupView {
   items: AskItem[];
 }
 
-/** Has GAIA change a text the way you say, for who gets it; returns it changed. */
+/** What a change is made for: who gets the text, and the approvals your words are about. */
+export interface RewriteFor {
+  to?: string;
+  approvalIds?: string[];
+}
+
+/** Has GAIA change a text the way you say; null when you wanted something else instead, which it now does. */
 export type Rewrite = (
   now: string,
   change: string,
-  to?: string,
-) => Promise<string>;
+  about?: RewriteFor,
+) => Promise<string | null>;
 
 export interface DueWords {
   text: string;

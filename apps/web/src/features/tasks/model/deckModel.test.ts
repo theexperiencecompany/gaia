@@ -50,7 +50,7 @@ describe("the line under a card", () => {
   it("changes what the ticked ones say now", () => {
     const task = askingTask({ kind: "approval", actions: two });
     expect(sayingOf(task, edits(["ana", "ben"], { ben: "Hey Ben" }))).toEqual({
-      label: "Change all 2 the same way",
+      label: "Change all 2, or say what to do instead",
       texts: [
         { id: "ana", now: "Hi ana", to: "ana@x.co" },
         { id: "ben", now: "Hey Ben", to: "ben@x.co" },
@@ -58,11 +58,11 @@ describe("the line under a card", () => {
     });
   });
 
-  it("goes with the yes where there is no text to change", () => {
+  it("asks what to do instead where there is no text to change", () => {
     const actions = [mail("ana"), mail("dinner", null)];
     const task = askingTask({ kind: "approval", actions });
     expect(sayingOf(task, edits(["ana", "dinner"]))).toEqual({
-      label: "Yes, but change something",
+      label: "Say what to do instead",
     });
     expect(sayingOf(task, edits([]))).toBeUndefined();
   });

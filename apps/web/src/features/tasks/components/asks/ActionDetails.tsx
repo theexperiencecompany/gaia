@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { FactList } from "@/features/tasks/components/asks/FactList";
 import { OwnText } from "@/features/tasks/components/asks/OwnText";
 import { MessageField } from "@/features/tasks/components/MessageField";
+import { INSTEAD } from "@/features/tasks/constants";
 import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { factsOf, writtenOf } from "@/features/tasks/model/actionModel";
 import type { Rewrite } from "@/features/tasks/model/askModel.types";
@@ -16,7 +17,7 @@ export function ActionDetails({
   words,
   onWords,
   onRewrite,
-  onChange,
+  onInstead,
   isShared,
   afterChange,
 }: {
@@ -27,8 +28,8 @@ export function ActionDetails({
   words?: string;
   onWords?: (words: string | undefined) => void;
   onRewrite?: Rewrite;
-  /** Says yes with a change, for what has no text to change. */
-  onChange?: AskAnswer["allowWithChange"];
+  /** Says what to do in its place, for what has no text to change. */
+  onInstead?: AskAnswer["instead"];
   isShared?: IsShared;
   afterChange?: (said: string) => ReactNode;
 }) {
@@ -52,17 +53,21 @@ export function ActionDetails({
             onWords={onWords}
             onRewrite={
               onRewrite &&
-              ((now, change) => onRewrite(now, change, to ?? undefined))
+              ((now, change) =>
+                onRewrite(now, change, {
+                  to: to ?? undefined,
+                  approvalIds: [action.id],
+                }))
             }
             isShared={isShared}
             afterChange={afterChange}
           />
         </div>
       ) : (
-        onChange && (
+        onInstead && (
           <MessageField
-            label="Yes, but change something"
-            onSend={(change) => onChange(action.id, change)}
+            label={INSTEAD}
+            onSend={(words) => onInstead(action.id, words)}
           />
         )
       )}

@@ -8,22 +8,6 @@ import { useTaskEdits } from "@/features/tasks/hooks/useTaskEdits";
 import { useTaskActions } from "@/features/tasks/hooks/useTasks";
 import { isRepeating } from "@/features/tasks/model/taskModel";
 import type { Task } from "@/features/tasks/model/taskModel.types";
-import { toast } from "@/lib/toast";
-
-/** Puts a task on Explore for others to copy, or takes it off. */
-async function switchPublished(task: Task) {
-  if (task.isPublished) {
-    await tasksApi.unpublish(task.id);
-    toast.info("Unpublished", {
-      description: "Tasks people already made from it keep working.",
-    });
-    return;
-  }
-  await tasksApi.publish(task.id);
-  toast.success("Published to Explore", {
-    description: "People can find it and make their own copy.",
-  });
-}
 
 /** A task open on its page: how it reads with your edits in it, and everything you can do to it there. */
 export function useTaskPage(saved: Task, onDeleted: () => void) {
@@ -59,11 +43,6 @@ export function useTaskPage(saved: Task, onDeleted: () => void) {
       void act(async () => {
         await remove(task);
         onDeleted();
-      }),
-    togglePublished: () =>
-      void act(async () => {
-        await switchPublished(task);
-        await refresh();
       }),
     /** GAIA's offer on a to-do becomes a task GAIA owns, filed under the to-do. */
     acceptOffer: (offer: string) =>

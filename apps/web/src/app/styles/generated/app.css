@@ -1199,6 +1199,7 @@
 @source "../../../features/tasks/components/TaskSubtasks.tsx";
 @source "../../../features/tasks/components/TemplateMatch.tsx";
 @source "../../../features/tasks/components/TimezoneAutocomplete.tsx";
+@source "../../../features/tasks/components/UndoBar.tsx";
 @source "../../../features/tasks/components/ViewMenu.tsx";
 @source "../../../features/tasks/components/WatchIcon.tsx";
 @source "../../../features/tasks/components/WatchPane.tsx";
@@ -1223,6 +1224,7 @@
 @source "../../../features/tasks/hooks/useQuickAnswer.ts";
 @source "../../../features/tasks/hooks/useReplyHabits.ts";
 @source "../../../features/tasks/hooks/useSendPlaces.ts";
+@source "../../../features/tasks/hooks/useTakeBack.ts";
 @source "../../../features/tasks/hooks/useTaskChat.ts";
 @source "../../../features/tasks/hooks/useTaskEdits.ts";
 @source "../../../features/tasks/hooks/useTaskPage.ts";
@@ -1257,6 +1259,7 @@
 @source "../../../features/tasks/model/watchModel.ts";
 @source "../../../features/tasks/model/whenModel.ts";
 @source "../../../features/tasks/stores/askEditsStore.ts";
+@source "../../../features/tasks/stores/undoStore.ts";
 @source "../../../features/tasks/triggers/api.ts";
 @source "../../../features/tasks/triggers/registry.ts";
 @source "../../../features/use-cases/api/templatesApi.ts";
@@ -1512,6 +1515,7 @@
 @source "../../../features/tasks/components/deck/DeckScreen.tsx";
 @source "../../../features/tasks/components/deck/NeedsYou.tsx";
 @source "../../../features/tasks/components/deck/UndoLine.tsx";
+@source "../../../features/tasks/components/deck/WordsAnswer.tsx";
 @source "../../../features/tasks/components/inbox/GoingOut.tsx";
 @source "../../../features/tasks/components/inbox/groupIcons.ts";
 @source "../../../features/tasks/components/inbox/InboxDesk.tsx";

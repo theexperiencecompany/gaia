@@ -39,7 +39,7 @@ export function AskContent({
   onRewrite,
   onReply,
   onAskGaia,
-  onChange,
+  onInstead,
 }: {
   task: AskingTask;
   ticks: Ticks;
@@ -60,7 +60,7 @@ export function AskContent({
   onReply?: (text: string) => Promise<boolean>;
   /** Takes what you say of a result to the chat about it. */
   onAskGaia?: (text: string) => Promise<boolean>;
-  onChange?: AskAnswer["allowWithChange"];
+  onInstead?: AskAnswer["instead"];
 }) {
   const { ask, when } = task;
   const { draft, result, actions } = ask;
@@ -124,7 +124,7 @@ export function AskContent({
             words={own?.of(actions[0].id)}
             onWords={own && ((changed) => own.set(actions[0].id, changed))}
             onRewrite={onRewrite}
-            onChange={onChange}
+            onInstead={onInstead}
           />
         </div>
       )}
@@ -135,7 +135,7 @@ export function AskContent({
           own={own}
           same={same}
           onRewrite={onRewrite}
-          onChange={onChange}
+          onInstead={onInstead}
           isFirstOpen={size === "page"}
           shown={SHOWN[size]}
         />

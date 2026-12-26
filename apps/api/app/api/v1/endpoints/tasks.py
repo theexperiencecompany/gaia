@@ -18,6 +18,7 @@ from app.schemas.tasks import (
     TaskCreateRequest,
     TaskDecideRequest,
     TaskDetailResponse,
+    TaskInsteadRequest,
     TaskListResponse,
     TaskRewriteRequest,
     TaskRewriteResponse,
@@ -36,6 +37,7 @@ from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
 from app.services.tasks.errors import nothing_asked
+from app.services.tasks.instead import do_instead
 from app.services.tasks.jobs.mail_thread import sending
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
@@ -220,6 +222,20 @@ async def decide_task_approvals(
         },
     )
     await allowing.answer_soon(user_id, task_id, request)
+    return await reading.get_task(user_id, task_id)
+
+
+@router.post("/{task_id}/ask/instead")
+@tiered_rate_limit(_WRITES)
+async def do_this_instead(
+    task_id: str, request: TaskInsteadRequest, user_id: UserId
+) -> TaskDetailResponse:
+    """Tell a task what to do in place of what it stopped at: a yes with a change, or a no with something else."""
+    log.set(
+        user={"id": user_id},
+        user_task={"operation": "instead", "id": task_id, "count": len(request.approval_ids)},
+    )
+    await do_instead(user_id, task_id, request.approval_ids, request.words)
     return await reading.get_task(user_id, task_id)
 
 

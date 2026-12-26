@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AskCard } from "@/features/tasks/components/asks/AskCard";
+import { CHANGE_OR_INSTEAD } from "@/features/tasks/constants";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { NO_WHEN } from "@/features/tasks/model/whenModel";
 import { useAskEditsStore } from "@/features/tasks/stores/askEditsStore";
@@ -118,7 +119,7 @@ describe("several actions under one ask", () => {
     open(task);
     press("Email person 1");
     expect(
-      screen.getByRole("textbox", { name: "Yes, but change something" }),
+      screen.getByRole("textbox", { name: "Say what to do instead" }),
     ).toBeTruthy();
   });
 
@@ -140,10 +141,9 @@ describe("several actions under one ask", () => {
     );
     open(task);
     press(/^1@x\.example/);
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Tell GAIA what to change" }),
-      { target: { value: "say thanks" } },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: CHANGE_OR_INSTEAD }), {
+      target: { value: "say thanks" },
+    });
     press("Send");
     fireEvent.click(
       await screen.findByRole("button", {

@@ -58,8 +58,9 @@ vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
+  useParams: () => ({}),
   useRouter: () => ({ push: vi.fn() }),
-  usePathname: () => "/notifications",
+  usePathname: () => "/tasks/t1",
 }));
 
 vi.mock("@/services/syncService", () => ({
@@ -224,6 +225,22 @@ describe("a delivered notification's toast", () => {
     handlers.clear();
     getNotifications.mockReset();
     vi.mocked(toast.info).mockReset();
+  });
+
+  it("says nothing about the task that is open in front of you", () => {
+    getNotifications.mockResolvedValue(page([]));
+    withProviders(<Probe />);
+    for (const taskId of ["t1", "t2"])
+      act(() => {
+        emit("notification.delivered", {
+          type: "notification.delivered",
+          notification: {
+            ...makeNotification(taskId),
+            details: { kind: "task", task_id: taskId },
+          },
+        });
+      });
+    expect(toast.info).toHaveBeenCalledOnce();
   });
 
   it("renders its body's links as links, not markdown source", async () => {

@@ -15,6 +15,7 @@ import { useToday } from "@/features/home/hooks/useToday";
 import { tasksApi } from "@/features/tasks/api/tasksApi";
 import NewTaskModal from "@/features/tasks/components/NewTaskModal";
 import { TaskRows } from "@/features/tasks/components/TaskRows";
+import { UndoBar } from "@/features/tasks/components/UndoBar";
 import { taskPath } from "@/features/tasks/constants";
 import { useTaskActions, useTasks } from "@/features/tasks/hooks/useTasks";
 import { groupsOf, isAsking } from "@/features/tasks/model/askModel";
@@ -111,6 +112,9 @@ export function Home() {
               <TaskRows tasks={list.tasks} onToggleDone={tick} onOpen={open} />
             </HomeSection>
           ))}
+        </div>
+        <div className="pointer-events-none sticky bottom-0">
+          <UndoBar />
         </div>
       </div>
       {isNew && <NewTaskModal onClose={() => setIsNew(false)} onCreate={add} />}

@@ -5,7 +5,10 @@ import { useMemo, useState } from "react";
 import { askLinkApi } from "@/features/tasks/api/askLinkApi";
 import { taskKeys } from "@/features/tasks/api/queryKeys";
 import { ON_IT } from "@/features/tasks/constants";
-import type { AskingTask } from "@/features/tasks/model/askModel.types";
+import type {
+  AskingTask,
+  Rewrite,
+} from "@/features/tasks/model/askModel.types";
 import { cardsOf } from "@/features/tasks/model/deckModel";
 import type { Throw, Way } from "@/features/tasks/model/deckModel.types";
 import { toTask } from "@/features/tasks/model/toTask";
@@ -70,15 +73,16 @@ export function useDeck(token: string) {
     /** Has GAIA change one text the way you say; it stays on its card until you say yes. */
     rewrite: async (
       taskId: string,
-      now: string,
-      change: string,
-      to?: string,
-    ): Promise<string> => {
+      ...[now, change, { to, approvalIds = [] } = {}]: Parameters<Rewrite>
+    ): ReturnType<Rewrite> => {
       const { text } = await askLinkApi.rewrite(token, taskId, {
         text: now,
         change,
         to: to ?? null,
+        approval_ids: approvalIds,
       });
+      // It does something else now, so there is nothing left on the card to say yes to.
+      if (text === null) setGone((ids) => [...ids, taskId]);
       return text;
     },
 

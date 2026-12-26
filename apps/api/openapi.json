@@ -30731,6 +30731,32 @@
         "title": "TaskGoingOut",
         "type": "object"
       },
+      "TaskInsteadRequest": {
+        "additionalProperties": false,
+        "description": "What the user wants in place of what a task stopped at.",
+        "properties": {
+          "approval_ids": {
+            "description": "The approvals it is for; empty for all the task waits on",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Approval Ids",
+            "type": "array"
+          },
+          "words": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "TaskInsteadRequest",
+        "type": "object"
+      },
       "TaskLatestRun": {
         "description": "The task's newest run.",
         "properties": {
@@ -31205,6 +31231,15 @@
         "additionalProperties": false,
         "description": "What to change in a text GAIA wrote, before the user says yes to it.",
         "properties": {
+          "approval_ids": {
+            "description": "The approvals their words are about, should they be no change to a text",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "title": "Approval Ids",
+            "type": "array"
+          },
           "change": {
             "description": "What to change, as they would say it",
             "maxLength": 20000,
@@ -31244,8 +31279,16 @@
         "description": "The text with the change made.",
         "properties": {
           "text": {
-            "title": "Text",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when they wrote something else for GAIA to do, which it now goes on with",
+            "title": "Text"
           }
         },
         "required": [
@@ -60137,6 +60180,79 @@
           }
         },
         "summary": "Decide Task Approvals",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/instead": {
+      "post": {
+        "description": "Tell a task what to do in place of what it stopped at: a yes with a change, or a no with something else.",
+        "operationId": "tasks_do_this_instead",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskInsteadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Do This Instead",
         "tags": [
           "Tasks"
         ]

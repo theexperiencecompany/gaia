@@ -7,6 +7,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import { AskDue } from "@/features/tasks/components/asks/AskDue";
 import { StepButton } from "@/features/tasks/components/asks/StepButton";
+import { UndoBar } from "@/features/tasks/components/UndoBar";
 import type { DueWords } from "@/features/tasks/model/askModel.types";
 
 /** Where this task stands among those listed with it. */
@@ -119,7 +120,12 @@ export function AskFrame({
         </article>
       </div>
 
-      <div className="shrink-0 px-4 pb-6">{dock}</div>
+      <div className="relative shrink-0 px-4 pb-6">
+        <div className="absolute inset-x-0 bottom-full mb-3">
+          <UndoBar />
+        </div>
+        {dock}
+      </div>
     </main>
   );
 }

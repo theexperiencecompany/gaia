@@ -18,6 +18,7 @@ import NewTaskModal from "@/features/tasks/components/NewTaskModal";
 import OwnerSection from "@/features/tasks/components/OwnerSection";
 import { TaskPage } from "@/features/tasks/components/page/TaskPage";
 import TasksMovedBanner from "@/features/tasks/components/TasksMovedBanner";
+import { UndoBar } from "@/features/tasks/components/UndoBar";
 import { TASKS_PATH } from "@/features/tasks/constants";
 import {
   useTask,
@@ -182,6 +183,7 @@ export default function TasksBoard({
   const place = placeAmong(needsYou, asked?.id);
   const isOpen = openId !== null && openId !== QUICK_REPLIES_ID;
   const isTaskOpen = isOpen && !asked && !isPending;
+  const isPageOpen = isTaskOpen || asked !== undefined;
 
   return (
     <>
@@ -201,7 +203,7 @@ export default function TasksBoard({
       <main
         className={cn(
           "h-full w-full overflow-y-auto text-ink",
-          (asked || isTaskOpen) && "hidden",
+          isPageOpen && "hidden",
         )}
       >
         <div className="mx-auto w-full max-w-4xl space-y-11 px-5 pb-32 pt-6">
@@ -306,6 +308,11 @@ export default function TasksBoard({
             </>
           )}
         </div>
+        {!isPageOpen && (
+          <div className="pointer-events-none sticky bottom-6 -mt-16">
+            <UndoBar />
+          </div>
+        )}
       </main>
 
       {composing && (

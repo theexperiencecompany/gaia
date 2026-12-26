@@ -229,7 +229,6 @@ export interface Task {
   isReminder: boolean;
   /** Finished today: stays visible, crossed out, until tomorrow. */
   isDoneToday: boolean;
-  isPublished: boolean;
   /** The Inbox desk, which also shows the rest of your mail. */
   isInbox: boolean;
 }
