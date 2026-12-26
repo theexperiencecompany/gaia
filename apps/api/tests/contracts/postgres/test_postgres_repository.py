@@ -420,6 +420,20 @@ class TestUserScopedRepository:
         listed = await repo.list_for_user(owner)
         assert sorted(s.session_id for s in listed) == ["mine_1", "mine_2"]
 
+    @pytest.mark.regression
+    async def test_a_read_that_names_no_user_is_refused_not_answered_with_anybodys_row(
+        self, make_user: MakeUser
+    ) -> None:
+        """Found by mutation: a get without a user_id dropped the owner check and found the row."""
+        repo = CheckoutSessionsRepository()
+        session = await repo.create(_session(await make_user(new_object_id())))
+
+        with pytest.raises(RepositoryMisconfiguredError) as refused:
+            await repo._read_entity(session.id, None)
+
+        assert refused.value.message == "CheckoutSessionsRepository read names no user_id"
+        assert refused.value.why == "a user-scoped read must say whose rows it reads"
+
     async def test_a_delete_removes_only_the_owners_named_row(self, make_user: MakeUser) -> None:
         repo = CheckoutSessionsRepository()
         owner = await make_user(new_object_id())
