@@ -66,7 +66,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("pg_engine", "offline_tod
 @pytest.fixture(autouse=True)
 async def mails(real_tool_registry: Any) -> AsyncIterator[Calls]:
     """Offer Gmail's send tool, and a judge that agrees to everything but knows a mail reaches people."""
-    async with offered(SEND, asks_first={SEND}) as calls:
+    async with offered(SEND) as calls:
         with judged("authorized", contained=0.0):
             yield calls
 
