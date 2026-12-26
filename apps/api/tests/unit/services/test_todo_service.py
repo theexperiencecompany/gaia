@@ -102,6 +102,7 @@ from shared.py.analytics.catalog.todos import (
     TodosUpdated,
 )
 from shared.py.ids import new_object_id
+from tests._harness.waits import quiet
 from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, last_await, unchecked, users_get
 
 #: An owner id that names no GAIA user.
@@ -1338,7 +1339,7 @@ class TestSubtaskWrites:
         stored.return_value = True
 
         await add_subtask(FAKE_TODO_ID, "Milk", FAKE_USER_ID)
-        await asyncio.sleep(0.01)
+        await quiet()
 
         assert [call.args[0] for call in stored.await_args_list] == [first, all_three]
         mock_todo_repo.get.assert_awaited_with(FAKE_TODO_ID, user_id=FAKE_USER_ID)
@@ -1355,7 +1356,7 @@ class TestSubtaskWrites:
         mock_vector_utils["store_embedding"].return_value = is_stored
 
         await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
-        await asyncio.sleep(0.01)
+        await quiet()
 
         mock_vector_utils["store_embedding"].assert_awaited_once_with(written)
         assert mock_todo_repo.get.await_count == reads
