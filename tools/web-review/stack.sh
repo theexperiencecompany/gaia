@@ -94,7 +94,7 @@ cmd_build() {
   rm -rf apps/web/.next
   echo "build $label ($(git rev-parse --short HEAD)) $(date +%T)"
   NEXT_PUBLIC_API_BASE_URL="http://localhost:$API_PORT/api/v1/" NEXT_PUBLIC_TURNSTILE_SITE_KEY="$key" \
-    NX_PARALLEL=2 nice pnpm exec nx build web --skip-nx-cache > "$RUN/build-$label.log" 2>&1 \
+    PRERENDER_SAMPLE=true nice pnpm --filter ./apps/web build:bundle > "$RUN/build-$label.log" 2>&1 \
     || { tail -40 "$RUN/build-$label.log"; die "build $label failed (log: $RUN/build-$label.log)"; }
   git rev-parse HEAD > "$RUN/$label.built-sha"
   echo "built $label $(date +%T)"

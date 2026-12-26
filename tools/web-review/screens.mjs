@@ -2,7 +2,7 @@
 /**
  * Holds every rendered screen to rules.mjs, light and dark, in one pass.
  *
- *   node screens.mjs [--base URL] [--out DIR] [--only keys] [--sizes desktop,phone] [--workers N]
+ *   node screens.mjs [--base URL] [--out DIR] [--only keys] [--sizes desktop,phone] [--shard 1/3] [--workers N]
  *
  * One load per page, in several processes, since reading a tall picture keeps a core busy: the window grows to the page's height so one picture holds all of it, the theme
  * flips in place, hover is forced on everything at once, and each distinct menu or pop-up opens once
@@ -14,7 +14,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
+import sharp from "sharp";
 import { chromium, newContext, OVERLAY_SELECTOR, resolveStep, within } from "./browser.mjs";
 import { DEFAULT_OUT, WEB_BASE } from "./config.mjs";
 import { ALLOWED } from "./allowed.mjs";
@@ -22,13 +22,14 @@ import { PLANTED } from "./planted.mjs";
 import { collect, judge } from "./rules.mjs";
 import { READY, WINDOWS } from "./windows.mjs";
 
-const { PNG } = createRequire(import.meta.url)("pngjs");
 const argv = process.argv.slice(2);
 const arg = (n, d) => (argv.includes(`--${n}`) ? argv[argv.indexOf(`--${n}`) + 1] : d);
 const BASE = arg("base", WEB_BASE.here);
 const OUT = resolve(arg("out", DEFAULT_OUT));
 const ONLY = arg("only")?.split(",");
 const SEEN_AS = arg("sizes", "desktop,phone").split(",");
+/** This machine's share of the pages, "1/3" being the first of three. */
+const [PART, PARTS] = arg("shard", "1/1").split("/").map(Number);
 const WORKERS = Number(arg("workers", Math.min(8, availableParallelism())));
 const DIR = join(OUT, "screens");
 const THEMES = ["light", "dark"];
@@ -58,7 +59,7 @@ const openersOf = (key) => [
 ];
 const seed = JSON.parse(readFileSync(join(OUT, "seed-state.json"), "utf8"));
 const inventory = JSON.parse(readFileSync(join(OUT, "inventory.json"), "utf8"));
-const targets = inventory.targets.filter((t) => !ONLY || ONLY.includes(t.key));
+const targets = inventory.targets.filter((t) => !ONLY || ONLY.includes(t.key)).filter((_, n) => n % PARTS === PART - 1);
 
 const shots = [];
 const failures = [];
@@ -135,13 +136,13 @@ async function look(page, theme, scope, how) {
     await finish(page);
     found = await timed("read", () => page.evaluate(collect, scope));
   }
-  const png = await timed("decode", () => PNG.sync.read(file));
+  const { data, info: { width, height, channels } } = await timed("decode", () => sharp(file).raw().toBuffer({ resolveWithObject: true }));
   const picture = {
-    width: png.width,
-    height: png.height,
+    width,
+    height,
     at: (x, y) => {
-      const i = (Math.min(png.height - 1, Math.max(0, Math.round(y))) * png.width + Math.min(png.width - 1, Math.max(0, Math.round(x)))) * 4;
-      return [png.data[i], png.data[i + 1], png.data[i + 2]];
+      const i = (Math.min(height - 1, Math.max(0, Math.round(y))) * width + Math.min(width - 1, Math.max(0, Math.round(x)))) * channels;
+      return [data[i], data[i + 1], data[i + 2]];
     },
   };
   return { file, findings: await timed("judge", () => judge(found, picture, theme, how)) };
@@ -338,9 +339,9 @@ if (IS_WORKER) {
   process.exit(0);
 }
 
-const plants = PLANTED.flatMap((bug, index) => (bug.themes ?? THEMES).map((theme) => ({ index, theme, page: bug.page })));
+const plants = PART > 1 ? [] : PLANTED.flatMap((bug, index) => (bug.themes ?? THEMES).map((theme) => ({ index, theme, page: bug.page })));
 const half = Math.ceil(plants.length / 2);
-const jobs = [...[plants.slice(0, half), plants.slice(half)].map((bugs) => ({ key: "planted bugs", size: "desktop", url: bugs[0].page, user: "review", bugs })), ...targets.toSorted((a, b) => Number(b.user === "review") - Number(a.user === "review")).flatMap((t) => SEEN_AS.map((size) => ({ ...t, size })))];
+const jobs = [...[plants.slice(0, half), plants.slice(half)].filter((bugs) => bugs.length).map((bugs) => ({ key: "planted bugs", size: "desktop", url: bugs[0].page, user: "review", bugs })), ...targets.toSorted((a, b) => Number(b.user === "review") - Number(a.user === "review")).flatMap((t) => SEEN_AS.map((size) => ({ ...t, size })))];
 const opened = new Set();
 await Promise.all(Array.from({ length: Math.min(WORKERS, jobs.length) }, () => new Promise((done) => {
   const child = fork(fileURLToPath(import.meta.url), argv);

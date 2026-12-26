@@ -29,10 +29,8 @@ api_up() { curl -sf -o /dev/null --max-time 3 http://127.0.0.1:8100/health; }
 # The harness's own deps come from this checkout's workspace install; its chromium is fetched on first use.
 ensure_browser() {
   [ -d "$HERE/node_modules/playwright" ] || die "harness deps missing: run pnpm install in the repo root"
-  local chromium
-  chromium=$(cd "$HERE" && node -e 'process.stdout.write(require("playwright").chromium.executablePath())')
-  [ -x "$chromium" ] || (cd "$HERE" && pnpm exec playwright install chromium)
-  [ -x "$chromium" ] || die "playwright chromium is still missing at $chromium after install"
+  # Headless runs use the shell alone; the full browser is another 184 MB. A no-op once it is there.
+  (cd "$HERE" && pnpm exec playwright install --only-shell chromium)
 }
 
 capture_twice() {
@@ -57,12 +55,13 @@ publish() {
 
 # This checkout against rules.mjs: seed once, build once, serve once, look at every screen in one pass.
 cmd_screens() {
-  ensure_browser
+  ensure_browser & local browser=$!
   export GIT_SOURCE="${GIT_SOURCE:-$(git rev-parse --show-toplevel)}"
   [ -f "$OUT/seed-state.json" ] || node "$HERE/seed.mjs" --out "$OUT" --api-tree "$GIT_SOURCE"
   [ "${REUSE_BUILD:-}" = 1 ] || bash "$STACK" build here
   node "$HERE/inventory.mjs" --tree "$GIT_SOURCE" --out "$OUT"
   bash "$STACK" stop here; bash "$STACK" serve here
+  wait "$browser" || die "the browser did not install"
   local code=0
   node "$HERE/screens.mjs" --base http://localhost:3212 --out "$OUT" "$@" || code=$?
   bash "$STACK" stop here
