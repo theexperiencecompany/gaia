@@ -12,7 +12,7 @@ from pydantic import ValidationError
 import pytest
 from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.helpers import ensure_postgres_conversation
 import time_machine
 
@@ -249,7 +249,7 @@ class TestRegister:
         async def first_call() -> str:
             approval_id = await _register(conversation_id, user_id)
             holding.set()
-            await asyncio.sleep(0.2)
+            await await_lock_wait(pg_engine)
             return approval_id
 
         first = asyncio.create_task(first_call())
@@ -268,7 +268,7 @@ class TestRegister:
         async def rolled_back_call() -> str:
             approval_id = await _register(conversation_id, user_id)
             holding.set()
-            await asyncio.sleep(0.2)
+            await await_lock_wait(pg_engine)
             current_unit().discard()
             return approval_id
 

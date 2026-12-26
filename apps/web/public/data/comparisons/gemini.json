@@ -3,51 +3,51 @@
   "name": "Gemini",
   "domain": "gemini.google.com",
   "tagline": "Google's AI assistant",
-  "description": "Gemini integrates with Google Workspace but remains reactive. GAIA proactively manages your entire digital workflow across your tools, not just Google products.",
-  "metaTitle": "Gemini vs GAIA: Google's AI or a Proactive Assistant",
-  "metaDescription": "Gemini answers when you ask inside Google apps. GAIA acts first: it triages Gmail, manages tasks, and runs workflows. Compare pricing.",
+  "description": "Gemini now acts for you with Tasks and a proactive agent. GAIA focuses on your email, calendar, todos, and workflows in the chat apps you use.",
+  "metaTitle": "Gemini vs GAIA: Google's Agent or Your Own Assistant",
+  "metaDescription": "Gemini now has a proactive agent and free Tasks in many countries. See how GAIA compares on Gmail, todos, workflows, chat apps and self-hosting.",
   "keywords": [
     "GAIA vs Gemini",
     "Google AI comparison",
     "AI assistant comparison",
     "Gemini vs GAIA"
   ],
-  "intro": "Google Gemini brings AI capabilities into Gmail, Docs, Sheets, and more. It makes Google Workspace smarter with AI-powered suggestions, summaries, and content generation. But Gemini fundamentally enhances existing Workspace apps rather than orchestrating your entire workflow. GAIA connects all your tools, not just Google's, and acts proactively on your behalf.",
+  "intro": "Google Gemini is built into Gmail, Docs, Sheets, and more, and it is now an agent too: Tasks can run in the background on schedules and triggers, and the Gemini agent sends a morning brief where available. GAIA is a personal assistant for your email, calendar, todos and workflows that connects tools like Slack, Notion, GitHub and Linear, works from chat apps, and can be self-hosted.",
   "rows": [
     {
       "feature": "Core approach",
       "gaia": "Proactive productivity OS that manages your entire digital workflow autonomously",
-      "competitor": "AI layer that enhances Google Workspace products with AI capabilities"
+      "competitor": "AI assistant and agent in Google and connected apps, with Tasks that work on your behalf"
     },
     {
       "feature": "Scope",
-      "gaia": "Deep integrations across all productivity tools (not just Google)",
-      "competitor": "Primarily Google Workspace (Gmail, Docs, Sheets, Slides, Meet)"
+      "gaia": "Deep integrations with Google tools and others like Slack, Notion, GitHub and Linear",
+      "competitor": "Google apps like Gmail, Calendar and Docs, plus 50+ third-party apps you can link"
     },
     {
       "feature": "Proactive behavior",
       "gaia": "Monitors and acts on your behalf 24/7 without being asked",
-      "competitor": "Provides suggestions and summaries when you interact with it"
+      "competitor": "The Gemini agent gives a morning brief and nudges on urgent items; free in the US, Canada and Australia, among others"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Multi-step workflows with triggers, cross-tool orchestration, and autonomous execution",
-      "competitor": "No workflow automation; AI assistance within individual apps"
+      "competitor": "Tasks with schedules and conditional triggers run multi-step work across connected apps, where available"
     },
     {
       "feature": "Memory",
       "gaia": "Graph-based memory connecting all your work across tools and time",
-      "competitor": "Context within individual Google products, limited cross-app memory"
+      "competitor": "Personal Intelligence draws on past chats and Google apps such as Gmail, for eligible users"
     },
     {
       "feature": "Task management",
       "gaia": "AI-powered todos with automatic creation, prioritization, and execution",
-      "competitor": "Basic integration with Google Tasks, no autonomous management"
+      "competitor": "Manages Google Tasks and reminders, and can turn emails into a prioritized to-do list"
     },
     {
       "feature": "Third-party tools",
       "gaia": "Slack, GitHub, Linear, Notion, Todoist, Asana, ClickUp, Trello, and more",
-      "competitor": "Limited to Google ecosystem and select extensions"
+      "competitor": "50+ third-party apps such as OpenTable and Instacart, with availability varying by region"
     },
     {
       "feature": "Source-available",
@@ -56,10 +56,10 @@
     }
   ],
   "gaiaAdvantages": [
-    "Works across all your tools, not limited to Google",
+    "Works with Google and non-Google tools like Slack, Notion and Linear",
     "Proactive automation that acts before you ask",
     "Multi-step workflow automation with triggers",
-    "Source-available with self-hosting for complete privacy",
+    "Source-available and self-hostable, with the AI model you choose",
     "Graph-based memory that learns your work patterns"
   ],
   "competitorAdvantages": [
@@ -69,15 +69,15 @@
     "Google Search integration for real-time information",
     "Smooth experience within Google products"
   ],
-  "verdict": "Choose Gemini if your work lives primarily in Google Workspace and you want AI-enhanced productivity within those tools. Choose GAIA if you use tools beyond Google and want a proactive AI assistant that orchestrates your entire digital workflow autonomously.",
+  "verdict": "Choose Gemini if your work lives in Google apps and you want Google's agent built into them, at no charge where Tasks is offered. Choose GAIA if you want one assistant across tools like Slack, Notion, GitHub and Linear, reachable from your chat apps, with code you can self-host.",
   "faqs": [
     {
       "question": "Does GAIA work with Google services like Gemini does?",
-      "answer": "Yes. GAIA integrates with Gmail and Google Calendar, Docs, Sheets, Tasks, and Meet. Additionally, GAIA connects with non-Google tools like Slack, Notion, GitHub, and Linear that Gemini cannot access."
+      "answer": "Yes. GAIA integrates with Gmail and Google Calendar, Docs, Sheets, Tasks, and Meet. It also connects with non-Google tools like Slack, Notion, GitHub, and Linear. Gemini links 50+ third-party apps too, so check the ones you use."
     },
     {
       "question": "How does GAIA's pricing compare to Gemini's free tier?",
-      "answer": "Gemini has a free tier with paid Google One AI Premium for advanced features. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for non-commercial use (plus your own model API costs) for total data control."
+      "answer": "Gemini is free with a Google account and has paid Google AI Plus, Pro and Ultra plans. Hosted GAIA is a paid plan at ${{PRO_MONTHLY_PRICE}}/month, and self-hosting is free for noncommercial use (plus your own model API costs)."
     }
   ],
   "relatedPersonas": [

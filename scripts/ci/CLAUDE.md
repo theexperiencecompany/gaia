@@ -20,8 +20,8 @@ lane without grepping the workflow first.
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
 | The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `prebuild`, `stub`, `up`, `postgres`, `journey`, `logs`, `e2e` |
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
-| Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
-| The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed` |
+| Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `ratchet`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
+| The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed, and the "What stopped you?" totals | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed`, `why-left` |
 | Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `passed-jobs`, `queue-verified`, `flaky-tests`, `flaky-issues` |
 | Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `image-tag`, `image`, `published`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
@@ -87,7 +87,7 @@ convention),
 `webhook.sh` (`post_webhook`, the one Discord/Slack webhook sender: `deploy.sh
 notify` sources it and `lib/slack.py` runs it through bash),
 `slack.py` (`post`, how a Python entrypoint reaches `webhook.sh`), `ci_speed.py` (which steps
-got slower than their recent runs, the whole-run budgets, and the issue and Slack text behind
+got slower than their recent runs or passed a fixed limit, and the issue and Slack text behind
 `speed.py`),
 `csp_soak.py` (the CSP soak's header classification, HogQL query and Slack
 message behind `analytics.py csp-soak`, kept out of the catalog checks' file),

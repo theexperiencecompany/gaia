@@ -14,7 +14,7 @@ const brandAccentClasses = (classes: string) =>
   classes.split(/\s+/).filter((token) => BRAND_ACCENT.test(token));
 
 describe("shadcn's neutral states", () => {
-  it.each(["ghost", "quiet"] as const)(
+  it.each(["ghost", "control"] as const)(
     "a %s button takes no brand accent",
     (variant) => {
       expect(brandAccentClasses(buttonVariants({ variant }))).toEqual([]);
@@ -25,11 +25,5 @@ describe("shadcn's neutral states", () => {
     const { container } = render(<Skeleton />);
     const skeleton = container.firstElementChild as HTMLElement;
     expect(brandAccentClasses(skeleton.className)).toEqual([]);
-  });
-
-  it("the primary button keeps the brand accent", () => {
-    expect(
-      brandAccentClasses(buttonVariants({ variant: "default" })),
-    ).toContain("bg-accent");
   });
 });

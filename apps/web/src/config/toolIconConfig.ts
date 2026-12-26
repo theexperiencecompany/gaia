@@ -8,7 +8,6 @@
  */
 
 import {
-  getCategoryInitial,
   getToolLogoPath as getIconPath,
   getToolIconConfig,
   normalizeCategoryName,
@@ -16,7 +15,6 @@ import {
 } from "@shared/icons";
 
 export {
-  getCategoryInitial,
   getIconPath,
   getToolIconConfig,
   normalizeCategoryName,

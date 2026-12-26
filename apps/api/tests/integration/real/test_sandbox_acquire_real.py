@@ -60,18 +60,18 @@ async def clean_doc(pg_engine: AsyncEngine) -> AsyncIterator[None]:
 
 
 @pytest.fixture
-def boundary(monkeypatch):
+def boundary(monkeypatch, lock_refused: asyncio.Event):
     """Stub every external edge; return the create/resume call counters.
 
-    The create stub sleeps briefly so the first replica is still inside the
-    critical section when the second contends — that overlap is exactly the
-    window a broken lock would let both through.
+    With contended set, the create stub holds the critical section until the second
+    replica was refused the lock: the window a broken lock would let both through.
     """
-    counters = {"create": 0, "resume": 0}
+    counters = {"create": 0, "resume": 0, "contended": 0}
 
     async def fake_create(user_id: str, shard_id: int, template_id: str) -> FakeSandbox:
         counters["create"] += 1
-        await asyncio.sleep(0.3)  # a cold E2B create is not instant
+        if counters["contended"]:
+            await asyncio.wait_for(lock_refused.wait(), timeout=10)
         return FakeSandbox(f"sbx-created-{counters['create']}")
 
     async def fake_resume(doc, mount_env) -> FakeSandbox:
@@ -102,6 +102,7 @@ async def _acquire_as_own_replica(collected: list[str | None]) -> None:
 async def test_two_replicas_create_one_sandbox(real_redis, clean_doc, boundary) -> None:
     """Concurrent acquire from two replicas → one create, one resume, same id."""
     ids: list[str | None] = []
+    boundary["contended"] = 1
 
     await asyncio.gather(_acquire_as_own_replica(ids), _acquire_as_own_replica(ids))
 

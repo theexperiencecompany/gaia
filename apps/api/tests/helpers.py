@@ -75,7 +75,6 @@ from app.config.settings import Settings, settings
 from app.constants.analytics import AT_MOST_ONCE_TASK_NAME
 from app.constants.auth import SESSION_HINT_COOKIE
 from app.constants.chat import ConversationSource
-from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
 import app.db.postgresql as postgresql_module
 from app.db.redis import redis_cache
@@ -83,6 +82,7 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
+from app.db.schema_release import migrate_schema
 from app.models.conversation_log_models import LoggedEntry, Reply, ReplySettled, UserMessage
 from app.models.conversation_models import LogPage
 from app.models.conversation_screen_models import NoticeItem, ScreenItem, UserItem, WorkItem
@@ -103,6 +103,7 @@ from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOut
 from shared.py.ids import is_object_id, new_object_id
 from shared.py.wide_events import log, log_context
 from tests import redis_dbs
+from tests._harness.waits import never, quiet
 
 #: Where a test deployment serves and opens files: a screen resolves every sandbox path against it.
 TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://gaia.test")
@@ -310,25 +311,28 @@ async def published_broadcasts(pubsub: PubSub, user_id: str) -> list[dict[str, o
     return published
 
 
-def worker_redis_url(base_url: str) -> str:
-    """Return a Redis URL with a per-xdist-worker DB number that is safe to flush.
+#: The lane's own stores, read before a test's process is pointed at its worker's (tests/conftest.py).
+_LANE_REDIS_URL = os.environ["REDIS_URL"]
+_LANE_POSTGRES_URL = os.environ["DATABASE_URL"]
 
-    The resolved DB is never 0 (the app's live DB): every URL lands in a block of
-    24 DBs starting at GAIA_REDIS_DB_BASE (default 8), one per worker, a pinned DB
-    only shifting where the rotation starts. Setting the base to 8 + lane*32 gives
-    each CI lane its own 32-DB stripe on one shared Redis (scripts/ci/test-services.sh).
+
+def worker_name() -> str:
+    """Return the xdist or forked worker running this process; gw0 when the run has none."""
+    return os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+
+
+def worker_redis_url() -> str:
+    """Return the lane's Redis on the logical database only this worker uses, which is safe to flush.
+
+    Never 0 (the app's live DB): every URL lands in a block of 24 DBs starting at
+    GAIA_REDIS_DB_BASE (default 8), one per worker, a pinned DB only shifting where the
+    rotation starts. Setting the base to 8 + lane*32 gives each CI lane its own 32-DB
+    stripe on one shared Redis (scripts/ci/test-services.sh).
     """
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    try:
-        worker_num = int(worker.removeprefix("gw"))
-    except ValueError:
-        worker_num = 0
-    match = re.search(r"/(\d+)$", base_url)
-    configured_db = int(match.group(1)) if match else 0
-    db = redis_dbs.worker_db(configured_db, worker_num)
-    if match:
-        return re.sub(r"/\d+$", f"/{db}", base_url)
-    return base_url.rstrip("/") + f"/{db}"
+    parts = urlsplit(_LANE_REDIS_URL)
+    pinned = parts.path.lstrip("/")
+    db = redis_dbs.worker_db(int(pinned or 0), int(worker_name().removeprefix("gw")))
+    return urlunsplit(parts._replace(path=f"/{db}"))
 
 
 #: Which checkout runs the suite: two worktrees' runs on one lane would wipe each other's rows.
@@ -337,10 +341,9 @@ _migrated_databases: set[str] = set()
 
 
 def worker_database_url(purpose: str) -> str:
-    """Return a database beside DATABASE_URL's that only this checkout's xdist worker uses for purpose."""
-    parts = urlsplit(os.environ["DATABASE_URL"])
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
-    return urlunsplit(parts._replace(path=f"{parts.path}_{purpose}_{_CHECKOUT}_{worker}"))
+    """Return a database beside the lane's that only this checkout's xdist worker uses for purpose."""
+    parts = urlsplit(_LANE_POSTGRES_URL)
+    return urlunsplit(parts._replace(path=f"{parts.path}_{purpose}_{_CHECKOUT}_{worker_name()}"))
 
 
 async def recreate_migrated_database(url: str) -> None:
@@ -412,11 +415,15 @@ def create_test_engine(url: str, *, pooled: bool = True) -> AsyncEngine:
 
 
 async def ensure_migrated_database(url: str) -> None:
-    """Create url's database when it is missing and migrate it to head, once per process."""
+    """Create url's database when it is missing and migrate it as a release does, once per process.
+
+    LangGraph's tables too, so a test's checkpointer finds them and never runs their DDL beside
+    another test.
+    """
     if url in _migrated_databases:
         return
     await _create_database_if_missing(url)
-    await migrate_database(url, "head")
+    await migrate_schema(url)
     _migrated_databases.add(url)
 
 
@@ -650,7 +657,7 @@ def worker_rabbitmq_url(base_url: str) -> str:
     """
     base = _prepared_by_test_services("GAIA_RABBITMQ_VHOST_BASE")
     count = int(_prepared_by_test_services("GAIA_RABBITMQ_WORKER_VHOSTS"))
-    worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    worker = worker_name()
     if int(worker.removeprefix("gw")) >= count:
         raise RuntimeError(
             f"xdist worker {worker} has no RabbitMQ vhost: test-services.sh made {count}"
@@ -744,17 +751,24 @@ def create_fake_llm_with_tool_calls(
 
 
 class SilentAfterStream(httpx.AsyncByteStream):
-    """A streamed reply that sends its frames, each after a pause, then holds the socket open sending nothing."""
+    """A streamed reply that sends its frames, each after before_frame, then holds the socket open sending nothing."""
 
-    def __init__(self, *frames: bytes, pause: float = 0.0) -> None:
+    def __init__(
+        self,
+        *frames: bytes,
+        before_frame: Callable[[], Awaitable[None]] = quiet,
+        silent: Callable[[], Awaitable[None]] = never,
+    ) -> None:
         self._frames = frames
-        self._pause = pause
+        self._before_frame = before_frame
+        self._silent = silent
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         for frame in self._frames:
-            await asyncio.sleep(self._pause)
+            await self._before_frame()
             yield frame
-        await asyncio.Event().wait()
+        await self._silent()
+        await never()
         yield b""
 
 
@@ -764,14 +778,17 @@ def sse_response(stream: httpx.AsyncByteStream) -> httpx.Response:
 
 
 def workers_ai_over(
-    replies: list[httpx.Response], *, streaming: bool = True, delay: float = 0.0
+    replies: list[httpx.Response],
+    *,
+    streaming: bool = True,
+    before_reply: Callable[[], Awaitable[None]] = quiet,
 ) -> tuple[ChatWorkersAI, list[int]]:
-    """Build a real ChatWorkersAI whose requests get replies in order, after delay; also return the request count."""
+    """Build a real ChatWorkersAI whose requests get replies in order, after before_reply; also return the request count."""
     requests_served = [0]
 
     async def _reply(_request: httpx.Request) -> httpx.Response:
         requests_served[0] += 1
-        await asyncio.sleep(delay)
+        await before_reply()
         return replies.pop(0)
 
     llm = ChatWorkersAI(
@@ -1004,21 +1021,6 @@ def series_labels(sample_name: str, registry: CollectorRegistry = REGISTRY) -> s
         for sample in family.samples
         if sample.name == sample_name
     }
-
-
-@asynccontextmanager
-async def pg_advisory_lock(
-    conninfo: str, lock_id: int = LANGGRAPH_SETUP_LOCK_ID
-) -> AsyncGenerator[None]:
-    """Hold Postgres advisory lock lock_id for the block, across processes."""
-    import psycopg
-
-    async with await psycopg.AsyncConnection.connect(conninfo, autocommit=True) as conn:
-        await conn.execute("SELECT pg_advisory_lock(%s)", (lock_id,))
-        try:
-            yield
-        finally:
-            await conn.execute("SELECT pg_advisory_unlock(%s)", (lock_id,))
 
 
 #: The CDP URL of the fake Browser-Use sessions the patch tests drive.

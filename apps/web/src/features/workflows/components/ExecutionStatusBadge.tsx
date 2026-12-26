@@ -45,6 +45,17 @@ export function ExecutionStatusBadge({
           <Chip.Label>Skipped</Chip.Label>
         </Chip>
       );
+    case "stopped":
+      return (
+        <Chip
+          className={shapeVariants({ shape: "sm" })}
+          size="sm"
+          color="default"
+          variant="soft"
+        >
+          <Chip.Label>Stopped</Chip.Label>
+        </Chip>
+      );
     case "running":
       return (
         <Chip

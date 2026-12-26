@@ -63,6 +63,60 @@
   },
   "events": [
     {
+      "event": "account:deletion_requested",
+      "class": "AccountDeletionRequested",
+      "owner": "server",
+      "domain": "account",
+      "description": "A user deleted their account: it is locked now and erased after the grace period.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user deleted their account: it is locked now and erased after the grace period.",
+        "properties": {
+          "asked_on": {
+            "enum": [
+              "web",
+              "phone"
+            ],
+            "title": "Asked On",
+            "type": "string"
+          },
+          "plan": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Plan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asked_on",
+          "plan"
+        ],
+        "title": "AccountDeletionRequested",
+        "type": "object"
+      }
+    },
+    {
+      "event": "account:restored",
+      "class": "AccountRestored",
+      "owner": "server",
+      "domain": "account",
+      "description": "A user took back their deletion before the account was erased.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user took back their deletion before the account was erased.",
+        "properties": {},
+        "title": "AccountRestored",
+        "type": "object"
+      }
+    },
+    {
       "event": "account:setting_changed",
       "class": "AccountSettingChanged",
       "owner": "server",
@@ -5889,15 +5943,30 @@
       "class": "NotificationUnsubscribed",
       "owner": "server",
       "domain": "notification",
-      "description": "A user unsubscribed from notification emails.",
+      "description": "A user stopped some or all of GAIA's email from an unsubscribe link.",
       "previous_names": [],
       "budget_per_user_day": 10,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "A user unsubscribed from notification emails.",
-        "properties": {},
+        "description": "A user stopped some or all of GAIA's email from an unsubscribe link.",
+        "properties": {
+          "topic": {
+            "enum": [
+              "briefs",
+              "updates",
+              "tips",
+              "news",
+              "all"
+            ],
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
         "title": "NotificationUnsubscribed",
         "type": "object"
       }
@@ -5936,34 +6005,40 @@
       }
     },
     {
-      "event": "nurture:email_sent",
-      "class": "NurtureEmailSent",
+      "event": "nurture:reason_given",
+      "class": "NurtureReasonGiven",
       "owner": "server",
       "domain": "nurture",
-      "description": "A lifecycle nurture email went out.",
+      "description": "A user who left at the price said why; recorded once per person.",
       "previous_names": [],
-      "budget_per_user_day": 10,
+      "budget_per_user_day": 1,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {
-        "additionalProperties": false,
-        "description": "A lifecycle nurture email went out.",
-        "properties": {
-          "step": {
-            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Step",
+        "$defs": {
+          "WhyLeftReason": {
+            "description": "The one-tap answers to \"What stopped you?\".",
+            "enum": [
+              "too_expensive",
+              "unsure_what_it_does",
+              "payment_failed",
+              "not_now"
+            ],
+            "title": "WhyLeftReason",
             "type": "string"
-          },
-          "day_offset": {
-            "title": "Day Offset",
-            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "description": "A user who left at the price said why; recorded once per person.",
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/WhyLeftReason"
           }
         },
         "required": [
-          "step",
-          "day_offset"
+          "reason"
         ],
-        "title": "NurtureEmailSent",
+        "title": "NurtureReasonGiven",
         "type": "object"
       }
     },
@@ -6772,6 +6847,110 @@
       }
     },
     {
+      "event": "platform_email:sent",
+      "class": "PlatformEmailSent",
+      "owner": "server",
+      "domain": "platform_email",
+      "description": "The email provider took an email to a user.",
+      "previous_names": [
+        "nurture:email_sent"
+      ],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The email provider took an email to a user.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "welcome",
+              "getting_started",
+              "win_back",
+              "badge",
+              "brief",
+              "notification",
+              "billing",
+              "support",
+              "account",
+              "news"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PlatformEmailSent",
+        "type": "object"
+      }
+    },
+    {
+      "event": "platform_email:visited",
+      "class": "PlatformEmailVisited",
+      "owner": "web",
+      "domain": "platform_email",
+      "description": "Someone reached the web app through a link in an email, signing in on the way or not; once per tab.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "Someone reached the web app through a link in an email, signing in on the way or not; once per tab.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "welcome",
+              "getting_started",
+              "win_back",
+              "badge",
+              "brief",
+              "notification",
+              "billing",
+              "support",
+              "account",
+              "news"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "PlatformEmailVisited",
+        "type": "object"
+      }
+    },
+    {
       "event": "profile:link_copied",
       "class": "ProfileLinkCopied",
       "owner": "web",
@@ -7403,7 +7582,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7443,7 +7623,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7482,7 +7663,8 @@
           "via": {
             "enum": [
               "settings",
-              "agent"
+              "agent",
+              "unsubscribe"
             ],
             "title": "Via",
             "type": "string"
@@ -7582,6 +7764,101 @@
           "setting"
         ],
         "title": "SettingsDesktopPreferenceChanged",
+        "type": "object"
+      }
+    },
+    {
+      "event": "settings:email_topics_toggled",
+      "class": "SettingsEmailTopicsToggled",
+      "owner": "server",
+      "domain": "settings",
+      "description": "A user changed which sorts of email GAIA sends them.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user changed which sorts of email GAIA sends them.",
+        "properties": {
+          "topics_enabled": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Topics Enabled",
+            "type": "array"
+          },
+          "topics_disabled": {
+            "items": {
+              "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+              "type": "string"
+            },
+            "title": "Topics Disabled",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics_enabled",
+          "topics_disabled"
+        ],
+        "title": "SettingsEmailTopicsToggled",
+        "type": "object"
+      }
+    },
+    {
+      "event": "settings:mascot_updated",
+      "class": "SettingsMascotUpdated",
+      "owner": "server",
+      "domain": "settings",
+      "description": "A user saved their own GAIA: the look they gave it, never the name.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user saved their own GAIA: the look they gave it, never the name.",
+        "properties": {
+          "is_first": {
+            "title": "Is First",
+            "type": "boolean"
+          },
+          "is_renamed": {
+            "title": "Is Renamed",
+            "type": "boolean"
+          },
+          "skin": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Skin",
+            "type": "string"
+          },
+          "accessory_count": {
+            "title": "Accessory Count",
+            "type": "integer"
+          },
+          "eye_style": {
+            "enum": [
+              "smooth",
+              "pixel"
+            ],
+            "title": "Eye Style",
+            "type": "string"
+          },
+          "has_eye_colour": {
+            "title": "Has Eye Colour",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_first",
+          "is_renamed",
+          "skin",
+          "accessory_count",
+          "eye_style",
+          "has_eye_colour"
+        ],
+        "title": "SettingsMascotUpdated",
         "type": "object"
       }
     },
@@ -9454,7 +9731,7 @@
       "domain": "todos",
       "description": "A trigger subscription was stored on a tracked todo.",
       "previous_names": [],
-      "budget_per_user_day": 10,
+      "budget_per_user_day": 100,
       "at_most_once_ttl_seconds": null,
       "base_properties": "Attribution",
       "properties": {

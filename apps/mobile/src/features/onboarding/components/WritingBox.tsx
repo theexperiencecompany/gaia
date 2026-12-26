@@ -1,5 +1,4 @@
 import {
-  type ReactNode,
   type RefObject,
   useEffect,
   useEffectEvent,
@@ -13,13 +12,13 @@ import { FloatingFooter, type FooterSpace } from "@/ui/FloatingFooter";
 import { withGlass } from "@/ui/glass-support";
 import { haptics } from "@/ui/haptics";
 import { MessageBox, SendButton } from "@/ui/MessageBox";
-import { messageBoxButton } from "@/ui/message-box-button";
+import { useMessageBoxButton } from "@/ui/message-box-button";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { useMotion } from "../motion";
 import type { OwnWordsPrompt } from "../own-words-prompt";
 import { useCue } from "../rehearsal";
-import type { Writing } from "../thread-context";
+import type { Writing } from "../writing";
 
 const COUNTER_WINDOW = 10;
 
@@ -30,12 +29,9 @@ interface WritingBoxProps {
   writing: Writing | null;
   inputRef: RefObject<TextInputRef | null>;
   space: FooterSpace;
-  onResize: (height: number) => void;
   onPutAway: () => void;
   /** Whether the keyboard went because they sent it away. */
   wasPutAway: () => boolean;
-  /** Floats over it. */
-  children?: ReactNode;
 }
 
 /**
@@ -47,11 +43,12 @@ export function WritingBox({
   writing,
   inputRef,
   space,
-  onResize,
   onPutAway,
   wasPutAway,
-  children,
 }: WritingBoxProps) {
+  const colors = useColors();
+  const styles = useStyles();
+  const messageBoxButton = useMessageBoxButton();
   const {
     fade: { duration },
     isStill,
@@ -111,8 +108,7 @@ export function WritingBox({
       accessibilityElementsHidden={!isOpen}
       importantForAccessibility={isOpen ? "auto" : "no-hide-descendants"}
     >
-      <FloatingFooter space={space} onResize={onResize} shown={shown}>
-        {children}
+      <FloatingFooter space={space} shown={shown}>
         <MessageBox
           inputRef={inputRef}
           testID="onboarding-own-words"
@@ -166,7 +162,7 @@ export function WritingBox({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   count: {
     flex: 1,
     textAlign: "right",
@@ -175,4 +171,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontVariant: ["tabular-nums"],
   },
-});
+}));

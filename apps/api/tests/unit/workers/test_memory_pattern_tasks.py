@@ -18,8 +18,8 @@ NIGHT = datetime(2026, 12, 2, 2, 20, tzinfo=UTC)
 @pytest.mark.unit
 async def test_one_users_failure_does_not_stop_the_others() -> None:
     names = {
-        "u1": SimpleNamespace(name="Sam"),
-        "u2": SimpleNamespace(name="Ada"),
+        "u1": SimpleNamespace(name="Sam", deletion=None),
+        "u2": SimpleNamespace(name="Ada", deletion=None),
         "u3": None,
         "u4": None,
     }

@@ -401,7 +401,7 @@ export default function UseCaseDetailClient({
               className={surfaceVariants({
                 tone: "panel",
                 size: "lg",
-                className: "h-full",
+                className: "rounded-4xl h-full",
               })}
             >
               <div className="mb-2 text-sm font-medium text-ink-faint">
@@ -421,7 +421,7 @@ export default function UseCaseDetailClient({
                   tone: "panel",
                   size: "lg",
                   pad: "none",
-                  className: "sticky top-8 p-6 pb-2",
+                  className: "rounded-4xl sticky top-8 p-6 pb-2",
                 })}
               >
                 <h2 className="mb-2 text-sm font-medium text-ink-faint">

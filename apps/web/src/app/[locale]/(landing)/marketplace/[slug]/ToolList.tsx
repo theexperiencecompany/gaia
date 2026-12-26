@@ -89,7 +89,7 @@ export function ToolList({
                 tone: "panel",
                 size: "sm",
                 className:
-                  "[content-visibility:auto] [contain-intrinsic-size:auto_88px]",
+                  "rounded-4xl [content-visibility:auto] [contain-intrinsic-size:auto_88px]",
               })}
             >
               <p className="font-medium text-ink">{label}</p>
@@ -106,7 +106,6 @@ export function ToolList({
               ) : null}
               {clamped.has(key) || isExpanded ? (
                 <GaiaButton
-                  shape="pill"
                   variant="text"
                   size="sm"
                   tone="faint"

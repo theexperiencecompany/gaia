@@ -82,6 +82,14 @@ class TestFiles:
         assert created.page_wise_summary == SUMMARY
         assert await repo.get_by_file_id(created.file_id, OTHER) is None
 
+    async def test_urls_for_user_are_the_places_their_own_files_are_stored(self, repo):
+        for name, owner in (("a", USER), ("b", USER), ("c", OTHER)):
+            await repo.create(_file(url=f"https://cdn.example/{name}.pdf", user_id=owner))
+
+        found = await repo.urls_for_user(USER)
+
+        assert sorted(found) == ["https://cdn.example/a.pdf", "https://cdn.example/b.pdf"]
+
     async def test_find_by_ids_for_user_filters_and_scopes(self, repo):
         mine = [(await repo.create(_file())).file_id for _ in range(2)]
         theirs = (await repo.create(_file(user_id=OTHER))).file_id
@@ -257,6 +265,18 @@ class TestSupportRequests:
 
         assert fetched == created
         assert fetched.attachments == [attachment]
+
+    async def test_attachment_urls_for_user_are_their_own_stored_files(self, repo):
+        def attached(url: str | None) -> SupportAttachment:
+            return SupportAttachment(
+                filename="a.png", file_size=3, content_type="image/png", file_url=url
+            )
+
+        await repo.create(_request(attachments=[attached("https://f/1"), attached(None)]))
+        await repo.create(_request(attachments=[attached("https://f/2")]))
+        await repo.create(_request(user_id=OTHER, attachments=[attached("https://f/3")]))
+
+        assert sorted(await repo.attachment_urls_for_user(USER)) == ["https://f/1", "https://f/2"]
 
     async def test_a_visitor_ticket_has_no_user_and_is_in_no_users_listing(self, repo):
         created = await repo.create(_request(user_id=None, user_email="visitor@example.com"))

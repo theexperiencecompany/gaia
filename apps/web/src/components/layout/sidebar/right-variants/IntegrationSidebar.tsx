@@ -4,6 +4,7 @@ import { Chip, Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
+import { isSettingUpTools } from "@shared/integrations";
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
@@ -20,7 +21,6 @@ import type {
   ConnectIntegrationOutcome,
   IntegrationConnectOptions,
 } from "@/features/integrations/types";
-import { isSettingUpTools } from "@/features/integrations/utils/catalog";
 import { IntegrationAccounts } from "./integration-sidebar/IntegrationAccounts";
 import { IntegrationActions } from "./integration-sidebar/IntegrationActions";
 import { IntegrationHeaderChips } from "./integration-sidebar/IntegrationHeaderChips";

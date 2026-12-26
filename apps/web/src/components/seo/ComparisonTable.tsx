@@ -25,7 +25,12 @@ interface Props {
 
 export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
   return (
-    <Table className={tableVariants({ surface: "flush" })}>
+    <Table
+      className={tableVariants({
+        surface: "flush",
+        className: "overflow-hidden",
+      })}
+    >
       <Table.Content
         aria-label={ariaLabel ?? "Feature comparison"}
         className="min-w-full border-collapse"
@@ -40,8 +45,7 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
                 fill: "tint",
                 className: hairlineVariants({
                   side: "bottom",
-                  tone: "strong",
-                  className: `text-sm font-medium ${col.headerClassName ?? ""}`,
+                  className: col.headerClassName,
                 }),
               })}
             >
@@ -62,10 +66,9 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
                 id={rowId}
                 className={hairlineVariants({
                   side: "bottom",
-                  tone: "strong",
                   className: fillVariants({
                     hoverFill: "tint",
-                    className: "transition-colors",
+                    className: "transition-colors last:border-b-0",
                   }),
                 })}
               >

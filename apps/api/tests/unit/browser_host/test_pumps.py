@@ -21,7 +21,7 @@ from starlette.websockets import WebSocket, WebSocketState
 from websockets.exceptions import ConnectionClosed
 
 from app.browser_host import pumps
-from app.browser_host.pumps import is_disconnect, pump_until_first_close
+from app.browser_host.pumps import first_set, is_disconnect, pump_until_first_close
 
 # Safety timeout for pumps that should return promptly. If `asyncio.wait`'s
 # return_when were mutated to ALL_COMPLETED, a never-ending pump direction
@@ -162,3 +162,19 @@ class TestPumpUntilFirstClose:
 
         assert len(pending_task_ref) == 1
         assert pending_task_ref[0].cancelled()
+
+
+@pytest.mark.parametrize("which", [0, 1])
+async def test_waiting_on_several_events_ends_with_the_first_one_set(which: int) -> None:
+    events = asyncio.Event(), asyncio.Event()
+    waiting = asyncio.create_task(first_set(*events))
+    await asyncio.sleep(0)
+    assert not waiting.done()
+
+    events[which].set()
+    await asyncio.wait_for(waiting, timeout=_TIMEOUT)
+    await asyncio.sleep(0)
+
+    # The wait on the other one is let go of, not left behind.
+    left = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+    assert left == []

@@ -4,10 +4,12 @@
  * Same icon set and SVG path data as web: generated from
  * libs/shared/ts/src/icons/icon-paths.generated.json.
  */
+
 import iconPathData from "@shared/ts/src/icons/icon-paths.generated.json";
 import type { ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
+import { useIconColor } from "@/components/card-kit/icon-color";
 import { useInheritedTextStyle } from "@/components/card-kit/text-style";
 import { cn } from "@/lib/utils";
 import type { GaiaIconComponent, IconProps } from "./types";
@@ -44,9 +46,13 @@ function createIcon(name: IconName): GaiaIconComponent {
     style,
   }: IconProps) {
     // As on web: h-/w-/size- classes size the icon and it takes the surrounding text colour.
-    const resolved = useResolveClassNames(
-      cn("size-6 text-white", useInheritedTextStyle(), className),
+    const classes = cn(
+      "size-6 text-ink-strong",
+      useInheritedTextStyle(),
+      className,
     );
+    const resolved = useResolveClassNames(classes);
+    const ownColor = useIconColor(classes);
     const {
       width: _w,
       height: _h,
@@ -66,7 +72,7 @@ function createIcon(name: IconName): GaiaIconComponent {
             key={d}
             d={d}
             fillRule={evenOdd ? "evenodd" : "nonzero"}
-            fill={color ?? resolved.color}
+            fill={color ?? ownColor}
           />
         ))}
       </Svg>
@@ -88,6 +94,7 @@ export function getGaiaIcon(name: string): GaiaIconComponent | undefined {
 }
 
 export const Add01Icon = registry.Add01Icon;
+export const AiBrain01Icon = registry.AiBrain01Icon;
 export const AiBrainIcon = registry.AiBrainIcon;
 export const AiChat02Icon = registry.AiChat02Icon;
 export const AiChipIcon = registry.AiChipIcon;
@@ -183,6 +190,7 @@ export const File02Icon = registry.File02Icon;
 export const FileEditIcon = registry.FileEditIcon;
 export const FileEmpty02Icon = registry.FileEmpty02Icon;
 export const FileSearchIcon = registry.FileSearchIcon;
+export const Fire02Icon = registry.Fire02Icon;
 export const Flag01Icon = registry.Flag01Icon;
 export const Flag02Icon = registry.Flag02Icon;
 export const FlashIcon = registry.FlashIcon;
@@ -194,8 +202,10 @@ export const Folder02Icon = registry.Folder02Icon;
 export const FolderFileStorageIcon = registry.FolderFileStorageIcon;
 export const FolderIcon = registry.FolderIcon;
 export const FullScreenIcon = registry.FullScreenIcon;
+export const Github01Icon = registry.Github01Icon;
 export const GithubIcon = registry.GithubIcon;
 export const GitPullRequestIcon = registry.GitPullRequestIcon;
+export const GlobalIcon = registry.GlobalIcon;
 export const Globe02Icon = registry.Globe02Icon;
 export const GlobeIcon = registry.GlobeIcon;
 export const GoogleIcon = registry.GoogleIcon;
@@ -247,6 +257,13 @@ export const Notification02Icon = registry.Notification02Icon;
 export const NotificationIcon = registry.NotificationIcon;
 export const PackageOpenIcon = registry.PackageOpenIcon;
 export const PaintBoardIcon = registry.PaintBoardIcon;
+export const BowTieIcon = registry.BowTieIcon;
+export const CapIcon = registry.CapIcon;
+export const GlassesIcon = registry.GlassesIcon;
+export const HeadphonesIcon = registry.HeadphonesIcon;
+export const MaskTheater01Icon = registry.MaskTheater01Icon;
+export const QuillWrite01Icon = registry.QuillWrite01Icon;
+export const SunglassesIcon = registry.SunglassesIcon;
 export const PaintBrush01Icon = registry.PaintBrush01Icon;
 export const PencilEdit01Icon = registry.PencilEdit01Icon;
 export const PencilEdit02Icon = registry.PencilEdit02Icon;
@@ -274,6 +291,7 @@ export const Share08Icon = registry.Share08Icon;
 export const ShareIcon = registry.ShareIcon;
 export const ShieldIcon = registry.ShieldIcon;
 export const ShieldUserIcon = registry.ShieldUserIcon;
+export const ShuffleIcon = registry.ShuffleIcon;
 export const SidebarLeft01Icon = registry.SidebarLeft01Icon;
 export const SidebarRight01Icon = registry.SidebarRight01Icon;
 export const SlackIcon = registry.SlackIcon;
@@ -290,6 +308,7 @@ export const SunsetIcon = registry.SunsetIcon;
 export const Tag01Icon = registry.Tag01Icon;
 export const Target01Icon = registry.Target01Icon;
 export const Target02Icon = registry.Target02Icon;
+export const TaskAddIcon = registry.TaskAddIcon;
 export const TaskDailyIcon = registry.TaskDailyIcon;
 export const TaskDone01Icon = registry.TaskDone01Icon;
 export const TaskEdit01Icon = registry.TaskEdit01Icon;
@@ -320,6 +339,8 @@ export const UserMultipleIcon = registry.UserMultipleIcon;
 export const UserSearch01Icon = registry.UserSearch01Icon;
 export const VideoIcon = registry.VideoIcon;
 export const VisionIcon = registry.VisionIcon;
+export const VolumeHighIcon = registry.VolumeHighIcon;
+export const VolumeMute01Icon = registry.VolumeMute01Icon;
 export const WhatsappIcon = registry.WhatsappIcon;
 export const WorkflowCircle06Icon = registry.WorkflowCircle06Icon;
 export const WorkflowSquare01Icon = registry.WorkflowSquare01Icon;

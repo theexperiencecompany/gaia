@@ -7,15 +7,15 @@ import { ScrollShadow } from "./scroll-shadow";
 export function CompactMarkdown({ content }: { content: unknown }) {
   const { data, isStructured } = normalizeValue(content);
   return (
-    <ScrollShadow className="max-h-60 w-full rounded-xl bg-zinc-900/50 p-3">
+    <ScrollShadow className="max-h-60 w-full rounded-xl bg-inset p-3">
       {isStructured ? (
-        <Text className="font-mono text-xs text-zinc-400">
+        <Text className="font-mono text-xs text-ink-muted">
           {typeof data === "string"
             ? formatJsonLikeString(data)
             : JSON.stringify(data, null, 2)}
         </Text>
       ) : (
-        <Markdown content={String(data)} className="text-xs text-zinc-400" />
+        <Markdown content={String(data)} className="text-xs text-ink-muted" />
       )}
     </ScrollShadow>
   );

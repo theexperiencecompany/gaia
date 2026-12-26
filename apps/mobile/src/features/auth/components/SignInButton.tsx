@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, useColors } from "@/ui/theme";
 
 interface SignInButtonProps {
   label: string;
@@ -24,6 +24,7 @@ export function SignInButton({
   busy = false,
   disabled = false,
 }: SignInButtonProps) {
+  const colors = useColors();
   const labelColor = tone === "light" ? "#000000" : colors.text;
   return (
     <Pressable

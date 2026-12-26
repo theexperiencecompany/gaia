@@ -11,6 +11,10 @@ export const haptics = {
   medium: () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(ignore);
   },
+  /** Something heavy lands. */
+  knock: () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(ignore);
+  },
   success: () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
       ignore,

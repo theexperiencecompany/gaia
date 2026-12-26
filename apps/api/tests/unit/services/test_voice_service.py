@@ -131,6 +131,18 @@ class TestFetchElevenlabsVoices:
         assert seen[0].headers["xi-api-key"] == "el-key"
         assert cache_miss.await_args.kwargs["value"] == voices
 
+    async def test_skips_the_default_voices_elevenlabs_is_expiring(self, mock_settings, cache_miss):
+        payload = {
+            "voices": [
+                {"voice_id": "cgSgspJ2msm6clMCkdW9", "name": "Jessica", "category": "premade"},
+                {"voice_id": "acct-1", "name": "My Clone", "category": "cloned"},
+            ]
+        }
+        with patch(f"{_MOD}.httpx.AsyncClient", _elevenlabs_serving(200, payload, [])):
+            voices = await _fetch_elevenlabs_voices()
+
+        assert [voice.voice_id for voice in voices] == ["acct-1"]
+
     async def test_upstream_error_raises_and_is_not_cached(self, mock_settings, cache_miss):
         with (
             patch(f"{_MOD}.httpx.AsyncClient", _elevenlabs_serving(503, {}, [])),
@@ -344,10 +356,13 @@ class TestSetUserVoice:
         assert exc_info.value.status_code == 404
         mock_user_repo.set_selected_voice.assert_not_awaited()
 
-    async def test_catalog_fallback_accepts_catalog_voice_when_account_unavailable(
+    async def test_accepts_catalog_voice_the_account_does_not_carry(
         self, mock_user_repo, mock_settings
     ):
-        with patch(f"{_MOD}.get_elevenlabs_voices", AsyncMock(return_value=[])):
+        with patch(
+            f"{_MOD}.get_elevenlabs_voices",
+            AsyncMock(return_value=[_account_voice(voice_id="acct-1")]),
+        ):
             result = await set_user_voice(USER_ID, DEFAULT_VOICE_ID)
 
         assert result == DEFAULT_VOICE_ID
@@ -367,8 +382,8 @@ class TestListVoices:
         assert result.selected_voice_id == DEFAULT_VOICE_ID
         assert all(not v.starred for v in result.voices)
 
-    async def test_catalog_entry_missing_from_account_is_dropped(self, mock_user_repo):
-        account = [_account_voice(voice_id=VOICE_CATALOG[1]["voice_id"])]
+    async def test_catalog_entry_missing_from_account_is_still_listed(self, mock_user_repo):
+        account = [_account_voice(voice_id="acct-1")]
         with (
             patch(f"{_MOD}.get_elevenlabs_voices", AsyncMock(return_value=account)),
             patch(f"{_MOD}.get_shared_voices", AsyncMock(return_value=[])),
@@ -378,8 +393,8 @@ class TestListVoices:
             result = await list_voices(USER_ID)
 
         ids = [v.voice_id for v in result.voices]
-        assert VOICE_CATALOG[0]["voice_id"] not in ids
-        assert VOICE_CATALOG[1]["voice_id"] in ids
+        assert ids == [*(entry["voice_id"] for entry in VOICE_CATALOG), "acct-1"]
+        assert result.selected_voice_id == DEFAULT_VOICE_ID
 
     async def test_account_voice_appended_with_preview(self, mock_user_repo):
         account = [_account_voice(voice_id="acct-1", preview_url="https://preview.example/mp3")]

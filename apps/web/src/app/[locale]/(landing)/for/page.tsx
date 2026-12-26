@@ -1,4 +1,5 @@
 import { surfaceVariants } from "@shared/cards/surface";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../styles/marketing.css";
 import { CircleArrowRight02Icon } from "@icons";
 import type { Metadata } from "next";
@@ -37,6 +38,7 @@ export async function generateMetadata({
     title: t("hub_meta_title"),
     description: t("hub_meta_description"),
     path: "/for",
+    card: { title: t("hub_title"), pose: "team" },
     markdown: true,
     keywords: [
       "AI assistant for professionals",
@@ -80,10 +82,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
     })),
   );
 
-  const heroPersona = personas.find((p) => p.slug === "startup-founders");
-  const featuredPersonas = personas.filter(
-    (p) => FEATURED_SLUGS.has(p.slug) && p.slug !== "startup-founders",
-  );
+  const featuredPersonas = personas.filter((p) => FEATURED_SLUGS.has(p.slug));
   const otherPersonas = personas.filter((p) => !FEATURED_SLUGS.has(p.slug));
 
   return (
@@ -92,9 +91,8 @@ export default async function PersonasHubPage({ params }: PageProps) {
 
       <div className="mx-auto max-w-5xl px-6 pt-36 pb-24">
         <header className="mb-16 text-center">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
-            {t("hub_title")}
-          </h1>
+          <PageGaia pose="team" />
+          <h1 className="title-page mb-4">{t("hub_title")}</h1>
           <p className="mx-auto max-w-2xl text-xl text-ink-muted">
             {t("hub_subtitle")}
           </p>
@@ -102,48 +100,32 @@ export default async function PersonasHubPage({ params }: PageProps) {
 
         {/* Featured Experiences */}
         <section className="mb-16">
-          <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
+          <p className="mb-4 copy-note font-medium text-ink-muted">
             {t("featured_experiences")}
           </p>
 
-          {/* Hero card */}
-          {heroPersona && (
-            <SiteLink
-              href="/for/startup-founders"
-              className="group mb-4 flex flex-col gap-3 rounded-3xl bg-accent-wash p-6 transition-colors hover:bg-accent-soft"
-            >
-              <div className="flex items-center gap-3">
-                <h2 className="text-2xl font-semibold text-accent">
-                  {heroPersona.role}
-                </h2>
-              </div>
-              <p className="max-w-2xl text-sm leading-relaxed text-ink-body">
-                {heroPersona.metaDescription}
-              </p>
-              <span className="flex items-center gap-1.5 text-sm font-medium text-accent">
-                {t("see_full_experience")}
-                <CircleArrowRight02Icon width={17} height={17} />
-              </span>
-            </SiteLink>
-          )}
-
-          {/* Other featured */}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {featuredPersonas.map((persona) => (
               <SiteLink
                 key={persona.slug}
                 href={`/for/${persona.slug}`}
-                className="group flex flex-col gap-2 rounded-3xl bg-accent-wash p-5 transition-colors hover:bg-accent-soft"
+                className={surfaceVariants({
+                  size: "lg",
+                  className:
+                    "rounded-4xl flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                })}
               >
-                <h2 className="text-xl font-semibold text-accent transition-colors">
-                  {persona.role}
-                </h2>
+                <h2 className="title-part">{persona.role}</h2>
                 <p className="flex-1 text-sm leading-relaxed text-ink-body">
                   {persona.metaDescription}
                 </p>
-                <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-accent">
+                <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-ink">
                   {t("see_full_experience")}
-                  <CircleArrowRight02Icon width={17} height={17} />
+                  <CircleArrowRight02Icon
+                    width={17}
+                    height={17}
+                    className="text-accent"
+                  />
                 </span>
               </SiteLink>
             ))}
@@ -153,7 +135,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
         {/* All other roles */}
         {otherPersonas.length > 0 && (
           <section>
-            <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
+            <p className="mb-4 copy-note font-medium text-ink-muted">
               {t("all_roles")}
             </p>
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -164,7 +146,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
                   className={surfaceVariants({
                     size: "lg",
                     className:
-                      "group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+                      "rounded-4xl group flex flex-col gap-2 transition-colors hover:bg-card-hover",
                   })}
                 >
                   <h2 className="text-base font-semibold text-ink-strong transition-colors group-hover:text-accent">

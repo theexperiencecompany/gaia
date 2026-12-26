@@ -6,7 +6,6 @@ scripts. Not exercised: E2B, JuiceFS latency, the CLIs actually firing hooks.
 """
 
 import base64
-from collections.abc import Callable
 import contextlib
 import json
 import os
@@ -19,7 +18,6 @@ import subprocess
 import sys
 import tarfile
 import textwrap
-import time
 from unittest.mock import patch
 
 import pytest
@@ -55,6 +53,7 @@ from app.services.agent_lab.sandbox_setup import (
 )
 from app.services.sandbox import execute_token
 from app.utils.errors import AppError
+from tests._harness.waits import until_blocking
 
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 EVENTS_URL = "https://api.test.example/api/v1/lab/events"
@@ -445,12 +444,6 @@ def _kill_tree(pid: int) -> None:
             os.kill(member, signal.SIGKILL)
 
 
-def _wait_until(done: Callable[[], bool], seconds: float = 10) -> None:
-    deadline = time.monotonic() + seconds
-    while not done() and time.monotonic() < deadline:
-        time.sleep(0.05)
-
-
 @pytest.mark.unit
 class TestGaiaHook:
     def _fire(
@@ -516,10 +509,12 @@ class TestGaiaHook:
         assert hook_proc.stdin is not None
         hook_proc.stdin.write('{"hook_event_name":"StopFailure"}')
         hook_proc.stdin.close()
-        _wait_until(started.exists)
+        until_blocking(started.exists, "the save starting")
         _kill_tree(hook_proc.pid)
         hook_proc.wait()
-        _wait_until(lambda: len(_lines(log)) >= 2)
+        until_blocking(
+            lambda: len(_lines(log)) >= 2, "the callback after the save", seen=lambda: _lines(log)
+        )
         assert _lines(log) == [
             "SAVE",
             'POST Authorization: Bearer tok-1 {"hook_event_name":"StopFailure"}',

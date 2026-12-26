@@ -32,6 +32,7 @@ from app.constants.device_bridge import (
 )
 from app.constants.log_tags import LogTag
 from app.services.device import device_auth
+from tests._harness.waits import never
 from tests.helpers import (
     JOSE_AGENT_DEVICE_SECRET,
     JOSE_MINTED_DEVICE_TOKEN,
@@ -142,15 +143,12 @@ async def test_stalled_relay_does_not_block_the_socket():
     """A subscribe that never lands still lets the socket connect: the wait is bounded and the enqueue proceeds."""
     enqueued = asyncio.Event()
 
-    async def stalled_relay(websocket, device_id, sessions, ready=None):
-        await asyncio.sleep(60)
-
     async def fake_enqueue(device_id, server_keys=None):
         enqueued.set()
 
     with patch.object(ws_module, "DEVICE_RELAY_READY_TIMEOUT_SECONDS", 0.01):
         async with captured_wide_event() as event:
-            await asyncio.wait_for(_run_handler(_socket(), stalled_relay, fake_enqueue), 10)
+            await asyncio.wait_for(_run_handler(_socket(), never, fake_enqueue), 10)
 
     assert enqueued.is_set()
     # The stall is observable with its device — a silent proceed hides a
@@ -191,12 +189,7 @@ async def test_relay_signals_only_after_subscribe_returns():
     events: list[str] = []
     pubsub = MagicMock()
 
-    async def fake_get_message(**kwargs):
-        # Yield like real Redis I/O: a bare AsyncMock never suspends, and the
-        # tight poll loop would starve the event loop (and its timers).
-        await asyncio.sleep(0.01)
-
-    pubsub.get_message = AsyncMock(side_effect=fake_get_message)
+    pubsub.get_message = AsyncMock(side_effect=never)
 
     async def fake_subscribe(channel):
         events.append("subscribe")
@@ -365,8 +358,7 @@ async def test_the_down_relay_forgets_a_session_it_closes_and_forwards_the_frame
     delivered = [{"type": "message", "data": raw.encode()}]
 
     async def get_message(**kwargs):
-        await asyncio.sleep(0.01)
-        return delivered.pop() if delivered else None
+        return delivered.pop() if delivered else await never()
 
     pubsub = MagicMock()
     pubsub.get_message = AsyncMock(side_effect=get_message)
@@ -397,7 +389,7 @@ async def test_the_relay_polls_for_real_messages_with_a_one_second_wait() -> Non
 
     async def poll(**_kwargs: object) -> None:
         polled.set()
-        await asyncio.sleep(0.01)
+        await never()
 
     pubsub = MagicMock()
     pubsub.get_message = AsyncMock(side_effect=poll)
