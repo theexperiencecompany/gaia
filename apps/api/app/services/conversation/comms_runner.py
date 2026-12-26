@@ -237,8 +237,12 @@ class CommsGraphRunner:
         kept: Kept = NOTHING_KEPT,
     ) -> CommsGraphRun:
         """Start an attempt on batch with context as notes, its closing tools writing ledger; a re-sent batch upserts its own messages."""
-        graph = await GraphManager.get_graph(GraphName.COMMS)
-        turn = replace(await self._build_turn(claim, batch), counted=note is None)
+        graph, built_turn, said = await asyncio.gather(
+            GraphManager.get_graph(GraphName.COMMS),
+            self._build_turn(claim, batch),
+            reframed_messages(claim, [*context, *batch.waking]),
+        )
+        turn = replace(built_turn, counted=note is None)
         configurable: AgentConfigurable = {
             **agent_configurable(turn.config),
             "thread_id": claim.conversation_id,
@@ -248,7 +252,6 @@ class CommsGraphRunner:
         snapshot = await graph.aget_state(config)
         values: _ThreadValues = cast(_ThreadValues, snapshot.values or {})
         thread = values.get("messages", [])
-        said = await reframed_messages(claim, [*context, *batch.waking])
         messages = [
             *_turn_context(turn.opening, batch, 0),
             *attempt_messages(batch, context, thread, said),

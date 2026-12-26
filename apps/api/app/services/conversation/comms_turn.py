@@ -1,6 +1,8 @@
 """The production turn of a comms attempt: its run config and the system prompt, context and clock around its inputs."""
 
+import asyncio
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Literal, cast
 from uuid import uuid4
 
@@ -33,7 +35,7 @@ from app.helpers.agent_helpers import (
     recent_user_messages,
 )
 from app.models.agent_config import AgentConfigurable
-from app.models.agent_models import agent_user_context
+from app.models.agent_models import AgentRunnableConfig, agent_user_context
 from app.models.conversation_log_models import (
     Batch,
     FinishedWork,
@@ -43,12 +45,15 @@ from app.models.conversation_log_models import (
     WorkflowFired,
     WorkflowRun,
 )
+from app.models.message_models import MessageDict
+from app.models.presence_models import PresenceSnapshot
 from app.models.trigger_gate_models import QuietHoursBypass
+from app.models.user_models import AuthenticatedUser
 from app.services.conversation.comms_input import work_cards_note, work_files_note
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.log_store_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
-from app.services.conversation.request_booking import booking_of_turn
+from app.services.conversation.request_booking import Booking, booking_of_turn
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.settled_asks import settled_asks
 from app.services.conversation.todo_wake import todo_runs_reported
@@ -66,104 +71,187 @@ from shared.py.analytics.context import AnalyticsContext, analytics_context
 _COMMS_AGENT = "comms_agent"
 
 
+@dataclass(frozen=True)
+class _TurnInputs:
+    user: AuthenticatedUser
+    chat: ConversationSource | None
+    presence: PresenceSnapshot | None
+    todo_id: str | None
+    before: list[MessageDict]
+    finished: list[FinishedWork]
+    grant_id: str | None
+    their_words: TheirWords
+
+
+async def _no_words() -> TheirWords:
+    return TheirWords()
+
+
+async def _no_before() -> list[MessageDict]:
+    return []
+
+
+async def _no_presence() -> PresenceSnapshot | None:
+    return None
+
+
+async def _gather_turn_inputs(
+    claim: StepClaim,
+    batch: Batch,
+    said: list[UserMessage],
+    fired: WorkflowRun | None,
+) -> _TurnInputs:
+    """Read every independent input for build_comms_turn in one round-trip."""
+    answered = fired.trigger.answered_in_their_words if fired else None
+    last_said = said[-1] if said else None
+    # Nested 4-tuples keep asyncio.gather within typeshed's typed arities (no ExceptionGroup wrap).
+    (user, chat, presence, todo_id), (before, finished, grant_id, raw_words) = await asyncio.gather(
+        asyncio.gather(
+            require_owner(claim.user_id),
+            _chat_surface(claim, said),
+            presence_before(claim.user_id, last_said) if said or fired else _no_presence(),
+            conversation_repository.get_todo_id(claim.conversation_id, user_id=claim.user_id),
+        ),
+        asyncio.gather(
+            _no_before()
+            if fired
+            else turns_before(
+                runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
+            ),
+            _finished_work(claim, batch),
+            conversation_repository.connected_app_grant_id(
+                claim.conversation_id, user_id=claim.user_id
+            ),
+            words_for_workflow(fired.workflow.id, claim.user_id) if fired else _no_words(),
+        ),
+    )
+    their_words = raw_words.with_answer(answered) if fired else raw_words
+    return _TurnInputs(
+        user=user,
+        chat=chat,
+        presence=presence,
+        todo_id=todo_id,
+        before=before,
+        finished=finished,
+        grant_id=grant_id,
+        their_words=their_words,
+    )
+
+
+@dataclass(frozen=True)
+class _TurnSpec:
+    user: AuthenticatedUser
+    source: ConversationSource
+    mode: Literal["interactive", "background"]
+    query: str
+    texts: list[str]
+    pinned: UserMessage | None
+    fired: WorkflowRun | None
+    user_preferences: dict[str, object] | None
+    writing_style: dict[str, object] | None
+
+
+async def _booked_and_config(
+    claim: StepClaim, batch: Batch, inputs: _TurnInputs, spec: _TurnSpec
+) -> tuple[Booking, AgentRunnableConfig]:
+    answered = spec.fired.trigger.answered_in_their_words if spec.fired else None
+    booked = await booking_of_turn(claim, batch, inputs.finished)
+    config = await build_agent_config(
+        identity=AgentIdentity(
+            conversation_id=claim.conversation_id,
+            user=agent_user_context(spec.user),
+            agent_name=_COMMS_AGENT,
+        ),
+        lane=AgentLane(role=AgentRole.COMMS),
+        turn=AgentTurn(
+            selected_tool=spec.pinned.selected_tool if spec.pinned else None,
+            tool_category=spec.pinned.tool_category if spec.pinned else None,
+            active_todo_id=inputs.todo_id,
+            execution_mode=spec.mode,
+            source=spec.source.value,
+            user_messages=(
+                list(inputs.their_words.typed)
+                if spec.fired
+                else recent_user_messages(inputs.before, spec.texts)
+            ),
+            recent_conversation=(
+                list(inputs.their_words.chat)
+                if spec.fired
+                else recent_conversation(inputs.before, spec.texts)
+            ),
+            answered=answered,
+            user_request=spec.query,
+            user_preferences=spec.user_preferences,
+            writing_style=spec.writing_style,
+            workflow_id=spec.fired.workflow.id if spec.fired else None,
+            job=booked.job,
+            presence=inputs.presence,
+        ),
+    )
+    return booked, config
+
+
 async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     """Build the config and turn context of an attempt on batch, the way a live chat turn builds them."""
-    user = await require_owner(claim.user_id)
     said = [logged.entry for logged in batch.waking if isinstance(logged.entry, UserMessage)]
     fired = _workflow_run(batch)
     analytics = _analytics(said, fired)
+    inputs = await _gather_turn_inputs(claim, batch, said, fired)
     # Bound here, not by the caller: the sweep that resumes an unanswered turn runs as the worker.
     with analytics_context(analytics):
         texts = [message.text for message in said]
         query = (
             WORKFLOW_RUN_REQUEST.format(title=fired.workflow.title) if fired else "\n\n".join(texts)
         )
-        mode: Literal["interactive", "background"] = "interactive"
-        if fired is not None:
-            user, mode = user.with_timezone(fired.timezone), "background"
-        answered = fired.trigger.answered_in_their_words if fired else None
-        their_words = (
-            (await words_for_workflow(fired.workflow.id, claim.user_id)).with_answer(answered)
-            if fired
-            else TheirWords()
+        user, mode = (
+            (inputs.user.with_timezone(fired.timezone), "background")
+            if fired is not None
+            else (inputs.user, "interactive")
         )
-        chat = await _chat_surface(claim, said)
         # A background or workflow conversation has no surface of its own: its reply is sent on
         # to wherever the user is reached, the same target delivery uses.
-        source = chat or proactive_surface(await resolve_proactive_target(claim.user_id))
+        source = inputs.chat or proactive_surface(await resolve_proactive_target(claim.user_id))
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
-        # Work that finished with no one asking switched no surface, so it gets no presence note.
-        last_said = said[-1] if said else None
-        presence = await presence_before(claim.user_id, last_said) if said or fired else None
         if said:
             schedule_last_active_touch(claim.user_id, claim.conversation_id)
-        todo_id = await conversation_repository.get_todo_id(
-            claim.conversation_id, user_id=claim.user_id
-        )
-        context = await build_turn_context(
-            query,
-            MessageScope(
-                user_id=claim.user_id,
-                user_name=user.name,
-                user_dict=user,
-                conversation_id=claim.conversation_id,
-                source=source,
-                active_todo_id=todo_id,
-                execution_mode=mode,
-                presence=presence,
-                opens_thread=batch.start == 1,
-            ),
-        )
         user_preferences, writing_style = onboarding_preferences(user.onboarding)
-        # What the HIL judge reads the batch in: the user's earlier turns ("draft it" before
-        # "send it") and the replies they were shown. A workflow fire is authorized by what
-        # they wrote or said for it instead, never by the chat its runs report in.
-        before = (
-            []
-            if fired
-            else await turns_before(
-                runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
-            )
+        spec = _TurnSpec(
+            user=user,
+            source=source,
+            mode=mode,
+            query=query,
+            texts=texts,
+            pinned=pinned,
+            fired=fired,
+            user_preferences=user_preferences,
+            writing_style=writing_style,
         )
-        finished = await _finished_work(claim, batch)
-        booked = await booking_of_turn(claim, batch, finished)
-        config = await build_agent_config(
-            identity=AgentIdentity(
-                conversation_id=claim.conversation_id,
-                user=agent_user_context(user),
-                agent_name=_COMMS_AGENT,
-            ),
-            lane=AgentLane(role=AgentRole.COMMS),
-            turn=AgentTurn(
-                selected_tool=pinned.selected_tool if pinned else None,
-                tool_category=pinned.tool_category if pinned else None,
-                active_todo_id=todo_id,
-                execution_mode=mode,
-                source=source.value,
-                user_messages=(
-                    list(their_words.typed) if fired else recent_user_messages(before, texts)
+        context, (booked, config), decided, delivery = await asyncio.gather(
+            build_turn_context(
+                query,
+                MessageScope(
+                    user_id=claim.user_id,
+                    user_name=user.name,
+                    user_dict=user,
+                    conversation_id=claim.conversation_id,
+                    source=source,
+                    active_todo_id=inputs.todo_id,
+                    execution_mode=mode,
+                    presence=inputs.presence,
+                    opens_thread=batch.start == 1,
                 ),
-                recent_conversation=(
-                    list(their_words.chat) if fired else recent_conversation(before, texts)
-                ),
-                answered=answered,
-                user_request=query,
-                user_preferences=user_preferences,
-                writing_style=writing_style,
-                workflow_id=fired.workflow.id if fired else None,
-                job=booked.job,
-                presence=presence,
             ),
+            _booked_and_config(claim, batch, inputs, spec),
+            _decided_note(claim, inputs.finished),
+            _delivery_note(claim, batch, source),
         )
         configurable = cast(AgentConfigurable, config[CONF])
         configurable["conversation_step"] = step_turn_ref(claim, batch)
-        configurable["reports_automation"] = chat is None
+        configurable["reports_automation"] = inputs.chat is None
         configurable["booked_request_id"] = booked.request_id
         # Whoever spoke last, a turn in a conversation an app opened serves that app's asks.
-        if grant_id := await conversation_repository.connected_app_grant_id(
-            claim.conversation_id, user_id=claim.user_id
-        ):
-            configurable["connected_app_grant_id"] = grant_id
+        if inputs.grant_id:
+            configurable["connected_app_grant_id"] = inputs.grant_id
         if fired is not None:
             _stamp_workflow_run(configurable, fired)
         else:
@@ -173,11 +261,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         return CommsTurn(
             config=config,
             opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
-            closing=[
-                *await _decided_note(claim, finished),
-                *await _delivery_note(claim, batch, source),
-                context.clock,
-            ],
+            closing=[*decided, *delivery, context.clock],
             analytics=analytics,
             run_started=AgentRunStarted(
                 agent="comms",
@@ -192,7 +276,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 "memory_user_id": claim.user_id,
                 "conversation_id": claim.conversation_id,
                 "integration_usernames": {},
-                **({"active_todo_id": todo_id} if todo_id else {}),
+                **({"active_todo_id": inputs.todo_id} if inputs.todo_id else {}),
             },
         )
 
