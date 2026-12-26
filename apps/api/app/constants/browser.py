@@ -411,8 +411,9 @@ SUBMIT_NOT_PERMITTABLE = (
     "longer held (it expired, or went through already). Run the step again to see where it stands."
 )
 HANDOFF_ASKED = (
-    "The user has the browser now. End this run with ask_user, asking them in one line to "
-    "do it there. Their answer (Done on the card, or a reply) starts your next run on this "
+    "The user has the browser now, and this chat already shows them the button that opens it. "
+    "End this run with ask_user, asking them in one line to do it with that button. Never give "
+    "them the site's address: signing in there signs in their own browser, not this one. Their answer (Done on the card, or a reply) starts your next run on this "
     "same browser: read the page first, it may have changed."
 )
 BROWSER_RESUMED = (

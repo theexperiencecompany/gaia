@@ -3,8 +3,8 @@ import type { StyleProp } from "react-native";
 import { useThemeName } from "@/ui/theme";
 
 const WORDMARKS = {
-  dark: require("@/assets/icons/gaia-wordmark.png"),
-  light: require("@/assets/icons/gaia-wordmark-light.png"),
+  dark: require("@/assets/icons/gaia-wordmark.webp"),
+  light: require("@/assets/icons/gaia-wordmark-light.webp"),
 } as const;
 
 interface WordmarkProps {

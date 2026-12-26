@@ -76,11 +76,10 @@ describe("the suggestions", () => {
 });
 
 describe("the first steps", () => {
-  it("are closed until tapped, and close again when one is taken", () => {
+  it("show how many are done, and hand on the one that is taken", () => {
     open("new-gmail");
     const toggle = screen.getByTestId("first-steps-toggle");
     expect(toggle.textContent).toContain("1 of 4");
-    expect(screen.queryByTestId("first-step-connect_calendar")).toBeNull();
     fireEvent.click(toggle);
     fireEvent.click(screen.getByTestId("first-step-connect_calendar"));
     expect(onStep).toHaveBeenCalledWith("connect_calendar");

@@ -3,6 +3,7 @@ import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
 import type { View } from "react-native";
 import { LogBox, StyleSheet } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   measure,
   type SharedValue,
@@ -16,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Mascot } from "@/features/mascot/components/Mascot";
 import type { Place } from "@/features/mascot/place";
 import type { FooterSpace } from "@/ui/FloatingFooter";
+import { haptics } from "@/ui/haptics";
 import { layout } from "@/ui/theme";
 import { ARRIVED, type Drift, hasJumped, setOff, settle } from "./flight";
 import { SLOT_SIZES, type Slot, type SlotName } from "./slots";
@@ -127,6 +129,8 @@ interface ChatGaiaProps {
   footer: FooterSpace;
   /** Not while another screen covers the chat. */
   isAlive: boolean;
+  /** A finger stayed on it, where it can be touched. */
+  onHold: () => void;
 }
 
 /** The chat's one GAIA: at the top, beside what it is doing, or leaning over the message box. */
@@ -138,10 +142,18 @@ export function ChatGaia({
   from,
   footer,
   isAlive,
+  onHold,
 }: ChatGaiaProps) {
   const top = useSharedValue(useSafeAreaInsets().top + layout.headerHeight);
   const { root, style } = useFlight(slot, from, { top, footer });
   const isPokeable = slot !== undefined && POKEABLE.has(slot.name);
+  const held = Gesture.LongPress()
+    .enabled(isPokeable)
+    .runOnJS(true)
+    .onStart(() => {
+      haptics.medium();
+      onHold();
+    });
   return (
     <Animated.View
       ref={root}
@@ -149,21 +161,23 @@ export function ChatGaia({
       pointerEvents="box-none"
       style={styles.stage}
     >
-      <Animated.View
-        pointerEvents={isPokeable ? "box-none" : "none"}
-        style={[styles.gaia, style]}
-      >
-        <Mascot
-          testID="chat-gaia"
-          label="GAIA"
-          look={look}
-          size={DRAWN_PT}
-          isAlive={isAlive}
-          isTouchable={isPokeable}
-          activity={activity}
-          gaze={gaze}
-        />
-      </Animated.View>
+      <GestureDetector gesture={held}>
+        <Animated.View
+          pointerEvents={isPokeable ? "box-none" : "none"}
+          style={[styles.gaia, style]}
+        >
+          <Mascot
+            testID="chat-gaia"
+            label="GAIA"
+            look={look}
+            size={DRAWN_PT}
+            isAlive={isAlive}
+            isTouchable={isPokeable}
+            activity={activity}
+            gaze={gaze}
+          />
+        </Animated.View>
+      </GestureDetector>
     </Animated.View>
   );
 }

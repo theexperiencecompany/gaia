@@ -66,7 +66,7 @@ export function FirstStepsBar({
           <ChevronDown width={17} height={17} color={colors.textMuted} />
         </Animated.View>
       </Pressable>
-      <Unfold isOpen={isOpen}>
+      <Unfold isOpen={isOpen} isReady>
         <View style={styles.steps}>
           {steps.map(({ key, done }) => {
             const { title, line, icon } = FIRST_STEPS[key];

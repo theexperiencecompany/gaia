@@ -76,7 +76,7 @@ function Front({ card }: { card: Card }) {
     <>
       <View style={styles.logo}>
         <Image
-          source={require("../../../../assets/icons/gaia-wordmark.png")}
+          source={require("../../../../assets/icons/gaia-wordmark.webp")}
           style={styles.wordmark}
           contentFit="contain"
         />

@@ -1,6 +1,7 @@
 import type { Mascot } from "@gaia/shared/api/generated";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
 import { View } from "react-native";
+import { showActions } from "@/components/card-kit/show-actions";
 import { ChatGaia } from "@/features/chat/gaia/ChatGaia";
 import { SlotsProvider, useSlots } from "@/features/chat/gaia/slots";
 import { useArrival } from "@/features/chat/gaia/useArrival";
@@ -68,6 +69,18 @@ export function ChatStage({
           from={gaiaFrom?.place}
           footer={footerSpace}
           isAlive={isGaiaAlive}
+          onHold={() =>
+            showActions(
+              [
+                {
+                  id: "customise",
+                  label: `Customise ${mascot.name}`,
+                  onPress: onOpenWardrobe,
+                },
+              ],
+              () => undefined,
+            )
+          }
         />
       </View>
     </SlotsProvider>
