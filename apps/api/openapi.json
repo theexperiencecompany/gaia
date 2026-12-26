@@ -22233,7 +22233,7 @@
         "type": "object"
       },
       "PhoneFirstStepKey": {
-        "description": "What someone who starts on their phone does first, in display order.",
+        "description": "What someone does first, in display order; the web and the phone show the same.",
         "enum": [
           "set_up_gaia",
           "connect_gmail",
@@ -22246,6 +22246,11 @@
       },
       "PhoneFirstStepsResponse": {
         "properties": {
+          "collapsed": {
+            "description": "Whether the user collapsed the checklist to its header",
+            "title": "Collapsed",
+            "type": "boolean"
+          },
           "steps": {
             "description": "The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it",
             "items": {
@@ -22256,7 +22261,8 @@
           }
         },
         "required": [
-          "steps"
+          "steps",
+          "collapsed"
         ],
         "title": "PhoneFirstStepsResponse",
         "type": "object"
@@ -62446,7 +62452,7 @@
     },
     "/api/v1/user/first-steps/phone": {
       "get": {
-        "description": "The phone app's own four steps; every ``done`` is derived server-side.",
+        "description": "The four steps the web and the phone show; every ``done`` is derived server-side.",
         "operationId": "first_steps_read_phone_first_steps",
         "responses": {
           "200": {

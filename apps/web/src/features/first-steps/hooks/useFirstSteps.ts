@@ -54,8 +54,8 @@ export function useFirstSteps(): UseFirstSteps {
   }, [pathname, qc]);
 
   // Two quick clicks are two requests whose replies can land in either order.
-  // Each mutation takes a ticket; only the newest may write the server's
-  // reply or roll back, so a stale reply/rollback can't undo the newest click.
+  // Each mutation takes a ticket; only the newest may roll back, so a stale
+  // failure can't undo the newest click.
   const latestCollapse = useRef(0);
   const collapseMutation = useMutation({
     mutationFn: firstStepsApi.setCollapsed,
@@ -74,11 +74,6 @@ export function useFirstSteps(): UseFirstSteps {
         (current) => current && { ...current, collapsed },
       );
       return { previous, ticket };
-    },
-    // The response is the whole checklist, so there is nothing to refetch.
-    onSuccess: (checklist, _collapsed, context) => {
-      if (context.ticket !== latestCollapse.current) return;
-      qc.setQueryData(FIRST_STEPS_QUERY_KEY, checklist);
     },
     onError: (_error, _collapsed, context) => {
       if (context?.ticket === latestCollapse.current && context.previous) {

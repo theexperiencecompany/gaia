@@ -33,10 +33,10 @@ import type { FirstStepsResponse } from "@/types/features/firstStepsTypes";
 const checklist = (collapsed: boolean): FirstStepsResponse => ({
   collapsed,
   steps: [
-    { key: "say_hi", done: true },
-    { key: "connect_integration", done: false },
-    { key: "link_platform", done: false },
-    { key: "create_workflow", done: false },
+    { key: "hand_over_job", done: true },
+    { key: "connect_gmail", done: false },
+    { key: "connect_calendar", done: false },
+    { key: "pick_brief_time", done: false },
   ],
 });
 

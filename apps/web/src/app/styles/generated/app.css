@@ -814,7 +814,6 @@
 @source "../../../features/download/api/desktopApi.ts";
 @source "../../../features/first-steps/api/firstStepsApi.ts";
 @source "../../../features/first-steps/components/FirstStepRow.tsx";
-@source "../../../features/first-steps/components/FirstStepsBar.tsx";
 @source "../../../features/first-steps/components/FirstStepsCard.tsx";
 @source "../../../features/first-steps/components/FirstStepsWidget.tsx";
 @source "../../../features/first-steps/hooks/useFirstStepAction.ts";

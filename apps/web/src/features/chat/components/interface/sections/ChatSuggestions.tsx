@@ -29,7 +29,7 @@ export function ChatSuggestions({ first }: Readonly<ChatSuggestionsProps>) {
         const Icon = STARTER_ICONS[icon];
         return (
           // Its line, not its words: the words change in place.
-          <div key={`line-${String(line)}`} className="min-h-12">
+          <div key={`line-${String(line)}`} className="min-h-11">
             <AnimatePresence mode="wait" initial={false}>
               <m.div
                 key={prompt}
@@ -44,10 +44,11 @@ export function ChatSuggestions({ first }: Readonly<ChatSuggestionsProps>) {
                   size="md"
                   shape="md"
                   onPress={() => appendToInput(prompt)}
-                  tone="ink"
-                  className="h-auto min-h-12 justify-start gap-3.5 text-left text-base font-medium whitespace-normal"
+                  tone="muted"
+                  hoverTone="ink"
+                  className="h-auto min-h-11 justify-start gap-3.5 text-left text-sm font-normal whitespace-normal"
                 >
-                  <Icon size={20} className="shrink-0 text-ink-faint" />
+                  <Icon size={18} className="shrink-0 text-ink-faint" />
                   {prompt}
                 </GaiaButton>
               </m.div>

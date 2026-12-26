@@ -48,10 +48,10 @@ import type { FirstStepsResponse } from "@/types/features/firstStepsTypes";
 const TWO_DONE: FirstStepsResponse = {
   collapsed: false,
   steps: [
-    { key: "say_hi", done: true },
-    { key: "connect_integration", done: true },
-    { key: "link_platform", done: false },
-    { key: "create_workflow", done: false },
+    { key: "hand_over_job", done: true },
+    { key: "connect_gmail", done: true },
+    { key: "connect_calendar", done: false },
+    { key: "pick_brief_time", done: false },
   ],
 };
 
@@ -83,7 +83,7 @@ describe("FirstStepsWidget", () => {
   // rather than unmounting — inert removes them from the accessibility tree,
   // so role queries (not DOM presence) are the honest "hidden" check.
   const reachableSteps = () =>
-    screen.queryAllByRole("button", { name: /^(Say hi|Connect|Link|Create)/ });
+    screen.queryAllByRole("button", { name: /^(Hand|Connect|Pick)/ });
 
   it("shows no progress bar while expanded — the rows are the progress", async () => {
     renderWidget();

@@ -1,6 +1,7 @@
 import { type Opening, openingFor } from "@shared/mascot/moments";
 import { useSettling } from "@shared/mascot/useSettling";
 import { useWriting } from "@shared/mascot/useWriting";
+import { getCompleteTimeBasedGreeting } from "@shared/utils";
 import { firstNameOf } from "@shared/utils/firstName";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -14,7 +15,6 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
 import { useInputText } from "@/stores/composerStore";
 import { caretBeside } from "./caret";
-import { SLOT_SIZES } from "./slots";
 import type { SlotAct } from "./slots.types";
 
 const A_MINUTE_MS = 60_000;
@@ -40,25 +40,21 @@ export function useNewChatOpening(): Opening | null {
     refetchInterval: A_MINUTE_MS,
     refetchOnMount: "always",
   });
-  return useMemo(
-    () => now && openingFor(data?.moment, now, user && firstNameOf(user)),
-    [now, data?.moment, user],
-  );
+  const name = user && firstNameOf(user);
+  // Picked once for a visit: the next minute is no reason for other words.
+  const greeting = useMemo(() => getCompleteTimeBasedGreeting(name), [name]);
+  return useMemo(() => {
+    if (!now) return null;
+    const opening = openingFor(data?.moment, now, name);
+    return opening.isByClock ? { ...opening, greeting, line: null } : opening;
+  }, [now, data?.moment, name, greeting]);
 }
 
-/** How wide GAIA is in the middle of a new chat: a little larger while someone writes to it, out of the way of the open steps. */
-const SIZES = { hero: SLOT_SIZES.hero, writing: 150, steps: 104 } as const;
-const LOOKS_UP: SlotAct = {
-  activity: { state: "idle", mood: "curious" },
-  gaze: { x: 0, y: -0.7 },
-};
-
-/** What GAIA does on a new chat: what the moment has it do, until someone writes to it or opens the steps above it. */
+/** What GAIA does on a new chat: what the moment has it do, until someone writes to it. */
 export function useNewChatGaia(
   { activity }: Opening,
   inputRef: RefObject<HTMLTextAreaElement | null>,
-  isStepsOpen: boolean,
-): { act: SlotAct; size: number; isWriting: boolean } {
+): { act: SlotAct; isWriting: boolean } {
   // GAIA may lag behind the letters; they never wait for it.
   const draft = useDeferredValue(useInputText());
   const [caret, setCaret] = useState(0);
@@ -69,11 +65,7 @@ export function useNewChatGaia(
   const rests = useSettling(activity);
   const writing = useWriting(draft, caret, activity);
   // Compared as text: both are made anew on every render.
-  const does = JSON.stringify(
-    writing ?? (isStepsOpen ? LOOKS_UP : { activity: rests }),
-  );
+  const does = JSON.stringify(writing ?? { activity: rests });
   const act = useMemo(() => JSON.parse(does) as SlotAct, [does]);
-  const isWriting = draft.length > 0;
-  const place = isStepsOpen ? "steps" : "hero";
-  return { act, size: SIZES[isWriting ? "writing" : place], isWriting };
+  return { act, isWriting: draft.length > 0 };
 }

@@ -78,12 +78,12 @@ async def _build_checklist(user: UserDocument) -> FirstStepsResponse:
             FirstStep(key=FirstStepKey.LINK_PLATFORM, done=bool(linked_platforms_of(user))),
             FirstStep(key=FirstStepKey.CREATE_WORKFLOW, done=created > 0),
         ],
-        collapsed=user.first_steps is not None and user.first_steps.collapsed,
+        collapsed=_is_collapsed(user),
     )
 
 
 async def get_phone_first_steps(user_id: str) -> PhoneFirstStepsResponse:
-    """Return the phone's four steps, each done derived from live data."""
+    """Return the user's four steps, each done derived from live data."""
     user = await user_repository.get(user_id)
     if user is None:
         raise _user_not_found(user_id)
@@ -107,8 +107,13 @@ async def get_phone_first_steps(user_id: str) -> PhoneFirstStepsResponse:
         else PhoneFirstStepKey.CONNECT_GMAIL
     )
     return PhoneFirstStepsResponse(
-        steps=[PhoneFirstStep(key=key, done=done[key]) for key in done if key is not left_out]
+        steps=[PhoneFirstStep(key=key, done=done[key]) for key in done if key is not left_out],
+        collapsed=_is_collapsed(user),
     )
+
+
+def _is_collapsed(user: UserDocument) -> bool:
+    return user.first_steps is not None and user.first_steps.collapsed
 
 
 def _connected_after_setup(user: UserDocument, gmail: UserIntegrationDocument | None) -> bool:

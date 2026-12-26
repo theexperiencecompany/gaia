@@ -22,7 +22,6 @@ import { useIsMobile } from "@/hooks/ui/useMobile";
 import { setThemePreference, useTheme } from "@/lib/theme/theme";
 import { useChatStore } from "@/stores/chatStore";
 import { useComposerTextActions, useInputText } from "@/stores/composerStore";
-import type { FirstStepStatus } from "@/types/features/firstStepsTypes";
 import { CHAT_STATES, type ChatMoment, type ChatState } from "./states";
 import { usePlay } from "./usePlay";
 
@@ -34,12 +33,6 @@ const NO_DROPS = {
   onDragLeave: nothing,
   onDrop: nothing,
 };
-const STEPS: readonly FirstStepStatus[] = [
-  { key: "say_hi", done: true },
-  { key: "connect_integration", done: false },
-  { key: "link_platform", done: false },
-  { key: "create_workflow", done: false },
-];
 const GROUPS = ["Reply", "Layout", "Tools", "New chat"] as const;
 
 interface NamedLook {
@@ -101,7 +94,6 @@ function NewChat({
       <NewChatPage
         opening={opening}
         inputRef={inputRef}
-        steps={STEPS}
         composer={
           <TextArea
             ref={inputRef}

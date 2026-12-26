@@ -49,7 +49,9 @@ export function FirstStepsWidget() {
     <aside
       aria-label="First steps"
       className={cn(
-        "fixed right-4 bottom-4 z-40 hidden w-64 bg-card floats sm:block",
+        "fixed right-4 z-40 hidden w-64 bg-card floats sm:block",
+        // In a chat the message box reaches under it until the page is wide.
+        pathname.startsWith("/c/") ? "bottom-36 2xl:bottom-4" : "bottom-4",
         // Collapsed it is a single line of content, so it reads as a pill
         // rather than a panel with an empty body.
         collapsed ? "rounded-full px-4 py-2" : "rounded-3xl p-3",

@@ -24,7 +24,7 @@ class FirstStepsResponse(BaseModel):
 
 
 class PhoneFirstStepKey(StrEnum):
-    """What someone who starts on their phone does first, in display order."""
+    """What someone does first, in display order; the web and the phone show the same."""
 
     SET_UP_GAIA = "set_up_gaia"
     CONNECT_GMAIL = "connect_gmail"
@@ -43,6 +43,7 @@ class PhoneFirstStepsResponse(BaseModel):
         description="The user's four steps in order: Gmail among them if they set up without it, "
         "their calendar if they had it"
     )
+    collapsed: bool = Field(description="Whether the user collapsed the checklist to its header")
 
 
 class FirstStepsCollapseRequest(BaseModel):

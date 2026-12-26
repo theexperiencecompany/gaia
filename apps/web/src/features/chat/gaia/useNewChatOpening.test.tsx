@@ -34,7 +34,7 @@ function NewChat() {
   const text = useInputText();
   return (
     <>
-      <GaiaSlot name="hero" act={useNewChatGaia(ASLEEP, box, false).act} />
+      <GaiaSlot name="hero" act={useNewChatGaia(ASLEEP, box).act} />
       <textarea
         ref={box}
         value={text}

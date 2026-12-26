@@ -6283,7 +6283,7 @@ export interface paths {
         };
         /**
          * Read Phone First Steps
-         * @description The phone app's own four steps; every ``done`` is derived server-side.
+         * @description The four steps the web and the phone show; every ``done`` is derived server-side.
          */
         get: operations["first_steps_read_phone_first_steps"];
         put?: never;
@@ -16887,12 +16887,17 @@ export interface components {
         };
         /**
          * PhoneFirstStepKey
-         * @description What someone who starts on their phone does first, in display order.
+         * @description What someone does first, in display order; the web and the phone show the same.
          * @enum {string}
          */
         PhoneFirstStepKey: "set_up_gaia" | "connect_gmail" | "hand_over_job" | "connect_calendar" | "pick_brief_time";
         /** PhoneFirstStepsResponse */
         PhoneFirstStepsResponse: {
+            /**
+             * Collapsed
+             * @description Whether the user collapsed the checklist to its header
+             */
+            collapsed: boolean;
             /**
              * Steps
              * @description The user's four steps in order: Gmail among them if they set up without it, their calendar if they had it

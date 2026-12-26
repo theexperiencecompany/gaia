@@ -12,6 +12,8 @@ export interface Opening {
   greeting: string;
   line: string | null;
   activity: MascotActivity;
+  /** The server knew of nothing, so it went by the clock. */
+  isByClock?: boolean;
   /** About the moment itself, before the usual suggestions. */
   suggestions: readonly Suggestion[];
 }
@@ -38,7 +40,13 @@ function openingByClock(now: Date, name: string | undefined): Opening {
     greeting: string,
     activity: MascotActivity,
     line: string | null = null,
-  ): Opening => ({ greeting, line, activity, suggestions: [] });
+  ): Opening => ({
+    greeting,
+    line,
+    activity,
+    isByClock: true,
+    suggestions: [],
+  });
 
   if (hour < 5 || hour >= 22)
     return says(
