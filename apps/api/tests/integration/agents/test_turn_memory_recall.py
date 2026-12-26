@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
 import fakeredis.aioredis
+from langchain_core.messages import RemoveMessage
 import pytest
 
 from app.agents.context.slots import PromptSlot
@@ -141,7 +142,10 @@ async def _run_turn(stores: MemoryStores, request: str, task: str) -> str:
 
     assert error is None and ctx is not None
     return text_of(
-        message_in_slot(present(ctx.initial_state)["messages"], PromptSlot.MEMORY_RECALL)
+        message_in_slot(
+            [m for m in present(ctx.initial_state)["messages"] if not isinstance(m, RemoveMessage)],
+            PromptSlot.MEMORY_RECALL,
+        )
     )
 
 

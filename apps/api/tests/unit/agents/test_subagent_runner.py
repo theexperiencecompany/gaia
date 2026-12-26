@@ -47,7 +47,9 @@ from app.agents.core.subagents.subagent_runner import (
     _store_watch,
     _StreamRun,
     build_initial_messages,
+    compose_executor_brief,
     execute_subagent_stream,
+    extract_brief_task,
     prepare_executor_execution,
     resume_subagent,
     thread_messages,
@@ -134,7 +136,7 @@ def _make_ctx(**overrides) -> SubagentExecutionContext:
 def _graph_with_an_empty_thread() -> MagicMock:
     """Return a graph double whose checkpoint holds no messages, so a run closes no open call."""
     graph = MagicMock()
-    graph.aget_state = AsyncMock(return_value=MagicMock(values={}))
+    graph.aget_state = AsyncMock(return_value=MagicMock(values={}, next=(), created_at=None))
     return graph
 
 
@@ -1211,7 +1213,7 @@ class TestPrepareExecutorExecution:
             patch(
                 "app.agents.core.graph_manager.GraphManager.get_graph",
                 new_callable=AsyncMock,
-                return_value=graph if graph is not None else MagicMock(name="executor_graph"),
+                return_value=graph if graph is not None else _graph_with_an_empty_thread(),
             ),
             patch(
                 "app.agents.core.subagents.subagent_runner.build_agent_config",
@@ -1357,7 +1359,7 @@ class TestPrepareExecutorExecution:
 
     @pytest.mark.asyncio
     async def test_happy_path(self):
-        mock_graph = MagicMock(name="executor_graph")
+        mock_graph = _graph_with_an_empty_thread()
 
         with (
             patch(
@@ -1421,7 +1423,7 @@ class TestPrepareExecutorExecution:
     @pytest.mark.asyncio
     async def test_the_tool_the_user_picked_is_named_and_its_app_opened(self):
         """When tool_category matches a known subagent, a hint is injected."""
-        mock_graph = MagicMock(name="executor_graph")
+        mock_graph = _graph_with_an_empty_thread()
         github = _make_subagent("github", "gh", "github_agent", "github")
 
         with (
@@ -1478,7 +1480,7 @@ class TestPrepareExecutorExecution:
 
     @pytest.mark.asyncio
     async def test_a_run_handed_nothing_opens_with_nothing(self):
-        mock_graph = MagicMock(name="executor_graph")
+        mock_graph = _graph_with_an_empty_thread()
 
         with (
             patch(
@@ -1520,7 +1522,7 @@ class TestPrepareExecutorExecution:
 
     @pytest.mark.asyncio
     async def test_stream_id_propagated(self):
-        mock_graph = MagicMock(name="executor_graph")
+        mock_graph = _graph_with_an_empty_thread()
 
         with (
             patch(
@@ -1558,7 +1560,7 @@ class TestPrepareExecutorExecution:
     @pytest.mark.asyncio
     async def test_vfs_session_id_fallback_to_thread_id(self):
         """When vfs_session_id is not in configurable, thread_id is used."""
-        mock_graph = MagicMock(name="executor_graph")
+        mock_graph = _graph_with_an_empty_thread()
 
         with (
             patch(
@@ -1709,6 +1711,86 @@ class TestPrepareExecutorExecution:
         state = present(present(ctx).initial_state)
         assert state["opens_with"] == opens_with
         assert "find the roadmap page" in [m.content for m in state["messages"]]
+
+    @pytest.mark.parametrize(
+        ("task_text", "verbatim", "expected"),
+        [
+            ("plain task", None, "plain task"),
+            ("find Priya's email", "line 1\n\nline 2", "find Priya's email"),
+            (f"check inbox\n\n{PLAYBOOK_CHECK_TAG}\nDecide now.", "check inbox", "check inbox"),
+        ],
+    )
+    def test_extract_brief_task_strips_verbatim_and_footers(
+        self, task_text: str, verbatim: str | None, expected: str
+    ):
+        from app.constants.agents import TimeHorizon
+        from app.models.ownership_models import ExecutorIntent
+
+        brief = (
+            compose_executor_brief(
+                task_text,
+                ["Done check one"],
+                verbatim_request=verbatim,
+                intent=ExecutorIntent(
+                    desired_outcome="Reply drafted",
+                    time_horizon=TimeHorizon.ONE_SHOT,
+                ),
+            )
+            if verbatim is not None
+            else task_text
+        )
+        assert extract_brief_task(brief, verbatim_request=verbatim) == expected
+
+    def test_extract_brief_task_falls_back_when_stripped_text_is_empty(self):
+        brief = "Original request (verbatim):\nhello\n\n\n\nOutcome the user actually wants: x"
+        assert extract_brief_task(brief, verbatim_request="hello") == brief
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("created_at", "pending", "expects_cleanup"),
+        [
+            ("2020-01-01T00:00:00+00:00", (), True),
+            ("2099-01-01T00:00:00+00:00", (), False),
+            ("2020-01-01T00:00:00+00:00", ("tools",), False),
+        ],
+        ids=["cold-settled", "warm", "cold-in-flight"],
+    )
+    async def test_prepare_executor_execution_prunes_only_idle_cold_threads(
+        self, created_at: str, pending: tuple[str, ...], expects_cleanup: bool
+    ):
+        from langchain_core.messages import RemoveMessage
+
+        recall_msg = SystemMessage(
+            content="old recall", id="old-rec", additional_kwargs={"memory_recall": True}
+        )
+        big_tool = ToolMessage(content="z" * 2_000, tool_call_id="c1", name="read", id="t1")
+        mock_graph = MagicMock()
+        mock_graph.aget_state = AsyncMock(
+            return_value=MagicMock(
+                values={"messages": [recall_msg, big_tool]},
+                next=pending,
+                created_at=created_at,
+            )
+        )
+        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
+        get_graph, build, system, assemble = self._prepare_patches(build_config, graph=mock_graph)
+        with get_graph, build, system, assemble:
+            ctx, error = await prepare_executor_execution(
+                task="check status",
+                configurable={"user_id": "u1", "thread_id": "t1"},
+            )
+
+        assert error is None
+        msgs = present(present(ctx).initial_state)["messages"]
+        if expects_cleanup:
+            assert RemoveMessage(id="old-rec") in msgs
+            assert any(
+                isinstance(m, ToolMessage) and m.id == "t1" and "[trimmed on wake:" in m.content
+                for m in msgs
+            )
+        else:
+            assert not any(isinstance(m, RemoveMessage) for m in msgs)
+            assert not any(isinstance(m, ToolMessage) for m in msgs)
 
 
 # ---------------------------------------------------------------------------

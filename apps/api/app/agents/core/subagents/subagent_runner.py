@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from enum import Enum
 import json
 import time
@@ -16,6 +17,7 @@ from langchain_core.messages import (
     AnyMessage,
     BaseMessage,
     HumanMessage,
+    RemoveMessage,
     SystemMessage,
     ToolCall,
     ToolMessage,
@@ -58,6 +60,7 @@ from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     LAST_ACTION_RULE,
     NO_ANSWER_NOTICE,
+    PLAYBOOK_CHECK_TAG,
     PLAYBOOK_TOOL_NAMES,
     RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
@@ -98,6 +101,7 @@ from app.models.agent_models import (
 from app.models.ownership_models import ExecutorIntent
 from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
+from app.services.conversation.quiet_thread import cache_expired, stale_executor_history
 from app.services.files import FileService
 from app.services.latency_metrics import observe_subagent_run
 from app.utils.tool_events import normalize_custom_event
@@ -140,7 +144,7 @@ class _FinishCallArgs(TypedDict, total=False):
 class SubagentInitialState(TypedDict, total=False):
     """The State channels a subagent run is seeded with; the graph fills in the rest."""
 
-    messages: list[AnyMessage]
+    messages: list[AnyMessage | RemoveMessage]
     todos: list[object]
     intent: str | None
     integration_usernames: dict[str, str]
@@ -1080,6 +1084,44 @@ def compose_executor_brief(
     return "\n\n".join(parts)
 
 
+_VERBATIM_REQUEST_PREFIX = "Original request (verbatim):\n"
+_BRIEF_FOOTER_MARKERS = (
+    "\n\nOutcome the user actually wants:",
+    "\n\nDefinition of done (every item must be true before you finish):",
+)
+
+
+def extract_brief_task(brief: str, *, verbatim_request: str | None = None) -> str:
+    """Return the core task text from a composed brief, without verbatim request or boilerplate footers."""
+    text = brief
+    if verbatim_request:
+        prefix = f"{_VERBATIM_REQUEST_PREFIX}{verbatim_request.strip()}\n\n"
+        text = text.removeprefix(prefix)
+    cut = len(text)
+    for marker in (*_BRIEF_FOOTER_MARKERS, f"\n\n{PLAYBOOK_CHECK_TAG}"):
+        idx = text.find(marker)
+        if idx != -1 and idx < cut:
+            cut = idx
+    cleaned = text[:cut].strip()
+    return cleaned or brief
+
+
+async def _executor_cold_updates(
+    graph: CompiledAgentGraph, config: AgentRunnableConfig
+) -> list[AnyMessage | RemoveMessage]:
+    """Return cold-wake cleanup updates for an idle settled executor thread, else empty."""
+    snapshot = await graph.aget_state(config)
+    if (
+        snapshot.next
+        or not isinstance(snapshot.created_at, str)
+        or not cache_expired(snapshot.created_at, datetime.now(UTC))
+    ):
+        return []
+    values = snapshot.values
+    messages = values.get("messages", []) if isinstance(values, dict) else []
+    return stale_executor_history(messages)
+
+
 async def prepare_executor_execution(
     task: str,
     configurable: AgentConfigurable,
@@ -1184,18 +1226,27 @@ async def prepare_executor_execution(
 
     # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
     # request_query lets the executor reuse the recall comms made on the same message.
-    messages = await build_initial_messages(
-        system_message=system_message,
-        agent_name="executor_agent",
-        task=enhanced_task,
-        seed=ThreadSeed(
-            tier=AgentTier.EXECUTOR,
-            configurable=new_configurable,
-            user_id=user_id,
-            retrieval_query=task,
-            request_query=configurable.get("user_request"),
+    # Cold-wake cleanup runs alongside context assembly so it adds no wall-clock wait.
+    verbatim_request = configurable.get("user_request")
+    built_messages, cold_updates = await asyncio.gather(
+        build_initial_messages(
+            system_message=system_message,
+            agent_name="executor_agent",
+            task=enhanced_task,
+            seed=ThreadSeed(
+                tier=AgentTier.EXECUTOR,
+                configurable=new_configurable,
+                user_id=user_id,
+                retrieval_query=extract_brief_task(task, verbatim_request=verbatim_request),
+                request_query=verbatim_request,
+            ),
         ),
+        _executor_cold_updates(executor_graph, config),
     )
+    messages: list[AnyMessage | RemoveMessage] = list(built_messages)
+    if cold_updates:
+        log.set(executor={"cold_wake_updates": len(cold_updates)})
+        messages = [*cold_updates, *messages]
 
     return SubagentExecutionContext(
         subagent_graph=executor_graph,
