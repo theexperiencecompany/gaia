@@ -6,18 +6,24 @@ that file and calls no model and no database.
 
 import argparse
 import asyncio
+from collections.abc import Callable, Coroutine
+import importlib
 from pathlib import Path
 import sys
 
 from app.agents.context.slots import PromptSlot
 from app.constants.graphs import GraphName
 
-from .export import export_runs
 from .replay import CapResults, Change, ShrinkSlot, Totals, replay
-from .shapes import RUNS
+from .shapes import RUNS, Run
 
 DEFAULT_DAYS = 7
 DEFAULT_THREADS_PER_AGENT = 260
+
+
+def _exporter() -> Callable[[int, int], Coroutine[object, object, list[Run]]]:
+    """Load the database half on demand: importing it boots the app's settings, which price does not need."""
+    return importlib.import_module(".export", __package__).export_runs
 
 
 def _shrink(spec: str) -> ShrinkSlot:
@@ -88,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "price":
         print(report(args.file, args.changes or []))
         return 0
-    payload = RUNS.dump_json(asyncio.run(export_runs(args.days, args.limit)))
+    payload = RUNS.dump_json(asyncio.run(_exporter()(args.days, args.limit)))
     if args.out:
         args.out.write_bytes(payload)
     else:

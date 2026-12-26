@@ -23,7 +23,7 @@ class CapResults:
 
     chars: int
 
-    def size(self, message: Message, agent: GraphName) -> float:
+    def size(self, message: Message, _agent: GraphName) -> float:
         """Return how long message is under this change."""
         capped = message.kind == Kind.TOOL and not message.kept_whole
         return min(message.chars, self.chars) if capped else message.chars
