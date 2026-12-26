@@ -75,7 +75,7 @@ export function LinkUnavailable({
     <StandalonePage>
       <section className="flex flex-col items-center gap-3 py-24 text-center">
         <PageGaia
-          pose={state.denial === "link_sign_in_required" ? "door" : "dizzy"}
+          pose={state.denial === "link_sign_in_required" ? "door" : "stuck"}
         />
         <Message state={state} />
       </section>

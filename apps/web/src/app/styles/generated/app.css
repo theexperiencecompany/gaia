@@ -54,6 +54,7 @@
 @source "../../../config/botPlatforms.ts";
 @source "../../../config/keyboardShortcuts.tsx";
 @source "../../../config/keyboardShortcutsData.tsx";
+@source "../../../config/livingPoses.ts";
 @source "../../../config/offer.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
@@ -198,6 +199,7 @@
 @source "../../../components/shared/LetterModal.tsx";
 @source "../../../components/shared/letterMotion.ts";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../components/shared/LivingGaia.tsx";
 @source "../../../components/shared/LoadError.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PageGaia.tsx";

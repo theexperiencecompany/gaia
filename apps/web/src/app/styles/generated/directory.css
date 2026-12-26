@@ -27,6 +27,7 @@
 @source "../../layout.tsx";
 @source "../../not-found.tsx";
 @source "../../../config/appConfig.tsx";
+@source "../../../config/livingPoses.ts";
 @source "../../../config/site.ts";
 @source "../../../config/toolIconConfig.ts";
 @source "../../../hooks/useElectron.ts";
@@ -110,6 +111,7 @@
 @source "../../../components/shared/HydrateOnVisible.tsx";
 @source "../../../components/shared/icons.tsx";
 @source "../../../components/shared/LinkButton.tsx";
+@source "../../../components/shared/LivingGaia.tsx";
 @source "../../../components/shared/LogoWithContextMenu.tsx";
 @source "../../../components/shared/PageGaia.tsx";
 @source "../../../components/shared/RouteError.tsx";
