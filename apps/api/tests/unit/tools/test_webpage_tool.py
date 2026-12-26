@@ -4,7 +4,13 @@ import re
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
+from app.agents.core.subagents.call_record import reports_failure
+from app.agents.tools.webpage_tool import web_search_tool
+from app.constants.search import SEARCH_DOWN_NOTE
 from app.models.web_search_models import SearchResultItem, WebSearchResult
+from app.utils.errors import SearchUnavailableError
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -222,8 +228,6 @@ class TestWebSearchTool:
             query="test query",
         )
 
-        from app.agents.tools.webpage_tool import web_search_tool
-
         result = await tool_coroutine(web_search_tool, dict[str, Any])(
             query_text="test query",
             config=_make_config(),
@@ -246,6 +250,18 @@ class TestWebSearchTool:
         )
         mock_search.assert_awaited_once_with(query="test query", count=10)
 
+    @pytest.mark.regression
+    @patch(f"{MODULE}.current_stream_writer", MagicMock())
+    async def test_a_search_that_is_down_is_never_told_as_nothing_found(self) -> None:
+        with patch(f"{MODULE}.perform_search", AsyncMock(side_effect=SearchUnavailableError())):
+            result = await tool_coroutine(web_search_tool, dict[str, Any])(
+                query_text="test", config=_make_config()
+            )
+
+        assert result["error"] == SEARCH_DOWN_NOTE
+        assert not result.keys() & {"web", "formatted_text", "integrity_note"}
+        assert reports_failure(result)
+
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.perform_search", new_callable=AsyncMock)
     async def test_timeout_error(
@@ -256,8 +272,6 @@ class TestWebSearchTool:
         """Timeout error returns user-friendly message."""
         mock_writer_factory.return_value = _writer_mock()
         mock_search.side_effect = TimeoutError()
-
-        from app.agents.tools.webpage_tool import web_search_tool
 
         result = await tool_coroutine(web_search_tool, dict[str, Any])(
             query_text="test",
@@ -278,8 +292,6 @@ class TestWebSearchTool:
         mock_writer_factory.return_value = _writer_mock()
         mock_search.side_effect = ValueError("bad query")
 
-        from app.agents.tools.webpage_tool import web_search_tool
-
         result = await tool_coroutine(web_search_tool, dict[str, Any])(
             query_text="",
             config=_make_config(),
@@ -298,8 +310,6 @@ class TestWebSearchTool:
         """Generic exception returns general error message."""
         mock_writer_factory.return_value = _writer_mock()
         mock_search.side_effect = RuntimeError("unexpected")
-
-        from app.agents.tools.webpage_tool import web_search_tool
 
         result = await tool_coroutine(web_search_tool, dict[str, Any])(
             query_text="test",
@@ -325,8 +335,6 @@ class TestWebSearchTool:
             answer="",
             query="hello",
         )
-
-        from app.agents.tools.webpage_tool import web_search_tool
 
         await tool_coroutine(web_search_tool, dict[str, Any])(
             query_text="hello",

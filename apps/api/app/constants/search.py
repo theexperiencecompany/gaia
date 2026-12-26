@@ -64,3 +64,10 @@ BROWSER_REAPER_INTERVAL_SECONDS = 300.0
 # that falls back to sequential recovery can hold a browser for several
 # minutes. 30 minutes is far above any real crawl, far below prod leak ages.
 BROWSER_REAPER_MAX_AGE_SECONDS = 1800.0
+
+# What an agent is told when no provider could search: retrying burns steps, and "not found" is untrue.
+SEARCH_DOWN_NOTE = (
+    "Web search is down right now: no search service could run this search. Nothing was looked up, "
+    "so this does not mean nothing exists. Do not search again in this run. Tell the user web "
+    "search isn't working at the moment and what you could not check because of it."
+)

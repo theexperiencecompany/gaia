@@ -20,6 +20,7 @@ from app.constants.search import (
     DEEP_RESEARCH_CRAWL4AI_BATCH_TIMEOUT_SECONDS,
     DEEP_RESEARCH_CRAWL4AI_SEMAPHORE_COUNT,
     DEEP_RESEARCH_FALLBACK_SEMAPHORE_COUNT,
+    SEARCH_DOWN_NOTE,
 )
 from app.db.redis import get_cache, set_cache
 from app.decorators import with_doc, with_rate_limiting
@@ -30,6 +31,7 @@ from app.templates.docstrings.research_tool_docs import (
     RESEARCH_INSTRUCTIONS,
 )
 from app.utils.crawl4ai_utils import CrawlBatchParams, batch_fetch_with_crawl4ai
+from app.utils.errors import SearchUnavailableError
 from app.utils.search import search_for_research
 from app.utils.webpage_fetch import fetch_with_httpx
 from shared.py.wide_events import log
@@ -258,6 +260,8 @@ async def deep_research(
             }
         )
 
+        if not ranked_urls and any(isinstance(r, SearchUnavailableError) for r in search_results):
+            return {"error": SEARCH_DOWN_NOTE, "query": query, "data": None}
         if not ranked_urls:
             return {
                 "error": (

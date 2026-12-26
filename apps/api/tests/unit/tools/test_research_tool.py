@@ -15,7 +15,11 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from langchain_core.runnables import RunnableConfig
 import pytest
 
-from app.agents.tools.research_tool import ResearchSource, _fetch_source_contents
+from app.agents.tools.research_tool import (
+    ResearchSource,
+    _fetch_source_contents,
+    deep_research,
+)
 from app.agents.tools.research_utils import RankedUrl
 from app.constants.cache import ONE_HOUR_TTL
 from app.constants.log_tags import LogTag
@@ -23,9 +27,11 @@ from app.constants.search import (
     CRAWL4AI_PAGE_TIMEOUT_MS,
     DEEP_RESEARCH_CRAWL4AI_BATCH_TIMEOUT_SECONDS,
     DEEP_RESEARCH_CRAWL4AI_SEMAPHORE_COUNT,
+    SEARCH_DOWN_NOTE,
 )
 from app.models.web_search_models import ResearchSearchResult, SearchResultItem
 from app.utils.crawl4ai_utils import CrawlBatchParams
+from app.utils.errors import SearchUnavailableError
 from tests.helpers import last_await
 
 MODULE = "app.agents.tools.research_tool"
@@ -76,8 +82,6 @@ class TestDeepResearch:
     @pytest.mark.asyncio
     @patch(f"{MODULE}.get_user_id", return_value="user-123")
     async def test_invalid_depth_returns_error(self, mock_uid: MagicMock) -> None:
-        from app.agents.tools.research_tool import deep_research
-
         result = await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 5, "focus_areas": None},
             config=_make_config(),
@@ -104,8 +108,6 @@ class TestDeepResearch:
             "source_count": 1,
         }
         mock_get_cache.return_value = cached
-
-        from app.agents.tools.research_tool import deep_research
 
         result = await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 2, "focus_areas": None},
@@ -135,8 +137,6 @@ class TestDeepResearch:
         mock_ddg.return_value = ResearchSearchResult(results=[])
         mock_rank.return_value = []
 
-        from app.agents.tools.research_tool import deep_research
-
         result = await deep_research.ainvoke(
             {"query": "obscure topic", "scope": "", "depth": 1, "focus_areas": None},
             config=_make_config(),
@@ -149,6 +149,20 @@ class TestDeepResearch:
             "Try broadening the search or inform the user that no sources were found."
         )
         assert result["data"] is None
+
+    @pytest.mark.regression
+    @patch(f"{MODULE}.get_user_id", MagicMock(return_value="user-123"))
+    @patch(f"{MODULE}.get_cache", AsyncMock(return_value=None))
+    @patch(f"{MODULE}.decompose_research_queries", AsyncMock(return_value=["q1", "q2"]))
+    @pytest.mark.parametrize("other", [SearchUnavailableError(), ResearchSearchResult(results=[])])
+    async def test_a_search_that_is_down_is_never_told_as_no_sources(
+        self, other: SearchUnavailableError | ResearchSearchResult
+    ) -> None:
+        searches = AsyncMock(side_effect=[SearchUnavailableError(), other])
+        with patch(f"{MODULE}.search_for_research", searches):
+            result = await deep_research.ainvoke({"query": "topic", "depth": 1}, _make_config())
+
+        assert result == {"error": SEARCH_DOWN_NOTE, "query": "topic", "data": None}
 
     @pytest.mark.asyncio
     @patch(f"{MODULE}.get_user_id", return_value="user-123")
@@ -194,8 +208,6 @@ class TestDeepResearch:
             },
             {},
         )
-
-        from app.agents.tools.research_tool import deep_research
 
         result = await deep_research.ainvoke(
             {
@@ -289,8 +301,6 @@ class TestDeepResearch:
         ]
         mock_batch_crawl4ai.return_value = ({"https://a.com": "content"}, {})
 
-        from app.agents.tools.research_tool import deep_research
-
         with patch(f"{MODULE}.time", _Clock(1000.0, 1002.3456)):
             result = await deep_research.ainvoke(
                 {"query": "test", "scope": "", "depth": 1, "focus_areas": None},
@@ -337,8 +347,6 @@ class TestDeepResearch:
         ]
         mock_batch_crawl4ai.return_value = ({}, {"https://a.com": "crawl fail"})
         mock_httpx.return_value = "httpx content"
-
-        from app.agents.tools.research_tool import deep_research
 
         result = await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 1, "focus_areas": None},
@@ -403,8 +411,6 @@ class TestDeepResearch:
         ]
         mock_batch_crawl4ai.return_value = ({}, crawl_errors)
 
-        from app.agents.tools.research_tool import deep_research
-
         result = await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 1, "focus_areas": None},
             config=_make_config(),
@@ -455,8 +461,6 @@ class TestDeepResearch:
             RankedUrl(url="https://a.com", title="", snippet="", score=1.0, appearances=1)
         ]
         mock_batch_crawl4ai.return_value = ({}, {"https://a.com": "fail"})
-
-        from app.agents.tools.research_tool import deep_research
 
         result = await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 1, "focus_areas": None},
@@ -539,8 +543,6 @@ class TestDeepResearch:
         _mock_cache_key: MagicMock,
         _mock_uid: MagicMock,
     ) -> None:
-        from app.agents.tools.research_tool import deep_research
-
         result = await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 2, "focus_areas": None},
             config=_make_config(),
@@ -577,8 +579,6 @@ class TestDeepResearch:
             RankedUrl(url="https://a.com", title="", snippet="s", score=1.0, appearances=1)
         ]
         mock_batch_crawl4ai.return_value = ({"https://a.com": "content"}, {})
-
-        from app.agents.tools.research_tool import deep_research
 
         await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 3, "focus_areas": None},
@@ -620,8 +620,6 @@ class TestDeepResearch:
             RankedUrl(url="https://a.com", title="", snippet="s", score=1.0, appearances=1)
         ]
         mock_batch_crawl4ai.return_value = ({"https://a.com": "content"}, {})
-
-        from app.agents.tools.research_tool import deep_research
 
         result = await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 1, "focus_areas": None},
@@ -686,8 +684,6 @@ class TestDeepResearch:
             {},
         )
 
-        from app.agents.tools.research_tool import deep_research
-
         await deep_research.ainvoke(
             {"query": "test", "scope": "", "depth": 1, "focus_areas": None},
             config=_make_config(),
@@ -716,8 +712,6 @@ class TestDeepResearch:
         _patch_stream_writer: MagicMock,
     ) -> None:
         """Deep research fetches its own way: its batch timeouts and concurrency come."""
-        from app.agents.tools.research_tool import deep_research
-
         mock_decompose.return_value = ["q1"]
         mock_ddg.return_value = ResearchSearchResult(
             results=[SearchResultItem(url="https://a.com")]

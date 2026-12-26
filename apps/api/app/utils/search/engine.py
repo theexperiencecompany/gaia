@@ -5,6 +5,7 @@ import time
 from typing import Any
 
 from app.models.web_search_models import SearchResponse
+from app.utils.errors import SearchUnavailableError
 from app.utils.search.budget import FreeTierBudget
 from app.utils.search.providers import SearchProvider, default_providers
 from shared.py.wide_events import log
@@ -18,8 +19,9 @@ class SearchEngine:
     """Runs an ordered list of providers, returning the first non-empty response.
 
     A provider is *skipped* when it is unconfigured or out of free-tier budget,
-    and *failed over* when it raises or returns no results. Budget recording and
-    Redis reads are best-effort so external-state faults never break search. Every
+    and *failed over* when it raises or returns no results. An empty response means at
+    least one provider ran the search and found nothing; when none could, it raises. Budget
+    recording and Redis reads are best-effort so external-state faults never break search. Every
     attempt is captured in a single search_engine wide-event field for
     per-provider observability (outcome, latency, result count, error type).
     """
@@ -35,12 +37,13 @@ class SearchEngine:
         )
 
     async def search(self, query: str, count: int) -> SearchResponse:
-        """Run the provider waterfall, returning the first non-empty response."""
+        """Run the provider waterfall; raises SearchUnavailableError when no provider could search."""
         # A query hash (never the raw text) keeps the log high-cardinality but
         # leak-free; the hash still lets us correlate retries of the same query.
         query_hash = hashlib.sha256(query.encode("utf-8")).hexdigest()[:12]
         attempts: list[dict[str, Any]] = []
         result = SearchResponse()
+        searched = False
 
         for provider in self._providers:
             if not provider.is_configured():
@@ -70,6 +73,7 @@ class SearchEngine:
                 )
                 continue
             latency_ms = _elapsed_ms(start)
+            searched = True
 
             try:
                 await self._budget.record_call(provider.name)
@@ -108,6 +112,7 @@ class SearchEngine:
                 "attempts": attempts,
             }
         )
-        if result.is_empty:
-            log.warning("all search providers exhausted")
+        if not searched:
+            log.error("web search is down: no provider could run a search")
+            raise SearchUnavailableError
         return result

@@ -123,6 +123,14 @@ class RepositoryMisconfiguredError(AppError):
 
 
 @dataclass
+class SearchUnavailableError(AppError):
+    """No provider could run a web search, so nothing is known about what it would have found."""
+
+    message: str = "Web search isn't working right now"
+    status_code: int = 503
+
+
+@dataclass
 class ReminderNotArmedError(AppError):
     """A reminder is stored but its job could not be queued, so it would fire late or never."""
 
