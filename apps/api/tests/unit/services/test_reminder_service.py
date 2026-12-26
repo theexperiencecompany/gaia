@@ -467,17 +467,32 @@ class TestUpdateReminder:
         assert result is True
         m_reschedule.assert_called_once()
 
-    async def test_does_not_reschedule_if_only_scheduled_at(
+    @pytest.mark.regression
+    async def test_moving_only_the_time_arms_it_for_the_new_one(
         self, scheduler, mock_repo, mock_scheduler_base
     ):
-        """Rescheduling only happens when BOTH scheduled_at and status are in update_data."""
+        """The job armed for the old time refuses to fire at any other, so nothing fired at all."""
         _, m_reschedule = mock_scheduler_base
         mock_repo.update_for_user.return_value = _reminder_document()
-
-        future = datetime.now(UTC) + timedelta(hours=2)
+        moved_to = datetime.now(UTC) + timedelta(hours=2)
+        reminder_id = new_object_id()
 
         await scheduler.update_reminder(
-            new_object_id(), ReminderUpdate(scheduled_at=future), FAKE_USER_ID
+            reminder_id, ReminderUpdate(scheduled_at=moved_to), FAKE_USER_ID
+        )
+
+        m_reschedule.assert_called_once_with(reminder_id, new_scheduled_at=moved_to)
+
+    async def test_a_paused_reminder_given_a_time_stays_paused(
+        self, scheduler, mock_repo, mock_scheduler_base
+    ):
+        _, m_reschedule = mock_scheduler_base
+        mock_repo.update_for_user.return_value = _reminder_document(status=ReminderStatus.PAUSED)
+
+        await scheduler.update_reminder(
+            new_object_id(),
+            ReminderUpdate(scheduled_at=datetime.now(UTC) + timedelta(hours=2)),
+            FAKE_USER_ID,
         )
 
         m_reschedule.assert_not_called()
@@ -705,7 +720,7 @@ class TestResume:
             timezone="Asia/Kolkata",
             pause_reason=DeactivationReason.SUBSCRIPTION_LAPSED,
         )
-        mock_repo.update_for_user.return_value = reminder
+        mock_repo.update_for_user.return_value = _reminder_document(id=reminder.id)
 
         assert await scheduler.resume(reminder) is True
 
@@ -725,7 +740,7 @@ class TestResume:
         reminder = _reminder_document(
             status=ScheduledTaskStatus.PAUSED, scheduled_at=due_while_paused
         )
-        mock_repo.update_for_user.return_value = reminder
+        mock_repo.update_for_user.return_value = _reminder_document(id=reminder.id)
 
         assert await scheduler.resume(reminder) is True
 
@@ -811,7 +826,7 @@ class TestResume:
             pause_reason=DeactivationReason.SUBSCRIPTION_LAPSED,
             **limits,
         )
-        mock_repo.update_for_user.return_value = reminder
+        mock_repo.update_for_user.return_value = _reminder_document(id=reminder.id)
 
         assert await scheduler.resume(reminder) is True
 

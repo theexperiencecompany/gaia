@@ -248,13 +248,10 @@ class ReminderScheduler(BaseSchedulerService):
 
         log.info("Updated reminder", reminder_id=reminder_id)
 
-        # If scheduled_at was updated, reschedule the task. ``model_fields_set``
-        # is what the old dict's `"key" in update_data` checked — a field the
-        # caller never touched must not trigger a reschedule.
-        touched = update.model_fields_set
-        if "scheduled_at" in touched and "status" in touched:
-            if update.status == ReminderStatus.SCHEDULED and update.scheduled_at is not None:
-                await self.reschedule_task(reminder_id, new_scheduled_at=update.scheduled_at)
+        # A job is stamped with the time it was armed for and refused at any other, so a
+        # moved reminder with no new job would never fire.
+        if update.scheduled_at is not None and updated.status == ReminderStatus.SCHEDULED:
+            await self.reschedule_task(reminder_id, new_scheduled_at=update.scheduled_at)
 
         return True
 
