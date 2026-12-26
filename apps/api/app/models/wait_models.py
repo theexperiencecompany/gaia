@@ -79,3 +79,5 @@ class QuestionAnsweredPayload(BaseModel):
     conversation_id: str
     question: str
     answer: str
+    #: The user gave it in their own words; False when an event they caused did, and code worded it.
+    in_their_words: bool = False
