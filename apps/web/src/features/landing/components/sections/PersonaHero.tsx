@@ -2,13 +2,13 @@ import { Chip } from "@heroui/react";
 import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 import { PageGaia } from "@/components/shared/PageGaia";
-import type { GaiaPose } from "@/config/gaiaPoses";
+import type { PagePose } from "@/config/livingPoses";
 import GetStartedButton from "../shared/GetStartedButton";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
 interface PersonaHeroProps {
-  readonly pose: GaiaPose;
+  readonly pose: PagePose;
   /** Who the page is for, on the chip above the title. */
   readonly audience: string;
   readonly title: string;
