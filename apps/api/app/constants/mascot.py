@@ -85,6 +85,7 @@ class MascotHeadwear(StrEnum):
     FISHERMAN_BEANIE = "fisherman-beanie"
     BUCKET_HAT = "bucket-hat"
     DAD_CAP = "dad-cap"
+    EXPERIENCE_CAP = "experience-cap"
     BERET = "beret"
     STRAW_HAT = "straw-hat"
     WESTERN_HAT = "western-hat"

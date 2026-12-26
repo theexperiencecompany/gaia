@@ -12,6 +12,7 @@ export const MASCOT_ACCESSORIES: AccessoryLooks = {
     "fisherman-beanie": { label: "Fisherman beanie", layers: ["top"] },
     "bucket-hat": { label: "Bucket hat", layers: ["top"] },
     "dad-cap": { label: "Dad cap", layers: ["top"] },
+    "experience-cap": { label: "Experience cap", layers: ["top"] },
     beret: { label: "Beret", layers: ["top"] },
     "straw-hat": { label: "Straw hat", layers: ["top"] },
     "western-hat": { label: "Western hat", layers: ["top"] },
