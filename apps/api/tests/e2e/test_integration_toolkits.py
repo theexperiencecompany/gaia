@@ -756,23 +756,31 @@ class TestCalendarDaySummary:
         assert result["date"] == "2026-08-10"
         assert result["timezone"] == HOME_TZ
         assert result["busy_hours"] == 1.2  # 30 + 45 minutes
+        standup = {
+            "summary": "Standup",
+            "start_time": "2026-08-10T09:00:00+05:30",
+            "end_time": "2026-08-10T09:30:00+05:30",
+            "calendar_name": "Work",
+        }
+        review = {
+            "summary": "Review",
+            "start_time": "2026-08-10T23:00:00+05:30",
+            "end_time": "2026-08-10T23:45:00+05:30",
+            "calendar_name": "Work",
+        }
+        # The agent gets the ids to act on an event with, the card only its colour.
         assert result["events"] == [
-            {
-                "summary": "Standup",
-                "start_time": "2026-08-10T09:00:00+05:30",
-                "end_time": "2026-08-10T09:30:00+05:30",
-                "calendar_name": "Work",
-                "background_color": "#0b8043",
-            },
-            {
-                "summary": "Review",
-                "start_time": "2026-08-10T23:00:00+05:30",
-                "end_time": "2026-08-10T23:45:00+05:30",
-                "calendar_name": "Work",
-                "background_color": "#0b8043",
-            },
+            {**standup, "id": "standup", "calendar_id": "primary"},
+            {**review, "id": "review", "calendar_id": "primary"},
         ]
-        assert streamed == [{"calendar_fetch_data": result["events"]}]
+        assert streamed == [
+            {
+                "calendar_fetch_data": [
+                    {**standup, "background_color": "#0b8043"},
+                    {**review, "background_color": "#0b8043"},
+                ]
+            }
+        ]
 
     def test_the_next_event_is_one_that_has_not_happened_yet(self, tools):
         tool = tools["GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY"]

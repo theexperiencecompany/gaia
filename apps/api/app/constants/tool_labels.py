@@ -23,6 +23,7 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "GOOGLECALENDAR_CUSTOM_FETCH_EVENTS": "Checking your calendar",
     "GOOGLECALENDAR_CUSTOM_GET_DAY_SUMMARY": "Checking your day",
     "GOOGLECALENDAR_CUSTOM_FIND_EVENT": "Finding the event",
+    "GOOGLECALENDAR_CUSTOM_FIND_FREE_TIME": "Finding free time",
     "GOOGLECALENDAR_CUSTOM_GET_EVENT": "Looking up the event",
     "GOOGLECALENDAR_CUSTOM_CREATE_EVENT": "Adding to your calendar",
     "GOOGLECALENDAR_CUSTOM_PATCH_EVENT": "Updating the event",

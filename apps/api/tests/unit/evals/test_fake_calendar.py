@@ -61,7 +61,7 @@ async def test_gaias_own_read_covers_every_calendar_in_order(user_id: str) -> No
         user_id, "CUSTOM_FETCH_EVENTS", time_min=_at(1, "00:00"), time_max=_at(2, "00:00")
     )
 
-    assert _titles(read["data"]["calendar_fetch_data"]) == [
+    assert _titles(read["data"]["events"]) == [
         "Team standup",
         "Focus time",
         "Design review",

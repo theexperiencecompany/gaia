@@ -45,10 +45,13 @@ Returns:
     {
         "date": "2025-01-15",
         "events": [...],
-        "total_events": N,
         "next_event": {...} or null,
-        "busy_hours": 5.5
+        "busy_hours": 5.5,
+        "calendars_not_read": [...]
     }
+    Each event is as GOOGLECALENDAR_CUSTOM_FETCH_EVENTS returns it. busy_hours leaves out what they
+    declined and what leaves their time free. calendars_not_read is there only when a calendar did
+    not answer: say so, never call the day free.
 """
 
 CUSTOM_LIST_CALENDARS = """
@@ -69,9 +72,8 @@ CALENDAR: FETCH EVENTS
 Fetches events from one or more calendars within an optional time range.
 
 USAGE:
-• "What does my day look like?" → calendar_ids=None (fetches ALL selected calendars)
-• Events from specific calendar → calendar_ids=["calendar_id_here"]
-• Events from primary only → calendar_ids=["primary"]
+• "What does my day look like?", "my dentist appointment" → calendar_ids=None (reads ALL of them)
+• They named one calendar ("my work calendar") → calendar_ids=["calendar_id_here"]
 
 DEFAULT BEHAVIOR: If calendar_ids is None, fetches from ALL user's selected calendars.
 
@@ -79,25 +81,51 @@ Args:
     calendar_ids (List[str]): Optional. Calendar IDs to fetch from. If None, fetches from all selected calendars.
     time_min (str): Optional. Start time filter in ISO format. Defaults to current time.
     time_max (str): Optional. End time filter in ISO format.
-    max_results (int): Maximum events to return (1-250), default 50.
+    max_results (int): Maximum events to return per calendar (1-250), default 30.
 
 Returns:
-    Dict with success status, events list, calendars_fetched, and has_more flag.
+    {"events": [...], "has_more": false, "calendars_not_read": [...]}
+    Each event has its id and calendar_id (what PATCH_EVENT, DELETE_EVENT and GET_EVENT take), title,
+    times and calendar, and where there is something to say: location, your_answer (accepted,
+    tentative, needs_action, declined), organizer, guests with their answers, video_link, notes (cut
+    short; GET_EVENT has the rest), repeats, leaves_time_free.
+    An event they declined is not one they will be at. calendars_not_read is there only when a
+    calendar did not answer: say so, never call the time free.
 """
 
 CUSTOM_FIND_EVENT = """
 CALENDAR: SEARCH/FIND EVENT
 
-Searches for events by text query. Searches event titles, descriptions, and other text fields.
+Searches events by text query: titles, descriptions, places and guests. It looks on their selected
+calendars, and on the others when none of those has a match.
 
 Args:
     query (str): Required. Search query text.
-    calendar_id (str): Calendar ID to search, default "primary".
     time_min (str): Optional. Start time filter in ISO format.
     time_max (str): Optional. End time filter in ISO format.
 
 Returns:
-    Dict with success status, matching events, and count.
+    {"events": [...]}, each as GOOGLECALENDAR_CUSTOM_FETCH_EVENTS returns it.
+"""
+
+CUSTOM_FIND_FREE_TIME = """
+CALENDAR: FIND FREE TIME
+
+Finds when the user is free, over all their selected calendars at once. Declined events and events
+that leave their time free do not count.
+
+USE THIS TOOL for "am I free at 4?", "when can I fit an hour?", "first free slot after 5".
+
+Args:
+    time_min (str): Required. Start of the time to look in (ISO format, their local time).
+    time_max (str): Required. End of the time to look in.
+    minutes (int): The shortest free stretch to return, default 30.
+
+Returns:
+    {"free": [{"start": "...", "end": "..."}], "taken_by": [...], "calendars_not_read": [...]}
+    free is in order and in their time zone; taken_by is what takes the rest, each as
+    GOOGLECALENDAR_CUSTOM_FETCH_EVENTS returns it. calendars_not_read is there only when a calendar
+    was not read to the end: say so, never call the time free.
 """
 
 CUSTOM_GET_EVENT = """
@@ -153,10 +181,11 @@ Args:
     calendar_id (str): Calendar ID, default "primary".
     summary (str): Optional. New title.
     description (str): Optional. New description.
-    start_datetime (str): Optional. New start time (ISO format).
+    start_datetime (str): Optional. New start time (ISO format). Alone, it moves the event and keeps its length;
+        an all-day event given a time becomes 30 minutes, so give its end too.
     end_datetime (str): Optional. New end time (ISO format).
     location (str): Optional. New location.
-    attendees (List[str]): Optional. New attendees list.
+    attendees (List[str]): Optional. Every guest after the change, those already invited included.
     send_updates (str): Notify attendees: 'all', 'externalOnly', 'none'. Default 'all'.
 
 Returns:
