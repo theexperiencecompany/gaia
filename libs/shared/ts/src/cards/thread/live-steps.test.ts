@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineStep, ToolTimeline } from "../../api/generated";
-import { finishedPart, isStepRunning } from "./live-steps";
+import {
+  type ConversationView,
+  DISPLAY_STATE,
+  EMPTY_CONVERSATION_VIEW,
+  type LoadingRow,
+} from "../../conversation";
+import { replyItem, userItem } from "../../conversation/testing";
+import {
+  finishedPart,
+  isAnswering,
+  isStepRunning,
+  withoutFinishedCall,
+} from "./live-steps";
 
 const step = (key: string, data: object, kind = "tool") =>
   ({ key, kind, data }) as unknown as TimelineStep;
@@ -35,5 +47,54 @@ describe("the call under way", () => {
 
   it("is nothing before the first call", () => {
     expect(isStepRunning(timeline())).toBe(false);
+  });
+});
+
+const making = (bubbles: string[], made: ToolTimeline): ConversationView => ({
+  ...EMPTY_CONVERSATION_VIEW,
+  display: DISPLAY_STATE.THINKING,
+  drafts: [
+    {
+      attemptId: "a1",
+      replyId: null,
+      nextIndex: 0,
+      content: { bubbles, timeline: made, follow_up_actions: [] },
+    },
+  ],
+});
+
+describe("the line that says what GAIA does", () => {
+  it("gives way to the answer, but not while a tool still runs beside it", () => {
+    expect(isAnswering(making([" "], timeline()))).toBe(false);
+    expect(isAnswering(making(["Hi"], timeline(searched)))).toBe(true);
+    expect(isAnswering(making(["Hi"], timeline(searched, reading)))).toBe(
+      false,
+    );
+  });
+
+  it("does not come back between the answer landing and the turn's end", () => {
+    const landed = {
+      ...EMPTY_CONVERSATION_VIEW,
+      display: DISPLAY_STATE.THINKING,
+      items: [userItem("m1", 1), replyItem("r1", 2, "Hi", "answered")],
+    };
+    expect(isAnswering(landed)).toBe(true);
+    const asksAgain = {
+      ...landed,
+      items: [...landed.items, userItem("m2", 3)],
+    };
+    expect(isAnswering(asksAgain)).toBe(false);
+  });
+
+  it("stops naming a call once it is over", () => {
+    const row = {
+      visible: true,
+      status: DISPLAY_STATE.WORKING,
+      progress: { message: "Reading" },
+    } as LoadingRow;
+    const running = making([], timeline(searched, reading));
+    expect(withoutFinishedCall(row, running).progress).toBe(row.progress);
+    const over = making([], timeline(searched));
+    expect(withoutFinishedCall(row, over).progress).toBeNull();
   });
 });

@@ -130,6 +130,7 @@ export function GaiaRow({
       }}
       hideAvatar={layout.compact}
       isNewest={layout.isNewest}
+      isWorking={layout.isWorking}
     >
       {shownItem?.kind === SCREEN_ITEM_KIND.NOTICE && (
         <NoticeLinks links={shownItem.links ?? []} />

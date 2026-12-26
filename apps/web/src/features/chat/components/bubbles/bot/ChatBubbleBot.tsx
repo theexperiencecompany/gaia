@@ -1,4 +1,5 @@
 // ChatBubbleBot.tsx
+import { finishedPart } from "@shared/cards/thread/live-steps";
 import { timelineShows } from "@shared/conversation";
 import { type ReactNode, useMemo, useRef } from "react";
 
@@ -24,6 +25,8 @@ export default function ChatBubbleBot(
     hideAvatar?: boolean;
     /** The last message of the chat on screen: the living GAIA is beside it. */
     isNewest?: boolean;
+    /** GAIA says under it what it does now; the call under way is there, not in the list yet. */
+    isWorking?: boolean;
     grouping?: BubbleGrouping;
     children?: ReactNode;
     /** Per-part reveal cadence; see TextBubble. */
@@ -45,12 +48,15 @@ export default function ChatBubbleBot(
     disableActions = false,
     hideAvatar = false,
     isNewest = false,
+    isWorking = false,
     grouping,
     children,
     onRetry,
     isRetrying,
   } = props;
   const partChoreography = resolvePartChoreography(props.partChoreography);
+  const timeline =
+    isWorking && props.timeline ? finishedPart(props.timeline) : props.timeline;
 
   const actionsRef = useRef<HTMLDivElement>(null);
   const { handleMouseOver, handleMouseOut } = useActionsHover(
@@ -64,7 +70,11 @@ export default function ChatBubbleBot(
   const renderedComponent = image_data ? (
     <ImageBubble {...props} image_data={image_data} />
   ) : (
-    <TextBubble {...props} partChoreography={partChoreography} />
+    <TextBubble
+      {...props}
+      timeline={timeline}
+      partChoreography={partChoreography}
+    />
   );
 
   const itShouldShowTextBubble = shouldShowTextBubble(
@@ -90,7 +100,7 @@ export default function ChatBubbleBot(
     imageData: image_data,
     isConvoSystemGenerated,
     systemPurpose,
-    showsTools: !!props.timeline && timelineShows(props.timeline),
+    showsTools: !!timeline && timelineShows(timeline),
     stopped: props.stopped,
     emailProcessingPurpose: SystemPurpose.EMAIL_PROCESSING,
   });
@@ -135,6 +145,8 @@ export default function ChatBubbleBot(
         </div>
       </div>
 
+      {/* The room a footer would take, so the next message is as far off as ever. */}
+      {!showBubbleChrome && !disableActions && <div className="h-8" />}
       {showBubbleChrome && (
         <BotBubbleFooter
           actionsRef={actionsRef}

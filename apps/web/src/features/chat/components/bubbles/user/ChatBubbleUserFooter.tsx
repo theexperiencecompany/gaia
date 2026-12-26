@@ -34,7 +34,7 @@ export function ChatBubbleUserFooter({
   if (queued)
     return (
       <div
-        className={`flex flex-col items-end gap-1 ${hideAvatar ? "pr-1" : "pr-13"} pb-1`}
+        className={`flex h-8 items-center ${hideAvatar ? "pr-1" : "pr-avatar-lane"}`}
       >
         <span className="text-xs text-ink-muted select-none">Queued</span>
       </div>
@@ -45,7 +45,7 @@ export function ChatBubbleUserFooter({
   if (failed)
     return (
       <div
-        className={`flex items-center gap-2 ${hideAvatar ? "pr-1" : "pr-13"} pb-1`}
+        className={`flex min-h-8 items-center gap-2 ${hideAvatar ? "pr-1" : "pr-avatar-lane"}`}
       >
         <span className="text-xs text-ink-muted select-none">
           {SEND_NOT_DELIVERED}
@@ -72,11 +72,11 @@ export function ChatBubbleUserFooter({
   // Actions row below bubble, aligned under content (not avatar)
   return (
     <div
-      className={`flex flex-col items-end gap-1 ${hideAvatar ? "pr-1" : "pr-13"} pb-1 opacity-0 transition-all group-hover:opacity-100`}
+      className={`flex h-8 items-center ${hideAvatar ? "pr-1" : "pr-avatar-lane"} opacity-0 transition-all group-hover:opacity-100`}
     >
       {date && (
         <span
-          className="flex flex-col text-xs text-ink-muted select-text"
+          className="pr-2 text-xs text-ink-muted select-text"
           suppressHydrationWarning
         >
           {formatMessageTime(date)}

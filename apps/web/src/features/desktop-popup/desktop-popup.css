@@ -21,7 +21,7 @@
 }
 
 /* Actions (copy/pin) align to the same right gutter as the bubbles. */
-.compact-chat .pr-13 {
+.compact-chat .pr-avatar-lane {
   padding-right: 0 !important;
 }
 

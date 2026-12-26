@@ -1,12 +1,13 @@
 import { Chip } from "@heroui/react";
 import { Alert01Icon, RedoIcon } from "@icons";
 import { renderToolCard } from "@shared/cards/renderers";
-import { ToolThread } from "@shared/cards/thread/ToolThread";
 import { getEmojiCount, isOnlyEmojis } from "@shared/utils";
 import * as m from "motion/react-m";
 import { useId } from "react";
 import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { useGrownBubble } from "@/features/chat/gaia/growing";
+import { LiveTools } from "@/features/chat/gaia/LiveTools";
 import {
   DEFAULT_PART_CHOREOGRAPHY,
   MESSAGE_BREAK_EASE_OUT_QUART,
@@ -225,7 +226,9 @@ function MarkdownPartBubble({
   disclaimer,
   replyToMessage,
   partTransition,
-}: Readonly<TextPartProps & { part: string }>) {
+  isNewest,
+}: Readonly<TextPartProps & { part: string; isNewest: boolean }>) {
+  const grown = useGrownBubble(isNewest && isFirst);
   const isEmojiOnly = isOnlyEmojis(part);
   const emojiCount = isEmojiOnly ? getEmojiCount(part) : 0;
   const { bubbleClassName, groupedClasses, textClass } =
@@ -239,8 +242,9 @@ function MarkdownPartBubble({
 
   return (
     <m.div
+      ref={grown.ref}
       className={`${bubbleClassName} ${groupedClasses}`}
-      initial={{ opacity: 0, y: 6 }}
+      initial={grown.isGrown ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={partTransition}
     >
@@ -320,8 +324,12 @@ export default function TextBubble({
   onRetry,
   isRetrying,
   partChoreography = DEFAULT_PART_CHOREOGRAPHY,
+  isWorking = false,
+  isNewest = false,
 }: Readonly<ChatBubbleBotProps> & {
   partChoreography?: PartChoreography;
+  isWorking?: boolean;
+  isNewest?: boolean;
 }) {
   const baseId = useId();
 
@@ -344,7 +352,11 @@ export default function TextBubble({
           messageId={message_id}
           resetKey={steps}
         >
-          <ToolThread timeline={timeline} isStreaming={!!loading} />
+          <LiveTools
+            timeline={timeline}
+            isStreaming={!!loading || isWorking}
+            isWorking={isWorking}
+          />
         </ChatItemBoundary>
       )}
 
@@ -423,6 +435,7 @@ export default function TextBubble({
                   ) : (
                     <MarkdownPartBubble
                       key={partKey}
+                      isNewest={isNewest}
                       part={part}
                       isFirst={isFirst}
                       isLast={isLast}

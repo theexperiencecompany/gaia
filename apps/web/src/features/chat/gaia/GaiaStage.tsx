@@ -1,5 +1,6 @@
 "use client";
 
+import { withoutFinishedCall } from "@shared/cards/thread/live-steps";
 import { sendingLoadingRow } from "@shared/conversation";
 import { useChatActivity } from "@shared/mascot/useChatActivity";
 import { type ReactNode, useMemo, useState } from "react";
@@ -8,7 +9,7 @@ import { useLiveConversation } from "@/features/chat/live/liveConversationStore"
 import { Mascot } from "@/features/mascot/components/Mascot";
 import { useMascot } from "@/features/mascot/hooks/useMascot";
 import { useChatStore } from "@/stores/chatStore";
-import { chosenSlot, SLOT_SIZES, SlotsProvider } from "./slots";
+import { chosenSlot, SlotsProvider } from "./slots";
 import type { Slot, Slots } from "./slots.types";
 import { useMovingHost } from "./useMovingHost";
 
@@ -53,7 +54,7 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
   const activity = useChatActivity(
     conversationId,
     view,
-    sendingLoadingRow(view, sends),
+    withoutFinishedCall(sendingLoadingRow(view, sends), view),
   );
   const { slot, host, places } = useStage();
   return (
@@ -64,7 +65,7 @@ export function GaiaStage({ children }: Readonly<{ children: ReactNode }>) {
         createPortal(
           <Mascot
             look={look}
-            size={SLOT_SIZES[slot.name]}
+            size={slot.size}
             isAlive
             activity={slot.act?.activity ?? activity}
             gaze={slot.act?.gaze}

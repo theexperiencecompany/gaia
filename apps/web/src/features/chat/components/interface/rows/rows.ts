@@ -26,6 +26,8 @@ export interface RowLayout {
   isGroupedWithPrev: boolean;
   /** The last row of the chat. */
   isNewest: boolean;
+  /** The line under it says what GAIA does now. */
+  isWorking: boolean;
   suppressForBusy: boolean;
   compact: boolean;
 }

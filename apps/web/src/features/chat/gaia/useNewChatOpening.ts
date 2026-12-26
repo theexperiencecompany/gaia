@@ -14,6 +14,7 @@ import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { api } from "@/lib/api/typed";
 import { useInputText } from "@/stores/composerStore";
 import { caretBeside } from "./caret";
+import { SLOT_SIZES } from "./slots";
 import type { SlotAct } from "./slots.types";
 
 const A_MINUTE_MS = 60_000;
@@ -45,11 +46,19 @@ export function useNewChatOpening(): Opening | null {
   );
 }
 
-/** What GAIA does over the message box: what the moment has it do, until someone writes to it. */
-export function useGreetingAct(
+/** How wide GAIA is in the middle of a new chat: a little larger while someone writes to it, out of the way of the open steps. */
+const SIZES = { hero: SLOT_SIZES.hero, writing: 150, steps: 104 } as const;
+const LOOKS_UP: SlotAct = {
+  activity: { state: "idle", mood: "curious" },
+  gaze: { x: 0, y: -0.7 },
+};
+
+/** What GAIA does on a new chat: what the moment has it do, until someone writes to it or opens the steps above it. */
+export function useNewChatGaia(
   { activity }: Opening,
   inputRef: RefObject<HTMLTextAreaElement | null>,
-): SlotAct {
+  isStepsOpen: boolean,
+): { act: SlotAct; size: number; isWriting: boolean } {
   // GAIA may lag behind the letters; they never wait for it.
   const draft = useDeferredValue(useInputText());
   const [caret, setCaret] = useState(0);
@@ -60,6 +69,11 @@ export function useGreetingAct(
   const rests = useSettling(activity);
   const writing = useWriting(draft, caret, activity);
   // Compared as text: both are made anew on every render.
-  const act = JSON.stringify(writing ?? { activity: rests });
-  return useMemo(() => JSON.parse(act) as SlotAct, [act]);
+  const does = JSON.stringify(
+    writing ?? (isStepsOpen ? LOOKS_UP : { activity: rests }),
+  );
+  const act = useMemo(() => JSON.parse(does) as SlotAct, [does]);
+  const isWriting = draft.length > 0;
+  const place = isStepsOpen ? "steps" : "hero";
+  return { act, size: SIZES[isWriting ? "writing" : place], isWriting };
 }

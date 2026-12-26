@@ -1,4 +1,4 @@
-import type { Suggestion } from "@gaia/shared/mascot/moments";
+import type { Suggestion } from "./moments";
 
 const SHOWN = 3;
 

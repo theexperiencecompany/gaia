@@ -7,8 +7,8 @@ import {
 } from "react";
 import type { Slot, SlotAct, SlotName, Slots } from "./slots.types";
 
-/** Every place GAIA can be in the chat, with how wide its ball is there. */
-export const SLOT_SIZES = { work: 46, hero: 112, reply: 46 } as const;
+/** Every place GAIA can be in the chat, with how wide its ball is there: beside words, as tall as a one-line bubble. */
+export const SLOT_SIZES = { work: 40, hero: 132, reply: 40 } as const;
 
 /** The first of these that is on screen is where GAIA goes; of two alike, the newest. */
 const FIRST_TO_LAST = Object.keys(SLOT_SIZES) as SlotName[];
@@ -25,6 +25,7 @@ export const SlotsProvider = SlotsContext.Provider;
 export function useSlot(
   ref: RefObject<HTMLElement | null>,
   name: SlotName,
+  size: number,
   act: SlotAct | undefined,
 ): boolean {
   const slots = useContext(SlotsContext);
@@ -33,8 +34,8 @@ export function useSlot(
   useLayoutEffect(() => {
     const element = ref.current;
     if (!slots || !element) return;
-    return slots.open({ name, element, act: actRef.current });
-  }, [slots, name, ref]);
+    return slots.open({ name, size, element, act: actRef.current });
+  }, [slots, name, size, ref]);
   useLayoutEffect(() => {
     actRef.current = act;
     if (ref.current) slots?.update(ref.current, act);

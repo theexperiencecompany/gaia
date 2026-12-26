@@ -22,7 +22,7 @@ export interface ChatMoment {
 export interface ChatState {
   id: string;
   name: string;
-  group: "Reply" | "Tools" | "New chat";
+  group: "Reply" | "Layout" | "Tools" | "New chat";
   moments: () => ChatMoment[];
 }
 
@@ -111,7 +111,11 @@ const toolNamed = (name: string): MadeUpTool => {
   if (!tool) throw new Error(`No made-up tool is called ${name}`);
   return tool;
 };
-const DENTIST = ["Search the web", "Maps", "Calendar"].map(toolNamed);
+/** Without the card a calendar puts up, which would be all there is to see. */
+const DENTIST: readonly MadeUpTool[] = [
+  ...["Search the web", "Maps", "Slack"].map(toolNamed),
+  { ...toolNamed("Calendar"), cards: {} },
+];
 
 const using = (tools: readonly MadeUpTool[], ms: number): ChatMoment[] =>
   tools.map((_, index) => ({
@@ -226,6 +230,59 @@ const REPLIES: readonly ChatState[] = [
   },
 ];
 
+const FIVE = [
+  "Search the web",
+  "Maps",
+  "Read email",
+  "Slack",
+  "Notion",
+  "Calendar",
+].map(toolNamed);
+const LONG: MadeUpTool = {
+  ...toolNamed("Read email"),
+  message:
+    "Reading the whole thread with Priya, Sam and the venue about Friday's launch dinner, back to the first message",
+};
+const LONG_ANSWER = [ANSWER, ANSWER, "Want me to book it?"].join("\n\n");
+
+/** What stretches the layout: many tools, long words, long answers. */
+const LAYOUTS: readonly ChatState[] = [
+  {
+    id: "layout-one",
+    name: "One tool done",
+    group: "Layout",
+    moments: () => [{ view: making(DENTIST.slice(0, 2), true) }],
+  },
+  {
+    id: "layout-five",
+    name: "Five tools done",
+    group: "Layout",
+    moments: () => [{ view: making([...FIVE.slice(0, 5), LONG], true) }],
+  },
+  {
+    id: "layout-long",
+    name: "A long line",
+    group: "Layout",
+    moments: () => [{ view: making([LONG], true) }],
+  },
+  {
+    id: "layout-answer",
+    name: "A long answer after five tools",
+    group: "Layout",
+    moments: () => [
+      {
+        view: ended(
+          {
+            timeline: timelineOf(FIVE.slice(0, 5), false),
+            bubbles: LONG_ANSWER.split("\n\n"),
+          },
+          ANSWER,
+        ),
+      },
+    ],
+  },
+];
+
 const TOOL_STATES: readonly ChatState[] = TOOLS.map((tool) => ({
   id: `tool-${tool.name.toLowerCase().replace(/\W+/g, "-")}`,
   name: tool.name,
@@ -299,6 +356,7 @@ const NEW_CHATS: readonly ChatState[] = [
 
 export const CHAT_STATES: readonly ChatState[] = [
   ...REPLIES,
+  ...LAYOUTS,
   ...TOOL_STATES,
   ...NEW_CHATS,
 ];

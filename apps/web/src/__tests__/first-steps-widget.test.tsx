@@ -14,7 +14,7 @@ const setCollapsed = vi.fn();
 const push = vi.fn();
 const appendToInput = vi.fn();
 const track = vi.fn();
-let pathname = "/c";
+let pathname = "/todos";
 
 vi.mock("@/features/first-steps/api/firstStepsApi", () => ({
   firstStepsApi: {
@@ -60,7 +60,7 @@ describe("FirstStepsWidget", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    pathname = "/c";
+    pathname = "/todos";
     fetchFirstSteps.mockResolvedValue(TWO_DONE);
     queryClient = new QueryClient({
       defaultOptions: {

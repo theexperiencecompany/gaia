@@ -8,6 +8,8 @@ export type SlotAct = Pick<Act, "activity"> & Partial<Pick<Act, "gaze">>;
 
 export interface Slot {
   name: SlotName;
+  /** How wide its ball is here. */
+  size: number;
   element: HTMLElement;
   /** What it does here instead of what the conversation has it do. */
   act: SlotAct | undefined;

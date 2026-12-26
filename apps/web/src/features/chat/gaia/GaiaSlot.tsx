@@ -8,16 +8,21 @@ import type { SlotAct, SlotName } from "./slots.types";
 
 interface GaiaSlotProps {
   name: SlotName;
+  size?: number;
   /** Keep its identity between renders. */
   act?: SlotAct;
   className?: string;
 }
 
 /** Room for GAIA. A chat has one living GAIA, which comes here while this is on screen; anywhere else this is a picture of it. */
-export function GaiaSlot({ name, act, className }: Readonly<GaiaSlotProps>) {
+export function GaiaSlot({
+  name,
+  size = SLOT_SIZES[name],
+  act,
+  className,
+}: Readonly<GaiaSlotProps>) {
   const ref = useRef<HTMLDivElement>(null);
-  const isInChat = useSlot(ref, name, act);
-  const size = SLOT_SIZES[name];
+  const isInChat = useSlot(ref, name, size, act);
   return (
     <div
       ref={ref}

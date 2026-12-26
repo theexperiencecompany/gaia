@@ -3,6 +3,8 @@ import { CHAT_STATES, type ChatMoment, type ChatState } from "./states";
 
 /** How long a state that stays is shown when all of them are played. */
 const EACH_MS = 3200;
+/** Long enough to see a suggestion change. */
+const NEW_CHAT_MS = 5000;
 
 const stateFromUrl = (): ChatState =>
   CHAT_STATES.find(
@@ -17,10 +19,18 @@ interface Play {
   run: number;
 }
 
-/** Plays the states: one by itself, or each after the other. */
-export function usePlay() {
+/** Plays the states: one by itself, over and over if it `loops`, or each after the other; a `group` is played through and through. */
+export function usePlay({
+  loops = false,
+  group,
+}: {
+  loops?: boolean;
+  group?: ChatState["group"];
+} = {}) {
   const [play, setPlay] = useState<Play>(() => {
-    const state = stateFromUrl();
+    const state = group
+      ? CHAT_STATES.filter((one) => one.group === group)[0]
+      : stateFromUrl();
     return { state, moments: state.moments(), nth: 0, run: 0 };
   });
   const [playsAll, setPlaysAll] = useState(false);
@@ -28,9 +38,11 @@ export function usePlay() {
   const moment = moments[nth];
 
   const open = (next: ChatState) => {
-    const url = new URL(location.href);
-    url.searchParams.set("state", next.id);
-    history.replaceState(null, "", url);
+    if (!loops) {
+      const url = new URL(location.href);
+      url.searchParams.set("state", next.id);
+      history.replaceState(null, "", url);
+    }
     setPlay(({ run }) => ({
       state: next,
       moments: next.moments(),
@@ -43,18 +55,26 @@ export function usePlay() {
     open(CHAT_STATES[(from + by + CHAT_STATES.length) % CHAT_STATES.length]);
   };
 
+  const nextInGroup = () => {
+    const own = CHAT_STATES.filter((one) => one.group === group);
+    open(own[(own.indexOf(state) + 1) % own.length]);
+  };
+
   useEffect(() => {
     const isLast = nth === moments.length - 1;
-    if (isLast && !playsAll) return;
+    if (isLast && !playsAll && !loops) return;
+    const stays = group ? NEW_CHAT_MS : EACH_MS;
     const timer = setTimeout(
       () => {
-        if (isLast) step(1);
+        if (isLast && group) nextInGroup();
+        else if (isLast && loops) open(state);
+        else if (isLast) step(1);
         else setPlay((now) => ({ ...now, nth: now.nth + 1 }));
       },
-      isLast ? EACH_MS : moment.ms,
+      isLast ? stays : moment.ms,
     );
     return () => clearTimeout(timer);
-  }, [play, playsAll]);
+  }, [play, playsAll, loops, group]);
 
   return {
     ...play,

@@ -494,6 +494,7 @@
 @source "../../../../../../libs/shared/ts/src/mascot/options.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/skinCatalog.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/state.ts";
+@source "../../../../../../libs/shared/ts/src/mascot/suggestionDeck.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/surpriseLook.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/useChatActivity.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/useSettling.ts";
@@ -729,9 +730,12 @@
 @source "../../../features/chat/gaia/GaiaPicture.tsx";
 @source "../../../features/chat/gaia/GaiaSlot.tsx";
 @source "../../../features/chat/gaia/GaiaStage.tsx";
+@source "../../../features/chat/gaia/growing.ts";
+@source "../../../features/chat/gaia/LiveTools.tsx";
 @source "../../../features/chat/gaia/slots.ts";
 @source "../../../features/chat/gaia/useMovingHost.ts";
 @source "../../../features/chat/gaia/useNewChatOpening.ts";
+@source "../../../features/chat/gaia/useSuggestionDeck.ts";
 @source "../../../features/chat/gaia/WorkingRow.tsx";
 @source "../../../features/chat/hooks/useAutosizeTextarea.ts";
 @source "../../../features/chat/hooks/useCalendarEventSelection.ts";
@@ -810,6 +814,7 @@
 @source "../../../features/download/api/desktopApi.ts";
 @source "../../../features/first-steps/api/firstStepsApi.ts";
 @source "../../../features/first-steps/components/FirstStepRow.tsx";
+@source "../../../features/first-steps/components/FirstStepsBar.tsx";
 @source "../../../features/first-steps/components/FirstStepsCard.tsx";
 @source "../../../features/first-steps/components/FirstStepsWidget.tsx";
 @source "../../../features/first-steps/hooks/useFirstStepAction.ts";
@@ -1244,6 +1249,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/thread/HttpRequestTile.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/thread/live-steps.ts";
 @source "../../../../../../libs/shared/ts/src/cards/thread/OutputTruncatedNote.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/thread/step-icon.ts";
 @source "../../../../../../libs/shared/ts/src/cards/thread/StepRow.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/thread/SubagentRow.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/thread/tool-call-display.ts";
@@ -1357,9 +1363,9 @@
 @source "../../../features/chat/components/interface/LazyMarkdownRenderer.ts";
 @source "../../../features/chat/components/interface/LoadingIndicator.tsx";
 @source "../../../features/chat/components/interface/MarkdownRenderer.tsx";
+@source "../../../features/chat/components/interface/NewChatPage.tsx";
 @source "../../../features/chat/components/interface/OpenUIRenderer.tsx";
 @source "../../../features/chat/components/interface/RichContentRenderer.tsx";
-@source "../../../features/chat/components/interface/StarterText.tsx";
 @source "../../../features/chat/components/tools/MCPAppLoading.tsx";
 @source "../../../features/chat/components/tools/MCPAppRenderer.tsx";
 @source "../../../features/chat/components/voice-agent/agent-control-bar.tsx";
@@ -1565,8 +1571,7 @@
 @source "../../../features/chat/components/interface/sections/ChatSection.tsx";
 @source "../../../features/chat/components/interface/sections/ChatSuggestions.tsx";
 @source "../../../features/chat/components/interface/sections/GridSection.tsx";
-@source "../../../features/chat/components/interface/sections/NewChatSection.tsx";
-@source "../../../features/chat/components/interface/sections/starterPrompts.ts";
+@source "../../../features/chat/components/interface/sections/starterIcons.ts";
 @source "../../../features/chat/components/voice-agent/hooks/use-agent-control-bar.ts";
 @source "../../../features/chat/components/voice-agent/hooks/use-publish-permissions.ts";
 @source "../../../features/chat/components/voice-agent/hooks/useConnectionDetails.ts";

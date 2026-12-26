@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { ToolCallEntry } from "../../chat";
 import { BrainIcon, ChevronDown } from "../brand-icons";
 import { surfaceVariants } from "../surface";
+import { STEP_ICON_PX } from "./step-icon";
 import { ToolCallRow } from "./ToolCallRow";
 import type { StepCallbacks } from "./thread.types";
 
@@ -19,10 +20,14 @@ function ThinkingStepRow({
   return (
     <Box className="flex items-stretch gap-2">
       <Box className="flex flex-col items-center self-stretch">
-        <Box className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
-          <BrainIcon width={21} height={21} className="text-ink-faint" />
+        <Box className="min-h-8 min-w-7 flex items-center justify-center shrink-0">
+          <BrainIcon
+            width={STEP_ICON_PX}
+            height={STEP_ICON_PX}
+            className="text-ink-faint"
+          />
         </Box>
-        {!isLast && <Box className="w-px flex-1 bg-control min-h-4" />}
+        {!isLast && <Box className="w-px flex-1 bg-control min-h-2" />}
       </Box>
 
       <Box className="flex-1 min-w-0">

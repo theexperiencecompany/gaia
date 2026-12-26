@@ -208,6 +208,7 @@ interface ChatRowItemProps {
   isGroupedWithNext: boolean;
   isGroupedWithPrev: boolean;
   isNewest: boolean;
+  isWorking: boolean;
   suppressForBusy: boolean;
   compact: boolean;
 }
@@ -223,6 +224,7 @@ function sameRowItem(a: ChatRowItemProps, b: ChatRowItemProps): boolean {
     a.isGroupedWithNext === b.isGroupedWithNext &&
     a.isGroupedWithPrev === b.isGroupedWithPrev &&
     a.isNewest === b.isNewest &&
+    a.isWorking === b.isWorking &&
     a.suppressForBusy === b.suppressForBusy &&
     a.compact === b.compact
   );
@@ -241,6 +243,7 @@ const ChatRowItem = memo(function ChatRowItem({
   isGroupedWithNext,
   isGroupedWithPrev,
   isNewest,
+  isWorking,
   suppressForBusy,
   compact,
 }: ChatRowItemProps) {
@@ -259,6 +262,7 @@ const ChatRowItem = memo(function ChatRowItem({
           isGroupedWithNext,
           isGroupedWithPrev,
           isNewest,
+          isWorking,
           suppressForBusy,
           compact,
         }}
@@ -289,6 +293,8 @@ export default function ChatRenderer({
   const loadingText = useDeferredValue(live.loadingText);
   const progress = useDeferredValue(live.progress);
   const isAnswering = useDeferredValue(live.isAnswering);
+  // Once the answer itself is there to read, GAIA is beside it.
+  const showsLine = isLoading && !compact && !isAnswering;
   const { id: convoIdParam } = useParams<{ id: string }>();
   // While GAIA owes a reply, the newest bubble's follow-ups and action row
   // (they belong to a finished answer) are suppressed; finished turns keep theirs.
@@ -405,16 +411,14 @@ export default function ChatRenderer({
               actions={actions}
               {...grouped}
               isNewest={isNewest}
+              isWorking={isNewest && showsLine}
               suppressForBusy={suppressForBusy}
               compact={compact}
             />
           </MessageScrollerItem>
         );
       })}
-      {/* Once the answer itself is there to read, GAIA is beside it. */}
-      {isLoading && !compact && !isAnswering && (
-        <WorkingRow text={loadingText} />
-      )}
+      {showsLine && <WorkingRow text={loadingText} />}
       {isLoading && compact && (
         <AnimatePresence>
           <LoadingIndicator

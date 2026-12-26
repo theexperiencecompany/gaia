@@ -14,13 +14,15 @@ import { MessageScrollerProvider } from "@/components/ui/message-scroller";
 import type { UserInfo } from "@/features/auth/api/authApi";
 import { CURRENT_USER_QUERY_KEY } from "@/features/auth/hooks/useCurrentUser";
 import { ChatWithMessages } from "@/features/chat/components/interface/layouts/ChatWithMessages";
-import StarterText from "@/features/chat/components/interface/StarterText";
+import { NewChatPage } from "@/features/chat/components/interface/NewChatPage";
 import { GaiaStage } from "@/features/chat/gaia/GaiaStage";
 import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
+import { useIsMobile } from "@/hooks/ui/useMobile";
 import { setThemePreference, useTheme } from "@/lib/theme/theme";
 import { useChatStore } from "@/stores/chatStore";
 import { useComposerTextActions, useInputText } from "@/stores/composerStore";
+import type { FirstStepStatus } from "@/types/features/firstStepsTypes";
 import { CHAT_STATES, type ChatMoment, type ChatState } from "./states";
 import { usePlay } from "./usePlay";
 
@@ -32,7 +34,13 @@ const NO_DROPS = {
   onDragLeave: nothing,
   onDrop: nothing,
 };
-const GROUPS = ["Reply", "Tools", "New chat"] as const;
+const STEPS: readonly FirstStepStatus[] = [
+  { key: "say_hi", done: true },
+  { key: "connect_integration", done: false },
+  { key: "link_platform", done: false },
+  { key: "create_workflow", done: false },
+];
+const GROUPS = ["Reply", "Layout", "Tools", "New chat"] as const;
 
 interface NamedLook {
   label: string;
@@ -89,22 +97,27 @@ function NewChat({
   const { setInputText } = useComposerTextActions();
   useEffect(() => () => setInputText(""), [setInputText]);
   return (
-    <div className="flex h-full flex-col items-center px-6 pt-[16vh]">
-      <StarterText opening={opening} inputRef={inputRef} />
-      <TextArea
-        ref={inputRef}
-        aria-label="Message"
-        placeholder="Write to GAIA, and it looks at what you write"
-        value={text}
-        onChange={(event) => setInputText(event.target.value)}
-        className={inputVariants({ className: "mt-8 w-full max-w-2xl" })}
+    <div className="h-full overflow-y-auto">
+      <NewChatPage
+        opening={opening}
+        inputRef={inputRef}
+        steps={STEPS}
+        composer={
+          <TextArea
+            ref={inputRef}
+            aria-label="Message"
+            placeholder="What can I do for you today?"
+            value={text}
+            onChange={(event) => setInputText(event.target.value)}
+            className={inputVariants({ className: "mx-auto w-full max-w-xl" })}
+          />
+        }
       />
     </div>
   );
 }
 
 function Stage({ moment, run }: Readonly<{ moment: ChatMoment; run: number }>) {
-  useMoment(moment);
   const chatRef = useRef<HTMLDivElement>(null);
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
@@ -154,10 +167,47 @@ function StateList({
   );
 }
 
-/** The real chat with no server behind it: pick a state, or play them all. */
+/** Two chats playing over and over: one under way, and a new one through the day. Nothing to operate. */
+function Playing() {
+  const chat = usePlay({ loops: true });
+  const fresh = usePlay({ loops: true, group: "New chat" });
+  useMoment(chat.moment);
+  const { draft } = fresh.moment;
+  const { setInputText } = useComposerTextActions();
+  useEffect(() => setInputText(draft ?? ""), [draft, setInputText]);
+  const [client] = useState(madeUpClient);
+  useLayoutEffect(() => {
+    wear(client, DEFAULT_MASCOT);
+  }, [client]);
+  return (
+    <QueryClientProvider client={client}>
+      {/* Next's own badge would sit on top of GAIA. */}
+      <style>{"nextjs-portal { display: none }"}</style>
+      <div className="flex h-dvh bg-page text-ink">
+        {[fresh, chat].map(({ moment, run }, side) => (
+          <div key={side === 0 ? "new" : "chat"} className="min-w-0 flex-1">
+            <Stage moment={moment} run={run} />
+          </div>
+        ))}
+      </div>
+    </QueryClientProvider>
+  );
+}
+
+/** The chats by themselves; with a state named in the address, every state and control. */
 export default function MadeUpChat() {
+  const [isPlain] = useState(() => {
+    return !new URLSearchParams(location.search).has("state");
+  });
+  return isPlain ? <Playing /> : <Workbench />;
+}
+
+/** The real chat with no server behind it: pick a state, or play them all. */
+function Workbench() {
   const play = usePlay();
+  useMoment(play.moment);
   const theme = useTheme();
+  const isPhone = useIsMobile();
   const [worn, setWorn] = useState(LOOKS[0]);
   const [client] = useState(madeUpClient);
   useLayoutEffect(() => {
@@ -166,12 +216,14 @@ export default function MadeUpChat() {
   return (
     <QueryClientProvider client={client}>
       <div className="flex h-dvh bg-page text-ink">
-        <aside
-          className="flex shrink-0 flex-col bg-card p-3"
-          style={{ width: 232 }}
-        >
-          <StateList current={play.state} onOpen={play.open} />
-        </aside>
+        {!isPhone && (
+          <aside
+            className="flex shrink-0 flex-col bg-card p-3"
+            style={{ width: 232 }}
+          >
+            <StateList current={play.state} onOpen={play.open} />
+          </aside>
+        )}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-2 p-3">
             <GaiaButton size="sm" variant="tertiary" onPress={play.replay}>

@@ -20,7 +20,7 @@ vi.mock("./caret", () => ({
 
 import { GaiaSlot } from "./GaiaSlot";
 import { GaiaStage } from "./GaiaStage";
-import { useGreetingAct } from "./useNewChatOpening";
+import { useNewChatGaia } from "./useNewChatOpening";
 
 const ASLEEP = {
   greeting: "Still up?",
@@ -34,7 +34,7 @@ function NewChat() {
   const text = useInputText();
   return (
     <>
-      <GaiaSlot name="hero" act={useGreetingAct(ASLEEP, box)} />
+      <GaiaSlot name="hero" act={useNewChatGaia(ASLEEP, box, false).act} />
       <textarea
         ref={box}
         value={text}

@@ -19,8 +19,8 @@ import type { ChatBubbleBotProps } from "@/types/features/chatBubbleTypes";
 
 import FollowUpActions from "./FollowUpActions";
 
-/** A little below the bubble's edge: GAIA is taller than a one-line bubble. */
-const AVATAR_PLACE = "absolute -bottom-0.75 left-0 z-5";
+/** Beside the tail; GAIA is as tall as a one-line bubble. */
+const AVATAR_PLACE = "absolute bottom-0 left-0 z-5";
 
 /** The user's GAIA, pinned to the avatar lane: the living one beside the newest
  *  message, else a still that fades in with the last part of the turn (`delaySeconds`). */
@@ -80,18 +80,18 @@ export function BotBubbleFooter({
   if (disableActions) rowClass = "hidden";
   else if (loading) rowClass = "opacity-0!";
   return (
-    <div className="ml-avatar-lane flex flex-col">
+    <div className="ml-avatar-lane flex min-h-8 flex-col">
       {hasFollowUps && (
         <FollowUpActions actions={follow_up_actions} loading={loading} />
       )}
 
       <div
         ref={actionsRef}
-        className={`flex flex-col transition-all ${rowClass} ${disableActions ? "" : "invisible opacity-0"}`}
+        className={`flex h-8 items-center gap-2 transition-all ${rowClass} ${disableActions ? "" : "invisible opacity-0"}`}
       >
         {date && !disableActions && (
           <span
-            className="flex flex-col p-1 py-2 text-xs text-nowrap text-ink-ghost select-text"
+            className="text-xs text-nowrap text-ink-ghost select-text"
             suppressHydrationWarning
           >
             {formatMessageTime(date)}

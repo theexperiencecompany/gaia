@@ -1,5 +1,8 @@
 import type { ToolProgress } from "@shared/api/generated";
-import { isAnswering } from "@shared/cards/thread/live-steps";
+import {
+  isAnswering,
+  withoutFinishedCall,
+} from "@shared/cards/thread/live-steps";
 import {
   DISPLAY_STATE,
   DISPLAY_STATUS_TEXT,
@@ -55,7 +58,7 @@ export interface LiveLoading {
 /** The loading row: shown whenever GAIA owes the user something. */
 function useLiveLoading(conversationId: string | null): LiveLoading {
   const { view, sends } = useLiveConversation(conversationId);
-  const row = sendingLoadingRow(view, sends);
+  const row = withoutFinishedCall(sendingLoadingRow(view, sends), view);
   const { status } = row;
   // One playful line per thinking phase, not a new one per frame.
   const thinkingText = useMemo(

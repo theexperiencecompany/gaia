@@ -17,12 +17,14 @@ export const FIRST_STEPS_QUERY_KEY = ["first-steps"] as const;
 export const FIRST_STEPS_POLL_INTERVAL_MS = 60_000;
 
 /** Route trees where the floating widget must stay hidden: the onboarding
- * wizard, the dashboard (which shows the full-width card), and settings, whose
- * full-width rows would sit under the panel. */
+ * wizard, the dashboard (which shows the full-width card), settings, whose
+ * full-width rows would sit under the panel, and the chat: a new one has the
+ * steps over GAIA (FirstStepsBar), and in any other the panel covers Send. */
 export const FIRST_STEPS_WIDGET_HIDDEN_ROUTES: readonly string[] = [
   "/onboarding",
   "/dashboard",
   "/settings",
+  "/c",
 ];
 
 /** Under 300ms and ease-out, per the house animation rules. Shared by the

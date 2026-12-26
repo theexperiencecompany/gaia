@@ -3,8 +3,8 @@
 @import "../../../../../libs/shared/ts/src/styles/colors.css";
 
 @theme {
-  /* The room left of a GAIA message for GAIA itself, 46px across. */
-  --spacing-avatar-lane: 58px;
+  /* The room left of a GAIA message: GAIA, 40px across, and a 12px gap. */
+  --spacing-avatar-lane: 52px;
 
   /* Font Family */
   --font-sans: var(--font-inter), system-ui, sans-serif;

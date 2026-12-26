@@ -93,6 +93,8 @@ const failedReply = (id: string, seq: number, retryTarget: string | null) => ({
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
+  // jsdom animates nothing; the answer grows out of the status bubble with this.
+  Element.prototype.animate = vi.fn();
   useLiveConversationStore.setState({ conversations: {} });
   useChatStore.setState({
     activeConversationId: CONVERSATION,
