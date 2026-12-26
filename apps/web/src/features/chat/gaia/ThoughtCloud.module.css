@@ -3,7 +3,7 @@
   --cloud: var(--color-input);
   position: absolute;
   bottom: 90%;
-  left: 88%;
+  left: 78%;
   z-index: 20;
   pointer-events: none;
 }
@@ -22,28 +22,28 @@
 }
 .middle {
   composes: dot;
-  bottom: 5px;
-  left: 6px;
+  bottom: 2px;
+  left: 4px;
   width: 8px;
   height: 8px;
 }
 .large {
   composes: dot;
-  bottom: 13px;
-  left: 14px;
+  bottom: 8px;
+  left: 9px;
   width: 11px;
   height: 11px;
 }
 
 .cloud {
   position: absolute;
-  bottom: 28px;
-  left: 16px;
+  bottom: 25px;
+  left: -10px;
   min-width: 84px;
   padding: 9px 20px;
   border-radius: 999px;
   background: var(--cloud);
-  transform-origin: 10% 120%;
+  transform-origin: 25% 120%;
 }
 
 /* Five round puffs along its edge, placed by share so they spread with the word. */
