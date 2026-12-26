@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.11.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.10.0...desktop-v0.11.0) (2026-12-26)
+
+
+### Features
+
+* **auth:** GAIA's own login card on the web, shared with the desktop app ([#2771](https://github.com/theexperiencecompany/gaia/issues/2771)) ([5ffafdd](https://github.com/theexperiencecompany/gaia/commit/5ffafdd6c962d66550ad73e16af441e5227e3d25))
+* **auth:** GAIA's own login page is the login page, and shows its buttons at once ([#2796](https://github.com/theexperiencecompany/gaia/issues/2796)) ([c396d05](https://github.com/theexperiencecompany/gaia/commit/c396d0563cb38c5feee32e7a726c664f0b482cab))
+* **desktop:** choosing your own server happens on GAIA's sign-in card ([#2797](https://github.com/theexperiencecompany/gaia/issues/2797)) ([5bd070c](https://github.com/theexperiencecompany/gaia/commit/5bd070cfa4093add5683fc3e0931342de0d31f11))
+* **desktop:** GAIA introduces itself on a Mac, and signs people in itself ([#2758](https://github.com/theexperiencecompany/gaia/issues/2758)) ([bb5d55c](https://github.com/theexperiencecompany/gaia/commit/bb5d55c47304a356f8d72b0801dbab42c82c65a5))
+* **desktop:** GAIA is the app icon, and the installer glows ([#2751](https://github.com/theexperiencecompany/gaia/issues/2751)) ([b8b7d6c](https://github.com/theexperiencecompany/gaia/commit/b8b7d6c1cf746dfb572ae5e58e72bdfda9c1a43e))
+* **web:** light mode, on colours named by their job ([#2492](https://github.com/theexperiencecompany/gaia/issues/2492)) ([4487de1](https://github.com/theexperiencecompany/gaia/commit/4487de1c8549d904387aab9acf865c23124ae276))
+
+
+### Bug Fixes
+
+* **auth:** the sign-in card wears GAIA's own typeface again ([#2856](https://github.com/theexperiencecompany/gaia/issues/2856)) ([08eca3b](https://github.com/theexperiencecompany/gaia/commit/08eca3ba46780f974d8807c04d60bb2165028eaa))
+* **desktop:** sign-in, updates, pairing and server addresses hold ([#2541](https://github.com/theexperiencecompany/gaia/issues/2541)) ([7876ad0](https://github.com/theexperiencecompany/gaia/commit/7876ad098be4d657571be991f74b6562791bd09a))
+* **security:** close an internal-network hole, and clear what fails the SonarCloud gate ([#2628](https://github.com/theexperiencecompany/gaia/issues/2628)) ([5048dbe](https://github.com/theexperiencecompany/gaia/commit/5048dbe50f0d43ed4d99796a8920a39e5a472f26))
+* **security:** harden auth, sandboxes, SSRF and secret handling ([#2280](https://github.com/theexperiencecompany/gaia/issues/2280)) ([b7575e5](https://github.com/theexperiencecompany/gaia/commit/b7575e595edf6f2cd366ea65575b2fb8b6f1d527))
+
+
+### Performance Improvements
+
+* **auth:** GAIA's animation player is half the download ([#2827](https://github.com/theexperiencecompany/gaia/issues/2827)) ([0ae908e](https://github.com/theexperiencecompany/gaia/commit/0ae908e1d7da38a579347768af001f774dd84a68))
+
 ## [0.10.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.9.0...desktop-v0.10.0) (2026-12-08)
 
 
