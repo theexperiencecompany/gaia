@@ -21,6 +21,7 @@ from app.models.connector_credentials import (
     KeyCredential,
 )
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
+from app.services.mcp import credential_cipher
 from app.services.mcp.connector_credential_store import ConnectorCredentialStore
 from app.services.mcp.credential_cipher import (
     CredentialColumn,
@@ -43,6 +44,12 @@ AUTHORIZE = CredentialPurpose.AUTHORIZE
 CLIENT_SECRET = "dcr-real-postgres-client-secret-4242"
 
 pytestmark = pytest.mark.usefixtures("pg_engine", "credential_key")
+
+
+@pytest.fixture(autouse=True)
+def every_column_sealed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Write what the next release writes; tests/unit/services/mcp prove the one-release format before it."""
+    monkeypatch.setattr(credential_cipher, "READ_BY_PREVIOUS_RELEASE", frozenset())
 
 
 async def _raw(engine: AsyncEngine, user_id: str, integration_id: str) -> dict[str, Any]:
@@ -272,8 +279,10 @@ async def test_a_dcr_client_secret_is_sealed_at_rest_and_opens_only_in_its_own_r
     await _set(pg_engine, user_id, "linear", CredentialColumn.CLIENT_REGISTRATION, notion)
     async with captured_wide_event() as event:
         with pytest.raises(CredentialUnreadableError):
-            await store.get("linear", AUTHORIZE)
-    assert [a["outcome"] for a in _audits(event)] == [UnreadableReason.REJECTED]
+            await store.get("linear", CredentialPurpose.REFRESH)
+        # A new sign-in registers a client of its own instead.
+        assert await store.get("linear", AUTHORIZE) is None
+    assert [a["outcome"] for a in _audits(event)] == [UnreadableReason.REJECTED] * 2
     linear = await _raw(pg_engine, user_id, "linear")
     assert (linear["status"], linear["client_registration"]) == ("pending", notion)
 
