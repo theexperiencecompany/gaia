@@ -126,12 +126,15 @@ export function useLivingMascot(
     living
       ?.dress(lookRef.current)
       .then((isDressed) => {
-        if (isDressed) setIsReady(true);
+        // Otherwise a look picked since is on its way, and finishes the turn itself.
+        if (!isDressed) return;
+        setIsReady(true);
+        living.finishTurn();
       })
-      .catch((error: unknown) =>
-        console.error("[mascot] a look did not load", error),
-      )
-      .finally(living.finishTurn);
+      .catch((error: unknown) => {
+        living.finishTurn();
+        console.error("[mascot] a look did not load", error);
+      });
   }, [living, key]);
 
   useEffect(() => {
