@@ -96,6 +96,7 @@ SCRIPTED_HAND_OFF_ARGS: dict[str, Any] = {
     "desired_outcome": "the scripted directives run",
     "time_horizon": "one_shot",
     "ack": "On it.",
+    "integration_ids": [],
 }
 # The bigtool executor binds tools at inference: when a scripted tool is not yet
 # bound, the stub first emits retrieve_tools(exact_tool_names=[name]) so the

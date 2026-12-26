@@ -44,7 +44,6 @@ from app.constants.llm import HISTORY_FOLD_LABEL
 from app.constants.llm_ledger import LlmStep
 from app.constants.summarization import (
     PREPARED_FOLD_TTL_SECONDS,
-    WORKER_FOLD_KEEP_TOKENS,
     WORKER_FOLD_PREPARE_TOKENS,
     WORKER_FOLD_TRIGGER_TOKENS,
     WORKER_SUMMARY_APPEND_MAX_TOKENS,
@@ -62,11 +61,16 @@ class Summarizer(BaseChatModel):
     """Answers each summary call with its number, after whatever before_reply waits for."""
 
     _prompts: list[str] = PrivateAttr(default_factory=list)
+    _system_prompts: list[str] = PrivateAttr(default_factory=list)
     _before_reply: Callable[[int], Awaitable[None]] | None = PrivateAttr(default=None)
 
     @property
     def prompts(self) -> list[str]:
         return self._prompts
+
+    @property
+    def system_prompts(self) -> list[str]:
+        return self._system_prompts
 
     def before_reply(self, wait: Callable[[int], Awaitable[None]]) -> None:
         self._before_reply = wait
@@ -79,7 +83,8 @@ class Summarizer(BaseChatModel):
         raise NotImplementedError
 
     async def _agenerate(self, messages: list[BaseMessage], *_: Any, **__: Any) -> ChatResult:
-        self._prompts.append(str(messages[0].content))
+        self._system_prompts.append(str(messages[0].content) if len(messages) > 1 else "")
+        self._prompts.append(str(messages[-1].content))
         number = len(self._prompts)
         if self._before_reply is not None:
             await self._before_reply(number)
@@ -449,7 +454,8 @@ async def test_a_summary_past_the_cap_is_rewritten_whole(append_up_to: int | Non
     last = str(next(m for m in folds[-1] if is_conversation_summary(m)).content)
     assert last.count("SUMMARY") == 1
     sent = model.prompts[1]
-    assert sent.rindex("<messages>") > sent.rindex("Reply with the summary only.")
+    assert "Reply with the summary only." in model.system_prompts[1]
+    assert "<messages>" in sent
     assert "<recorded>\n" not in sent
     assert "SUMMARY 1" in sent[sent.rindex("<progress>") :]
 
@@ -619,4 +625,5 @@ def test_workers_prepare_a_keep_ahead_of_the_trigger_and_comms_never_does() -> N
         ),
         "comms_agent": ("comms_agent", None, None),
     }
-    assert WORKER_FOLD_PREPARE_TOKENS + WORKER_FOLD_KEEP_TOKENS == WORKER_FOLD_TRIGGER_TOKENS
+    assert WORKER_FOLD_PREPARE_TOKENS == 42_000
+    assert WORKER_FOLD_PREPARE_TOKENS < WORKER_FOLD_TRIGGER_TOKENS

@@ -32,6 +32,7 @@ from langchain_core.messages import (
     HumanMessage,
     MessageLikeRepresentation,
     RemoveMessage,
+    SystemMessage,
     ToolCall,
     ToolMessage,
     get_buffer_string,
@@ -60,7 +61,7 @@ from app.agents.middleware.prepared_folds import PreparedFold, PreparedFolds
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.tools.todo_tools import format_work_list
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
-from app.constants.llm import HISTORY_FOLD_LABEL
+from app.constants.llm import HISTORY_FOLD_LABEL, REASONING_FIELD_ID
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -69,10 +70,7 @@ from app.services.storage import JuiceFSUnavailable, write_session_file
 from app.utils.background_tasks import spawn_background_task
 from shared.py.wide_events import log
 
-# The {messages} placeholder is filled with the folded messages (XML): older
-# conversation in <messages>, then, when a long run folds its own finished steps,
-# those steps in <progress>. The request being worked on is never folded.
-CONVERSATION_SUMMARY_PROMPT = """You are condensing part of a conversation between a user and GAIA, their personal assistant, so it fits in memory. What you write replaces the messages below, so anything you leave out is gone.
+CONVERSATION_SUMMARY_INSTRUCTIONS = """You are condensing part of a conversation between a user and GAIA, their personal assistant, so it fits in memory. What you write replaces the messages below, so anything you leave out is gone.
 
 <recorded>, when present, is the record already written of everything before these messages. It stays word for word right above what you write, so never repeat or rewrite it: write only what the messages after it add, and where they correct it, state the correction.
 <request>, when present, is what GAIA is working on right now, for you to judge what the work still needs. Do not answer it or repeat it.
@@ -97,9 +95,12 @@ Rules:
 - Keep specifics exact. Drop small talk and repetition.
 - Write it the way a sharp person takes notes: short, direct sentences or a flat list, plain words, no filler.
 
-Reply with the summary only.
+Reply with the summary only."""
 
-{messages}"""
+# The {messages} placeholder is filled with the folded messages (XML): older
+# conversation in <messages>, then, when a long run folds its own finished steps,
+# those steps in <progress>. The request being worked on is never folded.
+CONVERSATION_SUMMARY_PROMPT = f"{CONVERSATION_SUMMARY_INSTRUCTIONS}\n\n{{messages}}"
 
 
 #: Shown with a summary of a run's own steps, which may have been written before the latest of them.
@@ -568,15 +569,25 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             folded = folded._replace(
                 older=_without_summary(folded.older), progress=_without_summary(folded.progress)
             )
-        prompt = self.summary_prompt.format(messages=_render_folded(folded, recorded))
+        prompt = [
+            SystemMessage(content=CONVERSATION_SUMMARY_INSTRUCTIONS),
+            HumanMessage(content=_render_folded(folded, recorded)),
+        ]
         try:
             # One attempt: a failed fold keeps the history and the next call folds again.
+            # Low reasoning avoids spending thousands of thinking tokens summarizing past work.
             response = cast(
                 "AIMessage",
                 await ainvoke_llm(
                     self.model,
                     prompt,
-                    config=merge_configs(config, {"metadata": {"lc_source": SUMMARY_SOURCE}}),
+                    config=merge_configs(
+                        config,
+                        {
+                            "metadata": {"lc_source": SUMMARY_SOURCE},
+                            "configurable": {REASONING_FIELD_ID: {"effort": "low"}},
+                        },
+                    ),
                     label=HISTORY_FOLD_LABEL,
                     options=LLMInvokeOptions(max_attempts=1),
                 ),

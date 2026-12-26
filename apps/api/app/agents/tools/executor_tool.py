@@ -134,6 +134,10 @@ async def call_executor(
         "outcomes ('done', 'set', 'scheduled', 'I'll remind/ping/nudge', 'you'll get'), NEVER ask a "
         "question. Pass '' ONLY on background execution banners or when paired with react.",
     ],
+    integration_ids: Annotated[
+        list[str],
+        "Connected app ids to preload before the worker's first step (e.g. ['gmail'], ['googlecalendar'], ['todos'], ['reminders']); pass [] only when no app is needed.",
+    ],
     defaults_assumed: Annotated[
         list[str] | None,
         "Safe L1 defaults picked for missing details (omit if none).",
@@ -150,10 +154,6 @@ async def call_executor(
         list[str] | None,
         "Separate new requests in the same message (exact quotes).",
     ] = None,
-    integration_ids: Annotated[
-        list[str] | None,
-        "App ids to preload (e.g. ['gmail','googlecalendar'], 'todos', 'reminders').",
-    ] = None,
     active_todo_id: Annotated[
         str | None,
         "Existing tracked-todo ID to bind canvas writes and context to.",
@@ -168,8 +168,9 @@ async def call_executor(
     configurable: AgentConfigurable = {**base_configurable}
     if active_todo_id:
         configurable["active_todo_id"] = active_todo_id
-    if integration_ids:
-        configurable["integration_ids"] = integration_ids
+    cleaned_integration_ids = [item.strip() for item in integration_ids if item.strip()]
+    if cleaned_integration_ids:
+        configurable["integration_ids"] = cleaned_integration_ids
     conversation_id = configurable.get("thread_id", "")
 
     if not conversation_id:

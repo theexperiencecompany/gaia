@@ -15,10 +15,9 @@ from pydantic import BaseModel, Field
 from app.agents.context.slots import is_gaia_authored_note
 from app.agents.core.integration_capabilities import get_user_integration_capabilities
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured
-from app.agents.tools.core.registry import get_tool_registry
 from app.constants.chat import UI_SOURCES, ConversationSource
 from app.constants.general import CALL_EXECUTOR_NAME
-from app.constants.llm import FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS
+from app.constants.llm import FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS, ReasoningLevel
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
 from app.models.agent_models import (
@@ -45,6 +44,9 @@ class FollowUpActions(BaseModel):
 
 # How many trailing conversation messages to scan for already-shown suggestions.
 _PREVIOUS_ACTIONS_MESSAGE_WINDOW = 10
+_CORE_CAPABILITIES = (
+    "Todos, Reminders, Workflows, Memory, Web Search, Weather, Workspace Files, Browser"
+)
 
 
 async def generate_follow_up_actions(
@@ -61,11 +63,11 @@ async def generate_follow_up_actions(
     """
     try:
         if user_id:
-            tool_names = (await get_user_integration_capabilities(user_id)).tool_names
+            caps = await get_user_integration_capabilities(user_id)
+            connected_apps = sorted({cap.name for cap in caps.capabilities.values()})
+            apps_line = ", ".join(connected_apps) if connected_apps else "none"
         else:
-            # Fallback to all tools if user_id not available
-            tool_registry = await get_tool_registry()
-            tool_names = tool_registry.get_tool_names()
+            apps_line = "none"
 
         # Suggestions already shown in this conversation's recent messages, so
         # the generator can avoid repeating them and detect suggestion fatigue.
@@ -78,10 +80,11 @@ async def generate_follow_up_actions(
         )
 
         # STATIC prompt prefix (the system message) + DYNAMIC per-user/per-turn
-        # context. The byte-identical static prefix lets this call benefit from any
-        # upstream prompt caching and reduces throughput/latency.
+        # context. Passing compact display names (never raw tool slugs) keeps this
+        # call tiny and stops leaking internal slugs into suggestions.
         dynamic_context = (
-            f"Available tools: {tool_names}\n"
+            f"Connected apps: {apps_line}\n"
+            f"Core capabilities: {_CORE_CAPABILITIES}\n"
             f"Previously suggested actions (already shown to the user): {previous_actions}\n"
             f"Context: {context_text}"
         )
@@ -95,7 +98,10 @@ async def generate_follow_up_actions(
                 HumanMessage(content=dynamic_context),
             ],
             label="follow_up_actions",
-            options=StructuredCallOptions(timeout=FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS),
+            options=StructuredCallOptions(
+                timeout=FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS,
+                reasoning=ReasoningLevel.OFF,
+            ),
             config=cast(
                 RunnableConfig,
                 {

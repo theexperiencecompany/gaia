@@ -4,9 +4,9 @@
 WORKER_FOLD_TRIGGER_TOKENS = 48_000
 # History a worker keeps word for word after a fold.
 WORKER_FOLD_KEEP_TOKENS = 16_000
-# History at which a worker starts summarizing in the background. What arrives between
-# here and the trigger is the kept tail, so the fold takes what an inline one would.
-WORKER_FOLD_PREPARE_TOKENS = WORKER_FOLD_TRIGGER_TOKENS - WORKER_FOLD_KEEP_TOKENS
+# History at which a worker starts summarizing in the background. Set close to the
+# trigger so runs finishing between 32k and 42k do not pay a wasted speculative fold.
+WORKER_FOLD_PREPARE_TOKENS = 42_000
 # Up to this size a worker's summary is only added to: the model writes what is new and
 # the rest stays word for word. Past it the next fold rewrites it whole, shorter.
 WORKER_SUMMARY_APPEND_MAX_TOKENS = 8_000

@@ -262,6 +262,7 @@ SCRIPTED_HANDOFF_DEFAULTS: dict[str, Any] = {
     "desired_outcome": "scripted e2e outcome",
     "time_horizon": "one_shot",
     "ack": "On it.",
+    "integration_ids": [],
     # The handle of the message a scripted turn hands off; a run outside the step closes nothing.
     "for_messages": [1],
 }

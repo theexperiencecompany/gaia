@@ -635,9 +635,13 @@ async def test_the_summary_call_streams_silent_and_the_reply_does_not() -> None:
 
 class _RecordingModel(GenericFakeChatModel):
     prompts: list[str] = Field(default_factory=list)
+    system_prompts: list[str] = Field(default_factory=list)
     call_metadata: list[dict[str, Any]] = Field(default_factory=list)
+    call_configurable: list[dict[str, Any]] = Field(default_factory=list)
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        if len(messages) > 1 and messages[0].type == "system":
+            self.system_prompts.append(str(messages[0].content))
         self.prompts.append(str(messages[-1].content))
         return super()._generate(messages, *args, **kwargs)
 
@@ -650,6 +654,7 @@ class _RecordingModel(GenericFakeChatModel):
         **kwargs: Any,
     ) -> AIMessage:
         self.call_metadata.append(dict((config or {}).get("metadata") or {}))
+        self.call_configurable.append(dict((config or {}).get("configurable") or {}))
         return await super().ainvoke(input, config, stop=stop, **kwargs)
 
 
@@ -822,15 +827,19 @@ async def test_the_summary_is_a_record_of_the_past_not_a_plan() -> None:
     await mw.afold({"messages": _humans(6)}, _config())
 
     prompt = model.prompts[0]
+    instructions = model.system_prompts[0]
     # The XML buffer keeps a message that literally says "Human:" from forging
     # a role boundary, and marks the call as summary output so the next fold
     # can recognise it (is_conversation_summary reads lc_source).
     assert '<message type="human">m0</message>' in prompt
-    assert prompt.startswith("You are condensing part of a conversation between a user and GAIA")
+    assert instructions.startswith(
+        "You are condensing part of a conversation between a user and GAIA"
+    )
     assert prompt.endswith("</messages>")
     assert model.call_metadata[0]["lc_source"] == SUMMARY_SOURCE
+    assert model.call_configurable[0]["reasoning"] == {"effort": "low"}
     for task_framing in ("SESSION INTENT", "NEXT STEPS", "What should you do next"):
-        assert task_framing not in prompt
+        assert task_framing not in instructions
     assert (
         "\u2014" not in CONVERSATION_SUMMARY_PROMPT and "\u2013" not in CONVERSATION_SUMMARY_PROMPT
     )
@@ -912,9 +921,10 @@ def _folded_part(prompt: str) -> str:
 def _section(prompt: str, tag: str) -> str:
     """Return the rendered <tag> section of a summary prompt, or "" when it has none."""
     # On their own lines: the prompt's instructions also name the tags inline.
-    start = prompt.find(f"\n<{tag}>\n")
-    end = prompt.find(f"\n</{tag}>")
-    return prompt[start:end] if start != -1 and end != -1 else ""
+    wrapped = f"\n{prompt}"
+    start = wrapped.find(f"\n<{tag}>\n")
+    end = wrapped.find(f"\n</{tag}>")
+    return wrapped[start:end] if start != -1 and end != -1 else ""
 
 
 async def test_a_long_running_turns_folded_steps_reach_the_summarizer_as_progress() -> None:

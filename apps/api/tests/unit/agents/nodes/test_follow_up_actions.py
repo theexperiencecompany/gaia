@@ -19,6 +19,7 @@ from app.agents.core.nodes.follow_up_actions_node import (
     generate_follow_up_actions,
 )
 from app.constants.general import CALL_EXECUTOR_NAME
+from app.constants.llm import ReasoningLevel
 from app.constants.log_tags import LogTag
 from app.models import integration_models
 from app.override.langgraph_bigtool.utils import State
@@ -343,7 +344,15 @@ class TestFollowUpActionsNode:
                 "app.agents.core.nodes.follow_up_actions_node.get_user_integration_capabilities",
                 new=AsyncMock(
                     return_value=integration_models.UserIntegrationCapabilities(
-                        tool_names=["xyztest_invoice_tool", "xyztest_sms_tool"]
+                        tool_names=["GMAIL_FETCH_MESSAGES", "SLACK_POST_MESSAGE"] * 250,
+                        capabilities={
+                            "slack": integration_models.IntegrationCapability(
+                                name="Slack", tools=[]
+                            ),
+                            "gmail": integration_models.IntegrationCapability(
+                                name="Gmail", tools=[]
+                            ),
+                        },
                     )
                 ),
             ) as capabilities,
@@ -359,7 +368,7 @@ class TestFollowUpActionsNode:
         assert {"main_response_complete": True} in written_values
         assert {"follow_up_actions": suggested_actions} in written_values
 
-        # [static_system, dynamic_human]: tool names live in the HumanMessage so the
+        # [static_system, dynamic_human]: display names live in the HumanMessage so the
         # static system prefix stays byte-identical across users and tool_choice="auto"
         # fires reliably on providers that return empty replies on [System, System].
         assert len(captured_llm_inputs) == 1
@@ -368,12 +377,15 @@ class TestFollowUpActionsNode:
         assert isinstance(msgs[0], SystemMessage)
         assert isinstance(msgs[1], HumanMessage)
         dynamic_context = msgs[1].content
-        assert "xyztest_invoice_tool" in dynamic_context
-        assert "xyztest_sms_tool" in dynamic_context
+        assert "Connected apps: Gmail, Slack\n" in dynamic_context
+        assert "Core capabilities: " in dynamic_context
+        assert "GMAIL_FETCH_MESSAGES" not in dynamic_context
+        assert "SLACK_POST_MESSAGE" not in dynamic_context
+        assert len(dynamic_context.split("\nContext: ", 1)[0]) < 220
         assert msgs[0].content == SUGGEST_FOLLOW_UP_ACTIONS
 
     @pytest.mark.asyncio
-    async def test_happy_path_no_user_id_falls_back_to_tool_registry(self):
+    async def test_happy_path_no_user_id_uses_core_capabilities_and_disables_reasoning(self):
         messages = [
             HumanMessage(content="What can you do?"),
             AIMessage(content="I can help with many tasks."),
@@ -384,33 +396,24 @@ class TestFollowUpActionsNode:
         store = _make_store()
 
         suggested_actions = ["Search the web", "Set a reminder"]
-        follow_up = FollowUpActions(actions=suggested_actions)
-
-        written_values = []
-        mock_writer = MagicMock(side_effect=written_values.append)
-
-        mock_registry = MagicMock()
-        mock_registry.get_tool_names.return_value = ["web_search", "reminder"]
+        llm = AsyncMock(return_value=FollowUpActions(actions=suggested_actions))
 
         with (
             patch(
                 "app.agents.core.nodes.follow_up_actions_node.current_stream_writer",
-                return_value=mock_writer,
-            ),
-            patch(
-                "app.agents.core.nodes.follow_up_actions_node.get_tool_registry",
-                new=AsyncMock(return_value=mock_registry),
+                return_value=MagicMock(side_effect=[].append),
             ),
             patch(
                 "app.agents.core.nodes.follow_up_actions_node.ainvoke_structured",
-                new=AsyncMock(return_value=follow_up),
+                new=llm,
             ),
         ):
             result = await follow_up_actions_node(state, config, store)
 
         assert result is state
-        mock_registry.get_tool_names.assert_called_once()
-        assert {"follow_up_actions": suggested_actions} in written_values
+        dynamic_context = last_await(llm).args[1][1].content
+        assert dynamic_context.startswith("Connected apps: none\nCore capabilities: ")
+        assert last_await(llm).kwargs["options"].reasoning is ReasoningLevel.OFF
 
     @pytest.mark.asyncio
     async def test_uses_last_4_messages_when_history_exceeds_4(self):
@@ -582,16 +585,6 @@ class TestGenerateFollowUpActionsNeverRaises:
         (error,) = [e for e in event["errors"] if e.get("error") == "capabilities down"]
         assert error["user_id"] == "user-123"
         assert error["error_type"] == "RuntimeError"
-
-    @pytest.mark.regression
-    async def test_a_failing_registry_fallback_yields_no_actions(self) -> None:
-        with patch(
-            f"{NODE}.get_tool_registry", new=AsyncMock(side_effect=RuntimeError("no registry"))
-        ):
-            assert (
-                await generate_follow_up_actions("ctx", None, _make_config(), conversation_id=None)
-                == []
-            )
 
     async def test_an_llm_failure_is_logged_as_an_error(self) -> None:
         with (
@@ -766,7 +759,12 @@ class TestPreviousActionsContext:
                 f"{NODE}.get_user_integration_capabilities",
                 new=AsyncMock(
                     return_value=integration_models.UserIntegrationCapabilities(
-                        tool_names=["mail_tool"]
+                        tool_names=["GMAIL_RAW_SLUG"],
+                        capabilities={
+                            "gmail": integration_models.IntegrationCapability(
+                                name="Gmail", tools=[]
+                            )
+                        },
                     )
                 ),
             ),
@@ -780,11 +778,13 @@ class TestPreviousActionsContext:
         previous_actions_lookup.assert_awaited_once_with("user-123", "conv-abc", window=10)
         dynamic_context = last_await(llm).args[1][1].content
         assert dynamic_context.startswith(
-            "Available tools: ['mail_tool']\n"
+            "Connected apps: Gmail\n"
+            "Core capabilities: Todos, Reminders, Workflows, Memory, Web Search, Weather, Workspace Files, Browser\n"
             "Previously suggested actions (already shown to the user): "
             "['Book the room', 'Invite Sam']\n"
             "Context: "
         )
+        assert "GMAIL_RAW_SLUG" not in dynamic_context
 
     @pytest.mark.parametrize(
         ("user_id", "conversation_id"), [("user-123", None), (None, "conv-abc")]
@@ -798,7 +798,6 @@ class TestPreviousActionsContext:
                 f"{NODE}.get_user_integration_capabilities",
                 new=AsyncMock(return_value=integration_models.UserIntegrationCapabilities()),
             ),
-            patch(f"{NODE}.get_tool_registry", new=AsyncMock(return_value=MagicMock())),
             patch(f"{NODE}.ainvoke_structured", new=llm),
         ):
             actions = await generate_follow_up_actions(
