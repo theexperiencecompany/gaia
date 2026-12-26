@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 from app.constants.tasks import TaskNeed
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.task_ask_models import LinkAnswer
 from app.models.task_models import TaskAsk
 from app.schemas.tasks import (
-    LinkAnswer,
     LinkAnswerRequest,
     TaskDecideRequest,
     TaskResponse,
@@ -37,10 +37,15 @@ async def answer_card(
     """
     now = datetime.now(UTC)
     if request.answer is LinkAnswer.UNDO:
-        await _undo(user_id, task_id)
+        await _undo(user_id, task_id, timezone)
         return False
     ask = (await asks_of(user_id, now)).get(task_id)
     if ask is None:
+        if request.answer is LinkAnswer.YES and await task_ask_repository.is_going_out(
+            user_id, task_id
+        ):
+            # A second press of the same button is the same yes.
+            return False
         await _about_a_watch(user_id, task_id, request, timezone)
         return False
     match request.answer:
@@ -70,6 +75,10 @@ async def _switch_off(user_id: str, task_id: str, timezone: str) -> None:
     await writing.update_task(user_id, task_id, TaskUpdateRequest(is_paused=True), timezone)
 
 
+async def _switch_on(user_id: str, task_id: str, timezone: str) -> None:
+    await writing.update_task(user_id, task_id, TaskUpdateRequest(is_paused=False), timezone)
+
+
 async def _about_a_watch(
     user_id: str, task_id: str, request: LinkAnswerRequest, timezone: str
 ) -> None:
@@ -87,8 +96,11 @@ async def _about_a_watch(
 
 
 @unit_of_work
-async def _undo(user_id: str, task_id: str) -> None:
-    if await task_ask_repository.is_going_out(user_id, task_id):
+async def _undo(user_id: str, task_id: str, timezone: str) -> None:
+    """Take back the answer that is held, or go on with the task it switched off."""
+    if (await reading.require_task(user_id, task_id)).paused_at is not None:
+        await _switch_on(user_id, task_id, timezone)
+    elif await task_ask_repository.is_going_out(user_id, task_id):
         await sending.take_back(user_id, task_id)
     elif not await talking.take_back(user_id, task_id):
         await allowing.take_back(user_id, task_id)

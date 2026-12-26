@@ -14,18 +14,9 @@ import { GaiaSays } from "@/features/tasks/components/asks/GaiaSays";
 import { MailCounts } from "@/features/tasks/components/asks/MailCounts";
 import { Story } from "@/features/tasks/components/asks/Story";
 import { TaskSettings } from "@/features/tasks/components/page/TaskSettings";
-import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
+import { useAsk } from "@/features/tasks/hooks/useAsk";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
-import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
 import { useTaskPage } from "@/features/tasks/hooks/useTaskPage";
-import {
-  canWait,
-  denyButton,
-  isAboutStart,
-  mainButton,
-} from "@/features/tasks/model/askButtons";
-import { keyOf } from "@/features/tasks/model/askEdits";
 import { dueWords, wordsOf } from "@/features/tasks/model/askModel";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { storyOf } from "@/features/tasks/model/askStory";
@@ -52,19 +43,15 @@ export function AskPage({
   const page = useTaskPage(task, onClose);
   const [isSettings, setIsSettings] = useState(false);
   const [isWhenOpen, setIsWhenOpen] = useState(false);
-  /** What is put right in its settings is put right here, without leaving the page. */
-  const onFix = () => {
-    setIsSettings(true);
-    setIsWhenOpen(isAboutStart(task));
-  };
-  const kept = useKeptEdits(keyOf(task));
-  const answer = useAskAnswer(
-    task,
-    kept,
-    place.onNext ?? place.onBack ?? onClose,
-  );
-  const edits = useAskEdits(kept, answer.rewrite);
-  const main = mainButton(task, answer, edits.made, onFix);
+  const answering = useAsk(task, {
+    onAnswered: place.onNext ?? place.onBack ?? onClose,
+    // What is put right in its settings is put right here, without leaving the page.
+    onSettings: (part) => {
+      setIsSettings(true);
+      setIsWhenOpen(part === "start");
+    },
+  });
+  const { main } = answering;
   const { before, now } = storyOf(task);
   useAskKeys({
     onYes: main?.isDisabled ? undefined : main?.onPress,
@@ -93,28 +80,16 @@ export function AskPage({
       onClose={onClose}
       onDetails={() => setIsSettings(!isSettings)}
       dock={
-        <AskDock
-          main={main}
-          isBusy={answer.isBusy}
-          deny={denyButton(task, answer)}
-          onTomorrow={canWait(task) ? () => void answer.tomorrow() : undefined}
-          onBack={place.onBack}
-          onNext={place.onNext}
-        />
+        <AskDock ask={answering} onBack={place.onBack} onNext={place.onNext} />
       }
     >
       <Story steps={before}>
         <GaiaSays part={now} facts={ask.facts} after={ask.after}>
           <AskContent
             task={task}
-            ticks={answer.ticks}
             found={now.found}
-            onReply={answer.reply}
-            onAskGaia={answer.talk}
-            onInstead={answer.instead}
-            onElsewhere={answer.watchElsewhere}
-            onResend={answer.resend}
-            {...edits.fields}
+            onAskGaia={answering.talk}
+            {...answering.fields}
           />
         </GaiaSays>
       </Story>

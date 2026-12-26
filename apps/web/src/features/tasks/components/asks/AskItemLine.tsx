@@ -3,7 +3,7 @@
 import { AppMark, AskMark } from "@/features/tasks/components/asks/AppMark";
 import { AskCard } from "@/features/tasks/components/asks/AskCard";
 import { AskLine } from "@/features/tasks/components/asks/AskLine";
-import { MissedButtons } from "@/features/tasks/components/asks/MissedButtons";
+import { OnlyButtons } from "@/features/tasks/components/asks/OnlyButtons";
 import { QuickRepliesCard } from "@/features/tasks/components/asks/QuickRepliesCard";
 import {
   dueWords,
@@ -44,7 +44,7 @@ export function AskItemLine({
       words={wordsOf(item)}
       line={is_missed && !line.isOpen ? missedLine(item) : undefined}
       due={is_missed ? undefined : dueWords(item)}
-      end={is_missed && !line.isOpen && <MissedButtons task={item} />}
+      end={is_missed && !line.isOpen && <OnlyButtons task={item} />}
     >
       <AskCard task={item} onOpenPage={onOpenPage} />
     </AskLine>

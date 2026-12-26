@@ -11,9 +11,6 @@ import { DraftMail } from "@/features/tasks/components/asks/DraftMail";
 import { Folded } from "@/features/tasks/components/asks/Folded";
 import { WatchFacts } from "@/features/tasks/components/asks/WatchFacts";
 import { MessageField } from "@/features/tasks/components/MessageField";
-import { NAME_A_PLACE } from "@/features/tasks/constants";
-import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import { isLost } from "@/features/tasks/model/askButtons";
 import type { OwnWords, Ticks } from "@/features/tasks/model/askEdits";
 import { isYesNo, optionsOf } from "@/features/tasks/model/askModel";
 import type {
@@ -40,12 +37,8 @@ export function AskContent({
   picked,
   onPick,
   onRewrite,
-  onReply,
+  onSay,
   onAskGaia,
-  onInstead,
-  onElsewhere,
-  onResend,
-  onLeaveOut,
 }: {
   task: AskingTask;
   ticks: Ticks;
@@ -62,36 +55,37 @@ export function AskContent({
   onPick: (choice: string) => void;
   /** Unset where GAIA is told what to change in another way. */
   onRewrite?: Rewrite;
-  /** Answers a question in your own words; unset where that has a place of its own. */
-  onReply?: (text: string) => Promise<boolean>;
+  /** Tells GAIA in your own words, about one of several actions when its id is given; unset where that has a place of its own. */
+  onSay?: (words: string, approvalIds?: string[]) => Promise<boolean>;
   /** Takes what you say of a result to the chat about it. */
   onAskGaia?: (text: string) => Promise<boolean>;
-  onInstead?: AskAnswer["instead"];
-  /** Tells a watch that lost its page where to look; unset where that has a place of its own. */
-  onElsewhere?: AskAnswer["watchElsewhere"];
-  /** Says where mails that reached nobody should go; unset where that has a place of its own. */
-  onResend?: AskAnswer["resend"];
-  /** Leaves those mails out; unset where a button beside the others does. */
-  onLeaveOut?: () => void;
 }) {
   const { ask, when } = task;
   const { draft, result, actions, mails } = ask;
-  // A yes or a no, and sending a mail again, are buttons.
-  const isPressed = isYesNo(task) || ask.kind === "undelivered";
-  const options = isPressed ? [] : optionsOf(task);
+  const { field, buttons } = ask.ways;
   const isWaiting = !ask.asked_back;
-  const answer = ask.kind === "question" && isWaiting && onReply && (
+  // What a button says is no choice to pick; while GAIA replies there are no buttons to tell by.
+  const isPicked = isWaiting
+    ? buttons.some(({ needs }) => needs === "pick")
+    : !isYesNo(task);
+  const options = isPicked ? optionsOf(task) : [];
+  const say = field && onSay && (
     <MessageField
-      label={
-        options.length > 0
-          ? "Or answer in your own words"
-          : "Answer in your own words"
-      }
-      // Where words are the only answer, they get the room.
+      label={field.label}
+      // Where words are the main answer, they get the room.
       size={optionsOf(task).length > 0 ? "md" : "lg"}
-      onSend={onReply}
+      onSend={onSay}
     />
   );
+  /** Says what to do in place of one action that has no text to change. */
+  const insteadOf = (id: string) =>
+    field &&
+    onSay && (
+      <MessageField
+        label={field.label}
+        onSend={(words) => onSay(words, [id])}
+      />
+    );
   return (
     <>
       {found && (
@@ -110,10 +104,10 @@ export function AskContent({
             isSmall={size === "card"}
             isDisabled={!isWaiting}
           />
-          {answer}
+          {say}
         </div>
       )}
-      {options.length === 0 && answer}
+      {ask.kind === "question" && options.length === 0 && say}
       {draft && (
         <div className={CARD}>
           <DraftMail
@@ -139,8 +133,7 @@ export function AskContent({
           isLostOnly={size !== "page"}
           own={own}
           onRewrite={onRewrite}
-          onResend={onResend}
-          onLeaveOut={onLeaveOut}
+          onSay={onSay}
         />
       )}
       {/* The one that sends a mail again stands under that mail. */}
@@ -151,7 +144,7 @@ export function AskContent({
             words={own?.of(actions[0].id)}
             onWords={own && ((changed) => own.set(actions[0].id, changed))}
             onRewrite={onRewrite}
-            onInstead={onInstead}
+            instead={insteadOf(actions[0].id)}
           />
         </div>
       )}
@@ -162,7 +155,7 @@ export function AskContent({
           own={own}
           same={same}
           onRewrite={onRewrite}
-          onInstead={onInstead}
+          insteadOf={insteadOf}
           isFirstOpen={size === "page"}
           shown={SHOWN[size]}
         />
@@ -172,9 +165,7 @@ export function AskContent({
           <WatchFacts watch={when.watch} />
         </div>
       )}
-      {isLost(task) && onElsewhere && (
-        <MessageField label={NAME_A_PLACE} size="lg" onSend={onElsewhere} />
-      )}
+      {ask.kind === "blind" && say}
       {ask.problem && (
         <p role="alert" className="text-warning">
           {ask.problem}

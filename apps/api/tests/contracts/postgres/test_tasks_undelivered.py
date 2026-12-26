@@ -27,10 +27,11 @@ from app.db.repositories.task_events import task_event_repository
 from app.models.app_event_models import AppEvent
 from app.models.execute_models import DispatchError, DispatchErrorKind
 from app.models.hil_models import ApprovalProposal
+from app.models.task_ask_models import LinkAnswer
 from app.models.task_models import RunResult, TaskAnswer
 from app.models.task_record_models import RunRecord
 from app.models.workflow_models import TriggerType
-from app.schemas.tasks import LinkAnswer, LinkAnswerRequest, TaskAskResponse, TaskResponse
+from app.schemas.tasks import LinkAnswerRequest, TaskAskResponse, TaskResponse
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
 from app.services.hil.describe import describe_call

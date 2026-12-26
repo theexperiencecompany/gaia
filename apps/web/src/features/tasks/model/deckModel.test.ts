@@ -1,15 +1,13 @@
 import type { AskAction } from "@shared/api/generated";
 import { describe, expect, it } from "vitest";
 
-import { askingTask } from "@/__tests__/helpers/askingTask";
 import {
-  laterOf,
-  neededOf,
-  noOf,
-  sayingOf,
-  yesOf,
-} from "@/features/tasks/model/deckModel";
-import type { CardEdits } from "@/features/tasks/model/deckModel.types";
+  askButton,
+  askField,
+  askingTask,
+} from "@/__tests__/helpers/askingTask";
+import type { AskEdits } from "@/features/tasks/model/askWays.types";
+import { laterOf, sayingOf, throwsOf } from "@/features/tasks/model/deckModel";
 
 const mail = (id: string, written: string | null = `Hi ${id}`): AskAction => ({
   id,
@@ -21,42 +19,90 @@ const mail = (id: string, written: string | null = `Hi ${id}`): AskAction => ({
   details: [{ label: "Says", value: written ?? "2 PM", written }],
 });
 
-const edits = (ticked: string[], own: CardEdits["own"] = {}): CardEdits => ({
+const edits = (ticked: string[], more: Partial<AskEdits> = {}): AskEdits => ({
   ticked,
-  own,
+  own: {},
+  ...more,
 });
 
-describe("a yes from the phone", () => {
+const SEND = askButton({
+  label: "Send all 3",
+  label_chosen: "Send {chosen}",
+  label_until: "Tick what to send",
+  needs: "ticks",
+  said: "Going ahead",
+  is_undoable: true,
+});
+const DONT = askButton({
+  label: "Don't send",
+  label_chosen: "Don't send {chosen}",
+  needs: "ticks",
+  is_main: false,
+  answer: "no",
+});
+
+describe("a yes to several", () => {
   const three = askingTask({
     kind: "approval",
     actions: ["ana", "ben", "cleo"].map((id) => mail(id)),
+    ways: { buttons: [SEND, DONT] },
   });
 
   it("sends the words of each one you changed, and of no unticked one", () => {
     const own = { ana: "Hello Ana", cleo: "Hello Cleo" };
-    expect(yesOf(three, edits(["ana", "ben"], own))?.body).toEqual({
-      answer: "yes",
-      approval_ids: ["ana", "ben"],
-      words_for: { ana: "Hello Ana" },
+    const { yes, no } = throwsOf(three, edits(["ana", "ben"], { own }));
+    expect(yes).toMatchObject({
+      label: "Send 2",
+      isReady: true,
+      undoable: "Going ahead",
+      request: {
+        answer: "yes",
+        approval_ids: ["ana", "ben"],
+        words_for: { ana: "Hello Ana" },
+      },
     });
+    expect(no).toMatchObject({
+      label: "Don't send 2",
+      request: { answer: "no", approval_ids: ["ana", "ben"] },
+    });
+    expect(no?.request).not.toHaveProperty("words_for");
   });
 
   it("sends the words by themselves when only one is left", () => {
-    const { body } = yesOf(three, edits(["ana"], { ana: "Hello Ana" })) ?? {};
-    expect(body).toEqual({
+    const own = { ana: "Hello Ana" };
+    expect(throwsOf(three, edits(["ana"], { own })).yes?.request).toEqual({
       answer: "yes",
       approval_ids: ["ana"],
       words: "Hello Ana",
     });
   });
+
+  it("says what is missing while none is ticked, and offers no no", () => {
+    const { yes, no } = throwsOf(three, edits([]));
+    expect(yes).toMatchObject({ label: "Tick what to send", isReady: false });
+    expect(no).toBeUndefined();
+  });
+
+  it("waits while GAIA changes a text", () => {
+    const all = edits(["ana", "ben", "cleo"], { isChanging: true });
+    expect(throwsOf(three, all).yes).toMatchObject({
+      label: "Send all 3",
+      isReady: false,
+    });
+  });
 });
 
 describe("the line under a card", () => {
-  const two = [mail("ana"), mail("ben")];
+  const INSTEAD = askField({ label: "Say what to do instead" });
 
   it("changes what the ticked ones say now", () => {
-    const task = askingTask({ kind: "approval", actions: two });
-    expect(sayingOf(task, edits(["ana", "ben"], { ben: "Hey Ben" }))).toEqual({
+    const task = askingTask({
+      kind: "approval",
+      actions: [mail("ana"), mail("ben")],
+      ways: { field: INSTEAD },
+    });
+    const own = { ben: "Hey Ben" };
+    expect(sayingOf(task, edits(["ana", "ben"], { own }))).toEqual({
       label: "Change all 2, or say what to do instead",
       texts: [
         { id: "ana", now: "Hi ana", to: "ana@x.co" },
@@ -65,117 +111,74 @@ describe("the line under a card", () => {
     });
   });
 
-  it("asks what to do instead where there is no text to change", () => {
+  it("asks what the server says where there is no text to change", () => {
     const actions = [mail("ana"), mail("dinner", null)];
-    const task = askingTask({ kind: "approval", actions });
-    expect(sayingOf(task, edits(["ana", "dinner"]))).toEqual({
-      label: "Say what to do instead",
-    });
-    expect(sayingOf(task, edits([]))).toBeUndefined();
-  });
-});
-
-describe("a question whose time went by", () => {
-  const missed = askingTask({
-    kind: "question",
-    choices: ["Yes", "No"],
-    is_missed: true,
-  });
-
-  it("is asked again or dropped, and a pick still answers it", () => {
-    expect(yesOf(missed, edits([]))?.body).toEqual({ answer: "again" });
-    expect(noOf(missed, edits([]))?.body).toEqual({ answer: "drop" });
-    expect(yesOf(missed, { ...edits([]), picked: "Yes" })?.body).toEqual({
-      answer: "say",
-      words: "Yes",
-    });
-    expect(laterOf(missed)).toEqual({ label: "Later" });
-  });
-});
-
-describe("a question you asked something back on", () => {
-  it("takes no answer until GAIA replied", () => {
-    const task = askingTask({
-      kind: "question",
-      choices: ["Yes", "No"],
-      asked_back: "Why?",
-    });
-    expect(yesOf(task, edits([]))).toBeUndefined();
-    expect(noOf(task, edits([]))).toBeUndefined();
-    expect(neededOf(task, edits([]))).toBeUndefined();
-    expect(sayingOf(task, edits([]))).toBeUndefined();
-  });
-});
-
-describe("a watch that lost its page", () => {
-  const lost = askingTask({ kind: "blind" });
-
-  it("takes the place GAIA found, or one you name", () => {
-    const elsewhere = {
-      site: "LinkedIn",
-      url: "https://linkedin.example",
-      reads: "3 there now",
-    };
-    const found = askingTask({ kind: "blind", elsewhere });
-    expect(yesOf(found, edits([]))).toEqual({
-      label: "Watch LinkedIn",
-      body: { answer: "yes" },
-    });
-    expect(yesOf(lost, edits([]))).toBeUndefined();
-    expect(sayingOf(lost, edits([]))).toEqual({
-      label: "Paste a link or name a site",
-    });
-    expect(noOf(lost, edits([]))?.body).toEqual({ answer: "drop" });
-  });
-});
-
-describe("mails that reached nobody, on the phone", () => {
-  const lost = (id: string, name: string | null, again_id: string | null) => ({
-    id,
-    name,
-    to: `${id}@x.co`,
-    sent_at: null,
-    trouble: `${id}@x.co doesn't exist`,
-    fate: "refused" as const,
-    again_id,
-  });
-
-  it("sends one again to the address GAIA found, or leaves that person out", () => {
     const task = askingTask({
       kind: "approval",
-      actions: [mail("jonas")],
-      mails: [lost("old", "Jonas", "jonas")],
+      actions,
+      ways: { field: INSTEAD },
     });
-    expect(yesOf(task, edits(["jonas"]))).toMatchObject({
-      label: "Send again",
-      body: { answer: "yes", approval_ids: ["jonas"] },
+    expect(sayingOf(task, edits(["ana", "dinner"]))?.label).toBe(INSTEAD.label);
+    expect(sayingOf(task, edits([]))).toBeUndefined();
+    expect(sayingOf(askingTask({}), edits([]))).toBeUndefined();
+  });
+});
+
+describe("something to pick", () => {
+  const PICK = askButton({
+    label: "Choose one",
+    label_until: "Choose one",
+    label_chosen: "Answer: {chosen}",
+    answer: "say",
+    needs: "pick",
+  });
+  const AGAIN = askButton({ label: "Ask me again", answer: "again" });
+
+  it("is answered with what you picked, once you did", () => {
+    const task = askingTask({ ways: { buttons: [PICK] } });
+    expect(throwsOf(task, edits([])).yes).toMatchObject({
+      label: "Choose one",
+      isReady: false,
     });
-    expect(noOf(task, edits(["jonas"]))).toMatchObject({
-      label: "Leave Jonas out",
-      body: { answer: "no", approval_ids: ["jonas"] },
+    const picked = throwsOf(task, edits([], { picked: "Costs $& more" }));
+    expect(picked.yes).toMatchObject({
+      label: "Answer: Costs $& more",
+      isReady: true,
+      request: { answer: "say", words: "Costs $& more" },
     });
   });
 
-  it("takes an address in words, and offers to send again only where that helps", () => {
-    const wrong = askingTask({
-      kind: "undelivered",
-      mails: [lost("old", null, null)],
+  it("shows the first button that can be pressed", () => {
+    const missed = askingTask({ ways: { buttons: [PICK, AGAIN] } });
+    expect(throwsOf(missed, edits([])).yes?.request).toEqual({
+      answer: "again",
     });
-    expect(yesOf(wrong, edits([]))).toBeUndefined();
-    expect(sayingOf(wrong, edits([]))?.texts).toBeUndefined();
-    expect(noOf(wrong, edits([]))).toEqual({
-      label: "Leave it out",
-      body: { answer: "no" },
+    expect(throwsOf(missed, edits([], { picked: "Yes" })).yes?.request).toEqual(
+      { answer: "say", words: "Yes" },
+    );
+  });
+});
+
+describe("what a card cannot do itself", () => {
+  it("opens the page of GAIA that can", () => {
+    const signIn = askButton({ opens: "sign_in", answer: null });
+    const settings = askButton({ opens: "settings", answer: null });
+    const connect = askingTask({
+      connects: "google drive",
+      ways: { buttons: [signIn] },
     });
-    const full = askingTask({
-      kind: "undelivered",
-      choices: ["Send again"],
-      mails: [lost("a", "Ana", null), lost("b", "Ben", null)],
+    expect(throwsOf(connect, edits([])).yes).toMatchObject({
+      opens: "/integrations?connect=google%20drive",
+      request: undefined,
     });
-    expect(yesOf(full, edits([]))?.body).toEqual({
-      answer: "say",
-      words: "Send again",
+    const fix = askingTask({ ways: { buttons: [settings] } });
+    expect(throwsOf(fix, edits([])).yes?.opens).toBe("/tasks/t1");
+  });
+
+  it("is only put aside when it cannot wait", () => {
+    expect(laterOf(askingTask({})).request).toBeUndefined();
+    expect(laterOf(askingTask({ ways: { can_wait: true } })).request).toEqual({
+      answer: "later",
     });
-    expect(noOf(full, edits([]))?.label).toBe("Leave them out");
   });
 });

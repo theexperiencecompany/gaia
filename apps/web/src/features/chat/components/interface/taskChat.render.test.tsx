@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 /** A task's chat, with a stand-in server that keeps the task: the card GAIA asks with, before and after an answer. */
-import type { TaskDetailResponse } from "@shared/api/generated";
+import type {
+  LinkAnswerRequest,
+  TaskAskResponse,
+  TaskDetailResponse,
+} from "@shared/api/generated";
 import { DISPLAY_STATE } from "@shared/conversation";
 import {
   insertFrame,
@@ -26,12 +30,11 @@ vi.mock("@/lib/toast", () => ({ toast }));
 vi.mock("@/features/tasks/api/tasksApi", () => ({
   tasksApi: {
     get: async () => server.task,
-    answer: async () => {
-      server.task = { ...ASKING, ask: null, needs: null, state: "running" };
-      return server.task;
-    },
-    takeBackAnswer: async () => {
-      server.task = ASKING;
+    answerAsk: async (_: string, { answer }: LinkAnswerRequest) => {
+      server.task =
+        answer === "undo"
+          ? ASKING
+          : { ...ASKING, ask: null, needs: null, state: "running" };
       return server.task;
     },
   },
@@ -58,6 +61,7 @@ vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
 
 import ChatRenderer from "@/features/chat/components/interface/ChatRenderer";
 import { useLiveConversationStore } from "@/features/chat/live/liveConversationStore";
+import { waysFor } from "@/features/tasks/dev/flows/ways";
 import { useGivenAnswersStore } from "@/features/tasks/stores/givenAnswersStore";
 import type { IConversation } from "@/lib/db/chatDb";
 import { useChatStore } from "@/stores/chatStore";
@@ -65,25 +69,26 @@ import { useChatStore } from "@/stores/chatStore";
 import { renderWithQueryClient } from "../../../../__tests__/helpers/queryClient";
 import { STORED_TASK } from "../../../../__tests__/helpers/storedTask";
 
+const ASK = {
+  kind: "question",
+  group: "decide",
+  id: "q1",
+  happened: null,
+  prompt: "Which flowers?",
+  mails: [],
+  choices: ["Roses", "Tulips"],
+  actions: [],
+  facts: [],
+  options: [],
+  story: [],
+} as unknown as TaskAskResponse;
 const ASKING = {
   ...STORED_TASK,
   id: "t1",
   title: "Flowers",
   state: "waiting",
   needs: "question",
-  ask: {
-    kind: "question",
-    group: "decide",
-    id: "q1",
-    happened: null,
-    prompt: "Which flowers?",
-    mails: [],
-    choices: ["Roses", "Tulips"],
-    actions: [],
-    facts: [],
-    options: [],
-    story: [],
-  },
+  ask: { ...ASK, ways: waysFor(ASK) },
 } as unknown as TaskDetailResponse;
 
 const feed = (...frames: ReturnType<typeof insertFrame>[]) =>

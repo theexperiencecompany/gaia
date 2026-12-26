@@ -15,6 +15,7 @@ export function WordsAnswer({
   label,
   send,
   other,
+  isLater,
   onOther,
   onAnswer,
 }: {
@@ -23,6 +24,8 @@ export function WordsAnswer({
   /** The button that sends them. */
   send: string;
   other: Throw;
+  /** It only leaves the card for later. */
+  isLater: boolean;
   onOther: () => void;
   /** Settles false when the words did not get through, and they stay to be sent again. */
   onAnswer: (words: string) => Promise<boolean>;
@@ -67,7 +70,7 @@ export function WordsAnswer({
           onPress={onOther}
           className="h-12 shrink-0"
         >
-          {other.body?.answer !== "drop" && <Clock01Icon className="size-5" />}
+          {isLater && <Clock01Icon className="size-5" />}
           {other.label}
         </GaiaButton>
         <GaiaButton
