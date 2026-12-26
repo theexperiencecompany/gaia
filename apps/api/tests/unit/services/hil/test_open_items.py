@@ -685,6 +685,7 @@ class TestTheAiAnswer:
         assert (answered.outcome, answered.summary) == (AnswerOutcome.UNSURE, "Which calendar?")
         seams.resume.assert_not_awaited()
 
+    @pytest.mark.regression
     async def test_not_sure_about_an_older_question_leaves_it_alone_instead_of_asking(
         self, seams: Seams
     ) -> None:
