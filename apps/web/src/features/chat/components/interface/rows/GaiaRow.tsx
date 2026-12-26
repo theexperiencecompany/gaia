@@ -129,8 +129,7 @@ export function GaiaRow({
         withNext: layout.isGroupedWithNext,
       }}
       hideAvatar={layout.compact}
-      isNewest={layout.isNewest}
-      isWorking={layout.isWorking}
+      turn={layout.turn}
     >
       {shownItem?.kind === SCREEN_ITEM_KIND.NOTICE && (
         <NoticeLinks links={shownItem.links ?? []} />

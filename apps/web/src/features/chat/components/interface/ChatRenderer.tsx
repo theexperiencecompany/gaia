@@ -38,7 +38,10 @@ import {
 } from "@/features/chat/live/liveConversationStore";
 import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
 import { useChatStore } from "@/stores/chatStore";
-import type { SetImageDataType } from "@/types/features/chatBubbleTypes";
+import type {
+  BubbleTurn,
+  SetImageDataType,
+} from "@/types/features/chatBubbleTypes";
 import { DayDivider } from "./rows/DayDivider";
 import { GaiaRow } from "./rows/GaiaRow";
 import type { ChatRow, RowActions, RowLayout } from "./rows/rows";
@@ -207,8 +210,7 @@ interface ChatRowItemProps {
   actions: RowActions;
   isGroupedWithNext: boolean;
   isGroupedWithPrev: boolean;
-  isNewest: boolean;
-  isWorking: boolean;
+  turn: BubbleTurn;
   suppressForBusy: boolean;
   compact: boolean;
 }
@@ -223,8 +225,7 @@ function sameRowItem(a: ChatRowItemProps, b: ChatRowItemProps): boolean {
     a.actions === b.actions &&
     a.isGroupedWithNext === b.isGroupedWithNext &&
     a.isGroupedWithPrev === b.isGroupedWithPrev &&
-    a.isNewest === b.isNewest &&
-    a.isWorking === b.isWorking &&
+    a.turn === b.turn &&
     a.suppressForBusy === b.suppressForBusy &&
     a.compact === b.compact
   );
@@ -242,8 +243,7 @@ const ChatRowItem = memo(function ChatRowItem({
   actions,
   isGroupedWithNext,
   isGroupedWithPrev,
-  isNewest,
-  isWorking,
+  turn,
   suppressForBusy,
   compact,
 }: ChatRowItemProps) {
@@ -261,8 +261,7 @@ const ChatRowItem = memo(function ChatRowItem({
         layout={{
           isGroupedWithNext,
           isGroupedWithPrev,
-          isNewest,
-          isWorking,
+          turn,
           suppressForBusy,
           compact,
         }}
@@ -295,6 +294,7 @@ export default function ChatRenderer({
   const isAnswering = useDeferredValue(live.isAnswering);
   // Once the answer itself is there to read, GAIA is beside it.
   const showsLine = isLoading && !compact && !isAnswering;
+  const newestTurn = showsLine ? "working" : "newest";
   const { id: convoIdParam } = useParams<{ id: string }>();
   // While GAIA owes a reply, the newest bubble's follow-ups and action row
   // (they belong to a finished answer) are suppressed; finished turns keep theirs.
@@ -410,8 +410,7 @@ export default function ChatRenderer({
               sends={sends}
               actions={actions}
               {...grouped}
-              isNewest={isNewest}
-              isWorking={isNewest && showsLine}
+              turn={isNewest ? newestTurn : "earlier"}
               suppressForBusy={suppressForBusy}
               compact={compact}
             />

@@ -11,6 +11,7 @@ import {
 import { shouldShowTextBubble } from "@/features/chat/utils/messageContentUtils";
 import type {
   BubbleGrouping,
+  BubbleTurn,
   ChatBubbleBotProps,
 } from "@/types/features/chatBubbleTypes";
 import { BotBubbleAvatar, BotBubbleFooter } from "./BotBubbleChrome";
@@ -23,10 +24,7 @@ export default function ChatBubbleBot(
   props: ChatBubbleBotProps & {
     disableActions?: boolean;
     hideAvatar?: boolean;
-    /** The last message of the chat on screen: the living GAIA is beside it. */
-    isNewest?: boolean;
-    /** GAIA says under it what it does now; the call under way is there, not in the list yet. */
-    isWorking?: boolean;
+    turn?: BubbleTurn;
     grouping?: BubbleGrouping;
     children?: ReactNode;
     /** Per-part reveal cadence; see TextBubble. */
@@ -47,16 +45,18 @@ export default function ChatBubbleBot(
     error,
     disableActions = false,
     hideAvatar = false,
-    isNewest = false,
-    isWorking = false,
+    turn = "earlier",
     grouping,
     children,
     onRetry,
     isRetrying,
   } = props;
   const partChoreography = resolvePartChoreography(props.partChoreography);
+  // The call under way is in the line under a working message, not in its list yet.
   const timeline =
-    isWorking && props.timeline ? finishedPart(props.timeline) : props.timeline;
+    turn === "working" && props.timeline
+      ? finishedPart(props.timeline)
+      : props.timeline;
 
   const actionsRef = useRef<HTMLDivElement>(null);
   const { handleMouseOver, handleMouseOut } = useActionsHover(
@@ -133,7 +133,10 @@ export default function ChatBubbleBot(
       */}
       <div className="relative">
         {showAvatar && (
-          <BotBubbleAvatar delaySeconds={logoDelay} isNewest={isNewest} />
+          <BotBubbleAvatar
+            delaySeconds={logoDelay}
+            isNewest={turn !== "earlier"}
+          />
         )}
 
         <div

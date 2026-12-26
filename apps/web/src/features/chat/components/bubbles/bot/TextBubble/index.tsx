@@ -14,7 +14,10 @@ import {
   type PartChoreography,
 } from "@/features/chat/utils/messageBreakUtils";
 import { shouldShowTextBubble } from "@/features/chat/utils/messageContentUtils";
-import type { ChatBubbleBotProps } from "@/types/features/chatBubbleTypes";
+import type {
+  BubbleTurn,
+  ChatBubbleBotProps,
+} from "@/types/features/chatBubbleTypes";
 import MarkdownRenderer from "../../../interface/MarkdownRenderer";
 import { RichContentRenderer } from "../../../interface/RichContentRenderer";
 import { ChatItemBoundary } from "../ChatItemBoundary";
@@ -163,13 +166,11 @@ function BubbleContent({
 
 /** Resolve grouping + emoji-scaling classes for a pure-markdown bubble. */
 function resolveMarkdownBubbleStyles({
-  isSingle,
   isLast,
   isFirst,
   isEmojiOnly,
   emojiCount,
 }: {
-  isSingle: boolean;
   isLast: boolean;
   isFirst: boolean;
   isEmojiOnly: boolean;
@@ -178,7 +179,7 @@ function resolveMarkdownBubbleStyles({
   // Single message shows tail (last styling); otherwise first = no tail,
   // middle = no tail, last = show tail.
   let groupedClasses: string;
-  if (isSingle || isLast) {
+  if (isLast) {
     groupedClasses = "imessage-grouped-last";
   } else if (isFirst) {
     groupedClasses = "imessage-grouped-first mb-1.5";
@@ -206,7 +207,6 @@ function resolveMarkdownBubbleStyles({
 interface TextPartProps {
   isFirst: boolean;
   isLast: boolean;
-  isSingle: boolean;
   baseId: string;
   originalIndex: number;
   loading: ChatBubbleBotProps["loading"];
@@ -220,19 +220,17 @@ function MarkdownPartBubble({
   part,
   isFirst,
   isLast,
-  isSingle,
   loading,
   disclaimer,
   replyToMessage,
   partTransition,
-  isNewest,
-}: Readonly<TextPartProps & { part: string; isNewest: boolean }>) {
-  const grown = useGrownBubble(isNewest && isFirst);
+  turn,
+}: Readonly<TextPartProps & { part: string; turn: BubbleTurn }>) {
+  const grown = useGrownBubble(turn !== "earlier" && isFirst);
   const isEmojiOnly = isOnlyEmojis(part);
   const emojiCount = isEmojiOnly ? getEmojiCount(part) : 0;
   const { bubbleClassName, groupedClasses, textClass } =
     resolveMarkdownBubbleStyles({
-      isSingle,
       isLast,
       isFirst,
       isEmojiOnly,
@@ -323,14 +321,13 @@ export default function TextBubble({
   onRetry,
   isRetrying,
   partChoreography = DEFAULT_PART_CHOREOGRAPHY,
-  isWorking = false,
-  isNewest = false,
+  turn = "earlier",
 }: Readonly<ChatBubbleBotProps> & {
   partChoreography?: PartChoreography;
-  isWorking?: boolean;
-  isNewest?: boolean;
+  turn?: BubbleTurn;
 }) {
   const baseId = useId();
+  const isWorking = turn === "working";
 
   const displayText = text?.toString() ?? "";
 
@@ -408,7 +405,6 @@ export default function TextBubble({
                 {visibleParts.map(({ part, originalIndex }, visibleIndex) => {
                   const isFirst = visibleIndex === 0;
                   const isLast = visibleIndex === visibleParts.length - 1;
-                  const isSingle = visibleParts.length === 1;
                   const hasOpenUI = part.includes(":::openui");
                   const partKey = `${baseId}-text-part-${originalIndex}`;
                   const partTransition: PartTransition = {
@@ -423,7 +419,6 @@ export default function TextBubble({
                       part={part}
                       isFirst={isFirst}
                       isLast={isLast}
-                      isSingle={isSingle}
                       baseId={baseId}
                       originalIndex={originalIndex}
                       loading={loading}
@@ -434,11 +429,10 @@ export default function TextBubble({
                   ) : (
                     <MarkdownPartBubble
                       key={partKey}
-                      isNewest={isNewest}
+                      turn={turn}
                       part={part}
                       isFirst={isFirst}
                       isLast={isLast}
-                      isSingle={isSingle}
                       baseId={baseId}
                       originalIndex={originalIndex}
                       loading={loading}
