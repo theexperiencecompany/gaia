@@ -84,7 +84,6 @@ from app.services.todos.errors import (
     UnwatchedTodoKeptError,
 )
 from app.services.todos.open_state import (
-    NEXT_CHECK_HINT,
     WAITING_ON_CHOICES,
     open_state_problems,
     state_after,
@@ -104,17 +103,9 @@ from app.services.triggers.subscription_validation import validate_scope
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
 
-_DELIVERY_DESC = (
-    "Where a run's result goes: 'now' may message the user's chat app when it finds something "
-    "that matters (routine runs never do); 'silent' sends nothing. Default 'now'; a sub-todo "
-    "reports to its parent's runs instead. The user's setting: change it only when they ask to "
-    "stop or resume hearing about this todo. A silent run can still call send_notification "
-    "when something genuinely needs them."
-)
+_DELIVERY_DESC = "'now' (messages when meaningful; default) or 'silent' (no user message)."
 _PARENT_TODO_DESC = (
-    "ID of the open tracked todo this is one piece of (a thread todo the inbox desk opens). The "
-    "sub-todo obeys its parent's Standing rules, reports to the parent's runs instead of the "
-    "user, and is completed or deleted with it. One level deep."
+    "Parent tracked-todo ID (inherits Standing rules, reports to parent, one level deep)."
 )
 # Nobody gave a background run's sub-todo rules, and its parent's Standing rules already bind it.
 SUB_TODO_STANDING_RULES_REFUSAL = (
@@ -123,17 +114,10 @@ SUB_TODO_STANDING_RULES_REFUSAL = (
     "bind it; put what you noticed under Context and call again. Nothing was saved."
 )
 _SCHEDULED_AT_DESC = (
-    "When GAIA next looks at this todo; required without a recurrence. An ISO datetime with the "
-    "user's offset (never 'Z' unless they say UTC) taken from the work's own deadline or event, "
-    "never a time of day you chose, or a duration from now: '30m', '4h', '3d', '1w'. "
-    f"{NEXT_CHECK_HINT} At most {MAX_NEXT_CHECK_AHEAD.days} days out: a longer wait looks again "
-    "by then. With a delta recurrence ('daily', 'every_4h') it is the first-fire anchor; with a "
-    "cron one OMIT it."
+    "Next check (ISO datetime with user offset or '30m'/'4h'/'3d'/'1w'; "
+    f"max {MAX_NEXT_CHECK_AHEAD.days}d). Required without recurrence; omit with cron."
 )
-_WAITING_ON_DESC = (
-    "What this todo waits for until scheduled_at; required without a "
-    f"recurrence: {WAITING_ON_CHOICES}."
-)
+_WAITING_ON_DESC = f"Wait reason (required without recurrence): {WAITING_ON_CHOICES}."
 
 
 async def _schedule_execution_after_create(
@@ -263,20 +247,15 @@ async def create_tracked_todo(
     waiting_on: Annotated[WaitingOn | None, _WAITING_ON_DESC] = None,
     recurrence: Annotated[
         str | None,
-        "How often to repeat: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that "
-        "fires at most once an hour, in the user's own wall-clock time (never add an offset). "
-        "'0 9,20 * * *' is ONE recurrence with two fires a day, not two todos.",
+        "'daily', 'weekly', 'every_4h', 'every_1h', or 5-field user wall-clock cron (<=1/h).",
     ] = None,
     due_date: Annotated[
         str | None,
-        "Deadline, an ISO datetime with the user's timezone offset. May be in the past: an "
-        "overdue todo still needs doing.",
+        "Deadline ISO datetime with user timezone offset.",
     ] = None,
     expires_at: Annotated[
         str | None,
-        "When this todo stops mattering, done or not: an ISO datetime with the user's timezone "
-        "offset (never 'Z' unless they say UTC). 'Check if the package arrived' expires in 3 "
-        "days; due_date is when it should be done by.",
+        "Expiry ISO datetime with user timezone offset (never Z unless UTC).",
     ] = None,
     delivery: Annotated[
         BriefFreeDelivery | None,
@@ -284,63 +263,39 @@ async def create_tracked_todo(
     ] = None,
     gmail_thread_id: Annotated[
         str | None,
-        "The Gmail thread id when the todo is about an email thread; it then watches the thread "
-        "for new mail and for the user's own replies. A thread has one open todo: creating "
-        "another returns that one for you to update, and a completed one is reopened with its "
-        "history.",
+        "Gmail thread id to watch (one open todo per thread; reopens completed).",
     ] = None,
     gmail_account: Annotated[
         str | None,
-        "With gmail_thread_id: the Gmail account you fetched the thread from, by its listed "
-        "name. Required when the user has several.",
+        "Gmail account name for gmail_thread_id (required if multiple).",
     ] = None,
     references: Annotated[
         list[str] | None,
-        "IDs of the user's other tracked todos this one builds on, usually completed ones from "
-        "search_todo_context. Every run reads their Learnings.",
+        "Other tracked-todo IDs whose Learnings each run reads.",
     ] = None,
     parent_todo_id: Annotated[str | None, _PARENT_TODO_DESC] = None,
     done_when: Annotated[
         list[str] | None,
-        "The checkable conditions that make it done, one each, from what the user actually "
-        "wants ('the feature is live for users', not 'a PR exists'). Every run checks them "
-        "before closing. Set it on every tracked todo.",
+        "Checkable conditions that prove done (set on every tracked todo).",
     ] = None,
     evidence: Annotated[
         str | None,
-        "Where proof of each condition shows up and how a run checks it: a connected service "
-        "and what to look for there, a thread, a page, or the user's word. Prefer the user's "
-        "own patterns (their skills and standing instructions).",
+        "Where proof lives and how runs check it (connected app, thread, page, or user).",
     ] = None,
     needs_integrations: Annotated[
         list[str] | None,
-        "Integration ids its later runs depend on (['gmail'] to watch for replies). Nothing is "
-        "created while one is not connected.",
+        "Integration ids required by future runs (must be connected).",
     ] = None,
     reads_only_from_apps: Annotated[
         bool,
-        "True when its runs may only read from the user's apps: any app tool that changes "
-        "something is refused. Its own canvas and memory still work.",
+        "True to block app writes during runs (canvas/memory still work).",
     ] = False,
 ) -> str:
-    """
-    Create a tracked todo: a GAIA-managed todo with a working-memory canvas.
+    """Create a GAIA-managed tracked todo (canvas.md + activity.md + schedule/watch).
 
-    It shows on the user's todos page, but GAIA owns it: canvas.md holds what is true now
-    (standing rules, key IDs, current state, learnings), activity.md what happened, and a
-    schedule or recurrence wakes GAIA to act on it. The user's own action items are not this.
-
-    Create one ONLY when GAIA performs or schedules a real action on an external system that
-    it must remember, follow up on or repeat: an email awaiting a reply, an issue to see
-    through, recurring work, a multi-step initiative. Judge the work by what it does, not by
-    what it reports: work that only reads (fetching, listing, searching, summarizing) never
-    qualifies, however complex or frequent, and saving a summary is NOT tracking. Recurring
-    work that also writes on the user's behalf does, even when it ends in a summary. Search
-    first (search_todo_context) and update a match instead of creating a duplicate.
-
-    Every open todo has a next step, so none is forgotten: a recurrence, or waiting_on plus
-    scheduled_at. To wait on the user, ask_user instead. Read the
-    "tracked-todo-working-memory" skill before creating one with a schedule.
+    Search first (search_todo_context) and update matches instead of duplicating. Create only
+    for ongoing/external follow-up work (never read-only summaries or plain user tasks).
+    Open todos require recurrence, or waiting_on + scheduled_at.
     """
     user_id = get_user_id(config)
     # conversation_id lives in `configurable`, not `metadata` (matching
@@ -423,12 +378,7 @@ async def search_todo_context(
         "Include completed todos in search results (default True for full history)",
     ] = True,
 ) -> str:
-    """
-    Semantic search across all tracked todo canvases for the current user.
-
-    Use to find relevant context from existing tracked todos before
-    creating a new one or to recall details from past work.
-    """
+    """Semantic search over tracked todo canvases before creating or recalling past work."""
     user_id = get_user_id(config)
 
     matches = await search_canvas_context(
@@ -455,18 +405,7 @@ async def complete_tracked_todo(
         "with its schedule.",
     ] = False,
 ) -> str:
-    """Complete a tracked todo: mark done and flag its canvas as completed in search.
-
-    Call on your own as soon as the goal is clearly resolved: the fix is live
-    and verified, the PR is merged, the external system shows done, the watched
-    event arrived and is handled, or the user confirmed it. Do not wait for the
-    user to report it or ask for closure. Use the regular todo update for
-    partial completion or status changes only. Never repeat the todo ID in
-    user-visible text.
-
-    Refuses a todo with an active recurrence unless stop_recurrence is set: one
-    finished run never ends a standing schedule.
-    """
+    """Mark a tracked todo done once resolved (write Learnings first; never show IDs). Refuses recurring todos unless `stop_recurrence=True`."""
     user_id = get_user_id(config)
 
     doc = await todo_repository.get(todo_id, user_id=user_id)
@@ -548,43 +487,31 @@ async def update_tracked_todo(
     todo_id: Annotated[str, "ID of the tracked todo to update"],
     labels: Annotated[
         list[str] | None,
-        "The todo's whole new label list, always with 'gaia-tracked' in it.",
+        "Full replacement label list (keep 'gaia-tracked').",
     ] = None,
-    due_date: Annotated[
-        str | None, "Deadline, an ISO datetime with the user's timezone offset."
-    ] = None,
+    due_date: Annotated[str | None, "Deadline ISO datetime with user timezone offset."] = None,
     priority: Annotated[Priority | None, "Priority"] = None,
     scheduled_at: Annotated[str | None, _SCHEDULED_AT_DESC] = None,
     waiting_on: Annotated[WaitingOn | None, _WAITING_ON_DESC] = None,
     recurrence: Annotated[
         str | None,
-        "How often to repeat: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that "
-        "fires at most once an hour, in the user's own wall-clock time.",
+        "'daily', 'weekly', 'every_4h', 'every_1h', or 5-field user wall-clock cron (<=1/h).",
     ] = None,
     expires_at: Annotated[
         str | None,
-        "When this todo stops mattering, done or not: an ISO datetime with the user's timezone "
-        "offset.",
+        "Expiry ISO datetime with user timezone offset.",
     ] = None,
     references: Annotated[
         list[str] | None,
-        "IDs of the user's other tracked todos to add to its references. Every run reads their "
-        "Learnings.",
+        "Tracked-todo IDs to add to references.",
     ] = None,
     delivery: Annotated[
         BriefFreeDelivery | None,
         _DELIVERY_DESC,
     ] = None,
-    parent_todo_id: Annotated[
-        str | None, "Move this todo under that parent as its sub-todo. " + _PARENT_TODO_DESC
-    ] = None,
+    parent_todo_id: Annotated[str | None, "New parent ID. " + _PARENT_TODO_DESC] = None,
 ) -> str:
-    """Update an existing tracked todo's labels, dates, priority, schedule, delivery or links.
-
-    Pass '' to clear due_date, recurrence or expires_at; an open todo must keep a next check.
-    Its working notes are files: edit /workspace/gaia-tasks/<folder>/canvas.md or activity.md
-    with the file tools.
-    """
+    """Update a tracked todo's metadata/schedule/delivery/links (pass '' to clear dates/recurrence; edit notes via file tools)."""
     user_id = get_user_id(config)
 
     update_fields: dict[str, object] = {}
@@ -658,16 +585,7 @@ async def list_tracked_todos(
         "Only the open sub-todos of this tracked todo.",
     ] = None,
 ) -> str:
-    """List active tracked todos with full metadata, optionally filtered.
-
-    Returns open tracked todos, most recently updated first, with their
-    ID, title, labels, due_date, scheduled_at, recurrence, expires_at, priority,
-    age, watches, the email thread a thread todo owns, and a sub-todo's parent. Use
-    this when you need a complete picture of tracked work, beyond the ACTIVE TRACKED
-    TODOS context block (which folds sub-todos into a count), or to read the todos in
-    one state by label (e.g. every thread waiting on a reply), the todo for one
-    thread, or the sub-todos of one todo.
-    """
+    """List active tracked todos with metadata (optionally filtered by labels, gmail_thread_id, or parent_todo_id)."""
     user_id = get_user_id(config)
 
     docs = await todo_repository.list_active_tracked(
@@ -798,19 +716,7 @@ async def subscribe_todo_to_trigger(
         "With ignore_repeats_of: how long one subject's fire holds off its repeats (at least 1).",
     ] = None,
 ) -> str:
-    """Wake a tracked todo when an integration event happens, not only on a schedule.
-
-    For a todo waiting on something outside GAIA: a reply to an email, a calendar event about
-    to start, an issue changing, a row landing in a sheet.
-
-    Write conditions against real payload fields: call list_trigger_fields first when unsure
-    what a trigger delivers or which scope it needs. Obvious mistakes are repaired and reported
-    back; anything ambiguous is rejected with the fields that do exist, so correct it and call
-    again. Nothing is ever quietly widened to make it fit.
-
-    For a one-shot watch ("when X happens, do Y, but only until 11pm"), pass max_fires=1 with
-    expires_at: it fires once and ends, or ends at the deadline.
-    """
+    """Subscribe a tracked todo to an integration event trigger. Call `list_trigger_fields` first; pass `scope` for per-resource triggers; use `max_fires=1` + `expires_at` for one-shot watches."""
     user_id = get_user_id(config)
 
     parsed_expires_at, expiry_error = (
