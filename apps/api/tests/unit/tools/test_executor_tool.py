@@ -131,6 +131,7 @@ async def call_executor_with(
     kwargs.setdefault("time_horizon", DEFAULT_TEST_INTENT.time_horizon)
     kwargs.setdefault("tool_call_id", "call_1")
     kwargs.setdefault("for_messages", [1])
+    kwargs.setdefault("ack", "On it.")
     return await run_call_executor(
         config=config,
         task=task,
@@ -660,6 +661,7 @@ class TestCallExecutorDispatch:
                 "acceptance_criteria": [],
                 "desired_outcome": DEFAULT_TEST_INTENT.desired_outcome,
                 "time_horizon": DEFAULT_TEST_INTENT.time_horizon,
+                "ack": "On it.",
             },
         )
         try:

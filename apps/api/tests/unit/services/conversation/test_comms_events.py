@@ -449,3 +449,91 @@ async def test_call_executor_ends_the_turn_and_retry_resets_answered() -> None:
     await acked_mapper.map(ending(REACT_TOOL_NAME, emoji="bad-emoji", message_id=1))
     assert acked_mapper._answered is False
     assert acked_mapper._answer == ""
+
+
+async def test_call_executor_ack_arg_streams_once_and_never_leaks_on_retry() -> None:
+    if not providers.is_initialized("tool_registry"):
+        init_tool_registry()
+    arg_mapper = CommsEventMapper("u-1", WEB_RUN)
+    handoff_with_ack = ending(
+        CALL_EXECUTOR_NAME,
+        "",
+        task="Check calendar",
+        for_messages=[1],
+        acceptance_criteria=["Events checked"],
+        desired_outcome="Show today's events",
+        time_horizon="one_shot",
+        ack="Checking your calendar.",
+    )
+    assert ModelOutput(has_tool_calls=False) in await arg_mapper.map(handoff_with_ack)
+    tail = arg_mapper.finish()
+    streamed = [
+        ev.payload.response
+        for ev in tail
+        if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
+    ]
+    assert streamed == ["Checking your calendar."]
+    done = tail[-1]
+    assert isinstance(done, Finished)
+    assert isinstance(done.outcome, Replied)
+    assert done.outcome.text == "Checking your calendar."
+
+    # Refused/retried hand-off clears pending ack so it never leaks.
+    leaked_mapper = CommsEventMapper("u-1", WEB_RUN)
+    await leaked_mapper.map(handoff_with_ack)
+    await leaked_mapper.map(ending(REACT_TOOL_NAME, emoji="bad-emoji", message_id=1))
+    leaked_tail = leaked_mapper.finish()
+    assert not [
+        ev
+        for ev in leaked_tail
+        if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
+    ]
+    assert isinstance(leaked_tail[-1], Finished)
+    assert isinstance(leaked_tail[-1].outcome, Replied)
+    assert leaked_tail[-1].outcome.text == ""
+
+    # Non-empty inline content does not double-stream ack.
+    inline_mapper = CommsEventMapper("u-1", WEB_RUN)
+    inline_handoff = ending(
+        CALL_EXECUTOR_NAME,
+        "On it.",
+        task="Check calendar",
+        for_messages=[1],
+        acceptance_criteria=["Events checked"],
+        desired_outcome="Show today's events",
+        time_horizon="one_shot",
+        ack="Checking your calendar.",
+    )
+    await inline_mapper.map(inline_handoff)
+    inline_tail = inline_mapper.finish()
+    assert not [
+        ev
+        for ev in inline_tail
+        if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
+    ]
+    assert isinstance(inline_tail[-1], Finished)
+    assert isinstance(inline_tail[-1].outcome, Replied)
+    assert inline_tail[-1].outcome.text == "On it."
+
+    # Empty ack produces Silent with no ResponseEvent.
+    silent_mapper = CommsEventMapper("u-1", WEB_RUN)
+    silent_handoff = ending(
+        CALL_EXECUTOR_NAME,
+        "",
+        task="Check calendar",
+        for_messages=[1],
+        acceptance_criteria=["Events checked"],
+        desired_outcome="Show today's events",
+        time_horizon="one_shot",
+        ack="",
+    )
+    await silent_mapper.map(silent_handoff)
+    silent_tail = silent_mapper.finish()
+    assert not [
+        ev
+        for ev in silent_tail
+        if isinstance(ev, Streamed) and isinstance(ev.payload, ResponseEvent)
+    ]
+    assert isinstance(silent_tail[-1], Finished)
+    assert isinstance(silent_tail[-1].outcome, Replied)
+    assert silent_tail[-1].outcome.text == ""

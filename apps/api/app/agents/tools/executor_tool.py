@@ -127,6 +127,13 @@ async def call_executor(
         TimeHorizon,
         "one_shot (done now, incl. setting up recurring items), deadline, or ongoing (must leave follow-up).",
     ],
+    ack: Annotated[
+        str,
+        "Short 2-5 word plain friend-like hand-off line shown to the user immediately while work runs "
+        "(e.g. 'On it.' or 'Checking your calendar.'). Say the work as it starts; NEVER claim "
+        "outcomes ('done', 'set', 'scheduled', 'I'll remind/ping/nudge', 'you'll get'), NEVER ask a "
+        "question. Pass '' ONLY on background execution banners or when paired with react.",
+    ],
     defaults_assumed: Annotated[
         list[str] | None,
         "Safe L1 defaults picked for missing details (omit if none).",
@@ -152,7 +159,8 @@ async def call_executor(
         "Existing tracked-todo ID to bind canvas writes and context to.",
     ] = None,
 ) -> str:
-    """Delegate work to the background executor (results arrive automatically). Ends your turn immediately: write a 2-5 word plain ack (e.g. 'On it.' or 'Checking your calendar.') in the SAME assistant message (or react on chat apps); never claim outcomes."""
+    """Delegate work to the background executor (results arrive automatically). Ends your turn immediately and shows `ack` to the user right away."""
+    del ack
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
     # comms agent's live RunnableConfig. The model is inherited from the comms

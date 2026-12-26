@@ -25,6 +25,7 @@ from app.agents.tools.comms_turn_tools import (
 from app.models.agent_models import StreamChunkMetadata
 from app.models.conversation_frame_models import (
     FollowUpActionsEvent,
+    ResponseEvent,
     StreamPayload,
     ToolDataEvent,
 )
@@ -90,6 +91,7 @@ class CommsEventMapper:
         self._cards: list[ToolDataEntry] = []
         self._follow_ups: tuple[str, ...] = ()
         self._answer = ""
+        self._ack_to_stream = ""
         # pragma: no mutate start — before a model update only isinstance reads it
         self._ending: AnsweredArgs | ReactArgs | StaySilentArgs | HandedOffArgs | None = None
         # pragma: no mutate end
@@ -114,6 +116,13 @@ class CommsEventMapper:
             out.extend(self._answer_final())
         return out
 
+    def _emit_pending_ack(self) -> list[RunEvent]:
+        if not self._ack_to_stream:
+            return []
+        ack = self._ack_to_stream
+        self._ack_to_stream = ""
+        return [self._streamed(ResponseEvent(response=ack), by_model=True)]
+
     def _answer_final(self) -> list[RunEvent]:
         """Return the held tail and the answer as final: what follows is only follow-up suggestions."""
         if self._final_reported:
@@ -121,12 +130,14 @@ class CommsEventMapper:
         self._final_reported = True
         owed = flush_held_payloads(self._graph)
         tail = [self._streamed(payload) for payload in owed]
+        tail.extend(self._emit_pending_ack())
         return [*tail, Answered(outcome=self._outcome())]
 
     def finish(self) -> list[RunEvent]:
         """Return the frames still owed once the stream ended, then the run's outcome."""
         owed = flush_held_payloads(self._graph)
         tail = [self._streamed(payload) for payload in owed]
+        tail.extend(self._emit_pending_ack())
         return [*tail, Finished(outcome=self._outcome())]
 
     def _is_summary_call(self, payload: object) -> bool:
@@ -158,11 +169,21 @@ class CommsEventMapper:
         # A call that ends the turn is the answer: no model call follows it.
         has_tool_calls = bool(answer.tool_calls) and self._ending is None
         if not has_tool_calls:
+            text = extract_text_content(answer.content)
+            self._ack_to_stream = ""
+            if (
+                not text.strip()
+                and isinstance(self._ending, HandedOffArgs)
+                and self._ending.ack.strip()
+            ):
+                text = self._ending.ack.strip()
+                self._ack_to_stream = text
             self._answered = True
-            self._answer = extract_text_content(answer.content)
+            self._answer = text
         else:
             self._answered = False
             self._answer = ""
+            self._ack_to_stream = ""
         return [ModelOutput(has_tool_calls=has_tool_calls)]
 
     def _outcome(self) -> RunOutcome:

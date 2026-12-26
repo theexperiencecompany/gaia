@@ -72,6 +72,7 @@ class HandedOffArgs(BaseModel):
     acceptance_criteria: list[str]
     desired_outcome: str
     time_horizon: str
+    ack: str = ""
 
 
 def reaction_refusal(emoji: str, config: RunnableConfig) -> str | None:

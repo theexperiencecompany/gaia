@@ -140,6 +140,7 @@ async def _dispatched_brief(tool_args: dict, configurable: dict) -> str:
         "desired_outcome": "it is done",
         "time_horizon": "one_shot",
         "for_messages": [1],
+        "ack": "On it.",
         **tool_args,
     }
     with patch(
