@@ -39,7 +39,7 @@ class PrefixCache:
         self._kept: dict[int, _Kept] = {}
 
     def send(
-        self, root: tuple[str, int], head_tokens: float, blocks: Sequence[Block], at: float
+        self, root: tuple[str, str], head_tokens: float, blocks: Sequence[Block], at: float
     ) -> Read:
         """Read the longest live prefix of a request sent at time at, then keep its breakpoints."""
         prefix = hash(root)

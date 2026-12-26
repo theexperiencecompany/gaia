@@ -13,8 +13,6 @@ from .cache import LIFETIME_SECONDS, STATIC_LIFETIME_SECONDS, Block, PrefixCache
 from .shapes import Call, Kind, Message, Run
 
 CHARS_PER_TOKEN = 4.35
-#: Runs whose tool schemas differ by less than this are taken to have sent the same ones.
-TOOL_BUCKET_TOKENS = 400
 _LIFETIMES = {PromptSlot.STATIC: STATIC_LIFETIME_SECONDS, PromptSlot.APP_GUIDE: LIFETIME_SECONDS}
 
 
@@ -127,7 +125,8 @@ def replay(runs: Sequence[Run], change: Change | None = None) -> dict[GraphName,
             )
             for message in request
         ]
-        read = cache.send((call.model, round(head / TOOL_BUCKET_TOKENS)), head, blocks, call.at)
+        # An agent offers the same tools on every call: one loaded mid-run is an item of its own.
+        read = cache.send((call.model, recorded.agent), head, blocks, call.at)
         cost = calculate_token_cost(
             call.model,
             BilledTokens(
