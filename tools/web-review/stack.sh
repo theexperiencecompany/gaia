@@ -56,7 +56,7 @@ cmd_api() {
   local tree; tree=$(tree_of before)
   [ -f "$GIT_SOURCE/apps/api/.env" ] || die "no API env at $GIT_SOURCE/apps/api/.env"
   # The source env minus everything that would reach a real third party from a review run.
-  grep -vE '^(POSTHOG_PROJECT_TOKEN|RESEND_API_KEY|RESEND_AUDIENCE_ID|SLACK_DELIVERY_ALERTS_[A-Z_]+|TELEGRAM_BOT_TOKEN|DISCORD_BOT_TOKEN|KAPSO_[A-Z_]+|OPENROUTER_API_KEY|GOOGLE_API_KEY|DEV_AUTH_BYPASS_EMAIL|WORKOS_[A-Z_]+)=' \
+  grep -vE '^(POSTHOG_PROJECT_TOKEN|RESEND_API_KEY|SLACK_DELIVERY_ALERTS_[A-Z_]+|TELEGRAM_BOT_TOKEN|DISCORD_BOT_TOKEN|KAPSO_[A-Z_]+|OPENROUTER_API_KEY|GOOGLE_API_KEY|DEV_AUTH_BYPASS_EMAIL|WORKOS_[A-Z_]+)=' \
     "$GIT_SOURCE/apps/api/.env" > "$tree/apps/api/.env"
   # The bypass never calls WorkOS, but settings refuse to boot without its keys.
   printf 'WORKOS_API_KEY=review-unused\nWORKOS_CLIENT_ID=review-unused\nWORKOS_COOKIE_PASSWORD=review-unused-cookie-password-32chars-min\n' >> "$tree/apps/api/.env"

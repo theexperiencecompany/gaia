@@ -88,7 +88,12 @@ describe("marketplaceSlugsToPrerender", () => {
         Response.json(
           input.url.includes("/integrations/config")
             ? { integrations }
-            : { integrations: [], total: 0, has_more: false },
+            : {
+                // The first shares its page with a native integration.
+                integrations: [{ slug: "app0" }, { slug: "my_tool" }],
+                total: 2,
+                has_more: false,
+              },
         ),
       ),
     );
@@ -98,7 +103,10 @@ describe("marketplaceSlugsToPrerender", () => {
     vi.stubEnv("INTERNAL_API_TOKEN", "t0ken");
     stubCatalog();
 
-    expect(await marketplaceSlugsToPrerender()).toHaveLength(CATALOG_SIZE);
+    const slugs = await marketplaceSlugsToPrerender();
+
+    expect(slugs).toHaveLength(CATALOG_SIZE + 1);
+    expect(slugs.at(-1)).toBe("my-tool");
   });
 
   it("is a few for a build without it, which spends its address's share of the live API", async () => {

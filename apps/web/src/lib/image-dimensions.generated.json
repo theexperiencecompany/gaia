@@ -55,7 +55,7 @@
     "width": 460,
     "height": 460
   },
-  "/images/avatars/default.webp": {
+  "/images/avatars/person.webp": {
     "width": 626,
     "height": 626
   },
@@ -1347,25 +1347,25 @@
     "width": 2400,
     "height": 1350
   },
-  "/images/screenshots/desktop_dock.png": {
+  "/images/screenshots/browser_tab.png": {
+    "width": 1600,
+    "height": 909
+  },
+  "/images/screenshots/browser_tab.webp": {
+    "width": 1600,
+    "height": 909
+  },
+  "/images/screenshots/mac_dock.png": {
     "width": 1280,
     "height": 720
   },
-  "/images/screenshots/desktop_dock.webp": {
+  "/images/screenshots/mac_dock.webp": {
     "width": 1280,
     "height": 720
   },
   "/images/screenshots/phone_cutout.webp": {
     "width": 1600,
     "height": 900
-  },
-  "/images/screenshots/website_tab.png": {
-    "width": 1600,
-    "height": 909
-  },
-  "/images/screenshots/website_tab.webp": {
-    "width": 1600,
-    "height": 909
   },
   "/images/wallpapers/bands_gradient_1_light.webp": {
     "width": 768,
