@@ -149,6 +149,16 @@ def test_text_no_call_carries_stays_once_with_its_place() -> None:
     assert _input(second) is None
 
 
+def test_two_places_that_read_alike_both_keep_their_text() -> None:
+    state = {"é.b": HISTORY, "é": {"b": HISTORY + "!"}}
+
+    [wrapper] = _export(_span("chain", state))
+
+    assert json.loads(str(_input(wrapper))) == {
+        "only_here": {'["é.b"]': HISTORY, "é.b": HISTORY + "!"}
+    }
+
+
 def test_ids_and_words_too_short_to_be_text_are_dropped() -> None:
     state = {"messages": [_message("human", HISTORY)], "lane": "x" * (MIN_TEXT_CHARS - 1)}
 
@@ -381,6 +391,18 @@ def test_the_client_sends_through_the_slimming_exporter(monkeypatch: pytest.Monk
     exporter = client.call_args.kwargs["span_exporter"]
     assert isinstance(exporter, SlimSpanExporter)
     assert exporter._exporter is http.return_value
+
+
+@pytest.mark.parametrize("missing", ["HOST", "PUBLIC_KEY", "SECRET_KEY"])
+def test_no_client_is_built_without_every_key(
+    missing: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("HOST", "PUBLIC_KEY", "SECRET_KEY"):
+        value = None if name == missing else "set"
+        monkeypatch.setattr(langfuse_config.settings, f"LANGFUSE_{name}", value)
+
+    with pytest.raises(ValueError, match="^Langfuse needs its host, public key and secret key$"):
+        langfuse_config.init_langfuse().loader_func()
 
 
 def test_a_real_graph_run_records_each_text_once() -> None:

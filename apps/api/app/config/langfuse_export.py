@@ -217,7 +217,9 @@ def _texts(value: JsonValue, path: str = "") -> Iterator[tuple[str, str]]:
     elif isinstance(value, dict):
         for key, child in value.items():
             if key != "id":
-                yield from _texts(child, f"{path}.{key}" if path else key)
+                # A key with a dot or bracket of its own is quoted, so two places never share a path.
+                place = key if key.isidentifier() else f"[{json.dumps(key, ensure_ascii=False)}]"
+                yield from _texts(child, f"{path}.{place}" if path else place)
     elif isinstance(value, list):
         for index, child in enumerate(value):
             yield from _texts(child, f"{path}[{index}]")
