@@ -110,7 +110,7 @@ export function ProviderCredentialForm({
         </TextField>
       )}
       {overridesEnv && (
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-ink-faint">
           Your saved key overrides a different one set in the environment.
         </p>
       )}
@@ -171,11 +171,10 @@ function PresetChips({
     <div className="flex flex-wrap gap-2">
       {chips.map((chip) => (
         <GaiaButton
-          shape="pill"
           key={chip.id}
           size="sm"
           className=""
-          variant={selected === chip.id ? "secondary" : "ghost"}
+          variant={selected === chip.id ? "default-soft" : "ghost"}
           onPress={() => onSelect(chip.id)}
         >
           {chip.label}
@@ -234,7 +233,7 @@ function ProviderFormActions({
         </GaiaButton>
       )}
       <GaiaButton
-        variant="accent-soft"
+        variant="primary"
         size="sm"
         isPending={isSaving}
         isDisabled={isTesting}

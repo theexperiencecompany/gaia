@@ -26,6 +26,7 @@ it.each([
     <PurchaseProgress
       phase={{ name: "already-pro" }}
       onDone={() => undefined}
+      onOpen={() => undefined}
     />,
   );
   expect(container.textContent).toContain(words);

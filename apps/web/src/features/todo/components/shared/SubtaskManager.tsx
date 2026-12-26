@@ -3,8 +3,9 @@
 import { Checkbox } from "@heroui/react";
 import { Cancel01Icon, PlusSignIcon, Tick02Icon } from "@icons";
 import { useState } from "react";
+import { Press } from "@/components/card-kit/press";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { SubTask } from "@/types/features/todoTypes";
@@ -97,7 +98,7 @@ export default function SubtaskManager({
     <div className={cn("space-y-3", className)}>
       {/* Checklist header */}
       {subtasks.length > 0 && (
-        <div className="flex items-center justify-between text-sm text-zinc-500">
+        <div className="flex items-center justify-between text-sm text-ink-faint">
           <span>Checklist</span>
           <span>
             {" "}
@@ -114,17 +115,19 @@ export default function SubtaskManager({
             value={newSubtaskTitle}
             onChange={(e) => setNewSubtaskTitle(e.target.value)}
             onKeyDown={(e) => handleKeyDown(e, "add")}
-            className="hover:bg-zinc-700 h-9 rounded-lg border-0 bg-zinc-800 text-sm text-zinc-200 placeholder:text-zinc-500 focus:ring-0 focus:outline-none focus-visible:ring-zinc-500 focus-visible:ring-2"
+            className="h-9"
           />
         </div>
-        <Button
-          size="sm"
-          onClick={handleAddSubtask}
-          disabled={!newSubtaskTitle.trim()}
-          className={`h-9 w-9 rounded-lg border-0 p-0 ${!newSubtaskTitle.trim() ? "hover:bg-zinc-700 bg-zinc-800 text-zinc-600" : "hover:bg-zinc-700 bg-zinc-800 text-zinc-200"}`}
+        <GaiaButton
+          isIconOnly
+          variant="default-soft"
+          className="size-9 min-w-9"
+          aria-label="Add checklist item"
+          onPress={handleAddSubtask}
+          isDisabled={!newSubtaskTitle.trim()}
         >
           <PlusSignIcon size={16} />
-        </Button>
+        </GaiaButton>
       </div>
 
       {/* Existing checklist items */}
@@ -133,7 +136,7 @@ export default function SubtaskManager({
           {subtasks.map((subtask) => (
             <div
               key={subtask.id}
-              className="group hover:bg-zinc-800/50 flex items-center gap- rounded-xl transition-colors p-2"
+              className="group hover:bg-tint flex items-center rounded-xl transition-colors p-2"
             >
               <Checkbox
                 isSelected={subtask.completed}
@@ -156,47 +159,53 @@ export default function SubtaskManager({
                     value={editingTitle}
                     onChange={(e) => setEditingTitle(e.target.value)}
                     onKeyDown={(e) => handleKeyDown(e, "edit")}
-                    className="bg-zinc-700 h-7 flex-1 rounded-md border-0 text-sm text-zinc-200 focus:ring-0 focus:outline-none focus-visible:ring-zinc-700 focus-visible:ring-2"
+                    className="h-7"
                     autoFocus
                   />
-                  <Button
+                  <GaiaButton
+                    isIconOnly
                     size="sm"
-                    onClick={handleSaveEdit}
                     variant="ghost"
-                    disabled={!editingTitle.trim()}
-                    className="h-7 w-7 rounded-md border-0 p-0 text-zinc-400 hover:bg-zinc-600 hover:text-zinc-200"
+                    tone="muted"
+                    aria-label="Save checklist item"
+                    onPress={handleSaveEdit}
+                    isDisabled={!editingTitle.trim()}
                   >
                     <Tick02Icon />
-                  </Button>
-                  <Button
+                  </GaiaButton>
+                  <GaiaButton
+                    isIconOnly
                     size="sm"
                     variant="ghost"
-                    onClick={handleCancelEdit}
-                    className="h-7 w-7 rounded-md border-0 p-0 text-zinc-400 hover:bg-zinc-600 hover:text-zinc-200"
+                    tone="muted"
+                    aria-label="Cancel editing"
+                    onPress={handleCancelEdit}
                   >
                     <Cancel01Icon size={12} />
-                  </Button>
+                  </GaiaButton>
                 </div>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => handleStartEdit(subtask)}
+                  <Press
+                    onPress={() => handleStartEdit(subtask)}
                     className={cn(
-                      "flex-1 cursor-pointer p-0 text-left text-sm text-zinc-200 select-none",
-                      subtask.completed && "text-zinc-500 line-through",
+                      "flex-1 cursor-pointer p-0 text-left text-sm text-ink select-none",
+                      subtask.completed && "text-ink-faint line-through",
                     )}
                   >
                     {subtask.title}
-                  </button>
-                  <Button
+                  </Press>
+                  <GaiaButton
+                    isIconOnly
                     size="sm"
                     variant="ghost"
-                    onClick={() => handleDeleteSubtask(subtask.id)}
-                    className="h-7 w-7 rounded-md border-0 p-0 text-zinc-500 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-zinc-600 hover:text-red-400"
+                    tone="faint"
+                    aria-label={`Delete ${subtask.title}`}
+                    onPress={() => handleDeleteSubtask(subtask.id)}
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                   >
                     <Cancel01Icon size={14} />
-                  </Button>
+                  </GaiaButton>
                 </>
               )}
             </div>

@@ -40,6 +40,8 @@ export interface ConversationSurface {
   send: (text: string, replyTo: string | null) => Promise<SentBubble>;
   /** Posts a structured card natively, where the platform supports interactive/rich cards. */
   sendCard?: (card: Card) => Promise<void>;
+  /** Already-rendered text that opens each reply's first message: who it answers, in a shared chat. */
+  replyPrefix?: string;
   /** A message an earlier follow posted in this chat and left mid-bubble, by its platform id. */
   reopen: (platformMessageId: string) => ReopenedBubble;
   /** Puts emoji on a platform message, replacing the emoji GAIA put there before. */
@@ -52,12 +54,17 @@ export interface ConversationSurface {
   startTyping: (answering: string | null) => () => void;
 }
 
+/** A photo message whose image and caption are swapped in place. */
+export interface SentPhoto {
+  replace: (url: string, caption: string) => Promise<void>;
+}
+
 /** A chat only the requester reads: their DM, which is the chat itself when they follow in one. */
 export interface PrivateSurface {
   /** Sends rendered bubbles; where proactive messages are restricted they go as one. */
   sendNotice: (bubbles: string[]) => Promise<void>;
-  /** Sends the image at url (a browser step's screenshot) as a photo with its caption. */
-  sendPhoto: (url: string, caption: string) => Promise<void>;
+  /** Posts the image at url (a browser step's screenshot) as a photo later steps replace; absent where a message cannot be edited. */
+  postLivePhoto?: (url: string, caption: string) => Promise<SentPhoto>;
 }
 
 /** The GAIA web pages a follower links to from a chat platform. */
@@ -84,7 +91,7 @@ export interface FollowSurface extends ConversationSurface {
   sendPhoto: (url: string, caption: string) => Promise<void>;
   /** Whether the platform would refuse a free-form message now (WhatsApp's 24 h window). */
   windowClosed: () => Promise<boolean>;
-  /** The requester's own chat: a browser run's live link and step photos go there, even from a group. */
+  /** The requester's own chat: a browser run's live link and live photo go there, even from a group. */
   requester: PrivateSurface;
   links: FollowLinks;
 }

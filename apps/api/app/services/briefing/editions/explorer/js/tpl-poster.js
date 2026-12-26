@@ -31,7 +31,7 @@
       ],
       face: [
         { id: "heros", label: "TeX Gyre Heros", stack: "'TeX Gyre Heros', sans-serif", ratio: 0.6 },
-        { id: "aeonik", label: "Aeonik Extended", stack: "'Aeonik Extended', 'TeX Gyre Heros', sans-serif", ratio: 0.78 },
+        { id: "gaia-soft", label: "GAIA Soft", stack: "'GAIA Soft', 'TeX Gyre Heros', sans-serif", ratio: 0.78 },
       ],
     },
     css: `
@@ -89,7 +89,7 @@
       const head = (title, right, cls) => `<div class="${cls}" role="heading" aria-level="3"><small>${pad(++n)}</small>${esc(title)}${right ? `<small class="r">${esc(right)}</small>` : ""}</div>`;
       const reading = (title, right, body) => `<section><div class="rs-sec" role="group">${head(title, right, "rs-h")}${body}</div></section>`;
       const block = (kind, title, right, html) => `<section class="data" data-block="${kind}">${head(title, right, "dh")}${html}</section>`;
-      const PLOT = { w: W, font: skin.face.stack.split(",")[0].replace(/'/g, ""), size: 15, weight: 700, valueWeight: 700, ink: "var(--ink)", soft: "var(--soft)", rule: "var(--hair)", base: "var(--ink)", ruleW: 1 };
+      const PLOT = { w: W, font: skin.face.stack.split(",")[0].replaceAll("'", ""), size: 15, weight: 700, valueWeight: 700, ink: "var(--ink)", soft: "var(--soft)", rule: "var(--hair)", base: "var(--ink)", ruleW: 1 };
       const fills = (c) => (c.series.length > 1 ? ["var(--ink)", acc, "var(--soft)"] : [acc]);
       const plot = (c) => {
         if (c.chart === "spark") return B.spark(c, { ...PLOT, h: 64, line: acc, lineW: 3, dot: 4.5 });

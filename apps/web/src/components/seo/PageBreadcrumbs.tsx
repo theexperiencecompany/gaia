@@ -13,7 +13,7 @@ export interface PageCrumb {
 }
 
 const LINK_CLASSES =
-  "whitespace-nowrap text-sm text-zinc-400 underline decoration-zinc-600 hover:text-zinc-200";
+  "whitespace-nowrap text-sm text-ink-muted underline decoration-ink-ghost hover:text-ink";
 
 /** The one breadcrumb trail for marketing pages; links keep the locale only inside translated families. */
 export function PageBreadcrumbs({
@@ -45,7 +45,7 @@ export function PageBreadcrumbs({
               ) : (
                 <span
                   aria-current={isLast ? "page" : undefined}
-                  className="whitespace-nowrap text-sm text-zinc-100"
+                  className="whitespace-nowrap text-sm text-ink"
                 >
                   {crumb.label}
                 </span>
@@ -53,7 +53,7 @@ export function PageBreadcrumbs({
               {!isLast && (
                 <ChevronRight
                   strokeWidth={1.5}
-                  className="mx-1 size-4 text-zinc-600"
+                  className="mx-1 size-4 text-ink-ghost"
                 />
               )}
             </li>

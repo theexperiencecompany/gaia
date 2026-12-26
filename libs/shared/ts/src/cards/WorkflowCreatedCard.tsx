@@ -2,6 +2,7 @@ import { Box, Button, Chip, Paragraph, Text } from "@card-kit";
 import { useWorkflowEditor } from "@card-kit/app";
 import { CheckmarkCircle02Icon, FlowIcon, PencilEdit01Icon } from "@icons";
 import type { WorkflowCreatedData } from "../chat";
+import { surfaceVariants } from "./surface";
 import { WorkflowTriggerChip } from "./WorkflowTriggerChip";
 
 interface WorkflowCreatedCardProps {
@@ -16,17 +17,22 @@ export function WorkflowCreatedCard({
 
   return (
     <>
-      <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl bg-zinc-800/40 p-4 outline-1 outline-zinc-800/50 backdrop-blur-lg">
+      <Box
+        className={surfaceVariants({
+          tone: "panel",
+          className: "group relative z-1 flex w-full max-w-md flex-col gap-3",
+        })}
+      >
         <Box className="flex items-start justify-between gap-3">
           <Box className="flex items-center gap-3">
-            <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success/15">
+            <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-soft">
               <FlowIcon className="size-5 text-success" />
             </Box>
             <Box className="flex flex-col">
               <Text className="line-clamp-2 text-base font-medium leading-tight">
                 {workflow.title}
               </Text>
-              <Text className="text-xs text-zinc-500">Workflow Created</Text>
+              <Text className="text-xs text-ink-faint">Workflow Created</Text>
             </Box>
           </Box>
           <Chip
@@ -39,14 +45,13 @@ export function WorkflowCreatedCard({
             Created
           </Chip>
         </Box>
-        <Paragraph className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
+        <Paragraph className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
           {workflow.description}
         </Paragraph>
         <WorkflowTriggerChip trigger={workflow.trigger_config} />
         <Button
-          variant="accent-soft"
+          variant="default-soft"
           size="sm"
-          shape="md"
           isPending={isOpening}
           onPress={open}
           className="mt-1 w-full font-medium"

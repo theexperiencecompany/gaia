@@ -6,7 +6,7 @@ import { SponsoredTag } from "./PickCard";
 
 export function BestHubIntro({ config }: BestHubConfigProps) {
   return (
-    <section className="mb-16 space-y-5 text-lg leading-relaxed text-zinc-300">
+    <section className="mb-16 space-y-5 text-lg leading-relaxed text-ink-body">
       {config.intro}
     </section>
   );
@@ -18,35 +18,33 @@ export function BestHubTable({
 }: BestHubConfigProps & { readonly entries: readonly HubEntry[] }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-white">
-        {config.tableTitle}
-      </h2>
+      <h2 className="title-section mb-6">{config.tableTitle}</h2>
       <ComparisonTable
         ariaLabel={config.tableAriaLabel}
         columns={[
           {
             key: "rank",
             label: "#",
-            headerClassName: "text-zinc-500",
-            cellClassName: "font-medium text-zinc-300",
+            headerClassName: "text-ink-faint",
+            cellClassName: "font-medium text-ink-body",
           },
           {
             key: "assistant",
             label: "Assistant",
-            headerClassName: "text-accent",
-            cellClassName: "font-medium text-white",
+            headerClassName: "text-ink-faint",
+            cellClassName: "font-medium whitespace-nowrap text-ink-strong",
           },
           {
             key: "bestFor",
             label: "Best for",
-            headerClassName: "text-zinc-500",
-            cellClassName: "text-zinc-300",
+            headerClassName: "text-ink-faint",
+            cellClassName: "text-ink-body",
           },
           {
             key: "take",
             label: "The short version",
-            headerClassName: "text-zinc-500",
-            cellClassName: "text-zinc-400",
+            headerClassName: "text-ink-faint",
+            cellClassName: "text-ink-muted",
           },
         ]}
         rows={[

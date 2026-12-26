@@ -20,14 +20,14 @@ export default function DevicesSettings() {
               Beta
             </Chip>
           </div>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-ink-muted">
             Machines connected to GAIA through the gaia bridge daemon. Each
             device can expose local MCP servers and file access. Revoke a device
             to instantly cut its access.
           </p>
         </div>
         <GaiaButton
-          variant="accent-soft"
+          variant="default-soft"
           size="sm"
           className="shrink-0"
           onPress={() => router.push("/settings/devices/approve")}

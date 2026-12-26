@@ -66,9 +66,10 @@ export function readPlatformLink(
   return {
     isLinked: link?.platformUserId != null,
     /** "Name (@handle)", "@handle", or undefined when the link carries neither. */
-    linkedAs: link?.displayName
-      ? `${link.displayName}${handle ? ` (${handle})` : ""}`
-      : handle,
+    linkedAs:
+      [link?.displayName, link?.displayName && handle ? `(${handle})` : handle]
+        .filter(Boolean)
+        .join(" ") || undefined,
   };
 }
 

@@ -25,7 +25,7 @@ from langgraph.store.base import BaseStore
 from redis.exceptions import ResponseError
 
 from app.agents.core.background.executor_queue import decode_raw_item
-from app.constants.agents import NON_WAKING_TAGS, AgentTag, wrap_agent_payload
+from app.constants.agents import NON_WAKING_TAGS, TURN_TAGS, AgentTag, wrap_agent_payload
 from app.constants.cache import EXECUTOR_INBOX_PREFIX
 from app.constants.executor import INBOX_ENTRY_ID, INTERRUPTION_NOTICE
 from app.constants.hil import EXECUTOR_INBOX_TTL
@@ -282,10 +282,10 @@ async def drain_inbox_hook(state: State, config: RunnableConfig, store: BaseStor
         drained, injected = await apply_drain(
             ExecutorInbox(conversation_id), state, log_key="executor_inbox_injected"
         )
-        user_spoke = any(entry.tag is AgentTag.USER_INTERJECTION for entry in injected)
+        new_turn = any(entry.tag in TURN_TAGS for entry in injected)
         root_request_id = configurable.get("root_request_id")
-        if user_spoke and root_request_id:
-            # A message absorbed mid-run is a new user turn: give it a fresh token ceiling.
+        if new_turn and root_request_id:
+            # Absorbed mid-run, it gets the fresh token ceiling its own run would have had.
             await restart_request_tokens(root_request_id)
             log.set(request_ceiling_restarted=True)
         return drained

@@ -3,6 +3,7 @@
 import { Accordion } from "@heroui/react";
 import { accordionVariants } from "@shared/cards/accordionVariants";
 import { toneVariants } from "@shared/cards/tone";
+import { PageGaia } from "@/components/shared/PageGaia";
 import type { FAQItem } from "@/lib/faq";
 
 const accordionStyles = accordionVariants();
@@ -13,13 +14,12 @@ interface FAQPageClientProps {
 
 export default function FAQPageClient({ faqs }: Readonly<FAQPageClientProps>) {
   return (
-    <div className="flex min-h-screen w-screen justify-center py-28 pt-40">
-      <div className="w-full max-w-5xl">
-        <div className="mb-16 flex flex-col items-start justify-center gap-4">
-          <h1 className="font-serif text-7xl font-medium tracking-tight">
-            Frequently Asked Questions
-          </h1>
-          <p className="text-xl text-zinc-400">
+    <div className="flex min-h-screen w-screen justify-center px-6 pt-36 pb-28">
+      <div className="w-full max-w-4xl">
+        <div className="mb-14 text-center">
+          <PageGaia pose="glasses" />
+          <h1 className="title-page">Frequently Asked Questions</h1>
+          <p className="mt-4 text-xl text-ink-muted">
             Everything you need to know about GAIA and how it works.
           </p>
         </div>

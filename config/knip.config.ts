@@ -136,6 +136,8 @@ const config: KnipConfig = {
     // /dev/openui-samples page (page.dev.tsx, ignored above), so knip can't
     // see the import. Kept for the dev gallery.
     "apps/web/src/features/chat/components/dev/OpenUIPlayground.tsx",
+    // The palette tweaker: only /dev/theme mounts it.
+    "apps/web/src/features/theme-tweaker/ThemeTweaker.tsx",
     "apps/web/src/config/openui/examples/index.ts",
 
     // The artifact playground and its sample programs, consumed only by the
@@ -165,6 +167,7 @@ const config: KnipConfig = {
 
     // Hand-run migration and review scripts, not imported by app code.
     "tools/heroui-migration/**",
+    "tools/web-review/**",
   ],
 
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
@@ -415,8 +418,6 @@ const config: KnipConfig = {
         // Workspace package + UI deps resolved via pnpm workspace hoisting.
         "@gaia/shared",
         "class-variance-authority",
-        // In the native build ahead of the screens that use it; drop once one imports it.
-        "react-native-keyboard-controller",
         // React Native CLI — invoked as a binary by Expo/RN tooling.
         "@react-native-community/cli",
       ],
@@ -453,6 +454,15 @@ const config: KnipConfig = {
 
     // ── Usercontent Worker (*.heygaia.link) ─────────────────────────
     "apps/usercontent-worker": {
+      entry: ["src/index.ts"],
+      // Tests are not live references — see apps/bots note.
+      project: ["src/**/*.ts", "!src/**/*.test.ts"],
+      // Pins the node types vitest and wrangler peer on to the workspace's 24.x, not the newest.
+      ignoreDependencies: ["@types/node"],
+    },
+
+    // ── Browser host Worker (one Container per live browser) ─────────
+    "apps/browser-host-worker": {
       entry: ["src/index.ts"],
       // Tests are not live references — see apps/bots note.
       project: ["src/**/*.ts", "!src/**/*.test.ts"],

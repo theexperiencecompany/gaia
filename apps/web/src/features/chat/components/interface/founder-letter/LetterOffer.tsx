@@ -6,7 +6,8 @@ import {
   Copy01Icon,
 } from "@icons";
 
-import { RaisedButton } from "@/components/ui/raised-button";
+import { Press } from "@/components/card-kit/press";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useAnnualSavings } from "@/features/pricing/hooks/useAnnualSavings";
 
 import {
@@ -18,7 +19,6 @@ import {
 } from "./content";
 
 /** The offer button reads as ink on paper: RaisedButton's flat black treatment. */
-const CTA_BLACK = "#000000";
 
 interface LetterOfferProps {
   discountCode: string;
@@ -49,12 +49,11 @@ export function LetterOffer({
       >
         {OFFER_LEAD} Take{" "}
         <strong className="font-bold">{DISCOUNT_PERCENT}% off</strong> with{" "}
-        <button
-          type="button"
-          onClick={onCopyCode}
+        <Press
+          onPress={onCopyCode}
           aria-label={`Copy the discount code ${discountCode}`}
           title={copied ? "Copied" : "Copy code"}
-          className="mx-0.5 inline-flex translate-y-[-1px] cursor-pointer items-center gap-1 rounded px-1 align-middle font-bold outline-none transition-colors hover:bg-black/10 focus-visible:ring-2 focus-visible:ring-black/60 active:scale-95"
+          className="mx-0.5 inline-flex translate-y-[-1px] cursor-pointer items-center gap-1 rounded px-1 align-middle font-bold outline-none transition-colors hover:bg-scrim/10 focus-visible:ring-2 focus-visible:ring-scrim/60 active:scale-95"
           style={{ color: INK }}
         >
           {discountCode}
@@ -63,18 +62,13 @@ export function LetterOffer({
           ) : (
             <Copy01Icon className="h-3 w-3" />
           )}
-        </button>
+        </Press>
         at checkout.{yearlyNote && ` ${yearlyNote}`}
       </p>
-      <RaisedButton
-        color={CTA_BLACK}
-        size="sm"
-        className="mt-1 px-4 font-semibold"
-        onClick={onClaim}
-      >
+      <GaiaButton size="sm" className="mt-1 font-semibold" onPress={onClaim}>
         Claim {DISCOUNT_PERCENT}% off
         <CircleArrowRight02Icon className="h-4 w-4" />
-      </RaisedButton>
+      </GaiaButton>
       <p
         className="opacity-60"
         style={{ fontSize: "calc(var(--letter-small) * 0.92)" }}

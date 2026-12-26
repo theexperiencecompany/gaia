@@ -15,6 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { getLinkByLabel } from "@/config/appConfig";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
@@ -135,11 +136,7 @@ function MenuSectionsList({
           {sectionIndex > 0 && showSeparators && (
             <Command.Separator className={COMMAND_MENU_STYLES.separator} />
           )}
-          <Command.Group
-            heading={section.heading}
-            className="pt-1! pb-3!"
-            style={{ padding: 0 }}
-          >
+          <Command.Group heading={section.heading} className="pt-1! pb-3!">
             {section.items.map((item) => (
               <Command.Item
                 key={item.id}
@@ -396,7 +393,18 @@ export default function CommandMenu({
 
               <Command.List ref={listRef} className={COMMAND_MENU_STYLES.list}>
                 <Command.Empty className={COMMAND_MENU_STYLES.empty}>
-                  {isSearching ? "Searching..." : "No results found."}
+                  {isSearching ? (
+                    "Searching..."
+                  ) : (
+                    <EmptyState
+                      title="Nothing found"
+                      description={
+                        search
+                          ? `Nothing matches "${search}". Try fewer words.`
+                          : undefined
+                      }
+                    />
+                  )}
                 </Command.Empty>
 
                 {/* Search Results */}

@@ -71,14 +71,14 @@ function CreaseShade({
     <>
       <m.div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-black"
+        className="pointer-events-none absolute inset-0 bg-void"
         style={{ opacity: shade }}
       />
       <m.div
         aria-hidden
         className={cn(
           "pointer-events-none absolute inset-x-0 top-0 h-8 bg-gradient-to-b to-transparent",
-          isDarkPaper ? "from-white/15" : "from-black/30",
+          isDarkPaper ? "from-gleam/15" : "from-scrim/30",
         )}
         style={{ opacity: valley }}
       />
@@ -322,7 +322,7 @@ export function EditionUnfold({
     >
       <m.div
         aria-hidden
-        className="absolute inset-0 origin-top rounded-xl shadow-[0_40px_90px_-28px_rgba(0,0,0,0.8),0_14px_30px_-14px_rgba(0,0,0,0.55)]"
+        className="absolute inset-0 origin-top rounded-xl shadow-object"
         style={{ scaleY: isOpening ? shadowScale : 1 }}
       />
       {isOpening ? (

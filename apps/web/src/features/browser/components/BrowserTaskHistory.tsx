@@ -10,11 +10,13 @@ import {
 } from "@icons";
 import { BROWSER_STATUS_META } from "@shared/cards/browser-task";
 import { RecapSlideshow } from "@shared/cards/RecapSlideshow";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BOT_PLATFORM_LABELS, isBotPlatform } from "@/config/botPlatforms";
 import { useBrowserTasks } from "../hooks/useBrowserTasks";
@@ -25,7 +27,7 @@ import { PlatformGlyph } from "./PlatformGlyph";
 const IN_APP_SOURCES = new Set(["web", "mobile", "desktop"]);
 
 function MetaDot() {
-  return <span className="size-[3px] rounded-full bg-zinc-600" />;
+  return <span className="size-0.75 rounded-full bg-ink-ghost" />;
 }
 
 function TaskThumb({
@@ -37,7 +39,7 @@ function TaskThumb({
 }>) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-white/5">
+    <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-panel ring-1 ring-line">
       {thumb && !failed ? (
         <Image
           src={thumb}
@@ -49,17 +51,17 @@ function TaskThumb({
           onError={() => setFailed(true)}
         />
       ) : (
-        <div className="flex size-full items-center justify-center bg-zinc-800">
+        <div className="flex size-full items-center justify-center bg-tint">
           {failed ? (
-            <ImageNotFound01Icon className="size-4 text-zinc-500" />
+            <ImageNotFound01Icon className="size-4 text-ink-faint" />
           ) : (
-            <AiWebBrowsingIcon className="size-4 text-zinc-600" />
+            <AiWebBrowsingIcon className="size-4 text-ink-ghost" />
           )}
         </div>
       )}
       {hasRecap && (
-        <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100">
-          <PlayIcon className="size-4 text-white" />
+        <span className="absolute inset-0 flex items-center justify-center bg-scrim/40 opacity-0 transition group-hover:opacity-100">
+          <PlayIcon className="size-4 text-ink-strong" />
         </span>
       )}
     </div>
@@ -71,7 +73,7 @@ function TaskMeta({ task }: Readonly<{ task: BrowserTask }>) {
   const platform =
     task.source !== null && isBotPlatform(task.source) ? task.source : null;
   return (
-    <div className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+    <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-faint">
       <span className={`size-1.5 rounded-full ${meta.dot}`} />
       <span className={meta.text}>{meta.label}</span>
       {task.created_at && (
@@ -125,7 +127,6 @@ function TaskActions({
     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
       {canOpenChat && (
         <GaiaButton
-          shape="pill"
           isIconOnly
           size="sm"
           variant="ghost"
@@ -137,7 +138,6 @@ function TaskActions({
         </GaiaButton>
       )}
       <GaiaButton
-        shape="pill"
         isIconOnly
         size="sm"
         variant="ghost"
@@ -167,7 +167,11 @@ function TaskRow({
   return (
     <>
       <div
-        className={`group flex items-center gap-3 rounded-2xl bg-zinc-800/40 p-2.5 transition-colors ${hasRecap ? "cursor-pointer hover:bg-zinc-800/80" : ""}`}
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className: `group flex items-center gap-3 transition-colors ${hasRecap ? "cursor-pointer hover:bg-card-hover" : ""}`,
+        })}
         onClick={openRecap}
         onKeyDown={openRecap && ((e) => e.key === "Enter" && openRecap())}
         role={hasRecap ? "button" : undefined}
@@ -175,9 +179,7 @@ function TaskRow({
       >
         <TaskThumb thumb={task.frames[0]?.url} hasRecap={hasRecap} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-zinc-100">
-            {task.task}
-          </p>
+          <p className="truncate text-sm font-medium text-ink">{task.task}</p>
           <TaskMeta task={task} />
         </div>
         <TaskActions task={task} onDelete={onDelete} isDeleting={isDeleting} />
@@ -228,7 +230,14 @@ export function BrowserTaskHistory() {
     );
   } else if (error) {
     body = (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800/40 p-6 text-center text-sm text-zinc-400">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+        })}
+      >
         <span>Couldn&apos;t load your browser tasks.</span>
         <GaiaButton
           size="sm"
@@ -241,20 +250,17 @@ export function BrowserTaskHistory() {
     );
   } else if (tasks.length === 0) {
     body = (
-      <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-zinc-800/40 p-8 text-center">
-        <div className="rounded-full bg-zinc-900 p-3">
-          <AiWebBrowsingIcon className="size-5 text-zinc-500" />
-        </div>
-        <p className="text-sm text-zinc-400">No browser tasks yet</p>
-        <p className="max-w-xs text-xs text-zinc-500">
-          Ask GAIA to do something on the web and it will show up here with a
-          replayable recap.
-        </p>
-      </div>
+      <EmptyState
+        size="card"
+        pose="browser"
+        title="No browser tasks yet"
+        description="Ask GAIA to do something on the web, and you can replay it here."
+        surface="panel"
+      />
     );
   } else {
     body = (
-      <ScrollShadow className="max-h-[540px]">
+      <ScrollShadow className="max-h-135">
         <div className="flex flex-col gap-2 pr-1">
           {tasks.map((task) => (
             <TaskRow
@@ -271,7 +277,7 @@ export function BrowserTaskHistory() {
 
   return (
     <section>
-      <h3 className="mb-3 text-sm font-semibold text-zinc-200">Task history</h3>
+      <h3 className="mb-3 text-sm font-semibold text-ink">Task history</h3>
 
       {body}
     </section>

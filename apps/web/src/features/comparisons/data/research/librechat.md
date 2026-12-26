@@ -29,3 +29,14 @@ MIT License, "Copyright (c) 2026 LibreChat". Source: LICENSE file.
 - Auth: OAuth2, SAML, LDAP, email login, two-factor (homepage, README).
 - Deploy: Docker Compose, Helm charts, devcontainer; one-click Railway and Sealos (README); DigitalOcean and others in docs.
 - Email and calendar: not described on the homepage, docs index or agents page. Treated as "not described".
+
+## Rechecked 2026-12-25
+Status: Live. The November 2025 ClickHouse acquisition and the Slack and Discord channels were missing, and GAIA cells named an integration count.
+
+- ClickHouse acquired LibreChat. "ClickHouse has acquired LibreChat" (https://clickhouse.com/blog/librechat-open-source-agentic-data-stack)
+- Dated November 4, 2025. "Nov 4, 2025" (https://clickhouse.com/blog/librechat-open-source-agentic-data-stack)
+- Stays MIT. "LibreChat remains 100% open-source under its existing MIT license" (https://clickhouse.com/blog/librechat-open-source-agentic-data-stack)
+- Scheduled Chats run agents on a timer. "A scheduled chat sends a fixed prompt to one of your saved agents on a timer." (https://www.librechat.ai/docs/features/scheduled_chats)
+- Agent Events accept webhooks. "hand an agent work from another system, such as a webhook" (https://www.librechat.ai/docs/features/agents_api)
+- Agents reachable from Slack. "Use LibreChat agents from messaging apps like Slack" (https://www.librechat.ai/docs/features/agent_channels)
+- Users can edit and delete memory. "Saved facts about you that LibreChat adds to every conversation" (https://www.librechat.ai/docs/features/memory)

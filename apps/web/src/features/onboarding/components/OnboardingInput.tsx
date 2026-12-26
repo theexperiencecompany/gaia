@@ -39,6 +39,7 @@ import {
 } from "@shared/onboarding/questions";
 import * as m from "motion/react-m";
 import { memo } from "react";
+import { Press } from "@/components/card-kit/press";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
 import { EASE_OUT_QUART } from "../constants/motion";
@@ -127,7 +128,7 @@ function ProfessionInput({
           }}
         />
       )}
-      <OnboardingCTAButton disabled={!draftChoice} onClick={onContinue}>
+      <OnboardingCTAButton isDisabled={!draftChoice} onPress={onContinue}>
         Continue
       </OnboardingCTAButton>
     </div>
@@ -147,7 +148,7 @@ function HeardFromInput({
         isSelected={(value) => value === draftChoice}
         onSelect={onSelect}
       />
-      <OnboardingCTAButton disabled={!draftChoice} onClick={onContinue}>
+      <OnboardingCTAButton isDisabled={!draftChoice} onPress={onContinue}>
         Continue
       </OnboardingCTAButton>
     </div>
@@ -192,7 +193,7 @@ function NeedsInput({
         onSelect={handleSelect}
       />
       <p
-        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-zinc-300" : "text-zinc-500"}`}
+        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-ink-body" : "text-ink-faint"}`}
       >
         {needsHint(picksLeft)}
       </p>
@@ -208,7 +209,7 @@ function NeedsInput({
           }}
         />
       )}
-      <OnboardingCTAButton disabled={!canContinue} onClick={onContinue}>
+      <OnboardingCTAButton isDisabled={!canContinue} onPress={onContinue}>
         Continue
       </OnboardingCTAButton>
     </div>
@@ -319,7 +320,7 @@ function OptionChips({
             variant="tertiary"
             aria-pressed={selected}
             aria-disabled={disabled}
-            render={(props) => <button type="button" {...props} />}
+            render={(props) => <Press {...props} />}
             onClick={() => {
               if (!disabled) onSelect(option.value);
             }}

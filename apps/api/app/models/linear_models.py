@@ -6,6 +6,10 @@ from pydantic import Field
 
 from app.models.wire_models import WireModel
 
+PRIORITY_DESCRIPTION = "Priority: 0=none, 1=urgent, 2=high, 3=medium, 4=low"
+
+LinearPriorityName = Literal["urgent", "high", "medium", "low", "none"]
+
 
 class ResolveContextInput(WireModel):
     """Input for resolving fuzzy names to Linear IDs."""
@@ -75,7 +79,7 @@ class SearchIssuesInput(WireModel):
         default=None,
         description="Filter by assignee user ID",
     )
-    priority_filter: Literal["urgent", "high", "medium", "low", "none"] | None = Field(
+    priority_filter: LinearPriorityName | None = Field(
         default=None,
         description="Filter by priority level",
     )
@@ -122,7 +126,7 @@ class CreateIssueSubItem(WireModel):
         default=None,
         ge=0,
         le=4,
-        description="Priority: 0=none, 1=urgent, 2=high, 3=medium, 4=low",
+        description=PRIORITY_DESCRIPTION,
     )
 
 
@@ -152,7 +156,7 @@ class CreateIssueInput(WireModel):
         default=0,
         ge=0,
         le=4,
-        description="Priority: 0=none, 1=urgent, 2=high, 3=medium, 4=low",
+        description=PRIORITY_DESCRIPTION,
     )
     state_id: str | None = Field(
         default=None,
@@ -211,7 +215,7 @@ class SubIssueItem(WireModel):
         default=None,
         ge=0,
         le=4,
-        description="Priority: 0=none, 1=urgent, 2=high, 3=medium, 4=low",
+        description=PRIORITY_DESCRIPTION,
     )
 
 

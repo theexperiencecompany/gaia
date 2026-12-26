@@ -1604,7 +1604,7 @@ SCENARIOS: list[Scenario] = [
         "category": "HOW_PEOPLE_TALK",
         "turns": [
             {"role": "user", "content": "I'm moving to Pune next month!", "day_offset": 0},
-            {"role": "assistant", "content": "Got it.", "day_offset": 0},
+            {"role": "assistant", "content": _ACK, "day_offset": 0},
             {"role": "user", "content": "Scrap Pune, we decided on Goa instead.", "day_offset": 4},
             {"role": "assistant", "content": "Goa it is.", "day_offset": 4},
             {
@@ -1788,7 +1788,7 @@ SCENARIOS: list[Scenario] = [
                 "content": "any stretches for sore calves? did a 10k in Hyde Park this morning",
                 "day_offset": 0,
             },
-            {"role": "assistant", "content": "Got it.", "day_offset": 0},
+            {"role": "assistant", "content": _ACK, "day_offset": 0},
             {
                 "role": "user",
                 "content": "what should I eat after a race? just finished the Brighton half",

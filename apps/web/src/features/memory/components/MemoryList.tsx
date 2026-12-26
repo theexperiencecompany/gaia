@@ -1,17 +1,18 @@
 "use client";
 
 import { InputGroup, Skeleton, TextField } from "@heroui/react";
-import { AiBrain01Icon, PlusSignIcon, Search01Icon } from "@icons";
+import { PlusSignIcon, Search01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useMemoryList } from "@shared/settings";
 import { type ReactNode, useCallback, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft, ChevronRight } from "@/components/shared/icons";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { AddMemoryModal } from "@/features/memory/components/AddMemoryModal";
 import { EditMemoryModal } from "@/features/memory/components/EditMemoryModal";
-import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
 import { MemoryRow } from "@/features/memory/components/MemoryRow";
 import { useMemoryActions } from "@/features/memory/hooks/useMemoryActions";
 
@@ -91,21 +92,26 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
     );
   } else if (memories.length === 0) {
     rows = (
-      <MemoryEmptyState
-        icon={AiBrain01Icon}
+      <EmptyState
+        pose={isSearching ? "box" : "reading"}
         title={
           isSearching ? "No memories match your search" : "No memories yet"
         }
         description={
           isSearching
-            ? undefined
-            : "Start a conversation and GAIA will remember the important details"
+            ? "Try other words."
+            : "Talk to GAIA and it remembers what matters."
         }
       />
     );
   } else {
     rows = (
-      <div className="overflow-hidden rounded-2xl bg-zinc-800 py-1">
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "overflow-hidden py-1",
+        })}
+      >
         {memories.map((memory) => (
           <MemoryRow
             key={memory.id}
@@ -136,7 +142,7 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
         >
           <InputGroup variant="secondary">
             <InputGroup.Prefix>
-              <Search01Icon className="size-4 text-zinc-500" />
+              <Search01Icon className="size-4 text-ink-faint" />
             </InputGroup.Prefix>
             <InputGroup.Input placeholder="Search memories" />
           </InputGroup>
@@ -146,7 +152,6 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
           <GaiaButton
             variant="danger-soft"
             size="sm"
-            shape="md"
             isPending={isClearing}
             onPress={handleClearAll}
           >
@@ -155,7 +160,6 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
         )}
         <GaiaButton
           size="sm"
-          shape="md"
           onPress={() => setIsAddModalOpen(true)}
           variant="primary"
         >
@@ -168,13 +172,12 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
 
       {!isSearching && totalPages > 1 && (
         <div className="flex items-center justify-end gap-2">
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-ink-faint">
             Page {page} of {totalPages}
           </span>
           <GaiaButton
             isIconOnly
             size="sm"
-            shape="md"
             variant="default-soft"
             aria-label="Previous page"
             isDisabled={page <= 1}
@@ -185,7 +188,6 @@ export function MemoryList({ onChanged }: Readonly<MemoryListProps>) {
           <GaiaButton
             isIconOnly
             size="sm"
-            shape="md"
             variant="default-soft"
             aria-label="Next page"
             isDisabled={page >= totalPages}

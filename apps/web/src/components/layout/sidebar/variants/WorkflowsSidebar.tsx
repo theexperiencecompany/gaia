@@ -1,9 +1,12 @@
 "use client";
 
-import { Kbd, Spinner, Tooltip, useOverlayState } from "@heroui/react";
+import { Kbd, Tooltip, useOverlayState } from "@heroui/react";
 import { ZapIcon } from "@icons";
 import { type ReactNode, useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import CreateWorkflowModal from "@/features/workflows/components/CreateWorkflowModal";
 import WorkflowIcons from "@/features/workflows/components/shared/WorkflowIcons";
 import WorkflowModal from "@/features/workflows/components/WorkflowModal";
@@ -30,22 +33,19 @@ export default function WorkflowsSidebar() {
   if (isLoading) {
     workflowRows = (
       <div className="flex items-center justify-center py-4">
-        <Spinner size="sm" />
+        <MascotSpinner size="inline" />
       </div>
     );
   } else if (workflows.length === 0) {
-    workflowRows = (
-      <p className="text-xs text-zinc-500 px-2 py-2">No workflows yet</p>
-    );
+    workflowRows = <EmptyState size="line" title="No workflows yet" />;
   } else {
     workflowRows = workflows.map((workflow) => (
-      <button
+      <Press
         key={workflow.id}
-        type="button"
-        onClick={() => handleWorkflowClick(workflow)}
-        className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-zinc-800/60 cursor-pointer"
+        onPress={() => handleWorkflowClick(workflow)}
+        className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-tint cursor-pointer"
       >
-        <span className="truncate text-sm text-zinc-300">{workflow.title}</span>
+        <span className="truncate text-sm text-ink-body">{workflow.title}</span>
         <WorkflowIcons
           steps={workflow.steps || []}
           icon={workflow.icon}
@@ -55,7 +55,7 @@ export default function WorkflowsSidebar() {
           spacing="-space-x-3.5!"
           showBackground={true}
         />
-      </button>
+      </Press>
     ));
   }
 
@@ -64,8 +64,7 @@ export default function WorkflowsSidebar() {
       <div className="flex flex-col gap-3">
         <Tooltip>
           <GaiaButton
-            variant="accent-soft"
-            tone="accent"
+            variant="nav-accent"
             size="sm"
             fullWidth
             className="mb-2 flex justify-start text-sm font-medium"
@@ -78,7 +77,7 @@ export default function WorkflowsSidebar() {
           <Tooltip.Content placement="right">
             <span className="flex items-center gap-2">
               New Workflow
-              <Kbd className="text-[10px]">C</Kbd>
+              <Kbd className="text-3xs">C</Kbd>
             </span>
           </Tooltip.Content>
         </Tooltip>

@@ -10,14 +10,18 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { TriggerConnectionPromptProps } from "./types";
 
-const PROMPT_CLASS =
-  "flex items-center justify-between gap-3 rounded-2xl border border-dashed border-zinc-600/70 bg-zinc-800/40 px-4 py-3";
+const PROMPT_CLASS = surfaceVariants({
+  tone: "panel",
+  className:
+    "flex items-center justify-between gap-3 border border-dashed border-line-strong",
+});
 
 export function TriggerConnectionPrompt({
   integrationId,
@@ -30,7 +34,7 @@ export function TriggerConnectionPrompt({
       <Skeleton className="h-14 w-full rounded-2xl" />
     ) : (
       <div className={PROMPT_CLASS}>
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-ink-muted">
           This trigger&apos;s integration isn&apos;t available on this GAIA
           instance.
         </p>
@@ -48,14 +52,14 @@ export function TriggerConnectionPrompt({
             size={22}
           />
         </div>
-        <p className="min-w-0 text-sm text-zinc-300">
+        <p className="min-w-0 text-sm text-ink-body">
           Connect{" "}
-          <span className="font-medium text-zinc-100">{integration.name}</span>{" "}
-          to configure this trigger
+          <span className="font-medium text-ink">{integration.name}</span> to
+          configure this trigger
         </p>
       </div>
       <GaiaButton
-        variant="accent-soft"
+        variant="primary"
         size="sm"
         className="shrink-0"
         onPress={() => connectIntegration(integration.id)}

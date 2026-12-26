@@ -2,15 +2,10 @@
 
 import { Login02Icon, MessageMultiple02Icon } from "@icons";
 import NumberFlow from "@number-flow/react";
-import Link from "next/link";
 import { Github, StarFilledIcon } from "@/components/shared/icons";
-import { Button } from "@/components/ui/button";
-import {
-  signupCtaDestination,
-  signupCtaHref,
-} from "@/features/auth/utils/signupCta";
+import { LinkButton } from "@/components/shared/LinkButton";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { track } from "@/lib/analytics";
-import { RaisedButton } from "../ui/raised-button";
 
 interface NavbarActionsProps {
   isAuthenticated: boolean;
@@ -29,55 +24,49 @@ export function NavbarActions({
   };
 
   return (
-    <div className="group hidden items-center gap-3 sm:flex">
-      <a
+    <div className="hidden items-center gap-3 sm:flex">
+      <LinkButton
         href="https://github.com/theexperiencecompany/gaia"
         target="_blank"
         rel="noopener noreferrer"
+        variant="default-soft"
+        size="sm"
+        className="text-sm"
         onClick={() => {
           track("navigation:github_clicked", {
             source: "navbar",
           });
         }}
       >
-        <Button className="group rounded-xl border-0! bg-black/60 hover:bg-black/40 text-white">
-          <div className="flex items-center">
-            <Github className="mr-1 size-4 fill-white" />
-            <span className="ml-1 lg:hidden">Star</span>
-            <span className="ml-1 hidden lg:inline">GitHub</span>
-          </div>
-          <div className="flex items-center gap-1 text-sm">
-            <StarFilledIcon className="relative top-px size-4 text-white group-hover:text-yellow-300" />
-            <NumberFlow
-              value={stars}
-              className="font-medium text-white tabular-nums"
-              transformTiming={starsTiming}
-              spinTiming={starsTiming}
-            />
-          </div>
-        </Button>
-      </a>
-      <Link href={isAuthenticated ? "/c" : signupCtaHref()}>
-        <RaisedButton
-          size={"sm"}
-          className="rounded-xl"
-          color="#00bbff"
-          onClick={() => {
-            track("navigation:cta_clicked", {
-              is_logged_in: isAuthenticated,
-              destination: isAuthenticated ? "/c" : signupCtaDestination(),
-            });
-          }}
-        >
-          {isAuthenticated ? "Chat" : "Get Started"}
-          {isAuthenticated ? (
-            <MessageMultiple02Icon width={17} height={17} />
-          ) : (
-            <Login02Icon width={19} height={19} />
-          )}
-        </RaisedButton>
-        {/* #1c1c1c */}
-      </Link>
+        <Github className="size-4 fill-current" />
+        <span className="lg:hidden">Star</span>
+        <span className="hidden lg:inline">GitHub</span>
+        <StarFilledIcon className="-mr-1 size-3.5" />
+        <NumberFlow
+          value={stars}
+          className="tabular-nums"
+          transformTiming={starsTiming}
+          spinTiming={starsTiming}
+        />
+      </LinkButton>
+      <LinkButton
+        href={isAuthenticated ? "/c" : SIGNUP_PATH}
+        size="sm"
+        className="text-sm"
+        onClick={() => {
+          track("navigation:cta_clicked", {
+            is_logged_in: isAuthenticated,
+            destination: isAuthenticated ? "/c" : SIGNUP_PATH,
+          });
+        }}
+      >
+        {isAuthenticated ? "Chat" : "Get Started"}
+        {isAuthenticated ? (
+          <MessageMultiple02Icon width={17} height={17} />
+        ) : (
+          <Login02Icon width={19} height={19} />
+        )}
+      </LinkButton>
     </div>
   );
 }

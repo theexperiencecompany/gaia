@@ -1,24 +1,23 @@
 import asyncio
-from html import escape
 from typing import Annotated
 
 from fastapi import (
     APIRouter,
     Body,
     Depends,
+    Form,
     HTTPException,
     Path,
     Query,
     Request,
-    Response,
 )
 from fastapi.responses import HTMLResponse
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
+from app.constants.email import EmailTopic
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
     DeliveryChannelType,
-    NotificationChannel,
 )
 from app.db.repositories.users import user_repository
 from app.models.device_token_models import (
@@ -28,6 +27,8 @@ from app.models.device_token_models import (
 from app.models.notification.notification_models import (
     ChannelPreferences,
     ChannelPreferencesUpdate,
+    EmailTopicPreferences,
+    EmailTopicPreferencesUpdate,
     NotificationListFilters,
     NotificationRecord,
     NotificationStatus,
@@ -46,26 +47,33 @@ from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES, error_responses
 from app.services import device_token_service
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
-from app.services.notification.channel_preferences import fetch_channel_preferences
-from app.services.notification.unsubscribe import verify_unsubscribe_token
+from app.services.notification.channel_preferences import (
+    fetch_channel_preferences,
+    fetch_email_topics,
+)
+from app.services.notification.opt_out import (
+    report_unsubscribed,
+    stop_email,
+)
+from app.services.notification.unsubscribe import read_unsubscribe_token
+from app.services.notification.unsubscribe_page import Stop, ask_page, done_page, invalid_page
 from app.services.notification_service import notification_service
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import (
     NotificationActionExecuted,
     NotificationBulkAction,
     NotificationRead,
-    NotificationUnsubscribed,
 )
-from shared.py.analytics.catalog.settings import SettingsNotificationsToggled
+from shared.py.analytics.catalog.settings import (
+    SettingsEmailTopicsToggled,
+    SettingsNotificationsToggled,
+)
 from shared.py.wide_events import NotificationContext, log
 
-router = APIRouter()
+USER_NOT_AUTHENTICATED = "User not authenticated or user_id not found"
 
-_UNSUBSCRIBE_INVALID_HTML = (
-    "<!doctype html><html><body style='font-family: sans-serif; padding: 40px; "
-    "text-align: center;'><p>This unsubscribe link is invalid.</p>"
-    "</body></html>"
-)
+
+router = APIRouter()
 
 
 @router.get(
@@ -80,24 +88,13 @@ _UNSUBSCRIBE_INVALID_HTML = (
     },
 )
 async def unsubscribe_confirmation(token: Annotated[str, Query()]) -> HTMLResponse:
-    """Unsubscribe confirmation page — no login required. Renders a confirm
-    button that POSTs to the same URL, so a GET (mail-client link scanner,
-    prefetch) can never silently unsubscribe the user; the POST is the
-    one-click target for RFC 8058 clients."""
-    if not verify_unsubscribe_token(token):
-        return HTMLResponse(content=_UNSUBSCRIBE_INVALID_HTML, status_code=400)
-
+    """The page an unsubscribe link opens, no login needed. It only asks: a mail scanner
+    opens links too, so nothing stops until a button is pressed."""
+    link = read_unsubscribe_token(token)
+    if link is None:
+        return HTMLResponse(content=invalid_page(), status_code=400)
     log.set(operation="unsubscribe_email_confirmation")
-    escaped_token = escape(token)
-    form = (
-        "<!doctype html><html><body style='font-family: sans-serif; padding: 40px; "
-        "text-align: center;'><p>Want to stop receiving GAIA emails?</p>"
-        f"<form method='post' action='/api/v1/notifications/unsubscribe?token={escaped_token}'>"
-        "<button style='background-color: #00bbff; color: #ffffff; padding: 8px 16px; "
-        "border: none; border-radius: 4px; cursor: pointer;'>Unsubscribe</button>"
-        "</form></body></html>"
-    )
-    return HTMLResponse(content=form)
+    return HTMLResponse(content=ask_page(token, link.topic))
 
 
 @router.post(
@@ -105,31 +102,27 @@ async def unsubscribe_confirmation(token: Annotated[str, Query()]) -> HTMLRespon
     response_class=HTMLResponse,
     responses={**NON_JSON_ROUTE_ERROR_RESPONSES, 400: {"description": "Invalid unsubscribe token"}},
 )
-async def unsubscribe_from_emails(token: Annotated[str, Query()]) -> Response:
-    """RFC 8058 one-click unsubscribe target (List-Unsubscribe-Post). Mail
-    clients POST here; the response must be a blank 200."""
-    user_id = verify_unsubscribe_token(token)
-    if not user_id:
-        return Response(status_code=400)
-
-    log.set(user={"id": user_id}, operation="unsubscribe_email_one_click")
+async def unsubscribe_from_emails(
+    token: Annotated[str, Query()], stop: Annotated[Stop, Form()] = Stop.TOPIC
+) -> HTMLResponse:
+    """Stop the link's email. A mail app posts here with no button (RFC 8058) and ignores the page."""
+    link = read_unsubscribe_token(token)
+    if link is None:
+        return HTMLResponse(content=invalid_page(), status_code=400)
+    topic = None if stop is Stop.ALL else link.topic
+    log.set(user={"id": link.user_id}, operation="unsubscribe_email_one_click", topic=topic)
     # Built before the write, so a token signed for a non-user id fails before it unsubscribes anyone.
-    user = UserId(user_id)
-    await _disable_email_channel(user_id)
+    UserId(link.user_id)
+    await stop_email(link.user_id, topic)
+    schedule_account_sync(link.user_id)
     log.set(outcome="success")
-    capture(user, NotificationUnsubscribed())
-    return Response(status_code=200)
-
-
-async def _disable_email_channel(user_id: str) -> None:
-    await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
+    report_unsubscribed(link.user_id, topic)
+    return HTMLResponse(content=done_page(token, topic))
 
 
 @router.get(
     "/notifications",
-    responses=error_responses(
-        {401: "User not authenticated or user_id not found", 500: "Failed to get notifications"}
-    ),
+    responses=error_responses({401: USER_NOT_AUTHENTICATED, 500: "Failed to get notifications"}),
 )
 async def get_notifications(
     current_user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -144,9 +137,6 @@ async def get_notifications(
 ) -> PaginatedNotificationsResponse:
     """Get user's notifications with pagination."""
     user_id = current_user.user_id
-
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -188,7 +178,7 @@ async def get_notifications(
     "/notifications/preferences/channels",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to get channel preferences",
         }
     ),
@@ -198,8 +188,6 @@ async def get_channel_preferences(
 ) -> ChannelPreferences:
     """Get user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(user={"id": user_id})
 
@@ -221,7 +209,7 @@ async def get_channel_preferences(
     "/notifications/preferences/channels",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to update channel preferences",
         }
     ),
@@ -232,8 +220,6 @@ async def update_channel_preferences(
 ) -> ChannelPreferences:
     """Update user's notification channel preferences."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -268,12 +254,47 @@ async def update_channel_preferences(
         raise HTTPException(status_code=500, detail="Failed to update channel preferences") from e
 
 
+@router.get(
+    "/notifications/preferences/email-topics",
+    responses=error_responses({401: USER_NOT_AUTHENTICATED}),
+)
+async def get_email_topics(
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> EmailTopicPreferences:
+    """Which sorts of email the user gets while email is on; briefs have their own settings."""
+    log.set(user={"id": user_id}, operation="get_email_topics")
+    return await fetch_email_topics(user_id)
+
+
+@router.put(
+    "/notifications/preferences/email-topics",
+    responses=error_responses({401: USER_NOT_AUTHENTICATED}),
+)
+async def update_email_topics(
+    topics: Annotated[EmailTopicPreferencesUpdate, Body()],
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> EmailTopicPreferences:
+    """Turn sorts of email on or off; one left out is untouched."""
+    log.set(user={"id": user_id}, operation="update_email_topics")
+    changed = {EmailTopic(name): on for name, on in topics.model_dump(exclude_none=True).items()}
+    await user_repository.set_email_topics(user_id, changed)
+    schedule_account_sync(user_id)
+    capture(
+        UserId(user_id),
+        SettingsEmailTopicsToggled(
+            topics_enabled=sorted(topic.value for topic, on in changed.items() if on),
+            topics_disabled=sorted(topic.value for topic, on in changed.items() if not on),
+        ),
+    )
+    return await fetch_email_topics(user_id)
+
+
 @router.post(
     "/notifications/{notification_id}/actions/{action_id}/execute",
     responses=error_responses(
         {
             400: "Bad Request",
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to execute action",
         }
     ),
@@ -290,8 +311,6 @@ async def execute_action(
     produced (``ActionResult.data``), which is open by design.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -333,7 +352,7 @@ async def execute_action(
     "/notifications/{notification_id}/read",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             404: "Notification not found",
             500: "Failed to mark notification as read",
         }
@@ -350,8 +369,6 @@ async def mark_as_read(
     different shapes under the same key.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -391,7 +408,7 @@ async def mark_as_read(
     responses=error_responses(
         {
             400: "No notification IDs provided",
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to perform bulk actions",
         }
     ),
@@ -402,8 +419,6 @@ async def bulk_actions(
 ) -> NotificationResponse[BulkActionSummary]:
     """Perform bulk actions on multiple notifications."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     notification_ids = request.notification_ids or []
     log.set(
@@ -453,7 +468,7 @@ async def bulk_actions(
     "/notifications/mark-all-read",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             500: "Failed to mark all notifications as read",
         }
     ),
@@ -471,8 +486,6 @@ async def mark_all_read(
     beyond the first page a paginated client has fetched.
     """
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},
@@ -539,7 +552,7 @@ async def unregister_device_token(
     "/notifications/{notification_id}",
     responses=error_responses(
         {
-            401: "User not authenticated or user_id not found",
+            401: USER_NOT_AUTHENTICATED,
             404: "Notification not found",
             500: "Failed to get notification",
         }
@@ -551,8 +564,6 @@ async def get_notification(
 ) -> NotificationResponse[NotificationView]:
     """Get a specific notification."""
     user_id = current_user.user_id
-    if not user_id:
-        raise HTTPException(status_code=401, detail="User not authenticated or user_id not found")
 
     log.set(
         user={"id": user_id},

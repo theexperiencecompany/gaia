@@ -3,12 +3,12 @@
   "name": "Logseq",
   "domain": "logseq.com",
   "category": "notes",
-  "tagline": "Source-available, local-first outliner with bidirectional linking",
+  "tagline": "Open-source, local-first outliner with bidirectional linking",
   "painPoints": [
     "Outliner format is polarizing — not everyone thinks in bullet hierarchies",
-    "Performance degrades significantly with large graphs",
-    "Sync is limited and the mobile experience is unreliable",
-    "No proactive AI or automation for capturing information automatically",
+    "The new DB version is in beta, so data loss is possible; keep backups",
+    "Logseq Sync is a paid sponsor feature, and the new mobile app is in alpha",
+    "AI comes through MCP or plugins; automatic capture from email is not listed",
     "Requires manual maintenance to keep the graph useful"
   ],
   "metaTitle": "Best Logseq Alternative in {{CURRENT_YEAR}}",
@@ -27,20 +27,20 @@
     "source-available PKM",
     "self-hosted note taking"
   ],
-  "whyPeopleLook": "Logseq's source-available, local-first approach to networked thought has attracted users who want privacy and data ownership alongside bidirectional linking. But like Obsidian, Logseq demands constant manual input. Every note, link, and tag is your responsibility. Performance issues with large graphs and a buggy mobile experience have driven many users to seek alternatives — particularly ones that combine knowledge management with proactive AI assistance.",
+  "whyPeopleLook": "Logseq's open-source, local-first approach to networked thought has attracted users who want privacy and ownership alongside bidirectional linking. But every note, link, and tag is still mostly your responsibility, and the move to the new DB version, still in beta, asks users to watch backups. AI reaches it through MCP or plugins. Some users look for tools that combine knowledge management with an assistant that also handles email and calendar.",
   "gaiaFitScore": 3,
   "gaiaReplaces": [
     "Automatic knowledge graph construction from email and calendar data",
     "Semantic search over personal knowledge without manual tagging",
-    "Meeting note capture without manual journaling",
+    "Meeting prep from your calendar without manual journaling",
     "Context surfacing during tasks without searching your graph manually"
   ],
   "gaiaAdvantages": [
     "Knowledge is captured automatically without manual journal entries",
-    "Consistent mobile and sync experience across all platforms",
+    "Works in phone browsers and chat apps, with no sync to set up",
     "Proactive intelligence surfaces relevant knowledge without searching",
     "Email and calendar context enriches the knowledge graph automatically",
-    "Source-available and self-hostable like Logseq"
+    "Source-available and self-hostable"
   ],
   "migrationSteps": [
     "Export your Logseq database as Markdown or JSON",
@@ -55,11 +55,11 @@
     },
     {
       "question": "Is GAIA source-available like Logseq?",
-      "answer": "Yes. Both GAIA and Logseq are source-available (PolyForm Noncommercial). GAIA's GitHub repository is publicly available and accepts community contributions."
+      "answer": "Not in the same way. Logseq is open source under AGPL-3.0, while GAIA is source-available under PolyForm Noncommercial. GAIA's GitHub repository is publicly available and accepts community contributions."
     },
     {
       "question": "Does GAIA have better mobile support than Logseq?",
-      "answer": "GAIA works on phones through the web app and chat bots, sidestepping the sync and performance issues Logseq's mobile client has historically had."
+      "answer": "GAIA works on phones through a browser and chat apps, with no separate sync to set up; there is no GAIA phone app yet. Logseq's new DB mobile app is still in alpha."
     },
     {
       "question": "Can GAIA replace Logseq for daily journaling?",
@@ -80,42 +80,43 @@
     {
       "feature": "Email management",
       "gaia": "Emails monitored and triaged automatically, enriching the graph with no copying into pages",
-      "competitor": "No email integration. Emails must be manually copied or summarized into Logseq pages; no inbox monitoring or automated triage"
+      "competitor": "No email integration listed; notes come from you, plugins, or AI apps connected over MCP"
     },
     {
       "feature": "Task management",
       "gaia": "Tasks captured from email and calendar with AI prioritization and deadline reminders, beyond markers and queries",
-      "competitor": "TODO/DONE markers and query blocks within the outliner allow basic task tracking; no AI prioritization, deadline reminders, or cross-tool task capture"
+      "competitor": "Tasks with status, priority, deadlines, and repeats, plus queries; creating them from email is not listed"
     },
     {
       "feature": "Calendar integration",
-      "gaia": "Calendar events created and managed with meeting context, not read-only views through plugins",
-      "competitor": "No native calendar integration. Community plugins offer limited read-only calendar views, but no event creation or scheduling actions"
+      "gaia": "Calendar events created and managed with meeting context",
+      "competitor": "Deadlines and daily journals; a built-in calendar integration is not listed on its site as of December 2026"
     },
     {
       "feature": "AI capabilities",
-      "gaia": "Proactive automation and cross-tool AI actions built in, not experimental blocks you invoke by hand",
-      "competitor": "AI features are experimental and community-driven via plugins (e.g., GPT-4 prompting blocks); no proactive automation or cross-tool AI actions built in"
+      "gaia": "Email, calendar, and cross-tool AI actions built in",
+      "competitor": "No built-in chat AI listed; the new DB version has an MCP server for AI apps, and community plugins add more"
     },
     {
       "feature": "Workflow automation",
       "gaia": "Actions triggered in external tools from knowledge, beyond filtering notes dynamically",
-      "competitor": "No workflow automation engine. Advanced queries can filter and display notes dynamically, but cannot trigger actions in external tools"
+      "competitor": "Queries, plugins, a CLI and MCP server (DB beta) can script work; built-in event automations across services are not listed"
     },
     {
       "feature": "Integrations",
       "gaia": "Native connections to email, calendar, and project tools, not a file system plus community plugins",
-      "competitor": "Community plugin ecosystem for limited integrations; primarily file-system based with no native connections to email, calendar, or project management services"
+      "competitor": "Plugins, an HTTP API, and in the DB beta a CLI and MCP server; built-in email or calendar connections are not listed"
     },
     {
       "feature": "Source-available",
-      "gaia": "Source-available and self-hostable like Logseq, with consistent sync across all platforms",
-      "competitor": "Open-source client with local-first file storage (Markdown and EDN); the upcoming Logseq DB version introduces a proprietary sync layer"
+      "gaia": "Source-available and self-hostable, with the AI model you choose",
+      "competitor": "Open source (AGPL) with local storage; the DB version (beta) adds paid sync that can also be self-hosted"
     },
     {
       "feature": "Pricing",
       "gaia": "Hosted: paid plan at ${{PRO_MONTHLY_PRICE}}/month; self-hosting free for non-commercial use (plus your own model API costs)",
-      "competitor": "Free and open source for the desktop app; sync and collaboration features in the upcoming DB version are expected to carry a subscription cost"
+      "competitor": "Free and open source; Logseq Sync is a paid feature for project sponsors and backers."
     }
-  ]
+  ],
+  "updated": "2026-12-25"
 }

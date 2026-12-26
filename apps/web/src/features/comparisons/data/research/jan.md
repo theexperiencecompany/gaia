@@ -24,3 +24,14 @@ No price is stated on the jan.ai pages read as of 2026-12-19. Cloud model use go
 - Email triage and inbox automation: not stated on jan.ai as of 2026-12-19.
 - Calendar: docs overview says agents can "manage calendars"; no detail on which calendars or how.
 - Todos, daily briefing, long-term memory of people and plans: not stated on pages read (Jan Agent docs list "Memory" and "Goals & Todos" page titles in the sidebar; contents not read).
+
+## Rechecked 2026-12-25
+Status: Live. Jan was said to have no memory and no stated price; its agents keep memories and jan.ai calls it free, and GAIA cells named an integration count.
+
+- Jan is free and open source. "Free & Open source" (https://jan.ai)
+- Apache 2.0. "Apache 2.0 - Because sharing is caring." (https://github.com/janhq/jan)
+- Docs say agents manage calendars. "read files, manage calendars, and take actions via WhatsApp, Discord, or Slack." (https://docs.jan.ai/desktop)
+- Cowork stores memories. "Facts such as project decisions, preferences, and constraints, stored in agent-workspace/memory ." (https://docs.jan.ai/desktop/cowork)
+- App memory is coming soon. "Memory Coming Soon" (https://jan.ai)
+- Jan Web runs in the browser. "Jan in the browser" (https://docs.jan.ai/desktop)
+- No account needed. "chat with AI in minutes" (https://docs.jan.ai/desktop)

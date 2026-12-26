@@ -25,7 +25,7 @@ _DATED_BLOCK_RE = re.compile(r"(?:^|\n)(### \d{4}-\d{2}-\d{2}.*?)(?=\n### |\Z)",
 # A Timeline line: "- <iso timestamp> <text>" — sortable by the timestamp prefix.
 _TIMELINE_LINE_RE = re.compile(r"^- (\d{4}-\d{2}-\d{2}T\S+) ")
 _DATED_BLOCK_HEADER_RE = re.compile(r"### (\d{4}-\d{2}-\d{2})")
-_HEADING_RE = re.compile(r"^## (.+?)[ \t]*$", re.MULTILINE)
+_HEADING_RE = re.compile(r"^## (.*\S)[ \t]*$", re.MULTILINE)
 _SECTION_START_RE = re.compile(r"(?=\n## )")
 # A section that is a run log in all but name: "Activity Log (append)", "Timeline", "History".
 _ACTIVITY_HEADING_RE = re.compile(

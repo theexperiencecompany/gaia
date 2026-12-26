@@ -3,7 +3,6 @@
 import { Accordion } from "@heroui/react";
 import { accordionVariants } from "@shared/cards/accordionVariants";
 import { toneVariants } from "@shared/cards/tone";
-import Link from "next/link";
 import { type FAQItem, getAllFAQs } from "@/lib/faq";
 
 const accordionStyles = accordionVariants();
@@ -12,7 +11,7 @@ export function FAQAccordion({ faqs }: Readonly<{ faqs?: FAQItem[] }>) {
   const faqItems = faqs ?? getAllFAQs();
 
   return (
-    <div className="relative flex h-fit w-full items-center justify-center px-2 py-8 sm:px-4">
+    <div className="relative flex h-fit w-full items-center justify-center">
       {/* <div
         className="pointer-events-none absolute top-0 right-0 z-0 h-screen w-screen"
         style={{
@@ -28,17 +27,11 @@ export function FAQAccordion({ faqs }: Readonly<{ faqs?: FAQItem[] }>) {
         }}
       /> */}
 
-      <div className="relative z-1 w-full max-w-7xl px-0 py-4 sm:p-8">
+      <div className="relative z-1 w-full max-w-7xl">
         <div className="mb-10 flex w-full flex-col items-start justify-center gap-3">
-          <span className="font-serif text-4xl sm:text-5xl lg:text-7xl font-medium">
+          <span className="block [text-box:trim-start_cap_alphabetic] font-serif text-4xl sm:text-5xl lg:text-7xl font-medium">
             FAQ
           </span>
-          <Link
-            href="/faq"
-            className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
-          >
-            See every question about GAIA
-          </Link>
         </div>
 
         <Accordion

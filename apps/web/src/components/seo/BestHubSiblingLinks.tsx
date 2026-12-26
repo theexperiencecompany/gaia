@@ -16,19 +16,17 @@ export function BestHubSiblingLinks({
   );
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-white">
-        More buyer's guides
-      </h2>
-      <ul className="space-y-2 text-zinc-400">
+      <h2 className="title-section mb-4">More buyer's guides</h2>
+      <ul className="space-y-2 text-ink-muted">
         {siblings.map((page) => (
           <li key={page.path}>
             <Link
               href={page.path}
-              className="underline underline-offset-2 hover:text-zinc-200"
+              className="underline underline-offset-2 hover:text-ink"
             >
               {page.title}
             </Link>
-            <span className="text-zinc-500">: {page.description}</span>
+            <span className="text-ink-faint">: {page.description}</span>
           </li>
         ))}
       </ul>

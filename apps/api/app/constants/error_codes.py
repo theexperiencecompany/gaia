@@ -9,6 +9,12 @@ INTEGRATION_NOT_CONNECTED = "INTEGRATION_NOT_CONNECTED"
 # 401 — local login presented a wrong email/password.
 INVALID_CREDENTIALS = "invalid_credentials"
 
+# 400 — the emailed sign-in code is wrong, expired, used, or out of tries.
+EMAIL_CODE_INVALID = "email_code_invalid"
+
+# 429 — this address was mailed too many sign-in codes; the desktop app offers Google.
+EMAIL_CODE_LIMIT = "email_code_limit"
+
 # 403 — self-host signup is invite-only and no invite was presented.
 REGISTRATION_CLOSED = "registration_closed"
 
@@ -72,5 +78,11 @@ CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
 # Notifications cannot be turned on for one more phone: the account is at its limit.
 TOO_MANY_PHONES = "too_many_phones"
 
+# 403 — the account is locked while it waits to be erased; clients show the restore screen.
+ACCOUNT_BEING_DELETED = "ACCOUNT_BEING_DELETED"
+# 409 — erasing has started, so the account can no longer be restored.
+ACCOUNT_ERASURE_STARTED = "account_erasure_started"
+# 404 — account deletion is switched off for this user.
+ACCOUNT_DELETION_UNAVAILABLE = "account_deletion_unavailable"
 # The reminder to snooze never fired for this user, or its notification is no longer kept.
 REMINDER_NOT_FIRED = "reminder_not_fired"

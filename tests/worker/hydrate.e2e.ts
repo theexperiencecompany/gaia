@@ -1,4 +1,5 @@
 import { test } from "@e2e-dev/web";
+import { OFFLINE } from "@gaia/shared/sign-in/refusals";
 import { expect } from "e2e";
 import { breakage, watchForBreakage } from "../support/worker-page";
 
@@ -7,7 +8,6 @@ import { breakage, watchForBreakage } from "../support/worker-page";
  * throws or fails to load still ships a 200 with the right title.
  */
 const CHAT_ROUTE = "/c/00000000-0000-0000-0000-000000000000";
-const OAUTH_LOGIN = "/oauth/login/workos";
 
 test("the (main) app shell hydrates", async ({ app, browser }) => {
   await watchForBreakage(browser, app.baseUrl);
@@ -23,30 +23,24 @@ test("the (main) app shell hydrates", async ({ app, browser }) => {
   ).toHaveCount(0);
 });
 
-test("the login page hydrates and hands off to the OAuth login", async ({
+test("the login page takes over the card it was sent with", async ({
   app,
   browser,
+  screen,
 }) => {
   await watchForBreakage(browser, app.baseUrl);
-  // The handoff is a top-level navigation to the API. Answering it with a 204
-  // keeps the login document alive, so its log can be read after the request;
-  // the API itself stays offline.
-  await browser.route(/\/oauth\/login\/workos(\?|$)/, (route) =>
-    route.fulfill({ status: 204, body: "" }),
-  );
-  // The redirect is client code, so reaching the API proves the page hydrated.
-  const handoff = browser.waitForRequest(
-    (request) => new URL(request.url).pathname.endsWith(OAUTH_LOGIN),
-    { timeout: 10_000 },
-  );
 
-  // e2e has no waitUntil: "commit". The handoff is a router.replace from a
-  // hydration effect, so the navigation may be superseded before it reports
-  // load; the request and the clean log are the assertions.
-  await browser
-    .goto("/login", { waitUntil: "domcontentloaded" })
-    .catch(() => undefined);
+  await app.open("/login");
+  await expect(
+    screen.getByRole("link", { name: "Continue with Google" }),
+  ).toHaveAttribute("href", /\/oauth\/login\/workos\?provider=google$/);
 
-  await handoff;
+  // The button is sent disabled, so an answer proves the script is listening.
+  await screen.getByLabel("Your email").fill("someone@example.com");
+  await screen.getByRole("button", { name: "Continue" }).tap();
+  await expect(screen.getByText(OFFLINE)).toBeVisible();
+
+  // Only a build that serves the animation and its player gets this far.
+  await expect(browser.locator(".gaia-sign-in.is-alive")).toBeVisible();
   expect(await breakage(browser)).toEqual([]);
 });

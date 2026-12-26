@@ -19,7 +19,7 @@ export default function LargeHeader({
   centered?: boolean;
 }>) {
   const headingClass = cn(
-    "relative z-2 my-2 text-4xl font-medium sm:text-5xl md:text-7xl font-serif!",
+    "title-section relative z-2 my-2 sm:text-5xl",
     centered ? "text-center" : "text-left",
   );
 
@@ -31,7 +31,9 @@ export default function LargeHeader({
         className={`flex w-full gap-1 ${centered ? "items-center justify-center" : "items-start justify-start"}`}
       >
         {chipText && (
-          <div className="text-accent uppercase mb-2">{chipText}</div>
+          <div className="mb-2 copy-note font-medium text-ink-muted">
+            {chipText}
+          </div>
         )}
 
         {chipText2 && (
@@ -52,7 +54,7 @@ export default function LargeHeader({
       {!!subHeadingText && (
         <SoftBlurInBlock
           className={cn(
-            "max-w-(--breakpoint-md) text-base sm:text-xl text-zinc-400 font-light",
+            "max-w-(--breakpoint-md) text-base text-ink-muted sm:text-xl",
             centered && "text-center",
           )}
         >

@@ -11,31 +11,27 @@ import type {
   ButtonElevation,
   ButtonHoverTone,
   ButtonInset,
-  ButtonVariants,
+  GaiaButtonVariant,
 } from "./buttonVariants.types";
-import type { Shape } from "./shape";
-
-/** HeroUI's button variants plus GAIA's, closed: a misspelt or v2 variant is a type error. */
-export type GaiaButtonVariant = NonNullable<ButtonVariants["variant"]>;
 
 type GaiaButtonProps = Omit<ButtonProps, "variant" | "className"> & {
   variant?: GaiaButtonVariant;
-  shape?: Shape;
   tone?: TextTone;
   hoverTone?: ButtonHoverTone;
   inset?: ButtonInset;
   elevation?: ButtonElevation;
+  isSelected?: boolean;
   className?: string;
 };
 
-/** HeroUI's Button with GAIA's extra variants and shape; HeroUI's own variants pass straight through. */
+/** HeroUI's Button with GAIA's extra variants; HeroUI's own variants pass straight through. */
 export function GaiaButton({
   variant = "primary",
-  shape = "default",
   tone = "default",
   hoverTone = "none",
   inset = "default",
   elevation = "none",
+  isSelected = false,
   size,
   isIconOnly,
   fullWidth,
@@ -50,11 +46,11 @@ export function GaiaButton({
         isIconOnly={isIconOnly}
         fullWidth={fullWidth}
         className={buttonOverlayVariants({
-          shape,
           tone,
           hoverTone,
           inset,
           elevation,
+          isSelected,
           className,
         })}
         {...props}
@@ -69,11 +65,11 @@ export function GaiaButton({
       fullWidth={fullWidth}
       className={buttonVariants({
         variant,
-        shape,
         tone,
         hoverTone,
         inset,
         elevation,
+        isSelected,
         size,
         isIconOnly,
         fullWidth,

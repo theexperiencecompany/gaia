@@ -2,6 +2,7 @@
 
 import { Home01Icon } from "@icons";
 import React from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronLeft } from "@/components/shared/icons";
 import { track } from "@/lib/analytics";
 import { reportToSentry } from "@/lib/observability/reportToSentry";
@@ -60,31 +61,27 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       if (this.props.fallback !== undefined) return this.props.fallback;
       return (
-        <div className="fixed top-0 left-0 flex h-screen max-h-screen w-screen flex-col items-center justify-center bg-linear-to-b from-[#00bbff] to-black">
-          <h1 className="text-3xl font-bold text-white">
+        <div className="on-media fixed top-0 left-0 flex h-screen max-h-screen w-screen flex-col items-center justify-center bg-linear-to-b from-accent to-scrim">
+          <h1 className="text-3xl font-bold text-ink-strong">
             Something went wrong!
           </h1>
           {this.state.error?.message && (
-            <p className="mt-2 text-lg text-gray-400">
+            <p className="mt-2 text-lg text-ink-muted">
               {this.state.error.message}
             </p>
           )}
           <div className="flex items-center gap-4 pt-5">
-            <button
-              type="button"
-              className="flex gap-2 rounded-lg bg-black p-2 px-3 text-white transition-colors hover:bg-[#00000086]"
-              onClick={() => window.location.replace("/")}
-            >
+            <GaiaButton onPress={() => window.location.replace("/")}>
               <Home01Icon width={20} />
-              <span>Home</span>
-            </button>
-            <button
-              type="button"
-              className="flex gap-2 rounded-lg bg-white p-2 px-3 font-medium text-black transition-colors hover:bg-[#ffffff86]"
-              onClick={() => window.history.back()}
+              Home
+            </GaiaButton>
+            <GaiaButton
+              variant="default-soft"
+              onPress={() => window.history.back()}
             >
-              <ChevronLeft width={20} /> Back
-            </button>
+              <ChevronLeft width={20} />
+              Back
+            </GaiaButton>
           </div>
         </div>
       );

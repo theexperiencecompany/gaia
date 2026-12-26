@@ -22,6 +22,7 @@ import {
   PAIRING_CODE_LENGTH,
   toApiPairingCode,
 } from "./pairing-code";
+import { surfaceVariants } from "./surface";
 
 const PACKAGE_MANAGERS = ["npm", "pnpm", "bun"] as const;
 type PackageManager = (typeof PACKAGE_MANAGERS)[number];
@@ -40,14 +41,12 @@ function StepCard({
   children: ReactNode;
 }>) {
   return (
-    <Box className="rounded-2xl bg-zinc-900 p-3">
+    <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <Box className="flex items-center gap-2">
-        <Box className="flex size-5 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-[11px] font-medium text-zinc-400 tabular-nums">
+        <Box className="flex size-5 shrink-0 items-center justify-center rounded-full bg-tint text-2xs font-medium text-ink-muted tabular-nums">
           {index}
         </Box>
-        <Paragraph className="text-sm font-medium text-zinc-100">
-          {title}
-        </Paragraph>
+        <Paragraph className="text-sm font-medium text-ink">{title}</Paragraph>
       </Box>
       <Box className="mt-2 flex flex-col gap-2 pl-7">{children}</Box>
     </Box>
@@ -56,7 +55,7 @@ function StepCard({
 
 function CommandSnippet({ command }: Readonly<{ command: string }>) {
   return (
-    <Box className="flex w-full items-center justify-between gap-2 rounded-md bg-zinc-800 px-3 py-1.5 text-zinc-200">
+    <Box className="flex w-full items-center justify-between gap-2 rounded-md bg-card px-3 py-1.5 text-ink">
       <Text className="truncate font-mono text-xs">{command}</Text>
       <CopyButton textToCopy={command} variant="ghost" />
     </Box>
@@ -97,7 +96,7 @@ function CliOnboardingSteps({ data }: Readonly<{ data: DeviceOnboarding }>) {
             <Button
               key={pm}
               size="sm"
-              variant={pm === packageManager ? "primary" : "tertiary"}
+              variant={pm === packageManager ? "primary" : "default-soft"}
               onPress={() => setPackageManager(pm)}
             >
               {pm}
@@ -126,13 +125,13 @@ function CliOnboardingSteps({ data }: Readonly<{ data: DeviceOnboarding }>) {
               height={16}
               className="mt-0.5 shrink-0 text-success"
             />
-            <Paragraph className="text-xs text-zinc-400">
+            <Paragraph className="text-xs text-ink-muted">
               &ldquo;{approvedName}&rdquo; is linked. Bring it online with:
             </Paragraph>
           </Box>
         ) : (
           <>
-            <Paragraph className="text-xs font-light text-zinc-400">
+            <Paragraph className="text-xs font-light text-ink-muted">
               Paste the code the pairing command printed and approve it here, or
               paste it into the chat and I&apos;ll approve it for you.
             </Paragraph>
@@ -155,7 +154,7 @@ function CliOnboardingSteps({ data }: Readonly<{ data: DeviceOnboarding }>) {
             </Box>
           </>
         )}
-        <Paragraph className="text-xs text-zinc-500">
+        <Paragraph className="text-xs text-ink-faint">
           Once approved, bring the device online with:
         </Paragraph>
         <CommandSnippet command={up_command} />
@@ -171,12 +170,16 @@ export function DeviceOnboardingCard({
 
   return (
     <CollapsibleList
-      icon={<ComputerIcon width={22} height={22} className="text-zinc-300" />}
+      icon={<ComputerIcon width={22} height={22} className="text-ink-body" />}
       count={1}
       label="Connect a device"
       isCollapsible={true}
     >
-      <Box className="w-fit max-w-2xl rounded-2xl bg-zinc-800 p-4 text-white">
+      <Box
+        className={surfaceVariants({
+          className: "w-fit max-w-2xl text-ink-strong",
+        })}
+      >
         <Box className="flex flex-col gap-3">
           <Box className="flex items-start gap-3">
             <Box className="shrink-0 pt-0.5">
@@ -184,7 +187,7 @@ export function DeviceOnboardingCard({
             </Box>
             <Box className="flex min-w-0 flex-1 flex-col gap-1">
               <Text className="text-sm font-medium">Connect a device</Text>
-              <Paragraph className="text-xs font-light text-zinc-400">
+              <Paragraph className="text-xs font-light text-ink-muted">
                 {device_onboarding_required.message}
               </Paragraph>
             </Box>
@@ -193,7 +196,7 @@ export function DeviceOnboardingCard({
           {thisComputer && (
             <>
               {thisComputer}
-              <Paragraph className="pt-1 text-xs font-medium text-zinc-500">
+              <Paragraph className="pt-1 text-xs font-medium text-ink-faint">
                 Or connect a different machine
               </Paragraph>
             </>

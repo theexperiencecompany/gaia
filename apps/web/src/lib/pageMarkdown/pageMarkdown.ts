@@ -24,7 +24,7 @@ function renderHomepage(): string {
     MARKETING_PAGES.filter((page) => page.path !== "")
       .map(
         (page) =>
-          `- ${link(page.title, `${siteConfig.url}${page.path}`)}: ${oneLine(page.description)}`,
+          `- ${link(page.title, siteConfig.url + page.path)}: ${oneLine(page.description)}`,
       )
       .join("\n"),
     `Full page index: ${siteConfig.url}/llms.txt`,

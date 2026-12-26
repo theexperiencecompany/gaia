@@ -9,7 +9,7 @@ import { usePathname } from "@/i18n/navigation";
 import ChatOptionsDropdown from "./ChatOptionsDropdown";
 
 const ICON_WIDTH = "20";
-const ICON_SIZE = "w-[17px] min-w-[17px]";
+const ICON_SIZE = "w-4.25 min-w-4.25";
 
 interface ChatTabProps {
   name: string;
@@ -70,7 +70,7 @@ export const ChatTab = memo(function ChatTab({
     return undefined;
   };
 
-  const readTone = isActive ? "dim" : "muted";
+  const readTone = isActive ? "body" : "muted";
 
   return (
     <div
@@ -85,9 +85,9 @@ export const ChatTab = memo(function ChatTab({
         className={`w-full justify-start font-light text-sm ${isUnread ? "font-normal" : ""}`}
         size="sm"
         inset="tight"
-        tone={isUnread ? "white" : readTone}
-        hoverTone={isUnread || isActive ? "none" : "dim"}
-        variant={isActive ? "default-soft" : "ghost"}
+        tone={isUnread ? "strong" : readTone}
+        hoverTone={isUnread || isActive ? "none" : "body"}
+        variant={isActive ? "nav-active" : "nav"}
         onClick={() => setButtonHovered(false)}
       >
         {getIcon() &&

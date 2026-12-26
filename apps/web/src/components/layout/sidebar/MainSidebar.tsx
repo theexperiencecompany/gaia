@@ -22,7 +22,7 @@ export default function Sidebar() {
   if (pathname.startsWith("/workflows")) return <WorkflowsSidebar />;
   if (pathname.startsWith("/settings"))
     return (
-      <Suspense fallback={<SuspenseLoader />}>
+      <Suspense fallback={<SuspenseLoader size="inline" />}>
         <SettingsSidebar />
       </Suspense>
     );
@@ -43,8 +43,7 @@ export default function Sidebar() {
       <div className="flex w-full justify-center">
         <Tooltip>
           <LinkButton
-            variant="accent-soft"
-            tone="accent"
+            variant="nav-accent"
             href="/c"
             onClick={prepareNewChat}
             size="sm"
@@ -58,7 +57,7 @@ export default function Sidebar() {
           <Tooltip.Content placement="right">
             <span className="flex items-center gap-2">
               New Chat
-              <Kbd className="text-[10px]">C</Kbd>
+              <Kbd className="text-3xs">C</Kbd>
             </span>
           </Tooltip.Content>
         </Tooltip>

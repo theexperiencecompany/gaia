@@ -11,13 +11,6 @@ import {
   type Project,
 } from "@/types/features/todoTypes";
 
-const PRIORITY_CHIP_CLASS: Record<PriorityType, string> = {
-  [Priority.HIGH]: "text-red-400 bg-red-400/20",
-  [Priority.MEDIUM]: "text-yellow-400 bg-yellow-400/20",
-  [Priority.LOW]: "text-blue-400 bg-blue-400/20",
-  [Priority.NONE]: "text-zinc-500",
-};
-
 interface TodoFieldsRowProps {
   todo: Pick<TodoModel, "priority" | "project_id" | "due_date" | "labels">;
   projects: Project[];
@@ -47,11 +40,7 @@ export default function TodoFieldsRow({
         projects={projects}
         onChange={onProjectChange}
       />
-      <PriorityFieldChip
-        value={priority}
-        onChange={onPriorityChange}
-        className={PRIORITY_CHIP_CLASS[priority]}
-      />
+      <PriorityFieldChip value={priority} onChange={onPriorityChange} />
       <DateFieldChip
         value={todo.due_date ?? undefined}
         onChange={onDateChange}

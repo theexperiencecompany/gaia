@@ -12,7 +12,7 @@ export function StampBlank() {
       aria-hidden
       className="h-full w-full"
     >
-      <path d={STAMP_OUTLINE} className="fill-zinc-800" />
+      <path d={STAMP_OUTLINE} className="fill-card" />
     </svg>
   );
 }

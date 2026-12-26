@@ -83,6 +83,9 @@ export function reducer(
     case "preferencesPersisted":
       return { ...state, preferencesPersisted: true };
 
+    case "mascotChosen":
+      return { ...state, mascotChosen: true };
+
     case "ackPaidReveal":
       return { ...state, paidRevealAcked: true };
 

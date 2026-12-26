@@ -27,7 +27,7 @@ from app.services.integrations.integration_status import get_all_integrations_st
 from shared.py.wide_events import log
 
 
-@Cacheable(key_pattern="tool_namespaces:{user_id}", ttl=ONE_DAY_TTL, model=UserToolNamespaces)
+@Cacheable(key_pattern="tool_namespaces:{user_id}", ttl=ONE_DAY_TTL)
 async def get_user_available_tool_namespaces(user_id: str) -> UserToolNamespaces:
     """Get the set of integration namespaces (tool spaces) that user has connected.
 

@@ -1,20 +1,13 @@
 "use client";
 
-import {
-  Chip,
-  Description,
-  InputGroup,
-  Kbd,
-  Label,
-  TextField,
-} from "@heroui/react";
+import { Description, InputGroup, Kbd, Label, TextField } from "@heroui/react";
 import { ArrowRight02Icon, Search01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { Easing, Variants } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
-import ProgressiveImage from "@/components/ui/ProgressiveImage";
+import { PageGaia } from "@/components/shared/PageGaia";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
 import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
@@ -62,38 +55,14 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
   return (
     <LazyMotionProvider>
       {/* Hero */}
-      <section className="relative flex flex-col items-center justify-center overflow-hidden px-6 pb-20 pt-32 text-center">
-        <div className="absolute inset-0 -z-10">
-          <ProgressiveImage
-            webpSrc="/images/wallpapers/bands_gradient_1.webp"
-            alt="Gradient background"
-            className="object-cover"
-            shouldHaveInitialFade
-            priority
-          />
-        </div>
-
-        <m.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease }}
-          className="relative z-10 mb-6"
-        >
-          <Chip
-            variant="soft"
-            color="accent"
-            size="md"
-            className={chipVariants({ hue: "brand" })}
-          >
-            Features
-          </Chip>
-        </m.div>
+      <section className="flex flex-col items-center px-6 pt-36 pb-14 text-center">
+        <PageGaia pose="browser" />
 
         <m.h1
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
+          className="title-page mb-6 max-w-4xl"
         >
           Everything GAIA can do.
         </m.h1>
@@ -102,7 +71,7 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
+          className="mb-10 max-w-2xl text-balance text-xl leading-relaxed text-ink-muted"
         >
           Everything GAIA can do across AI intelligence, productivity,
           automation, integrations, and every platform you use.
@@ -112,13 +81,8 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.3 }}
-          className="relative z-10"
         >
-          <GetStartedButton
-            text="Get started"
-            btnColor="#000000"
-            classname="text-base h-12 rounded-2xl"
-          />
+          <GetStartedButton text="Get started" size="lg" />
         </m.div>
       </section>
 
@@ -170,9 +134,7 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
           if (features.length === 0) return null;
           return (
             <section key={category} className="mb-16">
-              <p className="mb-4 mt-12 text-xs font-medium uppercase tracking-widest text-accent">
-                {category}
-              </p>
+              <h2 className="title-part mt-14 mb-7">{category}</h2>
               <m.div
                 className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
                 variants={containerVariants}
@@ -190,27 +152,31 @@ export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
                     >
                       <Link
                         href={`/features/${feature.slug}`}
-                        className="flex h-full flex-col rounded-2xl bg-zinc-800/50 p-5 transition-colors hover:bg-zinc-800"
+                        className={surfaceVariants({
+                          tone: "panel",
+                          className:
+                            "flex h-full flex-col rounded-4xl p-6 transition-colors hover:bg-card-hover",
+                        })}
                       >
                         <div className="flex items-center justify-between">
                           <div
-                            className="flex h-9 w-9 items-center justify-center rounded-xl"
-                            style={{ background: color.bg }}
+                            className={`flex size-11 items-center justify-center rounded-2xl ${color.bg}`}
                           >
                             <FeatureIcon
                               name={feature.icon}
-                              color={color.icon}
+                              size={26}
+                              className={color.icon}
                             />
                           </div>
                           <ArrowRight02Icon
                             size={16}
-                            className="text-zinc-500"
+                            className="text-ink-faint"
                           />
                         </div>
-                        <p className="mt-3 text-sm font-medium text-zinc-100">
+                        <p className="mt-5 copy-lead font-medium text-ink-strong">
                           {feature.title}
                         </p>
-                        <p className="mt-1 text-xs font-light leading-relaxed text-zinc-400">
+                        <p className="mt-1 copy-note leading-relaxed text-ink-muted">
                           {feature.tagline}
                         </p>
                       </Link>

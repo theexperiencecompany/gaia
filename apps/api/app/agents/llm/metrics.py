@@ -91,7 +91,8 @@ def fallback_leg() -> Generator[None]:
     except Exception:
         observe_llm_fallback(LLMFallbackOutcome.EXHAUSTED)
         raise
-    observe_llm_fallback(LLMFallbackOutcome.RECOVERED)
+    else:
+        observe_llm_fallback(LLMFallbackOutcome.RECOVERED)
 
 
 def _count_call(provider: LLMProviderName | None, outcome: LLMCallOutcome) -> None:

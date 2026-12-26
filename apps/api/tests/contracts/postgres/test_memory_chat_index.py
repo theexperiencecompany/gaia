@@ -252,17 +252,21 @@ async def test_several_chats_are_indexed_at_once_and_no_more_than_allowed(chat: 
     for name in ("a", "b", "c", "d", "e"):
         await chat(name).exchange("hello")
     running, most = 0, 0
+    index = chat_index._index
 
-    async def embed(texts: list[str]) -> list[list[float]]:
+    # Counted on the way in, before any I/O: every chat let through at once is in by then.
+    async def counted(unindexed: UnindexedChat) -> int:
         nonlocal running, most
         running += 1
         most = max(most, running)
-        await asyncio.sleep(0.2)
-        running -= 1
-        return await _embed(texts)
+        try:
+            return await index(unindexed)
+        finally:
+            running -= 1
 
     with (
-        patch.object(chat_index, "embed_batch", embed),
+        patch.object(chat_index, "embed_batch", _embed),
+        patch.object(chat_index, "_index", counted),
         patch.object(chat_index, "CHAT_INDEX_CONCURRENCY", 2),
     ):
         assert await chat_index.index_missing_chats() == 10
@@ -642,7 +646,9 @@ async def test_nothing_of_another_user_is_forgotten(chat: StartChat) -> None:
 
 @pytest.mark.regression
 @pytest.mark.usefixtures("picker")
-async def test_a_note_being_stored_as_the_user_asks_is_forgotten_too(chat: StartChat) -> None:
+async def test_a_note_being_stored_as_the_user_asks_is_forgotten_too(
+    chat: StartChat, lock_refused: asyncio.Event
+) -> None:
     """Under load a note took two minutes to store, and landed after GAIA said it was gone."""
     await chat("a").exchange("my trip")
     marked, forget = asyncio.Event(), memory_chats.forget_exchanges
@@ -652,17 +658,19 @@ async def test_a_note_being_stored_as_the_user_asks_is_forgotten_too(chat: Start
         marked.set()
 
     with patch.object(memory_chats, "forget_exchanges", forget_and_say_so):
-        asked = await _ask_while_a_note_is_stored(marked)
+        asked = await _ask_while_a_note_is_stored(marked, lock_refused)
 
     assert (await asked).notes == 1
 
 
-async def _ask_while_a_note_is_stored(marked: asyncio.Event) -> asyncio.Task[Forgotten]:
+async def _ask_while_a_note_is_stored(
+    marked: asyncio.Event, lock_refused: asyncio.Event
+) -> asyncio.Task[Forgotten]:
     async with memory_lock(MEMORY_WRITE_LOCK_KEY.format(user_id=USER)).hold():
         asked = asyncio.create_task(forgetting.forget_about(USER, "the trip"))
         await asyncio.wait_for(marked.wait(), timeout=10)
-        # Long enough for a forget that did not wait to have looked, and missed the note.
-        await asyncio.sleep(0.3)
+        # A forget that did not wait for the note's lock would already have looked, and missed it.
+        await asyncio.wait_for(lock_refused.wait(), timeout=10)
         note = await _remember("Went on a trip", "a")
         await memory_vectors.upsert_memories(USER, MODEL, [(UUID(note), _vector("trip"))])
     return asked

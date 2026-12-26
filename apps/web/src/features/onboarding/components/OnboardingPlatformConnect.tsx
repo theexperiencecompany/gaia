@@ -19,7 +19,6 @@ import * as m from "motion/react-m";
 import Image from "next/image";
 import type { FC } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import {
   BOT_PLATFORM_ICONS,
   BOT_PLATFORM_LABELS,
@@ -39,7 +38,7 @@ interface OnboardingPlatformConnectProps {
 }
 
 const PlatformMention: FC<{ platform: BotPlatform }> = ({ platform }) => (
-  <span className="inline-flex items-center gap-1 text-zinc-300">
+  <span className="inline-flex items-center gap-1 text-ink-body">
     <Image
       src={BOT_PLATFORM_ICONS[platform]}
       alt=""
@@ -84,10 +83,9 @@ export const OnboardingPlatformConnect: FC<OnboardingPlatformConnectProps> = ({
             onFocus={() => hover(platform)}
             onBlur={() => onHoverPlatform(null)}
           >
-            <RaisedButton
-              color="black"
-              className="pr-3 pl-2"
-              onClick={() => onConnect(platform)}
+            <GaiaButton
+              variant="default-soft"
+              onPress={() => onConnect(platform)}
             >
               <Image
                 src={BOT_PLATFORM_ICONS[platform]}
@@ -97,7 +95,7 @@ export const OnboardingPlatformConnect: FC<OnboardingPlatformConnectProps> = ({
                 className="size-6 max-h-6 max-w-6"
               />
               {BOT_PLATFORM_LABELS[platform]}
-            </RaisedButton>
+            </GaiaButton>
           </m.div>
         ))}
       </div>
@@ -113,7 +111,7 @@ export const OnboardingPlatformConnect: FC<OnboardingPlatformConnectProps> = ({
           </GaiaButton>
           {/* A self-hosted instance offers every bot it runs right here. */}
           {!isSelfhostWeb() && (
-            <p className="flex flex-wrap items-center gap-1 px-1 text-xs text-zinc-400">
+            <p className="flex flex-wrap items-center gap-1 px-1 text-xs text-ink-muted">
               Don't worry, you can connect more platforms like
               <PlatformMention platform="slack" />
               and

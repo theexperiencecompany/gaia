@@ -1,15 +1,16 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../../styles/content.css";
+import { Tick02Icon } from "@icons";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { BrandIcon } from "@/components/seo/BrandIcon";
+import { ConnectToolSection } from "@/components/seo/ConnectToolSection";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { GaiaVsTable } from "@/components/seo/GaiaVsTable";
 import JsonLd from "@/components/seo/JsonLd";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
-import { SiteLink } from "@/components/seo/SiteLink";
 import { VersusLogos } from "@/components/seo/VersusLogos";
 import { getTranslatedAlternative } from "@/features/alternatives/data/getTranslatedAlternative";
 import {
@@ -74,6 +75,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/compare/${slug}`,
+    card: { title: `GAIA vs ${data.name}`, pose: "monocle" },
     markdown: true,
     keywords: data.keywords,
     locale,
@@ -175,17 +177,12 @@ export default async function ComparisonPage({ params }: PageProps) {
         {/* Hero */}
         <header className="mb-16">
           <div className="mb-5">
-            <VersusLogos
-              name={data.name}
-              slug={data.slug}
-              loading="eager"
-              size="lg"
-            />
+            <VersusLogos name={data.name} slug={data.slug} loading="eager" />
           </div>
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+          <h1 className="title-page mb-4">
             {t("comparisons.gaia_vs", { name: data.name })}
           </h1>
-          <p className="text-xl leading-relaxed text-zinc-400">
+          <p className="text-xl leading-relaxed text-ink-muted">
             {data.description}
           </p>
         </header>
@@ -194,13 +191,13 @@ export default async function ComparisonPage({ params }: PageProps) {
         <section className="mb-16">
           <ProseParagraphs
             text={data.intro}
-            className="text-lg leading-relaxed text-zinc-300"
+            className="text-lg leading-relaxed text-ink-body"
           />
         </section>
 
         {/* Comparison Table */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="title-section mb-6">
             {t("comparisons.feature_comparison")}
           </h2>
           <GaiaVsTable
@@ -214,32 +211,40 @@ export default async function ComparisonPage({ params }: PageProps) {
         {/* Advantages */}
         <div className="mb-16 grid gap-8 md:grid-cols-2">
           <section>
-            <h2 className="mb-4 text-2xl font-semibold text-emerald-400">
+            <h2 className="title-part mb-4">
               {t("comparisons.why_choose_gaia")}
             </h2>
             <ul className="space-y-3">
               {data.gaiaAdvantages.map((advantage) => (
                 <li
                   key={advantage}
-                  className="flex items-start gap-3 text-zinc-300"
+                  className="flex items-start gap-3 text-ink-body"
                 >
-                  <span className="mt-1 text-emerald-400">+</span>
+                  <Tick02Icon
+                    width={18}
+                    height={18}
+                    className="mt-1 shrink-0 text-accent"
+                  />
                   <span>{advantage}</span>
                 </li>
               ))}
             </ul>
           </section>
           <section>
-            <h2 className="mb-4 text-2xl font-semibold text-zinc-400">
+            <h2 className="title-part mb-4 text-ink-muted">
               {t("comparisons.where_excels", { name: data.name })}
             </h2>
             <ul className="space-y-3">
               {data.competitorAdvantages.map((advantage) => (
                 <li
                   key={advantage}
-                  className="flex items-start gap-3 text-zinc-400"
+                  className="flex items-start gap-3 text-ink-muted"
                 >
-                  <span className="mt-1">+</span>
+                  <Tick02Icon
+                    width={18}
+                    height={18}
+                    className="mt-1 shrink-0"
+                  />
                   <span>{advantage}</span>
                 </li>
               ))}
@@ -248,46 +253,31 @@ export default async function ComparisonPage({ params }: PageProps) {
         </div>
 
         {/* Verdict */}
-        <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-          <h2 className="mb-4 text-2xl font-semibold text-white">
-            {t("comparisons.the_verdict")}
-          </h2>
+        <section
+          className={surfaceVariants({
+            size: "lg",
+            className: "rounded-4xl mb-16",
+          })}
+        >
+          <h2 className="title-part mb-4">{t("comparisons.the_verdict")}</h2>
           <ProseParagraphs
             text={data.verdict}
-            className="text-lg leading-relaxed text-zinc-300"
+            className="text-lg leading-relaxed text-ink-body"
           />
         </section>
 
         {/* Connect CTA: only rendered when the marketplace page exists */}
         {marketplacePath && (
-          <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-            <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
-              <BrandIcon
-                name={data.name}
-                slug={data.slug}
-                size={22}
-                decorative
-              />
-              <span>Connect {data.name} to GAIA</span>
-            </h2>
-            <p className="mb-6 leading-relaxed text-zinc-400">
-              Use {data.name} with your AI assistant: connect it in under two
-              minutes, then automate {data.name} workflows in plain English.
-            </p>
-            <SiteLink
-              href={marketplacePath}
-              className="inline-flex items-center rounded-full bg-accent px-6 py-3 text-sm font-medium text-black transition-opacity hover:opacity-90"
-            >
-              Connect {data.name}
-            </SiteLink>
-          </section>
+          <ConnectToolSection
+            name={data.name}
+            slug={data.slug}
+            marketplacePath={marketplacePath}
+          />
         )}
 
         {/* FAQ */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
-            {t("common.faq")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.faq")}</h2>
           <FAQAccordion faqs={data.faqs} />
         </section>
 

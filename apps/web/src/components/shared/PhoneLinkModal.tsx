@@ -1,6 +1,7 @@
 "use client";
 
 import { FieldError, Input, Modal, TextField } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { E164_PHONE_PATTERN } from "@shared/settings";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -27,10 +28,16 @@ function CopyableValue({
   value,
 }: Readonly<{ label: string; value: string }>) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-zinc-800 px-3 py-2">
+    <div
+      className={surfaceVariants({
+        size: "sm",
+        pad: "none",
+        className: "flex items-center justify-between gap-3 px-3 py-2",
+      })}
+    >
       <div className="min-w-0">
-        <p className="text-xs text-zinc-500">{label}</p>
-        <p className="truncate font-medium text-sm text-zinc-100">{value}</p>
+        <p className="text-xs text-ink-faint">{label}</p>
+        <p className="truncate font-medium text-sm text-ink">{value}</p>
       </div>
       <CopyButton textToCopy={value} />
     </div>
@@ -60,7 +67,7 @@ function PhoneNumberForm({
     <>
       <Modal.Header>Your phone number</Modal.Header>
       <Modal.Body>
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-ink-muted">
           {platformName} delivers to registered numbers only, so GAIA needs the
           number you text from.
         </p>
@@ -115,8 +122,8 @@ export function PhoneLinkModal({
             {target ? (
               <>
                 <Modal.Header>Text GAIA to finish linking</Modal.Header>
-                <Modal.Body className="gap-2">
-                  <p className="text-sm text-zinc-400">
+                <Modal.Body className="flex flex-col gap-2">
+                  <p className="text-sm text-ink-muted">
                     Send {target.command} to this number from the phone you just
                     registered.
                   </p>
@@ -133,7 +140,7 @@ export function PhoneLinkModal({
                       >
                         Open in Messages
                       </LinkButton>
-                      <p className="pt-1.5 text-xs text-zinc-500">
+                      <p className="pt-1.5 text-xs text-ink-faint">
                         Opens the Messages app on iPhone and Mac only.
                       </p>
                     </div>

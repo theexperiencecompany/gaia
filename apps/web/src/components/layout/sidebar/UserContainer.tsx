@@ -21,14 +21,15 @@ export default function UserContainer() {
     <SettingsMenu onOpenChange={setIsOpen}>
       <GaiaButton
         variant="ghost"
-        className="group/triggerbtn pointer-events-auto relative flex w-full flex-row justify-between gap-3 px-2 py-6!"
+        className="group/triggerbtn pointer-events-auto relative flex w-full flex-row h-12 justify-between gap-3"
+        inset="tight"
       >
         <div className="flex items-center gap-3">
-          <Avatar className="size-7 rounded-full bg-black">
+          <Avatar className="size-7 bg-void">
             <AvatarImage src={user?.picture ?? undefined} alt="User Avatar" />
             <AvatarFallback>
               <Image
-                src={"/images/avatars/default.webp"}
+                src={"/images/avatars/person.webp"}
                 width={30}
                 height={30}
                 alt="Default profile picture"
@@ -41,7 +42,7 @@ export default function UserContainer() {
               (isUnknown ? (
                 <Skeleton className="h-2.5 w-12 rounded-full" />
               ) : (
-                <span className="text-[11px] text-zinc-500">
+                <span className="text-2xs text-ink-muted">
                   {isPaid
                     ? "GAIA Pro"
                     : paywallCopyFor({ hasEverSubscribed, paymentFailed })
@@ -51,17 +52,9 @@ export default function UserContainer() {
           </div>
         </div>
         {isOpen ? (
-          <ChevronsDownUp
-            className="text-zinc-500 transition"
-            width={20}
-            height={20}
-          />
+          <ChevronsDownUp className="transition" width={20} height={20} />
         ) : (
-          <ChevronsUpDown
-            className="text-zinc-500 transition"
-            width={20}
-            height={20}
-          />
+          <ChevronsUpDown className="transition" width={20} height={20} />
         )}
       </GaiaButton>
     </SettingsMenu>

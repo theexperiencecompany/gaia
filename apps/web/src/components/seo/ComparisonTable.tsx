@@ -2,7 +2,11 @@
 
 import { Table } from "@heroui/react";
 import type { ReactNode } from "react";
-import { tableVariants } from "@/components/shared/controlVariants";
+import {
+  fillVariants,
+  hairlineVariants,
+  tableVariants,
+} from "@/components/shared/controlVariants";
 
 export interface ComparisonColumn {
   key: string;
@@ -23,21 +27,27 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
   return (
     <Table
       className={tableVariants({
-        surface: "plain",
-        className: "overflow-hidden rounded-3xl bg-zinc-800",
+        surface: "flush",
+        className: "overflow-hidden",
       })}
     >
       <Table.Content
         aria-label={ariaLabel ?? "Feature comparison"}
         className="min-w-full border-collapse"
       >
-        <Table.Header className="[&>tr]:border-b [&>tr]:border-zinc-700">
+        <Table.Header>
           {columns.map((col, index) => (
             <Table.Column
               key={col.key}
               id={col.key}
               isRowHeader={index === 0}
-              className={`bg-zinc-800 text-sm font-medium ${col.headerClassName ?? ""}`}
+              className={fillVariants({
+                fill: "tint",
+                className: hairlineVariants({
+                  side: "bottom",
+                  className: col.headerClassName,
+                }),
+              })}
             >
               {col.label}
             </Table.Column>
@@ -54,13 +64,16 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
               <Table.Row
                 key={rowId}
                 id={rowId}
-                className="border-b border-zinc-700/50 transition-colors hover:bg-white/[0.02]"
+                className={hairlineVariants({
+                  side: "bottom",
+                  className: fillVariants({
+                    hoverFill: "tint",
+                    className: "transition-colors last:border-b-0",
+                  }),
+                })}
               >
                 {columns.map((col) => (
-                  <Table.Cell
-                    key={col.key}
-                    className={`px-4 py-4 text-sm ${col.cellClassName ?? ""}`}
-                  >
+                  <Table.Cell key={col.key} className={col.cellClassName}>
                     {row[col.key] ?? ""}
                   </Table.Cell>
                 ))}

@@ -85,9 +85,9 @@ export default function SidebarTopButtons() {
       <LinkButton
         href="/c"
         size="sm"
-        variant="ghost"
+        variant="nav"
         tone="muted"
-        hoverTone="dim"
+        hoverTone="body"
         className="w-full justify-start gap-2 text-sm"
       >
         <ChevronLeft className="size-4" />
@@ -128,10 +128,10 @@ export default function SidebarTopButtons() {
                 <LinkButton
                   href={route}
                   size="sm"
-                  variant={isRouteActive(route) ? "default-soft" : "ghost"}
-                  tone={isRouteActive(route) ? "dim" : "muted"}
-                  hoverTone={isRouteActive(route) ? "none" : "dim"}
-                  className="group-topbtns focus-visible:outline-none w-full justify-start text-sm"
+                  variant={isRouteActive(route) ? "nav-active" : "nav"}
+                  tone={isRouteActive(route) ? "body" : "muted"}
+                  hoverTone={isRouteActive(route) ? "none" : "body"}
+                  className="w-full justify-start text-sm"
                   onClick={() => {
                     track("navigation:sidebar_clicked", {
                       destination: route,
@@ -140,22 +140,22 @@ export default function SidebarTopButtons() {
                   }}
                 >
                   <div className="flex w-full items-center gap-2">
-                    <div className="flex w-[17px] min-w-[17px] items-center justify-center">
-                      <span className="group-topbtns-hover:text-white text-xs">
+                    <div className="flex w-4.25 min-w-4.25 items-center justify-center">
+                      <span className="text-xs">
                         {React.cloneElement(icon, {
                           width: 18,
                           height: 18,
                         })}
                       </span>
                     </div>
-                    <span className="w-[calc(100%-45px)] max-w-[200px] truncate text-left">
+                    <span className="w-[calc(100%-45px)] max-w-50 truncate text-left">
                       {label}
                     </span>
                   </div>
                 </LinkButton>
                 <Tooltip.Content placement="right" offset={1} showArrow>
                   {shortcut ? (
-                    <span className="flex items-center gap-2 text-sm text-zinc-400 font-light py-1 px-2">
+                    <span className="flex items-center gap-2 text-sm text-ink-muted font-light py-1 px-2">
                       <span className="text-xs">Go to {label}</span>
                       <ShortcutKeysDisplay keys={shortcut.keys} />
                     </span>
@@ -168,11 +168,6 @@ export default function SidebarTopButtons() {
           );
         })}
       </div>
-
-      {/*
-      <div className="mb-3 px-1">
-        <Separator className="bg-zinc-800" />
-      </div> */}
     </div>
   );
 }
