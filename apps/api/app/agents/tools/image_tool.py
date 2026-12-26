@@ -47,4 +47,8 @@ async def generate_image(
         writer = current_stream_writer()
         log.error(f"{LogTag.TOOL} Error generating image", error_type=type(e).__name__)
         writer({"error": f"Error generating image: {e!s}"})
-        return {"status": "error", "message": f"Error generating image: {e!s}"}
+        return {
+            "status": "error",
+            "success": False,
+            "message": f"Error generating image: {e!s}",
+        }

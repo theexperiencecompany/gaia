@@ -598,7 +598,7 @@ async def _dispatch_ticket(
         return ToolExecutionResult(
             ok=True,
             resolved_name=tool_name,
-            output=f'Name the ticket: {tool_name} needs data {{"id": "<approval_id>"}}.',
+            output=f'Error: name the ticket. {tool_name} needs data {{"id": "<approval_id>"}}.',
         )
     if tool_name == TICKET_APPROVE_NAME:
         result = await redeem_approved(

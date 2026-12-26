@@ -64,6 +64,7 @@ class TestDesktopGating:
             result = await tool_coroutine(read_clipboard, str)(config=_config("web"))
 
         assert result == _NOT_DESKTOP_ERROR
+        assert result.startswith("Error: ")
         action.assert_not_called()
 
     async def test_missing_user_id_is_refused(self) -> None:
@@ -76,6 +77,7 @@ class TestDesktopGating:
             result = await tool_coroutine(read_clipboard, str)(config=config)
 
         assert result == _MISSING_CONTEXT_ERROR
+        assert result.startswith("Error: ")
         logger.warning.assert_called_once_with(
             f"{LogTag.TOOL} Desktop tool missing user_id in config", tool_name="read_clipboard"
         )

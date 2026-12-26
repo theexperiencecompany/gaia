@@ -123,8 +123,9 @@ async def create_artifact(
             **header.model_dump(mode="json"), status=ArtifactStatus.READY, artifact_id=artifact.id
         ),
     )
-    link_line = f" {LINK_NOTE} Its link: {link_placeholder(shared)}" if link else ""
+    # Ahead of the long text: a digest of this answer is cut from the end.
+    link_line = f" Its link: {link_placeholder(shared)} {LINK_NOTE}" if link else ""
     return (
-        f'Created the {kind.value} "{title}". The user sees it as a card in chat and can '
-        f"open it there; do not repeat its contents in your reply.{link_line}"
+        f'Created the {kind.value} "{title}".{link_line} The user sees it as a card in chat '
+        "and can open it there; do not repeat its contents in your reply."
     )

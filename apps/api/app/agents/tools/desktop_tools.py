@@ -37,10 +37,10 @@ from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
 
 _NOT_DESKTOP_ERROR = (
-    "Desktop tools are only available when chatting from the GAIA desktop app. "
+    "Error: desktop tools are only available when chatting from the GAIA desktop app. "
     "This conversation did not originate there, so this action cannot run."
 )
-_MISSING_CONTEXT_ERROR = "Desktop tool failed: the run has no user to reach."
+_MISSING_CONTEXT_ERROR = "Error: desktop tool failed: the run has no user to reach."
 
 
 class _ScreenshotData(BaseModel):
