@@ -4,7 +4,10 @@
 # @rive-app/webgl2 is 1.2 MB to download, half of it for text, sound and page layout. GAIA's
 # animation uses none of them on the web, so this build leaves them out. What it cannot do is
 # write: a calendar GAIA holds comes out blank. The desktop app shows one, and keeps the full player.
-# The files in this folder are byte for byte what this script writes.
+# It also knows only the kinds of object GAIA's animation is made of (used-kinds.txt), 75 of
+# Rive's 304. An animation that needs another kind fails mascot-player.test.ts: add it there, run
+# this script, and compare GAIA in both players.
+# player.min.js and player.wasm are byte for byte what this script writes.
 #
 #   bash libs/mascot-player/build.sh [work dir]
 #
@@ -28,6 +31,7 @@ git config submodule.wasm/submodules/rive-runtime.url https://github.com/rive-ap
 git submodule --quiet update --init --depth 1 wasm/submodules/rive-runtime
 
 cd wasm
+python3 "$HERE/keep-used-kinds.py" submodules/rive-runtime/include/rive/generated/core_registry.hpp "$HERE/used-kinds.txt"
 # Rive's own scripts install the compiler version this source is built with.
 source ./get_emcc.sh
 mkdir -p bin
