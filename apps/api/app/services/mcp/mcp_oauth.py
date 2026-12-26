@@ -274,7 +274,9 @@ async def build_oauth_auth_url(
         await token_store.store_oauth_nonce(integration_id, nonce)
         log.debug(f"{LogTag.MCP} Added OIDC nonce for", integration_id=integration_id)
 
-    return f"{auth_endpoint}?{urllib.parse.urlencode(params)}"
+    # Some servers publish an endpoint that already carries a query (Ramp, Morningstar).
+    separator = "&" if urllib.parse.urlsplit(auth_endpoint).query else "?"
+    return f"{auth_endpoint}{separator}{urllib.parse.urlencode(params)}"
 
 
 async def build_scope_retry_url(

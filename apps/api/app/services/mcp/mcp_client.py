@@ -11,6 +11,7 @@ from langchain_core.tools import BaseTool
 from mcp_use import MCPClient as BaseMCPClient
 from mcp_use.client.session import MCPSession
 
+from app.config.mcp_catalog import MCP_CATALOG_IDS
 from app.config.settings import settings
 from app.constants.cache import OAUTH_DISCOVERY_PREFIX
 from app.constants.device_bridge import DEVICE_TRANSPORT
@@ -1009,12 +1010,10 @@ class MCPClient:
             raise
 
     async def _index_platform_mcp_tools(self, integration_id: str, tools: list[BaseTool]) -> None:
-        """Index platform MCP tools (e.g. posthog, deepwiki) into the catalog.
+        """Index a platform MCP's tools under its tool_space, never its id, which a custom MCP's namespace can equal.
 
-        Uses subagent_config.tool_space as the namespace; skips indexing if
-        absent rather than falling back to integration_id, which can collide
-        with a URL-derived custom-MCP namespace and silently corrupt
-        retrieve_tools for the other integration.
+        A catalog server gets its discovery pointer here, not at boot: one for each server nobody
+        connected would crowd out the ones the user has.
         """
         from app.config.oauth_config import (  # noqa: PLC0415 -- oauth_config transitively imports the langchain tool subgraphs, far too heavy on this module's import path
             get_integration_by_id,
@@ -1036,6 +1035,16 @@ class MCPClient:
         try:
             tools_with_space = [(tool, namespace) for tool in tools]
             await index_tools_to_store(tools_with_space)
+            if integration and integration_id in MCP_CATALOG_IDS:
+                await index_custom_mcp_as_subagent(
+                    store=await get_catalog_store(),
+                    request=CustomMcpIndexRequest(
+                        integration_id=integration_id,
+                        name=integration.name,
+                        description=integration.description,
+                        tools=tools,
+                    ),
+                )
             log.info(
                 f"{LogTag.MCP} indexed platform MCP tools to catalog namespace",
                 integration_id=integration_id,

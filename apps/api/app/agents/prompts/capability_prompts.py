@@ -118,7 +118,7 @@ def _integration_name(integration_id: str) -> str:
 def _integrations_line() -> str:
     by_category = Counter(integration.category for integration in all_integrations())
     categories = ", ".join(
-        f"{count} {category.replace('_', ' ')}" for category, count in by_category.most_common()
+        f"{count} {category.replace('-', ' ')}" for category, count in by_category.most_common()
     )
     return (
         f"INTEGRATIONS: {len(all_integrations())} services the user can connect ({categories}). "
