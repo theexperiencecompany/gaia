@@ -9,7 +9,7 @@ import {
 } from "@/features/landing/components/phone/messages";
 import type { TimedMessage } from "@/features/landing/components/phone/messages.types";
 
-const PHOTOS = { me: "/images/avatars/default.webp", them: CONTACT_PHOTO };
+const PHOTOS = { me: "/images/avatars/person.webp", them: CONTACT_PHOTO };
 
 interface RowsProps {
   messages: readonly TimedMessage[];

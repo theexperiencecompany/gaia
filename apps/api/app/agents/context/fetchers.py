@@ -31,7 +31,11 @@ from app.agents.context.text import (
     SAID_BEFORE_HEADER,
 )
 from app.agents.context.tiers import AgentTier
-from app.agents.prompts.new_user_prompts import NewUserFacts, build_new_user_guidance
+from app.agents.prompts.new_user_prompts import (
+    NewUserFacts,
+    build_new_user_guidance,
+    build_signup_background,
+)
 from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
@@ -360,7 +364,7 @@ def _mail_facts(onboarding: OnboardingSubdocument | None) -> tuple[str | None, s
 
 
 async def build_new_user_guidance_block(ctx: SectionContext) -> str:
-    """Per-need first-conversation playbooks, while the user is still new.
+    """Per-need guidance while the user is still new, then one line of what they came for.
 
     The needs check runs BEFORE the conversation count, so users who predate
     the persona questions never pay for the lookup at all.
@@ -387,7 +391,7 @@ async def build_new_user_guidance_block(ctx: SectionContext) -> str:
         )
         return ""
     if conversations > NEW_USER_CONVERSATION_LIMIT:
-        return ""
+        return build_signup_background(needs, other_need)
     profession = preferences.get("profession")
     inbox_summary, mail_portrait = _mail_facts(ctx.onboarding)
     return build_new_user_guidance(
@@ -426,6 +430,7 @@ async def build_workspace_session_banner(ctx: SectionContext) -> str:
 
 
 def format_active_todo_banner(todo: TodoDocument) -> str:
+    """Return the banner that binds a run to todo and names the files it writes to."""
     folder = f"/workspace/gaia-tasks/{folder_name(todo.id, todo.title)}"
     files = f"{folder}/canvas.md, {folder}/activity.md"
     if todo.observations_content:

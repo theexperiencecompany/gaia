@@ -14,16 +14,20 @@ import { ApiError } from "@shared/api";
 import { type Query, type QueryClient, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useSyncExternalStore } from "react";
 
-import { authApi, type UserInfo } from "@/features/auth/api/authApi";
+import type { UserInfo } from "@/features/auth/api/authApi";
 import { hasSessionHint } from "@/features/auth/utils/sessionHint";
-import { HTTP_UNAUTHORIZED } from "@/lib/api/outcome";
+import { HTTP_UNAUTHORIZED } from "@/lib/api/errorCodes";
 
 /** Identity of the current-user cache entry. Import it; never re-type it. */
 export const CURRENT_USER_QUERY_KEY = ["current-user"] as const;
 
 export const currentUserQueryOptions = {
   queryKey: CURRENT_USER_QUERY_KEY,
-  queryFn: () => authApi.fetchUserInfo(),
+  // Loaded for the read: most visitors to the public site have no session, and never ask.
+  queryFn: async () => {
+    const { authApi } = await import("@/features/auth/api/authApi");
+    return authApi.fetchUserInfo();
+  },
   // Mutations write the server's response straight back into this cache entry,
   // so a session only ever needs one fetch.
   staleTime: Number.POSITIVE_INFINITY,

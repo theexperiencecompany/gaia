@@ -310,12 +310,20 @@ AUX_SESSION_SUFFIX = "-aux"
 # budget: pass a tighter value on a user-blocking path, or timeout=None to opt out entirely.
 LLM_INVOKE_TIMEOUT_SECONDS = 300
 
+# Follow-up suggestions are of use only while their reply is still being read. In 21 days of
+# production calls the median took 2.5 s, p99 9.7 s and none over 30 s.
+FOLLOW_UP_ACTIONS_TIMEOUT_SECONDS = 20
+
 # Longest a streaming model call may go before its first chunk. Healthy TTFT is p50 ~2 s,
 # p90 ~5 s; no Workers AI call in 3 days took over 60 s, 11 of 12,575 took 30-60 s.
 LLM_FIRST_CHUNK_DEADLINE_SECONDS = 45
 # Longest silence between two chunks of one streaming reply; a healthy high-effort
 # reply's longest measured gap was 24 s (see DEV_LLM_READ_TIMEOUT_SECONDS).
 LLM_CHUNK_IDLE_DEADLINE_SECONDS = 60
+# Longest an unstreamed call may take to answer, whole. The slowest of 11,360 real answers in 30
+# days took 123 s (24,000 tokens); the 7 past 180 s were hung calls, one of them for 54 tokens.
+# Half the ceiling above, so a second attempt still fits.
+LLM_REPLY_DEADLINE_SECONDS = 150
 
 # Near-deterministic default for every LLM call; creative tasks opt into more
 # variation via resolve_model(temperature=...).

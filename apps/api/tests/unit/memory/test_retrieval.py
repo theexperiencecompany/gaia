@@ -1767,10 +1767,12 @@ class TestInteractiveRecallEmbeds:
         assert hits is None
         query_similar.assert_not_awaited()
 
-    async def test_recall_chats_returns_empty_when_the_embedder_fails(self) -> None:
+    @pytest.mark.regression
+    async def test_a_chat_search_that_could_not_run_is_not_told_as_nothing_found(self) -> None:
         embed = AsyncMock(side_effect=httpx.ReadTimeout("slow"))
         with _chat_store(best={OLD: [_passage(OLD, 1, "x")]}, embed=embed) as store:
-            assert await recall_chats(USER, "q") == []
+            with pytest.raises(httpx.ReadTimeout):
+                await recall_chats(USER, "q")
         store.nearest_chats.assert_not_awaited()
 
     async def test_episode_summary_search_returns_empty_when_the_embed_sidecar_fails(self) -> None:

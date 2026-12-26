@@ -1,6 +1,7 @@
 """ask_user: the executor's one way to wait on something only the user can give.
 
-The call ends the run (the executor graph's turn_ending) with the question as its result.
+The call ends the run (the executor graph's turn_ending) with what it has so far and the
+question as its result.
 The question is kept as a wait of the run's owner, so the owner's schedule holds while it
 is open; the answer, or the awaited event, continues the run on its own thread.
 """
@@ -56,10 +57,17 @@ class AskUserArgs(BaseModel):
     ),
 )
 async def ask_user(
+    so_far: Annotated[
+        str,
+        "What the request asked for that you already have or did, in full, as finish_task's "
+        "result would give it: the answer, the list, what you created. In a chat the user reads it "
+        "before the question, and what you leave out is lost. Empty only when there is nothing yet.",
+    ],
     question: Annotated[
         str,
         "One concrete question in the user's words, with what you already tried when that "
-        "helps them answer. Never two questions.",
+        "helps them answer. It must make sense read alone: a run nobody is watching sends only "
+        "the question. Never two questions.",
     ],
     about: Annotated[
         str,
@@ -76,6 +84,7 @@ async def ask_user(
         "connecting it continues the run with no message needed.",
     ] = None,
 ) -> str:
+    """Keep the question as what the run waits on, and return it after what the run already has."""
     if choices is not None and not all(choice.strip() for choice in choices):
         raise ToolException("Each choice needs words; leave out the blank one.")
     try:
@@ -104,6 +113,7 @@ async def ask_user(
 
     @unit_of_work
     async def ask() -> tuple[WaitDocument, WaitDocument | None]:
+        """Keep the question, and the wait for its integration to connect, in one commit."""
         asked = await ask_question(
             run,
             user_id,
@@ -131,7 +141,8 @@ async def ask_user(
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
         await _withdraw(asked, connection)
         raise
-    return args.worded
+    done = so_far.strip()
+    return f"{done}\n\n{args.worded}" if done else args.worded
 
 
 @unit_of_work

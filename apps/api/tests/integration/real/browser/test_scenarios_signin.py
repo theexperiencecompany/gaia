@@ -281,6 +281,43 @@ async def test_a_password_given_in_chat_is_typed_and_never_shown(
     assert LOGIN_PASSWORD not in stack.bot.log()
 
 
+async def test_a_password_typed_again_is_sent_once(play: Play, stack: BrowserStack) -> None:
+    """A retried cell typed the password after itself, and the site refused the right password."""
+    if not play.driven:
+        pytest.skip("the cells are this test's own")
+    login = stack.site.url("/login")
+    reply = await play.ask(
+        f"Sign in to the fixture site as {LOGIN_USER}, my password is {LOGIN_PASSWORD}",
+        login,
+        [
+            ExecutorCall(
+                "browser_open",
+                {
+                    "goal": "Opened the page",
+                    "task": "Sign in to the fixture site",
+                    "url": login,
+                    "secrets": {"password": {"value": LOGIN_PASSWORD, "site": host_of(login)}},
+                },
+            ),
+            cell("Filling the form", _TYPE_PASSWORD.format(selector="#password")),
+            cell(
+                "Signing in",
+                fill("#username", LOGIN_USER),
+                _TYPE_PASSWORD.format(selector="#password"),
+                to_next_page("button[type=submit]"),
+                READ,
+            ),
+            ExecutorCall("browser_close", {"summary": "Signed in to the fixture site."}),
+            f"Signed in; the page says {SECURE_HEADING}.",
+        ],
+    )
+    await play.heard(SECURE_HEADING, reply.conversation_id)
+
+    assert stack.models.errors == []
+    (posted,) = stack.site.posts_to("/authenticate")
+    assert posted.fields["password"] == [LOGIN_PASSWORD]
+
+
 @scenario(
     "wrong password",
     "When the site refuses the password, the user is told so plainly",
