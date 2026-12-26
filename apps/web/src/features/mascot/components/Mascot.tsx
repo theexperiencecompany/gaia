@@ -6,7 +6,7 @@ import type { MascotLook } from "@shared/mascot/options";
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { useInView } from "motion/react";
 import nextDynamic from "next/dynamic";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, useMemo, useRef, useState } from "react";
 import { EarlyMascotFiles } from "@/features/mascot/components/EarlyMascotFiles";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
 import type { BallPlace } from "@/features/mascot/hooks/useThrow";
@@ -89,22 +89,25 @@ export function Mascot({
       {!(moves && isAwake) && (
         <MascotStill look={look} size={size} isFirst={isFirst} />
       )}
-      {moves && (
-        <MascotCanvas
-          look={look}
-          activity={activity}
-          gaze={gaze}
-          onFeeling={onFeeling}
-          pokeLabel={pokeLabel}
-          onPoke={onPoke}
-          box={box}
-          onShown={() => setIsAwake(true)}
-          ballRef={ballRef}
-          size={size}
-          canThrow={canThrow}
-          onMove={onMove}
-        />
-      )}
+      {/* Its still stays up while its living self loads; without this the whole page would wait, and start over. */}
+      <Suspense>
+        {moves && (
+          <MascotCanvas
+            look={look}
+            activity={activity}
+            gaze={gaze}
+            onFeeling={onFeeling}
+            pokeLabel={pokeLabel}
+            onPoke={onPoke}
+            box={box}
+            onShown={() => setIsAwake(true)}
+            ballRef={ballRef}
+            size={size}
+            canThrow={canThrow}
+            onMove={onMove}
+          />
+        )}
+      </Suspense>
       {children}
       {isAlive && isFirst && <EarlyMascotFiles />}
     </div>
