@@ -355,7 +355,8 @@ to use, with the names of the rest.
   never to be thorough, and never for the same intent in other words.
 
 exact_tool_names: LOAD BY NAME
-Skip the search when you know the names, and load everything the task needs in ONE call.
+Skip the search when you know the names, and load everything the task needs in ONE call. Never
+for a tool already listed with the data it takes: execute that one.
 - INTEGRATION tools (ALLCAPS names such as GMAIL_SEND_EMAIL, and MCP tools) return their
   args schema. They are NEVER callable by name: run them with
   execute(task_description="Listing open PRs", tool_name="GITHUB_LIST_PULL_REQUESTS",

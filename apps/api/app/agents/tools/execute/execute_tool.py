@@ -58,13 +58,13 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
         # Identifier-typed: a name analytics cannot carry fails the args schema before dispatch.
         tool_name: Annotated[
             Identifier,
-            "Exact tool name to run, verbatim from retrieve_tools (e.g. 'GMAIL_SEND_EMAIL').",
+            "Exact tool name to run, as you saw it listed (e.g. 'GMAIL_SEND_EMAIL').",
         ],
         # Models often JSON-encode this object; the decode keeps the schema an object.
         data: Annotated[
             dict[str, object],
             BeforeValidator(decode_json_container),
-            "Arguments for tool_name, matching the args schema retrieve_tools showed. "
+            "Arguments for tool_name, matching the data it is shown to take. "
             "Pass {} when the tool takes no arguments.",
         ],
         account: Annotated[
@@ -81,10 +81,12 @@ def build_execute_tool(scoped_tools: Mapping[str, BaseTool] | None = None) -> Ba
     ) -> str:
         """Run an integration tool (Gmail, GitHub, Notion, MCP, ...) by name.
 
-        Integration tools are not called directly: discover them and read their
-        args schema with retrieve_tools, then run them through execute. On an
-        unknown_tool or invalid_args error, correct tool_name/data per the error
-        detail and retry once. Never retry the identical call.
+        Integration tools are not called directly, only through execute. When you have
+        seen the data a tool takes, in an opened app's schemas or its list of other
+        tools, run it now: loading it first wastes a step, and a wrong field comes back
+        with the right ones. Otherwise find it with retrieve_tools. On an unknown_tool or
+        invalid_args error, correct tool_name/data per the error detail and retry once.
+        Never retry the identical call.
         """
         # task_description labels the card and amends links the approval; the gate reads both.
         del task_description, amends

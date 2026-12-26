@@ -49,7 +49,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository, new_
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
-from app.models.execute_models import AllowedEffect, DispatchError, Exposure
+from app.models.execute_models import AllowedEffect, DispatchError
 from app.models.hil_models import (
     ApprovalDescription,
     ApprovalLedgerDocument,
@@ -742,12 +742,12 @@ async def _invalid_args_message(
         return None
     if tool is None:
         return None
-    validated = _validate_args(tool, call.args, Exposure.INTERNAL)
+    validated = _validate_args(tool, call.args)
     if isinstance(validated, DispatchError):
         return _tool_message(
             call,
             f"Invalid arguments for {call.name}: {validated.detail} "
-            "Fix the arguments and retry — no approval was requested.",
+            f"No approval was requested. {validated.hint}",
             "error",
         )
     return None
