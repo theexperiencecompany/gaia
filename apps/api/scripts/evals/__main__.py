@@ -83,9 +83,10 @@ class Command(StrEnum):
 
 
 def main() -> int | None:
-    _load_suites()
     args = _parser().parse_args()
     command = Command(args.command)
+    if command is not Command.WATERFALL:
+        _load_suites()
     if command is Command.RUN and args.sim:
         os.environ["GAIA_SIM_MODE"] = "1"
         os.environ.setdefault(

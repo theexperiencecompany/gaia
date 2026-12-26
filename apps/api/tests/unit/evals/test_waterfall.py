@@ -2,8 +2,10 @@
 
 import json
 from pathlib import Path
+import sys
 
 import pytest
+from scripts.evals import __main__ as evals_main
 from scripts.evals.core.waterfall import (
     CaseTrace,
     Milestone,
@@ -136,3 +138,80 @@ class TestWaterfall:
         assert "[approx-serial" in render_case_waterfall(base_traces[0])
         assert "-50.0%" in render_compare_waterfall("base", base_traces, "exp", exp_traces)
         assert "WATERFALL SUMMARY: exp" in render_run_summary("exp", exp_traces, top=1)
+
+    def test_compare_formats_signed_deltas_and_filters_to_matched_cases(self) -> None:
+        base = (
+            CaseTrace(
+                "shared",
+                wall_ms=5000,
+                status="passed",
+                spans=(Span("c", "comms", 0, 5000, usd=0.01),),
+            ),
+        )
+        exp = (
+            CaseTrace(
+                "shared",
+                wall_ms=3000,
+                status="passed",
+                spans=(Span("c", "comms", 0, 3000, usd=0.004),),
+            ),
+            CaseTrace(
+                "extra-only-in-exp",
+                wall_ms=9000,
+                status="failed",
+                spans=(Span("c", "comms", 0, 9000, usd=0.99),),
+            ),
+        )
+        rendered = render_compare_waterfall("base", base, "exp", exp)
+        assert "matched=1 of 1 vs 2" in rendered
+        assert "-2.00s" in rendered
+        assert "$0.00400" in rendered
+        assert "0.99" not in rendered
+        assert "1/1" in rendered
+
+        slower = render_compare_waterfall(
+            "base",
+            (CaseTrace("shared", wall_ms=2000, status="passed"),),
+            "exp",
+            (CaseTrace("shared", wall_ms=3500, status="passed"),),
+        )
+        assert "+1.50s" in slower
+
+    def test_waterfall_cli_skips_suite_loading(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        journal = tmp_path / "run" / "journal.jsonl"
+        journal.parent.mkdir()
+        journal.write_text(
+            json.dumps(
+                {
+                    "case_id": "c1",
+                    "status": "passed",
+                    "duration_s": 1.0,
+                    "wire": {
+                        "each": [
+                            {
+                                "path": "/v1/responses",
+                                "model": "gpt-5.6-luna",
+                                "input": 1000,
+                                "cached": 500,
+                                "start_ms": 0,
+                                "ms": 500,
+                                "usd": 0.001,
+                            }
+                        ]
+                    },
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        def _fail_if_called() -> None:
+            pytest.fail("_load_suites() must not run for waterfall")
+
+        monkeypatch.setattr(evals_main, "_load_suites", _fail_if_called)
+        monkeypatch.setattr(sys, "argv", ["evals", "waterfall", "--run", str(journal)])
+
+        assert evals_main.main() == 0
+        assert "WATERFALL SUMMARY: run" in capsys.readouterr().out

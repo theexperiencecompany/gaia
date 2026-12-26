@@ -146,7 +146,15 @@ def compute_stats(
 
 
 def _fmt_ms(ms: int) -> str:
-    return f"{ms / 1000:.2f}s" if ms >= 1000 else f"{ms}ms"
+    return f"{ms / 1000:.2f}s" if abs(ms) >= 1000 else f"{ms}ms"
+
+
+def _fmt_delta_ms(ms: int) -> str:
+    if ms > 0:
+        return f"+{_fmt_ms(ms)}"
+    if ms < 0:
+        return f"-{_fmt_ms(-ms)}"
+    return "0ms"
 
 
 def _bar(start_ms: int, end_ms: int, wall_ms: int, ttft_ms: int = 0) -> str:
@@ -425,18 +433,31 @@ def render_compare_waterfall(
     exp_traces: Sequence[CaseTrace],
 ) -> str:
     """Render side-by-side average timing, overlap, gaps, and cost per phase."""
-    b = summarize_traces(base_label, base_traces)
-    e = summarize_traces(exp_label, exp_traces)
+    shared = {t.name for t in base_traces} & {t.name for t in exp_traces}
+    filtered = bool(shared) and (len(shared) != len(base_traces) or len(shared) != len(exp_traces))
+    if shared:
+        base_cmp = [t for t in base_traces if t.name in shared]
+        exp_cmp = [t for t in exp_traces if t.name in shared]
+    else:
+        base_cmp = list(base_traces)
+        exp_cmp = list(exp_traces)
+    b = summarize_traces(base_label, base_cmp)
+    e = summarize_traces(exp_label, exp_cmp)
     if not b["cases"] or not e["cases"]:
         return "Nothing to compare (one side has 0 traces)."
+    counts = (
+        f"matched={len(shared)} of {len(base_traces)} vs {len(exp_traces)}"
+        if filtered
+        else f"{b['cases']} vs {e['cases']}"
+    )
     lines = [
-        f"=== WATERFALL COMPARE: {base_label} ({b['cases']}) vs {exp_label} ({e['cases']}) ===",
+        f"=== WATERFALL COMPARE: {base_label} vs {exp_label} ({counts}) ===",
         f"  metric          {base_label:>14}  {exp_label:>14}   delta",
         f"  pass            {b['passed']:>11}/{b['cases']:<2}  {e['passed']:>11}/{e['cases']:<2}",
         f"  p50 wall        {_fmt_ms(b['p50_ms']):>14}  {_fmt_ms(e['p50_ms']):>14}   "
-        f"{_fmt_ms(e['p50_ms'] - b['p50_ms'])}",
+        f"{_fmt_delta_ms(e['p50_ms'] - b['p50_ms'])}",
         f"  p90 wall        {_fmt_ms(b['p90_ms']):>14}  {_fmt_ms(e['p90_ms']):>14}   "
-        f"{_fmt_ms(e['p90_ms'] - b['p90_ms'])}",
+        f"{_fmt_delta_ms(e['p90_ms'] - b['p90_ms'])}",
         f"  avg busy union  {_fmt_ms(b['avg_busy_ms']):>14}  {_fmt_ms(e['avg_busy_ms']):>14}",
         f"  avg overlap     {_fmt_ms(b['avg_overlap_ms']):>14}  {_fmt_ms(e['avg_overlap_ms']):>14}",
         f"  avg gaps/tools  {_fmt_ms(b['avg_gap_ms']):>14}  {_fmt_ms(e['avg_gap_ms']):>14}",
