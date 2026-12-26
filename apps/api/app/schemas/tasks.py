@@ -1,7 +1,6 @@
 """What the tasks page sends and reads."""
 
 from datetime import date, datetime, time as wall_clock
-from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
@@ -50,6 +49,8 @@ from app.models.task_ask_models import (
     AskOption,
     AskSentMail,
     AskStep,
+    AskWays,
+    LinkAnswer,
 )
 from app.models.task_models import (
     AskElsewhere,
@@ -292,16 +293,6 @@ class TaskSnoozeRequest(BaseModel):
     ]
 
 
-class TaskAnswerRequest(BaseModel):
-    """The user's reply to what GAIA asked about a task."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    text: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TASK_BODY_MAX_CHARS)
-    ]
-
-
 class TaskDecideRequest(BaseModel):
     """The user's yes or no to what a task stopped at."""
 
@@ -355,60 +346,16 @@ class TaskRewriteResponse(ResponseModel):
     )
 
 
-class TaskElsewhereRequest(BaseModel):
-    """Where a watch should look instead of the page it can't see."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    where: (
-        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
-        | None
-    ) = Field(
-        default=None,
-        description="An address or the name of a site; null takes the place GAIA found",
-    )
-
-
-class TaskInsteadRequest(BaseModel):
-    """What the user wants in place of what a task stopped at."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    approval_ids: list[str] = Field(
-        default_factory=list,
-        max_length=TASK_APPROVALS_AT_ONCE,
-        description="The approvals it is for; empty for all the task waits on",
-    )
-    words: _OwnWords
-
-
-class LinkAnswer(StrEnum):
-    """What a card opened from a message was answered with."""
-
-    YES = "yes"
-    NO = "no"
-    #: Leave it for tomorrow.
-    LATER = "later"
-    #: Take back a yes or a no that is still held.
-    UNDO = "undo"
-    #: Words for GAIA: the answer to its question, or what to change in what it wrote.
-    SAY = "say"
-    #: Ask what they missed again, with what holds now.
-    AGAIN = "again"
-    #: They no longer want what they missed.
-    DROP = "drop"
-
-
 class LinkAnswerResponse(ResponseModel):
     """What became of the card that was answered."""
 
-    is_asked_back: bool = Field(
-        description="They asked something back, so the card stays until GAIA replied"
+    is_still_asked: bool = Field(
+        description="They asked something back, so the card stays with what GAIA replies"
     )
 
 
 class LinkAnswerRequest(BaseModel):
-    """An answer to one card opened from a message."""
+    """An answer to what a task asks, from its page or from a card opened from a message."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -416,7 +363,7 @@ class LinkAnswerRequest(BaseModel):
     approval_ids: list[str] = Field(
         default_factory=list,
         max_length=TASK_APPROVALS_AT_ONCE,
-        description="The approvals it is for, when the card asks for several",
+        description="The approvals it is for; empty for all the task waits on",
     )
     words: _OwnWords | None = Field(
         default=None,
@@ -439,16 +386,6 @@ class LinkAnswerRequest(BaseModel):
         if not self.words_for.keys() <= set(self.approval_ids):
             raise ValueError("words_for names an approval that is not answered here")
         return self
-
-
-class TaskSendRequest(BaseModel):
-    """The user's yes to a mail a task has ready."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    words: _OwnWords | None = Field(
-        default=None, description="The mail in their own words; null sends it as shown"
-    )
 
 
 class ChecklistItemCreateRequest(BaseModel):
@@ -604,6 +541,7 @@ class TaskAskResponse(ResponseModel):
         default_factory=list,
         description="Every mail they had said yes to, when one reached nobody; those that did not first",
     )
+    ways: AskWays = Field(default_factory=AskWays, description="How it can be answered")
 
 
 class TaskGoingOut(ResponseModel):

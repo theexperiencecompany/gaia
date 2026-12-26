@@ -895,7 +895,10 @@ async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
             task_id=ask.task_id,
             approval_id=ap_id,
             description=ask.description,
-            expires_at=datetime.now(UTC) + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS),
+            # A task's own ask stays on the user's list until they answer it or the task is over.
+            expires_at=None
+            if proposal.owner_run_type == "task"
+            else datetime.now(UTC) + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS),
             tool_call_id=ask.call.id,
             gated_tool_name=ask.call.name,
             integration_name=ask.integration_name,

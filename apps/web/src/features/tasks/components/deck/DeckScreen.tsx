@@ -53,7 +53,7 @@ export function DeckScreen({ token }: { token: string }) {
     );
 
   const onThrow = (toward: Way, what?: Throw) => {
-    if (!front || !what) return false;
+    if (!front || !what?.isReady) return false;
     if (what.opens) {
       window.location.assign(what.opens);
       return false;

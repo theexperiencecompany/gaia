@@ -1846,6 +1846,132 @@
         "title": "AskAction",
         "type": "object"
       },
+      "AskButton": {
+        "description": "One way to answer an ask. It answers, or it opens something; every surface draws it and none decides it.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_main": {
+            "default": true,
+            "description": "It does what is asked; otherwise it is the no beside that",
+            "title": "Is Main",
+            "type": "boolean"
+          },
+          "is_undoable": {
+            "default": false,
+            "description": "It is held for a moment, so it can be taken back",
+            "title": "Is Undoable",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "label_chosen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label for what was picked, or for a part of what can be ticked, which stands for {chosen}",
+            "title": "Label Chosen"
+          },
+          "label_until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label while what it needs is missing; null hides it then",
+            "title": "Label Until"
+          },
+          "needs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ButtonNeeds"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "opens": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ButtonOpens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What confirms it once it is given",
+            "title": "Said"
+          },
+          "short": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label where there is little room",
+            "title": "Short"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is said with it; with needs pick, that is what was picked",
+            "title": "Words"
+          }
+        },
+        "required": [
+          "said",
+          "is_undoable",
+          "label",
+          "short",
+          "is_main",
+          "answer",
+          "words",
+          "opens",
+          "needs",
+          "label_until",
+          "label_chosen"
+        ],
+        "title": "AskButton",
+        "type": "object"
+      },
       "AskDraft": {
         "description": "A mail GAIA wrote that goes out when the user says so.",
         "properties": {
@@ -1977,6 +2103,46 @@
           "said_at"
         ],
         "title": "AskFact",
+        "type": "object"
+      },
+      "AskField": {
+        "description": "What words to GAIA are for on an ask.",
+        "properties": {
+          "is_undoable": {
+            "default": false,
+            "description": "It is held for a moment, so it can be taken back",
+            "title": "Is Undoable",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What confirms it once it is given",
+            "title": "Said"
+          },
+          "send": {
+            "description": "The label of the button that sends them",
+            "title": "Send",
+            "type": "string"
+          }
+        },
+        "required": [
+          "said",
+          "is_undoable",
+          "label",
+          "send"
+        ],
+        "title": "AskField",
         "type": "object"
       },
       "AskFile": {
@@ -2363,6 +2529,41 @@
           "is_talk"
         ],
         "title": "AskStep",
+        "type": "object"
+      },
+      "AskWays": {
+        "description": "Every way to answer an ask, in the order they are offered; none while GAIA looks into what was asked back.\n\nOf several main ones the first that can be pressed is the one shown.",
+        "properties": {
+          "buttons": {
+            "items": {
+              "$ref": "#/components/schemas/AskButton"
+            },
+            "title": "Buttons",
+            "type": "array"
+          },
+          "can_wait": {
+            "default": false,
+            "description": "It can be left for tomorrow",
+            "title": "Can Wait",
+            "type": "boolean"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskField"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "buttons",
+          "field",
+          "can_wait"
+        ],
+        "title": "AskWays",
         "type": "object"
       },
       "AskedFile": {
@@ -6318,6 +6519,25 @@
           "archive"
         ],
         "title": "BulkActions",
+        "type": "string"
+      },
+      "ButtonNeeds": {
+        "description": "What the user has to do on the ask before a button can be pressed.",
+        "enum": [
+          "pick",
+          "ticks"
+        ],
+        "title": "ButtonNeeds",
+        "type": "string"
+      },
+      "ButtonOpens": {
+        "description": "What a button opens in place of answering.",
+        "enum": [
+          "sign_in",
+          "settings",
+          "start"
+        ],
+        "title": "ButtonOpens",
         "type": "string"
       },
       "CalendarEventDisplay": {
@@ -15797,7 +16017,7 @@
         "type": "string"
       },
       "LinkAnswer": {
-        "description": "What a card opened from a message was answered with.",
+        "description": "What an ask was answered with, wherever it was shown.",
         "enum": [
           "yes",
           "no",
@@ -15812,13 +16032,13 @@
       },
       "LinkAnswerRequest": {
         "additionalProperties": false,
-        "description": "An answer to one card opened from a message.",
+        "description": "An answer to what a task asks, from its page or from a card opened from a message.",
         "properties": {
           "answer": {
             "$ref": "#/components/schemas/LinkAnswer"
           },
           "approval_ids": {
-            "description": "The approvals it is for, when the card asks for several",
+            "description": "The approvals it is for; empty for all the task waits on",
             "items": {
               "type": "string"
             },
@@ -15869,14 +16089,14 @@
       "LinkAnswerResponse": {
         "description": "What became of the card that was answered.",
         "properties": {
-          "is_asked_back": {
-            "description": "They asked something back, so the card stays until GAIA replied",
-            "title": "Is Asked Back",
+          "is_still_asked": {
+            "description": "They asked something back, so the card stays with what GAIA replies",
+            "title": "Is Still Asked",
             "type": "boolean"
           }
         },
         "required": [
-          "is_asked_back"
+          "is_still_asked"
         ],
         "title": "LinkAnswerResponse",
         "type": "object"
@@ -30064,23 +30284,6 @@
         "title": "SystemWorkflowsProvisionedNotification",
         "type": "object"
       },
-      "TaskAnswerRequest": {
-        "additionalProperties": false,
-        "description": "The user's reply to what GAIA asked about a task.",
-        "properties": {
-          "text": {
-            "maxLength": 20000,
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text"
-        ],
-        "title": "TaskAnswerRequest",
-        "type": "object"
-      },
       "TaskApp": {
         "description": "An app a task uses, and whether the user has it connected right now.",
         "properties": {
@@ -30349,6 +30552,10 @@
             },
             "title": "Story",
             "type": "array"
+          },
+          "ways": {
+            "$ref": "#/components/schemas/AskWays",
+            "description": "How it can be answered"
           }
         },
         "required": [
@@ -30377,7 +30584,8 @@
           "is_missed",
           "asked_back",
           "elsewhere",
-          "mails"
+          "mails",
+          "ways"
         ],
         "title": "TaskAskResponse",
         "type": "object"
@@ -30665,68 +30873,6 @@
           "data"
         ],
         "title": "TaskDataCard",
-        "type": "object"
-      },
-      "TaskDecideRequest": {
-        "additionalProperties": false,
-        "description": "The user's yes or no to what a task stopped at.",
-        "properties": {
-          "approval_ids": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200,
-            "minItems": 1,
-            "title": "Approval Ids",
-            "type": "array"
-          },
-          "decision": {
-            "enum": [
-              "approve",
-              "deny"
-            ],
-            "title": "Decision",
-            "type": "string"
-          },
-          "without_files": {
-            "description": "With a yes, the files it goes without, by their ids on the ask",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200,
-            "title": "Without Files",
-            "type": "array"
-          },
-          "words": {
-            "anyOf": [
-              {
-                "maxLength": 20000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the one approval says, in their own words; null leaves it as shown",
-            "title": "Words"
-          },
-          "words_for": {
-            "additionalProperties": {
-              "maxLength": 20000,
-              "minLength": 1,
-              "type": "string"
-            },
-            "description": "The same for several: the words of each approval they changed, by its id",
-            "title": "Words For",
-            "type": "object"
-          }
-        },
-        "required": [
-          "approval_ids",
-          "decision"
-        ],
-        "title": "TaskDecideRequest",
         "type": "object"
       },
       "TaskDelivery": {
@@ -31144,28 +31290,6 @@
         "title": "TaskDocumentKind",
         "type": "string"
       },
-      "TaskElsewhereRequest": {
-        "additionalProperties": false,
-        "description": "Where a watch should look instead of the page it can't see.",
-        "properties": {
-          "where": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An address or the name of a site; null takes the place GAIA found",
-            "title": "Where"
-          }
-        },
-        "title": "TaskElsewhereRequest",
-        "type": "object"
-      },
       "TaskFailure": {
         "description": "The task's newest run, when it did not work: why, and what GAIA does about it.",
         "properties": {
@@ -31265,32 +31389,6 @@
           "at"
         ],
         "title": "TaskGoingOut",
-        "type": "object"
-      },
-      "TaskInsteadRequest": {
-        "additionalProperties": false,
-        "description": "What the user wants in place of what a task stopped at.",
-        "properties": {
-          "approval_ids": {
-            "description": "The approvals it is for; empty for all the task waits on",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 200,
-            "title": "Approval Ids",
-            "type": "array"
-          },
-          "words": {
-            "maxLength": 20000,
-            "minLength": 1,
-            "title": "Words",
-            "type": "string"
-          }
-        },
-        "required": [
-          "words"
-        ],
-        "title": "TaskInsteadRequest",
         "type": "object"
       },
       "TaskLatestRun": {
@@ -31987,28 +32085,6 @@
           "conversation_id"
         ],
         "title": "TaskRunResponse",
-        "type": "object"
-      },
-      "TaskSendRequest": {
-        "additionalProperties": false,
-        "description": "The user's yes to a mail a task has ready.",
-        "properties": {
-          "words": {
-            "anyOf": [
-              {
-                "maxLength": 20000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The mail in their own words; null sends it as shown",
-            "title": "Words"
-          }
-        },
-        "title": "TaskSendRequest",
         "type": "object"
       },
       "TaskSnoozeRequest": {
@@ -60667,341 +60743,10 @@
         ]
       }
     },
-    "/api/v1/tasks/{task_id}/answer": {
-      "delete": {
-        "description": "Undo an answer while it is still held.",
-        "operationId": "tasks_take_back_task_answer",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Take Back Task Answer",
-        "tags": [
-          "Tasks"
-        ]
-      },
+    "/api/v1/tasks/{task_id}/ask": {
       "post": {
-        "description": "Answer the question a task is waiting on; it counts in a few seconds unless taken back.",
-        "operationId": "tasks_answer_task",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskAnswerRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Answer Task",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
-    "/api/v1/tasks/{task_id}/ask/again": {
-      "post": {
-        "description": "Have GAIA ask what the user never answered again, with what holds now.",
-        "operationId": "tasks_ask_task_question_again",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Ask Task Question Again",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
-    "/api/v1/tasks/{task_id}/ask/decide": {
-      "delete": {
-        "description": "Undo a yes or a no while it is still held.",
-        "operationId": "tasks_take_back_task_decision",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Take Back Task Decision",
-        "tags": [
-          "Tasks"
-        ]
-      },
-      "post": {
-        "description": "Say yes or no to what a task stopped at; it counts in a few seconds unless taken back.",
-        "operationId": "tasks_decide_task_approvals",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskDecideRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Decide Task Approvals",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
-    "/api/v1/tasks/{task_id}/ask/elsewhere": {
-      "post": {
-        "description": "Have a watch that can't see its page look at another one: the one GAIA found, or one they name.",
-        "operationId": "tasks_watch_elsewhere",
+        "description": "Answer what a task asks; what can be taken back counts in a few seconds, unless it is.",
+        "operationId": "tasks_answer_task_ask",
         "parameters": [
           {
             "in": "path",
@@ -61029,7 +60774,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TaskElsewhereRequest"
+                "$ref": "#/components/schemas/LinkAnswerRequest"
               }
             }
           },
@@ -61077,7 +60822,7 @@
             "description": "Server Error"
           }
         },
-        "summary": "Watch Elsewhere",
+        "summary": "Answer Task Ask",
         "tags": [
           "Tasks"
         ]
@@ -61254,205 +60999,6 @@
         ]
       }
     },
-    "/api/v1/tasks/{task_id}/ask/instead": {
-      "post": {
-        "description": "Tell a task what to do in place of what it stopped at: a yes with a change, or a no with something else.",
-        "operationId": "tasks_do_this_instead",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskInsteadRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Do This Instead",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
-    "/api/v1/tasks/{task_id}/ask/leave-out": {
-      "post": {
-        "description": "Leave out the mails of a task that reached nobody, which finishes it when nothing else is left.",
-        "operationId": "tasks_leave_undelivered_out",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Leave Undelivered Out",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
-    "/api/v1/tasks/{task_id}/ask/read": {
-      "post": {
-        "description": "Say that what a finished task made was read, so it no longer waits.",
-        "operationId": "tasks_mark_task_result_read",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Mark Task Result Read",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
     "/api/v1/tasks/{task_id}/ask/rewrite": {
       "post": {
         "description": "Change one text GAIA wrote the way the user says; nothing is sent, and nothing is kept until they say yes.",
@@ -61521,215 +61067,6 @@
           }
         },
         "summary": "Rewrite Task Text",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
-    "/api/v1/tasks/{task_id}/ask/send": {
-      "delete": {
-        "description": "Undo a yes while the mail is still held.",
-        "operationId": "tasks_take_back_task_draft",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Take Back Task Draft",
-        "tags": [
-          "Tasks"
-        ]
-      },
-      "post": {
-        "description": "Say yes to the mail a task has ready; it goes out in a few seconds unless taken back.",
-        "operationId": "tasks_send_task_draft",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TaskSendRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Send Task Draft",
-        "tags": [
-          "Tasks"
-        ]
-      }
-    },
-    "/api/v1/tasks/{task_id}/ask/tomorrow": {
-      "post": {
-        "description": "Leave what a task asks for tomorrow morning; news on it brings it back sooner.",
-        "operationId": "tasks_put_task_ask_off",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "task_id",
-            "required": true,
-            "schema": {
-              "title": "Task Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Browser timezone fallback",
-            "in": "header",
-            "name": "x-timezone",
-            "required": false,
-            "schema": {
-              "default": "",
-              "description": "Browser timezone fallback",
-              "title": "X-Timezone",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Client Error"
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Server Error"
-          }
-        },
-        "summary": "Put Task Ask Off",
         "tags": [
           "Tasks"
         ]

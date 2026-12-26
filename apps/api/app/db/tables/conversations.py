@@ -374,6 +374,8 @@ class ApprovalLedgerRow(Base):
             name="undelivered_whole",
         ),
         CheckConstraint("replaces_id <> approval_id", name="replaces_another"),
+        # Naming approval_id in the check above takes the automatic one away from it.
+        not_blank("approval_id"),
         # A mail that comes back finds what sent it by the thread it went out on.
         Index(
             "ix_approval_ledger_user_id_sent_thread_id",

@@ -13,15 +13,16 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
 from tests.helpers import present
 
-from app.constants.tasks import AskGroup, RunCause
+from app.constants.tasks import AskGroup, RunCause, TaskState
 from app.constants.waits import QUESTION_TTL, WaiterKind
 from app.db.repositories.task_events import task_event_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.jev_models import JevDecisionsResponse
+from app.models.task_ask_models import LinkAnswer
 from app.models.task_models import RunResult, TaskAnswer
 from app.models.wait_models import WaitDocument
 from app.models.workflow_execution_models import RunEndReason
-from app.schemas.tasks import TaskAskResponse
+from app.schemas.tasks import LinkAnswerRequest, TaskAskResponse
 from app.services.question_service import (
     ask_question,
     give_until,
@@ -30,6 +31,7 @@ from app.services.question_service import (
     open_question_of,
 )
 from app.services.tasks import judging, reading, talking
+from app.services.tasks.ask_cards import answer_card
 from app.services.tasks.engine.unanswered import pick_for_the_silent
 from app.utils.errors import AppError
 from shared.py.analytics.catalog.attribution import Trigger
@@ -120,6 +122,19 @@ async def test_a_missed_question_stays_and_can_still_be_answered_or_asked_again(
     assert "want to be asked again" in told.note
     assert told.conversation_id == await talking.open_chat(ME, task)
     assert await _shown(task) is None
+
+
+async def test_a_missed_question_can_be_dropped_and_that_taken_back(world: World) -> None:
+    task = await world.make()
+    await _asks(task)
+    drop, undo = (LinkAnswerRequest(answer=each) for each in (LinkAnswer.DROP, LinkAnswer.UNDO))
+    with pytest.raises(AppError, match="isn't waiting"):
+        await answer_card(ME, task, drop, "UTC")
+    await _asked_ago(world, QUESTION_TTL + MINUTE)
+    assert await answer_card(ME, task, drop, "UTC") is False
+    assert (await reading.get_task(ME, task)).state is TaskState.PAUSED
+    await answer_card(ME, task, undo, "UTC")
+    assert present(await _shown(task)).is_missed
 
 
 async def test_before_an_answer_is_no_use_gaia_picks_once_and_never_without_a_yes(

@@ -1,0 +1,209 @@
+"""The buttons an ask comes with, and what words are for on it, the same wherever it is shown."""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from app.constants.tasks import AskGroup, MailFate, TaskNeed
+from app.models.hil_models import ApprovalDetail
+from app.models.task_ask_models import (
+    AskAction,
+    AskButton,
+    AskDraft,
+    AskOption,
+    AskSentMail,
+    ButtonNeeds,
+    ButtonOpens,
+    LinkAnswer,
+)
+from app.models.task_models import AskElsewhere
+from app.schemas.tasks import TaskAskResponse
+from app.services.tasks.ask_ways import ways_of
+
+pytestmark = pytest.mark.unit
+
+DRAFT = AskDraft(to_name="Dana Whitlock", call_name="Dana", to=["d@x.co"], subject="Hi", body="Yes")
+
+
+def _ask(kind: TaskNeed, **said: object) -> TaskAskResponse:
+    asked = {"kind": kind, "group": AskGroup.DECIDE, "id": "a", "prompt": "Well?", "choices": []}
+    return TaskAskResponse.model_validate({**asked, **said})
+
+
+def _mail(id_: str) -> AskAction:
+    written = [ApprovalDetail(label="Message", value="Hi", written="Hi")]
+    return AskAction(id=id_, headline=f"Email {id_}", to=f"{id_}@x.co", details=written)
+
+
+def _lost(name: str | None, fate: MailFate = MailFate.REFUSED) -> AskSentMail:
+    return AskSentMail(
+        id=f"{name}-1",
+        name=name,
+        to="old@x.co",
+        fate=fate,
+        sent_at=datetime(2027, 1, 4, tzinfo=UTC),
+        trouble=None,
+    )
+
+
+BOOK = AskAction(id="b", headline="Book the table")
+
+
+def _says(button: AskButton) -> tuple[object, ...]:
+    return button.label, button.label_chosen, button.label_until, button.answer
+
+
+@pytest.mark.parametrize(
+    ("actions", "yes", "no"),
+    [
+        (
+            [_mail("ana")],
+            ("Send it", None, None, LinkAnswer.YES),
+            ("Don't send", None, None, LinkAnswer.NO),
+        ),
+        (
+            [_mail("ana"), _mail("ben")],
+            ("Send all 2", "Send {chosen}", "Tick what to send", LinkAnswer.YES),
+            ("Don't send", "Don't send {chosen}", None, LinkAnswer.NO),
+        ),
+        ([BOOK], ("Yes", None, None, LinkAnswer.YES), ("No", None, None, LinkAnswer.NO)),
+        (
+            # One that sends nothing makes it a yes to things, not a send.
+            [_mail("ana"), BOOK],
+            ("Yes to all 2", "Yes to {chosen}", "Tick what to do", LinkAnswer.YES),
+            ("No to all 2", "No to {chosen}", None, LinkAnswer.NO),
+        ),
+    ],
+)
+def test_a_yes_and_a_no_are_worded_by_what_they_do(
+    actions: list[AskAction], yes: tuple[object, ...], no: tuple[object, ...]
+) -> None:
+    ways = ways_of(_ask(TaskNeed.APPROVAL, actions=actions), is_repeating=False)
+    assert [_says(each) for each in ways.buttons] == [yes, no]
+    assert [each.is_main for each in ways.buttons] == [True, False]
+    needs = ButtonNeeds.TICKS if len(actions) > 1 else None
+    assert {each.needs for each in ways.buttons} == {needs}
+    assert all(each.is_undoable for each in ways.buttons)
+    assert ways.field is not None and ways.field.label == "Say what to do instead"
+
+
+def test_sending_a_mail_again_says_where_it_goes_and_who_is_left_out() -> None:
+    one = _ask(TaskNeed.APPROVAL, actions=[_mail("jonas")], mails=[_lost("Jonas")])
+    yes, no = ways_of(one, is_repeating=False).buttons
+    assert (yes.label, yes.short) == ("Send to jonas@x.co", "Send again")
+    assert no.label == "Leave Jonas out"
+    two = _ask(
+        TaskNeed.APPROVAL,
+        actions=[_mail("ana"), _mail("ben")],
+        mails=[_lost("Ana"), _lost("Ben"), _lost("Cleo", MailFate.WENT_OUT)],
+    )
+    assert [each.label for each in ways_of(two, is_repeating=False).buttons] == [
+        "Send all 2",
+        "Leave them out",
+    ]
+
+
+def test_a_mail_is_sent_or_left_for_tomorrow() -> None:
+    ways = ways_of(_ask(TaskNeed.DRAFT, draft=DRAFT), is_repeating=False)
+    [send] = ways.buttons
+    assert (send.label, send.said, send.is_undoable) == ("Send to Dana", "Sending to Dana", True)
+    assert ways.can_wait
+
+
+@pytest.mark.parametrize("choices", [["Yes", "No"], ["no", "yes"]])
+def test_a_yes_or_no_question_has_a_button_for_each(choices: list[str]) -> None:
+    yes, no = ways_of(_ask(TaskNeed.QUESTION, choices=choices), is_repeating=False).buttons
+    assert (yes.is_main, no.is_main) == (True, False)
+    assert [(each.words or "").lower() for each in (yes, no)] == ["yes", "no"]
+    assert {yes.words, no.words} == set(choices)
+
+
+def test_a_question_takes_a_pick_when_there_is_one_and_always_words() -> None:
+    picks = ways_of(
+        _ask(TaskNeed.QUESTION, options=[AskOption(name="Riverside")], happened="Two are free."),
+        is_repeating=False,
+    )
+    [pick] = picks.buttons
+    assert (pick.needs, pick.label_until, pick.label_chosen, pick.answer) == (
+        ButtonNeeds.PICK,
+        "Choose one",
+        "Answer: {chosen}",
+        LinkAnswer.SAY,
+    )
+    assert picks.can_wait
+    assert picks.field is not None and picks.field.label == "Or answer in your own words"
+    open_ended = ways_of(_ask(TaskNeed.QUESTION), is_repeating=False)
+    assert open_ended.buttons == [] and not open_ended.can_wait
+    assert open_ended.field is not None and open_ended.field.label == "Answer in your own words"
+
+
+@pytest.mark.parametrize(
+    ("choices", "is_repeating", "labels"),
+    [
+        (["Yes", "No"], False, ["Choose one", "Ask me again", "Drop it"]),
+        ([], False, ["Ask me again", "Drop it"]),
+        # A task that comes round again is not dropped for one question.
+        (["Yes", "No"], True, ["Choose one", "Ask me again"]),
+    ],
+)
+def test_a_missed_question_is_still_answered_asked_again_or_dropped(
+    choices: list[str], is_repeating: bool, labels: list[str]
+) -> None:
+    missed = _ask(TaskNeed.QUESTION, choices=choices, is_missed=True, happened="x")
+    ways = ways_of(missed, is_repeating=is_repeating)
+    assert [each.label for each in ways.buttons] == labels
+    assert not ways.can_wait
+
+
+def test_nothing_can_be_pressed_while_gaia_looks_into_what_was_asked_back() -> None:
+    ways = ways_of(
+        _ask(TaskNeed.QUESTION, choices=["Yes", "No"], asked_back="Why?"), is_repeating=False
+    )
+    assert ways.buttons == [] and ways.field is None and not ways.can_wait
+
+
+def test_mails_nobody_got_wait_for_an_address_or_are_left_out() -> None:
+    full = _ask(TaskNeed.UNDELIVERED, choices=["Send again"], mails=[_lost("Ana"), _lost("Ben")])
+    again, leave = ways_of(full, is_repeating=False).buttons
+    assert (again.answer, again.words) == (LinkAnswer.SAY, "Send again")
+    assert (leave.label, leave.answer) == ("Leave them out", LinkAnswer.NO)
+    wrong = ways_of(_ask(TaskNeed.UNDELIVERED, mails=[_lost(None)]), is_repeating=False)
+    assert [each.label for each in wrong.buttons] == ["Leave it out"]
+    assert wrong.field is not None and wrong.field.label == "Give another address"
+
+
+def test_a_lost_watch_takes_the_place_found_or_another_or_stops() -> None:
+    there = AskElsewhere(site="LinkedIn", url="https://linkedin.example", reads="3 there now")
+    found = ways_of(_ask(TaskNeed.BLIND, elsewhere=there), is_repeating=True)
+    assert [(each.label, each.answer) for each in found.buttons] == [
+        ("Watch LinkedIn", LinkAnswer.YES),
+        ("Stop watching", LinkAnswer.DROP),
+    ]
+    assert found.field is not None
+    signed_out = ways_of(_ask(TaskNeed.BLIND, connects="slack"), is_repeating=True)
+    assert [each.label for each in signed_out.buttons] == ["Sign in", "Stop watching"]
+    assert signed_out.field is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "connects", "label", "opens"),
+    [
+        (TaskNeed.CONNECT, "slack", "Connect", ButtonOpens.SIGN_IN),
+        (TaskNeed.RECONNECT, "slack", "Sign in", ButtonOpens.SIGN_IN),
+        (TaskNeed.RECONNECT, None, "Fix it", ButtonOpens.SETTINGS),
+        (TaskNeed.CONNECT, None, "Fix it", ButtonOpens.SETTINGS),
+        (TaskNeed.BROKEN_LINK, None, "Choose when it starts", ButtonOpens.START),
+    ],
+)
+def test_what_no_answer_puts_right_opens_where_it_is(
+    kind: TaskNeed, connects: str | None, label: str, opens: ButtonOpens
+) -> None:
+    [button] = ways_of(_ask(kind, connects=connects), is_repeating=False).buttons
+    assert (button.label, button.opens, button.answer) == (label, opens, None)
+
+
+def test_every_kind_of_ask_has_a_way_to_answer_it() -> None:
+    for kind in TaskNeed:
+        ask = _ask(kind, draft=DRAFT, actions=[_mail("ana")])
+        ways = ways_of(ask, is_repeating=False)
+        assert ways.buttons or ways.field, kind

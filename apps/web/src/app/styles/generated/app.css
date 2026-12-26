@@ -1242,6 +1242,7 @@
 @source "../../../features/tasks/components/WhenField.tsx";
 @source "../../../features/tasks/components/WhenParts.tsx";
 @source "../../../features/tasks/hooks/useAppName.ts";
+@source "../../../features/tasks/hooks/useAsk.ts";
 @source "../../../features/tasks/hooks/useAskAnswer.ts";
 @source "../../../features/tasks/hooks/useAskEdits.ts";
 @source "../../../features/tasks/hooks/useAskFiles.ts";
@@ -1272,12 +1273,12 @@
 @source "../../../features/tasks/icons/taskIconCatalog.ts";
 @source "../../../features/tasks/icons/taskIconStyle.ts";
 @source "../../../features/tasks/model/actionModel.ts";
-@source "../../../features/tasks/model/askButtons.ts";
 @source "../../../features/tasks/model/askEdits.ts";
 @source "../../../features/tasks/model/askFiles.ts";
 @source "../../../features/tasks/model/askModel.ts";
 @source "../../../features/tasks/model/askStory.ts";
 @source "../../../features/tasks/model/askTime.ts";
+@source "../../../features/tasks/model/askWays.ts";
 @source "../../../features/tasks/model/categoryLooks.ts";
 @source "../../../features/tasks/model/chatAsks.ts";
 @source "../../../features/tasks/model/chatAskSteps.ts";
@@ -1293,6 +1294,7 @@
 @source "../../../features/tasks/model/newTaskModel.ts";
 @source "../../../features/tasks/model/ownParts.ts";
 @source "../../../features/tasks/model/plainText.ts";
+@source "../../../features/tasks/model/quickReplies.ts";
 @source "../../../features/tasks/model/sameChange.ts";
 @source "../../../features/tasks/model/sentenceModel.ts";
 @source "../../../features/tasks/model/statusModel.ts";
@@ -1548,13 +1550,12 @@
 @source "../../../features/tasks/components/asks/MailCounts.tsx";
 @source "../../../features/tasks/components/asks/MailList.tsx";
 @source "../../../features/tasks/components/asks/MarkTile.tsx";
-@source "../../../features/tasks/components/asks/MissedButtons.tsx";
+@source "../../../features/tasks/components/asks/OnlyButtons.tsx";
 @source "../../../features/tasks/components/asks/OwnText.tsx";
 @source "../../../features/tasks/components/asks/QuickRepliesCard.tsx";
 @source "../../../features/tasks/components/asks/QuickRepliesPage.tsx";
 @source "../../../features/tasks/components/asks/QuickReplyList.tsx";
 @source "../../../features/tasks/components/asks/QuickReplyRow.tsx";
-@source "../../../features/tasks/components/asks/ReadButtons.tsx";
 @source "../../../features/tasks/components/asks/ReplyPeople.tsx";
 @source "../../../features/tasks/components/asks/ReviewedText.tsx";
 @source "../../../features/tasks/components/asks/StepButton.tsx";

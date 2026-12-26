@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
+from typing import Literal
 from unittest.mock import AsyncMock
 
 from pydantic import ValidationError
@@ -15,7 +16,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.contracts.postgres.ledger_world import pretend_decisions
+from tests.contracts.postgres.ledger_world import pretend_decisions, pretend_requests
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
 from tests.helpers import present
 
@@ -35,18 +36,23 @@ from app.models.hil_models import (
     ApprovalProposal,
 )
 from app.models.outbox_models import ApprovalAnswer, TaskAsksWithdrawal
-from app.models.task_ask_models import AskAction
+from app.models.task_ask_models import AskAction, LinkAnswer
 from app.models.task_models import RunResult, TaskAnswer, TaskRunUpdate
 from app.models.typed_answer import TypedAnswer
-from app.schemas.tasks import LinkAnswer, LinkAnswerRequest, TaskDecideRequest
+from app.schemas.tasks import LinkAnswerRequest, TaskDecideRequest
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.hil import ledger_decide
+from app.services.hil.describe import describe_call
 from app.services.hil.errors import UnknownResumeOwnerError
+from app.services.hil.gate import Ask, ask_on_ledger
 from app.services.hil.resume import resume_task_after_approval
+from app.services.hil.utils import GatedCall
+from app.services.hil.when import UserClock
 from app.services.question_service import ask_question, open_question_of, resume_with_answer
 from app.services.tasks import allowing, ask_cards, asks, reading
 from app.services.tasks.engine import agent
 from app.services.tasks.engine.starting import run_now
+from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
@@ -554,3 +560,36 @@ def test_own_words_go_only_with_a_yes_to_what_they_are_for(fields: dict[str, obj
 def test_words_from_the_phone_go_only_with_what_they_are_for(fields: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         LinkAnswerRequest.model_validate(fields)
+
+
+@pytest.mark.parametrize("owner", ["task", None])
+async def test_what_a_task_asks_waits_until_it_is_answered_and_a_chat_only_for_hours(
+    world: World, owner: Literal["task"] | None
+) -> None:
+    """Regression: a yes asked for late in the evening was gone by the morning."""
+    task = await world.make()
+    chat = await get_or_create_task_conversation(ME, task, "Task")
+    call = GatedCall(name="GMAIL_SEND_EMAIL", id="c1", args={"recipient_email": "sam@acme.com"})
+    ask = Ask(
+        proposal=ApprovalProposal(
+            conversation_id=chat,
+            user_id=ME,
+            fingerprint="f",
+            tool_name=call.name,
+            args=call.args,
+            owner_run_type=owner,
+            owner_id=task if owner else None,
+        ),
+        task_id="work",
+        call=call,
+        description=describe_call(
+            call.name, call.args, "Gmail", clock=UserClock.current(Timezone.utc())
+        ),
+        integration_name="Gmail",
+        stream_id="stream",
+        background=True,
+    )
+    with pretend_requests() as logged:
+        asked = await ask_on_ledger(ask)
+    assert isinstance(asked, str)
+    assert (logged[asked].expires_at is None) == (owner == "task")

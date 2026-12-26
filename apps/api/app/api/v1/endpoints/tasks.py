@@ -13,18 +13,14 @@ from app.decorators import tiered_rate_limit
 from app.schemas.tasks import (
     ChecklistItemCreateRequest,
     ChecklistItemUpdateRequest,
-    TaskAnswerRequest,
+    LinkAnswerRequest,
     TaskConversationResponse,
     TaskCreateRequest,
-    TaskDecideRequest,
     TaskDetailResponse,
-    TaskElsewhereRequest,
-    TaskInsteadRequest,
     TaskListResponse,
     TaskRewriteRequest,
     TaskRewriteResponse,
     TaskRunListResponse,
-    TaskSendRequest,
     TaskSnoozeRequest,
     TaskUpdateRequest,
     TriggerInput,
@@ -33,15 +29,10 @@ from app.schemas.tasks import (
 )
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.system_workflows.provisioner import reset_to_default
-from app.services.tasks import allowing, making, reading, rewriting, talking, writing
+from app.services.tasks import ask_cards, making, reading, rewriting, talking, writing
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.snoozing import snooze
 from app.services.tasks.engine.starting import run_now
-from app.services.tasks.errors import nothing_asked
-from app.services.tasks.instead import do_instead
-from app.services.tasks.jobs.mail_thread import sending
-from app.services.tasks.resending import leave_out
-from app.services.tasks.watching import rehoming
 from app.services.tasks.watching.planning import read_sentence
 from shared.py.wide_events import log
 
@@ -164,90 +155,23 @@ async def run_task(task_id: str, user_id: UserId) -> TaskDetailResponse:
     return await reading.get_task(user_id, task_id)
 
 
-@router.post("/{task_id}/answer")
+@router.post("/{task_id}/ask")
 @tiered_rate_limit(_WRITES)
-async def answer_task(
-    task_id: str, request: TaskAnswerRequest, user_id: UserId
+async def answer_task_ask(
+    task_id: str, request: LinkAnswerRequest, user_id: UserId, timezone: UserTimezone
 ) -> TaskDetailResponse:
-    """Answer the question a task is waiting on; it counts in a few seconds unless taken back."""
-    log.set(user={"id": user_id}, user_task={"operation": "answer", "id": task_id})
-    await talking.answer(user_id, task_id, request.text)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.delete("/{task_id}/answer")
-@tiered_rate_limit(_WRITES)
-async def take_back_task_answer(task_id: str, user_id: UserId) -> TaskDetailResponse:
-    """Undo an answer while it is still held."""
-    log.set(user={"id": user_id}, user_task={"operation": "take_back_answer", "id": task_id})
-    if not await talking.take_back(user_id, task_id):
-        raise nothing_asked()
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/send")
-@tiered_rate_limit(_WRITES)
-async def send_task_draft(
-    task_id: str, request: TaskSendRequest, user_id: UserId
-) -> TaskDetailResponse:
-    """Say yes to the mail a task has ready; it goes out in a few seconds unless taken back."""
-    log.set(
-        user={"id": user_id},
-        user_task={"operation": "send", "id": task_id, "is_reworded": request.words is not None},
-    )
-    await sending.say_yes(user_id, task_id, request.words)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.delete("/{task_id}/ask/send")
-@tiered_rate_limit(_WRITES)
-async def take_back_task_draft(task_id: str, user_id: UserId) -> TaskDetailResponse:
-    """Undo a yes while the mail is still held."""
-    log.set(user={"id": user_id}, user_task={"operation": "take_back", "id": task_id})
-    await sending.take_back(user_id, task_id)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/decide")
-@tiered_rate_limit(_WRITES)
-async def decide_task_approvals(
-    task_id: str, request: TaskDecideRequest, user_id: UserId
-) -> TaskDetailResponse:
-    """Say yes or no to what a task stopped at; it counts in a few seconds unless taken back."""
+    """Answer what a task asks; what can be taken back counts in a few seconds, unless it is."""
     log.set(
         user={"id": user_id},
         user_task={
-            "operation": "decide",
+            "operation": "answer_ask",
             "id": task_id,
-            "decision": request.decision,
+            "answer": request.answer.value,
             "count": len(request.approval_ids),
             "is_reworded": request.words is not None or bool(request.words_for),
         },
     )
-    await allowing.answer_soon(user_id, task_id, request)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/instead")
-@tiered_rate_limit(_WRITES)
-async def do_this_instead(
-    task_id: str, request: TaskInsteadRequest, user_id: UserId
-) -> TaskDetailResponse:
-    """Tell a task what to do in place of what it stopped at: a yes with a change, or a no with something else."""
-    log.set(
-        user={"id": user_id},
-        user_task={"operation": "instead", "id": task_id, "count": len(request.approval_ids)},
-    )
-    await do_instead(user_id, task_id, request.approval_ids, request.words)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/leave-out")
-@tiered_rate_limit(_WRITES)
-async def leave_undelivered_out(task_id: str, user_id: UserId) -> TaskDetailResponse:
-    """Leave out the mails of a task that reached nobody, which finishes it when nothing else is left."""
-    log.set(user={"id": user_id}, user_task={"operation": "leave_out", "id": task_id})
-    await leave_out(user_id, task_id)
+    await ask_cards.answer_card(user_id, task_id, request, timezone)
     return await reading.get_task(user_id, task_id)
 
 
@@ -259,58 +183,6 @@ async def rewrite_task_text(
     """Change one text GAIA wrote the way the user says; nothing is sent, and nothing is kept until they say yes."""
     log.set(user={"id": user_id}, user_task={"operation": "rewrite", "id": task_id})
     return TaskRewriteResponse(text=await rewriting.rewrite(user_id, task_id, request))
-
-
-@router.delete("/{task_id}/ask/decide")
-@tiered_rate_limit(_WRITES)
-async def take_back_task_decision(task_id: str, user_id: UserId) -> TaskDetailResponse:
-    """Undo a yes or a no while it is still held."""
-    log.set(user={"id": user_id}, user_task={"operation": "take_back_decision", "id": task_id})
-    await allowing.take_back(user_id, task_id)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/elsewhere")
-@tiered_rate_limit(_WRITES)
-async def watch_elsewhere(
-    task_id: str, request: TaskElsewhereRequest, user_id: UserId, timezone: UserTimezone
-) -> TaskDetailResponse:
-    """Have a watch that can't see its page look at another one: the one GAIA found, or one they name."""
-    log.set(
-        user={"id": user_id},
-        user_task={"operation": "watch_elsewhere", "id": task_id, "is_theirs": bool(request.where)},
-    )
-    await rehoming.watch_elsewhere(user_id, task_id, request.where, timezone)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/again")
-@tiered_rate_limit(_WRITES)
-async def ask_task_question_again(task_id: str, user_id: UserId) -> TaskDetailResponse:
-    """Have GAIA ask what the user never answered again, with what holds now."""
-    log.set(user={"id": user_id}, user_task={"operation": "ask_again", "id": task_id})
-    await talking.ask_again(user_id, task_id)
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/tomorrow")
-@tiered_rate_limit(_WRITES)
-async def put_task_ask_off(
-    task_id: str, user_id: UserId, timezone: UserTimezone
-) -> TaskDetailResponse:
-    """Leave what a task asks for tomorrow morning; news on it brings it back sooner."""
-    log.set(user={"id": user_id}, user_task={"operation": "put_off", "id": task_id})
-    await sending.put_off(user_id, task_id, timezone, datetime.now(UTC))
-    return await reading.get_task(user_id, task_id)
-
-
-@router.post("/{task_id}/ask/read")
-@tiered_rate_limit(_WRITES)
-async def mark_task_result_read(task_id: str, user_id: UserId) -> TaskDetailResponse:
-    """Say that what a finished task made was read, so it no longer waits."""
-    log.set(user={"id": user_id}, user_task={"operation": "mark_read", "id": task_id})
-    await writing.mark_read(user_id, task_id)
-    return await reading.get_task(user_id, task_id)
 
 
 @router.post("/{task_id}/conversation")

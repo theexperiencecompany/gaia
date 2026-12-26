@@ -11,12 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AskCard } from "@/features/tasks/components/asks/AskCard";
 import { CHANGE_OR_INSTEAD } from "@/features/tasks/constants";
+import { waysFor } from "@/features/tasks/dev/flows/ways";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { NO_WHEN } from "@/features/tasks/model/whenModel";
 import { useAskEditsStore } from "@/features/tasks/stores/askEditsStore";
 
 const { api, toast } = vi.hoisted(() => ({
-  api: { decide: vi.fn(), markRead: vi.fn(), rewrite: vi.fn() },
+  api: { answerAsk: vi.fn(), rewrite: vi.fn() },
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 vi.mock("@/features/tasks/api/tasksApi", () => ({ tasksApi: api }));
@@ -58,11 +59,13 @@ const asking = (count: number) =>
     },
   }) as unknown as AskingTask;
 
-function open(task: AskingTask) {
+/** Opens the card with the ways to answer the API would send with it. */
+function open({ ask, ...task }: AskingTask) {
   const onOpenPage = vi.fn();
+  const asked = { ...task, ask: { ...ask, ways: waysFor(ask) } };
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AskCard task={task} onOpenPage={onOpenPage} />
+      <AskCard task={asked} onOpenPage={onOpenPage} />
     </QueryClientProvider>,
   );
   return onOpenPage;
@@ -70,12 +73,12 @@ function open(task: AskingTask) {
 
 const press = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole("button", { name }));
-const answered = (approval_ids: string[], decision: "approve" | "deny") =>
+const answered = (approval_ids: string[], answer: "yes" | "no") =>
   waitFor(() =>
-    expect(api.decide).toHaveBeenCalledExactlyOnceWith("t1", {
+    expect(api.answerAsk).toHaveBeenCalledExactlyOnceWith("t1", {
       approval_ids,
-      decision,
-      ...(approval_ids.length === 1 ? {} : { words_for: {} }),
+      answer,
+      ...(answer === "yes" && approval_ids.length > 1 && { words_for: {} }),
     }),
   );
 
@@ -84,7 +87,7 @@ afterEach(cleanup);
 beforeEach(() => {
   useAskEditsStore.setState({ byAsk: {} });
   vi.clearAllMocks();
-  api.decide.mockResolvedValue({});
+  api.answerAsk.mockResolvedValue({});
 });
 
 describe("several actions under one ask", () => {
@@ -92,14 +95,14 @@ describe("several actions under one ask", () => {
     open(asking(3));
     fireEvent.click(screen.getByRole("checkbox", { name: "Email person 2" }));
     press("Yes to 2");
-    await answered(["apr_1", "apr_3"], "approve");
+    await answered(["apr_1", "apr_3"], "yes");
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("says no to all of them at once", async () => {
     open(asking(3));
     press("No to all 3");
-    await answered(["apr_1", "apr_2", "apr_3"], "deny");
+    await answered(["apr_1", "apr_2", "apr_3"], "no");
   });
 
   it("offers no answer once nothing is ticked", () => {
@@ -156,9 +159,9 @@ describe("several actions under one ask", () => {
     await waitFor(() => expect(screen.getAllByText("Changed")).toHaveLength(3));
     press("Send all 3");
     await waitFor(() =>
-      expect(api.decide).toHaveBeenCalledExactlyOnceWith("t1", {
+      expect(api.answerAsk).toHaveBeenCalledExactlyOnceWith("t1", {
         approval_ids: ["apr_1", "apr_2", "apr_3"],
-        decision: "approve",
+        answer: "yes",
         words_for: Object.fromEntries(
           [1, 2, 3].map((at) => [
             `apr_${at}`,
@@ -175,7 +178,7 @@ it("answers a lone action by itself, with what it does in sight", async () => {
   expect(screen.getByText("Words for 1")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
   press("Yes");
-  await answered(["apr_1"], "approve");
+  await answered(["apr_1"], "yes");
 });
 
 it("sends a lone message in your words, and keeps them while you look elsewhere", async () => {
@@ -192,9 +195,9 @@ it("sends a lone message in your words, and keeps them while you look elsewhere"
   open(task);
   press("Yes");
   await waitFor(() =>
-    expect(api.decide).toHaveBeenCalledExactlyOnceWith("t1", {
+    expect(api.answerAsk).toHaveBeenCalledExactlyOnceWith("t1", {
       approval_ids: ["apr_1"],
-      decision: "approve",
+      answer: "yes",
       words: "Hi team.",
     }),
   );

@@ -53,17 +53,6 @@ export function filesOf({ edits: { filesOut = [] }, change }: Kept) {
 
 export type FileEdits = ReturnType<typeof filesOf>;
 
-/** The files a yes to the ticked actions goes without. */
-export const filesLeftOut = (
-  { ask: { actions } }: AskingTask,
-  ticked: string[],
-  { edits: { filesOut = [] } }: Kept,
-) =>
-  actions
-    .filter(({ id }) => ticked.includes(id))
-    .flatMap(({ files }) => files.map(({ id }) => id))
-    .filter((id) => filesOut.includes(id));
-
 /** Counts a change GAIA makes as under way until it is there or has failed, wherever you look meanwhile. */
 export async function during<T>({ change }: Kept, work: Promise<T>) {
   change(({ underWay }) => ({ underWay: underWay + 1 }));

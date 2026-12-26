@@ -179,12 +179,14 @@ export function TaskPage({
           {task.isReminder ? (
             <ReminderChip onPress={() => update({ isReminder: false })} />
           ) : (
-            <TaskNote
-              label="Description"
-              placeholder="Add a note"
-              value={task.body ?? ""}
-              onChange={(body) => update({ body })}
-            />
+            task.body !== undefined && (
+              <TaskNote
+                label="Description"
+                placeholder="Add a note"
+                value={task.body}
+                onChange={(body) => update({ body })}
+              />
+            )
           )}
         </div>
       ) : (

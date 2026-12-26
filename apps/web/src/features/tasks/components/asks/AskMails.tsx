@@ -1,12 +1,9 @@
 import type { AskSentMail } from "@shared/api/generated";
 
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ActionDetails } from "@/features/tasks/components/asks/ActionDetails";
 import { MailList } from "@/features/tasks/components/asks/MailList";
 import { MessageField } from "@/features/tasks/components/MessageField";
-import type { AskAnswer } from "@/features/tasks/hooks/useAskAnswer";
 import { mailsBy } from "@/features/tasks/model/actionModel";
-import { leaveOutLabel } from "@/features/tasks/model/askButtons";
 import type { OwnWords } from "@/features/tasks/model/askEdits";
 import type {
   AskingTask,
@@ -19,23 +16,21 @@ export function AskMails({
   isLostOnly,
   own,
   onRewrite,
-  onResend,
-  onLeaveOut,
+  onSay,
 }: {
   task: AskingTask;
   isLostOnly: boolean;
   own?: OwnWords;
   onRewrite?: Rewrite;
   /** Unset where your words have a place of their own. */
-  onResend?: AskAnswer["resend"];
-  onLeaveOut?: () => void;
+  onSay?: (words: string) => Promise<boolean>;
 }) {
   const { mails, actions } = task.ask;
   const { lost } = mailsBy(mails);
   const isWaitingForAddress = actions.length === 0;
 
   const addressField = (label: string) =>
-    onResend && <MessageField label={label} onSend={onResend} />;
+    onSay && <MessageField label={label} onSend={onSay} />;
 
   const aboutLost = (mail: AskSentMail) => {
     const again = actions.find(({ id }) => id === mail.again_id);
@@ -69,22 +64,15 @@ export function AskMails({
   };
 
   return (
-    <>
-      <MailList
-        mails={mails}
-        isLostOnly={isLostOnly}
-        aboutLost={aboutLost}
-        afterLost={
-          isWaitingForAddress &&
-          lost.length > 1 &&
-          addressField("Say where each of them should go")
-        }
-      />
-      {onLeaveOut && (
-        <GaiaButton variant="default-soft" onPress={onLeaveOut}>
-          {leaveOutLabel(task)}
-        </GaiaButton>
-      )}
-    </>
+    <MailList
+      mails={mails}
+      isLostOnly={isLostOnly}
+      aboutLost={aboutLost}
+      afterLost={
+        isWaitingForAddress &&
+        lost.length > 1 &&
+        addressField("Say where each of them should go")
+      }
+    />
   );
 }

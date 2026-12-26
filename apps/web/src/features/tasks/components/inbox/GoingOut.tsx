@@ -29,7 +29,9 @@ export function GoingOut({
         variant="default-soft"
         isPending={isBusy}
         onPress={() =>
-          void give(async () => keep(await tasksApi.takeBack(taskId)))
+          void give(async () =>
+            keep(await tasksApi.answerAsk(taskId, { answer: "undo" })),
+          )
         }
       >
         Stop

@@ -1,8 +1,7 @@
 import type {
   ChecklistItemUpdateRequest,
+  LinkAnswerRequest,
   TaskCreateRequest,
-  TaskDecideRequest,
-  TaskInsteadRequest,
   TaskRewriteRequest,
   TaskUpdateRequest,
 } from "@shared/api/generated";
@@ -69,58 +68,9 @@ export const tasksApi = {
       path: { task_id: taskId },
     }),
 
-  answer: (taskId: string, text: string) =>
-    api.post(`${TASK}/answer`, {
-      path: { task_id: taskId },
-      body: { text },
-    }),
-
-  /** Takes that answer back while it is still held. */
-  takeBackAnswer: (taskId: string) =>
-    api.delete(`${TASK}/answer`, {
-      path: { task_id: taskId },
-    }),
-
-  /** Says yes to the mail a task has ready; words are the user's own, when they changed it. */
-  sendDraft: (taskId: string, words?: string) =>
-    api.post(`${TASK}/ask/send`, {
-      path: { task_id: taskId },
-      body: { words },
-    }),
-
-  /** Takes that yes back while the mail is still held. */
-  takeBack: (taskId: string) =>
-    api.delete(`${TASK}/ask/send`, {
-      path: { task_id: taskId },
-    }),
-
-  /** Has a watch look elsewhere: where you say, or the place GAIA found when you say nothing. */
-  watchElsewhere: (taskId: string, where?: string) =>
-    api.post(`${TASK}/ask/elsewhere`, {
-      path: { task_id: taskId },
-      body: { where: where ?? null },
-    }),
-
-  /** Has GAIA ask what you missed again, with what holds now. */
-  askAgain: (taskId: string) =>
-    api.post(`${TASK}/ask/again`, {
-      path: { task_id: taskId },
-    }),
-
-  /** Says that what a finished task made was read. */
-  markRead: (taskId: string) =>
-    api.post(`${TASK}/ask/read`, {
-      path: { task_id: taskId },
-    }),
-
-  askTomorrow: (taskId: string) =>
-    api.post(`${TASK}/ask/tomorrow`, {
-      path: { task_id: taskId },
-    }),
-
-  /** Says yes or no to what a task stopped at; words are the user's own, for the one thing it says. */
-  decide: (taskId: string, body: TaskDecideRequest) =>
-    api.post(`${TASK}/ask/decide`, {
+  /** Answers what a task asks; "undo" takes back an answer that is still held. */
+  answerAsk: (taskId: string, body: LinkAnswerRequest) =>
+    api.post(`${TASK}/ask`, {
       path: { task_id: taskId },
       body,
     }),
@@ -131,13 +81,6 @@ export const tasksApi = {
       path: { task_id: taskId },
       body,
       silent: true,
-    }),
-
-  /** Says what to do in place of what it stopped at: a yes with a change, or a no with something else. */
-  instead: (taskId: string, body: TaskInsteadRequest) =>
-    api.post(`${TASK}/ask/instead`, {
-      path: { task_id: taskId },
-      body,
     }),
 
   /** One of the files on what a task asks, whole; it opens while the task waits for an answer. */
@@ -153,18 +96,6 @@ export const tasksApi = {
       path: { task_id: taskId, file_id: fileId },
       query: { most },
       silent: true,
-    }),
-
-  /** Leaves out the mails that reached nobody; that finishes a task with nothing else left. */
-  leaveOut: (taskId: string) =>
-    api.post(`${TASK}/ask/leave-out`, {
-      path: { task_id: taskId },
-    }),
-
-  /** Takes that yes or no back while it is still held. */
-  takeBackDecision: (taskId: string) =>
-    api.delete(`${TASK}/ask/decide`, {
-      path: { task_id: taskId },
     }),
 
   openChat: (taskId: string) =>

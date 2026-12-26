@@ -33,11 +33,7 @@ function PhoneCard({ task }: { task: AskingTask }) {
   return (
     <div className="flex flex-col gap-4 bg-page px-4 pt-4 pb-5" style={SCREEN}>
       <div className="min-h-0 flex-1 overflow-hidden rounded-3xl bg-panel">
-        <DeckCardBody
-          task={task}
-          card={card}
-          onLeaveOut={card.no && !card.yes ? nothing : undefined}
-        />
+        <DeckCardBody task={task} card={card} />
       </div>
       <DeckControls task={task} deck={PRETEND} onThrow={nothing} />
     </div>

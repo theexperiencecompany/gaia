@@ -5,28 +5,21 @@ import { Clock01Icon } from "@icons";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { Dock } from "@/features/tasks/components/page/Dock";
-import type { AskButton } from "@/features/tasks/model/askButtons";
+import type { AskFoot } from "@/features/tasks/model/askWays.types";
 import { usePlatform } from "@/hooks/ui/usePlatform";
 
 /** The answers to an ask, at the foot of its page, between the way to the one before and the one after. */
 export function AskDock({
-  main,
-  isBusy,
-  deny,
-  onTomorrow,
+  ask: { main, other, onLater, isBusy },
   onBack,
   onNext,
 }: {
-  /** Unset when it is answered in words. */
-  main?: AskButton;
-  isBusy: boolean;
-  deny?: AskButton;
-  onTomorrow?: () => void;
+  ask: AskFoot;
   onBack?: () => void;
   onNext?: () => void;
 }) {
   const { modifierKeyName } = usePlatform();
-  const hasAnswers = main || deny || onTomorrow;
+  const hasAnswers = main || other || onLater;
   return (
     <Dock onBack={onBack} onNext={onNext}>
       {hasAnswers && (
@@ -48,21 +41,21 @@ export function AskDock({
               </Kbd>
             </GaiaButton>
           )}
-          {deny && (
+          {other && (
             <GaiaButton
               variant="default-soft"
               isDisabled={isBusy}
-              onPress={deny.onPress}
+              onPress={other.onPress}
               className="h-10"
             >
-              {deny.label}
+              {other.label}
             </GaiaButton>
           )}
-          {onTomorrow && (
+          {onLater && (
             <GaiaButton
               variant="raised-ghost"
               isDisabled={isBusy}
-              onPress={onTomorrow}
+              onPress={onLater}
               className="h-10"
             >
               <Clock01Icon className="size-4.5 @max-md:hidden" />

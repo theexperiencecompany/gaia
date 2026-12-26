@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 
 import { AskCard } from "@/features/tasks/components/asks/AskCard";
 import { AskOver } from "@/features/tasks/components/asks/AskOver";
-import { ReadButtons } from "@/features/tasks/components/asks/ReadButtons";
+import { OnlyButtons } from "@/features/tasks/components/asks/OnlyButtons";
 import { taskPath } from "@/features/tasks/constants";
 import type { ChatAsk } from "@/features/tasks/model/chatAsks.types";
 
@@ -12,7 +12,8 @@ import type { ChatAsk } from "@/features/tasks/model/chatAsks.types";
 export function ChatAskCard({ ask }: { ask: ChatAsk }) {
   const router = useRouter();
   const { open, steps, isUnderMessage } = ask;
-  if (open && isUnderMessage) return <ReadButtons task={open} />;
+  // The message above is the result itself.
+  if (open && isUnderMessage) return <OnlyButtons task={open} />;
   if (open)
     return (
       <AskCard

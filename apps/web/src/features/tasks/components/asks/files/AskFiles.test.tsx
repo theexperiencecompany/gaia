@@ -10,17 +10,15 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { askingTask } from "@/__tests__/helpers/askingTask";
+import { askButton, askingTask } from "@/__tests__/helpers/askingTask";
 import { AskContent } from "@/features/tasks/components/asks/AskContent";
-import { useAskAnswer } from "@/features/tasks/hooks/useAskAnswer";
-import { useAskEdits } from "@/features/tasks/hooks/useAskEdits";
+import { useAsk } from "@/features/tasks/hooks/useAsk";
 import { AskTokenContext } from "@/features/tasks/hooks/useAskFiles";
-import { useKeptEdits } from "@/features/tasks/hooks/useKeptEdits";
 import type { AskingTask } from "@/features/tasks/model/askModel.types";
 import { useAskEditsStore } from "@/features/tasks/stores/askEditsStore";
 
 const { api, link, saveBlob } = vi.hoisted(() => ({
-  api: { decide: vi.fn(), askFile: vi.fn(), askFilePages: vi.fn() },
+  api: { answerAsk: vi.fn(), askFile: vi.fn(), askFilePages: vi.fn() },
   link: { file: vi.fn(), filePages: vi.fn() },
   saveBlob: vi.fn(),
 }));
@@ -63,14 +61,12 @@ const mail = (id: string, files: AskFile[]): AskAction => ({
 
 /** The ask as its card draws it, with the yes its button gives. */
 function Ask({ task }: { task: AskingTask }) {
-  const kept = useKeptEdits(task.id);
-  const answer = useAskAnswer(task, kept);
-  const { fields } = useAskEdits(kept, answer.rewrite);
+  const { fields, main } = useAsk(task);
   return (
     <>
-      <AskContent task={task} ticks={answer.ticks} {...fields} />
-      <button type="button" onClick={() => void answer.decide("approve")}>
-        Yes
+      <AskContent task={task} {...fields} />
+      <button type="button" onClick={main?.onPress}>
+        {main?.label}
       </button>
     </>
   );
@@ -80,14 +76,20 @@ const show = (actions: AskAction[], token?: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AskTokenContext value={token}>
-        <Ask task={askingTask({ kind: "approval", actions })} />
+        <Ask
+          task={askingTask({
+            kind: "approval",
+            actions,
+            ways: { buttons: [askButton({ needs: "ticks" })] },
+          })}
+        />
       </AskTokenContext>
     </QueryClientProvider>,
   );
 
 const press = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
-const decided = () => api.decide.mock.calls.at(-1)?.[1];
+const told = () => api.answerAsk.mock.calls.at(-1)?.[1];
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -98,7 +100,7 @@ beforeEach(() => {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   });
-  api.decide.mockResolvedValue({});
+  api.answerAsk.mockResolvedValue({});
   api.askFilePages.mockResolvedValue({ pictures: [] });
   link.filePages.mockResolvedValue({ pictures: [] });
 });
@@ -111,14 +113,14 @@ describe("the files of a mail", () => {
     expect(screen.getByText("Left out")).toBeTruthy();
     press("Yes");
     await waitFor(() =>
-      expect(decided()).toMatchObject({ without_files: ["m1.offer"] }),
+      expect(told()).toMatchObject({ without_files: ["m1.offer"] }),
     );
 
     press("Put offer.pdf back");
     expect(screen.queryByText("Left out")).toBeNull();
     press("Yes");
-    await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(2));
-    expect(decided()).not.toHaveProperty("without_files");
+    await waitFor(() => expect(api.answerAsk).toHaveBeenCalledTimes(2));
+    expect(told()).not.toHaveProperty("without_files");
   });
 
   it("names them on a closed row, and no more once they stay behind", () => {
@@ -139,10 +141,8 @@ describe("the files of a mail", () => {
     press("Leave offer.pdf out");
     fireEvent.click(screen.getByRole("checkbox", { name: "Email m2" }));
     press("Yes");
-    await waitFor(() =>
-      expect(decided()).toMatchObject({ approval_ids: ["m1"] }),
-    );
-    expect(decided()).not.toHaveProperty("without_files");
+    await waitFor(() => expect(told()).toMatchObject({ approval_ids: ["m1"] }));
+    expect(told()).not.toHaveProperty("without_files");
   });
 
   it("is read with the link's own token on a card opened from a message", async () => {
