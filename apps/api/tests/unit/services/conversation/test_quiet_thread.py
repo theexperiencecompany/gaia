@@ -16,7 +16,9 @@ from app.agents.context.slots import (
     APP_GUIDE_MARKER,
     DYNAMIC_CONTEXT_MARKER,
     MEMORY_RECALL_MARKER,
+    PRESENCE_NOTE_MARKER,
     SECTION_DEDUPE_MARKER,
+    TIME_CONTEXT_MARKER,
     mark,
 )
 from app.agents.core.subagents.integration_activation import still_active
@@ -72,11 +74,19 @@ def test_only_earlier_recall_notes_go_and_everything_said_stays() -> None:
         _recall("again"),
         _recall("old"),
         _memory_core("old-core"),
+        mark(HumanMessage(content="now on telegram", id="old-presence"), PRESENCE_NOTE_MARKER),
+        mark(HumanMessage(content="t1", id="old-time"), TIME_CONTEXT_MARKER),
+        mark(HumanMessage(content="t2", id="new-time"), TIME_CONTEXT_MARKER),
         HumanMessage(content="hi", id="log:u1"),
         AIMessage(content="hello", id="reply"),
     ]
     update = spent_notes(thread, [_recall("again")])
-    assert update == [RemoveMessage(id="old"), RemoveMessage(id="old-core")]
+    assert update == [
+        RemoveMessage(id="old"),
+        RemoveMessage(id="old-core"),
+        RemoveMessage(id="old-presence"),
+        RemoveMessage(id="old-time"),
+    ]
 
 
 def _report(message_id: str) -> HumanMessage:

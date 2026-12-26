@@ -431,7 +431,7 @@ class TestGaiaKnowledgeBlock:
                 ]
             ),
         ):
-            block = await build_gaia_knowledge_block(ctx(query="calendar"))
+            block = await build_gaia_knowledge_block(ctx(query="what can gaia do with calendar?"))
 
         assert block == (
             f"{GAIA_KNOWLEDGE_HEADER}\n"
@@ -460,14 +460,14 @@ class TestGaiaKnowledgeBlock:
             "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[]),
         ):
-            assert await build_gaia_knowledge_block(ctx()) == ""
+            assert await build_gaia_knowledge_block(ctx(query="what can you do?")) == ""
 
     async def test_failure_yields_no_block(self) -> None:
         with patch(
             "app.agents.context.fetchers.search_knowledge",
             AsyncMock(side_effect=RuntimeError("knowledge fail")),
         ):
-            assert await build_gaia_knowledge_block(ctx()) == ""
+            assert await build_gaia_knowledge_block(ctx(query="gaia privacy")) == ""
 
     async def test_failure_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
@@ -475,7 +475,7 @@ class TestGaiaKnowledgeBlock:
                 "app.agents.context.fetchers.search_knowledge",
                 AsyncMock(side_effect=RuntimeError("knowledge fail")),
             ):
-                await build_gaia_knowledge_block(ctx())
+                await build_gaia_knowledge_block(ctx(query="gaia privacy"))
 
         assert event["warnings"] == [
             {
@@ -1814,9 +1814,39 @@ class TestNoVolatileSectionIsClipped:
             "app.agents.context.fetchers.search_knowledge",
             AsyncMock(return_value=[knowledge("k" * 400)]),
         ):
-            block = await build_gaia_knowledge_block(ctx())
+            block = await build_gaia_knowledge_block(ctx(query="what can you do?"))
 
         assert block == f"{GAIA_KNOWLEDGE_HEADER}\n- {'k' * 400}"
+
+    async def test_ordinary_queries_and_trivial_acks_skip_knowledge_and_recall(self) -> None:
+        search = AsyncMock(return_value=[knowledge("irrelevant")])
+        fast = AsyncMock(return_value=[])
+        with (
+            patch("app.agents.context.fetchers.search_knowledge", search),
+            patch("app.agents.context.fetchers.fast_recall.fast_recall", fast),
+        ):
+            for ordinary in ("email Priya", "what's on my calendar", "book flights to Tokyo"):
+                assert await build_gaia_knowledge_block(ctx(query=ordinary)) == ""
+            for ack in ("ok", "thanks!", "👍"):
+                assert await build_fast_recall_block(ctx(query=ack)) == ""
+                assert await build_said_before_block(ctx(query=ack)) == ""
+                assert await build_gaia_knowledge_block(ctx(query=ack)) == ""
+        search.assert_not_awaited()
+        fast.assert_not_awaited()
+
+    async def test_tracked_todos_strip_workspace_paths_for_comms_only(self) -> None:
+        raw = "- Ship launch | ID: t1 | files: /workspace/gaia-tasks/t1-ship/ | active"
+        with patch(
+            "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
+            AsyncMock(return_value=raw),
+        ):
+            comms = await build_tracked_todos_block(ctx(active_todo_id="t1"))
+            worker = await build_tracked_todos_block(
+                replace(ctx(active_todo_id="t1"), tier=AgentTier.EXECUTOR)
+            )
+        assert "/workspace/gaia-tasks/" not in comms
+        assert comms == "- Ship launch | ID: t1 | active"
+        assert "/workspace/gaia-tasks/t1-ship/" in worker
 
     async def test_a_long_todo_summary_is_rendered_whole(self) -> None:
         with patch(

@@ -224,6 +224,25 @@ class TestThePresenceNoteIsNotTheUserSpeaking:
         assert worth is False
         assert reason == "No substantive user message"
 
+    def test_trivial_comms_tools_and_call_executor_args_stay_lean(self) -> None:
+        from app.agents.core.nodes.memory_node import _delta_worth_learning, _memory_entries
+
+        react_delta = [
+            HumanMessage(content="thanks"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "react", "args": {"emoji": "👍"}, "id": "r1"}],
+            ),
+            ToolMessage(content="reacted", name="react", tool_call_id="r1"),
+        ]
+        assert _delta_worth_learning(react_delta) is False
+
+        handoff = AIMessage(
+            content="",
+            tool_calls=[{"name": "call_executor", "args": {"task": "x" * 2000}, "id": "e1"}],
+        )
+        assert _memory_entries(handoff) == [("gaia", "[CALLED TOOL: call_executor(...)]")]
+
 
 class TestExtractTextContent:
     def test_string_content(self):

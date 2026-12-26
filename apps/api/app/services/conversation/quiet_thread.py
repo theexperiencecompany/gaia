@@ -12,7 +12,7 @@ from typing import Final
 
 from langchain_core.messages import AnyMessage, RemoveMessage, ToolMessage
 
-from app.agents.context.slots import PromptSlot, slot_of
+from app.agents.context.slots import PRESENCE_NOTE_MARKER, PromptSlot, has_marker, slot_of
 from app.agents.workspace.offload import read_offload
 from app.constants.agents import AgentTag
 from app.constants.conversation import USER_MESSAGE_OPENING
@@ -41,21 +41,34 @@ def cache_expired(written_at: str | None, now: datetime) -> bool:
     return quiet > timedelta(seconds=PROMPT_CACHE_LIFETIME_SECONDS)
 
 
+def _stale_clock_ids(thread: Sequence[AnyMessage]) -> set[str]:
+    """Return ids of all PromptSlot.TIME messages except the latest one in thread."""
+    clocks = [
+        message.id for message in thread if message.id and slot_of(message) is PromptSlot.TIME
+    ]
+    return set(clocks[:-1])
+
+
 def spent_notes(
     thread: Sequence[AnyMessage], arriving: Sequence[AnyMessage]
 ) -> list[AnyMessage | RemoveMessage]:
-    """Return the update that sheds earlier turns' recall/core notes and delivery instructions from thread.
+    """Return the update that sheds earlier turns' recall/core/time/presence notes and delivery instructions.
 
     Every turn writes its own recall note and refreshes unchanged core memory on wake, so older
     copies only repeat them or go stale. A message arriving again replaces its own copy and is
     left alone, as is what the user wrote.
     """
     returning = {message.id for message in arriving}
+    stale_clocks = _stale_clock_ids(thread)
     update: list[AnyMessage | RemoveMessage] = []
     for message in thread:
         if message.id is None or message.id in returning:
             continue
-        if slot_of(message) in _STALE_NOTE_SLOTS:
+        if (
+            slot_of(message) in _STALE_NOTE_SLOTS
+            or message.id in stale_clocks
+            or has_marker(message, PRESENCE_NOTE_MARKER)
+        ):
             update.append(RemoveMessage(id=message.id))
         elif (
             message.type == "human"
@@ -69,16 +82,21 @@ def spent_notes(
 
 
 def stale_executor_history(thread: Sequence[AnyMessage]) -> list[AnyMessage | RemoveMessage]:
-    """Return updates that drop stale recall/core notes and trim large settled tool outputs on wake.
+    """Return updates that drop stale recall/core/time/presence notes and trim large settled tool outputs on wake.
 
     Preserves leading slots, human/assistant messages, multimodal tool blocks,
     and activation/discovery/terminal tools so still_active() and prior answers stay intact.
     """
+    stale_clocks = _stale_clock_ids(thread)
     update: list[AnyMessage | RemoveMessage] = []
     for message in thread:
         if message.id is None:
             continue
-        if slot_of(message) in _STALE_NOTE_SLOTS:
+        if (
+            slot_of(message) in _STALE_NOTE_SLOTS
+            or message.id in stale_clocks
+            or has_marker(message, PRESENCE_NOTE_MARKER)
+        ):
             update.append(RemoveMessage(id=message.id))
             continue
         if not isinstance(message, ToolMessage):

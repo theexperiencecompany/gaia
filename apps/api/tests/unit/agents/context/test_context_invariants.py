@@ -295,7 +295,7 @@ COMMS_CONTEXT = SectionContext(
     user_id="user-alpha",
     user_name="Ada",
     user_timezone="Asia/Kolkata",
-    query="what is on my plate?",
+    query="what can GAIA do for what is on my plate?",
 )
 #: Comms answering an outside app, which gets no voice reminder, so nothing is said every turn.
 NO_VOICE_CONTEXT = replace(COMMS_CONTEXT, source=ConversationSource.MCP)
@@ -474,11 +474,11 @@ class TestTheGatherSlotsEachSectionWhereItDeclared:
 
     @staticmethod
     async def _todos_section(text: str) -> tuple[str, list[str]]:
-        """Return the volatile block and the sections it names as cut, for a tracked-todo summary."""
+        """Return the deduped tracked-todo block and the sections it names as cut."""
         async with captured_wide_event() as event:
             with fake_context_sources(ContextSources(tracked_todos=text)):
                 assembled = await assemble_context(NO_VOICE_CONTEXT)
-        return text_of(assembled.volatile), event["dynamic_context"]["clipped_sections"]
+        return text_of(assembled.deduped[0]), event["dynamic_context"]["clipped_sections"]
 
     async def test_a_section_past_its_length_is_cut_at_its_end_and_named(self) -> None:
         limit = next(s for s in SECTIONS if s.id is SectionId.TRACKED_TODOS).max_chars
@@ -687,6 +687,6 @@ class TestCrossTurnMemoryCoreDeduplication:
             assembled = await assemble_context(COMMS_CONTEXT)
 
         keys = [m.additional_kwargs.get(SECTION_DEDUPE_MARKER) for m in assembled.deduped]
-        assert keys == ["core_memory", "agenda_activity"]
+        assert keys == ["core_memory", "agenda_activity", "tracked_todos"]
         assert all(m.additional_kwargs.get(SECTION_DIGEST_MARKER) for m in assembled.deduped)
         assert all(slot_of(m) is PromptSlot.MEMORY_CORE for m in assembled.deduped)

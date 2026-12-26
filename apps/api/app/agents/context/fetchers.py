@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 import functools
 import re
-from typing import cast
+from typing import Final, cast
 
 from app.agents.context.section_context import SectionContext
 from app.agents.context.text import (
@@ -224,13 +224,64 @@ async def build_memory_recall_block(ctx: SectionContext) -> str:
     return f"{MEMORY_RECALL_HEADER}\n{notes}"
 
 
+_TRIVIAL_ACK_WORDS: Final = frozenset(
+    {
+        "ok",
+        "okay",
+        "k",
+        "kk",
+        "thanks",
+        "thank you",
+        "thx",
+        "ty",
+        "yes",
+        "yep",
+        "yeah",
+        "no",
+        "nope",
+        "cool",
+        "nice",
+        "got it",
+        "sounds good",
+        "great",
+        "awesome",
+        "sure",
+        "lol",
+        "haha",
+        "bye",
+        "gm",
+        "gn",
+    }
+)
+_GAIA_PRODUCT_QUERY_RE: Final = re.compile(
+    r"\b(?:gaia|heygaia|privacy|billing|plan|upgrade|pricing|connect|integration|mcp|"
+    r"whatsapp|telegram|imessage|discord|slack|desktop|browser|live view|shortcut|voice|"
+    r"workflow|reminder|todo|memory|skill|self[- ]?host|account|delete\s+\w*\s*account|"
+    r"notification|what can you|how do you|who made you|can you)\b",
+    re.IGNORECASE,
+)
+_TASK_FILES_SEGMENT_RE: Final = re.compile(
+    r"\s*\|\s*files:\s*/workspace/gaia-tasks/[^|\n]*?(?=\s*\||$)"
+)
+
+
+def _is_trivial_ack(query: str) -> bool:
+    """Return whether query is a bare acknowledgement/emoji carrying no retrieval signal."""
+    normalized = query.strip().lower().strip(".,!?~ ")
+    if not normalized:
+        return True
+    if normalized in _TRIVIAL_ACK_WORDS:
+        return True
+    return len(normalized) <= 4 and all(not ch.isalnum() for ch in normalized)
+
+
 async def build_fast_recall_block(ctx: SectionContext) -> str:
     """Comms memories from the fast lane, dated.
 
     Its section's budget is the explicit trade: the reply never waits on memory,
     and search_memory still reaches every memory the lane missed.
     """
-    if not (ctx.user_id and ctx.query):
+    if not (ctx.user_id and ctx.query) or _is_trivial_ack(ctx.query):
         return ""
     try:
         entries = await fast_recall.fast_recall(
@@ -255,7 +306,7 @@ async def build_said_before_block(ctx: SectionContext) -> str:
     A worker reads it too: the brief it is handed often leaves out what the user likes or owns.
     """
     request = ctx.request_query or ctx.query
-    if not (ctx.user_id and request):
+    if not (ctx.user_id and request) or _is_trivial_ack(request):
         return ""
     try:
         said = await retrieval.said_before(
@@ -279,7 +330,7 @@ async def build_said_before_block(ctx: SectionContext) -> str:
 
 async def build_gaia_knowledge_block(ctx: SectionContext) -> str:
     request = ctx.request_query or ctx.query
-    if not request:
+    if not request or _is_trivial_ack(request) or not _GAIA_PRODUCT_QUERY_RE.search(request):
         return ""
     try:
         results = await search_knowledge(request, limit=5)
@@ -303,9 +354,12 @@ async def build_tracked_todos_block(ctx: SectionContext) -> str:
     if not ctx.user_id:
         return ""
     try:
-        return await tracked_todo_service.get_active_tracked_summary(
+        summary = await tracked_todo_service.get_active_tracked_summary(
             ctx.user_id, active_todo_id=ctx.active_todo_id
         )
+        if ctx.tier is AgentTier.COMMS and summary:
+            summary = _TASK_FILES_SEGMENT_RE.sub("", summary)
+        return summary
     except Exception as e:
         log.warning(
             "Error retrieving tracked todos",

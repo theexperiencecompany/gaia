@@ -300,17 +300,15 @@
     Memory core:
     - Prefers short answers.
 
-[3] system markers=memory_recall
+[3] system
+    Tracked: ship the context refactor
+
+[4] system markers=memory_recall
     Session directory: /workspace/sessions/conv-1
     Public artifact URL: a file at `artifacts/<name>` is served at https://api.heygaia.io/api/v1/sessions/conv-1/artifacts/<name>
     
     From past conversations (dates show when). Past records only: never proof a current action ran or live state is unchanged.
     - Ships on Fridays [mentioned 2026-02-01]
-    
-    About Gaia:
-    - GAIA can run scheduled workflows.
-    
-    Tracked: ship the context refactor
     
     🤖 BACKGROUND EXECUTION (no human is reading this turn)
        - You were woken by a scheduled trigger. Nobody reads this turn as it runs.
@@ -333,9 +331,9 @@
        - Use `add_memory(...)` ONLY for durable cross-cutting facts unrelated to this todo (rare).
        - To work on a different todo, you must reference it explicitly by id.
 
-[4] human
+[5] human
     summarise my unread mail
 
-[5] human markers=time_context
+[6] human markers=time_context
     [Current UTC Time: Tuesday, March 17, 2026, 14:30 UTC]
     [User Local Time (Asia/Kolkata): Tuesday, March 17, 2026, 20:00]

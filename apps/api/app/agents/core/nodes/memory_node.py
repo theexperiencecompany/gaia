@@ -51,6 +51,8 @@ from app.utils.background_tasks import spawn_background_task
 from shared.py.wide_events import UserContext, log, wide_task
 
 MAX_TOOL_OUTPUT_SIZE = 500
+MAX_TOOL_ARGS_SIZE = 300
+_TRIVIAL_COMMS_TOOLS = frozenset({"react", "stay_silent", "answered"})
 
 # Transcript roles the extractor sees. "gaia" is deliberately not "assistant":
 # the extraction prompt tells the model that a gaia turn is never itself a fact
@@ -97,10 +99,24 @@ def _delta_worth_learning(delta: Sequence[AnyMessage]) -> bool:
     worth, _ = _check_worth_learning(delta)
     if worth:
         return True
-    return any(
-        isinstance(msg, ToolMessage) or (isinstance(msg, AIMessage) and msg.tool_calls)
-        for msg in delta
-    )
+    for msg in delta:
+        if isinstance(msg, ToolMessage) and msg.name not in _TRIVIAL_COMMS_TOOLS:
+            return True
+        if isinstance(msg, AIMessage) and any(
+            call["name"] not in _TRIVIAL_COMMS_TOOLS for call in msg.tool_calls
+        ):
+            return True
+    return False
+
+
+def _format_tool_call(call: ToolCall) -> str:
+    """Format one tool call for the extraction transcript, omitting redundant handoff args."""
+    if call["name"] == CALL_EXECUTOR_NAME:
+        return "[CALLED TOOL: call_executor(...)]"
+    args_str = str(call["args"])
+    if len(args_str) > MAX_TOOL_ARGS_SIZE:
+        args_str = args_str[:MAX_TOOL_ARGS_SIZE] + "... [truncated]"
+    return f"[CALLED TOOL: {call['name']}({args_str})]"
 
 
 def _memory_entries(msg: AnyMessage) -> list[tuple[str, str]]:
@@ -120,10 +136,7 @@ def _memory_entries(msg: AnyMessage) -> list[tuple[str, str]]:
     if isinstance(msg, AIMessage):
         if msg.tool_calls:
             tool_calls: list[ToolCall] = msg.tool_calls
-            return [
-                (_ROLE_GAIA, f"[CALLED TOOL: {call['name']}({call['args']})]")
-                for call in tool_calls
-            ]
+            return [(_ROLE_GAIA, _format_tool_call(call)) for call in tool_calls]
         if msg.content:
             return [(_ROLE_GAIA, extract_text_content(msg.content))]
         return []
