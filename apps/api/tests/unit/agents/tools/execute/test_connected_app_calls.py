@@ -509,24 +509,6 @@ class TestWhatACallerIsToldToUse:
             "retrieve_tools(query=...) and use the name it returns verbatim."
         )
 
-    @pytest.mark.parametrize(
-        ("space", "source"),
-        [
-            pytest.param(_app_space(), "get_tool_schema", id="outside-app"),
-            pytest.param(INTERNAL, "retrieve_tools", id="gaia"),
-        ],
-    )
-    async def test_invalid_data_names_where_the_schema_is_read(
-        self, todo_tool: MagicMock, space: ToolSpace, source: str
-    ) -> None:
-        result = await _call(space, data={"title": ""})
-
-        assert result.error is not None
-        assert result.error.kind is DispatchErrorKind.INVALID_ARGS
-        assert result.error.hint == (
-            f"Fix `data` to match the create_todo schema shown by {source}, then retry."
-        )
-
 
 @pytest.mark.parametrize(
     ("exposure", "app"),

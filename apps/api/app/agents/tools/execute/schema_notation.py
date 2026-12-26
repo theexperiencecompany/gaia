@@ -80,6 +80,16 @@ def render_compact_type_budgeted(schema: dict[str, JsonValue], budget: int) -> s
     return clip_text(rendered, budget)
 
 
+def render_signature(name: str, schema: dict[str, JsonValue], budget: int) -> str:
+    """Return a tool's name and args on one line, e.g. GET_LABEL{id:str}; the bare name when they outgrow budget."""
+    args = _without_null(inline_local_refs(schema), keep_required=True)
+    if not _has_fields(cast(JsonSchemaNode, args)):
+        return f"{name}{{}}"
+    # Never depth-pruned: a caller cannot build a call from a nested field it was not shown.
+    signature = name + _compact_type(args, _COMPACT_ENUM_MAX_MEMBERS)
+    return signature if len(signature) <= budget else name
+
+
 def render_args_budgeted(schema: dict[str, JsonValue], budget: int) -> str:
     """Args as ``name?: type  # description [constraints]`` lines within budget."""
     resolved = inline_local_refs(schema)
@@ -141,21 +151,27 @@ def _inline(
     return {**target, **rest} if isinstance(target, dict) else rest
 
 
-def _without_null(node: JsonValue) -> JsonValue:
-    """Drop null from a return shape's unions, and mark each field that was nullable optional."""
+def _without_null(node: JsonValue, *, keep_required: bool = False) -> JsonValue:
+    """Drop null from unions and mark each nullable field optional, unless keep_required keeps a required one as it is."""
     if isinstance(node, list):
-        return [_without_null(item) for item in node]
+        return [_without_null(item, keep_required=keep_required) for item in node]
     if not isinstance(node, dict):
         return node
     schema: JsonSchemaNode = cast(JsonSchemaNode, node)
     folded: JsonSchemaNode = cast(
-        JsonSchemaNode, {key: _without_null(value) for key, value in node.items()}
+        JsonSchemaNode,
+        {key: _without_null(value, keep_required=keep_required) for key, value in node.items()},
     )
     properties = schema.get("properties")
     required = folded.get("required")
     if isinstance(properties, dict) and isinstance(required, list):
         nullable = {name for name, sub in properties.items() if _is_nullable(sub)}
-        folded["required"] = [name for name in required if name not in nullable]
+        if keep_required:
+            # A call must still send these, null or not, so they keep their null arm.
+            shapes = cast(dict[str, JsonValue], folded.get("properties"))
+            shapes.update({name: properties[name] for name in nullable.intersection(required)})
+        else:
+            folded["required"] = [name for name in required if name not in nullable]
     if "anyOf" in folded:
         folded["anyOf"] = _without_null_arms(folded["anyOf"])
     if "oneOf" in folded:
