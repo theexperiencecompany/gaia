@@ -15,7 +15,7 @@ from app.constants.graphs import GraphName
 
 pytestmark = pytest.mark.unit
 
-ROOT = ("gpt-6-luna", 0)
+ROOT = ("gpt-6-luna", "executor_agent")
 
 
 def _id(number: int) -> str:
