@@ -79,8 +79,8 @@ def test_a_removed_message_loses_the_cache_from_its_place_on() -> None:
     kept = replay(_run(static, asked, reply, _message(4, 435), last))
     removed = replay(_run(static, asked, reply, removal, _message(4, 435), last))
 
-    assert kept[GraphName.EXECUTOR].replayed_cached_tokens == 1100
-    assert removed[GraphName.EXECUTOR].replayed_cached_tokens == 1000
+    assert kept[GraphName.EXECUTOR].replayed_cached_tokens == pytest.approx(1100)
+    assert removed[GraphName.EXECUTOR].replayed_cached_tokens == pytest.approx(1000)
 
 
 def test_capping_results_lowers_the_price_of_only_the_calls_that_carry_them() -> None:
