@@ -352,7 +352,7 @@ export default function SettingsMenu({
           {/* Beside the menu, not in it: a menu may hold only its own items. */}
           <div className="flex items-center justify-between gap-4 pt-3 pr-2 pb-2 pl-4">
             <span className="text-sm text-ink-muted">Theme</span>
-            <ThemeSwitch />
+            <ThemeSwitch isFlat />
           </div>
         </Dropdown.Popover>
       </Dropdown>
