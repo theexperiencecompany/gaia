@@ -261,8 +261,8 @@ function DesktopSection() {
 
   return (
     <DownloadSectionLayout
-      webpSrc="/images/screenshots/desktop_dock.webp"
-      pngSrc="/images/screenshots/desktop_dock.png"
+      webpSrc="/images/screenshots/mac_dock.webp"
+      pngSrc="/images/screenshots/mac_dock.png"
       imageAlt="GAIA Desktop App"
       imagePosition="left"
       title="Download for Desktop"
@@ -389,8 +389,8 @@ function MobileSection() {
 function WebSection() {
   return (
     <DownloadSectionLayout
-      webpSrc="/images/screenshots/website_tab.webp"
-      pngSrc="/images/screenshots/website_tab.png"
+      webpSrc="/images/screenshots/browser_tab.webp"
+      pngSrc="/images/screenshots/browser_tab.png"
       imageAlt="GAIA Web App"
       imagePosition="left"
       imageClassName="object-cover object-top"
