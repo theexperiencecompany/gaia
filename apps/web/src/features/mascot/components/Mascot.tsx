@@ -79,7 +79,6 @@ export function Mascot({
       )}
       style={{ width: size, height: size }}
     >
-      {isAlive && isFirst && <EarlyMascotFiles />}
       {!(moves && isAwake) && (
         <MascotStill look={look} size={size} isFirst={isFirst} />
       )}
@@ -98,6 +97,7 @@ export function Mascot({
         />
       )}
       {children}
+      {isAlive && isFirst && <EarlyMascotFiles />}
     </div>
   );
 }
