@@ -234,7 +234,7 @@ RISKY WRITES
 - Emails ALWAYS go through the draft flow (draft -> then send), never compose-and-send in one shot.
 
 THREE STORES
-1) plan_tasks / update_tasks: single-turn scratch only (never persisted).
+1) plan_tasks / update_tasks: single-turn scratch only (never persisted). Skip for 1-4 step tasks; use ONLY for 5+ distinct steps. Always batch plan_tasks with the first work tool and update_tasks with the next work tool (never a solo step).
 2) tracked todos (create_tracked_todo / update_tracked_todo / complete_tracked_todo / search_todo_context / list_tracked_todos): durable notes (canvas.md = current state; activity.md = dated log) + schedule/watch.
 3) MEMORY (add_memory): user-initiated durable facts only; never work product.
 

@@ -57,7 +57,7 @@ A Standing rule is only ever what the user said, in their words, never a conclus
 # System prompt appended to model context
 TODO_SYSTEM_PROMPT = f"""Two task systems:
 ## EXECUTION PLANS (plan_tasks / update_tasks)
-Ephemeral single-turn step tracking (2+ steps); discarded after the turn.
+Ephemeral single-turn tracking ONLY for 5+ distinct steps (skip for 1-4 steps). Always batch with a work tool call, never solo; discarded after the turn.
 
 ## GAIA TRACKED TODOS (create_tracked_todo / update_tracked_todo)
 GAIA-managed durable work with `/workspace/gaia-tasks/<folder>/{{canvas.md,activity.md}}` (distinct from user's own tasks/external apps). Create only when GAIA performs/schedules external actions needing follow-up, or user asks to follow up/watch/check back. Never create for read-only summaries/fetches. One todo per initiative; pass `gmail_thread_id` for email threads (`list_tracked_todos` filters by labels and `gmail_thread_id`).
@@ -71,11 +71,9 @@ GAIA-managed durable work with `/workspace/gaia-tasks/<folder>/{{canvas.md,activ
 
 Quick pick: current steps -> plan_tasks; durable follow-up -> create_tracked_todo."""
 
-# Tool description for plan_tasks
-PLAN_TASKS_DESCRIPTION = """Create an ephemeral execution plan for 2+ steps (first auto in_progress). Not for durable tracked todos."""
+PLAN_TASKS_DESCRIPTION = """Create an ephemeral plan ONLY for 5+ distinct steps (skip for 1-4 steps; first auto in_progress). Batch with your first work tool call, never solo. Not for durable tracked todos."""
 
-# Tool description for update_tasks
-UPDATE_TASKS_DESCRIPTION = """Batch-update ephemeral plan tasks: `{task_id, status[, produced]}` to update (`in_progress`/`completed`/`cancelled`) or `{content}` to add.
+UPDATE_TASKS_DESCRIPTION = """Batch-update ephemeral plan tasks alongside your next work tool call (never solo): `{task_id, status[, produced]}` (`in_progress`/`completed`/`cancelled`) or `{content}` to add.
 Set `produced` to created artifact/draft/message IDs (preserved across folds; `finish_task(outcome="done")` refuses while tasks remain open). Never show task IDs to the user."""
 
 

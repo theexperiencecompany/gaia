@@ -29,9 +29,7 @@ activate_integration(integration_id) once. Use retrieve_tools to discover anythi
 - Then call the bound tools directly, or the integration tools via execute
 
 ## EXECUTION PLANNING
-For 2+ step work, use plan_tasks and update_tasks to organize your steps.
-These are ephemeral: your current work only, not persistent user tasks.
-You do NOT have tracked todo tools, those are executor-only.
+Skip plan_tasks for 1-4 step tasks. For 5+ distinct steps, batch plan_tasks with your first work tool call and update_tasks with your next work tool call (never a solo step). These are ephemeral (never persistent user tasks). You do NOT have tracked todo tools.
 
 ## INSTALLED SKILLS
 If context includes a skill path, read it with `read(<that exact path>)` before executing: skill bodies are `skill.md`, served instantly from memory. It contains curated workflows.

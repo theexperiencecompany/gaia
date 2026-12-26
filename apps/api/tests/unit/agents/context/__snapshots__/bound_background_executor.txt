@@ -25,7 +25,7 @@
     - Emails ALWAYS go through the draft flow (draft -> then send), never compose-and-send in one shot.
     
     THREE STORES
-    1) plan_tasks / update_tasks: single-turn scratch only (never persisted).
+    1) plan_tasks / update_tasks: single-turn scratch only (never persisted). Skip for 1-4 step tasks; use ONLY for 5+ distinct steps. Always batch plan_tasks with the first work tool and update_tasks with the next work tool (never a solo step).
     2) tracked todos (create_tracked_todo / update_tracked_todo / complete_tracked_todo / search_todo_context / list_tracked_todos): durable notes (canvas.md = current state; activity.md = dated log) + schedule/watch.
     3) MEMORY (add_memory): user-initiated durable facts only; never work product.
     
@@ -155,7 +155,7 @@
     
     Two task systems:
     ## EXECUTION PLANS (plan_tasks / update_tasks)
-    Ephemeral single-turn step tracking (2+ steps); discarded after the turn.
+    Ephemeral single-turn tracking ONLY for 5+ distinct steps (skip for 1-4 steps). Always batch with a work tool call, never solo; discarded after the turn.
     
     ## GAIA TRACKED TODOS (create_tracked_todo / update_tracked_todo)
     GAIA-managed durable work with `/workspace/gaia-tasks/<folder>/{canvas.md,activity.md}` (distinct from user's own tasks/external apps). Create only when GAIA performs/schedules external actions needing follow-up, or user asks to follow up/watch/check back. Never create for read-only summaries/fetches. One todo per initiative; pass `gmail_thread_id` for email threads (`list_tracked_todos` filters by labels and `gmail_thread_id`).
