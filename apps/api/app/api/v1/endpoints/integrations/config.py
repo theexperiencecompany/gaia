@@ -83,6 +83,7 @@ from app.services.mcp.mcp_token_store import bind_oauth_state_to_browser, oauth_
 from app.services.oauth.connect_finish import finish_handed_back
 from app.services.platform_link_service import start_platform_connect
 from app.utils.auth_utils import session_cookie_secure
+from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
     IntegrationConnected,
@@ -237,7 +238,13 @@ async def connect_composio_app(
     added = await add_toolkit_for_user(user.user_id, slug.lower())
     resolved = await IntegrationResolver.resolve_for_user(added.integration_id, user.user_id)
     if resolved is None:
-        raise RuntimeError(f"Toolkit {added.integration_id!r} was added but did not load")
+        raise AppError(
+            message=f"{added.name} was added but could not be opened",
+            why=f"Toolkit {added.integration_id!r} is stored but not in this pod's catalog",
+            fix="Reload the page and connect it from your apps",
+            status_code=500,
+            code="composio_toolkit_not_loaded",
+        )
     return await _connect_resolved(user.user_id, resolved, body, request)
 
 
