@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 import math
 from typing import NamedTuple, NoReturn
-import uuid
 
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
@@ -1007,9 +1006,7 @@ async def get_all_todos(
 async def add_subtask(todo_id: str, title: str, user_id: str) -> TodoResponse:
     """Append one subtask to a todo."""
     return await _after_subtask_write(
-        await todo_repository.add_subtask(
-            todo_id, user_id=user_id, subtask=SubTask(id=str(uuid.uuid4()), title=title)
-        ),
+        await todo_repository.add_subtask(todo_id, user_id=user_id, subtask=SubTask(title=title)),
         todo_id,
         user_id,
         reworded=True,
