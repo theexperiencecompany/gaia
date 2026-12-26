@@ -292,7 +292,10 @@ run = "E2E_SIM=1 E2E_LIVE_MODEL=1 pnpm exec e2e explore --config e2e.explore.con
 
 [tasks."e2e:worker"]
 description = "Run the built-worker checks (hydration, static assets, CSP, unstyled utilities). Needs a built worker and SMOKE_BASE_URL, normally from scripts/ci/smoke-worker.sh."
-run = "pnpm exec e2e run --config e2e.worker.config.ts"
+run = [
+  "pnpm exec e2e run --config e2e.worker.config.ts --target chrome",
+  "pnpm exec e2e run --config e2e.worker.config.ts --target safari tests/worker/gaia-files.e2e.ts",
+]
 
 [tasks."e2e:selfhost"]
 description = "Run the self-host journey against a `gaia up` stack. Needs the stack from scripts/ci/selfhost.sh (18 min build) and its published URLs."

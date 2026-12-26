@@ -10,15 +10,19 @@ deterministic ID from the GAIA assistant message_id so /feedback can
 re-derive it without persisting anything.
 """
 
+import base64
 import os
 import threading
 from typing import cast
 from weakref import WeakValueDictionary
 
-from langfuse import Langfuse
+from langfuse import Langfuse, __version__ as langfuse_version
 from langfuse.langchain import CallbackHandler
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SpanExporter
 
+from app.config.langfuse_export import SlimSpanExporter
 from app.config.settings import settings
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from shared.py.wide_events import log
@@ -69,6 +73,26 @@ def _configure_export_env() -> None:
     os.environ.setdefault(LANGFUSE_FLUSH_AT_ENV, str(LANGFUSE_FLUSH_AT))
 
 
+def _span_exporter(host: str, public_key: str, secret_key: str) -> SpanExporter:
+    """Build the exporter the SDK would, behind the one that slims wrapper spans.
+
+    A client given its own exporter leaves the endpoint, headers and timeout to it.
+    """
+    credentials = base64.b64encode(f"{public_key}:{secret_key}".encode()).decode()
+    return SlimSpanExporter(
+        OTLPSpanExporter(
+            endpoint=f"{host}/api/public/otel/v1/traces",
+            headers={
+                "Authorization": f"Basic {credentials}",
+                "x-langfuse-sdk-name": "python",
+                "x-langfuse-sdk-version": langfuse_version,
+                "x-langfuse-public-key": public_key,
+            },
+            timeout=LANGFUSE_EXPORT_TIMEOUT_SECONDS,
+        )
+    )
+
+
 @lazy_provider(
     name=LANGFUSE_PROVIDER_NAME,
     required_keys=[
@@ -87,6 +111,13 @@ def init_langfuse() -> Langfuse:
     traces with no log line. The reachability check therefore runs off the
     startup path (see LANGFUSE_AUTH_CHECK_WAIT_SECONDS) instead of blocking it.
     """
+    host, public_key, secret_key = (
+        settings.LANGFUSE_HOST,
+        settings.LANGFUSE_PUBLIC_KEY,
+        settings.LANGFUSE_SECRET_KEY,
+    )
+    if not (host and public_key and secret_key):
+        raise ValueError("Langfuse needs its host, public key and secret key")
     # Sentry's OTel integration sets the global TracerProvider first, so the
     # SDK's `environment` kwarg never reaches the OTel Resource; the env var is
     # the path it reads instead. Both are set deliberately.
@@ -96,11 +127,12 @@ def init_langfuse() -> Langfuse:
     # global provider drops per-trace attributes (session_id, user_id) —
     # confirmed via prod/dev trace comparison. Orphaned-looking spans are the trade-off.
     client = Langfuse(
-        public_key=settings.LANGFUSE_PUBLIC_KEY,
-        secret_key=settings.LANGFUSE_SECRET_KEY,
-        host=settings.LANGFUSE_HOST,
+        public_key=public_key,
+        secret_key=secret_key,
+        host=host,
         environment=settings.ENV,
         tracer_provider=TracerProvider(),
+        span_exporter=_span_exporter(host, public_key, secret_key),
         timeout=LANGFUSE_EXPORT_TIMEOUT_SECONDS,
         flush_at=LANGFUSE_FLUSH_AT,
     )

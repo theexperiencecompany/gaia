@@ -151,6 +151,8 @@ psql "$POSTGRES_URL" -c \
 
 When enabled: the stock `CallbackHandler` attaches per-run in `agent_helpers.py` (`_build_agent_callbacks`, added to the run `callbacks`). Trace association comes from run `metadata` keys: `langfuse_session_id` = **conversation_id** (= the LangGraph thread_id — group by Session to find a conversation's trace), `langfuse_user_id` = GAIA user_id, `langfuse_trace_id`, `langfuse_tags`. Reconstruct a message's trace id deterministically with `trace_id_for_message(message_id)`. Spans are auto-named by the LangChain integration (LangGraph node names, chain names, model names, tool names) — no custom span names are set.
 
+**Read text on the model and tool spans.** Model and tool calls keep their full input and output. Wrapper spans (types CHAIN and AGENT) are slimmed on export (`apps/api/app/config/langfuse_export.py`): text the trace already stored is dropped, text found nowhere else stays under `only_here` with its path, and a run's root shows the user's message and the final reply.
+
 ---
 
 ## 6. Bot logs (Discord / Slack / Telegram / WhatsApp)

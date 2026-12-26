@@ -1,0 +1,108 @@
+/* At GAIA's top left: a cloud and three dots, each with its own rim, so they overlap like separate pieces.
+   Sized in em, so all of it goes with the size of GAIA. */
+.thought {
+  --cloud: var(--color-input);
+  --rim: var(--color-control-hover);
+  --line: 1.25px;
+  position: absolute;
+  right: 80%;
+  bottom: 88%;
+  z-index: 20;
+  font-size: 12px;
+  pointer-events: none;
+}
+.thought[data-small] {
+  font-size: 10px;
+}
+
+.dot {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--cloud);
+  box-shadow: 0 0 0 var(--line) var(--rim);
+}
+.small {
+  composes: dot;
+  right: 0;
+  bottom: 0;
+  width: 0.35em;
+  height: 0.35em;
+}
+.middle {
+  composes: dot;
+  right: 0.3em;
+  bottom: 0.3em;
+  width: 0.55em;
+  height: 0.55em;
+}
+.large {
+  composes: dot;
+  right: 0.75em;
+  bottom: 0.75em;
+  width: 0.8em;
+  height: 0.8em;
+}
+
+.cloud {
+  position: relative;
+  flex-shrink: 0;
+  isolation: isolate;
+  min-width: 5em;
+  margin-right: 0.8em;
+  margin-bottom: 1.95em;
+  padding: 0.4em 1.1em;
+  transform-origin: 90% 130%;
+}
+
+/* One rim round the whole cloud, back to front: the puffs' rims, the middle with its rim, the puffs, the middle again.
+   The puffs are placed by share, so they spread with the word. */
+.cloud::before {
+  content: "";
+  position: absolute;
+  inset: -0.7em -0.25em -0.5em;
+  z-index: -2;
+  background:
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 14% 24% / 2em 2em,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 46% 0 / 2.5em 2.5em,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 84% 14% / 2.1em 2.1em,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 30% 100% / 1.8em 1.8em,
+    radial-gradient(circle closest-side, var(--rim) 97%, transparent) 72% 100% / 2.1em 2.1em;
+  background-repeat: no-repeat;
+}
+.cloud::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--cloud);
+  box-shadow: 0 0 0 var(--line) var(--rim);
+}
+.puffs {
+  position: absolute;
+  inset: -0.7em -0.25em -0.5em;
+  background:
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - var(--line) - 0.5px), transparent) 14% 24% / 2em 2em,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - var(--line) - 0.5px), transparent) 46% 0 / 2.5em 2.5em,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - var(--line) - 0.5px), transparent) 84% 14% / 2.1em 2.1em,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - var(--line) - 0.5px), transparent) 30% 100% / 1.8em 1.8em,
+    radial-gradient(circle closest-side, var(--cloud) calc(97% - var(--line) - 0.5px), transparent) 72% 100% / 2.1em 2.1em;
+  background-repeat: no-repeat;
+}
+.puffs::after {
+  content: "";
+  position: absolute;
+  inset: 0.7em 0.25em 0.5em;
+  border-radius: 999px;
+  background: var(--cloud);
+}
+
+.word {
+  position: relative;
+  display: block;
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--color-ink);
+}

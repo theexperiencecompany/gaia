@@ -8,7 +8,7 @@ export function NoticeLinks({
 }: Readonly<{ links: readonly NoticeLink[] }>) {
   if (links.length === 0) return null;
   return (
-    <div className="mt-2 flex flex-wrap gap-2 pl-10.75">
+    <div className="mt-2 flex flex-wrap gap-2 pl-avatar-lane">
       {links.map((link) => (
         <LinkButton
           key={link.url}

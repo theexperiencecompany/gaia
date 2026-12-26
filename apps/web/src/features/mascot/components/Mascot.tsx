@@ -1,14 +1,15 @@
 "use client";
 
+import type { Gaze } from "@shared/mascot/act.types";
 import { figureBox } from "@shared/mascot/figure";
 import type { MascotLook } from "@shared/mascot/options";
 import type { HandsFullActivity } from "@shared/sign-in/mascot.types";
 import { useInView } from "motion/react";
 import nextDynamic from "next/dynamic";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, useMemo, useRef, useState } from "react";
+import { EarlyMascotFiles } from "@/features/mascot/components/EarlyMascotFiles";
 import { MascotStill } from "@/features/mascot/components/MascotStill";
 import type { BallPlace } from "@/features/mascot/hooks/useThrow";
-import { preloadMascot } from "@/features/mascot/lib/preloadMascot";
 import useMediaQuery from "@/hooks/ui/useMediaQuery";
 import { cn } from "@/lib/utils";
 
@@ -31,8 +32,12 @@ interface MascotProps {
   isFirst?: boolean;
   /** What it does; keep its identity between renders. */
   activity?: HandsFullActivity;
+  /** Where it looks; left out, it follows the pointer. */
+  gaze?: Gaze | undefined;
+  /** Hears every face it puts on, by the animated file's own name. */
+  onFeeling?: ((mood: string) => void) | undefined;
   /** Names a click on it for a screen reader, and lets it be clicked. */
-  pokeLabel?: string;
+  pokeLabel?: string | undefined;
   /** Hears a click on it, though not the end of a throw. */
   onPoke?: () => void;
   /** It can be picked up and thrown across the page; it rolls back by itself. */
@@ -53,6 +58,8 @@ export function Mascot({
   isAlive = false,
   isFirst = false,
   activity = RESTING,
+  gaze,
+  onFeeling,
   pokeLabel,
   onPoke,
   canThrow = false,
@@ -70,7 +77,6 @@ export function Mascot({
   });
   const moves = isAlive && !isCalm && isNear;
   const box = useMemo(() => figureBox(size), [size]);
-  if (isAlive && isFirst) preloadMascot();
   return (
     <div
       ref={ballRef}
@@ -83,21 +89,27 @@ export function Mascot({
       {!(moves && isAwake) && (
         <MascotStill look={look} size={size} isFirst={isFirst} />
       )}
-      {moves && (
-        <MascotCanvas
-          look={look}
-          activity={activity}
-          pokeLabel={pokeLabel}
-          onPoke={onPoke}
-          box={box}
-          onShown={() => setIsAwake(true)}
-          ballRef={ballRef}
-          size={size}
-          canThrow={canThrow}
-          onMove={onMove}
-        />
-      )}
+      {/* Its still stays up while its living self loads; without this the whole page would wait, and start over. */}
+      <Suspense>
+        {moves && (
+          <MascotCanvas
+            look={look}
+            activity={activity}
+            gaze={gaze}
+            onFeeling={onFeeling}
+            pokeLabel={pokeLabel}
+            onPoke={onPoke}
+            box={box}
+            onShown={() => setIsAwake(true)}
+            ballRef={ballRef}
+            size={size}
+            canThrow={canThrow}
+            onMove={onMove}
+          />
+        )}
+      </Suspense>
       {children}
+      {isAlive && isFirst && <EarlyMascotFiles />}
     </div>
   );
 }

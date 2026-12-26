@@ -5,8 +5,8 @@ import { mountSignIn } from "@shared/sign-in/mount";
 import { OFFLINE } from "@shared/sign-in/refusals";
 import { type Ways, wayInHtml } from "@shared/sign-in/way-in";
 import { useEffect, useRef } from "react";
+import { EarlyMascotFiles } from "@/features/mascot/components/EarlyMascotFiles";
 import { MASCOT_FILES } from "@/features/mascot/config/files";
-import { preloadMascot } from "@/features/mascot/lib/preloadMascot";
 import { StillCard } from "./StillCard";
 
 // Most people take Google, which is a link: what the emailed code needs is asked for only here.
@@ -38,7 +38,6 @@ export function GaiaCard({
   next,
 }: Readonly<GaiaCardProps>) {
   const card = useRef<HTMLDivElement>(null);
-  preloadMascot();
 
   useEffect(() => {
     const root = card.current;
@@ -65,13 +64,16 @@ export function GaiaCard({
   }, [ways, server, next]);
 
   return (
-    <StillCard ref={card}>
-      {!server && (
-        <section
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: our own markup; way-in.ts escapes what goes into it
-          dangerouslySetInnerHTML={{ __html: wayInHtml(ways, line) }}
-        />
-      )}
-    </StillCard>
+    <>
+      <EarlyMascotFiles />
+      <StillCard ref={card}>
+        {!server && (
+          <section
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: our own markup; way-in.ts escapes what goes into it
+            dangerouslySetInnerHTML={{ __html: wayInHtml(ways, line) }}
+          />
+        )}
+      </StillCard>
+    </>
   );
 }

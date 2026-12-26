@@ -2,6 +2,13 @@ import type { decodeImage } from "@rive-app/webgl2";
 import type { MascotActivity } from "../mascot/activity";
 import type { ComposedLook, PictureSlot } from "../mascot/composeLook";
 
+declare global {
+  interface Window {
+    /** Downloads of GAIA's files that the page's HTML started, by full address. */
+    gaiaFiles?: Record<string, Promise<Response>> | undefined;
+  }
+}
+
 /** A picture as the animated file takes it; the player does not export the type. */
 export type MascotPicture = Awaited<ReturnType<typeof decodeImage>>;
 
@@ -39,6 +46,10 @@ export interface MascotHandle {
   give: (picture: MascotPicture | null) => void;
   /** Being picked up: `rush` is how fast it flies, 0 to 1, and `tumble` how far it is turned over. */
   carry: (how: { isHeld: boolean; rush: number; tumble: number }) => void;
+  /** The hour on the clock: woken at night, it is grumpy. */
+  tellTime: (hour: number) => void;
+  /** Hear of every face it puts on, by the animated file's own name, the one a click gave it included. */
+  onFeeling: (listener: (mood: string) => void) => void;
   /** Where to look, each way from -1 to 1. */
   lookTowards: (x: number, y: number) => void;
   /** Put a look on: its colours, and the pictures that change; null takes one off. */

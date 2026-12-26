@@ -1,6 +1,8 @@
-import type { MomentResponse } from "@gaia/shared/api/generated";
-import type { MascotActivity } from "@gaia/shared/mascot/state";
-import type { Suggestion } from "./suggestion-deck";
+import type { MomentResponse } from "../api/generated";
+import type { StarterPrompt } from "../chat";
+import type { MascotActivity } from "./activity";
+
+export type Suggestion = Pick<StarterPrompt, "prompt" | "icon">;
 
 /** What is going on, from the server; null when it knows of nothing. */
 export type Moment = MomentResponse["moment"];
@@ -10,6 +12,8 @@ export interface Opening {
   greeting: string;
   line: string | null;
   activity: MascotActivity;
+  /** The server knew of nothing, so it went by the clock. */
+  isByClock?: boolean;
   /** About the moment itself, before the usual suggestions. */
   suggestions: readonly Suggestion[];
 }
@@ -36,7 +40,13 @@ function openingByClock(now: Date, name: string | undefined): Opening {
     greeting: string,
     activity: MascotActivity,
     line: string | null = null,
-  ): Opening => ({ greeting, line, activity, suggestions: [] });
+  ): Opening => ({
+    greeting,
+    line,
+    activity,
+    isByClock: true,
+    suggestions: [],
+  });
 
   if (hour < 5 || hour >= 22)
     return says(

@@ -32,10 +32,12 @@
 @source "../../../../../../libs/shared/ts/src/mascot/options.ts";
 @source "../../../../../../libs/shared/ts/src/mascot/skinCatalog.ts";
 @source "../../../../../../libs/shared/ts/src/sign-in/mascot.ts";
+@source "../../../features/mascot/components/EarlyMascotFiles.tsx";
 @source "../../../features/mascot/components/Mascot.tsx";
 @source "../../../features/mascot/components/MascotCanvas.tsx";
 @source "../../../features/mascot/components/MascotStill.tsx";
 @source "../../../features/mascot/config/art.ts";
+@source "../../../features/mascot/config/drawing.ts";
 @source "../../../features/mascot/config/files.ts";
 @source "../../../features/mascot/config/urls.ts";
 @source "../../../features/mascot/hooks/useLivingMascot.ts";
@@ -46,7 +48,6 @@
 @source "../../../features/mascot/lib/hands.ts";
 @source "../../../features/mascot/lib/pictures.ts";
 @source "../../../features/mascot/lib/pointer.ts";
-@source "../../../features/mascot/lib/preloadMascot.ts";
 @source "../../../features/mascot/lib/turns.ts";
 @source "../../../features/not-found/components/Board.tsx";
 @source "../../../features/not-found/components/BoxScene.tsx";

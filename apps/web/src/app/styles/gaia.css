@@ -930,3 +930,47 @@
   }
 
 }
+
+/*
+ * The tools of a turn under way (LiveTools). Each finished call opens its own
+ * room in the list, and its icon is thrown there from GAIA's hands, below left.
+ */
+@keyframes tool-row-in {
+  from {
+    max-height: 0;
+    opacity: 0;
+  }
+  to {
+    max-height: 3rem;
+    opacity: 1;
+  }
+}
+@keyframes tool-toss {
+  from {
+    translate: -46px 58px;
+    rotate: -160deg;
+    scale: 0.5;
+  }
+  60% {
+    translate: 2px -10px;
+    rotate: 12deg;
+    scale: 1.12;
+  }
+  to {
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 1;
+  }
+}
+/* The list's panel would cut off what flies into it. */
+.live-tools[data-working] .accordion__panel {
+  overflow: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-tools[data-working] .step-row {
+    animation: tool-row-in 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .live-tools[data-working] .step-icon {
+    animation: tool-toss 520ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
