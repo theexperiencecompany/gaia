@@ -12,19 +12,19 @@ export const TIGHTLY_PACKED = [
 ];
 export const PACKED_SUFFIX = ".br";
 
-/** The tightly packed copy of a file that has one, for a browser that can undo it. */
+/** The tightly packed copy of a file that has one. Cloudflare undoes the packing for a browser that cannot. */
 async function packedCopy(request, env) {
   const url = new URL(request.url);
   const packed = TIGHTLY_PACKED.find(({ file }) => file.test(url.pathname));
-  if (!packed || !/\bbr\b/.test(request.headers.get("accept-encoding") ?? "")) return undefined;
+  if (!packed) return undefined;
   url.pathname += PACKED_SUFFIX;
   const copy = await env.ASSETS.fetch(new Request(url, { method: request.method }));
   if (copy.status !== 200) return undefined;
   const headers = {
     "content-type": packed.type,
     "content-encoding": "br",
-    "cache-control": IMMUTABLE,
-    vary: "accept-encoding",
+    // Without no-transform the edge may unpack it and pack it again, looser.
+    "cache-control": `${IMMUTABLE}, no-transform`,
   };
   return new Response(copy.body, { headers, encodeBody: "manual" });
 }
