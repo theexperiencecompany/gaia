@@ -156,3 +156,18 @@ async def test_mistakes_that_shipped_before_would_break_a_tag(
 async def test_the_priced_requests_are_the_ones_a_regular_user_sends() -> None:
     (body,) = await _quick_reply()
     assert "never book before ten" in json.dumps(body["input"])
+
+
+def test_a_block_kept_for_12_hours_is_billed_without_the_prefix_read_before_it() -> None:
+    def item(text: str, ttl: str) -> dict[str, object]:
+        block = {"type": "input_text", "text": text, "prompt_cache_breakpoint": {"ttl": ttl}}
+        return {"role": "system", "content": [block]}
+
+    shared, person = item("rule " * 800, "30m"), item("fact " * 400, "12h")
+    cache = PromptCache()
+    cache.bill({"model": COMMS_MODEL_NAME, "input": [shared]})
+
+    billed = cache.bill({"model": COMMS_MODEL_NAME, "input": [shared, person]})
+
+    assert billed.cached_tokens > 900
+    assert billed.cache_write_12h_tokens == pytest.approx(billed.cache_write_tokens, abs=1)

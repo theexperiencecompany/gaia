@@ -1,14 +1,16 @@
 """What OpenAI's prompt cache would bill a run's recorded requests at, so a test can put a price on them.
 
 It keeps every prefix a request ended a breakpoint at, and reads back the longest one the
-next request opens with. Live runs billed the same way (docs/llm-cache-measurements.md).
+next request opens with. Nothing expires, so price only requests sent within half an hour.
+Live runs billed the same way (docs/llm-cache-measurements.md).
 Tokens are JSON characters over 4: near enough to compare two versions, not to forecast a bill.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import hashlib
 import json
-from typing import Any
+
+from pydantic import BaseModel, JsonValue
 
 from app.config.model_pricing import BilledTokens, calculate_token_cost
 
@@ -16,14 +18,23 @@ _CHARS_PER_TOKEN = 4
 _MARK = "prompt_cache_breakpoint"
 
 
-def _unmarked(item: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+class _Request(BaseModel):
+    """The parts of a request that decide what the cache can read."""
+
+    model: str
+    tools: list[JsonValue] | None = None
+    input: list[dict[str, JsonValue]]
+
+
+def _unmarked(item: dict[str, JsonValue]) -> tuple[str, dict[str, JsonValue] | None]:
     """Return an input item as the cache compares it, and the breakpoint it ends at, if any."""
     content = item.get("content")
     if not isinstance(content, list):
         return json.dumps(item), None
-    mark = next((block[_MARK] for block in content if _MARK in block), None)
-    plain = [{k: v for k, v in block.items() if k != _MARK} for block in content]
-    return json.dumps({**item, "content": plain}), mark
+    blocks = [block for block in content if isinstance(block, dict)]
+    marks = [mark for block in blocks if isinstance(mark := block.get(_MARK), dict)]
+    plain = [{k: v for k, v in block.items() if k != _MARK} for block in blocks]
+    return json.dumps({**item, "content": plain}), next(iter(marks), None)
 
 
 class PromptCache:
@@ -32,12 +43,13 @@ class PromptCache:
     def __init__(self) -> None:
         self._kept: set[str] = set()
 
-    def bill(self, body: dict[str, Any]) -> BilledTokens:
+    def bill(self, body: Mapping[str, object]) -> BilledTokens:
         """Return what a request reads from the cache and writes to it, and keep what it wrote."""
-        prefix = hashlib.sha256(json.dumps([body["model"], body.get("tools")]).encode())
-        chars = len(json.dumps(body.get("tools") or []))
+        request = _Request.model_validate(body)
+        prefix = hashlib.sha256(json.dumps([request.model, request.tools]).encode())
+        chars = len(json.dumps(request.tools or []))
         cached = long_lived = 0
-        for item in body["input"]:
+        for item in request.input:
             text, mark = _unmarked(item)
             prefix.update(text.encode())
             chars += len(text)
@@ -45,17 +57,17 @@ class PromptCache:
                 cached = chars
             elif mark is not None and mark.get("ttl") == "12h":
                 long_lived = chars
-            if mark is not None or item is body["input"][-1]:
+            if mark is not None or item is request.input[-1]:
                 self._kept.add(prefix.hexdigest())
         return BilledTokens(
             input_tokens=chars // _CHARS_PER_TOKEN,
             output_tokens=0,
             cached_tokens=cached // _CHARS_PER_TOKEN,
             cache_write_tokens=(chars - cached) // _CHARS_PER_TOKEN,
-            cache_write_12h_tokens=long_lived // _CHARS_PER_TOKEN,
+            cache_write_12h_tokens=max(0, long_lived - cached) // _CHARS_PER_TOKEN,
         )
 
-    def price(self, bodies: Sequence[dict[str, Any]], model: str) -> float:
+    def price(self, bodies: Sequence[Mapping[str, object]], model: str) -> float:
         """Return what model bills for the input of bodies, in millionths of a dollar."""
         costs = [calculate_token_cost(model, self.bill(body)) for body in bodies]
         return sum(cost.total_cost for cost in costs if cost is not None) * 1_000_000

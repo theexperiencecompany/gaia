@@ -67,6 +67,7 @@ async def test_two_users_requests_are_the_same_up_to_the_breakpoint(tier: AgentT
     assert adas["input"][1:] != bos["input"][1:]
 
 
+@pytest.mark.regression
 @pytest.mark.parametrize("tier", AGENTS)
 async def test_one_users_runs_share_the_block_about_them_too(tier: AgentTier) -> None:
     """Regression: the run's own folder opened that block, so every run paid for all of it again."""
