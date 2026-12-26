@@ -17,7 +17,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import time
 from urllib.parse import parse_qs, urlsplit
 import uuid
 
@@ -26,6 +25,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.x509.oid import NameOID
+from tests._harness.waits import until_blocking
 from tests.helpers import REPO_ROOT
 
 from app.constants.sandbox import LOCAL_SANDBOX_NETWORK
@@ -275,22 +275,25 @@ def running_sim(
             "/sim",
         )
         try:
-            deadline = time.monotonic() + _READY_TIMEOUT_SECONDS
-            while not (directory / "ready").exists():
-                if time.monotonic() > deadline:
-                    logs = subprocess.run(  # nosec B603
-                        ["docker", "logs", container],
-                        capture_output=True,
-                        text=True,
-                        check=False,  # nosec B607
-                    )
-                    raise TimeoutError(
-                        f"provider-sim never became ready: {logs.stdout}{logs.stderr}"
-                    )
-                time.sleep(0.2)
+            until_blocking(
+                (directory / "ready").exists,
+                "provider-sim became ready",
+                within=_READY_TIMEOUT_SECONDS,
+                seen=lambda: _logs(container),
+            )
             yield ProviderSim(directory, container, hosts, port)
         finally:
             subprocess.run(["docker", "rm", "--force", container], capture_output=True, check=False)  # nosec B603 B607
+
+
+def _logs(container: str) -> str:
+    logs = subprocess.run(  # nosec B603
+        ["docker", "logs", container],  # nosec B607
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return f"{logs.stdout}{logs.stderr}"
 
 
 def _free_port() -> int:

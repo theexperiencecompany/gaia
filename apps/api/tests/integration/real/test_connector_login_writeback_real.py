@@ -42,6 +42,7 @@ async def test_a_disconnect_during_a_write_back_waits_for_it_and_still_forgets_t
     user_id: str,
     monkeypatch: pytest.MonkeyPatch,
     make_connector_row: Callable[[str, str], Awaitable[None]],
+    lock_refused: asyncio.Event,
 ) -> None:
     await make_connector_row(user_id, CONNECTOR_ID)
     store = ConnectorCredentialStore(user_id)
@@ -62,7 +63,7 @@ async def test_a_disconnect_during_a_write_back_waits_for_it_and_still_forgets_t
     await asyncio.wait_for(storing.wait(), timeout=10)
 
     disconnect = asyncio.create_task(MCPTokenStore(user_id).delete_credentials(CONNECTOR_ID))
-    await asyncio.sleep(0.5)
+    await asyncio.wait_for(lock_refused.wait(), timeout=10)
     assert not disconnect.done()
 
     may_finish.set()

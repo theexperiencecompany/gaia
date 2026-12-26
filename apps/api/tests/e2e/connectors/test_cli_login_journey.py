@@ -6,14 +6,13 @@ login files are captured and sealed -> a read and a write run on the captured lo
 disconnect. Only the provider is a stand-in.
 """
 
-import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-import time
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import until
 from tests.e2e.connectors.cases import CASES, DRAFTS
 from tests.e2e.connectors.provider_sim import (
     FLY_AUTH_CODE,
@@ -105,8 +104,7 @@ def _seen(sim: ProviderSim) -> list[tuple[object, ...]]:
 async def _until(
     user_id: str, connector_id: str, phase: type[CliLoginState], sim: ProviderSim
 ) -> CliLoginState:
-    deadline = time.monotonic() + _PHASE_TIMEOUT_SECONDS
-    while time.monotonic() < deadline:
+    async def reached() -> CliLoginState | None:
         state = await login_status(user_id, connector_id)
         if isinstance(state, phase):
             return state
@@ -114,8 +112,17 @@ async def _until(
             state,
             _seen(sim),
         )
-        await asyncio.sleep(_POLL_SECONDS)
-    raise TimeoutError(f"{connector_id} sign-in never reached {phase.__name__}: {_seen(sim)}")
+        return None
+
+    state = await until(
+        reached,
+        f"{connector_id} sign-in reached {phase.__name__}",
+        within=_PHASE_TIMEOUT_SECONDS,
+        every=_POLL_SECONDS,
+        seen=lambda: _seen(sim),
+    )
+    assert state is not None
+    return state
 
 
 @pytest.mark.parametrize("connector_id", list(LOGINS), ids=lambda cid: CASES[cid].label)

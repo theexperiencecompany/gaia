@@ -16,13 +16,13 @@ from collections.abc import Callable, Iterator
 import json
 import os
 from pathlib import Path
-import time
 from typing import Any
 import uuid
 
 import httpx
 import pytest
 from sqlalchemy import create_engine, delete, insert, select
+from tests._harness.waits import until_blocking
 from tests.e2e.connectors.cases import CASES, DRAFTS, Case
 from tests.e2e.connectors.provider_sim import ProviderSim
 
@@ -85,13 +85,19 @@ class Chat:
         return self._wait(lambda work: bool(work) and work[-1]["status"] in _ENDED)
 
     def _wait(self, ready: Callable[[list[dict[str, Any]]], bool]) -> dict[str, Any]:
-        deadline = time.monotonic() + _TURN_SECONDS
-        while time.monotonic() < deadline:
+        def settled() -> dict[str, Any] | None:
             work = self._items("work")
-            if work and ready(work):
-                return work[-1]
-            time.sleep(_POLL_SECONDS)
-        raise TimeoutError(f"no settled work after {_TURN_SECONDS}s: {self._items('work')}")
+            return work[-1] if work and ready(work) else None
+
+        work = until_blocking(
+            settled,
+            "the work settled",
+            within=_TURN_SECONDS,
+            every=_POLL_SECONDS,
+            seen=lambda: self._items("work"),
+        )
+        assert work is not None
+        return work
 
 
 CHATS: dict[httpx.Client, Chat] = {}
@@ -161,18 +167,18 @@ def _connect_with_key(client: httpx.Client, case: Case, sim_requests: Callable[[
 def _connect_with_sign_in(client: httpx.Client, sim: ProviderSim, case: Case) -> None:
     started = client.post(f"/integrations/{case.connector_id}/cli-login")
     assert started.status_code == 200, started.text
-    deadline = time.monotonic() + _TURN_SECONDS
     approved = False
-    while time.monotonic() < deadline:
+
+    def connected() -> bool:
+        nonlocal approved
         state = client.get(f"/integrations/{case.connector_id}/cli-login").json()
         assert state is not None and state["phase"] not in ("failed", "timed_out"), state
-        if state["phase"] == "connected":
-            return
         if state["phase"] == "waiting" and not approved:
             sim.approve(SIGN_IN[case.label])
             approved = True
-        time.sleep(_POLL_SECONDS)
-    raise TimeoutError(f"sign-in never connected: {state}")
+        return bool(state["phase"] == "connected")
+
+    until_blocking(connected, "the sign-in connected", within=_TURN_SECONDS, every=_POLL_SECONDS)
 
 
 def _approve_pending(client: httpx.Client, work: dict[str, Any]) -> dict[str, Any]:

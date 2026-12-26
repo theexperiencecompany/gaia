@@ -17,7 +17,6 @@ import ssl
 import subprocess
 import sys
 import threading
-import time
 from typing import Any
 import zlib
 
@@ -45,6 +44,7 @@ from app.services.connectors.rest_call import (
     usage_refused,
 )
 from app.services.connectors.runner import RunOutcome, RunResult
+from tests._harness.waits import hold_the_loop
 from tests.connector_factories import make_connector_spec
 
 _SECRET = "sk-live-0123456789"  # pragma: allowlist secret
@@ -129,7 +129,7 @@ def server(tmp_path: Path) -> Iterator[_Server]:
             with suppress(OSError):
                 for _ in range(30):
                     self.wfile.write(b".")
-                    time.sleep(0.1)
+                    hold_the_loop(0.1)
 
         def _answer(self) -> None:
             length = int(self.headers.get("Content-Length") or 0)

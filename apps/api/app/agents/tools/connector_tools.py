@@ -77,10 +77,10 @@ def _never_ran(error: Exception) -> str:
         case InvalidConnectorCallError():
             return f"Invalid call: {error}"
         case ConnectorLimitError():
-            return f"Not run: {error} Tell the user."
+            return f"Error: not run. {error} Tell the user."
         case InvalidConnectorKeyError():
             # The user's own host no longer resolves to a public address.
-            return f"Not run: {error}"
+            return f"Error: not run. {error}"
         case _:
             return str(error)
 
@@ -239,14 +239,14 @@ async def define_connector(
         for action in spec.actions:
             plan_action(spec, action)
     except InvalidConnectorCallError as error:
-        return f"Not saved: an action's call is not one this connector can run: {error}."
+        return f"Error: not saved. An action's call is not one this connector can run: {error}."
     try:
         problem = await verify_problem(spec, user_id)
     except ConnectorLimitError as e:
-        return f"Not saved: {e} Tell the user."
+        return f"Error: not saved. {e} Tell the user."
     if problem:
         log.set_ns("connector", self_check="refused")
-        return f"Not saved: {problem}"
+        return f"Error: not saved. {problem}"
     defined = await save_connector(user_id, name.strip(), description.strip(), spec)
     doc = defined.doc
     note = f"{_UNPUBLISHED_NOTE} " if defined.unpublished else ""

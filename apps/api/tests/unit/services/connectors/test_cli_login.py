@@ -73,6 +73,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationConnectorLoginEnded,
     IntegrationConnectorLoginStarted,
 )
+from tests._harness.waits import quiet, until
 from tests.connector_factories import make_connector_doc, make_connector_spec, stored_connectors
 from tests.helpers import last_await
 
@@ -249,12 +250,14 @@ async def _harness(
 
 
 async def _until(check: Callable[[CliLoginState | None], bool]) -> CliLoginState | None:
-    for _ in range(500):
-        state = await login_status(USER_ID, CONNECTOR_ID)
-        if check(state):
-            return state
-        await asyncio.sleep(0.01)
-    raise AssertionError(f"never reached; last {await login_status(USER_ID, CONNECTOR_ID)}")
+    last: list[CliLoginState | None] = []
+
+    async def reached() -> bool:
+        last[:] = [await login_status(USER_ID, CONNECTOR_ID)]
+        return check(last[0])
+
+    await until(reached, "the sign-in reached the state", seen=lambda: last)
+    return last[0]
 
 
 def _waiting(state: CliLoginState | None) -> bool:
@@ -1001,10 +1004,12 @@ async def test_a_blank_code_is_never_typed_into_the_cli(
         waiting = await _until(_waiting)
         assert waiting is not None
         await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "   ")
-        for _ in range(500):
-            if not await fake_redis.exists(cli_login_state._code_key(waiting.session_id)):
-                break
-            await asyncio.sleep(0.01)
+        code_key = cli_login_state._code_key(waiting.session_id)
+
+        async def taken() -> bool:
+            return not await fake_redis.exists(code_key)
+
+        await until(taken, "the blank code was taken")
         await submit_code(USER_ID, CONNECTOR_ID, waiting.session_id, "4/0AbC")
         await _until(lambda s: isinstance(s, CliLoginCompleting))
         session.approved.set()
@@ -1357,7 +1362,7 @@ async def test_a_cli_that_answers_a_code_then_goes_quiet_is_waiting_for_another(
         session.output_more("WRONG\n")
         with patch(f"{MODULE}._REASK_QUIET_SECONDS", 0.0):
             await _until(lambda _: session.drained())
-            await asyncio.sleep(0.05)
+            await quiet()
             assert isinstance(await login_status(USER_ID, CONNECTOR_ID), CliLoginCompleting)
             session.output_more("Retry (1/2)\n")
             await _until(lambda s: isinstance(s, CliLoginWaiting) and s.code_error == "Retry (1/2)")
@@ -1412,8 +1417,7 @@ async def test_a_failed_read_of_the_state_does_not_end_the_sign_in(
         await start_login(USER_ID, CONNECTOR_ID)
         await _until(_waiting)
         with patch(f"{MODULE}.load_login", AsyncMock(side_effect=RedisError("blip"))) as load:
-            await asyncio.sleep(0.05)
-            assert load.await_count > 0
+            await until(lambda: load.await_count > 0, "the failed read")
         session.approved.set()
         await h.finished()
 
@@ -1472,10 +1476,7 @@ async def test_a_driver_keeps_saying_it_is_alive_through_a_redis_blip(
             patch(f"{MODULE}.login_status", AsyncMock(return_value=None)),
         ):
             started = await start_login(USER_ID, CONNECTOR_ID)
-            for _ in range(200):
-                if len(beats) >= 4:
-                    break
-                await asyncio.sleep(0.01)
+            await until(lambda: len(beats) >= 4, "four heartbeats")
             session.approved.set()
             await h.finished()
 

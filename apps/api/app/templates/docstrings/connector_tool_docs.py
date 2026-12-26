@@ -121,6 +121,6 @@ deploy, a build, a large export), pass timeout_seconds, up to
 needs the time. Nothing persists between calls.
 
 Calls and runner time are counted against the user's plan. When a call is refused
-for a limit ("Not run: ..." or a rate limit), tell the user plainly what was hit
+for a limit ("Error: not run. ..." or a rate limit), tell the user plainly what was hit
 and when it resets; do not retry it.
 """

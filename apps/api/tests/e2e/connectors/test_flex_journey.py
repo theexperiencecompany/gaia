@@ -155,7 +155,9 @@ async def test_a_users_own_host_is_reached_by_their_calls_alone_and_only_at_an_a
         selfhost.setattr(settings, "ENV", DeploymentKind.SELFHOST.value)
         to_metadata = await _run(user_id, connector_id, case.read)
     for refused_call in (rebound, to_metadata):
-        assert str(refused_call.content).startswith(f"Not run: GAIA can't reach {GITLAB_OWN_HOST}")
+        assert str(refused_call.content).startswith(
+            f"Error: not run. GAIA can't reach {GITLAB_OWN_HOST}"
+        )
     assert len(sim.requests("gitlab")) == 2
 
     # Reconnected on gitlab.com itself, their calls no longer reach the host they left.
@@ -213,7 +215,7 @@ async def test_a_free_user_runs_one_call_at_a_time_and_is_charged_the_seconds_ea
 
     answers = sorted(str(message.content) for message in (first, second))
     assert answers[0].startswith(
-        "Not run: 1 connector call already running, the most this plan runs at once."
+        "Error: not run. 1 connector call already running, the most this plan runs at once."
     )
     assert "waited 6" in answers[1]
     # The verify call of the connect was charged, then the one call that ran: at least its 6 s.

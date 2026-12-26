@@ -492,7 +492,7 @@ async def _define(problem: str | None, *, unpublished: bool = False) -> _Defined
 async def test_a_draft_whose_verify_call_fails_its_self_check_is_not_saved() -> None:
     defined = await _define("The verify call succeeded with a made-up key.")
 
-    assert defined.answer == "Not saved: The verify call succeeded with a made-up key."
+    assert defined.answer == "Error: not saved. The verify call succeeded with a made-up key."
     defined.verify.assert_awaited_once_with(RESEND, USER_ID)
     defined.save.assert_not_awaited()
 
@@ -539,7 +539,7 @@ async def test_a_draft_whose_action_cannot_run_is_sent_back() -> None:
     answer, save = await _define_with([{"label": "Send an email", "call": "SEND /emails"}])
 
     assert answer == (
-        "Not saved: an action's call is not one this connector can run: "
+        "Error: not saved. An action's call is not one this connector can run: "
         "unsupported HTTP method 'SEND'."
     )
     save.assert_not_awaited()
@@ -575,7 +575,7 @@ async def test_a_call_whose_own_host_is_no_longer_public_says_why_and_counts_no_
 
     called = await _call(RESEND, RESEND_KEY, refused)
 
-    assert called.out == "Not run: GAIA can't reach gitlab.mycompany.com: it must be public"
+    assert called.out == "Error: not run. GAIA can't reach gitlab.mycompany.com: it must be public"
     assert called.artifact is None
     called.capture.assert_not_called()
 
@@ -584,7 +584,7 @@ async def test_a_call_past_the_users_concurrent_runs_says_so_and_counts_no_run()
     called = await _call(RESEND, RESEND_KEY, ConnectorBusyError(1))
 
     assert called.out == (
-        "Not run: 1 connector call already running, the most this plan runs at once. "
+        "Error: not run. 1 connector call already running, the most this plan runs at once. "
         "Wait for one to finish, then try again. Tell the user."
     )
     assert called.artifact is None
@@ -662,7 +662,7 @@ async def test_a_draft_checked_while_the_users_runners_are_busy_is_not_saved_and
         )
 
     assert answer == (
-        "Not saved: 4 connector calls already running, the most this plan runs at once. "
+        "Error: not saved. 4 connector calls already running, the most this plan runs at once. "
         "Wait for one to finish, then try again. Tell the user."
     )
     save.assert_not_awaited()

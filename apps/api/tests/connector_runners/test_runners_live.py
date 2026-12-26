@@ -28,6 +28,7 @@ from app.services.connectors.runner import (
     RunRequest,
     RunResult,
 )
+from tests._harness.waits import until
 
 _GH_VERSION = "2.106.0"
 # From the release's gh_2.106.0_checksums.txt.
@@ -287,13 +288,15 @@ async def test_docker_never_puts_the_secret_in_a_host_process_argv() -> None:
         )
     )
     seen_docker_run = False
-    deadline = time.monotonic() + _PROMPT_SECONDS
-    while not call.done() and time.monotonic() < deadline:
+
+    async def ended_unseen() -> bool:
+        nonlocal seen_docker_run
         processes = await _host_process_args()
         seen_docker_run = seen_docker_run or "gaia-connector-" in processes
         assert secret not in processes
-        await asyncio.sleep(0.2)
+        return call.done()
 
+    await until(ended_unseen, "the call ended", within=_PROMPT_SECONDS)
     result = await call
     assert seen_docker_run
     assert result.outcome is RunOutcome.OK, result.stderr
@@ -311,14 +314,16 @@ async def test_docker_never_puts_the_secret_where_docker_inspect_shows_it() -> N
         )
     )
     inspected = 0
-    deadline = time.monotonic() + _PROMPT_SECONDS
-    while not call.done() and time.monotonic() < deadline:
+
+    async def ended_unseen() -> bool:
+        nonlocal inspected
         for name in _connector_containers():
             shown = await _docker_inspect(name)
             inspected += bool(shown)
             assert secret not in shown
-        await asyncio.sleep(0.2)
+        return call.done()
 
+    await until(ended_unseen, "the call ended", within=_PROMPT_SECONDS)
     result = await call
     assert inspected
     assert result.outcome is RunOutcome.OK, result.stderr

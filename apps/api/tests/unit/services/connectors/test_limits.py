@@ -258,11 +258,16 @@ def test_every_runner_and_kind_has_a_series_from_the_start() -> None:
 async def test_two_calls_started_together_cannot_both_take_a_free_users_one_slot() -> None:
     """Both read the hash before either writes: only the atomic claim keeps the second out."""
     entered: list[int] = []
+    refused = asyncio.Event()
 
     async def hold(index: int) -> None:
-        async with runner_slot(USER_ID, PlanType.FREE, 390):
-            entered.append(index)
-            await asyncio.sleep(0.05)
+        try:
+            async with runner_slot(USER_ID, PlanType.FREE, 390):
+                entered.append(index)
+                await asyncio.wait_for(refused.wait(), timeout=5)
+        except ConnectorBusyError:
+            refused.set()
+            raise
 
     results = await asyncio.gather(hold(1), hold(2), return_exceptions=True)
 
@@ -284,11 +289,14 @@ async def test_a_metered_run_is_the_named_users_on_their_own_plan_with_the_reque
     None
 ):
     seen: list[RunRequest] = []
+    both_running = asyncio.Event()
 
     class _Slow(_Runner):
         async def run(self, request: RunRequest) -> RunResult:
             seen.append(request)
-            await asyncio.sleep(0.05)
+            if len(seen) == 2:
+                both_running.set()
+            await asyncio.wait_for(both_running.wait(), timeout=5)
             return await super().run(request)
 
     plan_of = AsyncMock(return_value=PlanType.PRO)
