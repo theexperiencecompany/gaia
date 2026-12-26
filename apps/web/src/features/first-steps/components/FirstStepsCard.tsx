@@ -4,13 +4,7 @@ import { FirstStepRow } from "@/features/first-steps/components/FirstStepRow";
 import { useFirstStepAction } from "@/features/first-steps/hooks/useFirstStepAction";
 import { useFirstSteps } from "@/features/first-steps/hooks/useFirstSteps";
 
-/**
- * The activation checklist in Home's page flow.
- *
- * No collapse control here, unlike the floating widget: nothing underneath it
- * needs it out of the way, and the persisted collapse is specifically about the
- * panel that overlays the app.
- */
+/** The activation checklist in Home's page flow; every other page has it in the top bar. */
 export function FirstStepsCard() {
   const { steps, isVisible } = useFirstSteps();
   const runStep = useFirstStepAction("dashboard");

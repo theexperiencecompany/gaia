@@ -41,6 +41,7 @@ import {
   expectScreenOnlyGrew,
   recordScreen,
   settledScreen,
+  stillScreen,
   timeline,
   toolSections,
 } from "./support/screen-timeline";
@@ -642,7 +643,7 @@ test.describe("screen over time — approvals", {
     await expect(screen.getByTestId("chat-loading-row")).toHaveCount(0, {
       timeout: TURN_MS,
     });
-    const live = await currentScreen(view);
+    const live = await stillScreen(view, TURN_MS);
     await expectScreenOnlyGrew(view);
     expect(
       botLinesReading(live, "Not added."),

@@ -697,6 +697,7 @@
 @source "../../../features/use-cases/lib/serverTemplatesApi.ts";
 @source "../../../features/use-cases/lib/templateCopies.ts";
 @source "../../../features/use-cases/utils/templateAuthor.ts";
+@source "../../../../../../libs/shared/ts/src/cards/thread/live-steps.ts";
 @source "../../[locale]/(landing)/about/page.tsx";
 @source "../../[locale]/(landing)/agency-owners/AgencyClient.tsx";
 @source "../../[locale]/(landing)/bots/page.tsx";

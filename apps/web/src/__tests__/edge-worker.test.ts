@@ -44,7 +44,7 @@ const PRERENDER_MANIFEST = {
 
 // Stands in for OpenNext's worker: it echoes what reached the app, and answers each route as Next would.
 const BASE_WORKER = `
-const PAGE = '<html><head><link rel="stylesheet" href="${STYLESHEET}"/><script>self.inline = 1</script><script src="${UNLISTED_SCRIPT}"></script></head><body></body></html>';
+const PAGE = '<html><head><link rel="stylesheet" href="${STYLESHEET}"/><script>self.inline = 1</script><script src="${UNLISTED_SCRIPT}"></script></head><body class="site"><main></main></body></html>';
 export default {
   async fetch(request) {
     const { pathname } = new URL(request.url);
@@ -365,9 +365,12 @@ describe("GAIA's player and animation", () => {
 });
 
 describe("stylesheets", () => {
-  it("travels inside a marketing page", async () => {
+  // Link previews give up on a head that does not close within 300 KB of the page.
+  it("travels inside a marketing page, past the head its share tags are in", async () => {
     const html = await (await get("/pricing")).text();
-    expect(html).toContain(`<style data-href="${STYLESHEET}">body{color:red}`);
+    expect(html).toContain(
+      `<body class="site"><style data-href="${STYLESHEET}">body{color:red}`,
+    );
     expect(html).not.toContain('rel="stylesheet"');
   });
 

@@ -45,6 +45,8 @@ describe("stateForTool", () => {
     ["TWITTER_CREATION_OF_A_POST", "twitter", "posting"],
     ["bash", "development", "coding"],
     ["get_weather", "weather", "weather"],
+    ["create_task", "tasks", "checklist"],
+    ["start_task_when", "tasks", "automating"],
   ])("%s is %s's %s", (name, category, state) => {
     expect(stateForTool(running(name, category))).toBe(state);
   });
@@ -54,7 +56,7 @@ describe("stateForTool", () => {
   });
 
   it("falls back to the category, then to thinking", () => {
-    expect(stateForTool(running("something_new", "todos"))).toBe("checklist");
+    expect(stateForTool(running("something_new", "tasks"))).toBe("checklist");
     expect(stateForTool(running("something_new", "elsewhere"))).toBe(
       "thinking",
     );

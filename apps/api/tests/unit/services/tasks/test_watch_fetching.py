@@ -360,6 +360,10 @@ async def test_a_connected_app_is_only_ever_read(dispatch: AsyncMock) -> None:
             _answered('{"successful": false, "error": "rate limited", "data": {}}'),
             Unseen(BlindReason.UNREACHABLE, "the app didn't answer"),
         ),
+        (
+            _answered("Error: rate limited, try again later"),
+            Unseen(BlindReason.UNREACHABLE, "the app didn't answer"),
+        ),
     ],
 )
 async def test_an_app_that_fails_is_never_read_as_an_empty_answer(

@@ -39,6 +39,7 @@ export const iconAliases: Record<string, string> = {
   google_calendar: "googlecalendar",
   planner: "plan_tasks",
   gaia_knowledge_guide: "gaia",
+  tasks: "todos",
 };
 
 export const toolIconConfigs: Record<string, ToolIconConfig> = {

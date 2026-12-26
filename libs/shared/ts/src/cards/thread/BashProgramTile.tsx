@@ -1,8 +1,8 @@
 import { Box, Devicon } from "@card-kit";
 import { ComputerTerminal01Icon } from "@icons";
 import { bashProgramIcon } from "./bash-programs";
+import { STEP_ICON_PX } from "./step-icon";
 
-const TILE_ICON_SIZE_PX = 21;
 const DEFAULT_BRAND = "#4CAF50";
 /** A fifth of the brand colour, as the last two digits of its hex. */
 const TINT_ALPHA = "33";
@@ -32,8 +32,8 @@ export function BashProgramTile({
         />
       ) : (
         <ComputerTerminal01Icon
-          width={TILE_ICON_SIZE_PX}
-          height={TILE_ICON_SIZE_PX}
+          width={STEP_ICON_PX}
+          height={STEP_ICON_PX}
           color={brand}
           style={{ color: brand }}
         />

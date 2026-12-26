@@ -1,25 +1,32 @@
-"""What a tool call's answer says of the call: its result, and whether it failed."""
+"""What a tool call's answer says of the call: whether it failed."""
+
+import re
 
 from langchain_core.messages import ToolMessage
 
+from app.agents.llm.multimodal import extract_text_content
 from app.models.workflow_execution_models import ToolResultEnvelope, parse_result
 
-
-def parsed_result(message: ToolMessage) -> object | None:
-    """Return the tool result parsed as the record parses it; None for block content."""
-    content = message.content
-    return parse_result(content) if isinstance(content, str) else None
+#: How GAIA's own tools, and many MCP servers, word a failure they answer as plain text:
+#: "Error: file not found" or "Error writing file: ...".
+_ERROR_TEXT = re.compile(r"\s*Error(?: (?:in|[a-z]+ing) [^\n:]{1,60})?: ")
 
 
-def is_error_envelope(result: object) -> bool:
+def reports_failure(result: object) -> bool:
     """Return whether this is a "successful" tool message whose body says the call failed.
 
-    Many tools answer with {"success": false, ...}, Composio's {"successful": false, ...}
-    or {"error": "..."} under a normal status, so status alone does not say the call worked.
+    Many tools answer with {"success": false, ...}, Composio's {"successful": false, ...},
+    {"error": "..."} or the text "Error: ..." under a normal status, so status alone does
+    not say the call worked.
     """
+    if isinstance(result, str):
+        return _ERROR_TEXT.match(result) is not None
     return isinstance(result, dict) and ToolResultEnvelope.model_validate(result).failed
 
 
 def tool_call_failed(message: ToolMessage) -> bool:
     """Return whether this tool message reports a failed call, by its status or by its body."""
-    return message.status == "error" or is_error_envelope(parsed_result(message))
+    # A failure answered with an image beside its text is read by that text.
+    return message.status == "error" or reports_failure(
+        parse_result(extract_text_content(message.content))
+    )

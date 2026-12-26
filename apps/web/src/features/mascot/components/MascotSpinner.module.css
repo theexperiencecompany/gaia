@@ -1,13 +1,13 @@
 /* One loop, on one clock, so nothing starts or stops out of step:
-     0.0-1.4 s  four thin lines draw GAIA, already smiling
-     1.2-2.2 s  its colours rise inside them
-     2.0-3.4 s  its eyes open wide as it crouches and leaps, then it lands and hops once more
-     3.6-4.1 s  the colours fade into the same four lines
-     4.0-4.6 s  the lines run out, the next drawing already following them
+     0.0-0.8 s  four thin lines draw GAIA, already smiling
+     0.7-1.2 s  its colours rise inside them
+     1.1-1.9 s  its eyes open wide as it crouches and leaps, then it lands and hops once more
+     2.0-2.3 s  the colours fade into the same four lines
+     2.3-2.6 s  the lines run out, the next drawing already following them
    All of it is CSS, so it plays before any of the page's scripts have arrived. */
 
 .spinner {
-  --loop: 4.6s;
+  --loop: 2.6s;
   --draw: cubic-bezier(0.42, 0, 0.42, 1);
   --leave: cubic-bezier(0.45, 0, 0.8, 0.8);
   display: block;
