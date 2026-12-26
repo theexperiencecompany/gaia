@@ -90,6 +90,7 @@ def _ledger(
     ledger.find_latest_ended = AsyncMock(return_value=denied)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(return_value=registered_id)
+    ledger.undelivered = AsyncMock(return_value=[])
     return ledger
 
 
@@ -240,6 +241,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch("app.services.hil.second_try.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", autospec=True),
         ):
@@ -1610,3 +1612,26 @@ class TestDraftSendSafety:
 
         asked = last_await(gate_seams.requested).args[2].description
         assert asked.changes == []
+
+
+class TestAMailWhileAnotherReachedNobody:
+    """The user allowed one address; whether another one is right is theirs to say, whatever they set."""
+
+    @pytest.mark.parametrize("policy", ["allow", "auto"])
+    @pytest.mark.parametrize("is_undelivered", [True, False])
+    async def test_is_asked_for_in_every_mode(
+        self, gate_seams: GateSeams, policy: str, is_undelivered: bool
+    ) -> None:
+        gate_seams.policy.return_value = policy
+        gate_seams.judge.return_value = IntentDecision("accept", "")
+        lost = [MagicMock(approval_id="ap_lost")] if is_undelivered else []
+        gate_seams.ledger.undelivered.return_value = lost
+
+        with patch("app.services.hil.second_try.logged_requests", AsyncMock(return_value={})):
+            blocked = await gate.decide_tool_call(
+                gated_request(execution_mode="background", active_task_id="task-9")
+            )
+
+        assert (blocked is not None) is is_undelivered
+        if is_undelivered:
+            assert last_await(gate_seams.ledger.register).args[0].replaces_id == "ap_lost"

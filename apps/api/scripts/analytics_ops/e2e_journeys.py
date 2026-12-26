@@ -535,7 +535,7 @@ def await_run(
         if finished:
             [run] = finished
             if run.status != RUN_WORKED:
-                raise JourneyError(f"task {task_id} run ended {run.status}: {run.error_message}")
+                raise JourneyError(f"task {task_id} run ended {run.status}: {run.summary}")
             return
         if time.monotonic() >= deadline:
             raise JourneyError(

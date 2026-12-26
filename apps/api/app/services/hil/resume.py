@@ -70,12 +70,16 @@ async def _hand_on(row: ApprovalLedgerDocument, task_id: str, decision: Approval
     return is_new
 
 
+@unit_of_work
 async def tell_task_no(row: ApprovalLedgerDocument, outcome: ApprovalOutcome) -> None:
     """Let a task go on without what the user refused or never answered; raises when that is not kept.
 
     A plain no to a task that comes round again by itself needs no run: it was not done, and that is all.
     """
     task_id = _task_of(row)
+    if outcome is ApprovalOutcome.DENIED and row.replaces_id is not None:
+        # The mail this was to send again is left out, or goes the way their words say.
+        await approval_ledger_repository.settle_undelivered([row.replaces_id])
     if outcome is ApprovalOutcome.DENIED and row.feedback is None:
         triggers = await task_trigger_repository.for_tasks(row.user_id, [task_id])
         if starts_again(triggers.get(task_id, [])):

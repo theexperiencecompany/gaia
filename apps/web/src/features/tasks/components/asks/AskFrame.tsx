@@ -23,6 +23,7 @@ export function AskFrame({
   place,
   heading,
   due,
+  counts,
   settings,
   onClose,
   onDetails,
@@ -32,6 +33,8 @@ export function AskFrame({
   place: AskPlace;
   heading: ReactNode;
   due?: DueWords;
+  /** What there is of it so far, as chips. */
+  counts?: ReactNode;
   /** How the task is set, straight under its title. */
   settings?: ReactNode;
   onClose: () => void;
@@ -114,6 +117,7 @@ export function AskFrame({
                 <AskDue due={due} />
               </div>
             )}
+            {counts && <div className="flex gap-1.5 pt-3">{counts}</div>}
             {settings}
           </header>
           {children}

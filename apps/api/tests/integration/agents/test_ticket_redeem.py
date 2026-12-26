@@ -129,7 +129,7 @@ async def test_an_approved_tool_streams_its_card_on_the_run_that_redeems_it() ->
     assert ("custom", CARD_FRAME) in chunks
     final = chunks[-1][1]["result"]
     assert final.output == "Executed 'ap_card' (executed): card shown"
-    repo.finish_action.assert_awaited_once_with("ap_card", ActionResult.EXECUTED)
+    repo.finish_action.assert_awaited_once_with("ap_card", ActionResult.EXECUTED, None)
 
 
 @pytest.mark.integration
@@ -187,4 +187,4 @@ async def test_an_approved_tool_that_takes_its_call_id_runs_under_the_execute_ca
 
     assert isinstance(message, ToolMessage)
     assert message.content == "Executed 'ap_card' (executed): started wellfound login for call_exec"
-    repo.finish_action.assert_awaited_once_with("ap_card", ActionResult.EXECUTED)
+    repo.finish_action.assert_awaited_once_with("ap_card", ActionResult.EXECUTED, None)

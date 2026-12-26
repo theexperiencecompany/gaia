@@ -79,7 +79,10 @@ async def start_due(now: datetime) -> int:
 
 @unit_of_work
 async def run_now(user_id: str, task_id: str, now: datetime) -> TaskRunDocument:
-    """Start a task because the user asked, taking along any events already waiting."""
+    """Start a task because the user asked, taking along any events already waiting.
+
+    One that failed over an answer goes on with that, so what they already said yes to is not asked again.
+    """
     task = await task_repository.lock(task_id, user_id=user_id)
     if task is None:
         raise task_not_found(task_id)
@@ -89,6 +92,9 @@ async def run_now(user_id: str, task_id: str, now: datetime) -> TaskRunDocument:
         raise rule_broken("This task is done. Reopen it to run it again")
     if await task_run_repository.live(task_id) is not None:
         raise rule_broken("It's already running")
+    failed_over = await task_event_repository.oldest_given_back(task_id)
+    if failed_over is not None:
+        return await _go_on_with(task, failed_over, now)
     triggers = (await task_trigger_repository.for_tasks(user_id, [task_id])).get(task_id, [])
     for trigger in triggers:
         # Started early, a one-off's date is now; a look GAIA planned stands until the run plans another.
@@ -110,15 +116,23 @@ async def _start_answer(answer: TaskEventDocument, now: datetime) -> bool:
         return False
     if await task_run_repository.live(task.id) is not None:
         return False
+    await _go_on_with(task, stored, now)
+    return True
+
+
+@unit_of_work
+async def _go_on_with(
+    task: TaskDocument, answer: TaskEventDocument, now: datetime
+) -> TaskRunDocument:
+    """Start the run an answer, or a change a watch saw, is for."""
     trigger = (
-        await task_trigger_repository.get(stored.trigger_id, user_id=task.user_id)
-        if stored.trigger_id is not None
+        await task_trigger_repository.get(answer.trigger_id, user_id=task.user_id)
+        if answer.trigger_id is not None
         else None
     )
     cause = RunCause.RESUME if trigger is None else RunCause.WATCH
-    answers = (stored,) if trigger is not None else await _given_together(stored)
-    await _open(task, _Start(cause, trigger=trigger, answers=answers), now)
-    return True
+    answers = (answer,) if trigger is not None else await _given_together(answer)
+    return await _open(task, _Start(cause, trigger=trigger, answers=answers), now)
 
 
 async def _given_together(first: TaskEventDocument) -> tuple[TaskEventDocument, ...]:

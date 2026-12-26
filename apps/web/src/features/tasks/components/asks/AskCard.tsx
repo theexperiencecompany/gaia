@@ -68,6 +68,7 @@ export function AskCard({
             onAskGaia={inChat ? undefined : answer.talk}
             onInstead={answer.instead}
             onElsewhere={answer.watchElsewhere}
+            onResend={answer.resend}
             {...edits.fields}
           />
         </GaiaSays>

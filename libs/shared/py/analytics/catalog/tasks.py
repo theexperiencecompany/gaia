@@ -15,12 +15,14 @@ __all__ = [
     "TaskDeleted",
     "TaskFinished",
     "TaskInboxDeskProvisioned",
+    "TaskMailReturned",
     "TaskPublished",
     "TaskRan",
     "TaskReminderRang",
     "TaskReminderSnoozed",
     "TaskResultDelivered",
     "TaskTriggerFired",
+    "TaskUndeliveredAnswered",
     "TaskUnpublished",
     "TaskUpdated",
     "TemplateCopied",
@@ -175,6 +177,26 @@ class TaskAskRewritten(ServerEvent):
 
     event: ClassVar[str] = "task:ask_rewritten"
     budget_per_user_day: ClassVar[int] = 300
+
+
+class TaskMailReturned(ServerEvent):
+    """A mail a user had said yes to on a task came back, and the task is open again."""
+
+    event: ClassVar[str] = "task:mail_returned"
+    budget_per_user_day: ClassVar[int] = 300
+
+    #: app.constants.tasks.MailTrouble's value, or unknown.
+    why: Identifier
+
+
+class TaskUndeliveredAnswered(ServerEvent):
+    """A user said what to do about a task's mails that reached nobody."""
+
+    event: ClassVar[str] = "task:undelivered_answered"
+    budget_per_user_day: ClassVar[int] = 300
+
+    #: They left those people out rather than say where the mail should go.
+    is_left_out: bool
 
 
 class TaskResultRead(ServerEvent):

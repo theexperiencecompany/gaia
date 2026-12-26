@@ -25,6 +25,7 @@ from app.constants.tasks import (
     TriggerSetter,
     TriggerStatus,
 )
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.task_asks import task_ask_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
@@ -55,7 +56,7 @@ from app.services.tasks.clocks import spread_offset
 from app.services.tasks.engine.arriving import tell_followers
 from app.services.tasks.engine.asking import stop_asking
 from app.services.tasks.engine.closing import close
-from app.services.tasks.engine.failing import owe_the_bad_news
+from app.services.tasks.engine.failing import owe_the_bad_news, why_it_broke
 from app.services.tasks.engine.next_look import gaias_check, look_at
 from app.services.tasks.engine.one_by_one import one_by_one
 from app.services.tasks.keeping_up import state_changed
@@ -157,6 +158,9 @@ async def _settle_task(
     if task.completed_at is not None:
         return
     if result.ends_task or (record is not None and record.done is not None):
+        if await approval_ledger_repository.undelivered_of_task(task.user_id, task.id):
+            # Not finished while a mail the user said yes to reached nobody: that waits for them now.
+            return
         await close(task, TaskCompleter.SYSTEM if result.ends_task else TaskCompleter.GAIA, now)
         await _leave_to_read(task, result)
     elif record is not None and record.check_again is not None:
@@ -245,7 +249,7 @@ async def _close_if_lost(run: TaskRunDocument, now: datetime) -> bool:
             status="failed",
             end_reason=RunEndReason.INTERRUPTED,
             changed_something=stored.begun_at is not None and not is_safe_to_repeat(stored),
-            error_message="It stopped before it finished",
+            summary=why_it_broke(RunEndReason.INTERRUPTED),
         ),
         now,
     )
@@ -298,6 +302,9 @@ def _retry_at(
     """Return when a failed run is tried again; None once trying is unsafe, used up or pointless."""
     if result.status != "failed" or result.changed_something or run.cause in _OWN_TIME:
         # An answer or a change that is given back brings its own next time.
+        return None
+    if result.record is not None and result.record.check_again is not None:
+        # It said itself when to look again.
         return None
     if run.attempt > len(TASK_RETRY_AFTER) or not task.is_live:
         return None

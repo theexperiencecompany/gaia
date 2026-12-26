@@ -9,6 +9,14 @@ from app.constants.error_codes import (
 from app.utils.errors import AppError, create_error
 
 
+class BrokeOffError(Exception):
+    """What stopped a run's work, with why in words its user reads when somebody knows them."""
+
+    def __init__(self, message: str, why: str | None = None) -> None:
+        super().__init__(message)
+        self.why = why
+
+
 def task_not_found(task_id: str) -> AppError:
     """Say the task is not one of the user's, whether or not it is someone else's."""
     return create_error(

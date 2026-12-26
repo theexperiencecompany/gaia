@@ -24,6 +24,7 @@ from app.constants.tasks import (
     TASK_TITLE_MAX_CHARS,
     TASK_TRIGGERS_MAX,
     WATCH_SLOWEST_MINUTES,
+    AfterFailure,
     AskGroup,
     Priority,
     RunCause,
@@ -46,6 +47,7 @@ from app.models.task_ask_models import (
     AskFact,
     AskMail,
     AskOption,
+    AskSentMail,
     AskStep,
 )
 from app.models.task_models import (
@@ -503,8 +505,25 @@ class TaskLatestRun(ResponseModel):
     status: str
     started_at: datetime
     summary: str | None = None
-    error_message: str | None = None
-    is_unseen_failure: bool
+
+
+class TaskFailure(ResponseModel):
+    """The task's newest run, when it did not work: why, and what GAIA does about it."""
+
+    run_id: str
+    at: datetime = Field(description="When it broke off")
+    why: str | None = Field(
+        default=None,
+        description="Why, as a sentence the user reads; null when only that it didn't work is known",
+    )
+    after: AfterFailure = Field(description="What GAIA does next by itself")
+    after_at: datetime | None = Field(
+        default=None, description="When it does that; null when it has no time or does nothing"
+    )
+    may_be_half_done: bool = Field(
+        description="Whether it may have sent or changed something before it broke off"
+    )
+    is_unseen: bool = Field(description="Whether the user has yet to open it")
 
 
 class TaskAskResponse(ResponseModel):
@@ -565,6 +584,10 @@ class TaskAskResponse(ResponseModel):
     elsewhere: AskElsewhere | None = Field(
         default=None, description="Where a watch could look instead of the page it can't see"
     )
+    mails: list[AskSentMail] = Field(
+        default_factory=list,
+        description="Every mail they had said yes to, when one reached nobody; those that did not first",
+    )
 
 
 class TaskGoingOut(ResponseModel):
@@ -605,6 +628,9 @@ class TaskResponse(ResponseModel):
     waiting_for: str | None = None
     pause_reason: DeactivationReason | None = None
     latest_run: TaskLatestRun | None = None
+    failure: TaskFailure | None = Field(
+        default=None, description="Set while the newest run did not work and nothing newer runs"
+    )
     run_count: int = 0
     ask: TaskAskResponse | None = Field(
         default=None, description="What waits for the user on it; null when nothing does"
@@ -678,8 +704,10 @@ class TaskRunResponse(ResponseModel):
     started_at: datetime
     completed_at: datetime | None = None
     duration_seconds: float | None = None
-    summary: str | None = None
-    error_message: str | None = None
+    summary: str | None = Field(
+        default=None,
+        description="What came of it; of one that didn't work, why, when that is known",
+    )
     calls: list[TaskRunCall]
     conversation_id: str | None = None
 

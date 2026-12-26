@@ -62,6 +62,7 @@ const NEEDS: Record<Exclude<Need, "reconnect" | "connect">, string> = {
   read: "Ready to read",
   blind: "Can't check it",
   broken_link: "Nothing starts it",
+  undelivered: "Not delivered",
 };
 
 /** What a task needs from you, in two or three words; a missing app is named. */

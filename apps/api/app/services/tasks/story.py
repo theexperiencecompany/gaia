@@ -103,8 +103,8 @@ def _is_before(at: datetime | None, asked_at: datetime) -> bool:
 def _run_step(run: TaskRunDocument) -> AskStep:
     told = (run.summary or "").strip()
     if run.status != "success" or not told:
-        why = "stopped by you" if run.status == "stopped" else "couldn't finish"
-        return AskStep(by=StepBy.GAIA, did=why, text=run.error_message, at=run.completed_at)
+        what = "stopped by you" if run.status == "stopped" else "couldn't finish"
+        return AskStep(by=StepBy.GAIA, did=what, text=told or None, at=run.completed_at)
     line = clip_text(told.split("\n", 1)[0], _LINE_MAX_CHARS)
     return AskStep(
         by=StepBy.GAIA, did=line, text=told if told != line else None, at=run.completed_at

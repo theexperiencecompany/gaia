@@ -621,7 +621,7 @@ async def test_a_long_run_shows_life_and_stops_once_it_was_closed_without_it(
     assert (await _runs(task))[0].end_reason is RunEndReason.AGENT_ERROR
 
 
-async def test_a_run_that_breaks_says_it_stopped_before_it_finished(
+async def test_a_run_that_breaks_is_closed_as_failed_with_what_broke_it(
     db: AsyncEngine, allowed: dict[str, object]
 ) -> None:
     task = await _make()
@@ -631,7 +631,7 @@ async def test_a_run_that_breaks_says_it_stopped_before_it_finished(
             AsyncMock(side_effect=RuntimeError("the worker broke")),
         )
     (run,) = await _runs(task)
-    assert (run.status, run.error_message) == ("failed", "It stopped before it finished")
+    assert (run.status, run.error_message) == ("failed", "RuntimeError")
 
 
 # ---- waiting for the user ----

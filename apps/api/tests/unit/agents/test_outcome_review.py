@@ -63,13 +63,13 @@ def _finish(outcome: str | None, record: object = None) -> list[AnyMessage]:
 #: The problem a run that spent its task's check without setting another is fed back.
 LEFT_ASLEEP = (
     "the record leaves the task open with no next check, so nothing will look at it again: "
-    "say done or check_again"
+    "say done, check_again or failed"
 )
 #: The least a run of a task leaves the next one.
 RECORD: dict[str, Any] = {"log": "Looked", "now_true": "Still open."}
 NO_RECORD = (
-    "a run of a task ends with finish_task and its record: log, now_true, and done or check_again "
-    "when nothing else starts the task again"
+    "a run of a task ends with finish_task and its record: log, now_true, and done, check_again or "
+    "failed when nothing else starts the task again"
 )
 
 
@@ -595,6 +595,7 @@ class TestARunOfATaskEndsWithARecord:
             ({**RECORD, "summary": "x"}, "summary: Extra inputs are not permitted"),
             ("Still open.", "should be a valid dictionary"),
             ({**RECORD, "done": "live", "check_again": "3d"}, "says both done and check_again"),
+            ({**RECORD, "done": "live", "failed": "No answer."}, "says both done and failed"),
         ],
         ids=[
             "a part",
@@ -604,6 +605,7 @@ class TestARunOfATaskEndsWithARecord:
             "a word of its own",
             "text",
             "both",
+            "done and failed",
         ],
     )
     def test_one_that_cannot_be_kept_says_why(self, wrong: object, why: str) -> None:
@@ -611,6 +613,18 @@ class TestARunOfATaskEndsWithARecord:
 
         assert review.problem is not None and why in review.problem
         assert review.record is None
+
+    @pytest.mark.parametrize("brief", BRIEFS, ids=["rearm", "wakes again", "stays"])
+    @pytest.mark.parametrize("outcome", ["done", "schedule", None])
+    def test_a_run_nothing_worked_in_may_end_by_saying_why(
+        self, brief: str, outcome: str | None
+    ) -> None:
+        """An app that never answered leaves no call that worked, and no next check of the run's own."""
+        said = {**RECORD, "failed": "Google Sheets didn't answer."}
+        ended = [_briefed(brief), *_finish(outcome, said)]
+
+        assert review_outcome(ended).record == RunRecord.model_validate(said)
+        assert finish_gate(State(messages=ended[:-1])) is None
 
     def test_everything_wrong_with_it_is_named_and_nothing_it_held_is_repeated(self) -> None:
         wrong = {"log": "", "now_true": {"rent": 5}, "details": {"rent": 5}}

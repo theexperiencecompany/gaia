@@ -38,6 +38,7 @@ from app.models.task_ask_models import (
     AskFact,
     AskMail,
     AskOption,
+    AskSentMail,
     AskStep,
     KeptAsk,
 )
@@ -676,8 +677,12 @@ class LatestRun(BaseModel):
     id: str
     status: str
     started_at: datetime
+    completed_at: datetime | None = None
+    #: What came of it; of one that failed, why, in words the user reads.
     summary: str | None = None
-    error_message: str | None = None
+    changed_something: bool = True
+    #: When a failed one is tried again.
+    retry_at: datetime | None = None
     run_count: int
 
 
@@ -708,6 +713,8 @@ class TaskAsk(BaseModel):
     prompt: str
     #: What GAIA does once they allow it; each is allowed or refused by itself.
     actions: list[AskAction] = Field(default_factory=list)
+    #: Every mail they had said yes to, when one of them reached nobody; that one first.
+    mails: list[AskSentMail] = Field(default_factory=list)
     choices: list[str] = Field(default_factory=list)
     asked_at: datetime
     #: One sentence on what it is about; None when only the question is known.
@@ -799,6 +806,8 @@ class TaskParts(BaseModel):
     asks: dict[str, TaskAsk]
     #: The ones the user just answered, which GAIA is about to go on with.
     answered: set[str]
+    #: When GAIA goes on again with an answer, or a change it saw, that a run failed over.
+    given_back: dict[str, datetime]
     #: What happened before each ask, for the story its page tells.
     pasts: dict[str, TaskPast]
     #: The replies GAIA is about to send by itself.

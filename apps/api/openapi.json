@@ -394,6 +394,17 @@
         "title": "AddUserIntegrationResponse",
         "type": "object"
       },
+      "AfterFailure": {
+        "description": "What GAIA does by itself about a run that did not work.",
+        "enum": [
+          "tries_again",
+          "comes_round",
+          "when_it_happens",
+          "stopped"
+        ],
+        "title": "AfterFailure",
+        "type": "string"
+      },
       "AgentMessageNotification": {
         "additionalProperties": false,
         "description": "What GAIA chose to tell the user, or was asked to.",
@@ -1785,6 +1796,17 @@
             "title": "Id",
             "type": "string"
           },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
           "to": {
             "anyOf": [
               {
@@ -1801,6 +1823,7 @@
           "id",
           "headline",
           "app",
+          "name",
           "to",
           "about",
           "details"
@@ -2064,6 +2087,78 @@
           "said"
         ],
         "title": "AskReply",
+        "type": "object"
+      },
+      "AskSentMail": {
+        "description": "One of the mails the user said yes to on a task, and what became of it.",
+        "properties": {
+          "again_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Again Id"
+          },
+          "fate": {
+            "$ref": "#/components/schemas/MailFate"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "to": {
+            "title": "To",
+            "type": "string"
+          },
+          "trouble": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trouble"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "to",
+          "fate",
+          "sent_at",
+          "trouble",
+          "again_id"
+        ],
+        "title": "AskSentMail",
         "type": "object"
       },
       "AskStep": {
@@ -16728,6 +16823,17 @@
         "title": "MCPProxyToolCallResponse",
         "type": "object"
       },
+      "MailFate": {
+        "description": "What became of a mail the user said yes to, as far as anybody knows.",
+        "enum": [
+          "went_out",
+          "returned",
+          "refused",
+          "unsure"
+        ],
+        "title": "MailFate",
+        "type": "string"
+      },
       "MailGroup": {
         "description": "What a mail is to the user, in the order the page shows them.",
         "enum": [
@@ -29978,6 +30084,14 @@
             ],
             "description": "The mail it is about, as it came in"
           },
+          "mails": {
+            "description": "Every mail they had said yes to, when one reached nobody; those that did not first",
+            "items": {
+              "$ref": "#/components/schemas/AskSentMail"
+            },
+            "title": "Mails",
+            "type": "array"
+          },
           "options": {
             "description": "The choices side by side, when facts tell them apart",
             "items": {
@@ -30048,7 +30162,8 @@
           "answer_by",
           "is_missed",
           "asked_back",
-          "elsewhere"
+          "elsewhere",
+          "mails"
         ],
         "title": "TaskAskResponse",
         "type": "object"
@@ -30529,6 +30644,17 @@
             ],
             "title": "Due Time"
           },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the newest run did not work and nothing newer runs"
+          },
           "flags": {
             "items": {
               "$ref": "#/components/schemas/TaskFlag"
@@ -30763,6 +30889,7 @@
           "waiting_for",
           "pause_reason",
           "latest_run",
+          "failure",
           "run_count",
           "ask",
           "going_out",
@@ -30814,6 +30941,71 @@
           }
         },
         "title": "TaskElsewhereRequest",
+        "type": "object"
+      },
+      "TaskFailure": {
+        "description": "The task's newest run, when it did not work: why, and what GAIA does about it.",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/AfterFailure",
+            "description": "What GAIA does next by itself"
+          },
+          "after_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it does that; null when it has no time or does nothing",
+            "title": "After At"
+          },
+          "at": {
+            "description": "When it broke off",
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "is_unseen": {
+            "description": "Whether the user has yet to open it",
+            "title": "Is Unseen",
+            "type": "boolean"
+          },
+          "may_be_half_done": {
+            "description": "Whether it may have sent or changed something before it broke off",
+            "title": "May Be Half Done",
+            "type": "boolean"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, as a sentence the user reads; null when only that it didn't work is known",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "run_id",
+          "at",
+          "why",
+          "after",
+          "after_at",
+          "may_be_half_done",
+          "is_unseen"
+        ],
+        "title": "TaskFailure",
         "type": "object"
       },
       "TaskFlag": {
@@ -30881,24 +31073,9 @@
       "TaskLatestRun": {
         "description": "The task's newest run.",
         "properties": {
-          "error_message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Message"
-          },
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "is_unseen_failure": {
-            "title": "Is Unseen Failure",
-            "type": "boolean"
           },
           "started_at": {
             "format": "date-time",
@@ -30925,9 +31102,7 @@
           "id",
           "status",
           "started_at",
-          "summary",
-          "error_message",
-          "is_unseen_failure"
+          "summary"
         ],
         "title": "TaskLatestRun",
         "type": "object"
@@ -30983,7 +31158,8 @@
           "connect",
           "reconnect",
           "blind",
-          "broken_link"
+          "broken_link",
+          "undelivered"
         ],
         "title": "TaskNeed",
         "type": "string"
@@ -31173,6 +31349,17 @@
             ],
             "title": "Due Time"
           },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the newest run did not work and nothing newer runs"
+          },
           "flags": {
             "items": {
               "$ref": "#/components/schemas/TaskFlag"
@@ -31339,6 +31526,7 @@
           "waiting_for",
           "pause_reason",
           "latest_run",
+          "failure",
           "run_count",
           "ask",
           "going_out",
@@ -31537,17 +31725,6 @@
               }
             ]
           },
-          "error_message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error Message"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -31570,6 +31747,7 @@
                 "type": "null"
               }
             ],
+            "description": "What came of it; of one that didn't work, why, when that is known",
             "title": "Summary"
           }
         },
@@ -31582,7 +31760,6 @@
           "completed_at",
           "duration_seconds",
           "summary",
-          "error_message",
           "calls",
           "conversation_id"
         ],
@@ -60558,6 +60735,69 @@
           }
         },
         "summary": "Do This Instead",
+        "tags": [
+          "Tasks"
+        ]
+      }
+    },
+    "/api/v1/tasks/{task_id}/ask/leave-out": {
+      "post": {
+        "description": "Leave out the mails of a task that reached nobody, which finishes it when nothing else is left.",
+        "operationId": "tasks_leave_undelivered_out",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Leave Undelivered Out",
         "tags": [
           "Tasks"
         ]

@@ -100,7 +100,7 @@ describe("lineOf", () => {
 
 describe("wordsOf", () => {
   const saying = (ask: Partial<AskingTask["ask"]>) =>
-    wordsOf({ title: "The plan", ask } as AskingTask);
+    wordsOf({ title: "The plan", ask: { mails: [], ...ask } } as AskingTask);
 
   it("leads with what somebody wants, and with the task's name when it is yours", () => {
     const happened = "Dana wants $84,960.";
@@ -119,6 +119,16 @@ describe("wordsOf", () => {
       about: "The plan",
       question: prompt,
     });
+  });
+
+  it("says in the list which mail reached nobody, however long the question is", () => {
+    const happened = "4 went out. Jonas's came back.";
+    const words = saying({
+      happened,
+      prompt: "Send it to jonas.weber@erstmarkt.example?",
+      mails: [{ fate: "returned" }] as AskingTask["ask"]["mails"],
+    });
+    expect(lineOf(words)).toBe(happened);
   });
 
   it("keeps the stop that ends an abbreviation", () => {

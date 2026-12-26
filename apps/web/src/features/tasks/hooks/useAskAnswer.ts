@@ -131,6 +131,14 @@ export function useAskAnswer(
         if (isAll) remember(answeredStep(words));
         return isAll;
       }),
+    /** What to do about mails that reached nobody: where they should go, or to send them again. */
+    resend: (words: string) =>
+      give(async () => {
+        keep(await tasksApi.instead(task.id, { approval_ids: [], words }));
+        remember(answeredStep(words));
+        toast.success(ON_IT);
+      }),
+    leaveOut: () => give(async () => keep(await tasksApi.leaveOut(task.id))),
     /** Says it in the chat about it, and opens that. */
     talk: async (text: string): Promise<boolean> => {
       try {

@@ -12,15 +12,18 @@ from app.agents.core.background.todo_run import (
     TodoRunCancelledError,
     TodoRunFailedError,
     TodoRunRequest,
+    TodoRunStuckError,
     run_on_executor,
 )
 from app.agents.tools.execute.effect import reads_only
 from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.run_record import read_run_record
+from app.constants.hil import HIL_EXEMPT_TOOLS
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.task_work import TaskWakeKind
 from app.constants.tasks import (
     CONTINUE_TASK_RUN,
+    GOT_STUCK,
     TASK_CHAT_BUSY_WAIT,
     TASK_RUN_LONGEST,
     TASK_RUN_SUMMARY_MAX_CHARS,
@@ -216,7 +219,8 @@ async def _run(
     except TodoRunCancelledError:
         return await _broke_off(run, brief.chat_id, RunEndReason.STOPPED_BY_USER, "You stopped it")
     except TodoRunFailedError as failed:
-        return await _broke_off(run, brief.chat_id, RunEndReason.AGENT_ERROR, str(failed))
+        why = GOT_STUCK if isinstance(failed, TodoRunStuckError) else None
+        return await _broke_off(run, brief.chat_id, RunEndReason.AGENT_ERROR, str(failed), why)
     if is_handed_on:
         return None
     if finished is None:
@@ -238,7 +242,18 @@ async def _done(
     *,
     is_repeating: bool,
 ) -> RunResult:
-    """Deliver what a run found and close it as done."""
+    """Deliver what a run found and close it as done; one that says it failed is not told before it is given up."""
+    record = finished.record
+    if record is not None and record.failed is not None:
+        return RunResult(
+            status="failed",
+            end_reason=RunEndReason.AGENT_ERROR,
+            changed_something=await _changed(task.user_id, trace),
+            summary=record.failed,
+            trace=trace,
+            conversation_id=finished.conversation_id,
+            record=record,
+        )
     delivery = await _tell(task, finished, is_repeating=is_repeating)
     return RunResult(
         status="success",
@@ -248,7 +263,7 @@ async def _done(
         conversation_id=finished.conversation_id,
         delivery=delivery,
         told=None if delivery is None else await as_read(task.user_id, finished.write_up),
-        record=finished.record,
+        record=record,
     )
 
 
@@ -281,14 +296,15 @@ async def _chat_is_busy(run: TaskRunDocument, paused: PausedTodoRun | None) -> R
 
 
 async def _broke_off(
-    run: TaskRunDocument, chat_id: str, reason: RunEndReason, error: str
+    run: TaskRunDocument, chat_id: str, reason: RunEndReason, error: str, why: str | None = None
 ) -> RunResult:
-    """Close a run that did not finish, saying whether it is safe to try again."""
+    """Close a run that did not finish, saying whether it is safe to try again; why is for the user to read."""
     trace = await read_run_record(run.id)
     return RunResult(
         status="stopped" if reason is RunEndReason.STOPPED_BY_USER else "failed",
         end_reason=reason,
         changed_something=await _changed(run.user_id, trace),
+        summary=why,
         error_message=error,
         trace=trace,
         conversation_id=chat_id,
@@ -296,8 +312,8 @@ async def _broke_off(
 
 
 async def _changed(user_id: str, trace: Sequence[RecordedCall]) -> bool:
-    """Whether any call the run made could have sent or changed something."""
-    for name in {call.tool_name for call in trace}:
+    """Whether any call the run made could have sent or changed something; GAIA's own plumbing never does."""
+    for name in {call.tool_name for call in trace} - HIL_EXEMPT_TOOLS:
         if not await reads_only(await resolve_tool(user_id, name)):
             return True
     return False

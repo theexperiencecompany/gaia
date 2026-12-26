@@ -6,6 +6,7 @@ import re
 from typing import Annotated, Final
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, WithJsonSchema
+from pydantic.config import JsonDict
 
 from app.agents.tools.trigger_fields import render_catalog
 from app.constants.task_work import (
@@ -82,18 +83,21 @@ class EventInput(BaseModel):
     then: SubscriptionAction = SubscriptionAction.EXECUTE
 
 
-def _without_noise(schema: dict[str, JsonValue]) -> None:
+def _without_noise(schema: JsonDict) -> None:
     """Drop what says nothing to the model, and is paid for each time: a title made of the name, an empty default."""
     schema.pop("title", None)
     schema.pop("additionalProperties", None)
-    fields = schema.get("properties")
-    if not isinstance(fields, dict):
-        return
-    for field in fields.values():
-        if isinstance(field, dict):
-            field.pop("title", None)
-            if field.get("default", ...) is None:
-                field.pop("default")
+    fields = schema.pop("properties", None)
+    if isinstance(fields, dict):
+        schema["properties"] = {
+            name: {
+                key: value
+                for key, value in field.items()
+                if key != "title" and (key, value) != ("default", None)
+            }
+            for name, field in fields.items()
+            if isinstance(field, dict)
+        }
 
 
 class StartInput(BaseModel):

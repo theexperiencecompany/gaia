@@ -51,6 +51,7 @@ const asking = (count: number) =>
       happened: null,
       facts: [],
       choices: [],
+      mails: [],
       actions: emails(count),
     },
   }) as unknown as AskingTask;

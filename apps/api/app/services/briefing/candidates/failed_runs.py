@@ -53,7 +53,7 @@ def _candidate(title: str, runs: list[TaskRunDocument]) -> BriefCandidate | None
         seen_as=task,
         state=ItemState.FAILED,
         title=f"{title} failed",
-        detail=" | ".join(part for part in (failures[0].error_message, times) if part),
+        detail=" | ".join(part for part in (failures[0].summary, times) if part),
         action=BriefAction.RETRY,
     )
 

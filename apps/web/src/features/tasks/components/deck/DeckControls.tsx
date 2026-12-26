@@ -46,15 +46,18 @@ export function DeckControls({
   return (
     <div className="shrink-0 space-y-3">
       <div className="flex items-center gap-2">
-        <GaiaButton
-          variant="default-soft"
-          isDisabled={isChanging}
-          onPress={() => onThrow("later", later)}
-          className={cn(SWELLS, "shrink-0", lean === "later" && "scale-108")}
-        >
-          <Clock01Icon className="size-5" />
-          {later.label}
-        </GaiaButton>
+        {/* Three do not fit; a swipe still leaves it for later. */}
+        {task.ask.mails.length === 0 && (
+          <GaiaButton
+            variant="default-soft"
+            isDisabled={isChanging}
+            onPress={() => onThrow("later", later)}
+            className={cn(SWELLS, "shrink-0", lean === "later" && "scale-108")}
+          >
+            <Clock01Icon className="size-5" />
+            {later.label}
+          </GaiaButton>
+        )}
         {no && (
           <GaiaButton
             variant="default-soft"

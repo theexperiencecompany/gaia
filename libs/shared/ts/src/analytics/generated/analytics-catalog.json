@@ -9318,6 +9318,33 @@
       }
     },
     {
+      "event": "task:mail_returned",
+      "class": "TaskMailReturned",
+      "owner": "server",
+      "domain": "task",
+      "description": "A mail a user had said yes to on a task came back, and the task is open again.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A mail a user had said yes to on a task came back, and the task is open again.",
+        "properties": {
+          "why": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "why"
+        ],
+        "title": "TaskMailReturned",
+        "type": "object"
+      }
+    },
+    {
       "event": "task:published",
       "class": "TaskPublished",
       "owner": "server",
@@ -9619,6 +9646,32 @@
           "final_fire"
         ],
         "title": "TaskTriggerFired",
+        "type": "object"
+      }
+    },
+    {
+      "event": "task:undelivered_answered",
+      "class": "TaskUndeliveredAnswered",
+      "owner": "server",
+      "domain": "task",
+      "description": "A user said what to do about a task's mails that reached nobody.",
+      "previous_names": [],
+      "budget_per_user_day": 300,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user said what to do about a task's mails that reached nobody.",
+        "properties": {
+          "is_left_out": {
+            "title": "Is Left Out",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_left_out"
+        ],
+        "title": "TaskUndeliveredAnswered",
         "type": "object"
       }
     },

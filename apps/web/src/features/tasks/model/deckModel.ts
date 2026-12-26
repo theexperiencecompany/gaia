@@ -14,6 +14,8 @@ import {
   canWait,
   decideLabel,
   isLost,
+  isSecondTry,
+  leaveOutLabel,
   watchLabel,
 } from "@/features/tasks/model/askButtons";
 import {
@@ -79,7 +81,9 @@ export function yesOf(
     case "approval":
       if (ticked.length === 0) return undefined;
       return {
-        label: decideLabel("yes", task, ticked.length),
+        label: isSecondTry(task)
+          ? "Send again"
+          : decideLabel("yes", task, ticked.length),
         body: {
           answer: "yes",
           approval_ids: ticked,
@@ -92,6 +96,12 @@ export function yesOf(
       if (ask.is_missed && picked === undefined)
         return { label: ASK_AGAIN, body: { answer: "again" } };
       return picked === undefined ? undefined : saying(picked);
+    case "undelivered": {
+      const [again] = ask.choices;
+      return again === undefined
+        ? undefined
+        : { label: again, body: { answer: "say", words: again } };
+    }
     case "read":
       return { label: "Got it", body: { answer: "yes" } };
     case "connect":
@@ -131,9 +141,13 @@ export function noOf(
     return { label: DROP_IT, body: { answer: "drop" } };
   if (isLost(task)) return { label: STOP_WATCHING, body: { answer: "drop" } };
   if (task.ask.kind === "question" && isYesNo(task)) return saying("No");
+  if (task.ask.kind === "undelivered")
+    return { label: leaveOutLabel(task), body: { answer: "no" } };
   if (task.ask.kind !== "approval" || ticked.length === 0) return undefined;
   return {
-    label: decideLabel("no", task, ticked.length),
+    label: isSecondTry(task)
+      ? leaveOutLabel(task)
+      : decideLabel("no", task, ticked.length),
     body: { answer: "no", approval_ids: ticked },
     undoable: "Left undone",
   };
@@ -170,6 +184,7 @@ export function sayingOf(
   if (asked_back) return undefined;
   if (kind === "question") return { label: "Answer in your own words" };
   if (isLost(task)) return { label: NAME_A_PLACE };
+  if (kind === "undelivered") return { label: "Or give another address" };
   if (kind !== "draft" && (kind !== "approval" || edits.ticked.length === 0))
     return undefined;
   const texts = textsOf(task, edits);

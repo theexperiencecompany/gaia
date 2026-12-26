@@ -110,9 +110,16 @@ def test_everything_a_task_has_is_shown_on_the_users_clock() -> None:
             "id": "r",
             "status": "failed",
             "started_at": NOON,
-            "summary": "No slots yet",
-            "error_message": "The site was down",
-            "is_unseen_failure": True,
+            "summary": "The site was down.",
+        },
+        failure={
+            "run_id": "r",
+            "at": NOON,
+            "why": "The site was down.",
+            "after": "tries_again",
+            "after_at": NOON,
+            "may_be_half_done": False,
+            "is_unseen": True,
         },
         checklist=[{"id": "l", "title": "Photos", "completed": True}],
         related=[{"id": "6812f0b3c9a14e2b7d5a9b02", "title": "Passport"}],
@@ -163,8 +170,12 @@ def test_everything_a_task_has_is_shown_on_the_users_clock() -> None:
         "last_run": {
             "status": "failed",
             "started_at": noon_there,
-            "summary": "No slots yet",
-            "error_message": "The site was down",
+            "summary": "The site was down.",
+        },
+        "did_not_work": {
+            "why": "The site was down.",
+            "after": "tries_again",
+            "after_at": noon_there,
         },
         "folder": FOLDER,
         "details": "Check the site",
@@ -182,7 +193,6 @@ def test_a_subtask_is_a_line_under_its_task() -> None:
         "status": "success",
         "started_at": NOON,
         "summary": "",
-        "is_unseen_failure": False,
     }
     child = _task(title="Photos", assignee="user", state="done", completed_at=NOON, latest_run=run)
     row = {

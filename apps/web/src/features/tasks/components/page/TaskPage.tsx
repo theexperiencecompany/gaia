@@ -1,7 +1,7 @@
 "use client";
 
 import { TextArea } from "@heroui/react";
-import { Comment01Icon, PlayIcon, Tick02Icon } from "@icons";
+import { Comment01Icon, PlayIcon, RefreshIcon, Tick02Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { type ReactNode, useState } from "react";
 
@@ -25,6 +25,7 @@ import TaskNote from "@/features/tasks/components/TaskNote";
 import { TaskOffer } from "@/features/tasks/components/TaskOffer";
 import TaskSubtasks from "@/features/tasks/components/TaskSubtasks";
 import { useAskKeys } from "@/features/tasks/hooks/useAskKeys";
+import { useSeenFailure } from "@/features/tasks/hooks/useSeenFailure";
 import {
   type TaskPageState,
   useTaskPage,
@@ -100,6 +101,8 @@ function MainAction({
       {label}
     </GaiaButton>
   );
+  if (task.failure)
+    return button("Try again", run, <RefreshIcon className="size-4.5" />);
   const play = <PlayIcon className="size-4.5" />;
   if (task.assignee === "you")
     return task.state === "done"
@@ -136,6 +139,7 @@ export function TaskPage({
   const isYours = task.assignee === "you";
   const notes = notesOf(task);
   useAskKeys({ onBack: place.onBack, onNext: place.onNext });
+  useSeenFailure(task);
 
   return (
     <AskFrame

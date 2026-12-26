@@ -96,9 +96,12 @@ _RUN_AFTER = {
 
 def _run(fact: RunNotDone) -> WrittenTell:
     template = text.RUN_FAILED if fact.attempts > 1 else text.RUN_FAILED_ONCE
+    why = f" {fact.why}" if fact.why is not None else ""
     return WrittenTell(
         title=text.RUN_HEADER.format(title=fact.title),
-        message=template.format(title=fact.title, attempts=fact.attempts) + _RUN_AFTER[fact.after],
+        message=template.format(title=fact.title, attempts=fact.attempts)
+        + why
+        + _RUN_AFTER[fact.after],
     )
 
 

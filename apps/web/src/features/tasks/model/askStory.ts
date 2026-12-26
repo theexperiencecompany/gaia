@@ -34,6 +34,7 @@ const DID: Record<Exclude<TaskNeed, "approval">, string> = {
   broken_link: "doesn't know when to start",
   connect: "needs your sign-in",
   reconnect: "needs your sign-in",
+  undelivered: "couldn't deliver this",
 };
 
 function didOf({ ask: { kind, actions } }: AskingTask): string {

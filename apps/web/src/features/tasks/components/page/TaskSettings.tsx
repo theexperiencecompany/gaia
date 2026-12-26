@@ -1,9 +1,11 @@
 "use client";
 
 import { ChipRow } from "@/features/tasks/components/ChipRow";
+import { MetaChip } from "@/features/tasks/components/MetaChip";
 import TaskFacts from "@/features/tasks/components/TaskFacts";
 import TaskMore from "@/features/tasks/components/TaskMore";
 import type { TaskPageState } from "@/features/tasks/hooks/useTaskPage";
+import { failedDay } from "@/features/tasks/model/failureModel";
 
 /** How a task is set, under its title: when it runs, how you hear of it, the apps it uses and the rest, as chips on one line. */
 export function TaskSettings({
@@ -20,6 +22,11 @@ export function TaskSettings({
 }) {
   return (
     <section aria-label="Settings">
+      {task.failure && (
+        <div className="pb-2">
+          <MetaChip tone="danger">{failedDay(task.failure)}</MetaChip>
+        </div>
+      )}
       <ChipRow>
         <TaskFacts
           task={task}

@@ -26,6 +26,7 @@ from sqlalchemy.orm import Mapped
 from app.constants.chat import ConversationSource
 from app.constants.hil import CONNECTED_APP_OWNER, BackgroundOwner
 from app.constants.platform_links import Platform
+from app.constants.tasks import MailTrouble
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, Process, external_id, own_handle, process_id
 from app.db.tables.columns import (
@@ -341,14 +342,59 @@ class ApprovalLedgerRow(Base):
         AwareDateTime(),
         comment="The user answered it on its task: the answer counts from then unless taken back",
     )
+    sent_thread_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
+    undelivered_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), comment="When a mail it was to send is known to have reached nobody"
+    )
+    undelivered_why: Mapped[str | None] = mapped_column(
+        Text, comment="Why that mail reached nobody; NULL when nobody knows"
+    )
+    undelivered_settled_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(),
+        comment="The user left that mail out or said what to do instead, or a later one took its place",
+    )
+    replaces_id: Mapped[str | None] = mapped_column(
+        Text, comment="The approval whose mail reached nobody, which this one sends again"
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference(
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
+        owned_reference(
+            "replaces_id", "approval_ledger", OnDelete.SET_NULL, parent_key="approval_id"
+        ),
         PrimaryKeyConstraint("approval_id"),
         owner_key("approval_id"),
+        one_of("undelivered_why", members(MailTrouble)),
+        CheckConstraint(
+            "undelivered_at IS NOT NULL"
+            " OR (undelivered_why IS NULL AND undelivered_settled_at IS NULL)",
+            name="undelivered_whole",
+        ),
+        CheckConstraint("replaces_id <> approval_id", name="replaces_another"),
+        # A mail that comes back finds what sent it by the thread it went out on.
+        Index(
+            "ix_approval_ledger_user_id_sent_thread_id",
+            "user_id",
+            "sent_thread_id",
+            postgresql_where=sql_text("sent_thread_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_approval_ledger_user_id_undelivered",
+            "user_id",
+            "conversation_id",
+            postgresql_where=sql_text(
+                "undelivered_at IS NOT NULL AND undelivered_settled_at IS NULL"
+            ),
+        ),
+        Index(
+            "ix_approval_ledger_replaces_id_user_id",
+            "replaces_id",
+            "user_id",
+            postgresql_where=sql_text("replaces_id IS NOT NULL"),
+        ),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),
         one_of("owner_run_type", (*get_args(BackgroundOwner), CONNECTED_APP_OWNER)),

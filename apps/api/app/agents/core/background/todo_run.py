@@ -84,6 +84,10 @@ class TodoRunFailedError(RuntimeError):
     """The executor ended a task run in an error, or never finished it."""
 
 
+class TodoRunStuckError(TodoRunFailedError):
+    """The executor stopped getting anywhere, with nothing to show for it."""
+
+
 class ExecutorBusyError(RuntimeError):
     """Another executor run holds the task's chat, so this run never started."""
 
@@ -355,7 +359,7 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
         raise TodoRunFailedError(work.report if work is not None else "its work never finished")
     managed = stalled_report(work.report)
     if managed == "":
-        raise TodoRunFailedError("GAIA got stuck and stopped before it had anything to show")
+        raise TodoRunStuckError("the run stalled with no report")
     return FinishedTodoRun(
         run_id=run.run_id,
         todo_id=run.todo_id,

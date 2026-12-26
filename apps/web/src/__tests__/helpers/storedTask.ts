@@ -48,6 +48,7 @@ export const STORED_TASK: TaskDetailResponse = {
   parent_title: null,
   due_on: null,
   due_time: null,
+  failure: null,
   due_at: null,
   delivery: "now",
   delivery_channel: null,

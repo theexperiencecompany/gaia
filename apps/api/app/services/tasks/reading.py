@@ -10,6 +10,7 @@ from app.constants.tasks import (
     TASK_DONE_PAGE_SIZE,
     TASK_OPEN_MAX,
     TASK_RUNS_PAGE_SIZE,
+    TaskNeed,
     TaskState,
 )
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -26,7 +27,6 @@ from app.memory.user_time import resolve_user_timezone
 from app.models.external_ref_models import ExternalRefSource
 from app.models.task_ask_models import KeptAsk
 from app.models.task_models import (
-    LatestRun,
     TaskDocument,
     TaskParts,
     TaskPast,
@@ -46,12 +46,12 @@ from app.schemas.tasks import (
 )
 from app.services.tasks.asks import asks_of, shown_ask, shown_fix
 from app.services.tasks.errors import task_not_found
+from app.services.tasks.failure import failure_of
 from app.services.tasks.run_steps import steps_of
-from app.services.tasks.state import delivery_of, is_repeating, need_of, state_of
+from app.services.tasks.state import RUNNING, delivery_of, is_repeating, need_of, state_of
 from app.services.tasks.story import pasts_of, story_of
 from app.utils.timezone import Timezone
 
-_FAILED = "failed"
 _WEBHOOK_URL = "{host}/api/v1/webhook/task/{token}"
 _GMAIL_THREAD_URL = "https://mail.google.com/mail/u/0/#all/{thread_id}"
 
@@ -173,6 +173,7 @@ async def _parts(user_id: str, tasks: Sequence[TaskDocument], now: datetime) -> 
         answered=await wait_repository.answered_tasks(user_id)
         | await approval_ledger_repository.answered_tasks(user_id)
         | await task_event_repository.answered_tasks(ids),
+        given_back=await task_event_repository.given_back(ids),
         pasts=await pasts_of(user_id, [task.id for task in tasks if task.id in asks]),
         # A yes is held for less than this and has an undo of its own, so these are GAIA's alone.
         going_out=await task_ask_repository.going_out(user_id, now + SEND_HOLD),
@@ -190,6 +191,10 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
     apps = parts.apps.get(task.id, [])
     ask = parts.asks.get(task.id)
     run = parts.runs.get(task.id)
+    is_at_it = task.id in parts.answered or (run is not None and run.status == RUNNING)
+    if is_at_it and ask is not None and ask.kind is TaskNeed.UNDELIVERED:
+        # GAIA is looking for another address, so it does not ask for one yet.
+        ask = None
     state = state_of(task, triggers, run, ask, now, is_answered=task.id in parts.answered)
     is_put_off = state is TaskState.DONE and task.completed_at is None
     needs = None if is_put_off else need_of(task, triggers, apps, ask, now)
@@ -232,7 +237,10 @@ def _row(task: TaskDocument, parts: TaskParts, now: datetime) -> TaskResponse:
         triggers=[trigger_response(trigger) for trigger in triggers],
         apps=apps,
         progress=parts.progress.get(task.id, TaskProgress()),
-        latest_run=None if run is None else _latest_run(task, run),
+        latest_run=None if run is None else TaskLatestRun(**run.model_dump()),
+        failure=None
+        if state is TaskState.RUNNING
+        else failure_of(task, triggers, run, parts.given_back.get(task.id)),
         run_count=0 if run is None else run.run_count,
     )
 
@@ -241,13 +249,6 @@ def _going_out(ask: KeptAsk | None) -> TaskGoingOut | None:
     if ask is None or ask.draft is None or ask.send_at is None:
         return None
     return TaskGoingOut(to=ask.draft.call_name, body=ask.draft.body, at=ask.send_at)
-
-
-def _latest_run(task: TaskDocument, run: LatestRun) -> TaskLatestRun:
-    return TaskLatestRun(
-        **run.model_dump(),
-        is_unseen_failure=run.status == _FAILED and run.id != task.seen_run_id,
-    )
 
 
 def trigger_response(trigger: TaskTriggerDocument) -> TaskTriggerResponse:

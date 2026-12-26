@@ -482,7 +482,7 @@ def failed_run(world: World, *, started_at: datetime = NOW - timedelta(days=1)) 
             user_id=USER,
             status="failed",
             started_at=started_at,
-            error_message="HubSpot token expired",
+            summary="HubSpot token expired",
         )
     )
 

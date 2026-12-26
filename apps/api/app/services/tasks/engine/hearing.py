@@ -31,6 +31,7 @@ from app.models.trigger_subscription_models import ConditionOperator, Subscripti
 from app.services.analytics_service import capture
 from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.closing import close_if_open
+from app.services.tasks.engine.returning import hear_a_return
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
 from app.services.triggers.trigger_gate import (
     GateBypass,
@@ -52,7 +53,7 @@ _ANYTHING = "*"
 
 
 async def hear(event: AppEvent, now: datetime) -> int:
-    """Offer an event to every trigger that listens for it; return how many acted.
+    """Offer an event to every trigger that listens for it, and to a mail it may bring back; return how many acted.
 
     One trigger that breaks does not keep the event from the others; the failure is raised once
     all have been offered it, so the job tries again, and the key keeps the rest from hearing twice.
@@ -66,7 +67,9 @@ async def hear(event: AppEvent, now: datetime) -> int:
     log.set_ns("task_event", heard_by=len(listening), wanted_by=len(wanted))
     with analytics_context(worker_context(Trigger.INTEGRATION_TRIGGER)):
         results = await asyncio.gather(
-            *(offer(trigger, event, now) for trigger in wanted), return_exceptions=True
+            hear_a_return(event, now),
+            *(offer(trigger, event, now) for trigger in wanted),
+            return_exceptions=True,
         )
     broken = [result for result in results if isinstance(result, Exception)]
     if broken:

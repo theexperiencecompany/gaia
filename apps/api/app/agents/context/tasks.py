@@ -24,6 +24,7 @@ _NEEDS = {
     TaskNeed.RECONNECT: "waits for the user to sign in to an app again",
     TaskNeed.BLIND: "can't see what it watches",
     TaskNeed.BROKEN_LINK: "waits for a task that was deleted",
+    TaskNeed.UNDELIVERED: "a mail of it reached nobody; the user is asked where it should go",
 }
 
 

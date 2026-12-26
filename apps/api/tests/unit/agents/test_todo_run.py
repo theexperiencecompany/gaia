@@ -26,6 +26,7 @@ from app.agents.core.background.todo_run import (
     TodoRunCancelledError,
     TodoRunFailedError,
     TodoRunRequest,
+    TodoRunStuckError,
     _finished_run,
     _todo_run_configurable,
     run_on_executor,
@@ -536,9 +537,8 @@ class TestWhatTheRunsReplySettledTo:
         if managed:
             assert _finished_run(REQUEST, "t1", outcome).result_text == managed
             return
-        with pytest.raises(TodoRunFailedError) as raised:
+        with pytest.raises(TodoRunStuckError):
             _finished_run(REQUEST, "t1", outcome)
-        assert str(raised.value) == "GAIA got stuck and stopped before it had anything to show"
 
     def test_an_urgent_run_is_handed_on_as_urgent(self) -> None:
         urgent = replace(

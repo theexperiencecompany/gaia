@@ -1,15 +1,17 @@
 """Repository for task_events: what reached a task from outside, kept until a run has dealt with it."""
 
 from collections.abc import Collection
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import case, exists, func, null, select, update
+from sqlalchemy import case, exists, func, inspect, null, select, update
 
 from app.db.repositories.postgres_base import ASCENDING, UserScopedPostgresRepository
 from app.db.tables.tasks import TaskEventRow, TaskRow, TaskRunRow
 from app.models.task_models import TaskAnswer, TaskEventDocument, TaskEventUpdate
 from shared.py.ids import new_object_id
 
+#: The columns rows are read by.
+_EVENT = inspect(TaskEventRow).columns
 #: Events no run has taken that go together into the next one.
 _WAITING = (
     TaskEventRow.handled_at.is_(None),
@@ -39,9 +41,19 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
         return await self._rowcount(statement) > 0
 
     async def answer(
-        self, user_id: str, task_id: str, key: str, answer: TaskAnswer, now: datetime
+        self,
+        user_id: str,
+        task_id: str,
+        key: str,
+        answer: TaskAnswer,
+        now: datetime,
+        *,
+        wait: timedelta = timedelta(0),
     ) -> bool:
-        """Keep what the user gave a task; False when this very answer is already kept."""
+        """Keep what the user gave a task; False when this very answer is already kept.
+
+        Its run starts after wait, so what comes in a burst goes on in one.
+        """
         kept = TaskEventDocument(
             id=new_object_id(),
             user_id=user_id,
@@ -49,7 +61,7 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
             event_key=key,
             payload=answer.model_dump(),
             received_at=now,
-            ready_at=now,
+            ready_at=now + wait,
         )
         return await self._rowcount(self._insert_statement(kept).on_conflict_do_nothing()) > 0
 
@@ -92,10 +104,32 @@ class TaskEventRepository(UserScopedPostgresRepository[TaskEventDocument, TaskEv
             select(TaskEventRow.task_id).where(
                 TaskEventRow.task_id.in_(sorted(task_ids)),
                 TaskEventRow.trigger_id.is_(None),
+                TaskEventRow.tries == 0,
                 *_WAITING_ANSWER,
             )
         )
         return {str(task_id) for task_id in answered}
+
+    async def given_back(self, task_ids: Collection[str]) -> dict[str, datetime]:
+        """Return when each of these tasks goes on again with an answer or a change a run failed over."""
+        soonest = func.min(TaskEventRow.ready_at).label("soonest")
+        rows = await self._rows(
+            select(_EVENT.task_id, soonest)
+            .where(
+                TaskEventRow.task_id.in_(sorted(task_ids)), TaskEventRow.tries > 0, *_WAITING_ANSWER
+            )
+            .group_by(TaskEventRow.task_id)
+        )
+        return {str(row[_EVENT.task_id]): row[soonest] for row in rows}
+
+    async def oldest_given_back(self, task_id: str) -> TaskEventDocument | None:
+        """Return the first answer, or change a watch saw, that a run of the task failed over."""
+        return await self._find_one(
+            TaskEventRow.task_id == task_id,
+            TaskEventRow.tries > 0,
+            *_WAITING_ANSWER,
+            sort=[("received_at", ASCENDING), ("id", ASCENDING)],
+        )
 
     async def take_answers(self, event_ids: Collection[str], run_id: str) -> None:
         """Give a run the answers it goes on from. The caller holds the task's lock."""

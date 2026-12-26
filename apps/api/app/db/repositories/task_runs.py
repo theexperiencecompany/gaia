@@ -118,8 +118,10 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
                 TaskRunRow.id,
                 TaskRunRow.status,
                 TaskRunRow.started_at,
+                TaskRunRow.completed_at,
                 TaskRunRow.summary,
-                TaskRunRow.error_message,
+                TaskRunRow.changed_something,
+                TaskRunRow.retry_at,
             )
             .where(*mine)
             .order_by(TaskRunRow.started_at.desc())

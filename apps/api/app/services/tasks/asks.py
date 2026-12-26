@@ -25,8 +25,10 @@ from app.models.task_models import (
 from app.models.wait_models import WaitDocument
 from app.schemas.tasks import TaskAskResponse
 from app.services.conversation.work_log import logged_requests
+from app.services.hil.second_try import name_on
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
 from app.services.tasks.state import longest_blind
+from app.services.tasks.undelivered import asks_about_mails, sent_again
 
 #: What happened and what the user is asked, where only code can know it; {what} is the task, {app} the app it needs.
 _TO_PUT_RIGHT = {
@@ -47,7 +49,7 @@ _AFTER_A_MAIL = "If {name} hasn't answered by {day}, I'll remind you."
 
 
 async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
-    """Return what each task is asking: an approval first, since it is one press away, then a question, then what is ready."""
+    """Return what each task is asking: an approval first, since it is one press away, then a question, then the rest."""
     kept = await task_ask_repository.of_open_tasks(user_id)
     put_off = {id_ for id_, ask in kept.items() if ask.remind_at and ask.remind_at > now}
     asks = {
@@ -57,12 +59,17 @@ async def asks_of(user_id: str, now: datetime) -> dict[str, TaskAsk]:
     }
     for id_, ask in (await task_ask_repository.to_read(user_id, now - READ_WITHIN)).items():
         asks[id_] = _of_result(ask)
+    pending = await approval_ledger_repository.pending_by_task(user_id)
+    undelivered = await asks_about_mails(user_id, pending)
+    asks |= undelivered
     for wait in await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED):
         is_shown = wait.waiter_id not in put_off and not wait.is_answered(now)
         if wait.waiter is not WaiterKind.CHAT and is_shown:
             asks[wait.waiter_id] = _of_question(wait, kept.get(wait.waiter_id), now)
-    for task_id, approvals in (await approval_ledger_repository.pending_by_task(user_id)).items():
-        asks[task_id] = await _of_approvals(task_id, approvals)
+    for task_id, approvals in pending.items():
+        ask = await _of_approvals(task_id, approvals)
+        mails = undelivered.get(task_id)
+        asks[task_id] = ask if mails is None else sent_again(ask, mails)
     return asks
 
 
@@ -100,6 +107,7 @@ def _action(row: ApprovalLedgerDocument, asked: ApprovalRequested | None) -> Ask
         id=row.approval_id,
         headline=row.summary,
         app=acts_in,
+        name=name_on(said),
         to=said.to,
         about=said.about,
         details=said.details,
@@ -271,7 +279,7 @@ def shown_ask(task: TaskDocument, ask: TaskAsk, zone: tzinfo, now: datetime) -> 
 def _group_of(task: TaskDocument, ask: TaskAsk) -> AskGroup:
     if ask.is_missed:
         return AskGroup.MISSED
-    if ask.kind is TaskNeed.CONNECT:
+    if ask.kind in (TaskNeed.CONNECT, TaskNeed.UNDELIVERED):
         return AskGroup.FIX
     if ask.kind is TaskNeed.READ:
         return AskGroup.LOOK

@@ -31,7 +31,8 @@ TASK_ID_LINE = "This task's id: {task_id}."
 # How every run of a task ends: what it leaves the next one is its record, never a file.
 _END_WITH_A_RECORD = (
     "No action takes `then` here. End this run with finish_task alone, its record filled in: GAIA "
-    "keeps the task's notes from it, so never write canvas.md or activity.md for that."
+    "keeps the task's notes from it, so never write canvas.md or activity.md for that. When an app "
+    "or a page kept you from the work itself, the record says failed, with why."
 )
 _ONLY_THE_USER_CAN = (
     "When only the user can clear what stops it (an app to connect, a page or database to share, "
@@ -46,8 +47,8 @@ TASK_REARM_BRIEF = (
     "WHY YOU WOKE: {why}\n"
     f"{_END_WITH_A_RECORD} Nothing else will wake this task again, so check the canvas's Done "
     "when against its Evidence and say one of these: done, with the proof, when it is met or no "
-    "longer worth doing; or check_again ('3d' works) with waits_on and waiting_for when it is "
-    f"still open. {_ONLY_THE_USER_CAN}"
+    "longer worth doing; check_again ('3d' works) with waits_on and waiting_for when it is "
+    f"still open; or failed. {_ONLY_THE_USER_CAN}"
 )
 
 # Ends a run of a task that listens for more until some run finishes it.

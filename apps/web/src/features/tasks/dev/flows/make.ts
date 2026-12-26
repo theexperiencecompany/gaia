@@ -28,6 +28,7 @@ const GROUPS: Record<TaskNeed, TaskAskResponse["group"]> = {
   broken_link: "fix",
   connect: "fix",
   reconnect: "fix",
+  undelivered: "fix",
 };
 
 type Asked = Partial<Omit<TaskAskResponse, "kind" | "id">> &
@@ -63,6 +64,7 @@ export function asks(
       id: nextId("ask"),
       is_missed: false,
       mail: null,
+      mails: [],
       options: [],
       problem: null,
       result: null,
@@ -90,6 +92,7 @@ export const plain = (
   due_at: null,
   due_on: null,
   due_time: null,
+  failure: null,
   flags: [],
   going_out: null,
   icon: null,
@@ -197,6 +200,7 @@ export const email = (to: string, about: string, body: string): AskAction => ({
   id: nextId("action"),
   app: "gmail",
   headline: `Email ${to} about “${about}”`,
+  name: /^Hi (\w+),/.exec(body)?.[1] ?? null,
   to,
   about,
   details: [
@@ -219,6 +223,7 @@ export const action = (
   id: nextId("action"),
   app,
   headline,
+  name: null,
   to: null,
   about: null,
   details: [

@@ -160,6 +160,7 @@ export type ServerEventName =
   | "task:deleted"
   | "task:finished"
   | "task:inbox_desk_provisioned"
+  | "task:mail_returned"
   | "task:published"
   | "task:ran"
   | "task:reminder_rang"
@@ -168,6 +169,7 @@ export type ServerEventName =
   | "task:result_read"
   | "task:template_copied"
   | "task:trigger_fired"
+  | "task:undelivered_answered"
   | "task:unpublished"
   | "task:updated"
   | "tool:execute_failed"
@@ -1702,6 +1704,12 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
   };
+  "task:mail_returned": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "why": string;
+  };
   "task:published": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1756,6 +1764,12 @@ export interface EventProperties {
     "action": string;
     "condition_count": number;
     "final_fire": boolean;
+  };
+  "task:undelivered_answered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "is_left_out": boolean;
   };
   "task:unpublished": {
     "actor": "user" | "staff" | "agent";

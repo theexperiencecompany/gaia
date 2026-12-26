@@ -126,7 +126,14 @@ export function DeckCard({
       transition={{ duration: 0.45, ease: EASE_OUT }}
       className="absolute inset-0 touch-pan-y overflow-hidden rounded-3xl bg-panel select-none [&_textarea]:select-text"
     >
-      <DeckCardBody task={task} card={card} />
+      <DeckCardBody
+        task={task}
+        card={card}
+        // With only words to say yes in, the foot of the card has no room for a no.
+        onLeaveOut={
+          card.no && !card.yes ? () => onThrow("later", card.no) : undefined
+        }
+      />
       <m.span
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-page"

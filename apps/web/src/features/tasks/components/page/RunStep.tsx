@@ -2,7 +2,7 @@
 
 import { AlertCircleIcon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
@@ -19,16 +19,26 @@ function toldBy({ summary }: TaskRun): { line: string; rest: string } {
 }
 
 /** One time GAIA worked on a task: what came of it in a line, and what it did behind it. */
-export function RunStep({ run }: { run: TaskRun }) {
+export function RunStep({
+  run,
+  isLast = false,
+  children,
+}: {
+  run: TaskRun;
+  /** Where the task stands now, so its story ends here. */
+  isLast?: boolean;
+  /** What follows from it. */
+  children?: ReactNode;
+}) {
   const [isOpen, setIsOpen] = useState(false);
-  const hasFailed = run.outcome === "failed";
   const { line, rest } = toldBy(run);
-  const hasMore = Boolean(rest || run.error || run.trace.length > 0);
+  const hasMore = Boolean(rest || run.trace.length > 0);
   return (
     <StoryLine
+      isLast={isLast}
       mark={
-        hasFailed ? (
-          <AlertCircleIcon className="size-4 text-danger" />
+        run.outcome === "failed" ? (
+          <AlertCircleIcon className="size-5 text-danger" />
         ) : (
           <span className="size-2 rounded-full bg-ink-faint" />
         )
@@ -49,11 +59,13 @@ export function RunStep({ run }: { run: TaskRun }) {
               })}
             >
               {rest && <RichContentRenderer content={rest} />}
-              {run.error && <p className="text-danger">{run.error}</p>}
               {run.trace.length > 0 && (
                 <ol
                   aria-label="What GAIA did"
-                  className="space-y-1.5 border-t border-line pt-3"
+                  className={cn(
+                    "space-y-1.5",
+                    rest && "border-t border-line pt-3",
+                  )}
                 >
                   {run.trace.map((call) => (
                     <li
@@ -75,10 +87,9 @@ export function RunStep({ run }: { run: TaskRun }) {
           )
         }
       >
-        <span className={hasFailed ? "text-danger" : "text-ink-muted"}>
-          {line}
-        </span>
+        <span className={isLast ? "text-ink" : "text-ink-muted"}>{line}</span>
       </StoryHeader>
+      {children}
     </StoryLine>
   );
 }

@@ -13,6 +13,7 @@ import { StoryLine } from "@/features/tasks/components/asks/StoryLine";
 import { RunStep } from "@/features/tasks/components/page/RunStep";
 import TaskNote from "@/features/tasks/components/TaskNote";
 import { useTaskRuns } from "@/features/tasks/hooks/useTasks";
+import { runOf, whatIsNext } from "@/features/tasks/model/failureModel";
 import { standingOf } from "@/features/tasks/model/statusModel";
 import type { Task } from "@/features/tasks/model/taskModel.types";
 
@@ -38,13 +39,14 @@ export function TaskStory({
   const [isAll, setIsAll] = useState(false);
   const { runs, hasNextPage, fetchNextPage } = useTaskRuns(
     task.id,
-    Boolean(task.latestRun),
+    task.runCount > 0,
   );
   const over = runs.filter(({ outcome }) => outcome !== "running");
   // The newest comes first from the server; a story is read the other way round.
   const shown = (isAll ? over : over.slice(0, RECENT_RUNS)).toReversed();
   const isMore = isAll ? hasNextPage : over.length > RECENT_RUNS || hasNextPage;
   const { who, did } = beganBy(task);
+  const { failure } = task;
   const now = standingOf(task);
   return (
     <ol>
@@ -90,28 +92,42 @@ export function TaskStory({
           </GaiaButton>
         </StoryLine>
       )}
-      {shown.map((run) => (
-        <RunStep key={run.id} run={run} />
-      ))}
-      <StoryLine
-        isLast
-        mark={
-          task.state === "running" ? (
-            <Spinner size="sm" />
-          ) : (
-            <AppMark id="gaia" size={32} />
-          )
-        }
-      >
-        <p className="py-1">
-          <span className="mr-1 font-medium text-ink">GAIA</span>{" "}
-          <span className="text-ink-body">{now.text}</span>
-          {now.detail && (
-            <span className="ml-2 text-ink-muted">{now.detail}</span>
-          )}
-        </p>
-        <div className="mt-2 space-y-3 empty:hidden">{children}</div>
-      </StoryLine>
+      {shown
+        .filter(({ id }) => id !== failure?.run_id)
+        .map((run) => (
+          <RunStep key={run.id} run={run} />
+        ))}
+      {failure ? (
+        <RunStep
+          isLast
+          run={runs.find(({ id }) => id === failure.run_id) ?? runOf(failure)}
+        >
+          <p className={surfaceVariants({ className: "mt-2 text-ink-body" })}>
+            {whatIsNext(failure)}
+          </p>
+          <div className="mt-3 space-y-3 empty:hidden">{children}</div>
+        </RunStep>
+      ) : (
+        <StoryLine
+          isLast
+          mark={
+            task.state === "running" ? (
+              <Spinner size="sm" />
+            ) : (
+              <AppMark id="gaia" size={32} />
+            )
+          }
+        >
+          <p className="py-1">
+            <span className="mr-1 font-medium text-ink">GAIA</span>{" "}
+            <span className="text-ink-body">{now.text}</span>
+            {now.detail && (
+              <span className="ml-2 text-ink-muted">{now.detail}</span>
+            )}
+          </p>
+          <div className="mt-2 space-y-3 empty:hidden">{children}</div>
+        </StoryLine>
+      )}
     </ol>
   );
 }
