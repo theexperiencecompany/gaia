@@ -158,12 +158,15 @@ def test_messages_the_provider_tells_apart_never_share_a_fingerprint() -> None:
 def test_openings_end_breakpoints_as_production_places_them(openings: int, cached: int) -> None:
     """A run that shares the openings but not what follows reads up to the last breakpoint, two at most."""
     static = _message(1, 4350, Kind.SYSTEM)
+    # A request keeps every app guide but only the latest block about the user.
+    slots = [PromptSlot.APP_GUIDE] * (openings - 1) + [PromptSlot.DYNAMIC_STABLE]
     shared = [
-        _message(10 + n, 4350, Kind.SYSTEM).model_copy(update={"slot": PromptSlot.DYNAMIC_STABLE})
-        for n in range(openings)
+        _message(10 + n, 4350, Kind.SYSTEM).model_copy(update={"slot": slot})
+        for n, slot in enumerate(slots)
     ]
+    # No unseen head: each cached token below is one of the 1000-token messages above.
     asked = [
-        [static, *shared, _message(n, 435), _message(n + 1, 435, Kind.AI, _call(n, 5000))]
+        [static, *shared, _message(n, 435), _message(n + 1, 435, Kind.AI, _call(n, 0))]
         for n in (20, 40)
     ]
 
