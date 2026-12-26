@@ -176,6 +176,38 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
             DetailField("Where", (f"{_EVENTS}location",)),
         ),
     ),
+    "GOOGLECALENDAR_CUSTOM_PATCH_EVENT": ToolDescription(
+        "Change a calendar event",
+        ("change an event in your calendar", " to {title}", " at {place}"),
+        (
+            DetailField("New title", ("summary",), DetailRole.TITLE),
+            DetailField("Where", ("location",), DetailRole.PLACE),
+            DetailField("Guests", ("attendees",)),
+            DetailField("Starts", ("start_datetime",)),
+            DetailField("Ends", ("end_datetime",)),
+            DetailField("Mail to guests", ("send_updates",)),
+            DetailField("Notes", ("description",), DetailRole.CONTENT),
+        ),
+    ),
+    "GOOGLECALENDAR_CUSTOM_ADD_RECURRENCE": ToolDescription(
+        "Make a calendar event repeat",
+        ("make an event in your calendar repeat", " until {when}"),
+        (
+            DetailField("Until", ("until_date",), DetailRole.WHEN),
+            DetailField("How often", ("frequency",)),
+            DetailField("Every", ("interval",)),
+            DetailField("Days", ("by_day",)),
+            DetailField("Times", ("count",)),
+        ),
+    ),
+    "GOOGLEDOCS_CUSTOM_DELETE_DOC": ToolDescription(
+        "Permanently delete a Google document", ("permanently delete a Google document",)
+    ),
+    "LINKEDIN_CUSTOM_ADD_COMMENT": ToolDescription(
+        "Comment on a LinkedIn post",
+        ("comment on a LinkedIn post",),
+        (DetailField("Comment", ("comment_text",), DetailRole.CONTENT),),
+    ),
     "GOOGLECALENDAR_DELETE_EVENT": ToolDescription(
         "Delete a calendar event", ("delete an event from your calendar",)
     ),
@@ -249,7 +281,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
 
 # Argument keys a tool with no entry names in its sentence, first match wins.
 HIL_FALLBACK_TITLE_KEYS = ("title", "name", "summary", "subject")
-# Detail lines a card or prompt shows at most.
+# Detail lines shown at most for a tool with no entry, whose arguments nobody chose from.
 HIL_DESCRIPTION_MAX_DETAILS = 3
 # A plain value (an address, a title) is cut here.
 HIL_DESCRIPTION_VALUE_CHARS = 80
