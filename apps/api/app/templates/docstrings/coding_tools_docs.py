@@ -13,7 +13,7 @@ Code mode (batch calls in one script to save context): `from gaia import execute
 Sandbox runs (`run_todo_id`): launches detached coding agent (Claude Code/OpenCode) subscribed to that todo. Read `gaia-delegate-long-work` + agent skill first; disabled flag/unknown todo fails loudly.
 Returns `exit_code`, stdout, stderr (capped ~20 KB; full log `/workspace/.gaia/runs/{run_id}.log`), or `{pid, log_path}` if `background=True`."""
 
-READ_TOOL = """Read a workspace file with line numbers (relative to session root or absolute). Images (png/jpg/jpeg/webp/gif) return as image/description (`offset`/`limit` ignored). `offset`: 1-indexed start (0=start); `limit`: max lines (default 2000)."""
+READ_TOOL = """Read a workspace file with line numbers (relative to session root or absolute). Images (png/jpg/jpeg/webp/gif) return as image/description (`offset`/`limit` ignored). `offset`: 1-indexed start (0=start); `limit`: max lines (default 400)."""
 
 WRITE_TOOL = """Write full content to a workspace file, overwriting if present and creating parent dirs. Refuses outside workspace and `./user-uploaded/` (read-only). Use `edit` for partial changes. Files under `./artifacts/` surface in chat (HTML/MD/images inline, else download)."""
 
