@@ -6,6 +6,12 @@ import hashlib
 import json
 import os
 
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
 from app.agents.context.slots import slot_of
 from app.config.settings import settings
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
@@ -13,11 +19,6 @@ from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.graphs import GraphName
 from app.db.postgresql import create_postgres_engine
 from app.db.tables.usage import LLMCallRow
-from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
-from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from langgraph.graph.message import REMOVE_ALL_MESSAGES
-from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncConnection
 
 from .shapes import Call, Kind, Message, Run
 
@@ -133,7 +134,9 @@ async def export_runs(days: int, limit: int) -> list[Run]:
         async with engine.connect() as raw:
             conn = await raw.execution_options(postgresql_readonly=True)
             async with conn.begin():
-                await conn.execute(select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True)))
+                await conn.execute(
+                    select(func.set_config("statement_timeout", STATEMENT_TIMEOUT, True))
+                )
                 for agent in _THREAD_COLUMNS:
                     for thread in await _threads(conn, agent, since, limit):
                         bills = await _bills(conn, agent, thread, since)

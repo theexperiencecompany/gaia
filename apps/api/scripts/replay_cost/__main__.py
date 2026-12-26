@@ -82,7 +82,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser("export", help="write the shapes of recent runs as JSON")
     export.add_argument("--days", type=int, default=DEFAULT_DAYS)
-    export.add_argument("--limit", type=int, default=DEFAULT_THREADS_PER_AGENT, help="threads per agent")
+    export.add_argument(
+        "--limit", type=int, default=DEFAULT_THREADS_PER_AGENT, help="threads per agent"
+    )
     export.add_argument("--out", type=Path, help="default: stdout")
     price = commands.add_parser("price", help="replay an export and price changes against it")
     price.add_argument("file", type=Path)

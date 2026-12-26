@@ -6,9 +6,10 @@ No field can hold text: every string is an enum, a hex digest or a model id patt
 from enum import StrEnum
 from typing import Annotated
 
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
+
 from app.agents.context.slots import PromptSlot
 from app.constants.graphs import GraphName
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter
 
 Fingerprint = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")]
 ModelId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9@~./:_-]{1,100}$")]
@@ -46,7 +47,9 @@ class Message(_Shape):
 
     kind: Kind
     id: Fingerprint = Field(description="Salted digest of the message id")
-    slot: PromptSlot | None = Field(None, description="Where it sits in a request; None on a removal")
+    slot: PromptSlot | None = Field(
+        None, description="Where it sits in a request; None on a removal"
+    )
     chars: int = Field(0, description="Length of its text and tool call arguments")
     fingerprint: Fingerprint | None = Field(None, description="Salted digest of that text")
     kept_whole: bool = Field(False, description="A tool result the model needs in full")

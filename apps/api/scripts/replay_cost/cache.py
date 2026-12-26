@@ -38,7 +38,9 @@ class PrefixCache:
     def __init__(self) -> None:
         self._kept: dict[int, _Kept] = {}
 
-    def send(self, root: tuple[str, int], head_tokens: float, blocks: Sequence[Block], at: float) -> Read:
+    def send(
+        self, root: tuple[str, int], head_tokens: float, blocks: Sequence[Block], at: float
+    ) -> Read:
         """Read the longest live prefix of a request sent at time at, then keep its breakpoints."""
         prefix = hash(root)
         total, cached, long_end = head_tokens, 0.0, 0.0
@@ -52,7 +54,9 @@ class PrefixCache:
             elif block.lifetime_seconds == STATIC_LIFETIME_SECONDS:
                 long_end = total
             # The provider also keeps the request as a whole.
-            lifetime = block.lifetime_seconds or (LIFETIME_SECONDS if index == len(blocks) - 1 else None)
+            lifetime = block.lifetime_seconds or (
+                LIFETIME_SECONDS if index == len(blocks) - 1 else None
+            )
             if lifetime is not None and (kept is None or at + lifetime > kept.expires_at):
                 self._kept[prefix] = _Kept(at + lifetime, lifetime)
         return Read(total, cached, max(0.0, long_end - cached))
