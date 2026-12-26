@@ -142,7 +142,7 @@ const setTheme = (page, theme) => timed("theme", async () => {
   const follows = () => page.evaluate((t) => document.documentElement.classList.contains(t) || !/\b(dark|light)\b/.test(document.documentElement.className), theme);
   for (let i = 0; i < 20 && !(await follows()); i += 1) await page.waitForTimeout(50);
   // A page outside the app's layout reads the theme once, as it boots.
-  if (!(await follows())) { await page.reload({ waitUntil: "domcontentloaded" }); await settle(page); }
+  if (!(await follows())) { await page.reload({ waitUntil: "domcontentloaded" }); await arrive(page); }
   if (!(await follows())) throw new Error(`does not follow the ${theme} theme`);
   await redraw(page);
 });
@@ -194,8 +194,8 @@ const left = async (page) => {
   return !page.isClosed() && hasLeft(page);
 };
 
-async function record(page, target, state, scope, how) {
-  for (const theme of THEMES) {
+async function record(page, target, state, { scope, how, themes = THEMES } = {}) {
+  for (const theme of themes) {
     if (hasLeft(page)) return;
     await setTheme(page, theme);
     const { file, findings } = await look(page, theme, scope, how);
@@ -205,14 +205,14 @@ async function record(page, target, state, scope, how) {
   }
 }
 
-/** Forces :hover, and React Aria's data-hovered, on every control at once. */
-async function hoverAll(page, on) {
+/** Forces :hover on every control at once, until the session it returns is detached. */
+async function hoverAll(page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("DOM.enable");
   await cdp.send("CSS.enable");
   const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
   const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "a,button,[role=button],[role=option],[role=menuitem],[role=tab],.group,.cursor-pointer" });
-  await Promise.all(nodeIds.map((nodeId) => cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: on ? ["hover"] : [] }).catch(() => {})));
+  await Promise.all(nodeIds.map((nodeId) => cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: ["hover"] }).catch(() => {})));
   return cdp;
 }
 
@@ -248,7 +248,13 @@ async function open(page, target) {
   const res = await timed("load", () => page.goto(BASE + target.url, { waitUntil: "domcontentloaded", timeout: 45_000 }));
   if ((res?.status() ?? 0) >= 400) throw new Error(`HTTP ${res.status()}`);
   await page.addStyleTag({ content: "nextjs-portal,[data-theme-tweaker]{display:none!important}" });
-  const ready = READY.find((r) => r.page.test(target.url));
+  await arrive(page);
+}
+
+/** The page shows what it is judged on, after a load or a reload. */
+async function arrive(page) {
+  const { pathname } = new URL(page.url());
+  const ready = READY.find((r) => r.page.test(pathname));
   if (ready) await timed("ready", () => page.locator(ready.selector).first().waitFor({ timeout: 20_000 }));
   await settle(page);
   await finish(page);
@@ -269,16 +275,21 @@ async function openable(page, target) {
 }
 
 async function visit(page, target) {
+  // Dark first, so the one switch ends in light, where menus open: a sign-in page loads anew on each.
+  await page.emulateMedia({ colorScheme: "dark" });
   await open(page, target);
+  // An address may lead to another (a workflow's opens the list with its window up).
+  const home = new URL(page.url()).pathname;
   await grow(page, SIZES[target.size]);
   await settle(page, 6000);
   await grow(page, SIZES[target.size]);
   await finish(page);
-  await record(page, target, "page");
-  // A finger does not hover.
-  if (target.size === "desktop") {
-    const cdp = await timed("hover", () => hoverAll(page, true));
-    await record(page, target, "everything hovered", undefined, { hovered: true });
+  for (const theme of THEMES.toReversed()) {
+    await record(page, target, "page", { themes: [theme] });
+    // A finger does not hover.
+    if (target.size !== "desktop" || hasLeft(page)) continue;
+    const cdp = await timed("hover", () => hoverAll(page));
+    await record(page, target, "everything hovered", { how: { hovered: true }, themes: [theme] });
     await cdp.detach();
   }
   await page.setViewportSize(SIZES[target.size]);
@@ -293,7 +304,7 @@ async function visit(page, target) {
   }, [FOLDS, BARS]);
   if (folds) {
     await settle(page, 2500);
-    if (new URL(page.url()).pathname === new URL(BASE + target.url).pathname) {
+    if (new URL(page.url()).pathname === home) {
       await grow(page, SIZES[target.size]);
       await finish(page);
       await record(page, target, "everything unfolded");
@@ -311,7 +322,7 @@ async function visit(page, target) {
     const state = `open "${label || "unnamed"}"`;
     try {
       // A click may lead away, and Escape closes a page that is itself a window.
-      if (new URL(page.url()).pathname !== new URL(BASE + target.url).pathname) await reopen();
+      if (new URL(page.url()).pathname !== home) await reopen();
       // Mounted in light, as a third-party part that reads the theme once would be.
       await setTheme(page, "light");
       const mark = () => page.locator(`[data-review-trigger="${n}"]`);
@@ -322,9 +333,9 @@ async function visit(page, target) {
       await trigger.click({ timeout: 2000 }).catch(() => trigger.press("Enter", { timeout: 2000 }));
       await settle(page, 2500);
       await finish(page);
-      if (new URL(page.url()).pathname !== new URL(BASE + target.url).pathname) continue;
+      if (new URL(page.url()).pathname !== home) continue;
       const isOverlay = await page.evaluate((selector) => [...document.querySelectorAll(selector)].some((e) => e.checkVisibility({ visibilityProperty: true })), OVERLAY_SELECTOR);
-      await record(page, target, state, isOverlay ? OVERLAY_SELECTOR : undefined);
+      await record(page, target, state, { scope: isOverlay ? OVERLAY_SELECTOR : undefined });
       await page.keyboard.press("Escape");
       await page.waitForTimeout(60);
     } catch (e) {

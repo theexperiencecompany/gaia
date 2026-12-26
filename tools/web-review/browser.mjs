@@ -46,18 +46,19 @@ function initScript({ css }) {
   };
   // What draws on every frame (the sign-in card's glass, GAIA) can be held still. A runner has no
   // graphics card, so one such page left drawing slows every other, and moves under the camera.
-  const [ask, cancel] = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)];
+  const ask = window.requestAnimationFrame.bind(window);
   const [asked, waiting] = [new Map(), new Map()];
   let id = 0;
   let isHeld = false;
-  const request = (n, draw) => (isHeld ? waiting.set(n, draw) : asked.set(n, ask((time) => { asked.delete(n); draw(time); })));
+  // Ten frames a second: motion here goes by the clock, so it ends when it would have.
+  const request = (n, draw) => (isHeld ? waiting.set(n, draw) : asked.set(n, setTimeout(() => ask((time) => { if (asked.delete(n)) draw(time); }), 100)));
   window.requestAnimationFrame = (draw) => { id += 1; request(id, draw); return id; };
-  window.cancelAnimationFrame = (n) => { waiting.delete(n); cancel(asked.get(n)); asked.delete(n); };
+  window.cancelAnimationFrame = (n) => { waiting.delete(n); clearTimeout(asked.get(n)); asked.delete(n); };
   window.reviewFrames = {
     hold: () => { isHeld = true; },
     run: () => { isHeld = false; const drawn = [...waiting]; waiting.clear(); for (const [n, draw] of drawn) request(n, draw); },
-    /** Two frames drawn: what just changed is on screen. */
-    drawn: () => new Promise((done) => ask(() => ask(done))),
+    /** What just changed is on screen: the frames asked for are drawn, and one after them. */
+    drawn: () => new Promise((done) => setTimeout(() => ask(() => ask(done)), asked.size ? 100 : 0)),
   };
   const add = () => {
     const el = document.createElement("style");
