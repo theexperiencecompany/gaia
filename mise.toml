@@ -509,7 +509,7 @@ description = "Hold every catalog connector (or the ones named: `mise connectors
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.conformance"
 
 [tasks."connectors:lock"]
-description = "Freeze every catalog npm and pip package's dependency tree with integrity hashes (npm package-lock.json, uv hashed requirements) into app/config/connector_catalog/locks: `mise connectors:lock [package names...]`. Re-run it whenever a catalog pin changes; the lock test fails until you do. Not a CI lane"
+description = "Freeze every catalog pip package's dependency tree with integrity hashes (uv hashed requirements) into app/config/connector_catalog/locks: `mise connectors:lock [package names...]`. Re-run it whenever a catalog pin changes; the lock test fails until you do. Not a CI lane"
 run = "cd apps/api && LOG_LEVEL=ERROR uv run --group backend python -m scripts.connectors.lock {{arg(name=\"names\", var=true, default=\"\")}}"
 
 [tasks."connectors:benchmark"]

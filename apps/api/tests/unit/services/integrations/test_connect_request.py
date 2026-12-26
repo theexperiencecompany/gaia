@@ -1115,7 +1115,7 @@ class TestOneCardPerProvider:
 
     @pytest.mark.parametrize(
         ("first", "second"),
-        [("github", "github-cli"), ("github-cli", "github"), ("resend-api", "resend-sdk")],
+        [("github", "github-cli"), ("github-cli", "github")],
     )
     async def test_a_second_integration_for_the_same_provider_shows_no_second_card(
         self, first: str, second: str
@@ -1154,16 +1154,14 @@ class TestOneCardPerProvider:
         ("asked_for", "request_text", "shown"),
         [
             ("github", "Connect the GitHub CLI and list my repos", "github-cli"),
-            ("stripe-sdk", "Connect Stripe and show my balance", "stripe-cli"),
             ("github", "Connect GitHub and list my repos", "github"),
-            ("stripe-cli", "Connect Stripe and show my balance", "stripe-cli"),
-            ("stripe-cli", "Connect the Stripe Python SDK", "stripe-sdk"),
+            ("github-cli", "Connect GitHub and list my repos", "github"),
         ],
     )
     async def test_the_card_follows_the_users_words_not_the_id_the_agent_guessed(
         self, asked_for: str, request_text: str, shown: str
     ) -> None:
-        """Regression: activate_integration('github') and ('stripe-sdk') showed the wrong card."""
+        """Regression: activate_integration('github') showed the wrong card."""
         run_ids = {**CHAT_RUN, "user_request": request_text}
         with self._run_blocks(), _graph_run("ui", run_ids=run_ids) as writer:
             await request_integration_connection(asked_for, asked_for, _USER)

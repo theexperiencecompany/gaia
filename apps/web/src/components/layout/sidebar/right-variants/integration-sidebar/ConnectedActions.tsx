@@ -8,10 +8,8 @@ import {
   Share08Icon,
 } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
-import {
-  GaiaButton,
-  type GaiaButtonVariant,
-} from "@/components/shared/GaiaButton";
+import type { GaiaButtonVariant } from "@/components/shared/buttonVariants.types";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useIntegrationOwnership } from "@/features/integrations/hooks/useIntegrationOwnership";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";

@@ -71,8 +71,8 @@ def test_the_surface_named_by_more_words_ranks_first() -> None:
 def test_with_nothing_named_a_cli_that_signs_in_outranks_a_key_only_surface() -> None:
     words = request_words("something unrelated")
 
-    assert surface_rank("stripe-cli", "Stripe CLI", words) < surface_rank(
-        "stripe-sdk", "Stripe Python SDK", words
+    assert surface_rank("doppler-cli", "Doppler CLI", words) < surface_rank(
+        "aws-cli", "AWS CLI", words
     )
 
 
@@ -80,9 +80,8 @@ def test_with_nothing_named_a_cli_that_signs_in_outranks_a_key_only_surface() ->
     ("asked_for", "request_text", "better"),
     [
         ("github", "Connect the GitHub CLI", "github-cli"),
-        ("stripe-sdk", "Connect Stripe", "stripe-cli"),
         ("github", "Connect GitHub", None),
-        ("stripe-cli", "Connect the Stripe Python SDK", "stripe-sdk"),
+        ("github-cli", "Connect GitHub", "github"),
         ("github", None, None),
     ],
 )
@@ -133,8 +132,8 @@ def test_a_surface_that_is_not_available_is_never_preferred(
     ("word", "ids"),
     [
         ("AWS", ["aws-cli"]),
-        ("amazonaws", ["aws-cli", "boto3"]),
-        ("vercel", ["vercel-cli"]),
+        ("amazonaws", ["aws-cli"]),
+        ("doppler", ["doppler-cli"]),
         ("flyio", ["flyctl"]),
         ("Fly.io", ["flyctl"]),
         ("com", []),
@@ -151,13 +150,11 @@ def test_a_guessed_name_finds_the_catalog_connectors_by_id_or_provider(
     [
         ("openai", "openai-api"),
         ("amazonaws", "aws-cli"),
-        ("vercel", "vercel-cli"),
+        ("doppler", "doppler-cli"),
         ("nothing", None),
     ],
 )
-def test_a_providers_bare_name_means_its_cli_or_api_never_its_sdk(
-    word: str, resolved: str | None
-) -> None:
+def test_a_providers_bare_name_means_its_one_connector(word: str, resolved: str | None) -> None:
     found = resolve_catalog_connector(word)
     assert (found.id if found else None) == resolved
 

@@ -1,7 +1,4 @@
-import type {
-  ConnectIntegrationRequest,
-  SuggestedIntegrationCard,
-} from "@gaia/shared/api/generated";
+import type { SuggestedIntegrationCard } from "@gaia/shared/api/generated";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { toast } from "sonner-native";
@@ -26,17 +23,7 @@ export function useIntegrationPages() {
 }
 
 /** Connect an integration for a card that shows the progress and outcome itself. */
-export function useConnectIntegration() {
-  const { connectIntegration } = useIntegrations();
-  return (
-    id: string,
-    { connector_fields, account_id }: Partial<ConnectIntegrationRequest>,
-  ) =>
-    connectIntegration(id, {
-      connectorFields: connector_fields ?? undefined,
-      accountId: account_id ?? undefined,
-    });
-}
+export const useConnectIntegration = () => useIntegrations().connectIntegration;
 
 /** Read the user's integrations again. */
 export const useRefreshIntegrations = () => useIntegrations().refetch;

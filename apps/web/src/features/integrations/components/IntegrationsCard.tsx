@@ -2,6 +2,7 @@ import type { Key } from "@heroui/react";
 import { Accordion, Tooltip } from "@heroui/react";
 import { Add01Icon, ConnectIcon, RedoIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { byConnectionStateThenName } from "@shared/integrations";
 import { CONNECT_ACTION_LABEL } from "@shared/utils";
 import type React from "react";
 import type { ReactNode } from "react";
@@ -12,7 +13,6 @@ import { InstanceSetupNotice } from "@/features/integrations/components/Instance
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
-import { byConnectionStateThenName } from "@/features/integrations/utils/catalog";
 import { useRouter } from "@/i18n/navigation";
 import { useIntegrationsAccordion } from "@/stores/uiStore";
 
@@ -75,7 +75,7 @@ const IntegrationItem: React.FC<{
         <Tooltip>
           <GaiaButton
             size="sm"
-            variant="secondary"
+            variant="default-soft"
             isIconOnly
             aria-label={actionLabel}
             onPress={handleConnectClick}

@@ -5,7 +5,6 @@ stripe SDK meet one Stripe. KEYS holds the one valid secret each provider accept
 """
 
 from collections.abc import Callable
-import json
 import os
 from pathlib import Path
 import time
@@ -16,15 +15,10 @@ from sim import Json, Request, Response, Route, Service, bearer, header, ok
 
 KEYS: dict[str, str] = {
     "github": "ghp_simtoken0123456789abcdefghijklmnopqr",
-    "stripe": "sk_" + "test_simkey0123456789abcdefgh",
-    "vercel": "sim_vercel_0123456789abcdefgh",
     "cloudflare": "sim_cf_0123456789abcdefghijklmnop",
     "fly": "sim_fly_0123456789abcdefghijkl",
-    "supabase": "sbp_" + "0123456789abcdef0123456789abcdef01234567",
     "aws": "AKIASIMKEY0123456789",
     "doppler": "dp.pt.simdoppler0123456789abcdefghijklmn",
-    "railway": "sim-railway-0123456789abcdefghij",
-    "heroku": "HRKU-sim-0123456789abcdefghijklmnop",
     "resend": "re_simkey_0123456789abcdefghij",
     "openai": "sk-proj-simkey0123456789abcdefghij",
     "twilio": "simtwilioauthtoken0123456789abcd",
@@ -39,13 +33,9 @@ KEYS: dict[str, str] = {
     "plausible": "simplausiblekey0123456789abcdefghij",
     "kapso": "simkapsotoken0123456789abcdefghij",
     "gitlab": "glpat-simtoken0123456789abcdef",
-    "planetscale": "pscale_tkn_simtoken0123456789abcdef",
-    "neon": "napi_simkey0123456789abcdefghij",
     **{api.id: api.key for api in REST_APIS},
 }
 TWILIO_SID = "ACsim0123456789abcdef0123456789ab"
-# How long a long-polling sign-in waits for the test's approval before giving up.
-LONG_POLL_SECONDS = 240
 CONTROL_DIR = Path(os.environ.get("SIM_CONTROL_DIR", "."))
 
 
@@ -62,10 +52,6 @@ def approval(service: str) -> str | None:
 
 def _sigv4(req: Request, key: str) -> bool:
     return f"Credential={key}/" in req.headers.get("authorization", "")
-
-
-def _any_secret(req: Request, key: str) -> bool:
-    return key in (req.headers.get("authorization", ""), req.credential())
 
 
 def _basic_password(req: Request, key: str) -> bool:
@@ -141,92 +127,7 @@ GITHUB = Service(
 )
 
 # ---------------------------------------------------------------- Stripe (CLI and SDK)
-STRIPE_OAUTH_TOKEN = "uat_simoauth0123456789abcdefghijklmnop"
-_STRIPE_DEVICE = {
-    "device_code": "oadvc_simdevicecode0123456789abcdefghijklmnopq",
-    "user_code": "SIMS-TRIP",
-    "verification_uri": "https://access.stripe.com/stripecli/oauth2/device",
-    "verification_uri_complete": "https://access.stripe.com/stripecli/oauth2/device?user_code=SIMS-TRIP",
-    "expires_in": 600,
-    "interval": 1,
-}
 
-
-def _stripe_token(_req: Request) -> Response:
-    if not approved("stripe"):
-        return Response(status=400, body={"error": "authorization_pending"})
-    return ok(
-        {
-            "access_token": STRIPE_OAUTH_TOKEN,
-            "refresh_token": "simrefresh0123456789",
-            "token_type": "Bearer",
-            "expires_in": 3600,
-            "issued_at": 1767225600,
-        }
-    )
-
-
-STRIPE = Service(
-    name="stripe",
-    hosts=("api.stripe.com", "files.stripe.com", "access.stripe.com", "dashboard.stripe.com"),
-    key=KEYS["stripe"],
-    authenticated=lambda req, key: _any_secret(req, key) or req.credential() == STRIPE_OAUTH_TOKEN,
-    refusal=_refusal(
-        401,
-        {
-            "error": {
-                "message": "Invalid API Key provided: sk_test_****",
-                "type": "invalid_request_error",
-            }
-        },
-    ),
-    routes=(
-        Route(
-            "POST",
-            "/stripecli/auth",
-            Response(
-                status=302,
-                body={"redirect": True},
-                headers={
-                    "location": "https://access.stripe.com/stripecli/oauth2/device/authorization"
-                },
-            ),
-            public=True,
-        ),
-        Route("POST", "/stripecli/oauth2/device/authorization", ok(_STRIPE_DEVICE), public=True),
-        Route("POST", "/stripecli/oauth2/token", _stripe_token, public=True),
-        Route(
-            "GET",
-            "/stripecli/oauth2/token/accounts",
-            ok(
-                {
-                    "accounts": [
-                        {
-                            "id": "acct_sim123",
-                            "name": "Sim Co",
-                            "display_name": "Sim Co",
-                            "modes": ["test", "live"],
-                        }
-                    ],
-                }
-            ),
-        ),
-        Route(
-            "GET",
-            "/v1/account",
-            ok(
-                {
-                    "id": "acct_sim123",
-                    "object": "account",
-                    "settings": {"dashboard": {"display_name": "Sim Co"}},
-                }
-            ),
-        ),
-        Route("GET", "/v1/customers", ok({"object": "list", "data": [{"id": "cus_sim1"}]})),
-        Route("POST", "/v1/customers", ok({"id": "cus_sim2", "object": "customer"}, 200)),
-        Route("GET", "/v1/balance", ok({"object": "balance", "available": []})),
-    ),
-)
 
 # ---------------------------------------------------------------- Cloudflare (wrangler and REST)
 _CF_ACCOUNTS = {
@@ -643,239 +544,10 @@ KAPSO = Service(
 
 
 # ---------------------------------------------------------------- CLI-only providers
-# Vercel's own discovery document, as served: its CLI rejects one that leaves a member out.
-_VERCEL_DISCOVERY: dict[str, Json] = {
-    "issuer": "https://vercel.com",
-    "jwks_uri": "https://vercel.com/.well-known/jwks",
-    "subject_types_supported": ["public"],
-    "response_types_supported": ["code"],
-    "response_modes_supported": ["web_message.opener"],
-    "claims_supported": [
-        "sub",
-        "aud",
-        "exp",
-        "iat",
-        "iss",
-        "jti",
-        "nbf",
-        "nonce",
-        "preferred_username",
-        "email",
-        "picture",
-    ],
-    "id_token_signing_alg_values_supported": ["RS256"],
-    "scopes_supported": ["openid", "email", "profile", "offline_access", "ema_issuer:manage"],
-    "authorization_grant_profiles_supported": ["urn:ietf:params:oauth:grant-profile:id-jag"],
-    "authorization_endpoint": "https://vercel.com/oauth/authorize",
-    "device_authorization_endpoint": "https://api.vercel.com/login/oauth/device-authorization",
-    "token_endpoint": "https://api.vercel.com/login/oauth/token",
-    "revocation_endpoint": "https://api.vercel.com/login/oauth/token/revoke",
-    "userinfo_endpoint": "https://api.vercel.com/login/oauth/userinfo",
-    "code_challenge_methods_supported": ["S256"],
-    "authorization_response_iss_parameter_supported": True,
-    "revocation_endpoint_auth_methods_supported": [
-        "client_secret_basic",
-        "client_secret_post",
-        "client_secret_jwt",
-        "private_key_jwt",
-        "urn:vercel:params:oauth:client-assertion-type:oidc-bearer",
-        "none",
-    ],
-    "token_endpoint_auth_methods_supported": [
-        "client_secret_basic",
-        "client_secret_post",
-        "client_secret_jwt",
-        "private_key_jwt",
-        "urn:vercel:params:oauth:client-assertion-type:oidc-bearer",
-        "none",
-    ],
-    "token_endpoint_auth_signing_alg_values_supported": [
-        "HS256",
-        "HS384",
-        "HS512",
-        "RS256",
-        "RS384",
-        "RS512",
-        "PS256",
-        "PS384",
-        "PS512",
-        "ES256",
-        "ES384",
-        "ES512",
-        "EdDSA",
-    ],
-    "revocation_endpoint_auth_signing_alg_values_supported": [
-        "HS256",
-        "HS384",
-        "HS512",
-        "RS256",
-        "RS384",
-        "RS512",
-        "PS256",
-        "PS384",
-        "PS512",
-        "ES256",
-        "ES384",
-        "ES512",
-        "EdDSA",
-    ],
-    "grant_types_supported": [
-        "authorization_code",
-        "client_credentials",
-        "refresh_token",
-        "urn:ietf:params:oauth:grant-type:device_code",
-        "urn:ietf:params:oauth:grant-type:jwt-bearer",
-    ],
-    "introspection_endpoint": "https://api.vercel.com/login/oauth/token/introspect",
-    "registration_endpoint": "https://api.vercel.com/login/oauth/register",
-    "client_id_metadata_document_supported": True,
-}
 
 
-def _vercel_token(_req: Request) -> Response:
-    if not approved("vercel"):
-        return Response(status=400, body={"error": "authorization_pending"})
-    return ok(
-        {
-            "access_token": KEYS["vercel"],
-            "token_type": "Bearer",
-            "expires_in": 3600,
-            "refresh_token": "simvercelrefresh0123456789",
-        }
-    )
-
-
-def _vercel_introspect(req: Request) -> Response:
-    token = parse_qs(req.body.decode()).get("token", [""])[0]
-    if token != KEYS["vercel"]:
-        return ok({"active": False})
-    return ok({"active": True, "sub": "u_sim"})
-
-
-VERCEL = Service(
-    name="vercel",
-    hosts=("api.vercel.com", "vercel.com"),
-    key=KEYS["vercel"],
-    authenticated=bearer,
-    refusal=_refusal(403, {"error": {"code": "forbidden", "message": "Not authorized"}}),
-    routes=(
-        Route(
-            "GET",
-            "/v2/user",
-            ok(
-                {
-                    "user": {
-                        "id": "u_sim",
-                        "uid": "u_sim",
-                        "username": "sim-vercel",
-                        "email": "sim@example.com",
-                        "name": "Sim",
-                        "defaultTeamId": None,
-                        "version": "northstar",
-                    }
-                }
-            ),
-        ),
-        Route(
-            "GET",
-            "/.well-known/openid-configuration",
-            ok(_VERCEL_DISCOVERY),
-            public=True,
-        ),
-        Route(
-            "POST",
-            "/login/oauth/device-authorization",
-            ok(
-                {
-                    "device_code": "simvercelcode0123456789",
-                    "user_code": "SIMV-CODE",
-                    "verification_uri": "https://vercel.com/device",
-                    "verification_uri_complete": "https://vercel.com/oauth/device?user_code=SIMV-CODE",
-                    "expires_in": 600,
-                    "interval": 1,
-                }
-            ),
-            public=True,
-        ),
-        Route("POST", "/login/oauth/token", _vercel_token, public=True),
-        Route("POST", "/login/oauth/token/introspect", _vercel_introspect, public=True),
-        Route("GET", "/v2/teams", ok({"teams": []})),
-        Route("GET", "/v1/teams", ok({"teams": [], "pagination": {"count": 0}})),
-        Route(
-            "GET",
-            "/v9/projects",
-            ok(
-                {
-                    "projects": [
-                        {
-                            "id": "prj_1",
-                            "name": "sim-site",
-                            "createdAt": 1767225600000,
-                            "updatedAt": 1767225600000,
-                            "latestDeployments": [],
-                        }
-                    ],
-                    "pagination": {"count": 1, "next": None, "prev": None},
-                }
-            ),
-        ),
-        Route(
-            "POST",
-            "/v1/projects",
-            ok(
-                {
-                    "name": "sim-new",
-                    "id": "prj_sim",
-                    "createdAt": 1767225600000,
-                    "updatedAt": 1767225600000,
-                }
-            ),
-        ),
-    ),
-)
 # What the supabase dashboard shows the user after approving, typed back into the CLI.
 SUPABASE_VERIFICATION_CODE = "ABCD1234"
-
-
-def _supabase_login(req: Request) -> Response:
-    """Serve the encrypted access token the test sealed to the CLI's key, once the code is typed."""
-    grant = approval("supabase")
-    if grant is None or req.query.get("device_code") != SUPABASE_VERIFICATION_CODE:
-        return Response(status=404, body={"message": "Cannot find requested session"})
-    return ok(json.loads(grant))
-
-
-SUPABASE = Service(
-    name="supabase",
-    hosts=("api.supabase.com",),
-    key=KEYS["supabase"],
-    authenticated=bearer,
-    refusal=_refusal(
-        401, {"message": "Invalid access token format. Must be like `sbp_0102...1920`."}
-    ),
-    routes=(
-        Route("GET", "/platform/cli/login/[0-9a-f-]+", _supabase_login, public=True),
-        Route(
-            "GET",
-            "/v1/profile",
-            ok({"gotrue_id": "g_sim", "primary_email": "sim@example.com", "username": "sim"}),
-        ),
-        Route(
-            "GET", "/v1/organizations", ok([{"id": "org_sim", "name": "Sim Org", "slug": "sim"}])
-        ),
-        Route(
-            "GET",
-            "/v1/projects",
-            ok([{"id": "abcdefghijklmnopqrst", "name": "sim-db", "organization_id": "org_sim"}]),
-        ),
-        Route(
-            "GET",
-            "/v1/projects/abcdefghijklmnopqrst",
-            ok({"id": "abcdefghijklmnopqrst", "name": "sim-db", "status": "ACTIVE_HEALTHY"}),
-        ),
-        Route("POST", "/v1/projects/abcdefghijklmnopqrst/secrets", Response(status=201, raw="")),
-    ),
-)
 
 
 def _doppler_authorize(_req: Request) -> Response:
@@ -990,100 +662,6 @@ FLY = Service(
 )
 
 
-def _railway_token(_req: Request) -> Response:
-    if not approved("railway"):
-        return Response(status=400, body={"error": "authorization_pending"})
-    return ok(
-        {
-            "access_token": KEYS["railway"],
-            "token_type": "Bearer",
-            "expires_in": 3600,
-            "refresh_token": "simrailwayrefresh0123456789",
-            "scope": "openid email profile offline_access",
-        }
-    )
-
-
-RAILWAY = Service(
-    name="railway",
-    hosts=("backboard.railway.com",),
-    key=KEYS["railway"],
-    authenticated=bearer,
-    refusal=_refusal(200, {"errors": [{"message": "Not Authorized"}]}),
-    routes=(
-        Route(
-            "POST",
-            "/oauth/device/auth",
-            ok(
-                {
-                    "device_code": "simrailwaycode0123456789",
-                    "user_code": "SIMR-CODE",
-                    "verification_uri": "https://railway.com/activate",
-                    "verification_uri_complete": "https://railway.com/activate?user_code=SIMR-CODE",
-                    "expires_in": 600,
-                    "interval": 1,
-                }
-            ),
-            public=True,
-        ),
-        Route("POST", "/oauth/token", _railway_token, public=True),
-        Route(
-            "POST",
-            "/graphql/v2",
-            lambda req: ok(
-                {
-                    "data": {
-                        "me": {
-                            "id": "u1",
-                            "email": "sim@example.com",
-                            "name": "Sim",
-                            "workspaces": [],
-                        },
-                        "externalWorkspaces": [],
-                    }
-                }
-            ),
-        ),
-    ),
-)
-_HEROKU_REQUEST = "0a1b2c3d-1111-2222-3333-444455556666"
-
-
-def _heroku_cli_auth(_req: Request) -> Response:
-    """Hold the CLI's long poll until the test approves, as cli-auth does until the browser is done."""
-    deadline = time.monotonic() + LONG_POLL_SECONDS
-    while not approved("heroku") and time.monotonic() < deadline:
-        time.sleep(0.2)
-    return ok({"access_token": KEYS["heroku"], "id": "auth_sim"})
-
-
-HEROKU = Service(
-    name="heroku",
-    hosts=("api.heroku.com", "cli-auth.heroku.com"),
-    key=KEYS["heroku"],
-    authenticated=bearer,
-    refusal=_refusal(401, {"id": "unauthorized", "message": "Invalid credentials provided."}),
-    routes=(
-        Route(
-            "POST",
-            "/auth",
-            ok(
-                {
-                    "browser_url": f"/auth/cli/browser/{_HEROKU_REQUEST}?requestor=sim.requestor",
-                    "cli_url": f"/auth/cli/{_HEROKU_REQUEST}",
-                    "token": "sim-cli-auth-token",
-                }
-            ),
-            public=True,
-        ),
-        Route("GET", f"/auth/cli/{_HEROKU_REQUEST}", _heroku_cli_auth, public=True),
-        Route("GET", "/account", ok({"email": "sim@example.com", "id": "u1"})),
-        Route("GET", "/apps", ok([{"name": "sim-app"}])),
-        Route("GET", "/users/~/apps", ok([{"name": "sim-app", "id": "a1"}])),
-        Route("POST", "/apps", ok({"name": "sim-created"}, 201)),
-    ),
-)
-
 # GitLab: glab signs in by device on gitlab.com, and a company hosts the same API on its own name.
 GITLAB_OWN_HOST = "gitlab.simcorp.dev"
 
@@ -1148,73 +726,13 @@ GITLAB = Service(
 PLANETSCALE_TOKEN_ID = "simtokenid01"
 
 
-def _planetscale_token(req: Request, key: str) -> bool:
-    """Take a service token as ID:TOKEN with no scheme, or a signed-in user's Bearer token."""
-    return req.headers.get("authorization") == f"{PLANETSCALE_TOKEN_ID}:{key}" or bearer(req, key)
-
-
-PLANETSCALE = Service(
-    name="planetscale",
-    hosts=("api.planetscale.com", "auth.planetscale.com"),
-    key=KEYS["planetscale"],
-    authenticated=_planetscale_token,
-    refusal=_refusal(401, {"code": "unauthorized", "message": "Requires authentication"}),
-    routes=(
-        Route(
-            "POST",
-            "/oauth/authorize_device",
-            _device_start("https://auth.planetscale.com/oauth/device", "SIMPSCAL"),
-            public=True,
-        ),
-        Route("POST", "/oauth/token", _device_token("planetscale"), public=True),
-        Route("GET", "/v1/organizations", ok({"data": [{"name": "sim-org"}]})),
-        Route(
-            "GET",
-            "/v1/organizations/sim-org/databases",
-            ok({"data": [{"name": "sim-db", "kind": "mysql", "state": "ready"}]}),
-        ),
-        Route(
-            "POST",
-            "/v1/organizations/sim-org/databases",
-            ok({"name": "sim-created", "kind": "mysql", "state": "pending"}, 201),
-        ),
-    ),
-)
-
-NEON = Service(
-    name="neon",
-    hosts=("console.neon.tech",),
-    key=KEYS["neon"],
-    authenticated=bearer,
-    refusal=_refusal(401, {"code": "", "message": "supplied credentials do not pass"}),
-    routes=(
-        Route("GET", "/api/v2/users/me", ok({"id": "u1", "email": "sim@example.com"})),
-        Route("GET", "/api/v2/users/me/organizations", ok({"organizations": []})),
-        Route("GET", "/api/v2/projects", ok({"projects": [{"id": "sim-project", "name": "Sim"}]})),
-        Route("GET", "/api/v2/projects/shared", ok({"projects": []})),
-        Route("GET", "/api/v2/auth", ok({"account_id": "u1", "auth_method": "api_key_user"})),
-        Route(
-            "POST",
-            "/api/v2/projects",
-            ok({"project": {"id": "sim-created", "name": "sim"}, "connection_uris": []}, 201),
-        ),
-    ),
-)
-
 SERVICES: tuple[Service, ...] = (
     GITLAB,
-    PLANETSCALE,
-    NEON,
     GITHUB,
-    STRIPE,
     CLOUDFLARE,
     AWS,
-    VERCEL,
-    SUPABASE,
     DOPPLER,
     FLY,
-    RAILWAY,
-    HEROKU,
     DODO,
     FIRECRAWL,
     PLAUSIBLE,

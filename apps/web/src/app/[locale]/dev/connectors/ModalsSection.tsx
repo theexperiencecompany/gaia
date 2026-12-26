@@ -21,7 +21,7 @@ function KeyModalLauncher({ integration }: { integration: MyIntegrationItem }) {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <GaiaButton variant="secondary" onPress={() => setIsOpen(true)}>
+      <GaiaButton variant="default-soft" onPress={() => setIsOpen(true)}>
         Connect {integration.name}
       </GaiaButton>
       <BearerTokenModal
@@ -51,7 +51,7 @@ function McpModalLauncher() {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <GaiaButton variant="secondary" onPress={() => setIsOpen(true)}>
+      <GaiaButton variant="default-soft" onPress={() => setIsOpen(true)}>
         Open the MCP server modal
       </GaiaButton>
       <MCPIntegrationModal isOpen={isOpen} onClose={() => setIsOpen(false)} />

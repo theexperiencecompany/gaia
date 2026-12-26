@@ -52,7 +52,7 @@ def test_a_catalog_connector_is_a_bearer_platform_integration(connector_id: str)
 
 # A provider's bare name belongs to Composio's integration for it: sharing one id would take over
 # the connection of every user who already added that.
-_NAMED_AFTER_THEIR_TOOL = {"flyctl", "wrangler", "boto3"}
+_NAMED_AFTER_THEIR_TOOL = {"flyctl"}
 
 
 @pytest.mark.parametrize("connector_id", sorted(set(_IDS) - _NAMED_AFTER_THEIR_TOOL))
@@ -72,7 +72,7 @@ def test_every_catalog_connector_offers_a_key_whose_card_links_to_where_it_is_ma
     assert key.token_url.startswith("https://")
 
 
-_KEY_ONLY_CLIS = {"aws-cli", "neon-cli"}
+_KEY_ONLY_CLIS = {"aws-cli"}
 _CLI_IDS = [i for i in _IDS if _spec(i).kind is ConnectorKind.CLI]
 
 
@@ -130,9 +130,6 @@ def test_cloudflare_names_the_account_not_the_token_id() -> None:
 @pytest.mark.parametrize("connector_id", _IDS)
 def test_the_verify_and_help_calls_never_ask_for_approval(connector_id: str) -> None:
     spec = _spec(connector_id)
-    if spec.kind is ConnectorKind.SDK:
-        pytest.skip("an SDK script cannot be classified, so every SDK call asks")
-
     assert not plan_call(spec, spec.verify.args).is_write
     if spec.kind is ConnectorKind.CLI:
         assert not plan_call(spec, spec.usage.help_args).is_write

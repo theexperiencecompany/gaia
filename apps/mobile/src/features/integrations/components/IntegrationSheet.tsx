@@ -122,7 +122,7 @@ function Details({ integration, onRemoved }: DetailsProps) {
             label={CONNECT_ACTION_LABEL[state]}
             isConnecting={isConnecting}
             failure={failure}
-            onSubmit={(bearerToken) => connect({ bearerToken })}
+            onSubmit={(key) => connect({ bearer_token: key })}
           />
         ) : (
           <Button isPending={isConnecting} onPress={() => connect({})}>
@@ -138,7 +138,7 @@ function Details({ integration, onRemoved }: DetailsProps) {
           integrationId={id}
           name={name}
           isConnecting={isConnecting}
-          onConnect={(accountId) => connect({ accountId })}
+          onConnect={(accountId) => connect({ account_id: accountId })}
         />
       ) : null}
       <IntegrationTools integration={integration} />

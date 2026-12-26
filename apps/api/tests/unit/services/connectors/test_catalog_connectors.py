@@ -125,8 +125,8 @@ async def test_defining_a_connector_for_a_shipped_provider_points_at_the_catalog
         )
 
     assert reply == (
-        "GAIA already ships a connector for resend.com: 'resend-api' (Resend API), 'resend-sdk' "
-        "(Resend Python SDK). Connect it with connect_integration instead of defining one."
+        "GAIA already ships a connector for resend.com: 'resend-api' (Resend API). "
+        "Connect it with connect_integration instead of defining one."
     )
     save.assert_not_awaited()
 
@@ -220,7 +220,7 @@ async def test_defining_a_binary_with_no_arm64_build_is_refused_before_anything_
         )
 
     assert reply == (
-        "Not saved: terraform has no arm64 build; vault has no arm64 build. List one binary "
+        "Error: not saved. terraform has no arm64 build; vault has no arm64 build. List one binary "
         "package per arch (GAIA Cloud runs amd64, a self-host box may be arm64), or install it "
         "with npm or pip."
     )
@@ -229,18 +229,28 @@ async def test_defining_a_binary_with_no_arm64_build_is_refused_before_anything_
 
 @pytest.mark.usefixtures("no_custom_integrations")
 async def test_a_guessed_provider_name_resolves_to_the_one_catalog_connector() -> None:
-    target = await get_integration_target("vercel")
+    target = await get_integration_target("doppler")
 
-    assert target == ConnectorTarget(id="vercel-cli", name="Vercel CLI", source="platform")
+    assert target == ConnectorTarget(id="doppler-cli", name="Doppler CLI", source="platform")
 
 
 @pytest.mark.usefixtures("no_custom_integrations")
-async def test_a_guessed_provider_with_several_connectors_lists_every_one() -> None:
-    load = await load_integration("openai", {"user_id": USER_ID}, [])
+async def test_a_guessed_provider_with_several_connectors_lists_every_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    resend = get_integration_by_id("resend-api")
+    assert resend is not None
+    command_line = resend.model_copy(update={"id": "resend-cli", "name": "Resend CLI"})
+    monkeypatch.setattr(
+        "app.services.integrations.catalog_lookup.all_integrations",
+        lambda: (resend, command_line),
+    )
+
+    load = await load_integration("resend", {"user_id": USER_ID}, [])
 
     assert load.text == (
-        "Unknown integration 'openai'. GAIA ships: 'openai-api' (OpenAI API), "
-        "'openai-sdk' (OpenAI Python SDK)."
+        "Unknown integration 'resend'. GAIA ships: 'resend-api' (Resend API), "
+        "'resend-cli' (Resend CLI)."
     )
 
 
@@ -337,11 +347,8 @@ def test_a_catalog_connect_card_names_no_command_gaia_vouches_for_it() -> None:
 
 # Commands that print stored secret values: reading them must ask first.
 _SECRET_PRINTING = {
-    "heroku-cli": {"config"},
     "doppler-cli": {"secrets get"},
-    "railway-cli": {"variable list", "variable ls", "variables list", "variables ls"},
     "aws-cli": {"lambda get-function"},
-    "wrangler": {"kv key get"},
 }
 
 

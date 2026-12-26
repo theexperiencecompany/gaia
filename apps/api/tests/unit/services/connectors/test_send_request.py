@@ -122,7 +122,7 @@ def test_behind_a_proxy_it_tunnels_to_the_host_the_request_names() -> None:
 @pytest.mark.parametrize(
     ("encoding", "body"),
     [
-        ("GZIP", gzip.compress(b"plain")),
+        ("GZIP", gzip.compress(b"plain", mtime=0)),
         ("deflate", zlib.compress(b"plain")),
         ("identity", b"plain"),
     ],
@@ -150,7 +150,7 @@ def test_an_empty_reply_named_as_compressed_is_no_error(
     [
         ("br", b"x", "request failed: the reply is br-encoded, which GAIA cannot read\n"),
         ("deflate", b"not deflate", "request failed: Error -3 while decompressing data"),
-        ("gzip", gzip.compress(b"plain")[:-4], "request failed: Compressed file ended"),
+        ("gzip", gzip.compress(b"plain", mtime=0)[:-4], "request failed: Compressed file ended"),
     ],
 )
 def test_a_reply_it_cannot_read_is_no_response(

@@ -225,7 +225,7 @@ async def define_connector(
             for name, arches in missing.items()
         )
         return (
-            f"Not saved: {named}. List one binary package per arch (GAIA Cloud runs amd64, a "
+            f"Error: not saved. {named}. List one binary package per arch (GAIA Cloud runs amd64, a "
             "self-host box may be arm64), or install it with npm or pip."
         )
     if shipped := catalog_connectors_for_provider(spec.provider_domain):

@@ -121,8 +121,6 @@ CONNECTOR_NODE_SHA256: Final[dict[str, str]] = {
     "arm64": "261af2af250dfd7e9f25cf151d1b2713a0adf8f10a9ad116c4947f68627affe8",
 }
 CONNECTOR_NODE_PREFIX: Final = "/usr/local"
-# Where each locked catalog npm package is installed, one directory per package.
-CONNECTOR_NPM_LOCK_ROOT: Final = "/usr/local/lib/gaia-npm"
 
 CONNECTOR_E2B_PURPOSE: Final = "connector"
 # Where a runner puts the install script it runs: a file, because a locked package's script outgrows one argument.

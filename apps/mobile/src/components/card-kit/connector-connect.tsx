@@ -81,7 +81,7 @@ export function ConnectorConnect({
       ))}
       {error && <Text className="text-xs text-danger">{error}</Text>}
       {connector && (
-        <Text className="text-xs text-zinc-500">
+        <Text className="text-xs text-ink-faint">
           Your key goes only to {connector.allowedHosts.join(", ")}
         </Text>
       )}

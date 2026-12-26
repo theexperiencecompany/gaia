@@ -8,7 +8,6 @@ from typing import Any
 from tests.e2e.connectors.provider_sim import (
     GITLAB_OWN_HOST,
     KEYS,
-    PLANETSCALE_TOKEN_ID,
     REST_APIS,
     TWILIO_SID,
     RestApi,
@@ -106,36 +105,6 @@ _CASES: list[Case] = [
         write_request=("POST", "/repos/sim-octocat/hello/issues"),
     ),
     _token(
-        "stripe-cli",
-        "stripe",
-        identity="acct_sim123",
-        read=["get", "/v1/customers"],
-        read_expect="cus_sim1",
-        write=["post", "/v1/customers", "-d", "name=Sim"],
-        write_expect="cus_sim2",
-        write_request=("POST", "/v1/customers"),
-    ),
-    _token(
-        "vercel-cli",
-        "vercel",
-        identity="sim-vercel",
-        read=["project", "ls"],
-        read_expect="sim-site",
-        write=["project", "add", "sim-new"],
-        write_expect="sim-new",
-        write_request=("POST", "/v1/projects"),
-    ),
-    _token(
-        "wrangler",
-        "cloudflare",
-        identity="Sim Account",
-        read=["kv", "namespace", "list"],
-        read_expect="[]",
-        write=["kv", "namespace", "create", "sim"],
-        write_expect="kv_sim",
-        write_request=("POST", "/client/v4/accounts/acc_sim_1/storage/kv/namespaces"),
-    ),
-    _token(
         "flyctl",
         "fly",
         identity="sim@example.com",
@@ -145,16 +114,6 @@ _CASES: list[Case] = [
         write_expect="",
         write_request=("", ""),
         reads_only=True,
-    ),
-    _token(
-        "supabase-cli",
-        "supabase",
-        identity="Sim Org",
-        read=["projects", "list", "--output", "json"],
-        read_expect="sim-db",
-        write=["secrets", "set", "SIM=1", "--project-ref", "abcdefghijklmnopqrst", "--yes"],
-        write_expect="",
-        write_request=("POST", "/v1/projects/abcdefghijklmnopqrst/secrets"),
     ),
     Case(
         "aws-cli",
@@ -177,59 +136,6 @@ _CASES: list[Case] = [
         write=["projects", "create", "sim-new"],
         write_expect="sim-new",
         write_request=("POST", "/v3/projects"),
-    ),
-    _token(
-        "railway-cli",
-        "railway",
-        identity="sim@example.com",
-        read=["list", "--json"],
-        read_expect="[]",
-        write=[],
-        write_expect="",
-        write_request=("", ""),
-        reads_only=True,
-    ),
-    _token(
-        "heroku-cli",
-        "heroku",
-        identity="sim@example.com",
-        read=["apps", "--json"],
-        read_expect="sim-app",
-        write=["apps:create", "sim-created", "--json"],
-        write_expect="sim-created",
-        write_request=("POST", "/apps"),
-    ),
-    _token(
-        "gitlab-cli",
-        "gitlab",
-        identity="sim-gitlab",
-        read=["api", "projects"],
-        read_expect="sim/hello",
-        write=["api", "projects", "-f", "name=created"],
-        write_expect="sim/created",
-        write_request=("POST", "/api/v4/projects"),
-    ),
-    Case(
-        "planetscale-cli",
-        "planetscale",
-        {"token_id": PLANETSCALE_TOKEN_ID, "token": KEYS["planetscale"]},
-        identity="sim-org",
-        read=["database", "list", "--org", "sim-org", "--format", "json"],
-        read_expect="sim-db",
-        write=["database", "create", "sim-created", "--org", "sim-org", "--format", "json"],
-        write_expect="sim-created",
-        write_request=("POST", "/v1/organizations/sim-org/databases"),
-        secrets=(KEYS["planetscale"],),
-    ),
-    _token(
-        "neon-cli",
-        "neon",
-        identity="sim@example.com",
-        read=["projects", "list", "--output", "json"],
-        read_expect="sim-project",
-        write=["projects", "create", "--name", "sim", "--output", "json"],
-        write_expect="sim-created",
-        write_request=("POST", "/api/v2/projects"),
     ),
     _api_key(
         "resend-api",
@@ -357,81 +263,6 @@ _CASES: list[Case] = [
         write=["POST", "/servers/1/actions/reboot"],
         write_expect="running",
         write_request=("POST", "/v1/servers/1/actions/reboot"),
-    ),
-    _token(
-        "openai-sdk",
-        "openai",
-        identity="sim@example.com",
-        read=[
-            "-c",
-            "from openai import OpenAI; print(OpenAI().get('/models', cast_to=str))",
-        ],
-        read_expect="sim-model",
-        write=[
-            "-c",
-            "from openai import OpenAI; "
-            "print(OpenAI().post('/embeddings', body={'model': 'm', 'input': 'x'}, cast_to=str))",
-        ],
-        write_expect="embedding",
-        write_request=("POST", "/v1/embeddings"),
-    ),
-    _token(
-        "stripe-sdk",
-        "stripe",
-        identity="Sim Co",
-        read=[
-            "-c",
-            "import json, os, stripe; stripe.api_key = os.environ['STRIPE_API_KEY']; "
-            "stripe.ca_bundle_path = os.environ.get('SSL_CERT_FILE', stripe.ca_bundle_path); "
-            "print(json.dumps(stripe.Customer.list(limit=1).to_dict()))",
-        ],
-        read_expect="cus_sim1",
-        write=[
-            "-c",
-            "import json, os, stripe; stripe.api_key = os.environ['STRIPE_API_KEY']; "
-            "stripe.ca_bundle_path = os.environ.get('SSL_CERT_FILE', stripe.ca_bundle_path); "
-            "print(json.dumps(stripe.Customer.create(name='Sim').to_dict()))",
-        ],
-        write_expect="cus_sim2",
-        write_request=("POST", "/v1/customers"),
-    ),
-    Case(
-        "boto3",
-        "aws",
-        _AWS_FIELDS,
-        identity=_ARN,
-        read=[
-            "-c",
-            "import boto3, json; print(json.dumps(boto3.client('s3', region_name='us-east-1')"
-            ".list_buckets()['Buckets'], default=str))",
-        ],
-        read_expect="sim-bucket",
-        write=[
-            "-c",
-            "import boto3; boto3.client('s3', region_name='us-east-1')"
-            ".create_bucket(Bucket='sim-new-bucket'); print('created sim-new-bucket')",
-        ],
-        write_expect="created sim-new-bucket",
-        write_request=("PUT", "/"),
-        secrets=_AWS_SECRETS,
-    ),
-    _token(
-        "resend-sdk",
-        "resend",
-        identity="sim.example.com",
-        read=[
-            "-c",
-            "import json, os, resend; resend.api_key = os.environ['RESEND_API_KEY']; "
-            "print(json.dumps(resend.Audiences.list()))",
-        ],
-        read_expect="aud_1",
-        write=[
-            "-c",
-            "import json, os, resend; resend.api_key = os.environ['RESEND_API_KEY']; "
-            "print(json.dumps(resend.Audiences.create({'name': 'created'})))",
-        ],
-        write_expect="aud_new",
-        write_request=("POST", "/segments"),
     ),
 ]
 

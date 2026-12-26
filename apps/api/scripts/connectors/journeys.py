@@ -45,22 +45,10 @@ def real_key(journey: Journey) -> tuple[str | None, str]:
     return None, " / ".join(journey.key_env) or " ".join(journey.key_command)
 
 
-def _py(script: str) -> list[str]:
-    return ["-c", script]
-
-
-_RESEND_SDK = "import json, os, resend; resend.api_key = os.environ['RESEND_API_KEY']; "
-_STRIPE_SDK = "import json, os, stripe; stripe.api_key = os.environ['STRIPE_API_KEY']; "
-_BOTO3 = f"import json, boto3; s3 = boto3.client('s3', region_name='{_AWS_REGION}'); "
 _S3_WRITE_CLI = WriteJourney(
     create=["s3api", "create-bucket", "--bucket", "{name}", "--region", _AWS_REGION],
     cleanup=["s3api", "delete-bucket", "--bucket", "{name}", "--region", _AWS_REGION],
     gone=["s3api", "list-buckets", "--output", "json", "--region", _AWS_REGION],
-)
-_S3_WRITE_BOTO3 = WriteJourney(
-    create=_py(_BOTO3 + "s3.create_bucket(Bucket='{name}'); print(json.dumps({'ok': True}))"),
-    cleanup=_py(_BOTO3 + "s3.delete_bucket(Bucket='{name}'); print(json.dumps({'ok': True}))"),
-    gone=_py(_BOTO3 + "print(json.dumps([b['Name'] for b in s3.list_buckets()['Buckets']]))"),
 )
 
 JOURNEYS: dict[str, Journey] = {
@@ -81,28 +69,10 @@ JOURNEYS: dict[str, Journey] = {
             gone=["GET", "/audiences"],
         ),
     ),
-    "resend-sdk": Journey(
-        key_env=("RESEND_API_KEY",),
-        read=_py(_RESEND_SDK + "print(json.dumps(resend.Domains.list()))"),
-        read_expect='"data"',
-        write=WriteJourney(
-            create=_py(
-                _RESEND_SDK + "print(json.dumps(resend.Audiences.create({'name': '{name}'})))"
-            ),
-            id_path="id",
-            cleanup=_py(_RESEND_SDK + "print(json.dumps(resend.Audiences.remove('{id}')))"),
-            gone=_py(_RESEND_SDK + "print(json.dumps(resend.Audiences.list()))"),
-        ),
-    ),
     "cloudflare-api": Journey(
         key_env=("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_AI_API_TOKEN"),
         read=["GET", "/user/tokens/verify"],
         read_expect='"active"',
-    ),
-    "wrangler": Journey(
-        key_env=("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_AI_API_TOKEN"),
-        read=["whoami"],
-        read_expect="API Token",
     ),
     "openai-api": Journey(
         key_env=("OPENAI_API_KEY",),
@@ -110,74 +80,16 @@ JOURNEYS: dict[str, Journey] = {
         read_expect='"data"',
         known_dead_key="the team's OPENAI_API_KEY is expired",
     ),
-    "openai-sdk": Journey(
-        key_env=("OPENAI_API_KEY",),
-        read=_py("import openai; print([m.id for m in openai.OpenAI().models.list().data][:3])"),
-        read_expect="'",
-        known_dead_key="the team's OPENAI_API_KEY is expired",
-    ),
-    "stripe-cli": Journey(
-        key_env=("STRIPE_API_KEY",),
-        read=["customers", "list", "--limit", "1"],
-        read_expect='"object"',
-        write=WriteJourney(
-            create=[
-                "customers",
-                "create",
-                "--email",
-                _STRIPE_TEST_EMAIL,
-                "--description",
-                "{name}",
-            ],
-            id_path="id",
-            cleanup=["customers", "delete", "{id}", "--confirm"],
-            gone=["customers", "retrieve", "{id}"],
-        ),
-        bad_key=f"sk_test_{'a' * 99}",
-    ),
-    "stripe-sdk": Journey(
-        key_env=("STRIPE_API_KEY",),
-        read=_py(_STRIPE_SDK + "print(json.dumps(stripe.Customer.list(limit=1).to_dict()))"),
-        read_expect='"object"',
-        write=WriteJourney(
-            create=_py(
-                _STRIPE_SDK
-                + f"print(json.dumps(stripe.Customer.create(email='{_STRIPE_TEST_EMAIL}', description='{{name}}').to_dict()))"
-            ),
-            id_path="id",
-            cleanup=_py(
-                _STRIPE_SDK + "print(json.dumps(stripe.Customer.delete('{id}').to_dict()))"
-            ),
-            gone=_py(_STRIPE_SDK + "print(json.dumps(stripe.Customer.retrieve('{id}').to_dict()))"),
-        ),
-    ),
     "aws-cli": Journey(
         key_env=("AWS_CONFORMANCE_KEY",),
         read=["s3api", "list-buckets", "--output", "json", "--region", _AWS_REGION],
         read_expect='"Buckets"',
         write=_S3_WRITE_CLI,
     ),
-    "boto3": Journey(
-        key_env=("AWS_CONFORMANCE_KEY",),
-        read=_py(_BOTO3 + "print(json.dumps(s3.list_buckets()['Buckets'], default=str))"),
-        read_expect="[",
-        write=_S3_WRITE_BOTO3,
-    ),
-    "vercel-cli": Journey(key_env=("VERCEL_TOKEN",), read=["projects", "ls"], read_expect=""),
     "flyctl": Journey(key_env=("FLY_API_TOKEN",), read=["apps", "list", "--json"], read_expect="["),
-    "supabase-cli": Journey(
-        key_env=("SUPABASE_ACCESS_TOKEN",),
-        read=["projects", "list", "-o", "json"],
-        read_expect="[",
-        bad_key=f"sbp_{'0' * 40}",
-    ),
     "doppler-cli": Journey(
         key_env=("DOPPLER_TOKEN",), read=["projects", "--json"], read_expect="["
     ),
-    "railway-cli": Journey(
-        key_env=("RAILWAY_API_TOKEN", "RAILWAY_TOKEN"), read=["whoami"], read_expect=""
-    ),
-    "heroku-cli": Journey(key_env=("HEROKU_API_KEY",), read=["apps", "--json"], read_expect="["),
     "netlify-cli": Journey(
         key_env=("NETLIFY_AUTH_TOKEN",), read=["sites:list", "--json"], read_expect="["
     ),

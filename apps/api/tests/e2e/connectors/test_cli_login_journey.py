@@ -18,9 +18,7 @@ from tests.e2e.connectors.cases import CASES, DRAFTS
 from tests.e2e.connectors.provider_sim import (
     FLY_AUTH_CODE,
     KEYS,
-    SUPABASE_VERIFICATION_CODE,
     ProviderSim,
-    supabase_login_grant,
 )
 from tests.e2e.connectors.test_key_journey import _answer, _run, _visible
 
@@ -74,58 +72,11 @@ LOGINS: dict[str, LoginCase] = {
             "github-cli", "github", "https://github.com/login/device", "SIM1-2345", "~/.config/gh"
         ),
         LoginCase(
-            "gitlab-cli",
-            "gitlab",
-            "https://gitlab.com/oauth/device",
-            "SIMGLABS",
-            "~/.config/glab-cli",
-        ),
-        LoginCase(
-            "planetscale-cli",
-            "planetscale",
-            "https://auth.planetscale.com/oauth/device?user_code=",
-            "SIMPSCAL",
-            "~/.config/planetscale",
-        ),
-        LoginCase(
-            "stripe-cli",
-            "stripe",
-            "https://access.stripe.com/",
-            "SIMS-TRIP",
-            "~/.config/stripe",
-            not_simulable=(
-                "stripe 1.55.15 signs in over a real device flow (simulated up to the token and "
-                "accounts calls), but `stripe get` then reports no API keys: how it turns the "
-                "token into a credential is unobservable without a real approved login"
-            ),
-        ),
-        LoginCase(
-            "wrangler",
-            "cloudflare",
-            "https://dash.cloudflare.com/oauth2/device/verify",
-            "SIMCODE1",
-            "~/.config/.wrangler",
-        ),
-        LoginCase(
-            "vercel-cli",
-            "vercel",
-            "https://vercel.com/oauth/device?user_code=",
-            "SIMV-CODE",
-            "~/.local/share/com.vercel.cli",
-        ),
-        LoginCase(
             "doppler-cli",
             "doppler",
             "https://dashboard.doppler.com/workplace/auth/cli",
             "sim_doppler_auth_code_words",
             "~/.doppler",
-        ),
-        LoginCase(
-            "railway-cli",
-            "railway",
-            "https://railway.com/activate?user_code=",
-            "SIMR-CODE",
-            "~/.railway",
         ),
         LoginCase(
             "flyctl",
@@ -136,27 +87,11 @@ LOGINS: dict[str, LoginCase] = {
             typed_code=FLY_AUTH_CODE,
         ),
         LoginCase(
-            "supabase-cli",
-            "supabase",
-            "https://supabase.com/dashboard/cli/login?",
-            None,
-            "~/.supabase",
-            typed_code=SUPABASE_VERIFICATION_CODE,
-            grant=lambda link: supabase_login_grant(link, KEYS["supabase"]),
-        ),
-        LoginCase(
             DRAFTS["kapso"]["integration_id"],
             "kapso",
             "https://app.kapso.ai/oauth/device",
             "SIMK-CODE",
             "~/.kapso",
-        ),
-        LoginCase(
-            "heroku-cli",
-            "heroku",
-            "https://cli-auth.heroku.com/auth/cli/browser/",
-            None,
-            "~/.netrc",
         ),
     )
 }

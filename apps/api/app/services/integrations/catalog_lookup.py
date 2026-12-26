@@ -1,7 +1,6 @@
 """Find catalog integrations: by a guessed name, by provider, and the surface a request means.
 
-A provider can be reached more than one way (the GitHub integration and the GitHub CLI,
-Stripe's CLI and its SDK). Every path that ends in a connect card ranks them here.
+A provider can be reached more than one way (the GitHub integration and the GitHub CLI). Every path that ends in a connect card ranks them here.
 """
 
 import re
@@ -12,7 +11,7 @@ from app.config.oauth_config import (
     integrations_for_provider,
 )
 from app.models.connector_auth import CliLoginAuth
-from app.models.connector_models import ConnectorSpec, SdkConnectorSpec
+from app.models.connector_models import ConnectorSpec
 from app.models.oauth_models import OAuthIntegration
 
 
@@ -37,7 +36,7 @@ def sibling_surfaces(integration_id: str) -> list[OAuthIntegration]:
 
 
 def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
-    """Return the catalog connectors a guessed id means: "vercel" is vercel-cli, "flyio" is flyctl."""
+    """Return the catalog connectors a guessed id means: "doppler" is doppler-cli, "flyio" is flyctl."""
     word = re.sub(r"[^a-z0-9]", "", word.lower())
     if not word:
         return []
@@ -55,12 +54,8 @@ def catalog_connectors_named(word: str) -> list[OAuthIntegration]:
 
 
 def resolve_catalog_connector(word: str) -> OAuthIntegration | None:
-    """Return the one catalog connector a guessed id unambiguously means, else None.
-
-    A provider's bare name never means its SDK when GAIA also ships its CLI or API.
-    """
+    """Return the one catalog connector a guessed id unambiguously means, else None."""
     named = catalog_connectors_named(word)
-    named = [i for i in named if not isinstance(i.connector_config, SdkConnectorSpec)] or named
     return named[0] if len(named) == 1 else None
 
 

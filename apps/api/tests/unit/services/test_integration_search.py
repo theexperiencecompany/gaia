@@ -494,19 +494,6 @@ class TestOneHitPerProvider:
         assert [hit["id"] for hit in result["integrations"]] == ["github"]
         assert result["integrations"][0]["alternatives"] == ["github-cli"]
 
-    async def test_with_no_surface_named_the_sibling_that_signs_in_leads_a_key_only_one(
-        self, seams: _Seams
-    ) -> None:
-        seams.mine = [
-            _mine("stripe-sdk", name="Stripe Python SDK", description="payments"),
-            _mine("stripe-cli", name="Stripe CLI", description="payments"),
-        ]
-
-        result = await find_integrations(USER, "payments")
-
-        assert [hit["id"] for hit in result["integrations"]] == ["stripe-cli"]
-        assert result["integrations"][0]["alternatives"] == ["stripe-sdk"]
-
     async def test_listing_everything_keeps_every_sibling(self, seams: _Seams) -> None:
         seams.mine = [_mine("github"), _mine("github-cli")]
 

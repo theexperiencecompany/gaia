@@ -44,9 +44,9 @@ pytestmark = [
     pytest.mark.timeout(1200),
 ]
 
-# One of each way in: a key on a CLI, a CLI sign-in, REST, an SDK, a drafted connector.
-JOURNEYS = ("stripe-cli", "vercel-cli", "resend-api", "openai-sdk", "dodo")
-SIGN_IN = {"vercel-cli": "vercel"}
+# One of each way in: a key on a CLI, a CLI sign-in, REST, a drafted connector.
+JOURNEYS = ("aws-cli", "github-cli", "resend-api", "dodo")
+SIGN_IN = {"github-cli": "github"}
 
 
 def _case(name: str) -> Case:

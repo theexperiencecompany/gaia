@@ -5,12 +5,10 @@ so listing, connecting, running, approvals and scrubbing are the connector path 
 """
 
 from app.config.connector_catalog.cli import CLI_CONNECTORS
-from app.config.connector_catalog.cli_databases import DATABASE_CLI_CONNECTORS
 from app.config.connector_catalog.rest import DEVELOPER_APIS
 from app.config.connector_catalog.rest_business import BUSINESS_APIS
 from app.config.connector_catalog.rest_work import WORK_APIS
 from app.config.connector_catalog.row import CatalogRow
-from app.config.connector_catalog.sdk import SDK_CONNECTORS
 from app.constants.connectors import MANAGED_BY_CONNECTOR
 from app.constants.integrations import GOOGLE_FAVICON_DEFAULT_SIZE, GOOGLE_FAVICON_URL
 from app.models.connector_models import (
@@ -48,8 +46,6 @@ CONNECTOR_CATALOG: tuple[OAuthIntegration, ...] = tuple(
     _entry(row)
     for row in (
         *CLI_CONNECTORS,
-        *DATABASE_CLI_CONNECTORS,
         *(api.row() for api in REST_APIS),
-        *SDK_CONNECTORS,
     )
 )

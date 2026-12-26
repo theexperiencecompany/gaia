@@ -16,10 +16,10 @@ export function InlineTerminal({
           The command failed. (Exit {exitCode})
         </Text>
       )}
-      <ScrollShadow className="max-h-60 w-full rounded-xl bg-black p-3">
+      <ScrollShadow className="max-h-60 w-full rounded-xl bg-void p-3">
         <Text className="font-mono text-xs text-success">$ {command}</Text>
         {stdout ? (
-          <Text className="font-mono text-xs text-zinc-300">{stdout}</Text>
+          <Text className="font-mono text-xs text-on-dark">{stdout}</Text>
         ) : null}
         {stderr ? (
           <Text className="font-mono text-xs text-danger">{stderr}</Text>
