@@ -40,8 +40,6 @@ export interface PlatformEmulation {
    * edit; whatsapp always sends new via `sendWhatsAppText`.
    */
   supportsEdit: boolean;
-  /** Whether a browser run shows one picture that changes: iMessage edits no message, but it does an app card. */
-  supportsLivePhoto: boolean;
   /** Who a reply in a shared chat opens by naming; absent where the real adapter names no one. */
   mention?: (userId: string) => string;
 }
@@ -53,12 +51,6 @@ const SUPPORTS_EDIT: Record<PlatformName, boolean> = {
   telegram: true,
   whatsapp: false,
   imessage: false,
-};
-
-/** See {@link PlatformEmulation.supportsLivePhoto}; locked by the live-photo wire test. */
-const SUPPORTS_LIVE_PHOTO: Record<PlatformName, boolean> = {
-  ...SUPPORTS_EDIT,
-  imessage: true,
 };
 
 /**
@@ -80,7 +72,6 @@ export function resolveEmulation(platform: PlatformName): PlatformEmulation {
     streaming,
     render: (text: string) => renderForPlatform(text, platform),
     supportsEdit: SUPPORTS_EDIT[platform],
-    supportsLivePhoto: SUPPORTS_LIVE_PHOTO[platform],
     ...(platform === "slack" ? { mention: slackMention } : {}),
   };
 }

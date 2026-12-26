@@ -78,7 +78,7 @@ export class HarnessAdapter extends BaseBotAdapter {
   private readonly runId = randomUUID().slice(0, 8);
 
   protected override readonly consumesOutbound: boolean;
-  /** Unset where the emulated platform cannot swap a picture, as in its real adapter. */
+  /** Unset where the emulated platform cannot edit, as in its real adapter. */
   declare protected readonly livePhotos?: LivePhotos;
 
   /**
@@ -97,7 +97,7 @@ export class HarnessAdapter extends BaseBotAdapter {
     this.emulation = emulation;
     this.transcript = transcript;
     this.adapterLogger = createBotLogger(emulation.platform, "harness-adapter");
-    if (emulation.supportsLivePhoto) this.livePhotos = this.recordedPhotos();
+    if (emulation.supportsEdit) this.livePhotos = this.recordedPhotos();
   }
 
   // ---------------------------------------------------------------------------

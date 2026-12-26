@@ -291,9 +291,17 @@ class LiveScreen:
                 )
             except TimeoutError:
                 break
+        taking = asyncio.ensure_future(self._still(moved.at, moved.y))
+        wanted = asyncio.ensure_future(page.wanted.wait())
+        try:
+            # Chrome can sit on one for seconds: the user never waits behind it.
+            await asyncio.wait((taking, wanted), return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            taking.cancel()
+            wanted.cancel()
         if page.waiting:
             raise _UserActedError
-        return base64.b64decode((await self._still(moved.at, moved.y)).data)
+        return base64.b64decode(taking.result().data)
 
     @staticmethod
     def _is_of(frame: Frame, since: float, y: float) -> bool:

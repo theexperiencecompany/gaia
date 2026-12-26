@@ -38,7 +38,7 @@ from app.browser_host.live_screen import PAGE_TROUBLE, LiveScreen
 from app.browser_host.live_stream import Frame, Stream, Viewer
 from app.browser_host.native_controls import pick
 from app.browser_host.page_fit import Viewport
-from app.browser_host.page_view import PageView
+from app.browser_host.page_view import PageScriptError, PageView
 from app.browser_host.pasting import taken_by_page
 from app.browser_host.pumps import first_set, pump_until_first_close
 from app.browser_host.viewer_input import (
@@ -513,6 +513,12 @@ async def _apply_input(session: HostSession, screen: LiveScreen, pending: Pendin
                         pending.add(message)
                     continue
                 await _apply_until_asked(session, screen, message)
+        except PAGE_TROUBLE as exc:
+            # The page closed or changed under it: this input is lost, never the view.
+            log.warning(
+                f"{LogTag.BROWSER} A live viewer's input met no page",
+                error_type=type(exc).__name__,
+            )
         finally:
             if hurried:
                 stream.page.served()
@@ -553,7 +559,11 @@ async def _apply(session: HostSession, screen: LiveScreen, message: ViewerInput)
             screen.take_over()
         # Aimed at the page as its user sees it, not at wherever it was moved to be pictured.
         if not stream.page.at_rest.is_set() and stream.page.put_back is not None:
-            await stream.page.put_back()
+            try:
+                await stream.page.put_back()
+            except PageScriptError:
+                # Another document came in between: it stands where it opened, never moved.
+                stream.page.at_rest.set()
     screen.acted_at = time.monotonic()
     await _give(session, screen, message)
     # After it, since it was aimed at the page as it was; never between a press and its release.

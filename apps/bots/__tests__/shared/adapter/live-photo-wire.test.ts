@@ -448,7 +448,7 @@ describe("which platforms show a live photo", () => {
     ["slack", SlackAdapter, true],
     ["discord", DiscordAdapter, true],
     ["whatsapp", WhatsAppAdapter, false],
-    ["imessage", ImessageAdapter, true],
+    ["imessage", ImessageAdapter, false],
   ] as const)("%s, and its simulator the same", (platform, Adapter, shows) => {
     const simulator = new HarnessAdapter(
       resolveEmulation(platform),

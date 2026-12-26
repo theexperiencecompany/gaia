@@ -30,7 +30,8 @@ from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTi
 from app.browser_host.cdp_shapes import TargetInfo
 from app.browser_host.host import HostSession
 from app.browser_host.page_inspector import FOCUSED_ELEMENT_SCRIPT
-from app.browser_host.viewer_input import PendingInput, TextMessage
+from app.browser_host.page_view import PageScriptError
+from app.browser_host.viewer_input import PendingInput, TextMessage, ViewerInput
 from app.constants.browser import (
     BROWSER_FIT_MAX_PX,
     BROWSER_FIT_MIN_PX,
@@ -1614,3 +1615,25 @@ async def test_a_socket_that_closes_under_a_question_ends_the_view_cleanly() -> 
 
     await run.finish()
     assert run.streams == []
+
+
+async def test_an_input_that_meets_no_page_is_lost_and_never_the_view(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A tap landing as the page opened another document ended the viewer's whole live view."""
+    met: list[str] = []
+
+    async def gives(session: object, screen: object, message: ViewerInput) -> None:
+        met.append(type(message).__name__)
+        if len(met) == 1:
+            raise PageScriptError("view.goTo")
+
+    monkeypatch.setattr(screencast, "_apply_until_asked", gives)
+    run = _Run()
+    await run.start()
+    run.viewer.say(type="key", event="keyDown", key="a")
+    run.viewer.say(type="key", event="keyUp", key="a")
+    await _settle()
+    assert met == ["KeyMessage", "KeyMessage"]
+    run.viewer.leave()
+    await run.finish()
