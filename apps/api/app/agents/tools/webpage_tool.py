@@ -9,6 +9,7 @@ from langchain_core.tools import tool
 
 from app.agents.templates.fetch_template import FETCH_TEMPLATE
 from app.constants.log_tags import LogTag
+from app.constants.search import SEARCH_DOWN_NOTE
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import current_stream_writer
 from app.models.search_card_models import SearchResultCount, SearchResultsData
@@ -18,6 +19,7 @@ from app.templates.docstrings.search_tool_docs import (
     WEB_SEARCH_TOOL,
 )
 from app.templates.docstrings.webpage_tool_docs import FETCH_WEBPAGES
+from app.utils.errors import SearchUnavailableError
 from app.utils.general_utils import clip_text
 from app.utils.search import perform_search
 from app.utils.webpage_fetch import fetch_webpage
@@ -168,6 +170,8 @@ async def web_search_tool(
             result["answer"] = clip_text(answer, 1500)
         return result
 
+    except SearchUnavailableError:
+        return {"error": SEARCH_DOWN_NOTE}
     except (TimeoutError, ConnectionError) as e:
         log.error(
             f"{LogTag.TOOL} Network error in web search", error_type=type(e).__name__, exc_info=True
