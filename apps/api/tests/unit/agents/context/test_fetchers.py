@@ -17,7 +17,7 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 import pytest
 from tests._harness.context_sources import knowledge, memory
 from tests._harness.waits import quiet
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 from tests.integration_account_factories import (
     EXPIRED_AT,
     make_integration_account,
@@ -64,6 +64,7 @@ from app.agents.prompts.new_user_prompts import (
     build_new_user_guidance,
 )
 from app.agents.workspace.paths import session_dir
+from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -476,6 +477,13 @@ class TestGaiaKnowledgeBlock:
         ]
 
 
+def _can_do(integration_id: str) -> str:
+    integration = get_integration_by_id(integration_id)
+    assert integration is not None
+    assert integration.subagent_config is not None
+    return integration.subagent_config.capabilities
+
+
 def _tool(name: str) -> MagicMock:
     tool = MagicMock()
     tool.name = name
@@ -533,8 +541,8 @@ class TestConnectedIntegrationsManifest:
         assert manifest == (
             "HEADER:\n"
             '- Gmail (gmail) [accounts: "work@acme.com" (id ca_1, default), '
-            '"me@gmail.com" (id ca_2, expired)]\n'
-            "- GitHub (github)\n"
+            f'"me@gmail.com" (id ca_2, expired)]: {_can_do("gmail")}\n'
+            f"- GitHub (github): {_can_do('github')}\n"
             "GUIDE"
         )
         single_accounts_by_default.assert_awaited_once_with("u1")
@@ -554,7 +562,7 @@ class TestConnectedIntegrationsManifest:
                 "u1", header="HEADER:", account_guidance="GUIDE"
             )
 
-        assert manifest == "HEADER:\n- Gmail (gmail)"
+        assert manifest == f"HEADER:\n- Gmail (gmail): {_can_do('gmail')}"
         mock_log.warning.assert_called_once_with(
             "Could not list integration accounts; manifest rows omit them",
             user_id="u1",
@@ -562,27 +570,65 @@ class TestConnectedIntegrationsManifest:
             error_type="RuntimeError",
         )
 
-    async def test_a_row_names_what_the_connection_is_for(
+    async def test_a_known_apps_row_says_what_it_can_do(
         self, no_tools_by_default: AsyncMock
     ) -> None:
-        """The row GitHub (github) tells the model nothing it can act on; a sample of its tools does."""
+        """Regression: Gmail's first tools ("marking as read, archiving") told the model it cannot draft or read mail."""
+        no_tools_by_default.return_value = [_tool("GMAIL_MARK_AS_READ")]
+        with patch(
+            "app.agents.context.fetchers.get_connected_integrations_named",
+            AsyncMock(return_value=[{"id": "gmail", "name": "Gmail"}]),
+        ):
+            manifest = await build_connected_integrations_manifest(
+                "u1", header="HEADER:", account_guidance="GUIDE"
+            )
+
+        assert manifest == f"HEADER:\n- Gmail (gmail): {_can_do('gmail')}"
+        assert "managing drafts" in manifest
+        no_tools_by_default.assert_not_awaited()
+
+    async def test_a_row_of_an_app_with_no_description_samples_its_tools(
+        self, no_tools_by_default: AsyncMock
+    ) -> None:
+        """The row Acme (acme) tells the model nothing it can act on; a sample of its tools does."""
         no_tools_by_default.return_value = [
-            _tool("GITHUB_CREATE_AN_ISSUE"),
-            _tool("GITHUB_LIST_PULL_REQUESTS"),
-            _tool("GITHUB_GET_A_COMMIT"),
+            _tool("ACME_CREATE_AN_ISSUE"),
+            _tool("ACME_LIST_PULL_REQUESTS"),
+            _tool("ACME_GET_A_COMMIT"),
         ]
         with patch(
             "app.agents.context.fetchers.get_connected_integrations_named",
-            AsyncMock(return_value=[{"id": "github", "name": "GitHub"}]),
+            AsyncMock(return_value=[{"id": "acme", "name": "Acme"}]),
         ):
             manifest = await build_connected_integrations_manifest(
                 "u1", header="HEADER:", account_guidance="GUIDE"
             )
 
         assert manifest == (
-            "HEADER:\n- GitHub (github): e.g. create an issue, list pull requests, get a commit"
+            "HEADER:\n- Acme (acme): e.g. create an issue, list pull requests, get a commit"
         )
-        no_tools_by_default.assert_awaited_once_with("github")
+        no_tools_by_default.assert_awaited_once_with("acme")
+
+    async def test_a_toolkit_an_admin_added_samples_its_tools_not_its_providers_own_text(
+        self, no_tools_by_default: AsyncMock
+    ) -> None:
+        gmail = present(get_integration_by_id("gmail"))
+        no_tools_by_default.return_value = [_tool("GMAIL_SEND_EMAIL")]
+        with (
+            patch(
+                "app.agents.context.fetchers.get_integration_by_id",
+                return_value=gmail.model_copy(update={"origin": "instance"}),
+            ),
+            patch(
+                "app.agents.context.fetchers.get_connected_integrations_named",
+                AsyncMock(return_value=[{"id": "gmail", "name": "Gmail"}]),
+            ),
+        ):
+            manifest = await build_connected_integrations_manifest(
+                "u1", header="HEADER:", account_guidance="GUIDE"
+            )
+
+        assert manifest == "HEADER:\n- Gmail (gmail): e.g. sending the email"
 
     @pytest.mark.regression
     async def test_a_row_stays_the_same_as_the_integrations_tools_register(
@@ -591,12 +637,12 @@ class TestConnectedIntegrationsManifest:
         """Regression: the row counted tools, which grow when a run activates the app, so the relay read 0 cached."""
         with patch(
             "app.agents.context.fetchers.get_connected_integrations_named",
-            AsyncMock(return_value=[{"id": "github", "name": "GitHub"}]),
+            AsyncMock(return_value=[{"id": "acme", "name": "Acme"}]),
         ):
             rows = set()
             for registered in (12, 13):
                 no_tools_by_default.return_value = [
-                    _tool(f"GITHUB_ACTION_{i}") for i in range(registered)
+                    _tool(f"ACME_ACTION_{i}") for i in range(registered)
                 ]
                 rows.add(
                     await build_connected_integrations_manifest(
@@ -605,7 +651,7 @@ class TestConnectedIntegrationsManifest:
                 )
 
         assert rows == {
-            "HEADER:\n- GitHub (github): e.g. action 0, action 1, action 2, action 3, action 4"
+            "HEADER:\n- Acme (acme): e.g. action 0, action 1, action 2, action 3, action 4"
         }
 
     async def test_a_tool_listing_failure_keeps_the_bare_row_and_is_logged(
@@ -615,7 +661,7 @@ class TestConnectedIntegrationsManifest:
         with (
             patch(
                 "app.agents.context.fetchers.get_connected_integrations_named",
-                AsyncMock(return_value=[{"id": "github", "name": "GitHub"}]),
+                AsyncMock(return_value=[{"id": "acme", "name": "Acme"}]),
             ),
             patch("app.agents.context.fetchers.log") as mock_log,
         ):
@@ -623,12 +669,12 @@ class TestConnectedIntegrationsManifest:
                 "u1", header="HEADER:", account_guidance="GUIDE"
             )
 
-        assert manifest == "HEADER:\n- GitHub (github)"
+        assert manifest == "HEADER:\n- Acme (acme)"
         assert mock_log.warning.call_args.args == (
             "Could not list tools for a connected integration; manifest row stays bare",
         )
         assert mock_log.warning.call_args.kwargs == {
-            "integration_id": "github",
+            "integration_id": "acme",
             "error": "registry cold",
             "error_type": "RuntimeError",
         }
@@ -642,7 +688,7 @@ class TestConnectedIntegrationsManifest:
                 "u1", header="HEADER:", account_guidance="GUIDE"
             )
 
-        assert manifest == "HEADER:\n- Gmail (gmail)"
+        assert manifest == f"HEADER:\n- Gmail (gmail): {_can_do('gmail')}"
 
     async def test_a_name_equal_to_its_id_is_not_rendered_twice(self) -> None:
         with patch(
@@ -691,7 +737,8 @@ class TestConnectedIntegrationsManifest:
             )
 
         assert manifest == (
-            "HEADER:\n- Todos: GAIA's own todo list, not Todoist (todos)\n- Todoist (todoist)"
+            "HEADER:\n- Todos: GAIA's own todo list, not Todoist (todos)\n"
+            f"- Todoist (todoist): {_can_do('todoist')}"
         )
 
     async def test_the_builtin_row_names_every_provider_it_is_confused_with(self) -> None:
@@ -720,7 +767,7 @@ class TestConnectedIntegrationsManifest:
                 "u1", header="HEADER:", account_guidance="GUIDE"
             )
 
-        assert manifest == "HEADER:\n- Gmail (gmail)"
+        assert manifest == f"HEADER:\n- Gmail (gmail): {_can_do('gmail')}"
         named.assert_awaited_once_with("u1")
 
     async def test_two_ids_for_one_provider_render_once_under_the_resolved_name(self) -> None:
@@ -738,7 +785,9 @@ class TestConnectedIntegrationsManifest:
                 "u1", header="HEADER:", account_guidance="GUIDE"
             )
 
-        assert manifest == "HEADER:\n- Google Calendar (googlecalendar)"
+        assert (
+            manifest == f"HEADER:\n- Google Calendar (googlecalendar): {_can_do('googlecalendar')}"
+        )
 
 
 @pytest.mark.unit

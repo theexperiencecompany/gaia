@@ -1,17 +1,28 @@
 """Chunking of the GAIA knowledge page into catalog documents."""
 
-from unittest.mock import MagicMock
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from langgraph.store.base import PutOp
+from langchain_core.embeddings import Embeddings
+from langgraph.store.base import PutOp, SearchItem
+import pytest
 
-from app.constants.catalog import KNOWLEDGE_MIN_SECTION_CHARS, KNOWLEDGE_NAMESPACE
+from app.constants.catalog import (
+    KNOWLEDGE_MIN_SECTION_CHARS,
+    KNOWLEDGE_MIN_SIMILARITY,
+    KNOWLEDGE_NAMESPACE,
+)
+from app.db.vector.catalog_store import CatalogEmbedder, WordMatch
 from app.db.vector.knowledge_catalog import (
     KnowledgeChunk,
     _sections,
     chunk_markdown,
     knowledge_docs,
+    search_knowledge,
 )
 from tests.helpers import REPO_ROOT, present
+
+_MOD = "app.db.vector.knowledge_catalog"
 
 # The mutation lane relocates app/, so the shipped page is read from the repo, not from the constant.
 SHIPPED_PAGE = REPO_ROOT / "docs" / "GAIA.md"
@@ -143,3 +154,70 @@ class TestKnowledgeDocs:
                 index=["content"],
             ),
         ]
+
+
+@pytest.mark.parametrize(("model", "floor"), KNOWLEDGE_MIN_SIMILARITY.items())
+async def test_only_sections_about_the_query_are_returned(model: str, floor: float) -> None:
+    """Regression: the five nearest sections went into every message, whatever it was about."""
+    scores = {"about": floor + 0.1, "just about": floor, "not about": floor - 0.001}
+    store = MagicMock()
+    store.asearch = AsyncMock(
+        return_value=[
+            MagicMock(value={"content": name, "section": name, "level": 1}, score=score)
+            for name, score in scores.items()
+        ]
+    )
+    embedder = CatalogEmbedder(model, MagicMock(spec=Embeddings))
+    with (
+        patch(f"{_MOD}.get_catalog_store", AsyncMock(return_value=store)),
+        patch(f"{_MOD}.catalog_embedder", AsyncMock(return_value=embedder)),
+    ):
+        found = await search_knowledge("who are you?", limit=5)
+
+    assert found == ["about", "just about"]
+    store.asearch.assert_awaited_once_with((KNOWLEDGE_NAMESPACE,), query="who are you?", limit=5)
+
+
+async def test_a_section_still_waiting_for_its_embedding_is_not_held_to_the_similarity_floor() -> (
+    None
+):
+    now = datetime.now(UTC)
+    waiting = WordMatch(
+        namespace=(KNOWLEDGE_NAMESPACE,),
+        key="0001",
+        value={"content": "How memory works", "section": "Memory", "level": 2},
+        created_at=now,
+        updated_at=now,
+        score=0.2,
+    )
+    store = MagicMock()
+    store.asearch = AsyncMock(return_value=[waiting])
+    model = next(iter(KNOWLEDGE_MIN_SIMILARITY))
+    embedder = CatalogEmbedder(model, MagicMock(spec=Embeddings))
+    with (
+        patch(f"{_MOD}.get_catalog_store", AsyncMock(return_value=store)),
+        patch(f"{_MOD}.catalog_embedder", AsyncMock(return_value=embedder)),
+    ):
+        found = await search_knowledge("how does your memory work?", limit=5)
+
+    assert found == ["How memory works"]
+
+
+async def test_a_section_with_no_similarity_is_never_about_the_question() -> None:
+    now = datetime.now(UTC)
+    unscored = SearchItem(
+        namespace=(KNOWLEDGE_NAMESPACE,),
+        key="0001",
+        value={"content": "How memory works", "section": "Memory", "level": 2},
+        created_at=now,
+        updated_at=now,
+        score=None,
+    )
+    store = MagicMock()
+    store.asearch = AsyncMock(return_value=[unscored])
+    embedder = CatalogEmbedder(next(iter(KNOWLEDGE_MIN_SIMILARITY)), MagicMock(spec=Embeddings))
+    with (
+        patch(f"{_MOD}.get_catalog_store", AsyncMock(return_value=store)),
+        patch(f"{_MOD}.catalog_embedder", AsyncMock(return_value=embedder)),
+    ):
+        assert await search_knowledge("block an hour tomorrow", limit=5) == []
