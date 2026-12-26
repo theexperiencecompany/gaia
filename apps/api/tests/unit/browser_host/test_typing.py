@@ -185,3 +185,28 @@ async def test_an_engine_that_stops_answering_fails_the_typing_at_its_timeout(
             await type_into_focus(make_host(mux=engine), session, "hunter2", "github.com")
 
     assert session.typed_secrets == set()
+
+
+async def test_an_engine_that_stops_answering_while_the_field_is_cleared_fails_at_the_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(typing_mod, "_TYPING_TIMEOUT_SECONDS", 0.01)
+    engine = _engine(_field("https://github.com/login"))
+    answer = engine.send_raw
+
+    async def send_raw(
+        method: str, params: dict[str, Any] | None = None, *, session_id: str | None = None
+    ) -> dict[str, Any]:
+        if params == {"expression": f"{FOCUSED_ELEMENT_SCRIPT}.select()"}:
+            await asyncio.Event().wait()
+        return await answer(method, params, session_id=session_id)
+
+    monkeypatch.setattr(engine, "send_raw", send_raw)
+
+    with pytest.raises(CDPTimeoutError, match=r"Runtime\.evaluate"):
+        async with asyncio.timeout(1):
+            await type_into_focus(
+                make_host(mux=engine), make_session(mux=engine), "hunter2", "github.com"
+            )
+
+    assert "Input.insertText" not in engine.methods
