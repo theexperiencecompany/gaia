@@ -89,6 +89,7 @@ from app.agents.prompts.subagent_prompts import (
     TWITTER_AGENT_SYSTEM_PROMPT,
     YELP_AGENT_SYSTEM_PROMPT,
     ZOOM_AGENT_SYSTEM_PROMPT,
+    mcp_server_system_prompt,
 )
 from app.config.composio_auth_configs import (
     check_auth_config_ids,
@@ -96,7 +97,7 @@ from app.config.composio_auth_configs import (
     composio_mcp_config,
 )
 from app.config.connector_catalog import CONNECTOR_CATALOG
-from app.config.mcp_catalog import MCP_CATALOG
+from app.config.mcp_catalog import MCP_SERVERS, McpServer
 from app.config.oauth_content import (
     AGENTMAIL_CONTENT,
     AIRTABLE_CONTENT,
@@ -170,7 +171,12 @@ from app.constants.hil_destructive_tools import (
     TWITTER_DESTRUCTIVE_TOOLS,
     ZOOM_DESTRUCTIVE_TOOLS,
 )
-from app.constants.integrations import IntegrationCategory
+from app.constants.integrations import (
+    GOOGLE_FAVICON_DEFAULT_SIZE,
+    GOOGLE_FAVICON_URL,
+    MANAGED_BY_MCP,
+    IntegrationCategory,
+)
 from app.constants.triggers import (
     GMAIL_EMAIL_SENT_COMPOSIO_SLUG,
     GMAIL_EMAIL_SENT_TRIGGER_NAME,
@@ -198,6 +204,29 @@ REPO_NAME_DESCRIPTION = "Repository name"
 
 
 # Define all integrations dynamically
+def _mcp_server_integration(server: McpServer, category: IntegrationCategory) -> OAuthIntegration:
+    return OAuthIntegration(
+        id=server.id,
+        name=server.name,
+        description=server.description,
+        category=category,
+        provider=server.id,
+        provider_domain=server.domain,
+        managed_by=MANAGED_BY_MCP,
+        icon_url=GOOGLE_FAVICON_URL.format(domain=server.domain, size=GOOGLE_FAVICON_DEFAULT_SIZE),
+        mcp_config=MCPConfig(server_url=server.url, requires_auth=True),
+        subagent_config=SubAgentConfig(
+            has_subagent=True,
+            agent_name=f"{server.id}_agent",
+            tool_space=server.id,
+            domain=server.name,
+            capabilities=f"searching and reading what is in {server.name}. {server.description}",
+            use_cases=f"working with {server.name}",
+            system_prompt=mcp_server_system_prompt(server.name, server.description),
+        ),
+    )
+
+
 OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
     # Individual Google integrations
     OAuthIntegration(
@@ -2186,7 +2215,11 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
         content=POSTHOG_CONTENT,
     ),
     *CONNECTOR_CATALOG,
-    *MCP_CATALOG,
+    *(
+        _mcp_server_integration(server, category)
+        for category, servers in MCP_SERVERS.items()
+        for server in servers
+    ),
 ]
 
 check_auth_config_ids(

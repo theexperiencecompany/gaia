@@ -1,21 +1,13 @@
 """The MCP servers companies run for their own product, each signed in to with one click.
 
-Every server here let a client register itself for OAuth when it was added (2026-12-27), so GAIA
-needs no app of its own with the company. An app GAIA already reaches in one click is left out.
+GAIA's own connect reached each one's sign-in page when it was added (2026-12-27), so GAIA needs
+no app of its own with the company. An app GAIA already reaches in one click is left out.
 A server is connected to, and its tools are indexed, only once a user connects it.
 """
 
 from typing import NamedTuple
 
-from app.agents.prompts.subagent_prompts import mcp_server_system_prompt
-from app.constants.integrations import (
-    GOOGLE_FAVICON_DEFAULT_SIZE,
-    GOOGLE_FAVICON_URL,
-    MANAGED_BY_MCP,
-    IntegrationCategory,
-)
-from app.models.mcp_config import MCPConfig, SubAgentConfig
-from app.models.oauth_models import OAuthIntegration
+from app.constants.integrations import IntegrationCategory
 
 
 class McpServer(NamedTuple):
@@ -29,7 +21,7 @@ class McpServer(NamedTuple):
     url: str
 
 
-_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
+MCP_SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
     IntegrationCategory.EMAIL_CALENDAR: (
         McpServer(
             "superhuman-mcp",
@@ -447,13 +439,6 @@ _SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "https://mcp.mercury.com/mcp",
         ),
         McpServer(
-            "brex-mcp",
-            "Brex",
-            "brex.com",
-            "Review expenses, cards and spend on Brex",
-            "https://api.brex.com/mcp",
-        ),
-        McpServer(
             "morningstar-mcp",
             "Morningstar",
             "morningstar.com",
@@ -487,13 +472,6 @@ _SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "factset.com",
             "Look up company financials, estimates and ownership",
             "https://mcp.factset.com/mcp",
-        ),
-        McpServer(
-            "monarch-mcp",
-            "Monarch Money",
-            "monarch.com",
-            "Review accounts, budgets and spending in Monarch",
-            "https://api.monarch.com/mcp",
         ),
     ),
     IntegrationCategory.DESIGN: (
@@ -531,13 +509,6 @@ _SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "lucid.co",
             "Search, read and create Lucidchart diagrams and Lucidspark boards",
             "https://mcp.lucid.app/mcp",
-        ),
-        McpServer(
-            "gamma-mcp",
-            "Gamma",
-            "gamma.app",
-            "Create presentations, documents and pages with Gamma",
-            "https://mcp.gamma.app/mcp",
         ),
         McpServer(
             "sanity-mcp",
@@ -715,13 +686,6 @@ _SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
             "resend.com",
             "Send email and manage domains and audiences in Resend",
             "https://mcp.resend.com/mcp",
-        ),
-        McpServer(
-            "algolia-mcp",
-            "Algolia",
-            "algolia.com",
-            "Search indices and review analytics in Algolia",
-            "https://mcp.algolia.com/mcp",
         ),
         McpServer(
             "honeycomb-mcp",
@@ -914,31 +878,4 @@ _SERVERS: dict[IntegrationCategory, tuple[McpServer, ...]] = {
     ),
 }
 
-
-def _integration(server: McpServer, category: IntegrationCategory) -> OAuthIntegration:
-    return OAuthIntegration(
-        id=server.id,
-        name=server.name,
-        description=server.description,
-        category=category,
-        provider=server.id,
-        provider_domain=server.domain,
-        managed_by=MANAGED_BY_MCP,
-        icon_url=GOOGLE_FAVICON_URL.format(domain=server.domain, size=GOOGLE_FAVICON_DEFAULT_SIZE),
-        mcp_config=MCPConfig(server_url=server.url, requires_auth=True),
-        subagent_config=SubAgentConfig(
-            has_subagent=True,
-            agent_name=f"{server.id}_agent",
-            tool_space=server.id,
-            domain=server.name,
-            capabilities=server.description,
-            use_cases=f"working with {server.name}",
-            system_prompt=mcp_server_system_prompt(server.name, server.description),
-        ),
-    )
-
-
-MCP_CATALOG: tuple[OAuthIntegration, ...] = tuple(
-    _integration(server, category) for category, servers in _SERVERS.items() for server in servers
-)
-MCP_CATALOG_IDS = frozenset(integration.id for integration in MCP_CATALOG)
+MCP_CATALOG_IDS = frozenset(server.id for servers in MCP_SERVERS.values() for server in servers)
