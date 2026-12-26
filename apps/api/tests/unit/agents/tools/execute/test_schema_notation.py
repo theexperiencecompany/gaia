@@ -655,12 +655,8 @@ def _described_nest() -> dict[str, JsonValue]:
 
 @pytest.mark.unit
 class TestArgsBudget:
-    def test_a_render_that_exactly_fits_keeps_whole_descriptions(self) -> None:
-        full = f'q?: str  # {"d" * 200} [default: "x"]'
-        assert render_args_budgeted(_described(200), len(full)) == full
-
-    def test_descriptions_clip_to_160_first(self) -> None:
-        clipped = f'q?: str  # {clip_text("d" * 200, 160)} [default: "x"]'
+    def test_a_render_that_fits_clips_descriptions_to_120_first(self) -> None:
+        clipped = f'q?: str  # {clip_text("d" * 200, 120)} [default: "x"]'
         assert render_args_budgeted(_described(200), len(clipped)) == clipped
 
     def test_then_to_60(self) -> None:

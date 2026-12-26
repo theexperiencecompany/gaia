@@ -66,7 +66,7 @@ class TestGetToolSchema:
         info = _info(provider_output_schema=None, observed_output_schema=None)
         with patch(f"{MODULE}.full_tool_info", new=AsyncMock(return_value=info)):
             doc = await get_tool_schema.ainvoke({"tool_name": "GMAIL_FETCH_EMAILS"}, config=CONFIG)
-        assert "not documented yet" in doc
+        assert "undocumented; inspect first response" in doc
         assert "Returns: {" not in doc
 
     async def test_unknown_tool_is_a_structured_error(self) -> None:
@@ -88,18 +88,13 @@ class TestGetToolSchemaLayout:
             "Args for execute(tool_name=..., data={...}), ? = optional:",
             "max_results?: int",
             "Returns: {data:obj}",
-            'Run it with: execute(task_description="...", '
-            'tool_name="GMAIL_FETCH_EMAILS", data={...})',
         ]
 
     async def test_an_undocumented_return_shape_tells_the_model_to_inspect_first(self) -> None:
         info = _info(provider_output_schema=None, observed_output_schema=None)
         with patch(f"{MODULE}.full_tool_info", new=AsyncMock(return_value=info)):
             doc = await get_tool_schema.ainvoke({"tool_name": "GMAIL_FETCH_EMAILS"}, config=CONFIG)
-        assert doc.split("\n")[-2] == (
-            "Return shape: not documented yet; it is learned from real calls. "
-            "Inspect the first response before consuming fields."
-        )
+        assert doc.split("\n")[-1] == "Return shape: undocumented; inspect first response."
 
     async def test_an_unknown_tool_says_what_to_do_next(self) -> None:
         with patch(f"{MODULE}.full_tool_info", new=AsyncMock(return_value=None)):

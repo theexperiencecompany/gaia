@@ -45,7 +45,7 @@ _ARG_CONSTRAINT_KEYS = (
 )
 _CONSTRAINT_VALUE_MAX_CHARS = 80
 # Per-field description caps tried in order: whole, clipped, then omitted.
-_ARG_DESCRIPTION_CAPS: tuple[int | None, ...] = (None, 160, 60, 0)
+_ARG_DESCRIPTION_CAPS: tuple[int | None, ...] = (120, 60, 0)
 _INDENT = "  "
 _LOCAL_REF_PREFIXES = ("#/$defs/", "#/definitions/")
 _DEFS_KEYS = ("$defs", "definitions")

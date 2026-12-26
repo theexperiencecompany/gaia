@@ -355,65 +355,43 @@ def _activation_header(
     if bind and not tool_count:
         # One of GAIA's own areas (todos, reminders): the tools it binds are all it brings.
         header_parts = [
-            f"Integration '{integration_id}' is now active. Its {len(bind)} tools are ALREADY "
-            f"BOUND: {', '.join(bind)}. Call each directly by its own name, never through execute."
+            f"Integration '{integration_id}' is now active. Bound tools (call directly, never execute): {', '.join(bind)}."
         ]
     else:
-        header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
+        header_parts = [f"Integration '{integration_id}' is now active ({tool_count} tools)."]
     if bind and tool_count:
-        header_parts.append(
-            f"{len(bind)} helper tool(s) are ALREADY BOUND and callable right now: "
-            f"{', '.join(bind)}. Call those directly."
-        )
+        header_parts.append(f"Bound helpers (call directly): {', '.join(bind)}.")
     if preloaded and activated.docs:
+        where = _GUIDE_SCHEMAS if guided else _REPLY_SCHEMAS
         # The "searches X too" promise holds only when the stamp landed: without
-        # it query-mode discovery never enters this namespace (exact names still
-        # validate, so name them explicitly instead of searching).
+        # it query-mode discovery never enters this namespace.
         search_guidance = (
-            f"retrieve_tools searches {integration_id} too, so use it if you need "
-            f"one of the other {max(tool_count - len(bind) - len(preloaded), 0)}."
+            f"retrieve_tools searches {integration_id} too ({max(tool_count - len(bind) - len(preloaded), 0)} more)."
             if stamped
-            else "retrieve_tools query search does not cover this integration in "
-            "this run — pass exact tool names from the schemas above instead of "
-            "searching for them."
+            else "Query search unavailable; pass exact names to retrieve_tools."
         )
         header_parts.append(
-            f"{len(preloaded)} integration tool(s) are preloaded in "
-            f"{_GUIDE_SCHEMAS if guided else _REPLY_SCHEMAS}: "
-            "NOT bound, do NOT call them by name. Run them "
-            'with execute(task_description="...", tool_name="<NAME>", data={...}) '
-            f"built from those schemas. {search_guidance}"
+            f"{len(preloaded)} preloaded in {where} (use execute, never call by name). {search_guidance}"
         )
     elif not bind:
-        # Nothing registered (total == 0): pointing at retrieve_tools would chase
-        # tools that do not exist, and the namespace is not query-searchable
-        # without a stamp — say which retrieve path works instead.
         if not tool_count and not preloaded:
-            header_parts.append(
-                "It registered no tools of its own — everything it offers is in "
-                "the context above. Use retrieve_tools only for unrelated needs."
-            )
+            header_parts.append("No tools registered; everything is above.")
         elif activated.preload_capped and stamped:
             header_parts.append(
-                f"It exposes more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded — "
-                "find the ones this task needs with retrieve_tools."
+                f">{MCP_PRELOAD_ALL_MAX} tools; none preloaded. Use retrieve_tools."
             )
         elif stamped:
-            header_parts.append("Use retrieve_tools to bind the ones this task needs.")
+            header_parts.append("Use retrieve_tools to load needed tools.")
         else:
-            header_parts.append(
-                "Use retrieve_tools with exact tool names to bind the ones this "
-                "task needs — query search does not cover this integration in "
-                "this run."
-            )
+            header_parts.append("Use retrieve_tools with exact names (query search unavailable).")
     remaining = [
         name for name in activated.tool_names if name not in bind and name not in preloaded
     ]
     if remaining:
         shown = remaining[:ACTIVATION_TOOL_INDEX_MAX]
         overflow = len(remaining) - len(shown)
-        more = f" (+{overflow} more — retrieve_tools finds them by name)" if overflow else ""
-        header_parts.append(f"Other {integration_id} tools by name: {', '.join(shown)}{more}.")
+        more = f" (+{overflow} more)" if overflow else ""
+        header_parts.append(f"Other tools: {', '.join(shown)}{more}.")
     header_parts.append("Anything you spawn inherits the bound tools.")
     return " ".join(header_parts) + "\n\n"
 

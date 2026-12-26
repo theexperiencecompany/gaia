@@ -21,12 +21,8 @@ class _Args(BaseModel):
     max_results: int = 25
 
 
-USAGE = 'Run it with: execute(task_description="...", tool_name="GMAIL_FETCH_EMAILS", data={...})'
 ARGS_HEADER = "Args for execute(tool_name=..., data={...}), ? = optional:"
-UNDOCUMENTED = (
-    "Return shape: not documented yet; it is learned from real calls. "
-    "Inspect the first response before consuming fields."
-)
+UNDOCUMENTED = "Return shape: undocumented; inspect first response."
 
 
 def _tool(
@@ -96,7 +92,6 @@ class TestRenderToolDoc:
             "query: str  # Search query",
             "max_results?: int  # [default: 25]",
             "Returns: {messages:str[]}",
-            USAGE,
         ]
 
     async def test_without_a_returns_budget_the_doc_carries_args_only(self) -> None:
@@ -111,7 +106,6 @@ class TestRenderToolDoc:
             ARGS_HEADER,
             "query: str  # Search query",
             "max_results?: int  # [default: 25]",
-            USAGE,
         ]
 
     async def test_a_tool_with_no_description_schema_or_shape_still_documents_its_call(
@@ -122,28 +116,27 @@ class TestRenderToolDoc:
             ARGS_HEADER,
             "obj",
             UNDOCUMENTED,
-            USAGE,
         ]
 
     async def test_an_observed_shape_renders_with_its_confidence(self) -> None:
         observed = _observed({"type": "object", "properties": {"ok": {"type": "boolean"}}}, 17)
         doc = await _doc(_tool(), observed=observed)
-        assert "Returns: {ok?:bool}\n(shape observed from real calls)\n" in doc
+        assert doc.endswith("Returns: {ok?:bool}\n(shape observed from real calls)")
 
     async def test_the_provider_shape_wins_and_needs_no_confidence_note(self) -> None:
         observed = _observed({"type": "object", "properties": {"ok": {"type": "boolean"}}}, 17)
         output: dict[str, JsonValue] = {"type": "object", "properties": {"id": {"type": "string"}}}
         doc = await _doc(_tool(output=output), observed=observed)
-        assert "Returns: {id?:str}\n" + USAGE in doc
+        assert doc.endswith("Returns: {id?:str}")
         assert "observed from" not in doc
 
     async def test_a_return_shape_over_budget_collapses_by_depth(self) -> None:
-        doc = await _doc(_tool(output=_wide_output(50)))
+        doc = await _doc(_tool(output=_wide_output(25)))
         returns = doc.split("Returns: ")[1].split("\n")
         assert len(returns[0]) <= RETURNS_INLINE_MAX_CHARS
         assert "field_0?:obj" in returns[0]
         assert returns[1] == "(deeper fields omitted for size; the real data has them)"
-        assert returns[2] == USAGE
+        assert len(returns) == 2
 
     async def test_a_larger_budget_keeps_more_of_the_shape(self) -> None:
         doc = await _doc(_tool(output=_wide_output(50)), budget=4000)
@@ -171,8 +164,9 @@ class TestRenderToolDoc:
             },
         }
         doc = await _doc(_tool(args_schema=deep_args))
-        assert doc.endswith(USAGE)
-        assert "  nested?: str\n" in doc  # descriptions went, structure stayed
+        assert doc.endswith(UNDOCUMENTED)
+        assert "arg_0?: obj\n" in doc  # descriptions and deep nesting went, top-level fields stayed
+        assert "(nested fields omitted for size)" in doc
         assert "z" * 10 not in doc
 
     async def test_every_section_is_budgeted(self) -> None:
@@ -183,8 +177,8 @@ class TestRenderToolDoc:
             },
         }
         doc = await _doc(_tool(args_schema=huge, output=huge, description="d" * 5000))
-        fixed_lines = len(USAGE) + len(ARGS_HEADER) + len("## GMAIL_FETCH_EMAILS") + 200
-        assert len(doc) <= 600 + ARGS_SCHEMA_MAX_CHARS + RETURNS_INLINE_MAX_CHARS + fixed_lines
+        fixed_lines = len(ARGS_HEADER) + len("## GMAIL_FETCH_EMAILS") + 200
+        assert len(doc) <= 240 + ARGS_SCHEMA_MAX_CHARS + RETURNS_INLINE_MAX_CHARS + fixed_lines
 
     async def test_a_malformed_required_still_renders_the_doc(self) -> None:
         schema = {

@@ -14,11 +14,8 @@ from app.agents.tools.execute.tool_info import ToolContract
 from app.constants.execute import ARGS_SCHEMA_MAX_CHARS, EXECUTE_TOOL_NAME
 from app.utils.general_utils import clip_text
 
-_DESCRIPTION_MAX_CHARS = 600
-_UNDOCUMENTED_RETURNS = (
-    "Return shape: not documented yet; it is learned from real calls. "
-    "Inspect the first response before consuming fields."
-)
+_DESCRIPTION_MAX_CHARS = 240
+_UNDOCUMENTED_RETURNS = "Return shape: undocumented; inspect first response."
 
 
 def render_tool_doc(info: ToolContract, returns_budget: int | None) -> str:
@@ -30,10 +27,6 @@ def render_tool_doc(info: ToolContract, returns_budget: int | None) -> str:
     lines.append(render_args_budgeted(info.input_schema, ARGS_SCHEMA_MAX_CHARS))
     if returns_budget is not None:
         lines.extend(_returns_lines(info, returns_budget))
-    lines.append(
-        f'Run it with: {EXECUTE_TOOL_NAME}(task_description="...", '
-        f'tool_name="{info.tool_name}", data={{...}})'
-    )
     return "\n".join(lines)
 
 

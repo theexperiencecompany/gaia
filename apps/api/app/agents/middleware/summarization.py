@@ -8,11 +8,12 @@ or, for a tier that has none, by asking the executor to read it.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 import json
+import re
 import time
 from typing import Literal, NamedTuple, TypedDict, cast, override
 from uuid import uuid4
@@ -43,6 +44,7 @@ from langgraph.config import get_config
 from langgraph.runtime import Runtime
 
 from app.agents.context.slots import (
+    APP_GUIDE_MARKER,
     LEADING_SLOTS,
     SUMMARY_SOURCE,
     is_conversation_summary,
@@ -57,6 +59,7 @@ from app.agents.llm.multimodal import extract_text_content
 from app.agents.middleware.prepared_folds import PreparedFold, PreparedFolds
 from app.agents.middleware.runtime_adapter import GaiaAgentState
 from app.agents.tools.todo_tools import format_work_list
+from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.llm import HISTORY_FOLD_LABEL
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
@@ -106,6 +109,113 @@ NEWER_STEPS_NOTE = (
 )
 #: Where a summary message keeps its own text, apart from the archive hint and work list shown with it.
 SUMMARY_RECORD_KEY = "summary_record"
+_LOADED_TOOLS_HEADER = "## Loaded integrations & tools"
+_LOADED_TOOLS_MAX_ITEMS = 30
+_LOADED_TOOLS_MAX_CHARS = 1_500
+_TOOL_DOC_HEADING_RE = re.compile(r"^## ([A-Z][A-Z0-9_]+|[a-z][a-z0-9_]*)\s*$")
+_TOOL_ARG_LINE_RE = re.compile(r"^([a-zA-Z_][a-zA-Z0-9_]*\??):\s")
+
+
+def _extract_tool_signatures(text: str) -> list[str]:
+    """Pull compact TOOL_NAME(req_arg, opt_arg?) signatures from rendered tool docs."""
+    sigs: list[str] = []
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        m = _TOOL_DOC_HEADING_RE.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        name = m.group(1)
+        i += 1
+        args: list[str] = []
+        in_args = False
+        while i < len(lines) and not lines[i].startswith("## "):
+            line = lines[i]
+            if line.startswith("Args for execute("):
+                in_args = True
+            elif in_args:
+                if line.startswith(("Returns:", "Return shape:")):
+                    break
+                arg_m = _TOOL_ARG_LINE_RE.match(line)
+                if arg_m:
+                    args.append(arg_m.group(1))
+            i += 1
+        if in_args:
+            sigs.append(f"{name}({', '.join(args)})")
+    return sigs
+
+
+def _carry_forward_loaded_block(text: str) -> tuple[list[str], list[str]]:
+    """Recover integration ids and tool signatures carried by an earlier summary."""
+    if _LOADED_TOOLS_HEADER not in text:
+        return [], []
+    block = text.split(_LOADED_TOOLS_HEADER, 1)[1].split("\n\n", 1)[0]
+    integrations: list[str] = []
+    sigs: list[str] = []
+    for raw in block.splitlines():
+        line = raw.strip()
+        if line.startswith("Active: "):
+            integrations.extend(
+                part.strip() for part in line[len("Active: ") :].split(",") if part.strip()
+            )
+        elif line.startswith("- "):
+            sigs.append(line[2:].strip())
+    return integrations, sigs
+
+
+def _folded_message_tools(message: AnyMessage, guided: set[str]) -> tuple[list[str], list[str]]:
+    """Extract (integration_ids, tool_signatures) carried by one folded message."""
+    text = extract_text_content(message.content) if hasattr(message, "content") else ""
+    if is_conversation_summary(message):
+        return _carry_forward_loaded_block(text)
+    if not isinstance(message, ToolMessage):
+        return [], []
+    if message.name == "retrieve_tools":
+        return [], _extract_tool_signatures(text)
+    if message.name != ACTIVATE_INTEGRATION_TOOL_NAME:
+        return [], []
+    artifact = message.artifact if isinstance(message.artifact, dict) else None
+    aid = artifact.get("activated_integration") if artifact else None
+    if isinstance(aid, str) and aid in guided:
+        return [], []
+    return ([aid] if isinstance(aid, str) and aid else []), _extract_tool_signatures(text)
+
+
+def _loaded_tools_digest(state_messages: Sequence[AnyMessage], folded: Sequence[AnyMessage]) -> str:
+    """Keep compact references to integrations and tools folded out of history.
+
+    Integrations whose full guide sits in PromptSlot.APP_GUIDE survive folds on
+    their own, so they are skipped here to avoid duplication.
+    """
+    guided = {
+        gid
+        for m in state_messages
+        if isinstance(gid := m.additional_kwargs.get(APP_GUIDE_MARKER), str) and gid
+    }
+    integrations: list[str] = []
+    sigs: list[str] = []
+    for m in folded:
+        m_ints, m_sigs = _folded_message_tools(m, guided)
+        integrations.extend(
+            iid for iid in m_ints if iid and iid not in guided and iid not in integrations
+        )
+        sigs.extend(sig for sig in m_sigs if sig and sig not in sigs)
+    sigs = sigs[:_LOADED_TOOLS_MAX_ITEMS]
+
+    if not integrations and not sigs:
+        return ""
+    lines = [_LOADED_TOOLS_HEADER]
+    if integrations:
+        lines.append(f"Active: {', '.join(integrations)}")
+    used = sum(len(line) + 1 for line in lines)
+    for sig in sigs:
+        entry = f"- {sig}"
+        if used + len(entry) + 1 > _LOADED_TOOLS_MAX_CHARS:
+            break
+        lines.append(entry)
+        used += len(entry) + 1
+    return "\n".join(lines)
 
 
 class SummaryUpdate(TypedDict):
@@ -377,6 +487,11 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         work_list = format_work_list(gaia_state.get("todos") or [])
         if work_list and isinstance(summary_message.content, str):
             summary_message.content += f"\n\n{work_list}"
+        # Keep loaded integrations and tool signatures across folds so the worker stops re-loading them.
+        loaded = _loaded_tools_digest(state["messages"], folded)
+        if loaded and isinstance(summary_message.content, str):
+            summary_message.content += f"\n\n{loaded}"
+            summary_message.additional_kwargs[SUMMARY_RECORD_KEY] = f"{record}\n\n{loaded}"
         return SummaryUpdate(
             messages=[
                 summary_message,

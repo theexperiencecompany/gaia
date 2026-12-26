@@ -278,7 +278,7 @@ class TestDocsCarryReturnShapes:
         )
         text = (await _bind(["GMAIL_SEND_EMAIL"], resolver))["response_text"]
         returns = text.split("Returns: ")[1].split("\n")
-        assert "field_0?:obj" in returns[0]
+        assert returns[0] == "{data?:obj}"
         assert len(returns[0]) <= RETURNS_INLINE_MAX_CHARS
         assert returns[1] == "(deeper fields omitted for size; the real data has them)"
 

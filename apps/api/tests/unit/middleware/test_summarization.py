@@ -1659,3 +1659,62 @@ def test_a_message_without_a_billed_thought_counts_as_langchain_counts_it(
     )
 
     assert mw.token_counter([message]) == count_tokens_approximately([message])
+
+
+async def test_fold_preserves_loaded_integrations_and_tools_across_folds() -> None:
+    mw = _middleware(archive=None)
+    gmail_doc = (
+        "## GMAIL_FETCH_EMAILS\nFetch emails.\n"
+        "Args for execute(tool_name=..., data={...}), ? = optional:\n"
+        "query: str  # Search\nmax_results?: int\nReturns: {messages:str[]}"
+    )
+    slack_doc = (
+        "## SLACK_POST_MESSAGE\nPost message.\n"
+        "Args for execute(tool_name=..., data={...}), ? = optional:\n"
+        "channel: str\ntext: str"
+    )
+    guide = SystemMessage(
+        content="# App guide: googlecalendar\n## GOOGLECALENDAR_EVENTS_LIST",
+        additional_kwargs={"app_guide": "googlecalendar"},
+    )
+    first_folded: list[AnyMessage] = [
+        ToolMessage(
+            content=gmail_doc,
+            name="activate_integration",
+            tool_call_id="c1",
+            id="t1",
+            artifact={"activated_integration": "gmail"},
+        ),
+        ToolMessage(
+            content="## GOOGLECALENDAR_EVENTS_LIST\nArgs for execute(tool_name=..., data={...}), ? = optional:\ncalendar_id: str",
+            name="activate_integration",
+            tool_call_id="c2",
+            id="t2",
+            artifact={"activated_integration": "googlecalendar"},
+        ),
+        ToolMessage(content=slack_doc, name="retrieve_tools", tool_call_id="c3", id="t3"),
+    ]
+    state1: AgentState[object] = cast(
+        "AgentState[object]", {"messages": [guide, *first_folded], "todos": []}
+    )
+    update1 = await mw._update(state1, _config(user_id="u", thread_id="t"), first_folded, "Fold 1")
+    summary1 = cast("HumanMessage", update1["messages"][0])
+    text1 = str(summary1.content)
+    assert "## Loaded integrations & tools" in text1
+    assert "Active: gmail" in text1
+    assert "googlecalendar" not in text1
+    assert "- GMAIL_FETCH_EMAILS(query, max_results?)" in text1
+    assert "- SLACK_POST_MESSAGE(channel, text)" in text1
+
+    second_folded: list[AnyMessage] = [
+        summary1,
+        HumanMessage(content="later turn", id="h2"),
+    ]
+    state2: AgentState[object] = cast(
+        "AgentState[object]", {"messages": [guide, *second_folded], "todos": []}
+    )
+    update2 = await mw._update(state2, _config(user_id="u", thread_id="t"), second_folded, "Fold 2")
+    text2 = str(cast("HumanMessage", update2["messages"][0]).content)
+    assert "Active: gmail" in text2
+    assert "- GMAIL_FETCH_EMAILS(query, max_results?)" in text2
+    assert "- SLACK_POST_MESSAGE(channel, text)" in text2

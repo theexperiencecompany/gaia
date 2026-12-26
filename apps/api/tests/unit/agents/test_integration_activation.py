@@ -272,7 +272,10 @@ class TestAppGuide:
         assert "Always CC me." in reply
         assert "me@x.com" in reply
         assert "my-own-skill" in reply
-        assert "preloaded in its app guide, near the top of this conversation: NOT bound" in reply
+        assert (
+            "preloaded in its app guide, near the top of this conversation (use execute, never call by name)"
+            in reply
+        )
         assert not [part for part in ("You manage gmail.", "triage", "DOCS") if part in reply]
 
     async def test_a_spawn_given_the_app_opens_on_the_same_guide(self) -> None:
@@ -574,10 +577,8 @@ class TestActivationHeader:
     """The reply's lead tells the model exactly which of three retrieve paths works this run."""
 
     PRELOAD_NOTE = (
-        "1 integration tool(s) are preloaded in the schemas section at the end of this "
-        "message: NOT bound, do NOT call them by name. Run them "
-        'with execute(task_description="...", tool_name="<NAME>", data={...}) '
-        "built from those schemas."
+        "1 preloaded in the schemas section at the end of this message "
+        "(use execute, never call by name)."
     )
 
     def test_bound_helpers_and_a_searchable_preload(self) -> None:
@@ -589,10 +590,10 @@ class TestActivationHeader:
         )
 
         assert header == (
-            "Integration 'gmail' is now active with 40 tools. "
-            "2 helper tool(s) are ALREADY BOUND and callable right now: query_json, grep. "
-            f"Call those directly. {self.PRELOAD_NOTE} retrieve_tools searches gmail too, so "
-            f"use it if you need one of the other 37. {SPAWN_LINE}\n\n"
+            "Integration 'gmail' is now active (40 tools). "
+            "Bound helpers (call directly): query_json, grep. "
+            f"{self.PRELOAD_NOTE} retrieve_tools searches gmail too (37 more). "
+            f"{SPAWN_LINE}\n\n"
         )
 
     def test_the_remaining_count_never_goes_negative(self) -> None:
@@ -600,7 +601,7 @@ class TestActivationHeader:
             "gmail", ActivatedTools(1, [], ["GMAIL_X"], "D"), True, guided=False
         )
 
-        assert "one of the other 0." in header
+        assert "(0 more)." in header
 
     def test_an_unstamped_preload_asks_for_exact_names(self) -> None:
         header = _activation_header(
@@ -608,9 +609,8 @@ class TestActivationHeader:
         )
 
         assert header == (
-            f"Integration 'gmail' is now active with 40 tools. {self.PRELOAD_NOTE} "
-            "retrieve_tools query search does not cover this integration in this run — pass "
-            "exact tool names from the schemas above instead of searching for them. "
+            f"Integration 'gmail' is now active (40 tools). {self.PRELOAD_NOTE} "
+            "Query search unavailable; pass exact names to retrieve_tools. "
             f"{SPAWN_LINE}\n\n"
         )
 
@@ -620,8 +620,8 @@ class TestActivationHeader:
         )
 
         assert header == (
-            "Integration 'gmail' is now active with 40 tools. "
-            f"Use retrieve_tools to bind the ones this task needs. {SPAWN_LINE}\n\n"
+            "Integration 'gmail' is now active (40 tools). "
+            f"Use retrieve_tools to load needed tools. {SPAWN_LINE}\n\n"
         )
 
     def test_bound_helpers_alone_need_no_retrieve_guidance(self) -> None:
@@ -630,18 +630,17 @@ class TestActivationHeader:
         )
 
         assert header == (
-            "Integration 'gmail' is now active with 40 tools. "
-            "1 helper tool(s) are ALREADY BOUND and callable right now: query_json. "
-            f"Call those directly. {SPAWN_LINE}\n\n"
+            "Integration 'gmail' is now active (40 tools). "
+            "Bound helpers (call directly): query_json. "
+            f"{SPAWN_LINE}\n\n"
         )
 
     def test_an_unstamped_activation_asks_for_exact_names(self) -> None:
         header = _activation_header("gmail", ActivatedTools(40, [], [], ""), False, guided=False)
 
         assert header == (
-            "Integration 'gmail' is now active with 40 tools. Use retrieve_tools with exact "
-            "tool names to bind the ones this task needs — query search does not cover this "
-            f"integration in this run. {SPAWN_LINE}\n\n"
+            "Integration 'gmail' is now active (40 tools). Use retrieve_tools with exact "
+            f"names (query search unavailable). {SPAWN_LINE}\n\n"
         )
 
     def test_one_of_gaias_own_areas_names_its_tools_as_ones_to_call_by_name(self) -> None:
@@ -651,18 +650,16 @@ class TestActivationHeader:
         )
 
         assert header == (
-            "Integration 'todos' is now active. Its 2 tools are ALREADY BOUND: create_todo, "
-            "list_todos. Call each directly by its own name, never through execute. "
-            f"{SPAWN_LINE}\n\n"
+            "Integration 'todos' is now active. Bound tools (call directly, never execute): "
+            f"create_todo, list_todos. {SPAWN_LINE}\n\n"
         )
 
     def test_nothing_registered_points_away_from_retrieve_tools(self) -> None:
         header = _activation_header("todos", ActivatedTools(0, [], [], ""), False, guided=False)
 
         assert header == (
-            "Integration 'todos' is now active with 0 tools. It registered no tools of its own "
-            "— everything it offers is in the context above. Use retrieve_tools only for "
-            f"unrelated needs. {SPAWN_LINE}\n\n"
+            "Integration 'todos' is now active (0 tools). No tools registered; everything is above. "
+            f"{SPAWN_LINE}\n\n"
         )
 
     def test_zero_tools_with_an_undocumented_preload_is_not_called_empty(self) -> None:
@@ -670,8 +667,8 @@ class TestActivationHeader:
             "gmail", ActivatedTools(0, [], ["GMAIL_X"], ""), False, guided=False
         )
 
-        assert "It registered no tools of its own" not in header
-        assert "Use retrieve_tools with exact tool names" in header
+        assert "No tools registered" not in header
+        assert "Use retrieve_tools with exact names" in header
 
     def test_remaining_tool_names_are_indexed_up_to_the_cap(self) -> None:
         names = [f"TOOL_{i}" for i in range(60)]
@@ -684,11 +681,9 @@ class TestActivationHeader:
 
         shown = ", ".join(names[:ACTIVATION_TOOL_INDEX_MAX])
         assert header == (
-            "Integration 'gmail' is now active with 60 tools. "
-            "1 helper tool(s) are ALREADY BOUND and callable right now: BOUND_TOOL. "
-            "Call those directly. "
-            "Other gmail tools by name: "
-            f"{shown} (+10 more — retrieve_tools finds them by name). "
+            "Integration 'gmail' is now active (60 tools). "
+            "Bound helpers (call directly): BOUND_TOOL. "
+            f"Other tools: {shown} (+10 more). "
             f"{SPAWN_LINE}\n\n"
         )
 
@@ -838,8 +833,8 @@ class TestActivateIntegrationTool:
             result = await activate_integration.ainvoke(call, run_cfg)
 
         text = self._text(result)
-        assert "ALREADY BOUND" in text and "query_json" in text
-        assert "NOT bound" in text
+        assert "Bound helpers (call directly): query_json" in text
+        assert "use execute, never call by name" in text
         assert "## GMAIL_FETCH_MESSAGES" in text
         # Schemas live in the trailing section, never interleaved with context.
         assert text.index("CTX") < text.index("## GMAIL_FETCH_MESSAGES")
@@ -1144,11 +1139,9 @@ class TestActivateIntegrationTool:
             )
             + "CTX"
         )
-        assert "Other abc123 tools by name: tool_0" in self._text(result)
+        assert "Other tools: tool_0" in self._text(result)
         assert "tool_11" in self._text(result)
-        assert f"more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded" in (
-            self._text(result)
-        )
+        assert f">{MCP_PRELOAD_ALL_MAX} tools; none preloaded" in self._text(result)
         assert "selected_tool_ids" not in result.update
 
     async def test_a_connect_failure_surfaces_its_reason(self) -> None:
@@ -1299,7 +1292,7 @@ class TestActivateIntegrationTool:
         # The stamp is what makes "retrieve_tools searches gmail too" true —
         # without it the reply must not make that promise.
         assert "retrieve_tools searches gmail too" not in self._text(result)
-        assert "exact tool names" in self._text(result)
+        assert "exact names" in self._text(result)
         assert event["warnings"] == [
             {
                 "msg": f"{LogTag.AGENT} Activation stamp skipped: no conversation_id",
