@@ -519,6 +519,27 @@ async def test_a_client_command_reaches_the_engine_pinned_and_the_reply_comes_ba
     }
 
 
+async def test_a_screenshot_is_taken_over_the_hosts_own_session_and_answered_on_the_clients(
+    running: _Proxy,
+) -> None:
+    """Taken over the agent's own session, Chrome dropped the page's size and each came out 3 times as wide."""
+    attached = {"sessionId": "agent-page", "targetInfo": _target(_OWN, "t1")}
+    running.mux.emit({"method": "Target.attachedToTarget", "params": attached})
+    await running.client.next_frame()
+    running.mux.exchange_reply = {"result": {"data": "png"}}
+
+    shot = {"id": 7, "method": "Page.captureScreenshot", "sessionId": "agent-page"}
+    running.client.send(shot)
+
+    assert await running.client.next_frame() == {
+        "id": 7,
+        "result": {"data": "png"},
+        "sessionId": "agent-page",
+    }
+    own = await running.session.questions.watch("t1")
+    assert running.mux.exchanged == [{**shot, "sessionId": own}]
+
+
 async def test_a_reply_carrying_a_secret_gaia_typed_reaches_the_sandbox_masked(
     running: _Proxy,
 ) -> None:

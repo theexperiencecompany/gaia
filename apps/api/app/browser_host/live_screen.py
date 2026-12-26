@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from pydantic import JsonValue
 
 from app.browser_host.cdp_mux import CdpCommandError, CDPTimeoutError, cdp_call
+from app.browser_host.cdp_policy import SCREENSHOT_METHOD
 from app.browser_host.cdp_shapes import Screenshot
 from app.browser_host.hover_looks import HoverLooks
 from app.browser_host.live_pictures import (
@@ -305,9 +306,10 @@ class LiveScreen:
         quality = quality_at(fitted.scale if fitted else 1.0)
         still = await cdp_call(
             self.session.mux,
-            "Page.captureScreenshot",
+            SCREENSHOT_METHOD,
             {"format": "jpeg", "quality": quality, "optimizeForSpeed": True},
-            session_id=self.stream.page_session,
+            # The host's own session: over the viewer's, Chrome drops the size the page is held at.
+            session_id=await self.session.questions.watch(self.stream.target_id),
         )
         width, height = (fitted.width, fitted.height) if fitted else _OWN_SIZE
         return Frame(Screenshot.model_validate(still).data, at, y, width, height)

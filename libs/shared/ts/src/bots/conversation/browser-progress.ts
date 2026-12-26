@@ -135,8 +135,9 @@ export class BrowserProgress {
         return;
       case "result":
         await this.showPending();
-        // The recap is its link alone: the chat app shows it, and nothing is worded around it.
-        if (card.replay_url) await this.options.notify([card.replay_url]);
+        // The link last: a chat app draws its page's preview under a message that ends in one.
+        if (card.replay_url)
+          await this.options.notify([`View recap here: ${card.replay_url}`]);
         return;
       default: {
         const unhandled: never = card;

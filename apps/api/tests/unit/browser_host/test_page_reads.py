@@ -92,7 +92,9 @@ async def test_the_photo_is_the_visible_area_at_the_step_photo_width() -> None:
     }
     engine.responses["Page.captureScreenshot"] = {"data": base64.b64encode(b"jpeg").decode()}
 
-    shot = await photograph(make_host(mux=engine), make_session(mux=engine))
+    session = make_session(mux=engine)
+
+    shot = await photograph(make_host(mux=engine), session)
 
     assert shot == b"jpeg"
     assert engine.params_for("Page.captureScreenshot") == [
@@ -108,7 +110,10 @@ async def test_the_photo_is_the_visible_area_at_the_step_photo_width() -> None:
             },
         }
     ]
-    assert [s for m, _, s in engine.calls if m.startswith("Page.")] == ["host-page", "host-page"]
+    # Never over a session of its own: Chrome then dropped the page's size, and photos came out 3 times as wide.
+    own = await session.questions.watch("t1")
+    taken = ("Page.getLayoutMetrics", "Page.captureScreenshot")
+    assert [s for m, _, s in engine.calls if m in taken] == [own, own]
 
 
 async def test_a_zero_width_viewport_is_photographed_without_dividing_by_zero() -> None:
@@ -141,7 +146,11 @@ _EVALUATED: dict[str, object] = {
 }
 
 
-@pytest.mark.parametrize("read", _READS)
+#: Those that read by script, over any session on the page.
+_SCRIPT_READS = [read for read in _READS if read != "photo"]
+
+
+@pytest.mark.parametrize("read", _SCRIPT_READS)
 async def test_every_read_runs_on_the_session_s_own_page(read: str) -> None:
     engine = _engine({"result": {"value": _EVALUATED[read]}})
     engine.responses["Page.getLayoutMetrics"] = {
@@ -179,7 +188,7 @@ async def test_a_wedged_engine_fails_every_read_at_the_read_timeout(
 
 
 @pytest.mark.parametrize("wedged", ["Target.attachToTarget", "Target.detachFromTarget"])
-@pytest.mark.parametrize("read", _READS)
+@pytest.mark.parametrize("read", _SCRIPT_READS)
 async def test_a_read_of_another_focused_page_is_bounded_by_the_read_timeout(
     read: str, wedged: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

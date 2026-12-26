@@ -183,6 +183,10 @@ class CdpGate:
         elif head.method == DIALOG_CLOSED:
             self._dialogs.pop(head.session_id, None)
 
+    def page_of(self, session: str) -> str | None:
+        """Return the page a session drives; None for one attached before this connection."""
+        return self._pages.get(session)
+
     def _page(self, session: str) -> str:
         """Return the page a session drives; one attached before this connection keys by itself."""
         return self._pages.get(session, session)

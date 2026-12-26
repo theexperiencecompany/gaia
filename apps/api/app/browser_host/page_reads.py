@@ -11,6 +11,7 @@ import base64
 from pydantic import TypeAdapter
 
 from app.browser_host.cdp_mux import cdp_call
+from app.browser_host.cdp_policy import SCREENSHOT_METHOD
 from app.browser_host.cdp_shapes import Evaluation, LayoutMetrics, Screenshot
 from app.browser_host.focused_page import focused_page
 from app.browser_host.host import BrowserHost, HostSession
@@ -117,29 +118,31 @@ async def read_load(host: BrowserHost, session: HostSession) -> PageLoad:
 
 async def photograph(host: BrowserHost, session: HostSession) -> bytes:
     """Capture the focused page's visible area at the step-photo width, as JPEG."""
-    async with focused_page(host, session, timeout=_READ_TIMEOUT_SECONDS) as page_session:
-        metrics_reply = await cdp_call(
-            session.mux,
-            "Page.getLayoutMetrics",
-            session_id=page_session,
-            timeout=_READ_TIMEOUT_SECONDS,
-        )
-        viewport = LayoutMetrics.model_validate(metrics_reply).css_visual_viewport
-        shot = await cdp_call(
-            session.mux,
-            "Page.captureScreenshot",
-            {
-                "format": "jpeg",
-                "quality": BROWSER_SHOT_QUALITY,
-                "clip": {
-                    "x": viewport.page_x,
-                    "y": viewport.page_y,
-                    "width": viewport.client_width,
-                    "height": viewport.client_height,
-                    "scale": BROWSER_SHOT_WIDTH / max(viewport.client_width, 1),
-                },
+    target = await host.focused_target_id(session) or session.target_id
+    # The host's own session: over another, Chrome drops the size the host holds the page at.
+    page_session = await session.questions.watch(target)
+    metrics_reply = await cdp_call(
+        session.mux,
+        "Page.getLayoutMetrics",
+        session_id=page_session,
+        timeout=_READ_TIMEOUT_SECONDS,
+    )
+    viewport = LayoutMetrics.model_validate(metrics_reply).css_visual_viewport
+    shot = await cdp_call(
+        session.mux,
+        SCREENSHOT_METHOD,
+        {
+            "format": "jpeg",
+            "quality": BROWSER_SHOT_QUALITY,
+            "clip": {
+                "x": viewport.page_x,
+                "y": viewport.page_y,
+                "width": viewport.client_width,
+                "height": viewport.client_height,
+                "scale": BROWSER_SHOT_WIDTH / max(viewport.client_width, 1),
             },
-            session_id=page_session,
-            timeout=_READ_TIMEOUT_SECONDS,
-        )
+        },
+        session_id=page_session,
+        timeout=_READ_TIMEOUT_SECONDS,
+    )
     return base64.b64decode(Screenshot.model_validate(shot).data)

@@ -49,6 +49,7 @@ class CdpRule(StrEnum):
 
 RELOAD_METHOD = "Page.reload"
 NAVIGATE_METHOD = "Page.navigate"
+SCREENSHOT_METHOD = "Page.captureScreenshot"
 
 _FORWARDED = frozenset(
     {
@@ -85,7 +86,7 @@ _FORWARDED = frozenset(
         "Page.getFrameTree",
         "Page.getLayoutMetrics",
         "Page.getNavigationHistory",
-        "Page.captureScreenshot",
+        SCREENSHOT_METHOD,
         "Page.bringToFront",
         "Page.stopLoading",
         "Page.setLifecycleEventsEnabled",

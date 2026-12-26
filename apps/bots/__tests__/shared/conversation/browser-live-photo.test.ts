@@ -109,7 +109,10 @@ const edit = (id: string, n: number, caption = `Step ${n}`): Call => ({
   url: shot(n),
   caption,
 });
-const recap: Call = { op: "notice", bubbles: [REPLAY] };
+const recap: Call = {
+  op: "notice",
+  bubbles: [`View recap here: ${REPLAY}`],
+};
 
 const telegramError = (
   status: number,

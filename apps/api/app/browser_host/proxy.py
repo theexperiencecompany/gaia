@@ -17,11 +17,18 @@ sessions on the mux, so their frames never reach this client.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine
 import json
 from typing import TYPE_CHECKING, Any
 
-from app.browser_host.cdp_mux import CdpFrame
-from app.browser_host.cdp_policy import BATCHABLE, NAVIGATE_METHOD, CdpRule, rule_for
+from app.browser_host.cdp_mux import CdpCommandError, CdpFrame, CDPTimeoutError
+from app.browser_host.cdp_policy import (
+    BATCHABLE,
+    NAVIGATE_METHOD,
+    SCREENSHOT_METHOD,
+    CdpRule,
+    rule_for,
+)
 from app.browser_host.cdp_shapes import CommandParams, OpenDialog
 from app.browser_host.context_filter import (
     CREATE_TARGET_METHOD,
@@ -100,6 +107,9 @@ class _Bridge:
             if reason is not None:
                 await self._refuse(message, reason)
                 continue
+            if message.get("method") == SCREENSHOT_METHOD:
+                self._run_apart(self._answer_screenshot(message))
+                continue
             rule = rule_for(message.get("method"))
             if rule in (CdpRule.FORWARD, CdpRule.NAVIGATE):
                 _note_command(self.host, self.session, message)
@@ -109,9 +119,28 @@ class _Bridge:
                 )
                 continue
             # A gated command reads the page first; its own task keeps the reads off this loop.
-            task = spawn_background_task(self._answer_gated(message))
-            self.gated.add(task)
-            task.add_done_callback(self.gated.discard)
+            self._run_apart(self._answer_gated(message))
+
+    def _run_apart(self, answering: Coroutine[object, object, None]) -> None:
+        task = spawn_background_task(answering)
+        self.gated.add(task)
+        task.add_done_callback(self.gated.discard)
+
+    async def _answer_screenshot(self, message: CdpFrame) -> None:
+        """Take a screenshot over the host's own session on the page: over another, Chrome drops the size the host holds it at."""
+        client_session = message.get("sessionId")
+        target = self.gate.page_of(client_session) if isinstance(client_session, str) else None
+        try:
+            if target is not None:
+                message = {**message, "sessionId": await self.session.questions.watch(target)}
+            reply = await self.session.mux.exchange(message)
+        except (CdpCommandError, CDPTimeoutError) as exc:
+            # The page closed as it was asked for: the caller hears so instead of waiting.
+            reply = refusal_reply(None, f"No screenshot: {type(exc).__name__}")
+        reply["id"] = message.get("id")
+        if isinstance(client_session, str):
+            reply["sessionId"] = client_session
+        self.enqueue(reply)
 
     async def _answer_gated(self, message: CdpFrame) -> None:
         if message.get("method") == BATCH_METHOD:
