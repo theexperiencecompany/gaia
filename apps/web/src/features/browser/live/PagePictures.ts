@@ -33,6 +33,8 @@ export class PagePictures {
   private readonly screens = new Map<number, HTMLImageElement>();
   private stuck: Box[] = [];
   private lifted = false;
+  /** The copies of what is stuck, among what else is held there: the fields typed in. */
+  private copies: HTMLCanvasElement[] = [];
   /** Where the page stood in the picture shown; null before there is one. */
   shownAt: number | null = null;
   size = { width: 0, height: 0 };
@@ -134,7 +136,8 @@ export class PagePictures {
     if (Math.abs(this.scroller.scrollTop - this.shownAt) <= SAME_PLACE_PX)
       return;
     this.lifted = true;
-    for (const box of this.stuck) this.held.append(this.copy(box));
+    this.copies = this.stuck.map((box) => this.copy(box));
+    this.held.prepend(...this.copies);
     this.cutStuck();
   }
 
@@ -170,7 +173,8 @@ export class PagePictures {
 
   private putBack(): void {
     this.lifted = false;
-    this.held.replaceChildren();
+    for (const copy of this.copies) copy.remove();
+    this.copies = [];
   }
 
   private drop(screen: HTMLImageElement): void {

@@ -10,12 +10,14 @@ interface AuthStatusScreenProps {
   phase: "confirm" | "working" | "done" | "error";
   /** Stands for the way of signing in while the card asks. */
   icon?: ReactNode;
+  /** Stands in the icon's whole place, larger than one. */
+  figure?: ReactNode;
   title: string;
   message: string;
   onBack: () => void;
   /** What the way out says; by default it leads to the sign-in screen. */
   backLabel?: string;
-  /** What the button does while the card asks. */
+  /** What the button does while the card asks, or once it is done. */
   onConfirm?: () => void;
   confirmLabel?: string;
 }
@@ -25,6 +27,7 @@ export function AuthStatusScreen({
   testID,
   phase,
   icon,
+  figure,
   title,
   message,
   onBack,
@@ -37,19 +40,25 @@ export function AuthStatusScreen({
   return (
     <View style={styles.root} testID={testID}>
       <GlassSurface glassStyle="regular" style={styles.card}>
-        <View style={styles.iconWrap}>
-          {phase === "working" && (
-            <ActivityIndicator size="small" color={colors.accent} />
-          )}
-          {phase === "error" && <Alert01Icon size={24} color={colors.danger} />}
-          {phase === "done" && <Tick02Icon size={24} color={colors.success} />}
-          {phase === "confirm" && icon}
-        </View>
+        {figure ?? (
+          <View style={styles.iconWrap}>
+            {phase === "working" && (
+              <ActivityIndicator size="small" color={colors.accent} />
+            )}
+            {phase === "error" && (
+              <Alert01Icon size={24} color={colors.danger} />
+            )}
+            {phase === "done" && (
+              <Tick02Icon size={24} color={colors.success} />
+            )}
+            {phase === "confirm" && icon}
+          </View>
+        )}
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.message} testID={`${testID}-message`}>
           {message}
         </Text>
-        {onConfirm && phase === "confirm" && (
+        {onConfirm && (phase === "confirm" || phase === "done") && (
           <View style={styles.confirm}>
             <RaisedButton
               testID={`${testID}-confirm`}

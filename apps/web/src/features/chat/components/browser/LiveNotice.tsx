@@ -1,6 +1,7 @@
 "use client";
 
 import type { SettledHandoffStatus } from "@shared/cards/useHandoffDecision";
+import { chatAppOf } from "@shared/constants/chat-apps";
 import type { MascotActivity } from "@shared/mascot/activity";
 import { DEFAULT_MASCOT } from "@shared/mascot/options";
 import type { ReactNode } from "react";
@@ -48,15 +49,6 @@ const ENDINGS: Record<
 };
 const MASCOT_PX = 128;
 
-/** The chat apps a link is sent in, each opened where the user left it: at the chat. */
-const CHAT_APPS: Record<string, { name: string; url: string } | undefined> = {
-  imessage: { name: "Messages", url: "messages://" },
-  telegram: { name: "Telegram", url: "tg://" },
-  whatsapp: { name: "WhatsApp", url: "whatsapp://" },
-  slack: { name: "Slack", url: "slack://open" },
-  discord: { name: "Discord", url: "discord://" },
-};
-
 /** The live page once it is over: what happened, and the way back to the chat its link came from. */
 export function LiveEnded({
   ending,
@@ -65,7 +57,7 @@ export function LiveEnded({
   const { activity, title, body } = ENDINGS[ending];
   // A computer may have the chat open anywhere; a phone has it in its app.
   const isPhone = useMediaQuery(TOUCH_SCREEN_QUERY);
-  const app = isPhone && chat ? CHAT_APPS[chat] : undefined;
+  const app = isPhone ? chatAppOf(chat) : undefined;
   return (
     <LiveNotice
       icon={

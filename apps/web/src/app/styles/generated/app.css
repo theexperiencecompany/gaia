@@ -436,6 +436,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/billing.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
+@source "../../../../../../libs/shared/ts/src/constants/chat-apps.ts";
 @source "../../../../../../libs/shared/ts/src/constants/connectedApps.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";

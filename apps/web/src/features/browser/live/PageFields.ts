@@ -61,6 +61,7 @@ export class PageFields {
   ) {
     const { blind } = this;
     this.prepare(blind, "Type into the page");
+    blind.tabIndex = -1;
     blind.style.cssText += ";width:1px;height:1px;opacity:0;top:0;left:0";
     blind.addEventListener("input", (e) => this.onBlindInput(e as InputEvent));
     blind.addEventListener("keydown", (e) => {
@@ -176,8 +177,8 @@ export class PageFields {
     box.autocapitalize = "off";
     box.setAttribute("autocorrect", "off");
     box.setAttribute("aria-label", label);
-    // Tab is the page's: it knows which field comes next.
-    box.tabIndex = -1;
+    // Tab is the page's: it knows which field comes next. A phone has none, only arrows between these.
+    box.tabIndex = this.touch ? 0 : -1;
     box.style.cssText =
       "position:absolute;z-index:6;margin:0;border:0;outline:0;resize:none;overflow:hidden;appearance:none;box-sizing:border-box;user-select:text;-webkit-user-select:text;pointer-events:auto";
   }

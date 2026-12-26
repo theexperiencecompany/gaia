@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { BrowserLiveInputMessage } from "@/types/features/browserTaskTypes";
 import { PageFields } from "./PageFields";
+import { PagePictures } from "./PagePictures";
 import type { PageField } from "./wire";
 
 const NAME: PageField = {
@@ -172,4 +173,23 @@ it.each([
 it("offers nothing for a field that is no sign-in", () => {
   fieldsOn(true, NAME);
   expect(box().autocomplete).toBe("off");
+});
+
+it("keeps what is typed in, and the sign-in it belongs to, when a new picture lands", () => {
+  const scroller = document.createElement("div");
+  const pictures = new PagePictures(scroller);
+  scroller.append(pictures.content, pictures.held);
+  document.body.append(scroller);
+  const live = new PageFields(pictures.content, pictures.held, true, (m) =>
+    sent.push(m),
+  );
+  live.update([
+    { ...NAME, stuck: true },
+    { ...NAME, id: 8, stuck: true, type: "password" },
+  ]);
+  pictures.clear();
+  const [name, password] = scroller.querySelectorAll("input");
+  expect(name.form).not.toBeNull();
+  expect(password.form).toBe(name.form);
+  scroller.remove();
 });

@@ -1,16 +1,23 @@
 import type { SignInPageResponse } from "@gaia/shared/api/generated";
+import { chatAppOf } from "@gaia/shared/constants/chat-apps";
+import type { MascotActivity } from "@gaia/shared/mascot/activity";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect } from "react";
+import { Linking } from "react-native";
 import { browserApi } from "@/components/card-kit/browser";
 import { Alert01Icon, Globe02Icon } from "@/components/icons";
 import { AuthStatusScreen } from "@/features/auth/components/AuthStatusScreen";
+import { Mascot } from "@/features/mascot/components/Mascot";
+import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
 import { ApiError, api } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
 import { useColors } from "@/ui/theme";
 import { signInToSite } from "../../../modules/site-sign-in";
 
 const HTTP_NOT_FOUND = 404;
+const MASCOT_PT = 96;
+const DONE: MascotActivity = { state: "done" };
 
 /** The live browser behind a texted link, for a step that is not a sign-in made here. */
 export function LivePageRedirect({ code }: Readonly<{ code: string }>) {
@@ -31,7 +38,15 @@ async function signIn({ handoff_id, url, sites }: SignInPageResponse) {
 }
 
 /** A texted sign-in link, opened in the app: straight to the real site, then back to the chat. */
-export function LinkSignIn({ code }: Readonly<{ code: string }>) {
+export function LinkSignIn({
+  code,
+  chat,
+}: Readonly<{
+  code: string;
+  /** The chat app the link was sent in, as the link says it. */
+  chat?: string;
+}>) {
+  const mascot = useMyMascot();
   const router = useRouter();
   const colors = useColors();
   const page = useQuery({
@@ -71,11 +86,23 @@ export function LinkSignIn({ code }: Readonly<{ code: string }>) {
         onConfirm={() => (page.data ? mutate(page.data) : void page.refetch())}
       />
     );
+  const chatApp = chatAppOf(chat);
   if (made.data === "completed")
     return (
       <AuthStatusScreen
         {...shared}
         phase="done"
+        figure={
+          <Mascot
+            look={mascot}
+            size={MASCOT_PT}
+            label={mascot.name}
+            activity={DONE}
+            isAlive
+          />
+        }
+        confirmLabel={chatApp && `Back to ${chatApp.name}`}
+        onConfirm={chatApp && (() => void Linking.openURL(chatApp.url))}
         title="You're signed in"
         message="Go back to your chat. GAIA is carrying on."
       />
