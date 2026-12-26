@@ -49,7 +49,7 @@ class _Acted(NamedTuple):
 
 
 def _acted_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> list[_Acted]:
-    results = {
+    results: dict[str | None, ToolMessage] = {
         message.tool_call_id: message for message in messages if isinstance(message, ToolMessage)
     }
     acted: list[_Acted] = []
@@ -57,7 +57,7 @@ def _acted_beside(step: AIMessage, messages: Sequence[AnyMessage]) -> list[_Acte
         call: ToolCall = made
         if call["name"] != FINISH_TASK_NAME:
             name, args = effective_call(call)
-            acted.append(_Acted(name, args, results.get(call["id"] or "")))
+            acted.append(_Acted(name, args, results.get(call["id"])))
     return acted
 
 

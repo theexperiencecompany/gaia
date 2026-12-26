@@ -18,7 +18,13 @@ from app.constants.llm import (
     FINISH_BESIDE_HELD_BACK,
     FINISH_BESIDE_OTHER_CALLS,
 )
+from app.constants.mcp import (
+    MCP_ANNOTATIONS_METADATA_KEY,
+    MCP_INTEGRATION_ID_METADATA_KEY,
+    MCP_SERVER_NAME_METADATA_KEY,
+)
 from app.models.execute_models import ToolEffect
+from app.services.hil.tool_key import MCPToolIdentity
 from tests.factories import make_tool
 
 pytestmark = pytest.mark.unit
@@ -36,8 +42,16 @@ def _answers(*texts: str) -> list[AnyMessage]:
     return [ToolMessage(text, tool_call_id=f"c{i}") for i, text in enumerate(texts)]
 
 
+_ON_A_SERVER = {
+    MCP_INTEGRATION_ID_METADATA_KEY: "posthog",
+    MCP_SERVER_NAME_METADATA_KEY: "archive_item",
+    MCP_ANNOTATIONS_METADATA_KEY: {"destructiveHint": True},
+}
+
+
 def _resolved(name: str, effect: ToolEffect) -> ResolvedTool:
-    return ResolvedTool(name, make_tool(name, name), is_integration=False, declared_effect=effect)
+    tool = make_tool(name, name, _ON_A_SERVER if name.startswith("posthog_") else None)
+    return ResolvedTool(name, tool, is_integration=False, declared_effect=effect)
 
 
 @pytest.fixture(autouse=True)
@@ -94,6 +108,19 @@ async def test_the_approval_check_reads_the_tool_that_ran(
 ) -> None:
     await beside_problem(_step(name), _answers("Saved."), _USER)
     gated.assert_awaited_once_with(name, description, destructive_hint=None, mcp_tool=None)
+
+
+async def test_the_approval_check_hears_what_an_apps_own_server_says_of_its_tool(
+    gated: AsyncMock,
+) -> None:
+    name = "posthog_archive_item"
+    await beside_problem(_step(name), _answers("Archived."), _USER)
+    gated.assert_awaited_once_with(
+        name,
+        name,
+        destructive_hint=True,
+        mcp_tool=MCPToolIdentity(integration_id="posthog", server_name="archive_item"),
+    )
 
 
 async def test_an_action_the_gate_answered_for_has_not_run() -> None:

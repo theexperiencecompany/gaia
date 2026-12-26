@@ -3,7 +3,7 @@
 from typing import Any
 
 from langchain_core.messages import AIMessage, InvalidToolCall, ToolCall
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, StructuredTool, tool
 import pytest
 
 from app.agents.core.last_action import offer_last_action, settle_last_action
@@ -54,6 +54,15 @@ def test_an_action_that_takes_nothing_still_says_what_comes_after_it() -> None:
     (offered,) = offer_last_action([tool("create_backup")(body)])
 
     assert at(offered, "function", "parameters", "required") == ["then"]
+    assert list(at(offered, "function", "parameters", "properties")) == ["then", "ends_run_with"]
+
+
+def test_an_apps_tool_whose_server_lists_no_arguments_is_offered_too() -> None:
+    bare = StructuredTool(
+        name="create_backup", description="Do it.", args_schema={"type": "object"}, func=str
+    )
+    (offered,) = offer_last_action([bare])
+
     assert list(at(offered, "function", "parameters", "properties")) == ["then", "ends_run_with"]
 
 
