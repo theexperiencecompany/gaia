@@ -38,6 +38,9 @@ export { McpApp } from "./mcp-app";
 export { notificationsApi, openUrl, useConfirm } from "./notifications";
 export { TasksCard } from "./tasks";
 
+/** A card asks for its approval itself. */
+export const isAskedAtMessageBox: boolean = false;
+
 /** Opens an app path, such as "/integrations?connect=gmail". */
 export function useOpenPath(): (path: string) => void {
   return useRouter().push;

@@ -37,7 +37,7 @@ export function TaskOffer({
       <p className="mt-1.5 text-sm leading-5 text-ink">{offer}</p>
       <GaiaButton
         size="sm"
-        variant="accent-soft"
+        variant="default-soft"
         onPress={onAccept}
         className="mt-3 text-sm"
       >

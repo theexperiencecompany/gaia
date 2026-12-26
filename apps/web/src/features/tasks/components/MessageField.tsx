@@ -55,14 +55,13 @@ export function MessageField({
         <GaiaButton
           isIconOnly
           size="sm"
-          shape="pill"
           variant="primary"
           aria-label="Send"
           isDisabled={!text.trim()}
           onPress={send}
           className="size-7 min-w-7"
         >
-          <ArrowUp02Icon className="size-4 text-on-bright" />
+          <ArrowUp02Icon className="size-4" />
         </GaiaButton>
       </InputGroup.Suffix>
     </InputGroup>

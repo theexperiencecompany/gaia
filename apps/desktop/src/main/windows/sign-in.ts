@@ -11,7 +11,6 @@
 
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { SignInPage } from "@gaia/shared/sign-in/host.types";
 import {
   app,
   BrowserWindow,
@@ -25,7 +24,7 @@ import {
   screen,
   shell,
 } from "electron";
-import { FIRST_LAUNCH_IPC } from "../../first-launch-api";
+import { FIRST_LAUNCH_IPC, type SignInPage } from "../../first-launch-api";
 import { getApiOrigin } from "../api-origin";
 import { getTrayBounds } from "../bridge/tray";
 import { takeSignIn } from "../deep-link";
@@ -34,6 +33,7 @@ import { readWallpaper } from "../first-launch/wallpaper";
 import type { SignInKind } from "../first-launch/which-sign-in";
 import { refuse } from "../ipc-trust";
 import { getCloudOrigin } from "../server-config";
+import { connectSelfHostServer } from "../server-switch";
 import { updateDesktopSettings } from "../settings";
 import { startSignIn } from "../sign-in-nonce";
 import { appFrame } from "./app-frame";
@@ -165,6 +165,12 @@ function registerIpc(
   answer(FIRST_LAUNCH_IPC.checkCode, (email: string, code: string) =>
     checkCode(email, code),
   );
+  answer(FIRST_LAUNCH_IPC.connectServer, async (address: string) => {
+    const connected = await connectSelfHostServer(address);
+    // The app restarts from here, and the opening has been seen.
+    if (connected.ok) updateDesktopSettings({ firstLaunchSeen: true });
+    return connected;
+  });
   on(FIRST_LAUNCH_IPC.ready, onReady);
   on(FIRST_LAUNCH_IPC.google, () => {
     const url = `${getApiOrigin()}/api/v1/oauth/login/workos/desktop?provider=google`;
@@ -174,7 +180,6 @@ function registerIpc(
     if (Object.hasOwn(PAGES, name))
       openInBrowser(`${getCloudOrigin()}${PAGES[name]}`, "page");
   });
-  on(FIRST_LAUNCH_IPC.ownServer, () => end("own-server"));
   on(FIRST_LAUNCH_IPC.skip, () => end("skipped"));
   on(FIRST_LAUNCH_IPC.fail, () => end("failed"));
   on(FIRST_LAUNCH_IPC.finish, () => end("signed-in"));

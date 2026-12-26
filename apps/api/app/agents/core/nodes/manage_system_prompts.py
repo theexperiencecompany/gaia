@@ -85,12 +85,10 @@ def build_request(thread: list[AnyMessage]) -> AppendOnlyRequest:
             stale.append(latest[slot])
         latest[slot] = message
     leading = {slot: latest[slot] for slot in PromptSlot if slot in latest}
-    shared = [m for slot, m in leading.items() if slot < PromptSlot.APP_GUIDE]
-    own = [m for slot, m in leading.items() if slot > PromptSlot.APP_GUIDE]
+    by_slot = {PromptSlot.APP_GUIDE: guides, **{slot: [m] for slot, m in leading.items()}}
+    opening = [m for slot in PromptSlot for m in by_slot.get(slot, [])]
     pruned_ids = [m.id for m in stale if m.id]
-    return AppendOnlyRequest(
-        [*shared, *guides, *own, *rest], leading, guides, pruned_ids, len(stale)
-    )
+    return AppendOnlyRequest([*opening, *rest], leading, guides, pruned_ids, len(stale))
 
 
 def _digest(text: str) -> str:

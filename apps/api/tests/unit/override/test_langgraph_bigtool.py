@@ -1,5 +1,6 @@
 """Tests for app.override.langgraph_bigtool.create_agent."""
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from inspect import iscoroutinefunction
@@ -2148,6 +2149,19 @@ class TestALoadedToolIsSentWhereItWasLoaded:
         node = self._node(api)
 
         update = await node.afunc(state, _make_config(), store=InMemoryStore())
+
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert update["tool_placements"] == {"late_tool": "result"}
+
+    def test_the_sync_node_places_and_checkpoints_a_loaded_tool_alike(self) -> None:
+        api = RecordedResponsesApi(["Done."])
+        state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])
+
+        with patch.object(
+            create_agent_module, "invoke_llm", return_value=AIMessage(content="ok")
+        ) as called:
+            update = self._node(api).func(state, _make_config(), store=InMemoryStore())
+        asyncio.run(called.call_args.args[0].ainvoke(state["messages"]))
 
         assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
         assert update["tool_placements"] == {"late_tool": "result"}

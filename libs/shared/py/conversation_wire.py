@@ -9,6 +9,7 @@ from typing import Annotated, Any, Generic, Literal, NotRequired, TypeVar
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, with_config
 from pydantic.config import JsonDict
+from pydantic.json_schema import SkipJsonSchema
 from typing_extensions import TypedDict
 
 # A defaulted field is always serialized, so the generated client type marks it required.
@@ -173,17 +174,6 @@ class ToolTimeline(BaseModel):
     progress: ToolProgress | None = None
 
 
-#: An item's cards before folding: the server's own read, and sent only on wire 1, so optional and deprecated in the schema.
-UnfoldedCards = Annotated[tuple[ToolDataEntry, ...], Field(json_schema_extra={"deprecated": True})]
-
-
-def _unfolded_cards_optional(schema: JsonDict) -> None:
-    """Leave tool_data out of the required keys: wire 2 never sends it."""
-    required = schema.get("required")
-    if isinstance(required, list):
-        schema["required"] = [key for key in required if key != "tool_data"]
-
-
 class ChangeOp(StrEnum):
     """How one change alters the JSON at its path."""
 
@@ -235,7 +225,8 @@ class ReplyItem(ScreenItemBase):
 
     kind: Literal[ScreenItemKind.REPLY] = ScreenItemKind.REPLY
     bubbles: tuple[str, ...]
-    tool_data: UnfoldedCards = ()
+    # The cards timeline folds: the server's own read, never serialized.
+    tool_data: tuple[ToolDataEntry, ...] = Field(default=(), exclude=True)
     timeline: ToolTimeline
     follow_up_actions: tuple[str, ...]
     image: ImageData | None
@@ -265,12 +256,11 @@ class BubbleTextDelta(BaseModel):
 
 
 class CardsDelta(BaseModel):
-    """The reply's cards as they now stand, as the timeline they fold to; wire 2 sends a TimelineDelta instead."""
+    """The timeline a step publishes for its reply's cards; a connection is sent what changed, as a TimelineDelta."""
 
-    model_config = ConfigDict(**WIRE_CONFIG, json_schema_extra=_unfolded_cards_optional)
+    model_config = WIRE_CONFIG
 
     type: Literal["cards"] = "cards"
-    tool_data: UnfoldedCards = ()
     timeline: ToolTimeline
 
 
@@ -293,7 +283,8 @@ class FollowUpsDelta(BaseModel):
 
 
 ReplyDelta = Annotated[
-    BubbleTextDelta | CardsDelta | TimelineDelta | FollowUpsDelta, Field(discriminator="type")
+    BubbleTextDelta | SkipJsonSchema[CardsDelta] | TimelineDelta | FollowUpsDelta,
+    Field(discriminator="type"),
 ]
 
 
@@ -342,7 +333,7 @@ class ScreenFrame(BaseModel, Generic[ItemT]):
 
     kind: Literal[FrameKind.SCREEN] = FrameKind.SCREEN
     items: tuple[ItemT, ...]
-    # On wire 2, for a work item sent here whose work was not running at the client's head: how
+    # For a work item sent here whose work was not running at the client's head: how
     # many entries of each card (by tool_name) it showed then, by item id. A reader that never
     # held the item takes those as delivered.
     held_cards: dict[str, dict[str, int]] = {}

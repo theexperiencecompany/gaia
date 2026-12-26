@@ -303,6 +303,12 @@
     --icon: initial;
   }
 
+  /* An icon in a button is always the colour of the words beside it, whatever the button means.
+     The sidebar's rows are a menu, so theirs keep the full colour (roles.css). */
+  .button:not(.gaia-nav-row) svg {
+    color: inherit;
+  }
+
   ::selection {
     background: var(--color-selection);
     color: var(--text-color-accent);

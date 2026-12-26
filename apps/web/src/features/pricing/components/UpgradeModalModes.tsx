@@ -3,8 +3,8 @@
 import { Chip, ModalBody, Tabs } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import type { Plan } from "../api/pricingApi";
 import type { PaywallCopy } from "../constants";
 import {
@@ -133,15 +133,15 @@ export function UpgradeModalOffer({
       {isConfirming ? (
         <CheckoutConfirming isLate={checkoutPhase === "timeout"} />
       ) : (
-        <RaisedButton
-          className="w-full"
-          onClick={onSubscribe}
-          disabled={!isCheckoutSettled(checkoutPhase)}
+        <GaiaButton
+          fullWidth
+          onPress={onSubscribe}
+          isDisabled={!isCheckoutSettled(checkoutPhase)}
         >
           {isCheckoutSettled(checkoutPhase)
             ? copy.subscribeCta
             : "Opening checkout..."}
-        </RaisedButton>
+        </GaiaButton>
       )}
 
       <div className="mx-auto mt-1 flex items-center gap-4">

@@ -103,7 +103,7 @@ class TestRenderHtmlToImage:
 
         [context] = chromium.browsers[0].contexts
         assert context.options == {
-            "viewport": {"width": 800, "height": 1},
+            "viewport": {"width": 800, "height": 100},
             "device_scale_factor": 3,
         }
 

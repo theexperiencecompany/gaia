@@ -109,19 +109,21 @@ export default function AccountRoute() {
       <SettingsGroup>
         <SettingsRow
           label="Name"
-          trailing={<Text className="text-zinc-400">{user.name}</Text>}
+          trailing={<Text className="text-ink-muted">{user.name}</Text>}
           pushes
           onPress={() => setName(user.name)}
         />
         <SettingsRow
           label="Email"
-          trailing={<Text className="text-sm text-zinc-400">{user.email}</Text>}
+          trailing={
+            <Text className="text-sm text-ink-muted">{user.email}</Text>
+          }
         />
         <SettingsRow
           label="Timezone"
           detail="Follows this phone"
           trailing={
-            <Text className="text-zinc-400">
+            <Text className="text-ink-muted">
               {account?.timezone?.split("/").at(-1)?.replaceAll("_", " ")}
             </Text>
           }

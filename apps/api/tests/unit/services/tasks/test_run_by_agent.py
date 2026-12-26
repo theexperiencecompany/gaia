@@ -143,7 +143,7 @@ PLAYBOOK = PlaybookDocument(
 )
 STOPPED = RunResult(
     status="failed",
-    end_reason=RunEndReason.STOPPED,
+    end_reason=RunEndReason.STOPPED_BY_USER,
     changed_something=True,
     error_message="You stopped it",
     trace=[READ],

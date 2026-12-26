@@ -113,6 +113,7 @@
       "inputs": [
         "default",
         "{workspaceRoot}/apps/voice-agent/pyproject.toml",
+        "{workspaceRoot}/infra/docker/docker-compose.yml",
         "python",
         "{workspaceRoot}/libs/shared/py/**/*",
         "^production",

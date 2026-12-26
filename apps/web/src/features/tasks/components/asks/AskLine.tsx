@@ -35,7 +35,6 @@ export function AskLine({
           aria-expanded={isOpen}
           aria-label={[happened, question].filter(Boolean).join(" ")}
           variant="row"
-          shape="md"
           inset="none"
           onPress={onToggle}
           className="absolute inset-0 h-full w-full min-w-0"

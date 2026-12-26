@@ -26,7 +26,7 @@ export function GoingOut({
       </p>
       <GaiaButton
         size="sm"
-        variant="default-solid"
+        variant="default-soft"
         isPending={isBusy}
         onPress={() =>
           void give(async () => keep(await tasksApi.takeBack(taskId)))

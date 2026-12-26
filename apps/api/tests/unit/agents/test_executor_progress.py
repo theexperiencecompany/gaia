@@ -7,7 +7,6 @@ and a new holder never reads the previous one's. Frames are the shapes the
 run's stream writer emits (tool_calls_data entries, todo_progress snapshots).
 """
 
-import asyncio
 from datetime import UTC, datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock
@@ -15,6 +14,7 @@ from unittest.mock import AsyncMock
 import fakeredis.aioredis
 from langchain_core.tools import StructuredTool
 import pytest
+import time_machine
 
 from app.agents.context.live_work import build_executor_status_block
 from app.agents.context.section_context import SectionContext
@@ -34,6 +34,7 @@ from app.agents.core.background.executor_queue import (
     reclaim_dead_lock,
     release_lock_if_owned,
 )
+from app.agents.tools import executor_tool
 from app.agents.tools.executor_tool import cancel_executor
 from app.constants.cache import (
     EXECUTOR_ALIVE_TTL,
@@ -334,22 +335,23 @@ class TestLifetime:
     ) -> None:
         """A tool call that emits nothing for longer than the record's TTL: the beat, not frames, keeps it."""
         await _record(HOLDER, _call("deep_research", {"topic": "x"}))
-        for _ in range(3):
-            await fake_redis.expire(progress_key(CONV, HOLDER), 1)
-            await hold_run_alive(CONV, HOLDER, ttl_seconds=2)
-            await asyncio.sleep(1.1)
+        with time_machine.travel(datetime.now(UTC), tick=False) as clock:
+            for _ in range(3):
+                await fake_redis.expire(progress_key(CONV, HOLDER), 1)
+                await hold_run_alive(CONV, HOLDER, ttl_seconds=2)
+                clock.shift(1.1)
 
-        assert (await read_progress(CONV, HOLDER)).calls
+            assert (await read_progress(CONV, HOLDER)).calls
 
     async def test_once_the_beat_stops_the_record_expires(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
         await _record(HOLDER, _call("search", {"q": "x"}))
-        await hold_run_alive(CONV, HOLDER, ttl_seconds=1)
+        with time_machine.travel(datetime.now(UTC), tick=False) as clock:
+            await hold_run_alive(CONV, HOLDER, ttl_seconds=1)
+            clock.shift(1.1)
 
-        await asyncio.sleep(1.2)
-
-        assert describe_progress(await read_progress(CONV, HOLDER)) == ""
+            assert describe_progress(await read_progress(CONV, HOLDER)) == ""
 
     async def test_the_beat_never_creates_a_record(
         self, fake_redis: fakeredis.aioredis.FakeRedis
@@ -395,6 +397,7 @@ class TestLifetime:
     ) -> None:
         """Cancel frees the lock directly, so the run's later finalize finds it gone and deletes nothing."""
         monkeypatch.setattr(websocket_manager, "broadcast_to_user", AsyncMock())
+        monkeypatch.setattr(executor_tool, "running_elsewhere", AsyncMock(return_value=[]))
         install_runtime_ports(Runtime().ports)
         await _hold_live_lock(fake_redis)
         await _record(HOLDER, _call("search", {"q": "x"}))

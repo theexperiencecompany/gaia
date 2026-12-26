@@ -17,6 +17,7 @@ export const metadata: Metadata = generatePageMetadata({
   description:
     "GAIA is your AI chief of staff: it reads your inbox, prepares briefings, schedules meetings, tracks follow-ups and manages your day proactively, before you ask.",
   path: "/ai-chief-of-staff",
+  card: { title: "Your AI chief of staff", pose: "calendar" },
   markdown: true,
   keywords: [
     "AI chief of staff",

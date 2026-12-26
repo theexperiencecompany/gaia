@@ -30,6 +30,7 @@ from shared.py.wide_events import (
     spawn_logged_task,
     wide_task,
 )
+from tests._harness.waits import never
 from tests.helpers import WideEventRecorder
 
 if TYPE_CHECKING:
@@ -183,8 +184,7 @@ def test_timed_out_request_emits_event_with_partial_context(emitted):
     @app.get("/slow")
     async def slow():
         log.set(todo={"operation": "hang"})
-        await asyncio.sleep(5)
-        return {}
+        await never()
 
     response = TestClient(app).get("/slow")
     assert response.status_code == 504
@@ -379,10 +379,12 @@ async def test_interleaved_wide_tasks_stay_isolated():
         def __getattr__(self, name: str) -> Any:
             return lambda *a, **k: None
 
+    both_running = asyncio.Barrier(2)
+
     async def job(name: str) -> None:
         async with wide_task(name):
             log.set(job_name=name)
-            await asyncio.sleep(0.01)
+            await both_running.wait()
             log.set_ns("todo", op=name)
 
     with patch("shared.py.wide_events._loguru", _Recorder()):

@@ -35,8 +35,7 @@ export function DeckControls({
       <div className="flex items-center gap-3">
         <GaiaButton
           isIconOnly
-          shape="pill"
-          variant="default-solid"
+          variant="default-soft"
           aria-label={later.label}
           isDisabled={isRewriting}
           onPress={() => onThrow("later")}
@@ -64,7 +63,6 @@ export function DeckControls({
         </p>
         <GaiaButton
           isIconOnly
-          shape="pill"
           variant="primary"
           aria-label={yes?.label ?? "Yes"}
           isDisabled={isRewriting || !yes}

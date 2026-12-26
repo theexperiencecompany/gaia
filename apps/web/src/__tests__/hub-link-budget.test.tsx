@@ -75,11 +75,6 @@ vi.mock(
   }),
 );
 
-/** The filterable grid reads useSearchParams, so the prerendered HTML holds its Suspense fallback: nothing. */
-vi.mock("@/app/[locale]/(landing)/marketplace/client", () => ({
-  IntegrationsPageClient: () => null,
-}));
-
 type Params = Record<string, string>;
 interface HubPageModule {
   default: (props: {

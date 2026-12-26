@@ -141,7 +141,7 @@ export default function AccountSection({
                   {isLoading ? "Saving..." : "Save Changes"}
                 </GaiaButton>
                 <GaiaButton
-                  variant="default-solid"
+                  variant="default-soft"
                   fullWidth
                   size="sm"
                   onPress={() => {

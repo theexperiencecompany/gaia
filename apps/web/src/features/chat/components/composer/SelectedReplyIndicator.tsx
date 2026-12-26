@@ -156,8 +156,7 @@ const SelectedReplyIndicator: React.FC<SelectedReplyIndicatorProps> = ({
               {onRemove && (
                 <GaiaButton
                   aria-label="Remove reply"
-                  variant="default-solid"
-                  shape="pill"
+                  variant="default-soft"
                   type="button"
                   onPress={onRemove}
                   isIconOnly

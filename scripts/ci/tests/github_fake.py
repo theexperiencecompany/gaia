@@ -45,6 +45,8 @@ class Reply:
     body: object = None
     link: str = ""
     headers: dict[str, str] = field(default_factory=dict)
+    #: The connection closes one byte before the length the answer declared.
+    cut_short: bool = False
 
 
 Responder = Callable[[Request], Reply]
@@ -140,7 +142,7 @@ def _handler_for(fake: FakeGitHub) -> type[BaseHTTPRequestHandler]:
                 payload = b"" if reply.body is None else json.dumps(reply.body).encode()
             self.send_response(reply.status)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Content-Length", str(len(payload) + reply.cut_short))
             if reply.link:
                 self.send_header("Link", reply.link)
             for name, value in reply.headers.items():

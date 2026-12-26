@@ -136,7 +136,7 @@ async def test_the_tries_of_one_run_are_one_failure(world: World) -> None:
 
 @pytest.mark.parametrize(
     "result",
-    [OK, RunResult(status="failed", end_reason=RunEndReason.STOPPED)],
+    [OK, RunResult(status="failed", end_reason=RunEndReason.STOPPED_BY_USER)],
     ids=["it worked", "the user stopped it"],
 )
 async def test_what_is_no_failure_is_not_told(world: World, result: RunResult) -> None:

@@ -24,6 +24,7 @@ from app.utils.crawl4ai_utils import (
     managed_crawler,
 )
 from app.utils.exceptions import FetchError
+from tests._harness.waits import quiet
 from tests.helpers import last_await, present
 
 
@@ -716,7 +717,7 @@ class TestObscuraPerUrlFanout:
             nonlocal in_flight, peak
             in_flight += 1
             peak = max(peak, in_flight)
-            await asyncio.sleep(0.01)
+            await quiet()
             in_flight -= 1
             return _make_result()
 

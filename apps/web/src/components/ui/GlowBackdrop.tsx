@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 const LIGHT_GLOWS = {
   bands: "/images/wallpapers/bands_gradient_1_light.webp",
   bandsLow: "/images/wallpapers/bands_gradient_black_light.webp",
-  footer: "/images/wallpapers/subtle_glow_deep_blues_light.webp",
 } as const;
 
 interface GlowBackdropProps {

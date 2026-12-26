@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { useColors } from "@/ui/theme";
 
 /** The mail's own scripts stay blocked by the policy; only the injected measuring script runs. */
 const documentOf = (
@@ -19,6 +20,8 @@ const REPORT_HEIGHT = `
   report();
   true;`;
 
+const PAPER_INK = "#000000";
+
 interface EmailBodyProps {
   html: string;
   /** A mail someone sent, on the white page its own colours were chosen for. */
@@ -27,10 +30,11 @@ interface EmailBodyProps {
 
 /** An email's HTML in its own web view, as tall as the mail; its links open outside the app. */
 export function EmailBody({ html, isPaper = false }: EmailBodyProps) {
+  const colors = useColors();
   const [height, setHeight] = useState(24);
   const mail = (
     <WebView
-      source={{ html: documentOf(html, isPaper ? "#000000" : "#e4e4e7") }}
+      source={{ html: documentOf(html, isPaper ? PAPER_INK : colors.text) }}
       originWhitelist={["about:blank"]}
       injectedJavaScript={REPORT_HEIGHT}
       onMessage={({ nativeEvent }: WebViewMessageEvent) =>
@@ -47,7 +51,7 @@ export function EmailBody({ html, isPaper = false }: EmailBodyProps) {
     />
   );
   return isPaper ? (
-    <View className="w-full rounded-lg bg-white p-4">{mail}</View>
+    <View className="w-full rounded-lg bg-sheet p-4">{mail}</View>
   ) : (
     mail
   );

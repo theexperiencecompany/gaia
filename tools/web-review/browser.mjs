@@ -323,7 +323,7 @@ export async function load(page, base, target, { wholePage = true } = {}) {
   return { status, finalUrl: new URL(page.url()).pathname + new URL(page.url()).search, networkBusy: !(quiet && quiet2), stillLoading: !loaded };
 }
 
-/** Visible loaders that mean "not rendered yet": ARIA progress/busy, HeroUI's spinner, and the app's own SuspenseLoader (components/ui/spinner.tsx, an unlabeled .animate-spin). */
+/** Visible loaders that mean "not rendered yet": ARIA progress/busy, HeroUI's spinner and the mascot's (both data-slot=spinner), and spinning icons. */
 const LOADING_SELECTOR = '[role=progressbar],[aria-busy="true"],[data-slot=spinner],[aria-label="Loading"],.animate-spin';
 
 /** The locator a state step names, by ARIA role + accessible name, so it pairs across v2 and v3 markup. */

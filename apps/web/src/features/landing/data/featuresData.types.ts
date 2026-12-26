@@ -1,3 +1,5 @@
+import type { GaiaPose } from "@/config/gaiaPoses";
+
 export type FeatureCategory =
   | "AI Intelligence"
   | "Productivity"
@@ -29,6 +31,8 @@ export interface FeatureUseCase {
 
 export interface FeatureData {
   slug: string;
+  /** What GAIA is doing at the top of the page. */
+  pose: GaiaPose;
   category: FeatureCategory;
   icon: string;
   title: string;

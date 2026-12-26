@@ -44,7 +44,7 @@ describe("chatApi conversation events", () => {
     expect(received).toEqual([FRAME]);
   });
 
-  it("asks for wire 2, and for only what changed since the head it reached on a reconnect", async () => {
+  it("asks for only what changed since the head it reached on a reconnect", async () => {
     const fetchMock = vi.fn(async (_url: string) =>
       eventStream(": keepalive\n\n"),
     );
@@ -55,6 +55,6 @@ describe("chatApi conversation events", () => {
     await chatApi.subscribeToConversationEvents("c1", vi.fn(), signal, 41);
 
     const queries = fetchMock.mock.calls.map(([url]) => new URL(url).search);
-    expect(queries).toEqual(["?wire=2", "?wire=2&after=41"]);
+    expect(queries).toEqual(["", "?after=41"]);
   });
 });

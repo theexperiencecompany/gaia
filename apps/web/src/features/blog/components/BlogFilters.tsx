@@ -70,8 +70,8 @@ export function BlogFilters({
   };
 
   return (
-    <div className="mb-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-      <div className="flex flex-wrap">
+    <div className="mb-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
+      <div className="flex flex-wrap justify-center">
         {categories.map((category) => (
           <Chip
             key={category}
@@ -89,7 +89,7 @@ export function BlogFilters({
       <TextField
         value={searchQuery}
         onChange={handleSearchChange}
-        className="w-full max-w-sm"
+        className="w-full max-w-64"
       >
         <Label className="sr-only">Search posts</Label>
         <Description className="sr-only">

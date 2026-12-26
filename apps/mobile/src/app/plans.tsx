@@ -14,8 +14,9 @@ const ASKED_FROM = [
 export default function PlansRoute() {
   const router = useRouter();
   const { source } = useLocalSearchParams<{ source?: string }>();
-  const isSignedIn = useSessionStore(({ session }) => session !== null);
-  if (!isSignedIn) return <Redirect href="/login" />;
+  const user = useSessionStore(({ session }) => session?.user);
+  if (!user) return <Redirect href="/login" />;
+  if (user.eraseAfter) return <Redirect href="/" />;
   const askedFrom = ASKED_FROM.find((place) => place === source);
   // A link says no such place; the plan page has its own way to the offer.
   if (!askedFrom) return <Redirect href="/settings/plan" />;

@@ -213,7 +213,7 @@ async def test_boot_creates_the_events_stream_series_at_zero(mocker: MockerFixtu
     STREAM_BYTES_TOTAL.clear()
 
     async with lifespan(FastAPI()):
-        assert ("2", "web") in series_labels("gaia_conversation_events_stream_bytes_total")
+        assert ("web",) in series_labels("gaia_conversation_events_stream_bytes_total")
 
 
 async def test_jobs_start_only_once_the_services_are_ready_and_the_runtime_is_installed(

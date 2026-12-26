@@ -9,7 +9,7 @@ interface ProgressBarProps {
 }
 
 const PROGRESS_FILLS = {
-  default: "bg-zinc-500",
+  default: "bg-ink-faint",
   accent: "bg-accent",
   warning: "bg-warning",
   success: "bg-success",
@@ -28,7 +28,7 @@ export function ProgressBar({
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: value }}
       className={cn(
-        "h-2 w-full overflow-hidden rounded-full bg-zinc-700",
+        "h-2 w-full overflow-hidden rounded-full bg-control",
         className,
       )}
     >

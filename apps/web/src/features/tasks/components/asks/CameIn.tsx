@@ -42,7 +42,7 @@ export function CameIn({ mail, app }: { mail: AskMail; app: string }) {
           </span>
           <ChevronDown
             className={cn(
-              "size-4 shrink-0 text-ink-faint transition-transform",
+              "size-4 shrink-0 transition-transform",
               isOpen && "rotate-180",
             )}
           />

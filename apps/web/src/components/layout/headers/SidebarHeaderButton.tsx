@@ -1,48 +1,61 @@
 "use client";
 
 import { Tooltip } from "@heroui/react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Focusable } from "react-aria-components";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import type { ComponentProps, ReactNode } from "react";
+import { GaiaButton } from "@/components/shared/GaiaButton";
+import { LinkButton } from "@/components/shared/LinkButton";
+
+const LOOK = {
+  variant: "ghost",
+  size: "sm",
+  isIconOnly: true,
+  tone: "muted",
+  hoverTone: "ink",
+} as const;
 
 interface SidebarHeaderButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement> {
+  extends Pick<
+    ComponentProps<typeof GaiaButton>,
+    "onPress" | "onHoverStart" | "onFocus" | "className"
+  > {
+  /** The icon. */
   children: ReactNode;
-  tooltip?: ReactNode;
+  tooltip: ReactNode;
   "aria-label": string;
 }
 
-// Lives in its own module, not HeaderManager: HeaderManager imports every
-// concrete header, and those headers use this button — exporting it from
-// HeaderManager would form an import cycle.
-export const SidebarHeaderButton = ({
-  children,
-  onClick,
+/**
+ * An icon in the app's top bar.
+ *
+ * Lives in its own module, not HeaderManager: HeaderManager imports every concrete
+ * header, and those headers use this button, which would form an import cycle.
+ */
+export function SidebarHeaderButton({
   tooltip,
-  "aria-label": ariaLabel,
-  className,
-  ...rest
-}: SidebarHeaderButtonProps) => {
-  const button = (
-    <Button
-      aria-label={ariaLabel}
-      size="icon"
-      variant="header"
-      className={cn("group/btn group", className)}
-      onClick={onClick}
-      {...rest}
-    >
-      {children}
-    </Button>
-  );
-
-  if (!tooltip) return button;
-
+  ...props
+}: Readonly<SidebarHeaderButtonProps>) {
   return (
     <Tooltip>
-      <Focusable>{button}</Focusable>
+      <GaiaButton {...LOOK} {...props} />
       <Tooltip.Content>{tooltip}</Tooltip.Content>
     </Tooltip>
   );
-};
+}
+
+/** The same icon, going to another page. */
+export function SidebarHeaderLink({
+  tooltip,
+  ...props
+}: Readonly<
+  Pick<ComponentProps<typeof LinkButton>, "href" | "onClick" | "children"> & {
+    tooltip: ReactNode;
+    "aria-label": string;
+  }
+>) {
+  return (
+    <Tooltip>
+      <LinkButton {...LOOK} {...props} />
+      <Tooltip.Content>{tooltip}</Tooltip.Content>
+    </Tooltip>
+  );
+}

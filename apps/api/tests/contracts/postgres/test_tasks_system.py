@@ -212,7 +212,7 @@ async def test_an_hourly_task_that_stays_broken_says_so_once_until_it_works_agai
     "ending",
     [
         OK,
-        RunResult(status="failed", end_reason=RunEndReason.STOPPED),
+        RunResult(status="failed", end_reason=RunEndReason.STOPPED_BY_USER),
         RunResult(status="skipped", end_reason=RunEndReason.UNPAID, changed_something=False),
     ],
 )

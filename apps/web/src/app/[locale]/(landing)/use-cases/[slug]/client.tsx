@@ -99,7 +99,7 @@ export default function UseCaseDetailClient({
             className={surfaceVariants({
               tone: "panel",
               size: "lg",
-              className: "h-full",
+              className: "rounded-4xl h-full",
             })}
           >
             <h2 className="mb-2 text-sm font-medium text-ink-faint">

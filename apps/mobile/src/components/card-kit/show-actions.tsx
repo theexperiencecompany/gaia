@@ -1,9 +1,9 @@
 import type { MenuAction } from "@gaia/shared/cards/menu";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 import { useHold } from "@/lib/holds";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 interface OpenSheet {
   actions: MenuAction[];
@@ -24,6 +24,8 @@ export function showActions(
 
 /** Draws the open menu over everything; mounted once, at the root. */
 export function ActionSheetHost() {
+  const colors = useColors();
+  const styles = useStyles();
   const sheet = useSheet((state) => state.sheet);
   const insets = useSafeAreaInsets();
   useHold(sheet !== null);
@@ -75,7 +77,7 @@ export function ActionSheetHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   scrim: {
     flex: 1,
     justifyContent: "flex-end",
@@ -86,7 +88,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderRadius: 28,
     paddingVertical: 8,
-    backgroundColor: "#27272a",
+    backgroundColor: colors.card,
   },
   hint: {
     paddingHorizontal: 22,
@@ -103,4 +105,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
   },
   label: { fontFamily: fonts.medium, fontSize: 16 },
-});
+}));

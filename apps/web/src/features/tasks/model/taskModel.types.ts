@@ -139,7 +139,7 @@ export interface TaskRun {
   id: string;
   /** When it started, as it reads. */
   at: string;
-  outcome: "success" | "failed" | "skipped" | "running";
+  outcome: "success" | "failed" | "stopped" | "skipped" | "running";
   summary: string;
   trace: RunCall[];
   error?: string;

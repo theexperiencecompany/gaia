@@ -1,4 +1,4 @@
-"""GET /conversations/{id}/events: the route follows from the client's head and writes in the client's wire."""
+"""GET /conversations/{id}/events: the route follows from the client's head and ignores parameters it does not declare."""
 
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ from app.api.v1.middleware.logging import LoggingMiddleware
 from app.constants.chat import ConversationSource
 from app.constants.conversation import EVENTS_KEY_PREFIX
 from app.models.conversation_frame_models import EntryFrame, EntryUpdatedFrame
-from app.models.conversation_log_models import UserMessage, WorkStarted
+from app.models.conversation_log_models import UserMessage
 from app.models.conversation_screen_models import ScreenStreamFrame
 from app.services.conversation.event_stream import follow_screen
 from app.services.conversation.ports import ConversationLog
@@ -93,27 +93,16 @@ async def test_after_opens_on_what_the_client_lacks_and_the_newest_user_message(
 
 
 @pytest.mark.usefixtures("said")
-async def test_wire_2_opens_on_items_without_their_unfolded_cards(client: AsyncClient) -> None:
-    runtime = Runtime()
-    install_runtime_ports(runtime.ports)
-    for entry in (
-        UserMessage(id="u1", text="hi", surface=ConversationSource.WEB),
-        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u1",)),
-    ):
-        await runtime.log.append(CONVERSATION, FAKE_USER.user_id, entry)
-
-    [_, plain] = await _screen(client)
-    [_, lean] = await _screen(client, wire=2)
-    assert (plain["tool_data"], "tool_data" in lean) == ([], False)
-    assert lean == {key: value for key, value in plain.items() if key != "tool_data"}
+@pytest.mark.parametrize("wire", [1, 2])
+async def test_the_wire_an_old_client_still_names_is_ignored(
+    client: AsyncClient, wire: int
+) -> None:
+    assert await _screen(client, after=1, wire=wire) == await _screen(client, after=1)
 
 
 @pytest.mark.usefixtures("said")
-@pytest.mark.parametrize("params", [{"wire": 3}, {"wire": 0}, {"after": -1}])
-async def test_a_wire_or_head_the_route_does_not_know_is_refused(
-    client: AsyncClient, params: dict[str, int]
-) -> None:
-    response = await client.get(URL, params=params)
+async def test_a_head_the_route_does_not_know_is_refused(client: AsyncClient) -> None:
+    response = await client.get(URL, params={"after": -1})
     assert response.status_code == 422
 
 
@@ -141,24 +130,23 @@ async def _served(test_app: FastAPI, **params: int) -> Served:
 
 @pytest.mark.usefixtures("said")
 @pytest.mark.parametrize(
-    ("params", "wire", "resume"),
+    ("params", "resume"),
     [
-        ({}, 1, EventsResume.FRESH),
-        ({"wire": 2}, 2, EventsResume.FRESH),
-        ({"wire": 2, "after": 1}, 2, EventsResume.RESUMED),
-        ({"wire": 2, "after": 9}, 2, EventsResume.FULL_NOT_HELD),
+        ({}, EventsResume.FRESH),
+        ({"after": 1}, EventsResume.RESUMED),
+        ({"after": 9}, EventsResume.FULL_NOT_HELD),
     ],
-    ids=["wire 1", "wire 2 fresh", "wire 2 resumed", "wire 2 refused"],
+    ids=["fresh", "resumed", "refused"],
 )
 async def test_a_stream_s_request_event_says_what_it_served(
-    test_app: FastAPI, params: dict[str, int], wire: int, resume: EventsResume
+    test_app: FastAPI, params: dict[str, int], resume: EventsResume
 ) -> None:
     served = await _served(test_app, **params)
 
     stream = served.event["conversation"]
     assert served.event["response_size_bytes"] == len(served.content) > 0
     assert (stream["operation"], stream["id"]) == (ConversationOperation.EVENTS, CONVERSATION)
-    assert (stream["wire"], stream["resume"]) == (wire, resume)
+    assert stream["resume"] == resume
     assert stream["opening_frame_bytes"] == len(served.opening_frame) > len(b"data: \n\n")
     assert stream["frames"] == served.content.count(b"data: ") == 1
 
@@ -179,10 +167,10 @@ async def test_a_head_amended_since_is_answered_with_the_amended_item_and_says_s
         f"{EVENTS_KEY_PREFIX}{CONVERSATION}", {"frame": amended.model_dump_json()}
     )
 
-    served = await _served(test_app, wire=2, after=2)
+    served = await _served(test_app, after=2)
 
     assert served.event["conversation"]["resume"] == EventsResume.AMENDED
-    assert [item["id"] for item in await _screen(client, wire=2, after=2)] == ["u1", "u3", "u4"]
+    assert [item["id"] for item in await _screen(client, after=2)] == ["u1", "u3", "u4"]
 
 
 @pytest.mark.usefixtures("said")
@@ -191,20 +179,19 @@ async def test_a_head_behind_an_unreadable_frame_is_answered_with_the_whole_scre
 ) -> None:
     await fake_redis.xadd(f"{EVENTS_KEY_PREFIX}{CONVERSATION}", {"frame": "not json"})
 
-    served = await _served(test_app, wire=2, after=2)
+    served = await _served(test_app, after=2)
 
     assert served.event["conversation"]["resume"] == EventsResume.FULL_UNREADABLE
 
 
-def _metered(sample: str, wire: int, surface: EntrySurface) -> float:
-    labels = {"wire": str(wire), "surface": surface.value}
+def _metered(sample: str, surface: EntrySurface) -> float:
+    labels = {"surface": surface.value}
     return REGISTRY.get_sample_value(f"gaia_conversation_events_{sample}", labels) or 0.0
 
 
 @pytest.mark.usefixtures("said")
-@pytest.mark.parametrize("wire", [1, 2])
-async def test_a_stream_s_bytes_and_opening_frame_are_metered_by_wire_and_surface(
-    test_app: FastAPI, wire: int
+async def test_a_stream_s_bytes_and_opening_frame_are_metered_by_surface(
+    test_app: FastAPI,
 ) -> None:
     samples = ("stream_bytes_total", "opening_frame_bytes_sum", "opening_frame_bytes_count")
     bot = AnalyticsContext(
@@ -212,16 +199,16 @@ async def test_a_stream_s_bytes_and_opening_frame_are_metered_by_wire_and_surfac
             actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.BOT
         )
     )
-    before = [_metered(sample, wire, EntrySurface.BOT) for sample in samples]
-    elsewhere = [_metered(sample, wire, EntrySurface.WEB) for sample in samples]
+    before = [_metered(sample, EntrySurface.BOT) for sample in samples]
+    elsewhere = [_metered(sample, EntrySurface.WEB) for sample in samples]
 
     with analytics_context(bot):
-        served = await _served(test_app, wire=wire)
+        served = await _served(test_app)
 
-    after = [_metered(sample, wire, EntrySurface.BOT) for sample in samples]
+    after = [_metered(sample, EntrySurface.BOT) for sample in samples]
     assert [now - was for now, was in zip(after, before, strict=True)] == [
         len(served.content),
         len(served.opening_frame),
         1,
     ]
-    assert [_metered(sample, wire, EntrySurface.WEB) for sample in samples] == elsewhere
+    assert [_metered(sample, EntrySurface.WEB) for sample in samples] == elsewhere

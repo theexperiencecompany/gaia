@@ -198,6 +198,14 @@ def _evaluate(expression: str, event: str, actor: str, head_repo: str) -> object
     return eval(body)  # noqa: S307 - a workflow expression this repo wrote, over fixed literals
 
 
+def test_two_runs_of_one_pr_commit_wait_for_each_other(workflow: Workflow) -> None:
+    """A stack push starts two; the cancelled one's red gate kept GitHub from merging a green batch (#2797)."""
+    cancels = str(mapping(workflow["concurrency"])["cancel-in-progress"])
+
+    assert not _evaluate(cancels, "pull_request", "aryan", REPO)
+    assert _evaluate(cancels, "push", "aryan", "")
+
+
 def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
     """A dispatch shares its sha with an open PR's head and would overwrite that PR's `ci / <area> / <check>` statuses."""
     posts = [

@@ -17,7 +17,7 @@ export type ScreenItem = z.infer<typeof ScreenItemSchema>;
 export type ReplyDraft = Readonly<
   Pick<
     Extract<ScreenItem, { kind: "reply" }>,
-    "bubbles" | "tool_data" | "timeline" | "follow_up_actions"
+    "bubbles" | "timeline" | "follow_up_actions"
   >
 >;
 

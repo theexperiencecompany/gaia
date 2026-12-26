@@ -6,7 +6,6 @@ updates, user isolation) plus the ones only a relational store can make: one sta
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
@@ -108,7 +107,6 @@ class TestGlobalRepository:
     async def test_update_sets_only_the_fields_it_names_and_moves_updated_at(self) -> None:
         repo = PlansRepository()
         created = await repo.create(_plan())
-        await asyncio.sleep(0.01)
 
         updated = await repo.update(created.id, PlanUpdate(amount=4000))
 
@@ -422,6 +420,7 @@ class TestUserScopedRepository:
         listed = await repo.list_for_user(owner)
         assert sorted(s.session_id for s in listed) == ["mine_1", "mine_2"]
 
+    @pytest.mark.regression
     async def test_a_read_that_names_no_user_is_refused_not_answered_with_anybodys_row(
         self, make_user: MakeUser
     ) -> None:

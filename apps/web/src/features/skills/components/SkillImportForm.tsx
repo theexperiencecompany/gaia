@@ -3,6 +3,7 @@
 import { FieldError, InputGroup, Label, TextField } from "@heroui/react";
 import { Github01Icon, PlusSignIcon } from "@icons";
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { toast } from "@/lib/toast";
@@ -137,7 +138,7 @@ export function SkillImportForm({
           />
           <InputGroup.Suffix>
             <GaiaButton
-              variant="accent-soft"
+              variant="default-soft"
               size="sm"
               className="-mr-1 shrink-0"
               isPending={discovering}
@@ -159,9 +160,8 @@ export function SkillImportForm({
               {discovered.length === 1 ? "" : "s"}
             </span>
             <GaiaButton
-              variant="accent-soft"
+              variant="default-soft"
               size="sm"
-              shape="md"
               isPending={installingAll}
               isDisabled={installBusy && !installingAll}
               onPress={handleInstallAll}
@@ -183,9 +183,8 @@ export function SkillImportForm({
                   </p>
                 </div>
                 <GaiaButton
-                  variant="accent-soft"
+                  variant="default-soft"
                   size="sm"
-                  shape="md"
                   isPending={installingPath === skill.path}
                   isDisabled={installBusy && installingPath !== skill.path}
                   onPress={() => handleInstall(skill)}
@@ -209,9 +208,7 @@ export function SkillImportForm({
         discovered !== null &&
         discovered.length === 0 &&
         !discovering && (
-          <p className="text-center text-xs text-ink-faint">
-            No skills found in that repository.
-          </p>
+          <EmptyState size="line" title="No skills in that repository" />
         )}
     </div>
   );

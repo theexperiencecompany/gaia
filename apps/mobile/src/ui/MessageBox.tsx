@@ -1,11 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  TextInput,
-  type TextInputProps,
-  View,
-} from "react-native";
+import { Pressable, TextInput, type TextInputProps, View } from "react-native";
 import Animated, {
   type SharedValue,
   useAnimatedStyle,
@@ -14,14 +8,21 @@ import { ArrowUp02Icon } from "@/components/icons";
 import { GlassSurface, type GlassSurfaceProps } from "./glass";
 import { liquidGlassAvailable } from "./glass-support";
 import { haptics } from "./haptics";
-import { messageBoxButton } from "./message-box-button";
-import { colors, fonts } from "./theme";
+import { useMessageBoxButton } from "./message-box-button";
+import { fonts, themedStyles, useColors, useThemeName } from "./theme";
 
 export const MESSAGE_BOX_RADIUS = 28;
 const MIN_INPUT = 44;
 const MAX_INPUT = 160;
 /** Any larger, and the hint and the third line no longer fit in it over a keyboard. */
 const MAX_TEXT_SCALE = 2;
+
+/** How a message's words are set. */
+export const INPUT_TEXT = {
+  fontFamily: fonts.regular,
+  fontSize: 17,
+  lineHeight: 23,
+} as const;
 
 interface SendButtonProps {
   isReady: boolean;
@@ -31,6 +32,9 @@ interface SendButtonProps {
 
 /** The arrow that sends what is written; blue once there is something to send. */
 export function SendButton({ isReady, onPress, testID }: SendButtonProps) {
+  const messageBoxButton = useMessageBoxButton();
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       testID={testID}
@@ -49,7 +53,10 @@ export function SendButton({ isReady, onPress, testID }: SendButtonProps) {
         pressed && messageBoxButton.pressed,
       ]}
     >
-      <ArrowUp02Icon size={20} color={isReady ? "#000000" : colors.textMuted} />
+      <ArrowUp02Icon
+        size={20}
+        color={isReady ? colors.onAccent : colors.textMuted}
+      />
     </Pressable>
   );
 }
@@ -68,6 +75,7 @@ interface MessageBoxProps
     | "onSubmitEditing"
     | "submitBehavior"
     | "returnKeyType"
+    | "onSelectionChange"
   > {
   inputRef?: RefObject<TextInput | null>;
   /** What the message carries, over its words. */
@@ -88,13 +96,18 @@ export function MessageBox({
   shown,
   ...input
 }: MessageBoxProps) {
+  const theme = useThemeName();
+  const colors = useColors();
+  const styles = useStyles();
   const fade = useAnimatedStyle(() => ({ opacity: shown?.get() ?? 1 }));
   return (
     <Animated.View style={liquidGlassAvailable ? undefined : fade}>
       <GlassSurface
         style={styles.glass}
         glassStyle={glassStyle}
-        fallbackColor="rgba(39,39,42,0.9)"
+        // Clear glass over a white page is white: light tints it the message box's grey.
+        tintColor={theme === "light" ? colors.bubble : undefined}
+        fallbackColor={theme === "light" ? colors.bubble : undefined}
       >
         <Animated.View style={liquidGlassAvailable ? fade : undefined}>
           {above}
@@ -115,7 +128,7 @@ export function MessageBox({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   glass: {
     borderRadius: MESSAGE_BOX_RADIUS,
     borderCurve: "continuous",
@@ -123,12 +136,10 @@ const styles = StyleSheet.create({
   },
   // Its words decide the height. Told a height, iOS never says again that they outgrew it.
   input: {
+    ...INPUT_TEXT,
     minHeight: MIN_INPUT,
     maxHeight: MAX_INPUT,
     color: colors.text,
-    fontFamily: fonts.regular,
-    fontSize: 17,
-    lineHeight: 23,
     paddingHorizontal: 18,
     paddingTop: 14,
     paddingBottom: 4,
@@ -143,4 +154,4 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 10,
   },
-});
+}));

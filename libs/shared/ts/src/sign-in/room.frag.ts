@@ -40,10 +40,10 @@ void main(){
   float y0=dot(seen,vec3(.21,.72,.07));
   float tt=T*.13;vec2 q=vec2(u.x*box.z/box.w,u.y);vec2 w=vec2(n2(q*1.2+tt),n2(q*1.2+vec2(4.,-tt)))-.5;
   float y=u.y+w.y*.20;
-  vec3 sky=mix(vec3(.0020,.108,.345),vec3(.0045,.235,.630),smoothstep(-.10,.60,y));sky=mix(sky,vec3(.035,.470,.960),smoothstep(.45,1.12,y));
+  vec3 sky=mix(vec3(.0020,.108,.345),vec3(.0045,.235,.630),smoothstep(-.10,.60,y));sky=mix(sky,vec3(.035,.470,.960),smoothstep(.62,1.10,y));
   vec3 k_=sky*mix(.60,.80,u.y)+mix(vec3(y0),seen,.03)*vec3(.004,.43,1.)*mix(.30,.62,smoothstep(.0,1.,u.y));
   float f=q.x*1.1+q.y*.9+w.x*1.3,k=pow(.5+.5*sin(f*3.+tt*2.),4.);
-  k_+=vec3(.012,.19,.32)*k*.30;
+  k_+=vec3(.012,.19,.32)*k*.24;
   vec2 v=(p-orb.xy)/max(orb.z,1.);k_+=vec3(.022,.468,1.)*exp(-dot(v,v)*.34)*.30*glow;
   float face=dot(n,normalize(vec2(-.30,-1.))),hi=pow(max(0.,face),1.8),lo=pow(max(0.,-face),3.);
   k_*=1.-.14*exp(-pow((d+3.4)/2.,2.));

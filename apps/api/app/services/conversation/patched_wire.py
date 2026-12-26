@@ -1,4 +1,4 @@
-"""One connection's frames on wire 2: each item's cards once, and a change as only what changed.
+"""One connection's frames: each item's cards once, and a change as only what changed.
 
 The projection and the Redis stream give every connection whole items and whole card lists.
 This holds what its connection was sent and writes the next frame against it, so a patch is
@@ -32,17 +32,15 @@ from shared.py.conversation_wire import (
     ToolTimeline,
 )
 
-#: Sent once, folded, as the item's timeline.
-_UNFOLDED = {"tool_data"}
 _NO_TIMELINE = cast("JsonValue", ToolTimeline().model_dump(mode="json"))
 
 
 def _json(item: ScreenItem) -> JsonValue:
-    return cast("JsonValue", item.model_dump(mode="json", exclude=_UNFOLDED))
+    return cast("JsonValue", item.model_dump(mode="json"))
 
 
 class PatchedWire:
-    """What one wire 2 connection was sent, and each frame as it is sent next."""
+    """What one connection was sent, and each frame as it is sent next."""
 
     def __init__(self) -> None:
         self._sent: dict[str, ScreenItem] = {}
@@ -59,18 +57,15 @@ class PatchedWire:
                     self._take(item)
                 # Named only when it names something: a reader built before it reads no such key.
                 unnamed = set() if frame.held_cards else {"held_cards"}
-                exclude = {
-                    "frame": {"items": {"__all__": _UNFOLDED}} | dict.fromkeys(unnamed, True)
-                }
-                return ConversationEvent(frame=frame).model_dump_json(exclude=exclude)
+                return ConversationEvent(frame=frame).model_dump_json(exclude={"frame": unnamed})
             case ScreenInsertFrame(item=item):
                 self._take(item)
-                return _whole(frame)
+                return ConversationEvent(frame=frame).model_dump_json()
             case ScreenUpdateFrame(item=item, head=head):
                 held = self._sent.get(item.id)
                 if held is None:
                     self._take(item)
-                    return _whole(frame)
+                    return ConversationEvent(frame=frame).model_dump_json()
                 base = self._patches[item.id]
                 self._take(item, patches=base + 1)
                 changes = changes_between(_json(held), _json(item))
@@ -101,7 +96,3 @@ class PatchedWire:
         self._timelines[frame.attempt_id] = (frame.reply_id, now)
         delta = TimelineDelta(changes=tuple(changes_between(held, now)))
         return frame.model_copy(update={"payload": delta})
-
-
-def _whole(frame: ScreenInsertFrame | ScreenUpdateFrame) -> str:
-    return ConversationEvent(frame=frame).model_dump_json(exclude={"frame": {"item": _UNFOLDED}})

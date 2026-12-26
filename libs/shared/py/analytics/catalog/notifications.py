@@ -19,7 +19,7 @@ __all__ = [
 ]
 
 #: What an unsubscribe link stopped: EmailTopic's values, or all of it; kept equal by a test in apps/api.
-UnsubscribedTopic = Literal["briefs", "updates", "tips", "all"]
+UnsubscribedTopic = Literal["briefs", "updates", "tips", "news", "all"]
 
 
 class NotificationRead(ServerEvent):

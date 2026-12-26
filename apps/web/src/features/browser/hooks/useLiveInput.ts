@@ -3,12 +3,10 @@ import type {
   BrowserLiveInputMessage,
   BrowserMouseMessage,
 } from "@/types/features/browserTaskTypes";
+import { asksToPaste, toModifiers, toPageKey } from "./pageKeys";
 import { touchGlide } from "./touchGlide";
 
 const CDP_MOUSE_BUTTONS = ["left", "middle", "right"] as const;
-
-// The text a non-printable key must carry for CDP to perform its action.
-const KEY_ACTION_TEXT: Record<string, string | undefined> = { Enter: "\r" };
 
 type Send = (msg: BrowserLiveInputMessage) => void;
 
@@ -19,17 +17,6 @@ export interface LivePoint {
 }
 
 type CssSize = RefObject<{ w: number; h: number }>;
-
-// CDP modifier bitmask (Alt=1, Ctrl=2, Meta=4, Shift=8): without it,
-// Shift-selection, capital shortcuts and Cmd/Ctrl combos silently no-op.
-export function toModifiers(e: MouseEvent | KeyboardEvent): number {
-  return (
-    (e.altKey ? 1 : 0) |
-    (e.ctrlKey ? 2 : 0) |
-    (e.metaKey ? 4 : 0) |
-    (e.shiftKey ? 8 : 0)
-  );
-}
 
 /**
  * Forwards the user's input on the live canvas as CDP-shaped messages, for
@@ -127,23 +114,28 @@ export function useLiveInput({
       });
     };
     const onKey = (event: "keyDown" | "keyUp") => (e: KeyboardEvent) => {
+      // Left to the user's own browser, whose paste event below carries the text.
+      if (asksToPaste(e)) return;
       e.preventDefault();
-      // CDP fires a key's default action only when `text` is set: a printable
-      // char sends itself, Enter must send "\r", other keys act on their
-      // virtual key code, and a Ctrl/Meta chord is not text.
-      const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey;
-      const text = printable ? e.key : KEY_ACTION_TEXT[e.key];
+      const { key, code, keyCode, modifiers, text } = toPageKey(e);
       send({
         type: "key",
         event,
-        key: e.key,
-        code: e.code,
+        key,
+        code,
         text: event === "keyDown" ? text : undefined,
-        windowsVirtualKeyCode: e.keyCode,
-        nativeVirtualKeyCode: e.keyCode,
-        modifiers: toModifiers(e),
+        windowsVirtualKeyCode: keyCode,
+        nativeVirtualKeyCode: keyCode,
+        modifiers,
       });
     };
+    const onPaste = (e: ClipboardEvent) => {
+      e.preventDefault();
+      const text = e.clipboardData?.getData("text/plain");
+      if (text) send({ type: "text", text, paste: true });
+    };
+    // Safari pastes outside a field only where this is cancelled.
+    const onBeforePaste = (e: Event) => e.preventDefault();
     const onKeyDown = onKey("keyDown");
     const onKeyUp = onKey("keyUp");
 
@@ -192,6 +184,11 @@ export function useLiveInput({
     };
     const onTouchEnd = (e: TouchEvent) => {
       if (!touch) return;
+      if (e.target !== canvas && !touch.moved) {
+        // A tap on a native control laid over the page is the phone's own to answer.
+        touch = null;
+        return;
+      }
       // Cancelled either way: a drag is not a click, and a tap is sent here, since the
       // emulated mouse events would take focus back from the keyboard.
       e.preventDefault();
@@ -212,24 +209,33 @@ export function useLiveInput({
       send({ ...press, event: "mouseReleased", buttons: 0 });
     };
 
-    const listeners: [string, EventListener, AddEventListenerOptions?][] = [
-      ["mousemove", onMove as EventListener],
-      ["mousedown", onDown as EventListener],
-      ["mouseup", onUp as EventListener],
-      ["contextmenu", onContext as EventListener],
-      ["wheel", onWheel as EventListener, { passive: false }],
-      ["keydown", onKeyDown as EventListener],
-      ["keyup", onKeyUp as EventListener],
-      ["touchstart", onTouchStart as EventListener, { passive: true }],
-      ["touchmove", onTouchMove as EventListener, { passive: false }],
-      ["touchend", onTouchEnd as EventListener, { passive: false }],
+    // Around the canvas for touch and wheel: a scroll may start on a control laid over the page.
+    const surface = canvas.parentElement ?? canvas;
+    const listeners: [
+      HTMLElement,
+      string,
+      EventListener,
+      AddEventListenerOptions?,
+    ][] = [
+      [canvas, "mousemove", onMove as EventListener],
+      [canvas, "mousedown", onDown as EventListener],
+      [canvas, "mouseup", onUp as EventListener],
+      [canvas, "contextmenu", onContext as EventListener],
+      [canvas, "keydown", onKeyDown as EventListener],
+      [canvas, "keyup", onKeyUp as EventListener],
+      [canvas, "beforepaste", onBeforePaste],
+      [canvas, "paste", onPaste as EventListener],
+      [surface, "wheel", onWheel as EventListener, { passive: false }],
+      [surface, "touchstart", onTouchStart as EventListener, { passive: true }],
+      [surface, "touchmove", onTouchMove as EventListener, { passive: false }],
+      [surface, "touchend", onTouchEnd as EventListener, { passive: false }],
     ];
-    for (const [type, fn, opts] of listeners)
-      canvas.addEventListener(type, fn, opts);
+    for (const [on, type, fn, opts] of listeners)
+      on.addEventListener(type, fn, opts);
     return () => {
       if (raf) cancelAnimationFrame(raf);
       glide.stop();
-      for (const [type, fn] of listeners) canvas.removeEventListener(type, fn);
+      for (const [on, type, fn] of listeners) on.removeEventListener(type, fn);
     };
   }, [enabled, canvasRef, cssSizeRef, send, onTap]);
 }

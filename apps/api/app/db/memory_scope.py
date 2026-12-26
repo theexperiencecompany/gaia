@@ -2,13 +2,14 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import ColumnElement, and_, func, or_
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.memory import MemoryKind
 from app.db.tables.memory import MemoryRecord
+from app.utils.timezone import utc_midnight
 
 
 @dataclass(frozen=True)
@@ -33,8 +34,8 @@ class TimeWindow:
         Both count: "what did I tell you last week" is about when it was said, "what did I
         do in March" about when it happened. Days are read in UTC, as occurred dates are stored.
         """
-        start = _midnight(self.since) if self.since else None
-        end = _midnight(self.until + timedelta(days=1)) if self.until else None
+        start = utc_midnight(self.since) if self.since else None
+        end = utc_midnight(self.until + timedelta(days=1)) if self.until else None
         said: list[ColumnElement[bool]] = []
         happened: list[ColumnElement[bool]] = [MemoryRecord.occurred_start.is_not(None)]
         if start is not None:
@@ -80,7 +81,3 @@ class RecallScope:
 
 
 EVERYTHING = RecallScope()
-
-
-def _midnight(day: date) -> datetime:
-    return datetime.combine(day, time.min, tzinfo=UTC)

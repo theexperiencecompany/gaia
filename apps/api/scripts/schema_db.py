@@ -36,6 +36,7 @@ import tests.offline_env  # noqa: F401 -- must run before any app import
 from app.constants.db import RETIRED_TABLES
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.schema_migrations import validate_constraints
+from app.db.tables.broadcasts import AudienceRow, BroadcastRow
 from app.db.tables.connected_apps import (
     ConnectedAppClientRow,
 )
@@ -75,6 +76,9 @@ GLOBAL_TABLES = frozenset(
         # What outlives an erased account, naming nobody: its anonymous row, and each day's counts.
         DeletedAccountSummaryRow.__tablename__,
         DailyProductTotalRow.__tablename__,
+        # Written by the founders, for many people; who gets one is a row of each person's own.
+        AudienceRow.__tablename__,
+        BroadcastRow.__tablename__,
     }
 )
 #: Float columns, each holding a value that is approximate by nature.

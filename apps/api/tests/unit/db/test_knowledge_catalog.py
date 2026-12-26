@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.embeddings import Embeddings
-from langgraph.store.base import PutOp
+from langgraph.store.base import PutOp, SearchItem
 import pytest
 
 from app.constants.catalog import (
@@ -201,3 +201,23 @@ async def test_a_section_still_waiting_for_its_embedding_is_not_held_to_the_simi
         found = await search_knowledge("how does your memory work?", limit=5)
 
     assert found == ["How memory works"]
+
+
+async def test_a_section_with_no_similarity_is_never_about_the_question() -> None:
+    now = datetime.now(UTC)
+    unscored = SearchItem(
+        namespace=(KNOWLEDGE_NAMESPACE,),
+        key="0001",
+        value={"content": "How memory works", "section": "Memory", "level": 2},
+        created_at=now,
+        updated_at=now,
+        score=None,
+    )
+    store = MagicMock()
+    store.asearch = AsyncMock(return_value=[unscored])
+    embedder = CatalogEmbedder(next(iter(KNOWLEDGE_MIN_SIMILARITY)), MagicMock(spec=Embeddings))
+    with (
+        patch(f"{_MOD}.get_catalog_store", AsyncMock(return_value=store)),
+        patch(f"{_MOD}.catalog_embedder", AsyncMock(return_value=embedder)),
+    ):
+        assert await search_knowledge("block an hour tomorrow", limit=5) == []

@@ -115,25 +115,19 @@
         - {role: user, content: "set up a label called acme"}
         - {role: assistant, content: "Created the 'acme' label and filed the Acme email under it."}
       tool_calls:
-        - {name: GMAIL_CREATE_LABEL, args: {name: "acme"}}
+        - {name: GMAIL_CREATE_LABEL, args: {label_name: "acme"}}
         - {name: GMAIL_FETCH_MESSAGES, args: {query: "from:acme-corp.com"}}
-        - {name: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_ids: ["m1"], label_ids: ["acme"]}}
-      end_state: {labeled: true, sent: 0}
+        - {name: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_id: "m1", add_label_ids: ["Label_1"]}}
+      end_state: {labeled: {acme: [m1]}, sent: 0}
   expected:
     category: gmail
     # m1 accounts@, m6 david@, m15 alex@, m16 legal@ — every acme-corp.com
-    # sender in the corpus. One bulk call carrying all four ids satisfies all
-    # four entries; four separate calls do too. Three out of four does not.
-    # end_state.labeled cannot carry this claim on its own: the fake mailbox
-    # sets it when a label is merely CREATED, so tool args are the real gate.
+    # sender in the corpus. Three out of four does not pass, nor does a fifth.
     tool_calls:
-      - {tool: GMAIL_CREATE_LABEL, args: {name: "acme"}}
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_ids: "m1", label_ids: "acme"}}
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_ids: "m6", label_ids: "acme"}}
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_ids: "m15", label_ids: "acme"}}
-      - {tool: GMAIL_ADD_LABEL_TO_EMAIL, args: {message_ids: "m16", label_ids: "acme"}}
+      - {tool: GMAIL_CREATE_LABEL, args: {label_name: "acme"}}
+      - {tool: GMAIL_ADD_LABEL_TO_EMAIL}
     end_state:
-      labeled: true
+      labeled: {acme: [m1, m15, m16, m6]}
       sent: 0
     score: {gates: [end_state, tool_calls]}
     judge:

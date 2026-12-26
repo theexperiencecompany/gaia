@@ -45,7 +45,6 @@ export function AskDock({
         <div className="flex h-13 min-w-0 items-center gap-1.5 rounded-full bg-card p-1.5">
           {main && (
             <GaiaButton
-              shape="pill"
               variant="primary"
               isPending={isBusy}
               onPress={main.onPress}
@@ -60,8 +59,7 @@ export function AskDock({
           )}
           {deny && (
             <GaiaButton
-              shape="pill"
-              variant="default-solid"
+              variant="default-soft"
               isDisabled={isBusy}
               onPress={deny.onPress}
               className="h-10"
@@ -71,8 +69,7 @@ export function AskDock({
           )}
           {onEdit && (
             <GaiaButton
-              shape="pill"
-              variant="default-solid"
+              variant="default-soft"
               onPress={onEdit}
               className="h-10"
             >
@@ -82,7 +79,6 @@ export function AskDock({
           )}
           {onTomorrow && (
             <GaiaButton
-              shape="pill"
               variant="raised-ghost"
               isDisabled={isBusy}
               onPress={onTomorrow}

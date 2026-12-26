@@ -1,16 +1,15 @@
 import type { Seller } from "@gaia/shared/api/generated";
 import type { PurchasePhase } from "@gaia/shared/billing";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
 import { useEffect } from "react";
-import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
 import { appears, useMotion } from "@/features/onboarding/motion";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { sayOtherAccount } from "./other-account";
 import { usePurchaseDesk } from "./purchase-desk";
@@ -62,11 +61,17 @@ const LINKS = {
 interface PurchaseProgressProps {
   phase: ShownPhase;
   onDone: () => void;
+  /** Go on to the screen an answer points at, leaving this one. */
+  onOpen: (screen: (typeof LINKS)[keyof typeof LINKS]["to"]) => void;
 }
 
 /** What happened after the tap on Subscribe, until there is nothing left to say. */
-export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
-  const router = useRouter();
+export function PurchaseProgress({
+  phase,
+  onDone,
+  onOpen,
+}: PurchaseProgressProps) {
+  const styles = useStyles();
   const motion = useMotion();
   const { status } = usePlan();
   const { settleUnfinished } = usePurchaseDesk();
@@ -140,7 +145,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
           <Text
             accessibilityRole="link"
             style={styles.link}
-            onPress={() => router.replace(link.to)}
+            onPress={() => onOpen(link.to)}
           >
             {link.label}
           </Text>
@@ -150,7 +155,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   answer: { alignItems: "center", gap: 12, paddingHorizontal: 12 },
   mark: { width: 56, height: 56, marginBottom: 12 },
   title: {
@@ -168,11 +173,11 @@ const styles = StyleSheet.create({
   },
   dots: { height: 32, justifyContent: "center" },
   link: {
-    color: colors.accent,
+    color: colors.accentText,
     fontFamily: fonts.medium,
     fontSize: 16,
     textAlign: "center",
     paddingVertical: 12,
     paddingHorizontal: 20,
   },
-});
+}));

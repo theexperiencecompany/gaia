@@ -77,16 +77,14 @@ export function NotificationConnectBanner({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <GaiaButton
-              variant="accent-soft"
+              variant="default-soft"
               size="sm"
-              shape="md"
               className="text-xs"
               onPress={() => router.push(LINKED_ACCOUNTS_SETTINGS_PATH)}
             >
               Connect
             </GaiaButton>
             <GaiaButton
-              shape="pill"
               isIconOnly
               variant="ghost"
               size="sm"
@@ -124,16 +122,14 @@ export function NotificationConnectBanner({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <GaiaButton
-          variant="accent-soft"
+          variant="default-soft"
           size="sm"
-          shape="md"
           className="text-xs"
           onPress={() => router.push(LINKED_ACCOUNTS_SETTINGS_PATH)}
         >
           Connect
         </GaiaButton>
         <GaiaButton
-          shape="pill"
           isIconOnly
           variant="ghost"
           size="sm"

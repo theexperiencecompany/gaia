@@ -40,7 +40,7 @@ from app.models.conversation_log_models import (
 )
 from app.models.payment_models import PlanType
 from app.services import llm_metering
-from app.services.conversation import comms_turn, request_booking, work_log
+from app.services.conversation import comms_turn, request_booking, settled_asks, work_log
 from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.request_booking import Booking, booking_of_work
 from app.services.conversation.work_log import (
@@ -107,6 +107,11 @@ def chat(
         patch.object(comms_turn, "resolve_proactive_target", AsyncMock(return_value=InApp())),
         patch.object(agent_helpers, "resolve_lane", lane),
         patch.object(work_log, "reconcile_artifacts", AsyncMock(return_value=())),
+        patch.object(
+            settled_asks.conversation_log_repository,
+            "read_task_entries",
+            AsyncMock(return_value=[]),
+        ),
     ):
         yield conversation_runtime
 

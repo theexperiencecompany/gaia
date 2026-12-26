@@ -478,6 +478,8 @@ class TaskRunDocument(_OwnedRow):
                 "only a live run is leased": is_running == (self.lease_expires_at is not None),
                 "only a run that did not work says why": (self.status in ("running", "success"))
                 == (self.end_reason is None),
+                "only the user stops a run": (self.status == "stopped")
+                == (self.end_reason is RunEndReason.STOPPED_BY_USER),
                 "a skip has a skip's reason": is_skipped == (self.end_reason in SKIP_END_REASONS),
                 "a retry is a later try of another run": self.retry_of_id is None
                 or (self.attempt > 1 and self.retry_of_id != self.id),
@@ -582,7 +584,7 @@ class RunResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    status: Literal["success", "failed", "skipped"]
+    status: Literal["success", "failed", "stopped", "skipped"]
     end_reason: RunEndReason | None = None
     changed_something: bool = True
     summary: str | None = None

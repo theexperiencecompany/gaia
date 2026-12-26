@@ -231,7 +231,7 @@ function SupportRequestModal({
               <Modal.Heading>Get in Touch</Modal.Heading>
             </Modal.Header>
 
-            <Modal.Body className="gap-4">
+            <Modal.Body className="flex flex-col gap-4">
               <Select
                 className={fieldVariants({ labelPlacement: "inside" })}
                 selectedKey={formData.type ? formData.type : null}
@@ -390,7 +390,6 @@ function SupportRequestModal({
                           <GaiaButton
                             isIconOnly
                             size="sm"
-                            shape="pill"
                             variant="scrim"
                             onPress={() => removeFile(index)}
                             aria-label={`Remove ${file.name}`}

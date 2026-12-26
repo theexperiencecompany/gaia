@@ -202,7 +202,7 @@ export default function ChatBubbleUser({
                   />
                   <AvatarFallback>
                     <Image
-                      src={"/images/avatars/default.webp"}
+                      src={"/images/avatars/person.webp"}
                       width={35}
                       height={35}
                       alt="Default profile picture"

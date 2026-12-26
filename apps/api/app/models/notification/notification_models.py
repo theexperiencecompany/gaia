@@ -408,6 +408,7 @@ class EmailTopicPreferences(ResponseModel):
 
     updates: bool = True
     tips: bool = True
+    news: bool = True
 
 
 class EmailTopicPreferencesUpdate(BaseModel):
@@ -415,6 +416,7 @@ class EmailTopicPreferencesUpdate(BaseModel):
 
     updates: bool | None = None
     tips: bool | None = None
+    news: bool | None = None
 
 
 class NotificationListFilters(BaseModel):

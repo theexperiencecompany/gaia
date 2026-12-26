@@ -18,6 +18,7 @@ from app.constants.cache import (
 from app.constants.voices import (
     DEFAULT_STARRED_VOICE_IDS,
     DEFAULT_VOICE_ID,
+    ELEVENLABS_DEFAULT_VOICE_CATEGORY,
     ELEVENLABS_REQUEST_TIMEOUT_S,
     ELEVENLABS_SHARED_VOICES_URL,
     ELEVENLABS_VOICES_URL,
@@ -68,7 +69,7 @@ async def _fetch_elevenlabs_voices() -> list[ElevenLabsAccountVoice]:
             language_codes=_verified_language_codes(voice),
         )
         for voice in page.voices
-        if voice.voice_id is not None
+        if voice.voice_id is not None and voice.category != ELEVENLABS_DEFAULT_VOICE_CATEGORY
     ]
 
 
@@ -138,19 +139,6 @@ async def get_shared_voices() -> list[ElevenLabsSharedVoice]:
         return []
 
 
-async def _known_voice_ids() -> set[str]:
-    """All selectable voice ids.
-
-    Only voices that exist on the ElevenLabs account are selectable — a
-    catalog entry the account no longer carries would fail TTS. The catalog
-    is the fallback when the account list is unavailable.
-    """
-    account = await get_elevenlabs_voices()
-    if account:
-        return {v.voice_id for v in account}
-    return set(VOICE_IDS)
-
-
 async def get_user_voice(user_id: str) -> str | None:
     """Return the user's selected voice id, falling back to the product default.
 
@@ -169,9 +157,9 @@ async def get_user_voice(user_id: str) -> str | None:
 async def list_voices(user_id: str) -> VoiceListResponse:
     """Return the curated catalog plus account voices, with the user's selection.
 
-    Curated entries come first; any other account voice (uncurated premades,
-    cloned voices) is appended with metadata from its labels. Catalog entries
-    the account no longer carries are dropped — they'd fail TTS if selected.
+    Curated entries come first; any other account voice (clones, saved library
+    voices) is appended with metadata from its labels. A catalog voice needs no
+    copy on the account: it is synthesized by id, and the account adds its preview.
     """
     account, shared, selected, starred = await asyncio.gather(
         get_elevenlabs_voices(),
@@ -184,8 +172,6 @@ async def list_voices(user_id: str) -> VoiceListResponse:
     entry: VoiceCatalogEntry
     for entry in VOICE_CATALOG:
         fetched = by_id.get(entry["voice_id"])
-        if account and not fetched:
-            continue
         voices.append(
             VoiceOption(
                 **entry,
@@ -211,7 +197,7 @@ async def list_voices(user_id: str) -> VoiceListResponse:
     # catalog is already assembled, unlike get_user_voice's /token fast path.
     available_ids = {v.voice_id for v in voices}
     if selected not in available_ids:
-        selected = DEFAULT_VOICE_ID if DEFAULT_VOICE_ID in available_ids else None
+        selected = DEFAULT_VOICE_ID
     return VoiceListResponse(voices=voices, selected_voice_id=selected)
 
 
@@ -235,13 +221,8 @@ async def set_voice_star(user_id: str, voice_id: str, starred: bool) -> list[str
 
 
 async def set_user_voice(user_id: str, voice_id: str) -> str:
-    """Persist the user's voice selection.
-
-    The voice must be on the account or in the public ElevenLabs library.
-    Library voices are stored and synthesized by id directly — ElevenLabs TTS
-    accepts a library voice id without first adding it to the account.
-    """
-    if voice_id not in await _known_voice_ids():
+    """Persist the user's voice selection: a catalog, account or public library voice."""
+    if voice_id not in VOICE_IDS | {v.voice_id for v in await get_elevenlabs_voices()}:
         shared_ids = {v.voice_id for v in await get_shared_voices()}
         if voice_id not in shared_ids:
             raise AppError(

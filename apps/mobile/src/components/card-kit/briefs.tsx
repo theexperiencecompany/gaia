@@ -31,7 +31,7 @@ function LetterFace({ imageUrl, fold, paper }: LetterProps) {
   const face = (bottom - top) * (fold ?? DEFAULT_FOLD);
   return (
     <View
-      className="w-full overflow-hidden rounded-md bg-zinc-800"
+      className="w-full overflow-hidden rounded-md bg-card"
       style={{ aspectRatio: (width * aspect) / face }}
     >
       <Image
@@ -85,7 +85,7 @@ export function FoldedBrief({ card }: { card: BriefCard; tone: SurfaceTone }) {
     <View className="gap-2">
       <BriefMessage card={card} />
       {card.edition?.image_url ? (
-        <Text className="line-clamp-2 text-sm font-medium text-zinc-100">
+        <Text className="line-clamp-2 text-sm font-medium text-ink">
           {card.headline}
         </Text>
       ) : null}

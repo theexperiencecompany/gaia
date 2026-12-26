@@ -63,6 +63,54 @@ class TestReadEvent:
 
         assert read_event(_timed("09:00", "10:00", **fields), {}) == {**plain, **says}
 
+    def test_a_meeting_says_where_with_whom_and_who_called_it(self) -> None:
+        meeting = _timed(
+            "09:00",
+            "10:00",
+            calendarId="c1",
+            calendarTitle="Work",
+            location="Room 4",
+            hangoutLink="https://meet.google.com/abc",
+            organizer={"email": "dana@x.io", "displayName": "Dana"},
+            attendees=[
+                {"email": "me@x.io", "self": True, "responseStatus": "accepted"},
+                {"email": "room4@x.io", "resource": True, "responseStatus": "accepted"},
+                {"email": "omar@x.io", "responseStatus": "declined"},
+            ],
+        )
+
+        read = read_event(meeting, {})
+
+        assert read["calendar_name"] == "Work"
+        assert read["location"] == "Room 4"
+        assert read["video_link"] == "https://meet.google.com/abc"
+        assert read["organizer"] == "Dana"
+        assert read["guests"] == ["omar@x.io: declined"]
+
+    @pytest.mark.parametrize(
+        ("guest", "line"),
+        [
+            ({"displayName": "Dana", "email": "dana@x.io"}, "Dana <dana@x.io>"),
+            ({"displayName": "Dana"}, "Dana"),
+            ({"email": "dana@x.io"}, "dana@x.io"),
+            ({"responseStatus": "accepted"}, "a guest: accepted"),
+        ],
+    )
+    def test_a_guest_is_called_by_what_google_says_of_them(
+        self, guest: dict[str, str], line: str
+    ) -> None:
+        assert read_event(_timed("09:00", "10:00", attendees=[guest]), {})["guests"] == [line]
+
+    def test_what_google_left_out_is_empty_never_missing(self) -> None:
+        assert read_event(_event(), {}) == {
+            "id": "",
+            "calendar_id": "",
+            "calendar_name": "",
+            "summary": "No Title",
+            "start_time": "",
+            "end_time": "",
+        }
+
     def test_long_notes_are_cut_to_a_line(self) -> None:
         read = read_event(_timed("09:00", "10:00", description="word\n " * 200), {})
 
@@ -87,6 +135,9 @@ class TestBusyHours:
         )
 
         assert busy_hours([declined]) == 0
+
+    def test_an_event_with_no_end_takes_none(self) -> None:
+        assert busy_hours([_event(start={"dateTime": "2026-03-15T09:00:00Z"})]) == 0
 
 
 class TestFreeTime:
@@ -120,6 +171,11 @@ class TestFreeTime:
         assert self._free(meetings) == ["16:00-17:00"]
         assert self._free(meetings, minutes=20) == ["12:00-12:20", "16:00-17:00"]
 
+    def test_meetings_back_to_back_leave_nothing_between_them(self) -> None:
+        meetings = [self._meeting("10:00", "11:00"), self._meeting("11:00", "12:00")]
+
+        assert self._free(meetings, minutes=0) == ["09:00-10:00", "12:00-17:00"]
+
     def test_what_runs_past_the_edges_takes_only_what_is_inside(self) -> None:
         assert self._free([self._meeting("08:00", "10:00"), self._meeting("16:00", "18:00")]) == [
             "10:00-16:00"
@@ -152,6 +208,59 @@ class TestMovedBounds:
 
     def test_a_new_end_alone_leaves_the_start(self) -> None:
         end = GoogleCalendarEventDateTime(dateTime="2026-03-15T11:00:00Z")
+
+        assert moved_bounds(_timed("09:00", "10:00"), None, end) == {
+            "end": {"dateTime": "2026-03-15T11:00:00Z"}
+        }
+
+    def test_a_new_start_moves_the_end_with_it_in_the_zone_the_event_is_kept_in(self) -> None:
+        kept_in = {"timeZone": "Europe/Dublin"}
+        stored = _event(
+            start={"dateTime": "2026-03-15T15:30:00+00:00", **kept_in},
+            end={"dateTime": "2026-03-15T16:15:00+00:00", **kept_in},
+        )
+        start = GoogleCalendarEventDateTime(dateTime="2026-03-16T10:00:00+00:00")
+
+        assert moved_bounds(stored, start, None) == {
+            "start": {"dateTime": "2026-03-16T10:00:00+00:00", **kept_in},
+            "end": {"dateTime": "2026-03-16T10:45:00+00:00", **kept_in},
+        }
+
+    def test_days_away_moved_to_another_day_last_as_long(self) -> None:
+        stored = _event(start={"date": "2026-03-15"}, end={"date": "2026-03-18"})
+
+        assert moved_bounds(stored, GoogleCalendarEventDateTime(date="2026-03-20"), None) == {
+            "start": {"date": "2026-03-20"},
+            "end": {"date": "2026-03-23"},
+        }
+
+    @pytest.mark.parametrize(
+        ("stored", "start", "end"),
+        [
+            ({"start": {"date": "2026-03-15"}}, {"date": "2026-03-20"}, "2026-03-21"),
+            (
+                {"start": {"dateTime": "2026-03-15T09:00:00Z"}},
+                {"dateTime": "2026-03-20T09:00:00+00:00"},
+                "2026-03-20T09:30:00+00:00",
+            ),
+            ({}, {"dateTime": "2026-03-20T09:00:00+00:00"}, "2026-03-20T09:30:00+00:00"),
+        ],
+        ids=["a day with no end", "a time with no end", "no times at all"],
+    )
+    def test_an_event_without_a_length_gets_a_new_events(
+        self, stored: dict[str, Any], start: dict[str, str], end: str
+    ) -> None:
+        moved = moved_bounds(_event(**stored), GoogleCalendarEventDateTime(**start), None)
+
+        ends = GoogleCalendarEventDateTime.model_validate(moved["end"])
+        assert (ends.date or ends.dateTime) == end
+
+    def test_a_start_that_names_no_time_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="''"):
+            moved_bounds(_timed("09:00", "10:00"), GoogleCalendarEventDateTime(), None)
+
+    def test_a_zone_named_as_none_is_not_written(self) -> None:
+        end = GoogleCalendarEventDateTime(dateTime="2026-03-15T11:00:00Z", timeZone=None)
 
         assert moved_bounds(_timed("09:00", "10:00"), None, end) == {
             "end": {"dateTime": "2026-03-15T11:00:00Z"}

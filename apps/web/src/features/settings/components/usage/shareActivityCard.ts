@@ -1,6 +1,7 @@
+import { activityShareText } from "@shared/settings";
 import type { UsageActivity } from "@shared/types";
 import { formatCompactNumber } from "@shared/utils";
-import { buildTweetText, openTweetIntent } from "./shareTweet";
+import { openTweetIntent } from "./shareTweet";
 
 /** Everything the card needs from the badge tier (see TIERS in UsageHeatmap). */
 export interface ShareTierArt {
@@ -92,7 +93,7 @@ export async function shareActivityCard(
       "image/png",
     ),
   );
-  const text = buildTweetText(tier.label, activity.streak);
+  const text = activityShareText(activity);
   const file = new File([blob], "gaia-activity.png", { type: "image/png" });
 
   if (navigator.canShare?.({ files: [file] })) {

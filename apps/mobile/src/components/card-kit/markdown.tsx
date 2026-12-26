@@ -12,7 +12,7 @@ interface MarkdownProps {
 
 export function Markdown({ content, className }: MarkdownProps) {
   const style = useResolveClassNames(
-    cn("text-base text-zinc-100", useInheritedTextStyle(), className),
+    cn("text-base text-ink", useInheritedTextStyle(), className),
   );
   return (
     <MarkdownRenderer

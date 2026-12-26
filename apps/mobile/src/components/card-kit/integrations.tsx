@@ -1,24 +1,24 @@
 import type { SuggestedIntegrationCard } from "@gaia/shared/api/generated";
+import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
 import { toast } from "sonner-native";
-import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
-import { webUrl } from "@/lib/constants";
+import {
+  NEEDS_KEY,
+  useIntegrations,
+} from "@/features/integrations/hooks/useIntegrations";
 import { Chip } from "./chip";
 
-const openWeb = (path: string) => void Linking.openURL(webUrl(path));
-
-/** The phone has no integration screens yet, so these open on the web. */
+/** Where one of the user's integrations, and the community's, are shown in full. */
 export function useIntegrationPages() {
+  const router = useRouter();
   return {
     openIntegration: (id: string) =>
-      openWeb(`/integrations?id=${encodeURIComponent(id)}`),
+      router.push({ pathname: "/integrations", params: { id } }),
     openMarketplace: (slug?: string) =>
-      openWeb(
-        slug
-          ? `/marketplace/${encodeURIComponent(slug.replaceAll("_", "-"))}`
-          : "/marketplace",
-      ),
+      router.push({
+        pathname: "/integrations/community",
+        params: slug ? { slug } : {},
+      }),
   };
 }
 
@@ -26,14 +26,18 @@ export function useIntegrationPages() {
 export function useAddCommunityIntegration({
   id,
   name,
+  slug,
 }: SuggestedIntegrationCard) {
   const { addIntegration } = useIntegrations();
+  const { openMarketplace } = useIntegrationPages();
   const [isAdding, setIsAdding] = useState(false);
   const add = async () => {
     setIsAdding(true);
     try {
-      const { status } = await addIntegration(id);
+      const { status, error } = await addIntegration(id);
       if (status === "connected") toast.success(`${name} connected`);
+      // Its page has the field for the key.
+      else if (error === NEEDS_KEY) openMarketplace(slug);
       else if (status !== "dismissed") toast.error(`Couldn't connect ${name}`);
     } catch {
       toast.error(`Couldn't add ${name}, please try again`);

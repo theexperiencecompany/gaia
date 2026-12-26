@@ -149,7 +149,7 @@ function WebsiteNoPreview() {
   return (
     <div className="flex items-center gap-2 p-3">
       <GlobalIcon className="h-4 w-4 text-ink-muted" />
-      <span className="text-sm text-ink-muted">No preview available</span>
+      <span className="text-sm text-ink-muted">This link has no preview</span>
     </div>
   );
 }

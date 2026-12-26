@@ -5,19 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import { LinkButton } from "./LinkButton";
 
-describe("a pill link button", () => {
-  it("rounds it instead of leaking shape onto the anchor", () => {
-    render(
-      <LinkButton href="/c" shape="pill">
-        Open
-      </LinkButton>,
-    );
-    const link = screen.getByRole("link", { name: "Open" });
-    expect(link.className).toContain("gaia-pill");
-    expect(link.hasAttribute("shape")).toBe(false);
-  });
-});
-
 // v3's Tooltip opens only for a child that takes React Aria's trigger props; a
 // bare Next.js link never did, so every tooltip around a LinkButton stayed shut.
 describe("a tooltip around a link button", () => {

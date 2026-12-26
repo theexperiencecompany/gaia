@@ -13,6 +13,7 @@ import {
   News01Icon,
   NoteEditIcon,
   NotificationIcon,
+  PaintBoardIcon,
   PlugSocketIcon,
   PuzzleIcon,
   SmartPhone01Icon,
@@ -66,6 +67,13 @@ export const settingsPageItems: SettingsMenuItem[] = [
     label: "Account",
     icon: UserCircleIcon,
     href: "/settings/account",
+  },
+  {
+    key: "gaia",
+    label: "Your GAIA",
+    icon: PaintBoardIcon,
+    href: "/settings/gaia",
+    isNew: true,
   },
   {
     key: "linked-accounts",

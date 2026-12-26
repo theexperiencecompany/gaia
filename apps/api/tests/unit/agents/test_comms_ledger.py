@@ -13,9 +13,11 @@ from app.agents.core.comms_ledger import (
     close,
     close_ledger,
     drain,
+    keep_silent,
     named,
     open_ledger,
     owe,
+    owed_results,
     peek_attached,
     still_open,
 )
@@ -154,3 +156,20 @@ def test_a_run_given_no_message_still_carries_the_files_its_reply_attaches() -> 
         assert peek_attached("work-result-run") == ("report.pdf",)
     finally:
         close_ledger("work-result-run")
+
+
+def test_results_are_owed_until_the_model_keeps_silent_about_them() -> None:
+    open_ledger("results-run", {}, [4])
+    owe("results-run", {}, [7])
+    try:
+        assert owed_results("results-run") == {4, 7}
+        keep_silent({"configurable": {"comms_run": "results-run"}})
+        assert owed_results("results-run") == frozenset()
+        owe("results-run", {}, [9])
+        assert owed_results("results-run") == {9}
+    finally:
+        close_ledger("results-run")
+
+
+def test_keeping_silent_with_no_ledger_is_harmless() -> None:
+    keep_silent({"configurable": {}})

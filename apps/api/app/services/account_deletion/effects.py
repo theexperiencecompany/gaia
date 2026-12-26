@@ -12,14 +12,17 @@ from app.db.repositories.account_deletions import account_deletion_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.device_tokens import device_token_repository
 from app.db.repositories.users import user_repository
-from app.models.outbox_models import AccountDeletionTask, AccountDeletionWork
+from app.models.outbox_models import (
+    AccountDeletionTask,
+    AccountDeletionWork,
+)
 from app.models.payment_models import SubscriptionStatus
 from app.models.user_models import AccountDeletionState, UserDocument
 from app.services.account_deletion.billing import dodo_subscriptions
 from app.services.account_deletion.ends import connected_apps, deletion_ends
 from app.services.account_deletion.erase import unlink_chat_accounts
 from app.services.conversation_stop_service import stop_conversation
-from app.services.email import remove_marketing_contact, send_account_deletion_email
+from app.services.email import send_account_deletion_email
 from app.services.email.providers import get_email_provider
 from app.services.integrations.integration_connection_service import disconnect_integration
 from app.services.integrations.integration_resolver import IntegrationResolver
@@ -79,14 +82,6 @@ async def _stop_work(user: UserDocument, _work: AccountDeletionWork) -> None:
         await stop_conversation(conversation_id, user.id)
 
 
-async def _leave_marketing(user: UserDocument, _work: AccountDeletionWork) -> None:
-    """Take the person off the marketing list, whose broadcasts never pass the outbox.
-
-    A restore does not add them back: the contact held whether they had opted out.
-    """
-    await remove_marketing_contact(user.email)
-
-
 async def _tell_owner(user: UserDocument, work: AccountDeletionWork) -> None:
     if not await get_email_provider().is_configured():
         if settings.deployment.enforces_plans:
@@ -111,7 +106,6 @@ _TASKS: Mapping[AccountDeletionTask, _Task] = {
     AccountDeletionTask.DISCONNECT_APPS: _disconnect_apps,
     AccountDeletionTask.UNLINK_CHATS: _unlink_chats,
     AccountDeletionTask.STOP_WORK: _stop_work,
-    AccountDeletionTask.LEAVE_MARKETING: _leave_marketing,
     AccountDeletionTask.TELL_OWNER: _tell_owner,
 }
 

@@ -20,7 +20,7 @@ describe("Sending a chat message", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
 
     const code = await createQrCode(request, account);
     await device.openLink(qrDeepLink(code));
@@ -71,7 +71,7 @@ describe("Sending a chat message", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
+    await expect(screen.getByTestId("apple-sign-in-button")).toBeVisible();
     await signIn(device, screen, await createQrCode(request, account));
     expect(await unreadChats(request, account)).toEqual([]);
 

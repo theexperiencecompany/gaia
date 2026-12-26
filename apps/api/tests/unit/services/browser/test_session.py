@@ -247,20 +247,6 @@ async def test_a_session_opened_with_no_saved_login_is_seeded_for_no_site(
     assert session.seeded_domains == set()
 
 
-@pytest.mark.parametrize(
-    ("chrome", "expected"),
-    [("http://chrome-host", "http://chrome-host"), ("", "http://primary-host")],
-)
-def test_chrome_runs_on_its_own_host_when_one_is_set_else_on_the_primary(
-    monkeypatch: pytest.MonkeyPatch, chrome: str, expected: str
-) -> None:
-    monkeypatch.setattr("app.services.browser.session.settings.BROWSER_CHROME_HOST_URL", chrome)
-    monkeypatch.setattr(
-        "app.services.browser.session.settings.BROWSER_HOST_URL", "http://primary-host"
-    )
-    assert session_mod.chrome_host_url() == expected
-
-
 async def test_a_run_whose_login_takeover_completed_saves_its_state(
     monkeypatch: pytest.MonkeyPatch,
     host_client: FakeHostClient,

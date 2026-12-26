@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCal
 import pytest
 
 from app.agents.core.outcome_review import (
+    NOT_REVIEWED,
     OutcomeReview,
     SavedResult,
     WorkRecord,
@@ -25,7 +26,7 @@ from app.agents.prompts.task_run_prompts import (
 )
 from app.agents.tools.finish_task_tool import finish_executor_run
 from app.agents.tools.step_tools import Step
-from app.constants.agents import OutcomeState
+from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import LOOP_GUARD_POINTER_KWARG, OPENING_STEP_METADATA_KEY
@@ -367,6 +368,25 @@ class TestTheRunSaysItFoundNothingForTheUser:
         nudged = [_task(), *_finish_saying(True, "first"), *_finish_saying(False, "second")]
 
         assert review_outcome(nudged).nothing_for_user is False
+
+    @pytest.mark.parametrize("tag", [AgentTag.HIL_DECISION, AgentTag.CARRIED_WORK])
+    def test_an_earlier_runs_finish_does_not_speak_for_the_run_that_continues_it(
+        self, tag: AgentTag
+    ) -> None:
+        continued = [
+            _task(),
+            *_finish_saying(True),
+            HumanMessage(content=wrap_agent_payload(tag, "DECISION ap_1=DENIED")),
+            AIMessage(content="Skipped it, as you said."),
+        ]
+
+        assert review_outcome(continued) == NOT_REVIEWED
+
+    def test_a_finish_the_gate_sent_back_still_speaks_for_its_own_run(self) -> None:
+        refusal = HumanMessage(content=wrap_agent_payload(AgentTag.FINISH_GATE, "Not finished"))
+        sent_back = [_task(), *_finish_saying(True), refusal, AIMessage(content="Nothing new.")]
+
+        assert review_outcome(sent_back).declared is OutcomeState.SCHEDULE
 
     def test_an_unbacked_outcome_does_not_take_the_declaration_away(self) -> None:
         args = {"result": "nothing new", "outcome": "done", "nothing_for_user": True}

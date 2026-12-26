@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import asyncio
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, field
 import re
 from typing import Any
 
 from langchain_core.messages import BaseMessage
+from pydantic import PrivateAttr
 
 from app.db.repositories.users import user_repository
 from tests.e2e._harness.graph_run import StreamingScriptedModel, call, streaming_model
@@ -39,11 +42,37 @@ def task_run(report: str) -> list[Any]:
     return [*_DRAW, call("finish_task", ended, call_id="tc_end")]
 
 
-class PromptReadingModel(StreamingScriptedModel):
-    """A scripted model that reads the approval id off its prompt, as a real one does.
+@dataclass
+class Hold:
+    """A model call kept waiting: reached is set when it starts, released lets it go on."""
 
-    A redeem scripted with READ_APPROVAL_ID carries the id the newest ticket names.
+    reached: asyncio.Event = field(default_factory=asyncio.Event)
+    released: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+class PromptReadingModel(StreamingScriptedModel):
+    """A scripted model that reads its prompt as a real one does: for an approval id, and to wait.
+
+    A redeem scripted with READ_APPROVAL_ID carries the id the newest ticket names; a call whose
+    prompt holds a held phrase waits for the test, as a slow model call keeps a run going.
     """
+
+    _holds: dict[str, Hold] = PrivateAttr(default_factory=dict)
+
+    def hold_calls_seeing(self, phrase: str) -> Hold:
+        self._holds[phrase] = Hold()
+        return self._holds[phrase]
+
+    async def _astream(
+        self, messages: list[BaseMessage], *args: Any, **kwargs: Any
+    ) -> AsyncIterator[Any]:
+        prompt = _prompt_text(messages)
+        for phrase, hold in self._holds.items():
+            if phrase in prompt:
+                hold.reached.set()
+                await hold.released.wait()
+        async for chunk in super()._astream(messages, *args, **kwargs):
+            yield chunk
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
         result = super()._generate(messages, *args, **kwargs)

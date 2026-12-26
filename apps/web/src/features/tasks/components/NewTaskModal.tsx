@@ -97,7 +97,6 @@ function Examples({ onPick }: { onPick: (example: string) => void }) {
           <li key={example}>
             <GaiaButton
               variant="row"
-              shape="md"
               tone="muted"
               hoverTone="ink"
               inset="tight"

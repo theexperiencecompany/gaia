@@ -22,6 +22,7 @@ from app.agents.llm.multimodal import extract_text_content, has_media_blocks
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
 from app.agents.tools.step_tools import Step, open_steps
 from app.constants.agents import (
+    CONTINUING_AGENT_TAGS,
     OUTCOME_COMPLETE_TOOL,
     OUTCOME_LISTENING_ARGS,
     OUTCOME_OWNER_ARG,
@@ -31,6 +32,7 @@ from app.constants.agents import (
     TASK_STAYS_TAG,
     TASK_WAKES_AGAIN_TAG,
     OutcomeState,
+    leading_agent_tag,
 )
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
@@ -244,11 +246,13 @@ class _FinishArgs(BaseModel):
 
 
 def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs | None:
-    """Return what the delegation's last finish_task call declared; None when it made none.
+    """Return what the last finish_task call declared since the request was last continued; None when none did.
 
     One called beside other calls declares nothing: it was refused before their results were read.
     """
     for message in reversed(delegation):
+        if _continues_the_request(message):
+            break
         if not isinstance(message, AIMessage):
             continue
         finishes = [call for call in message.tool_calls if _is_finish_task(call)]
@@ -256,6 +260,13 @@ def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs | None:
             is_alone = len(finishes) == len(message.tool_calls)
             return _FinishArgs.of(finishes[0]) if is_alone else None
     return None
+
+
+def _continues_the_request(message: AnyMessage) -> bool:
+    return (
+        isinstance(message, HumanMessage)
+        and leading_agent_tag(extract_text_content(message.content)) in CONTINUING_AGENT_TAGS
+    )
 
 
 def _asked(delegation: Sequence[AnyMessage]) -> str | None:

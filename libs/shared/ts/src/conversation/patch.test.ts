@@ -21,7 +21,7 @@ const append = (path: ItemChange["path"], value: string) =>
 const remove = (path: ItemChange["path"]) =>
   ({ op: "remove", path, value: null }) satisfies ItemChange;
 
-describe("applying the changes a wire 2 stream sends", () => {
+describe("applying the changes a conversation stream sends", () => {
   it("lands an output on one call and shares every step it did not touch", () => {
     const next = applyChanges(held, [
       set(["timeline", "steps", 1, "data", "output"], "second"),

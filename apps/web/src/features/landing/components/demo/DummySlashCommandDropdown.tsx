@@ -584,7 +584,6 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
                 </InputGroup>
               </div>
               <GaiaButton
-                shape="pill"
                 onPress={onClose}
                 isIconOnly
                 size="sm"
@@ -605,28 +604,26 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
             <ScrollShadow orientation="horizontal" className="overflow-x-auto">
               <div className="flex min-w-max gap-1 px-2 py-2">
                 {categories.map((category) => (
-                  <button
-                    type="button"
+                  <GaiaButton
                     key={category}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedCategory(category);
-                    }}
-                    className={`flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all ${selectedCategory === category ? "bg-control text-ink-strong" : "text-ink-muted hover:bg-tint hover:text-ink-body"}`}
+                    size="sm"
+                    variant={
+                      selectedCategory === category ? "default-soft" : "ghost"
+                    }
+                    tone={selectedCategory === category ? "strong" : "muted"}
+                    aria-pressed={selectedCategory === category}
+                    className="gap-1.5 font-medium"
+                    onPress={() => setSelectedCategory(category)}
                   >
                     {category === "all" ? (
-                      <GridIcon
-                        size={16}
-                        strokeWidth={2}
-                        className="text-ink-muted"
-                      />
+                      <GridIcon size={16} strokeWidth={2} />
                     ) : (
                       getToolCategoryIcon(category)
                     )}
                     <span className="capitalize">
                       {category === "all" ? "All" : category.replace("_", " ")}
                     </span>
-                  </button>
+                  </GaiaButton>
                 ))}
               </div>
             </ScrollShadow>

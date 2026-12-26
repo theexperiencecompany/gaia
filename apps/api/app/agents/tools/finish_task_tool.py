@@ -8,7 +8,7 @@ from typing import Annotated
 
 from langchain_core.tools import tool
 
-from app.constants.agents import OutcomeState
+from app.constants.agents import OUTCOMES_EXPLAINED, OutcomeState
 from app.constants.general import FINISH_TASK_NAME
 from app.models.task_record_models import RunRecord
 
@@ -33,10 +33,7 @@ async def finish_executor_run(
     result: str,
     outcome: Annotated[
         OutcomeState | None,
-        "Always set it. done: met by tool calls in this run. schedule: GAIA is woken later, by a "
-        "task set in this run, the task whose brief says so, the record's check_again or a browser "
-        "task started here (a reminder only pings the user and does not count). subscribe: a "
-        "trigger watch set in this run wakes it. For what only the user can give, ask_user instead.",
+        f"Always set it. {OUTCOMES_EXPLAINED} For what only the user can give, ask_user instead.",
     ] = None,
     nothing_for_user: Annotated[
         bool,

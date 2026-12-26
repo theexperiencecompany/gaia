@@ -38,7 +38,7 @@ export function Home() {
       <div className="flex w-full justify-end pr-2">
         <GaiaButton
           size="sm"
-          variant="tertiary"
+          variant="default-soft"
           tone="ink"
           onPress={() => setIsNew(true)}
           data-keyboard-shortcut="create-task"

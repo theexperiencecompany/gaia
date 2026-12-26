@@ -69,6 +69,7 @@ import pandas as pd
 from app.constants.files import CSV_MIME, DOCX_MIME, PDF_MIME, PPTX_MIME, XLSX_MIME
 from app.utils.upload_validation import ALLOWED_CONTENT_TYPES, MAX_UPLOAD_BYTES
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
+from scripts.evals.core.dev_users import grant_pro
 from scripts.evals.core.gates import SELF_SCORED, ExtraGates, validate_gates
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
@@ -756,6 +757,7 @@ class DevExecutorTransport:
             raise RuntimeError(
                 f"dev users endpoint failed: HTTP {resp.status_code}: {_body_snippet(resp)}"
             )
+        await grant_pro(client, DEV_API_BASE, email)
 
     async def _attach(
         self,

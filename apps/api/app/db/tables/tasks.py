@@ -78,6 +78,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.db.typed_sql import typed_sql
 from app.models.external_ref_models import ExternalRefSource
 from app.models.field_types import HEX_COLOR_SHAPE
 from app.models.scheduler_models import DeactivationReason
@@ -213,7 +214,7 @@ class TaskRow(Base):
     activity_at: Mapped[datetime] = mapped_column(
         AwareDateTime(),
         nullable=False,
-        server_default=func.now(),
+        server_default=typed_sql(func.now()),
         comment="When the user or GAIA last acted on it",
     )
     is_live: Mapped[bool] = mapped_column(
@@ -855,7 +856,7 @@ class TaskEventRow(Base):
         jsonb(), comment="What the provider sent, shaped by the trigger, dropped once handled"
     )
     received_at: Mapped[datetime] = mapped_column(
-        AwareDateTime(), nullable=False, server_default=func.now()
+        AwareDateTime(), nullable=False, server_default=typed_sql(func.now())
     )
     ready_at: Mapped[datetime | None] = mapped_column(
         AwareDateTime(),
@@ -1083,6 +1084,10 @@ class TaskRunRow(Base):
         CheckConstraint(
             f"(status = 'skipped') = (end_reason IS NOT NULL AND end_reason IN ({_SKIP_END_REASONS}))",
             name="skip_reason_only_when_skipped",
+        ),
+        CheckConstraint(
+            "end_reason IS NULL OR (status = 'stopped') = (end_reason = 'stopped_by_user')",
+            name="stopped_only_by_user",
         ),
         CheckConstraint("retry_of_id <> id", name="not_a_retry_of_itself"),
         CheckConstraint(

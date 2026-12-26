@@ -1,7 +1,7 @@
 "use client";
 
 import { ModalBody } from "@heroui/react";
-import { RaisedButton } from "@/components/ui/raised-button";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { PaywallCopy } from "../constants";
 import { LogOutLink } from "./LogOutLink";
 
@@ -25,9 +25,9 @@ export function UpgradeModalPaymentFailed({
         </h2>
         <p className="text-sm font-light text-ink-muted">{copy.body}</p>
       </div>
-      <RaisedButton className="w-full" tone="accent" onClick={onFix}>
+      <GaiaButton fullWidth onPress={onFix}>
         {copy.subscribeCta}
-      </RaisedButton>
+      </GaiaButton>
       <div className="mt-3 flex justify-center">
         <LogOutLink onLogout={onLogout} />
       </div>

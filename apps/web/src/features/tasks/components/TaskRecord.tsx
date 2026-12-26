@@ -29,6 +29,10 @@ const RUN_OUTCOME: Record<
     label: "Failed",
     icon: <AlertCircleIcon className="size-4 text-danger" />,
   },
+  stopped: {
+    label: "Stopped",
+    icon: <NextIcon className="size-3.5 text-ink-ghost" />,
+  },
   skipped: {
     label: "Skipped",
     icon: <NextIcon className="size-3.5 text-ink-ghost" />,
@@ -70,7 +74,6 @@ function RunLine({
           aria-label={`${words}, ${run.at}`}
           aria-expanded={isOpen}
           variant="row"
-          shape="sm"
           inset="none"
           onPress={onToggle}
           className="absolute inset-0 h-full w-full min-w-0"

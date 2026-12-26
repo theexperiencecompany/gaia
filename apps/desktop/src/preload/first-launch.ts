@@ -19,7 +19,8 @@ const api: FirstLaunchApi = {
     ipcRenderer.on(FIRST_LAUNCH_IPC.signedIn, () => listener());
   },
   openPage: (page) => ipcRenderer.send(FIRST_LAUNCH_IPC.openPage, page),
-  useOwnServer: () => ipcRenderer.send(FIRST_LAUNCH_IPC.ownServer),
+  connectServer: (address) =>
+    ipcRenderer.invoke(FIRST_LAUNCH_IPC.connectServer, address),
   skip: () => ipcRenderer.send(FIRST_LAUNCH_IPC.skip),
   fail: () => ipcRenderer.send(FIRST_LAUNCH_IPC.fail),
   getHome: () => ipcRenderer.invoke(FIRST_LAUNCH_IPC.home),

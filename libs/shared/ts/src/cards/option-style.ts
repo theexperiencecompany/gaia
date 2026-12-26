@@ -57,7 +57,21 @@ import {
 } from "@icons";
 import type { OptionValue } from "../onboarding/options.types";
 
+export type OptionHue =
+  | "red"
+  | "yellow"
+  | "green"
+  | "violet"
+  | "pink"
+  | "blue"
+  | "orange"
+  | "teal"
+  | "indigo"
+  | "fuchsia";
+
 export interface OptionTint {
+  /** Names the colour, for the phone, whose picked look is its own. */
+  hue: OptionHue;
   /** Resting look: translucent pastel fill, tinted text and icon. Solid in light: a see-through pastel is mud on the blue. */
   idle: string;
   /** Picked look: solid pastel fill, dark text and icon. */
@@ -66,46 +80,56 @@ export interface OptionTint {
 
 const TINTS = {
   red: {
+    hue: "red",
     idle: "bg-tag-red-soft text-tag-red",
     active: "bg-tag-red text-on-bright",
   },
   yellow: {
+    hue: "yellow",
     idle: "bg-tag-yellow-soft text-tag-yellow",
     active: "bg-tag-yellow text-on-bright",
   },
   green: {
+    hue: "green",
     idle: "bg-tag-green-soft text-tag-green",
     active: "bg-tag-green text-on-bright",
   },
   violet: {
+    hue: "violet",
     idle: "bg-tag-violet-soft text-tag-violet",
     active: "bg-tag-violet text-on-bright",
   },
   pink: {
+    hue: "pink",
     idle: "bg-tag-pink-soft text-tag-pink",
     active: "bg-tag-pink text-on-bright",
   },
   blue: {
+    hue: "blue",
     idle: "bg-tag-blue-soft text-tag-blue",
     active: "bg-tag-blue text-on-bright",
   },
   orange: {
+    hue: "orange",
     idle: "bg-tag-orange-soft text-tag-orange",
     active: "bg-tag-orange text-on-bright",
   },
   teal: {
+    hue: "teal",
     idle: "bg-tag-teal-soft text-tag-teal",
     active: "bg-tag-teal text-on-bright",
   },
   indigo: {
+    hue: "indigo",
     idle: "bg-tag-indigo-soft text-tag-indigo",
     active: "bg-tag-indigo text-on-bright",
   },
   fuchsia: {
+    hue: "fuchsia",
     idle: "bg-tag-fuchsia-soft text-tag-fuchsia",
     active: "bg-tag-fuchsia text-on-bright",
   },
-} satisfies Record<string, OptionTint>;
+} satisfies { [Hue in OptionHue]: OptionTint & { hue: Hue } };
 
 export interface OptionStyle {
   icon: typeof SparklesIcon;

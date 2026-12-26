@@ -9,16 +9,14 @@ import {
   marketplaceDirectoryHref,
   marketplaceDirectoryPages,
 } from "@/features/integrations/lib/marketplaceDirectoryPages";
-import {
-  marketplacePath,
-  marketplaceSlug,
-} from "@/features/integrations/lib/marketplaceSlug";
+import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
 import { relatedIntegrations } from "@/features/integrations/lib/relatedIntegrations";
 import {
   getAllCommunityIntegrations,
   getNativeIntegrations,
   getPublicIntegration,
   marketplaceApiIdentifier,
+  marketplaceSlugsToPrerender,
 } from "@/features/integrations/lib/serverMarketplaceApi";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
 import { templateIconElements } from "@/features/use-cases/icons/renderTemplateIcons";
@@ -46,20 +44,8 @@ import {
   generateIntegrationTitle,
 } from "./integrationMeta";
 
-/**
- * Generate static params for all public integrations (community + native).
- * This enables search engines to crawl and index all integration pages.
- * Uses slug for SEO-friendly URLs.
- */
 async function allStaticParams() {
-  const [native, community] = await Promise.all([
-    getNativeIntegrations(),
-    getAllCommunityIntegrations(),
-  ]);
-  const slugs = new Set(
-    [...native, ...community].map((item) => marketplaceSlug(item.slug)),
-  );
-  return [...slugs].map((slug) => ({ slug }));
+  return (await marketplaceSlugsToPrerender()).map((slug) => ({ slug }));
 }
 
 export function generateStaticParams() {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScreenItemSchema, ToolTimelineSchema } from "./entries";
-import wire2Run from "./fixtures/wire2-run.frames.json";
+import streamRun from "./fixtures/stream-run.frames.json";
 import { parseConversationEvent } from "./frames";
 import { screenRows } from "./selectors";
 import {
@@ -314,10 +314,10 @@ describe("a client's copy of the server's screen", () => {
     });
   });
 
-  it("reaches the server's own screen from the frames its wire 2 encoder wrote for a whole run", () => {
+  it("reaches the server's own screen from the frames its encoder wrote for a whole run", () => {
     let view = EMPTY_CONVERSATION_VIEW;
     let replyTimeline: unknown = null;
-    for (const sent of wire2Run.frames) {
+    for (const sent of streamRun.frames) {
       const parsed = parseConversationEvent(JSON.stringify(sent));
       if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
       view = apply(view, parsed.frame);
@@ -325,13 +325,13 @@ describe("a client's copy of the server's screen", () => {
     }
 
     expect(view.items).toEqual(
-      wire2Run.items.map((item) => ScreenItemSchema.parse(item)),
+      streamRun.items.map((item) => ScreenItemSchema.parse(item)),
     );
     expect(replyTimeline).toEqual(
-      ToolTimelineSchema.parse(wire2Run.reply_timeline),
+      ToolTimelineSchema.parse(streamRun.reply_timeline),
     );
     expect(
-      wire2Run.frames.filter(({ frame }) => frame.kind === "screen_patch")
+      streamRun.frames.filter(({ frame }) => frame.kind === "screen_patch")
         .length,
     ).toBeGreaterThan(8);
   });
@@ -410,22 +410,6 @@ describe("a client's copy of the server's screen", () => {
         card: { ...card.card, data: { ...card.card.data, output: "found" } },
       },
     ]);
-  });
-
-  it("still takes a reply's cards whole, as a server older than wire 2 sends them", () => {
-    const timeline = {
-      steps: [],
-      cards: [{ key: "search-c1", card: toolCallCard("c1", "Searching") }],
-      progress: null,
-    };
-    const view = apply(EMPTY_CONVERSATION_VIEW, {
-      kind: "reply_delta",
-      attempt_id: "a1",
-      reply_id: "r1",
-      index: 0,
-      payload: { type: "cards", tool_data: [], timeline },
-    });
-    expect(view.drafts[0].content.timeline).toEqual(timeline);
   });
 
   it("reports timeline changes that have no place in the reply's draft", () => {

@@ -185,14 +185,16 @@ export function ApprovalReviewSheet({
                   <Box className="mt-2 flex items-center gap-2">
                     <Button
                       size="sm"
-                      variant={picked === "approve" ? "primary" : "tertiary"}
+                      variant={
+                        picked === "approve" ? "primary" : "default-soft"
+                      }
                       onPress={() => toggle(item.approval_id, "approve")}
                     >
                       Approve
                     </Button>
                     <Button
                       size="sm"
-                      variant={picked === "deny" ? "danger" : "tertiary"}
+                      variant={picked === "deny" ? "danger" : "default-soft"}
                       onPress={() => toggle(item.approval_id, "deny")}
                     >
                       Deny

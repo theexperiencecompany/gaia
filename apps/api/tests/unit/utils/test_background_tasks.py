@@ -14,6 +14,7 @@ import pytest
 from app.utils import background_tasks
 from app.utils.background_tasks import drain_background_tasks, spawn_background_task
 from shared.py.wide_events import log, spawn_logged_task, wide_task
+from tests._harness.waits import never, quiet
 from tests.helpers import WideEventRecorder, captured_wide_event
 
 
@@ -70,7 +71,7 @@ class TestSpawnBackgroundTaskFailureEvent:
     async def test_a_cancelled_task_emits_nothing_and_stays_cancelled(self) -> None:
         recorder = WideEventRecorder()
         with patch("shared.py.wide_events._loguru", recorder):
-            task = spawn_background_task(asyncio.sleep(60), name="keepalive")
+            task = spawn_background_task(never(), name="keepalive")
             await asyncio.sleep(0)
             task.cancel()
             await _settle(task)
@@ -109,11 +110,11 @@ class TestDrainBackgroundTasks:
         saved: list[str] = []
 
         async def follow_up() -> None:
-            await asyncio.sleep(0.01)
+            await quiet()
             saved.append("follow-up")
 
         async def store_memory() -> None:
-            await asyncio.sleep(0.01)
+            await quiet()
             saved.append("memory")
             spawn_background_task(follow_up())
 
@@ -127,9 +128,9 @@ class TestDrainBackgroundTasks:
 
         async def long_run() -> None:
             try:
-                await asyncio.sleep(60)
+                await never()
             finally:
-                await asyncio.sleep(0.01)
+                await quiet()
                 cleaned.append("released")
 
         task = spawn_background_task(long_run(), name="long_run")
@@ -147,7 +148,7 @@ class TestDrainBackgroundTasks:
         saved: list[str] = []
 
         async def post_connect() -> None:
-            await asyncio.sleep(0.02)
+            await quiet()
             saved.append("tools")
 
         async def connect() -> None:
@@ -159,7 +160,7 @@ class TestDrainBackgroundTasks:
         assert saved == ["tools"]
 
     async def test_logged_work_past_the_grace_is_cut_off_by_name(self) -> None:
-        task = spawn_logged_task("canvas_reindex", asyncio.sleep(60))
+        task = spawn_logged_task("canvas_reindex", never())
         async with captured_wide_event() as event:
             assert await drain_background_tasks(0.02) == 1
 
@@ -168,7 +169,7 @@ class TestDrainBackgroundTasks:
         assert warning["tasks"] == ["canvas_reindex"]
 
     async def test_an_endless_task_is_neither_waited_for_nor_cancelled(self) -> None:
-        heartbeat = spawn_background_task(asyncio.sleep(60), endless=True)
+        heartbeat = spawn_background_task(never(), endless=True)
 
         async with asyncio.timeout(1):
             assert await drain_background_tasks(30) == 0

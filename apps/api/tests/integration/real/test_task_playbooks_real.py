@@ -266,7 +266,11 @@ async def test_stopping_a_replay_ends_the_run_and_nothing_is_sent_or_tried_again
     await record_user_stop(chat, gaia.rig.user_id, "stop-it")
     tools.held.set()
     run = await asyncio.wait_for(running, 30)
-    assert (run.status, run.end_reason, run.retry_at) == ("failed", RunEndReason.STOPPED, None)
+    assert (run.status, run.end_reason, run.retry_at) == (
+        "failed",
+        RunEndReason.STOPPED_BY_USER,
+        None,
+    )
     assert [name for name, _ in tools.asked] == ["GMAIL_FETCH_EMAILS"]
     assert gaia.briefs == []
     gaia.sent.assert_not_awaited()

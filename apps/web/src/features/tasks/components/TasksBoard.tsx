@@ -227,7 +227,7 @@ export default function TasksBoard({
               </LinkButton>
               <GaiaButton
                 size="sm"
-                variant="tertiary"
+                variant="default-soft"
                 tone="ink"
                 onPress={() => compose()}
                 data-keyboard-shortcut="create-task"

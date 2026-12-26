@@ -18,7 +18,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.outputs import ChatGeneration, ChatResult
-from langchain_core.runnables.config import ensure_config
+from langchain_core.runnables.config import RunnableConfig, ensure_config
 from pydantic import PrivateAttr
 import pytest
 
@@ -85,6 +85,7 @@ from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySur
 from shared.py.analytics.context import AnalyticsContext
 from shared.py.conversation_wire import ReplyOutcome, ReplyToMessageData
 from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import quiet
 from tests.e2e._harness.graph_run import RecordingFakeModel, comms_graph, memory_engine_of
 from tests.e2e._harness.step_stack import FOLLOW_UP_NODE
 from tests.helpers import last_await
@@ -882,13 +883,9 @@ async def test_a_message_carrying_more_than_text_is_reframed_with_what_it_carrie
 # --- the step driving this runner: the step scenarios a scripted model can play -------------
 
 
-async def _quick_tick() -> None:
-    await asyncio.sleep(0.01)
-
-
 def stepping(rt: Runtime, conversation_id: str) -> RuntimePorts:
     """Return the scenario doubles' ports with this runner in place of the scripted one."""
-    return replace(rt.ports, runner=runner(conversation_id), tick=_quick_tick)
+    return replace(rt.ports, runner=runner(conversation_id), tick=quiet)
 
 
 async def test_step_one_message_gets_one_reply(conversation_id: str) -> None:
@@ -1283,6 +1280,29 @@ async def test_the_folds_own_model_call_runs_under_the_chat_it_folds(conversatio
         conversation_id,
         conversation_id,
     )
+
+
+async def test_the_fold_runs_with_the_chats_config_around_it_not_only_handed_to_it(
+    conversation_id: str,
+) -> None:
+    """Its summary call is recorded off the ambient config, which no graph node sets for it."""
+    around: list[AgentConfigurable] = []
+
+    async def afold(_state: object, _config: RunnableConfig) -> None:
+        around.append(agent_configurable(ensure_config()))
+
+    fold = MagicMock(should_fold=MagicMock(return_value=True), afold=afold)
+    folding = CommsGraphRunner(runner(conversation_id)._build_turn, history_fold=lambda: fold)
+    async with comms_graph([], model=gated()) as graph:
+        with patched_graph(graph):
+            assert (
+                await folding.plan_fold(conversation_id, USER, AsyncMock(return_value=Kept()))
+                is None
+            )
+
+    assert [(each.get("user_id"), each.get("conversation_id")) for each in around] == [
+        (USER, conversation_id)
+    ]
 
 
 async def test_every_absorb_reaches_the_next_model_call_until_a_stop(

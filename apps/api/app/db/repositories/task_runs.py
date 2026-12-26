@@ -75,7 +75,7 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
             TaskRunRow.task_id == task_id,
             TaskRunRow.user_id == user_id,
             TaskRunRow.id != besides,
-            TaskRunRow.status.in_(("failed", "success")),
+            TaskRunRow.status.in_(("failed", "stopped", "success")),
             sort=[("started_at", DESCENDING), ("id", DESCENDING)],
             limit=limit,
         )
@@ -150,7 +150,7 @@ class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpd
         return await self._find(
             TaskRunRow.task_id == task_id,
             TaskRunRow.user_id == user_id,
-            TaskRunRow.status.in_(("failed", "success")),
+            TaskRunRow.status.in_(("failed", "stopped", "success")),
             func.jsonb_array_length(TaskRunRow.trace) > 0,
             sort=[("started_at", DESCENDING), ("id", DESCENDING)],
             limit=limit,

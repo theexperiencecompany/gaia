@@ -18,12 +18,12 @@ from workos.types.user_management.authentication_response import AuthenticationM
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
-from app.constants.email import EmailTopic
 from app.models.chat_channel_models import ChatChannel
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, StoredEmail
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences
+from app.models.mascot_models import Mascot
 from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
@@ -456,8 +456,9 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     onboarding: OnboardingSubdocument | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
-    #: Topics of email turned on or off by themselves; an unset one is on.
-    email_topic_prefs: dict[EmailTopic, bool] | None = None
+    #: Each EmailTopic turned on or off by itself; an unset one is on. A newer build's topic stays
+    #: as it was stored, so an account loads after a rollback and its opt-out is not lost.
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     # Order in which a proactive message picks its ONE chat platform; unset
@@ -488,11 +489,9 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     nurture: NurtureState | None = None
     # Activation checklist collapse (first_steps_service).
     first_steps: FirstStepsState | None = None
-    # Signup's two outbound ESP deliveries, stamped when each lands (see
-    # signup_email_tasks.py). Names must match constants.email.SignupDelivery,
-    # which the repository/sweep key on; dev-minted users are pre-stamped to skip the sweep.
+    # Stamped when the welcome email is owed (signup_email_tasks.py); the sweep selects on its
+    # absence, so dev-minted users are pre-stamped.
     welcome_email_sent_at: datetime | None = None
-    marketing_contact_added_at: datetime | None = None
     feature_flags: FeatureFlagChoices | None = None
     # Self-host (local auth) accounts only; hosted users never carry a role.
     role: InstanceRole | None = None
@@ -561,7 +560,7 @@ class AuthenticatedUser(BaseModel):
     # ``GET /me`` keeps serving them.
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
-    email_topic_prefs: dict[EmailTopic, bool] | None = None
+    email_topic_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
     chat_channel_priority: list[ChatChannel] | None = None
@@ -579,7 +578,6 @@ class AuthenticatedUser(BaseModel):
     nurture: NurtureState | None = None
     first_steps: FirstStepsState | None = None
     welcome_email_sent_at: datetime | None = None
-    marketing_contact_added_at: datetime | None = None
     feature_flags: FeatureFlagChoices | None = None
     role: InstanceRole | None = None
     quiet_hours: QuietHours | None = None
@@ -687,6 +685,8 @@ class AuthenticatedUserResponse(BaseModel):
     inactive_email_count: int | None = None
     first_steps: FirstStepsState | None = None
     role: InstanceRole | None = None
+    #: The user's own GAIA; absent until they have met it.
+    mascot: Mascot | None = None
     deletion: AccountDeletionState | None = Field(
         default=None, description="Set while the account waits to be erased; only restore is open"
     )

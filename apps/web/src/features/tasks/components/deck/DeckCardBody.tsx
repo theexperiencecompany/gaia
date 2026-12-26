@@ -118,8 +118,7 @@ export function DeckCardBody({
         {written && !isRewriting && (
           <GaiaButton
             size="sm"
-            shape="pill"
-            variant="default-solid"
+            variant="default-soft"
             onPress={() =>
               onEdits({ words: words === undefined ? written : undefined })
             }
@@ -128,12 +127,7 @@ export function DeckCardBody({
           </GaiaButton>
         )}
         {no && (
-          <GaiaButton
-            size="sm"
-            shape="pill"
-            variant="default-solid"
-            onPress={onNo}
-          >
+          <GaiaButton size="sm" variant="default-soft" onPress={onNo}>
             {no}
           </GaiaButton>
         )}

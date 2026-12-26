@@ -1,9 +1,5 @@
-import {
-  type Activity,
-  type Mascot,
-  type MascotFiles,
-  wakeMascot,
-} from "./mascot";
+import { wakeMascot } from "./mascot";
+import type { Activity, MascotFiles, MascotHandle } from "./mascot.types";
 import { FEEL, type Feel, Springs } from "./spring";
 
 /** The animated file's canvas, and the ball drawn in it. */
@@ -25,7 +21,7 @@ export class Gaia {
   squash = 0;
   onTouch: (() => void) | null = null;
 
-  private mascot: Mascot | null = null;
+  private mascot: MascotHandle | null = null;
   private drawnAt = 0;
   private resting: Activity = { state: "idle" };
   private shown: Activity = this.resting;

@@ -33,22 +33,13 @@ from app.services.device.connection_manager import device_connection_manager
 from app.services.device.revoke_listener import device_revoke_listener
 import app.services.device.up_listener as up_listener_module
 from app.services.mcp.device_connector import DeviceConnector
+from tests._harness.waits import until
 from tests._harness.worker_redis import WorkerRedis
 from tests.helpers import captured_wide_event
 
 FAKE_SERVER_KEY = "fake-server"
 ACTIVE_DEVICES = "app.services.device.revoke_listener.active_device_ids"
 LOCAL_EXIT = f"Local server '{FAKE_SERVER_KEY}' exited"
-
-
-async def _wait_until(predicate, timeout: float = 3.0, interval: float = 0.05) -> None:
-    """Poll predicate until it's truthy or raise on timeout (for pub/sub-driven state)."""
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + timeout
-    while not predicate():
-        if loop.time() >= deadline:
-            raise AssertionError(f"condition not met within {timeout}s")
-        await asyncio.sleep(interval)
 
 
 async def _both_ends_listen(real_redis: WorkerRedis, device_id: str) -> None:
@@ -247,7 +238,9 @@ class TestRevokeListener:
                 await real_redis.wait_for_listener(DEVICE_REVOKE_CHANNEL)
                 await bridge_module.request_revoke(device_a)
 
-                await _wait_until(lambda: socket_a.close.await_count > 0)
+                await until(
+                    lambda: socket_a.close.await_count, "the revoked device's socket closing"
+                )
 
             socket_a.close.assert_awaited_once_with(code=1008)
             socket_b.close.assert_not_awaited()
@@ -274,13 +267,15 @@ class TestRevokeListener:
                 patch("app.core.channel_listener.RESUBSCRIBE_SECONDS", 0.5),
             ):
                 device_revoke_listener.start()
-                await _wait_until(lambda: active.await_count == 1)
+                await until(lambda: active.await_count == 1, "the listener catching up")
                 [listening] = [c for c in await real_redis.client_list() if c["name"] == name]
                 active.return_value = set()
                 await real_redis.client_kill_filter(_id=listening["id"])
                 await real_redis.publish(DEVICE_REVOKE_CHANNEL, "dev-missed")
 
-                await _wait_until(lambda: socket.close.await_count > 0)
+                await until(
+                    lambda: socket.close.await_count, "the missed revoke closing the socket"
+                )
         finally:
             device_connection_manager.remove("dev-missed", socket)
             await device_revoke_listener.stop()

@@ -108,7 +108,6 @@ export default function PopupComposer({
                 X would always be sliced by its curve, so the close button
                 lives inside the right end instead. */}
             <GaiaButton
-              shape="pill"
               isIconOnly
               size="sm"
               variant="ghost"

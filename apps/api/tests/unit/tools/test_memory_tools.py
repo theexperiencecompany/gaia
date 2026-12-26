@@ -654,8 +654,10 @@ class TestSearchDates:
         assert last_await(mock_engine.recall).kwargs["scope"] == RecallScope(window=self.MARCH)
         assert last_await(mock_engine.recall_episodes).kwargs["window"] == self.MARCH
         # Nothing found on the dates asked for is looked for on every other day after.
-        windows = [asked.kwargs["window"] for asked in mock_engine.recall_chats.await_args_list]
-        assert windows == [self.MARCH, TimeWindow()]
+        asked = mock_engine.recall_chats.await_args_list
+        assert [each.kwargs["window"] for each in asked] == [self.MARCH, TimeWindow()]
+        assert asked[0].args == asked[1].args
+        assert asked[1].args[1] == "the trip"
 
     @pytest.mark.parametrize(
         ("since", "until", "message"),

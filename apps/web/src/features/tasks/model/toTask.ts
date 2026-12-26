@@ -243,12 +243,14 @@ export function toTask(
 const OUTCOMES: Record<string, TaskRun["outcome"]> = {
   success: "success",
   failed: "failed",
+  stopped: "stopped",
   running: "running",
 };
 
 const RUN_SUMMARY: Record<TaskRun["outcome"], string> = {
   success: "Done",
   failed: "Didn't work",
+  stopped: "You stopped it",
   skipped: "Skipped",
   running: "Working on it",
 };

@@ -8,7 +8,6 @@ filter); everything semantic happens upstream in the engine.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import cast as typing_cast
 import uuid
 
 from sqlalchemy import ColumnElement, Select, func, literal, or_, select, update
@@ -94,7 +93,7 @@ async def count_live_memories(user_id: str) -> int:
         result = await session.execute(
             select(func.count()).select_from(_active_memories_query(user_id).subquery())
         )
-        return typing_cast("int", result.scalar_one())
+        return result.scalar_one()
 
 
 async def get_memory(memory_id: str, user_id: str) -> MemoryRecord | None:
@@ -272,14 +271,9 @@ async def list_memories(
         filters.append(category_filter)
 
     async with memory_session() as session:
-        total = typing_cast(
-            "int",
-            (
-                await session.execute(
-                    select(func.count()).select_from(MemoryRecord).where(*filters)
-                )
-            ).scalar_one(),
-        )
+        total = (
+            await session.execute(select(func.count()).select_from(MemoryRecord).where(*filters))
+        ).scalar_one()
         result = await session.execute(
             select(MemoryRecord)
             .where(*filters)

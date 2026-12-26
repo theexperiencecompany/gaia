@@ -125,6 +125,7 @@ export type ServerEventName =
   | "settings:briefs_off_resolved"
   | "settings:chat_channel_priority_updated"
   | "settings:email_topics_toggled"
+  | "settings:mascot_updated"
   | "settings:notifications_toggled"
   | "settings:preferences_changed"
   | "settings:quiet_hours_updated"
@@ -1179,7 +1180,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "topic": "briefs" | "updates" | "tips" | "all";
+    "topic": "briefs" | "updates" | "tips" | "news" | "all";
   };
   "notification:viewed": {
     "notification_id": string;
@@ -1303,11 +1304,11 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
-    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account" | "news";
     "step"?: string;
   };
   "platform_email:visited": {
-    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account";
+    "kind": "welcome" | "getting_started" | "win_back" | "badge" | "brief" | "notification" | "billing" | "support" | "account" | "news";
     "step"?: string;
   };
   "profile:link_copied": {
@@ -1408,6 +1409,17 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
     "topics_enabled": (string)[];
     "topics_disabled": (string)[];
+  };
+  "settings:mascot_updated": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "mobile" | "bot" | "voice" | "mcp" | "worker";
+    "is_first": boolean;
+    "is_renamed": boolean;
+    "skin": string;
+    "accessory_count": number;
+    "eye_style": "smooth" | "pixel";
+    "has_eye_colour": boolean;
   };
   "settings:notifications_toggled": {
     "actor": "user" | "staff" | "agent";

@@ -71,7 +71,7 @@ export function IntegrationRow({
 
       {!isConnected && isAvailable && !integration.instanceSetupRequired && (
         <Button
-          variant="accent-soft"
+          variant="default-soft"
           size="sm"
           className="shrink-0 text-xs"
           onPress={() => onConnect(integration.id)}
@@ -129,7 +129,7 @@ export function SuggestedIntegrationRow({
       </Press>
 
       <Button
-        variant="accent-soft"
+        variant="default-soft"
         size="sm"
         className="shrink-0 text-xs"
         isPending={isAdding}

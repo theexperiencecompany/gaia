@@ -118,7 +118,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             "LLAMA_INDEX_KEY",
             "OPENWEATHER_API_KEY",
             "RESEND_API_KEY",
-            "RESEND_AUDIENCE_ID",
             "SHARE_GRANT_SECRET",
             "LIVEKIT_URL",
             "LIVEKIT_API_KEY",

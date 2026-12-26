@@ -93,7 +93,7 @@ async def record_work_started(
 
 @dataclass(frozen=True)
 class WorkReport:
-    """What finished work hands its reply: the report, the cards and image it showed, what it made, the review's note, its own word."""
+    """What finished work hands its reply: the report, the cards and image it showed, what it made, the review's note, its own word, whether its process cut it off."""
 
     text: str
     tool_data: Sequence[ToolDataEntry] = ()
@@ -103,6 +103,7 @@ class WorkReport:
     image: ImageData | None = None
     awaits_decision: bool = False
     record: RunRecord | None = None
+    interrupted: bool = False
 
 
 async def record_work_finished(
@@ -138,6 +139,7 @@ async def record_work_finished(
                 continued_by_decision=continued_by_decision,
                 awaits_decision=report.awaits_decision,
                 record=report.record,
+                interrupted=report.interrupted,
             )
             async for attempt in TRANSIENT_STORE_RETRY.copy():
                 with attempt:

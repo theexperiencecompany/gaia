@@ -156,7 +156,7 @@ Types are split into three directories:
 - Use `tailwind-merge` (`twMerge`) to merge conditional class names; use `clsx` for conditionals.
 - `tailwind-variants` (`tv()`) for variant-based component APIs; never `cva`.
 - HeroUI and Radix UI are both present — prefer HeroUI for standard UI primitives before reaching for Radix directly.
-- **Never use icon components as spinners** (e.g. `Loading02Icon` with `animate-spin`). Always use `<Spinner>` from `@heroui/react` for loading states, or `<Skeleton>` for content placeholders. Icon-based spinners look wrong and are not consistent with the design system.
+- **Never use icon components as spinners** (e.g. `Loading02Icon` with `animate-spin`). Use `<MascotSpinner>` (`@/features/mascot/components/MascotSpinner`) where a page, panel or pop-up is empty until it loads (`size="inline"` in a list, card or narrow column), `<Spinner>` from `@heroui/react` inside a button, row or chip, and `<Skeleton>` for content placeholders. Icon-based spinners look wrong and are not consistent with the design system.
 - Use Framer Motion (`motion/react`) for transitions; `AnimatePresence` is required for exit animations.
 - Design tokens, the chat tool-card contract, status colors, `cn()` / `tv()`, animation classes and easing live in **`DESIGN.md`** at the repo root — read it before writing UI, do not restate it here. Its **"How to write frontend code"** section is the one way to style a HeroUI component: a GAIA wrapper where one exists, layout classes, and the documented variants.
 
@@ -175,7 +175,7 @@ Always use HeroUI over raw HTML or custom implementations. HeroUI handles access
 | Modal / dialog | `<Modal>` + `<Modal.Backdrop>` / `<Modal.Container>` / `<Modal.Dialog>` + `Header` / `Body` / `Footer` | Custom overlay + z-index |
 | Open/close state | `useOverlayState` | Hand-rolled `isOpen` booleans for overlays |
 | Divider | `<Separator>` | `<hr>` |
-| Loading spinner | `<Spinner>` | Icon with `animate-spin` |
+| Loading spinner | `<MascotSpinner>` for an empty page or panel, `<Spinner>` inside a control or row | Icon with `animate-spin` |
 | Skeleton placeholder | `<Skeleton>` | Custom shimmer div |
 | Select / combobox | `<Select>` + `<Select.Trigger>` with `<GaiaSelectValue>` / `<Select.Popover>` + `<GaiaListBoxItem id textValue>`; `<ComboBox>` + `<ComboBoxInput>` | `<select>`, bare `Select.Value` / `ListBox.Item` |
 | Input / textarea | `<TextField>` + `<Label>` + `<Input>` / `<TextArea>` + `<FieldError>` | `<input>` / `<textarea>` |

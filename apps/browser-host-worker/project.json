@@ -1,0 +1,61 @@
+{
+  "name": "browser-host-worker",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "root": "apps/browser-host-worker",
+  "sourceRoot": "apps/browser-host-worker/src",
+  "projectType": "application",
+  "tags": ["scope:typescript"],
+  "targets": {
+    "image": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "docker build --platform linux/amd64 --target browser-host -t gaia-browser-host:worker -f apps/api/Dockerfile .",
+        "cwd": "{workspaceRoot}"
+      }
+    },
+    "dev": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["image"],
+      "options": {
+        "command": "pnpm wrangler dev",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "deploy": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["image"],
+      "options": {
+        "command": "pnpm wrangler deploy",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm vitest run --config vitest.config.ts",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm biome check .",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "lint:fix": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm biome check --write .",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "type-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node \"$NX_WORKSPACE_ROOT/scripts/ts/type-check.mjs\" --noEmit",
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
+}

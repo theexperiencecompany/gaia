@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -9,7 +9,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { colors, fonts } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 
 const DIM = 0.25;
 /** Every dot's cycle, whatever its delay, so the three stay in step. */
@@ -37,42 +37,19 @@ function Dot({ delay, color }: { delay: number; color: string }) {
 }
 
 /** Three pulsing dots: GAIA is on it. */
-export function ThinkingDots({ color = colors.accent }: { color?: string }) {
+export function ThinkingDots({ color }: { color?: string }) {
+  const colors = useColors();
+  const fill = color ?? colors.accent;
   return (
     <View style={styles.dots}>
-      <Dot delay={0} color={color} />
-      <Dot delay={150} color={color} />
-      <Dot delay={300} color={color} />
-    </View>
-  );
-}
-
-/** Pulsing three-dot indicator with the server's live status line. */
-export function ThinkingRow({
-  text,
-  testID = "thinking-row",
-}: {
-  text: string;
-  testID?: string;
-}) {
-  return (
-    <View style={styles.row} testID={testID}>
-      <ThinkingDots />
-      <Text style={styles.text} numberOfLines={2}>
-        {text}
-      </Text>
+      <Dot delay={0} color={fill} />
+      <Dot delay={150} color={fill} />
+      <Dot delay={300} color={fill} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-  },
   dots: {
     flexDirection: "row",
     alignItems: "center",
@@ -82,12 +59,5 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-  },
-  text: {
-    flexShrink: 1,
-    color: colors.textSecondary,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-    lineHeight: 19,
   },
 });

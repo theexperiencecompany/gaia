@@ -26,8 +26,7 @@ export function UndoLine({
       <span className="truncate text-ink">{undoable.message}</span>
       <GaiaButton
         size="sm"
-        shape="pill"
-        variant="default-solid"
+        variant="default-soft"
         onPress={() => void onUndo(undoable)}
       >
         Undo

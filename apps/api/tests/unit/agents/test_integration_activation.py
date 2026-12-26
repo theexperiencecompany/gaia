@@ -4,7 +4,7 @@ from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import ClassVar
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from langchain_core.messages import (
     AIMessage,
@@ -258,10 +258,15 @@ class TestAppGuide:
         *guides, reply = loaded.messages("call1")
         return guides, str(reply.content)
 
-    async def test_an_app_a_run_opens_with_puts_its_guide_in_the_shared_opening(self) -> None:
+    async def test_an_app_a_run_opens_with_puts_its_guide_in_the_shared_opening(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        skills = MagicMock(return_value="## Workspace skills\n- triage")
+        monkeypatch.setattr(f"{_MOD}.integration_skills_block", skills)
         guides, reply = await self._load(self.OPENING)
 
         assert [guide.content for guide in guides] == [self.GUIDE]
+        assert skills.call_args_list[0] == call("gmail")
         assert slot_of(guides[0]) is PromptSlot.APP_GUIDE
         # The user's own part, which would split the shared text per user, stays in the reply.
         assert "Always CC me." in reply
@@ -437,8 +442,8 @@ def _split_registry(known: set[str], integration_names: set[str]) -> MagicMock:
     """Build a registry mock that classifies integration_names as execute-routed."""
     registry = MagicMock()
     registry.get_tool_meta.side_effect = lambda n: MagicMock() if n in known else None
-    registry.get_category_of_tool.side_effect = (
-        lambda n: "int_cat" if n in integration_names else "general"
+    registry.get_category_of_tool.side_effect = lambda n: (
+        "int_cat" if n in integration_names else "general"
     )
 
     def _get_category(name: str) -> MagicMock:

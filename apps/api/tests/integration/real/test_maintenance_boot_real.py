@@ -16,6 +16,8 @@ import psycopg
 from psycopg import sql
 import pytest
 
+from tests._harness.waits import until
+
 pytestmark = [pytest.mark.service, pytest.mark.regression]
 
 API_DIR = Path(__file__).resolve().parents[3]
@@ -50,20 +52,17 @@ async def _catalog(url: str) -> tuple[int, ...]:
     return tuple(row)
 
 
-async def _serves_health(client: httpx.AsyncClient, api: asyncio.subprocess.Process) -> bool:
-    """Poll /health until it answers 200; False when the process exits or the boot times out."""
-    try:
-        async with asyncio.timeout(BOOT_SECONDS):
-            while api.returncode is None:
-                try:
-                    if (await client.get("/health")).status_code == 200:
-                        return True
-                except httpx.TransportError:
-                    pass
-                await asyncio.sleep(POLL_SECONDS)
-    except TimeoutError:
-        return False
-    return False
+async def _serves_health(client: httpx.AsyncClient, api: asyncio.subprocess.Process) -> None:
+    """Return once /health answers 200, failing at once if the process exits first."""
+
+    async def healthy() -> bool:
+        assert api.returncode is None, f"the maintenance boot exited with {api.returncode}"
+        try:
+            return (await client.get("/health")).status_code == 200
+        except httpx.TransportError:
+            return False
+
+    await until(healthy, "the maintenance boot answering /health", within=BOOT_SECONDS)
 
 
 async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(fresh_postgres: str) -> None:
@@ -88,8 +87,8 @@ async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(fresh_post
     )
     try:
         async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
-            served = await _serves_health(client, api)
-            refused = (await client.get("/api/v1/todos")).status_code if served else None
+            await _serves_health(client, api)
+            refused = (await client.get("/api/v1/todos")).status_code
     finally:
         if api.returncode is None:
             api.terminate()
@@ -99,5 +98,4 @@ async def test_a_maintenance_boot_writes_nothing_to_mongo_or_postgres(fresh_post
     assert await _catalog(fresh_postgres) == catalog_before, (
         "the maintenance boot wrote to Postgres"
     )
-    assert served, "the maintenance boot never answered /health"
     assert refused == 503

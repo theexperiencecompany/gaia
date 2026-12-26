@@ -29,6 +29,15 @@ class BrowserEngine(StrEnum):
     OBSCURA = "obscura"
 
 
+class BrowserProvider(StrEnum):
+    """Where a browser runs. Each job that opens one has its own setting, so each moves alone."""
+
+    #: On our own servers.
+    LOCAL = "local"
+    #: On Cloudflare: Browser Run for renders and crawls, Containers for live browsers.
+    CLOUDFLARE = "cloudflare"
+
+
 class EngineFailure(StrEnum):
     """How the browser engine under a run failed it, as its host reports it.
 

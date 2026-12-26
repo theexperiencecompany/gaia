@@ -93,7 +93,11 @@ async def test_a_silent_run_may_tell_them_something_without_asking_whether_it_ma
         "send_notification", "Tell the user", message, "Tell the user", only_tells_them=True
     )
 
-    assert (await _decide(judge, call=tells)).outcome == "accept"
+    told = await _decide(judge, call=tells)
+    assert (told.outcome, told.reason) == (
+        "accept",
+        "Auto mode ran this: it only told you something",
+    )
     # They refused one lately, or keep the tool on their always-ask list: then it asks.
     refused = await _decide(judge, call=tells, history=AutoHistory(denied_recent=1))
     assert (refused.outcome, refused.user_reason) == ("ask", ASK_NO_REQUEST)

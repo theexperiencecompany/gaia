@@ -96,7 +96,7 @@ function CliOnboardingSteps({ data }: Readonly<{ data: DeviceOnboarding }>) {
             <Button
               key={pm}
               size="sm"
-              variant={pm === packageManager ? "primary" : "tertiary"}
+              variant={pm === packageManager ? "primary" : "default-soft"}
               onPress={() => setPackageManager(pm)}
             >
               {pm}

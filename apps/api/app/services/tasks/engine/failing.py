@@ -13,7 +13,6 @@ from app.models.notification.notification_models import (
 from app.models.outbox_models import Owed, TellOwed
 from app.models.task_models import RunResult, TaskDocument, TaskRunDocument
 from app.models.tell_models import RunAfter, RunNotDone, Tell, TellLink
-from app.models.workflow_execution_models import RunEndReason
 from app.services.system_workflows.registry import behaviour_of
 
 
@@ -23,7 +22,6 @@ async def owe_the_bad_news(
     """Owe the user one message when a run failed for good; the caller holds the task's lock."""
     if (
         result.status != "failed"
-        or result.end_reason is RunEndReason.STOPPED
         or not task.is_live
         or not behaviour_of(task.system_key).notify_on_failure
         or await task_event_repository.is_anything_waiting(task.id)

@@ -19,7 +19,7 @@ export function ReplyOffer() {
       <span className="flex gap-2">
         <GaiaButton
           size="sm"
-          variant="default-solid"
+          variant="default-soft"
           onPress={() => void decide(offered.kind, true)}
         >
           Yes, send them

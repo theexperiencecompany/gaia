@@ -19,7 +19,6 @@ import * as m from "motion/react-m";
 import Image from "next/image";
 import type { FC } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { RaisedButton } from "@/components/ui/raised-button";
 import {
   BOT_PLATFORM_ICONS,
   BOT_PLATFORM_LABELS,
@@ -84,7 +83,10 @@ export const OnboardingPlatformConnect: FC<OnboardingPlatformConnectProps> = ({
             onFocus={() => hover(platform)}
             onBlur={() => onHoverPlatform(null)}
           >
-            <RaisedButton tone="void" onClick={() => onConnect(platform)}>
+            <GaiaButton
+              variant="default-soft"
+              onPress={() => onConnect(platform)}
+            >
               <Image
                 src={BOT_PLATFORM_ICONS[platform]}
                 alt={BOT_PLATFORM_LABELS[platform]}
@@ -93,7 +95,7 @@ export const OnboardingPlatformConnect: FC<OnboardingPlatformConnectProps> = ({
                 className="size-6 max-h-6 max-w-6"
               />
               {BOT_PLATFORM_LABELS[platform]}
-            </RaisedButton>
+            </GaiaButton>
           </m.div>
         ))}
       </div>

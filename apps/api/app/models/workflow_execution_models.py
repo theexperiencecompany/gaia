@@ -279,10 +279,9 @@ def largest_list_len(value: object) -> int | None:
     return best
 
 
-# Run-states an execution record may hold (Type Safety items 3, 5): created as
-# running, then exactly one terminal write. skipped means another run of the
-# same task was already in flight and delivered the result — not a failure.
-WorkflowExecutionStatus = Literal["running", "success", "failed", "skipped"]
+# A run is created running, then written once when it ends. Neither skipped (it never
+# ran) nor stopped (the user's own Stop) is a failure.
+WorkflowExecutionStatus = Literal["running", "success", "failed", "skipped", "stopped"]
 
 
 class RunEndReason(StrEnum):
@@ -301,9 +300,9 @@ class RunEndReason(StrEnum):
     TIMED_OUT = "timed_out"
     INTERRUPTED = "interrupted"
     AGENT_ERROR = "agent_error"
-    #: The user stopped it from its chat.
-    STOPPED = "stopped"
     PLAYBOOK_FALLBACK_FAILED = "playbook_fallback_failed"
+    #: The user stopped it from its chat.
+    STOPPED_BY_USER = "stopped_by_user"
 
 
 #: The reasons a fire was refused before it ran: exactly what a skipped run may carry.

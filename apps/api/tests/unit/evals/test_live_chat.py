@@ -26,7 +26,12 @@ from scripts.evals.core.live_chat import (
 
 from app.constants.chat import ConversationSource
 from app.models.chat_models import ConversationModel, ReactionBy
-from app.models.conversation_frame_models import RetractFrame, StateFrame
+from app.models.conversation_frame_models import (
+    RetractFrame,
+    StateFrame,
+    SubagentStartEvent,
+    ToolDataEvent,
+)
 from app.models.conversation_log_models import (
     ApprovalRequested,
     DisplayState,
@@ -43,10 +48,18 @@ from app.models.conversation_screen_models import (
     WorkStatus,
 )
 from app.models.conversation_send_models import ConversationEvent
-from app.models.stream_events import ApprovalRequestEntry, ApprovalRequestEntryData
+from app.models.stream_events import (
+    ApprovalRequestEntry,
+    ApprovalRequestEntryData,
+    SubagentStartPayload,
+)
+from app.services.conversation.patched_wire import PatchedWire
+from app.services.conversation.tool_cards import fold_cards
+from app.services.conversation.tool_timeline import tool_timeline
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome, ApprovalStatus
 from shared.py.conversation_wire import (
     BubbleTextDelta,
+    CardsDelta,
     FailureReason,
     ReplyDeltaFrame,
     ReplyItem,
@@ -88,7 +101,6 @@ def reply(
         seq=seq,
         at=NOW,
         bubbles=(text,) if text else (),
-        tool_data=(),
         timeline=ToolTimeline(),
         follow_up_actions=(),
         image=None,
@@ -117,7 +129,6 @@ def work(
         asked_seq=0,
         approvals=(),
         handoff=None,
-        tool_data=(),
         timeline=ToolTimeline(),
         image=None,
         retry_target=None,
@@ -267,7 +278,9 @@ class TestDelegation:
             "tool_calls_data",
             {"tool_name": "create_todo", "tool_call_id": "t1", "inputs": {"title": "milk"}},
         )
-        reader = read(shown(user()), insert(work(2, WorkStatus.DONE, tool_data=(call, call))))
+        reader = read(
+            shown(user()), insert(work(2, WorkStatus.DONE, timeline=tool_timeline((call, call))))
+        )
 
         turn = reader.turn()
         assert turn.tools == ["tool_calls_data", "create_todo"]
@@ -293,7 +306,8 @@ class TestDelegation:
             },
         )
         reader = read(
-            shown(user()), insert(work(2, WorkStatus.DONE, tool_data=(announced, completed)))
+            shown(user()),
+            insert(work(2, WorkStatus.DONE, timeline=tool_timeline((announced, completed)))),
         )
 
         assert called_tools(reader.turn().tool_data) == [
@@ -314,7 +328,9 @@ class TestDelegation:
                 "output": '{"success": true}',
             },
         )
-        reader = read(shown(user()), insert(work(2, WorkStatus.DONE, tool_data=(call,))))
+        reader = read(
+            shown(user()), insert(work(2, WorkStatus.DONE, timeline=tool_timeline((call,))))
+        )
 
         assert called_tools(reader.turn().tool_data) == [
             {
@@ -326,11 +342,74 @@ class TestDelegation:
 
     def test_cards_of_work_from_before_the_message_do_not_count(self) -> None:
         reader = read(
-            shown(work(1, task_id="old", tool_data=(card("weather", {}),)), user(2)),
-            insert(work(3, tool_data=(card("search", {}),))),
+            shown(work(1, task_id="old", timeline=tool_timeline((card("weather", {}),))), user(2)),
+            insert(work(3, timeline=tool_timeline((card("search", {}),)))),
         )
 
         assert reader.turn().tools == ["search"]
+
+
+class TestTheStreamAsTheApiWritesIt:
+    """Read the frames PatchedWire writes: patches and timeline deltas, never an item's own cards."""
+
+    def test_a_run_s_calls_count_as_they_stand_in_its_log_cards(self) -> None:
+        search = card("tool_calls_data", {"tool_name": "search", "tool_call_id": "c1"})
+        spawn = card("tool_calls_data", {"tool_name": "spawn_subagent", "tool_call_id": "c2"})
+        inner = card("tool_calls_data", {"tool_name": "read_mail", "tool_call_id": "c3"})
+        started = SubagentStartPayload(
+            subagent_id="sa1", subagent_name="Task Agent", agent_type="spawned", started_at="t"
+        )
+        logged = fold_cards(
+            [
+                ToolDataEvent(tool_data=search),
+                ToolDataEvent(tool_data=spawn),
+                SubagentStartEvent(subagent_start=started),
+                ToolDataEvent(tool_data={**inner, "subagent_id": "sa1"}),
+            ]
+        ).tool_data
+        done = work(2, WorkStatus.DONE, timeline=tool_timeline(logged))
+        reader = read(shown(user()), insert(done))
+
+        names = [call["name"] for call in called_tools(reader.turn().tool_data)]
+        assert names == [call["name"] for call in called_tools(list(logged))]
+        assert names == ["search", "spawn_subagent"]
+
+    def test_the_hand_off_that_started_the_work_is_not_one_of_its_tools(self) -> None:
+        handoff = card("tool_calls_data", {"tool_name": "call_executor", "tool_call_id": "c0"})
+        search = card("tool_calls_data", {"tool_name": "search", "tool_call_id": "c1"})
+        shown_as = tool_timeline((handoff, search))
+        done = work(2, WorkStatus.DONE, handoff=handoff, timeline=shown_as)
+
+        turn = read(shown(user()), insert(done)).turn()
+
+        assert [call["name"] for call in called_tools(turn.tool_data)] == ["search"]
+
+    def test_patched_items_and_timeline_deltas_are_applied(self) -> None:
+        connect = card("integration_connection_required", {"integration_id": "gmail"})
+        call = card("tool_calls_data", {"tool_name": "search", "tool_call_id": "c1"})
+        wire = PatchedWire()
+
+        def sent(frame: ScreenStreamFrame) -> ScreenStreamFrame:
+            return ConversationEvent.model_validate_json(wire.line(frame)).frame
+
+        delta = ReplyDeltaFrame(
+            attempt_id="a1",
+            reply_id="r1",
+            index=0,
+            payload=CardsDelta(timeline=tool_timeline((connect,))),
+        )
+        reader = read(
+            sent(shown(user())),
+            sent(insert(work(2))),
+            sent(delta),
+            sent(update(work(2, WorkStatus.DONE, timeline=tool_timeline((call,))))),
+        )
+
+        assert reader.turn().tools == [
+            "integration_connection_required",
+            "tool_calls_data",
+            "search",
+        ]
 
 
 class TestApprovals:
@@ -360,7 +439,7 @@ class TestApprovals:
         auto = card(
             "approval_request", {"approval_id": "ap2", "outcome": "approved", "decider": "auto"}
         )
-        reader = read(shown(user()), insert(work(2, tool_data=(auto,))))
+        reader = read(shown(user()), insert(work(2, timeline=tool_timeline((auto,)))))
 
         assert reader.turn().approvals == [
             ApprovalSeen(approval_id="ap2", outcome="approved", decider="auto")

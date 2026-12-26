@@ -35,7 +35,7 @@ nx type-check desktop
   - `server-address.ts`, `server-switch.ts` — Self-hosted server: validate an address, persist it as `selfHostOrigin` in desktop settings, relaunch. When set, every app route loads from that origin (its web app, its `gaia_session` cookie); GAIA Cloud only serves the server form
 - `src/preload/` — Preload scripts (context bridge between main and renderer)
 - `src/first-launch/` — GAIA's sign-in, the one page the app bundles: plain TypeScript with no React. The card itself is `libs/shared/ts/src/sign-in/`, which the web's `/login` shows too; this folder adds the opening's order of events and its sound. A Mac's first signed-out launch plays the opening over the whole screen; every later sign-in shows the same page in an ordinary window (`windows/sign-in.ts`). When the web app goes to `/desktop-login`, which is where every sign-out leads, this window takes the main window's place. It talks to main only through `src/first-launch-api.ts` (`window.firstLaunch`)
-- The web app's `/desktop-login` is for installs older than this page, for the self-host server form, and for when the bundled page fails. Keep the two looking the same
+- The web app's `/desktop-login` shows the same shared card. It is for installs older than this page, for changing servers later (the tray's Change Server…, or a server that is down), and for when the bundled page fails
 - All other UI is the `apps/web` Next.js app — do not add UI code here
 - Two preloads must never import the same runtime module: a sandboxed preload can load only itself, and the build fails when they share one. That is why the opening's channels are not in `src/ipc-channels.ts`
 

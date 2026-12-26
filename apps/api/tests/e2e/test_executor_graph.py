@@ -322,7 +322,7 @@ class TestTermination:
 
     async def test_a_question_beside_a_finish_still_ends_the_run_waiting_on_it(self):
         """Regression: the refused finish sent the run on, which then reported done over its open question."""
-        question = {"question": "Which night works?", "about": "the booking"}
+        question = {"so_far": "", "question": "Which night works?", "about": "the booking"}
         async with executor_graph(
             [
                 [
@@ -344,7 +344,7 @@ class TestTermination:
         self, finishes: bool
     ):
         """Regression: with a call after it in its turn the question was missed, and a refused finish read as done."""
-        question = {"question": "Which night works?", "about": "the booking"}
+        question = {"so_far": "", "question": "Which night works?", "about": "the booking"}
         turn = [call(ASK_USER_TOOL_NAME, question, "a1"), plan("late")]
         if finishes:
             turn.append(call("finish_task", {"result": "Booked.", "outcome": "done"}, "f1"))

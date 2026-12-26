@@ -42,6 +42,7 @@ from app.db.postgresql import (
 )
 from app.db.schema_migrations import upgrade_to_head
 from app.utils.background_tasks import spawn_background_task
+from tests._harness.waits import quiet
 
 #: PlanetScale PgBouncer's server connections per role and database (pscale branch parameters).
 PGBOUNCER_DEFAULT_POOL_SIZE = 20
@@ -674,7 +675,7 @@ class TestRunWithPostgres:
         order: list[str] = []
 
         async def insert() -> None:
-            await asyncio.sleep(0.01)
+            await quiet()
             order.append("row written")
 
         async def work() -> str:

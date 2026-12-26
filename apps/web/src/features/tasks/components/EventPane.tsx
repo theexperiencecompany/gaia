@@ -62,7 +62,6 @@ function Chosen({
       <GaiaButton
         size="sm"
         variant="sunken"
-        shape="md"
         tone="ink"
         inset="tight"
         aria-label="Change what starts it"
@@ -73,7 +72,7 @@ function Chosen({
         <span title={name} className="truncate">
           {name}
         </span>
-        <ChevronDown className="ml-auto size-4 shrink-0 text-ink-faint" />
+        <ChevronDown className="ml-auto size-4 shrink-0" />
       </GaiaButton>
     </Field>
   );
@@ -221,7 +220,6 @@ export default function EventPane({
                   key={item.key}
                   size="sm"
                   variant="raised-ghost"
-                  shape="md"
                   tone="ink"
                   onPress={() => {
                     setQuery("");
@@ -231,14 +229,12 @@ export default function EventPane({
                   }}
                   className="h-9 w-full justify-start gap-2 text-sm"
                 >
-                  <item.Icon className="size-4 shrink-0 text-ink-muted" />
+                  <item.Icon className="size-4 shrink-0" />
                   {item.name}
                   <span className="truncate text-xs text-ink-faint">
                     {item.hint}
                   </span>
-                  {isOn && (
-                    <Tick02Icon className="ml-auto size-4 shrink-0 text-ink-muted" />
-                  )}
+                  {isOn && <Tick02Icon className="ml-auto size-4 shrink-0" />}
                 </GaiaButton>
               );
             })}
@@ -254,7 +250,6 @@ export default function EventPane({
                 key={item.slug}
                 size="sm"
                 variant="raised-ghost"
-                shape="md"
                 tone="ink"
                 onPress={() => {
                   if (item.slug !== when.trigger)
@@ -273,7 +268,7 @@ export default function EventPane({
                 <AppIcon id={item.integration_id} size={15} />
                 {item.name}
                 {item.slug === when.trigger && (
-                  <Tick02Icon className="ml-auto size-4 text-ink-muted" />
+                  <Tick02Icon className="ml-auto size-4" />
                 )}
               </GaiaButton>
             ))}

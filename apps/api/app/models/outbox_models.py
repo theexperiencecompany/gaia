@@ -288,7 +288,6 @@ class AccountDeletionTask(StrEnum):
     DISCONNECT_APPS = "disconnect_apps"
     UNLINK_CHATS = "unlink_chats"
     STOP_WORK = "stop_work"
-    LEAVE_MARKETING = "leave_marketing"
     TELL_OWNER = "tell_owner"
 
 
@@ -310,11 +309,3 @@ class AccountDeletionEmail(OutboxPayload):
     user_id: str
     requested_at: datetime
     message: EmailMessage
-
-
-class MarketingContactRemoval(OutboxPayload):
-    """Take someone who asked for no more emails off the marketing list."""
-
-    effect: ClassVar[OutboxEffect] = OutboxEffect.MARKETING_CONTACT_REMOVAL
-
-    user_id: str

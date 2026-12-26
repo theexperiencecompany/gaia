@@ -110,7 +110,7 @@ class _LedgerPast(BaseModel):
 
 
 _UTC_ZONE: ColumnClause[str] = literal_column("'UTC'")
-_DailyUsageSelect = Select[tuple[str, calendar_date, int, int, int, int, int]]
+_DailyUsageSelect = Select[tuple[str | None, calendar_date, int, int, int, int, int]]
 
 
 def _utc_day() -> ColumnElement[calendar_date]:

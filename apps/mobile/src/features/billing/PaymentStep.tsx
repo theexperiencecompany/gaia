@@ -1,66 +1,48 @@
 import {
-  APP_COST_LINE,
   PLANS_SOON_LINES,
-  paymentIntroLines,
   STILL_NO_PLAN_MESSAGE,
 } from "@gaia/shared/onboarding/copy";
-import {
-  type Asking,
-  ClosingTurn,
-} from "@/features/onboarding/components/ClosingTurn";
-import { QuietLinks } from "@/features/onboarding/components/QuietLinks";
-import { useOpenPlans } from "./useOpenPlans";
-import { useSellsPro } from "./usePlanOptions";
-
-const CHECK_AGAIN = "Check again";
+import { QuietButton } from "@/features/onboarding/components/QuietButton";
+import { StepFrame } from "@/features/onboarding/components/StepFrame";
+import type { Asking } from "@/features/onboarding/hooks/useAsking";
+import { MainButton } from "@/ui/MainButton";
 
 interface PaymentStepProps {
-  firstName?: string;
+  titleTop: number;
   /** Looking at their plan again, and whether that is under way. */
   planCheck: Asking;
   onSignOut: () => void;
   onContactSupport: () => void;
 }
 
-/** Onboarding's plan step, for someone without one, drawn at the end of the conversation. */
+/** Onboarding's plan step, for someone without one where none is sold. */
 export function PaymentStep({
-  firstName,
+  titleTop,
   planCheck: { isWaiting, attempt, ask },
   onSignOut,
   onContactSupport,
 }: PaymentStepProps) {
-  const sellsPro = useSellsPro();
-  const openPlans = useOpenPlans();
-  const firstLines = sellsPro
-    ? paymentIntroLines(firstName, APP_COST_LINE)
-    : PLANS_SOON_LINES;
-  const lines = attempt === 0 ? firstLines : [STILL_NO_PLAN_MESSAGE];
   return (
-    <ClosingTurn
-      revealKey={`payment-${attempt}`}
-      lines={isWaiting ? null : lines}
-      waitingLine="Still looking for your plan."
-      action={
-        sellsPro
-          ? {
-              label: "See plans",
-              testID: "onboarding-see-plans",
-              onPress: () => openPlans("mobile_onboarding"),
-            }
-          : {
-              label: CHECK_AGAIN,
-              testID: "onboarding-check-plan",
-              onPress: ask,
-            }
+    <StepFrame
+      titleTop={titleTop}
+      title="Your plan"
+      line={
+        attempt > 0 && !isWaiting
+          ? STILL_NO_PLAN_MESSAGE
+          : PLANS_SOON_LINES.join(" ")
       }
-    >
-      <QuietLinks
-        links={[
-          ...(sellsPro ? [{ label: CHECK_AGAIN, onPress: ask }] : []),
-          { label: "Use another account", onPress: onSignOut },
-          { label: "Contact support", onPress: onContactSupport },
-        ]}
-      />
-    </ClosingTurn>
+      footer={
+        <>
+          <MainButton
+            testID="onboarding-check-plan"
+            label={isWaiting ? "Looking for your plan" : "Check again"}
+            isDisabled={isWaiting}
+            onPress={ask}
+          />
+          <QuietButton label="Use another account" onPress={onSignOut} />
+          <QuietButton label="Contact support" onPress={onContactSupport} />
+        </>
+      }
+    />
   );
 }

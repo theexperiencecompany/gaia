@@ -40,7 +40,7 @@ export function HomeSection({
           )}
           <ChevronDown
             className={cn(
-              "size-4 text-ink-faint transition-transform",
+              "size-4 transition-transform",
               !isOpen && "-rotate-90",
             )}
           />

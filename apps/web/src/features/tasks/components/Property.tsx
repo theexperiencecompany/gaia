@@ -167,7 +167,7 @@ export function PickProperty<Key extends string>({
                 <span className="text-ink-faint">{choice.hint}</span>
               )}
               {choice.key === value && (
-                <Tick02Icon className="ml-auto size-4 text-ink-muted" />
+                <Tick02Icon className="ml-auto size-4" />
               )}
             </GaiaButton>
           ))}

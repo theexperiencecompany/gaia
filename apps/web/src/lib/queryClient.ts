@@ -1,5 +1,5 @@
+import { ApiError } from "@shared/api";
 import { QueryClient } from "@tanstack/react-query";
-import { isAxiosError } from "axios";
 
 /** How many attempts a query worth retrying gets after the first failure. */
 const MAX_QUERY_RETRIES = 2;
@@ -15,8 +15,9 @@ export const shouldRetryQuery = (
   failureCount: number,
   error: unknown,
 ): boolean => {
-  const status = isAxiosError(error) ? error.response?.status : undefined;
-  if (status !== undefined && status >= 400 && status < 500) return false;
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+    return false;
+  }
   return failureCount < MAX_QUERY_RETRIES;
 };
 

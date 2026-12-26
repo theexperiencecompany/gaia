@@ -24,7 +24,7 @@ const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|svg|ico)$/i;
 const IMAGE_URL = "/images/[[:alnum:]_./@%-]+";
 /** A public image path a template literal builds from one placeholder. */
 const IMAGE_TEMPLATE =
-  "/images/[[:alnum:]_./@%-]*\\$\\{[^}]+\\}[[:alnum:]_.-]*";
+  "/images/[[:alnum:]_./@%-]*\\$\\{[^}]+\\}[[:alnum:]_./-]*";
 const GIT_OUTPUT_LIMIT = 64 * 1024 * 1024;
 const IMAGE_DIMENSIONS_FILE =
   "apps/web/src/lib/image-dimensions.generated.json";

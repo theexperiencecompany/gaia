@@ -1,6 +1,7 @@
 import type { EventProperties } from "@gaia/shared/analytics/events";
 import { ApiError } from "@shared/api";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { byConnectionStateThenName } from "@shared/integrations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -18,7 +19,6 @@ import type {
   IntegrationConnectOptions,
   IntegrationStatus,
 } from "../types";
-import { byConnectionStateThenName } from "../utils/catalog";
 
 /** The failure's status and machine code for integration:error; never its message, which can echo user input. */
 function integrationFailure(

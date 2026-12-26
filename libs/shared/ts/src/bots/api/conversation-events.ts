@@ -9,7 +9,7 @@
 import type { Readable } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import type { AxiosInstance } from "axios";
-import { EVENTS_WIRE, parseConversationEvent } from "../../conversation/frames";
+import { parseConversationEvent } from "../../conversation/frames";
 import type { ConversationFrame } from "../../conversation/types";
 import { wideLog } from "../utils/wide-events";
 
@@ -74,7 +74,7 @@ export async function* readConversationEvents(
       responseType: "stream",
       signal,
       headers: { Accept: "text/event-stream", ...headers },
-      params: { wire: EVENTS_WIRE, ...(after === null ? {} : { after }) },
+      params: after === null ? {} : { after },
     },
   );
   const stream = response.data as Readable;

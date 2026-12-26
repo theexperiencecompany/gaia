@@ -1,7 +1,7 @@
 import type { ItemChange } from "../api/generated";
 
 /**
- * Applies the changes a wire 2 stream sends for an item or a reply's timeline the
+ * Applies the changes a conversation stream sends for an item or a reply's timeline the
  * client already holds. Only the containers on a changed path are copied, so every
  * step a change did not touch keeps its identity and its rendered row. A change with
  * no place in the held value is never skipped: the caller reopens on the whole screen.

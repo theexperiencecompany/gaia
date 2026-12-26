@@ -231,7 +231,6 @@ export default function UseCaseSection({
           >
             <GaiaButton
               aria-label="Hide use cases"
-              shape="pill"
               isIconOnly
               size="sm"
               variant="default-soft"

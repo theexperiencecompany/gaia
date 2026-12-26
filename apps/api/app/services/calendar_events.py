@@ -1,7 +1,7 @@
 """What GAIA makes of one Google Calendar event: how the agent reads it, and how a change is written."""
 
 from collections.abc import Iterable
-from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from datetime import date, datetime, time, timedelta, tzinfo
 from textwrap import shorten
 from typing import cast
 
@@ -20,8 +20,9 @@ Span = tuple[datetime, datetime]
 
 def _guest_line(guest: GoogleCalendarPerson) -> str:
     """Return a guest as "Name <email>: answer"."""
-    email = guest.email or ""
-    who = f"{guest.displayName} <{email}>" if guest.displayName else email
+    who = guest.displayName or guest.email or "a guest"
+    if guest.displayName and guest.email:
+        who = f"{guest.displayName} <{guest.email}>"
     return f"{who}: {guest.answer}" if guest.answer else who
 
 
@@ -80,8 +81,8 @@ def free_spans(
     since = start
     for taken_from, taken_to in [*_taken(events, start.tzinfo), (end, end)]:
         until = min(taken_from, end)
-        # In UTC: two times in one zone subtract by the clock, an hour off across a clock change.
-        if until.astimezone(UTC) - since.astimezone(UTC) >= least:
+        # As instants: two times in one zone subtract by the clock, an hour off across a clock change.
+        if until.timestamp() - since.timestamp() >= least.total_seconds():
             free.append((since.astimezone(start.tzinfo), until.astimezone(start.tzinfo)))
         since = max(since, taken_to)
     return free

@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 from enum import StrEnum
+from typing import Final
 
 
 class OutboxEffect(StrEnum):
@@ -18,7 +19,6 @@ class OutboxEffect(StrEnum):
     ACCOUNT_DELETION_EMAIL = "account_deletion_email"
     SELLER_OVERLAP = "seller_overlap"
     APPLE_ENDED_EMAIL = "apple_ended_email"
-    MARKETING_CONTACT_REMOVAL = "marketing_contact_removal"
     TASK_RUN = "task_run"
     TASK_REMINDER = "task_reminder"
     TELL = "tell"
@@ -31,6 +31,10 @@ class OutboxEffect(StrEnum):
     APPROVAL_ANSWER = "approval_answer"
     #: One email, rendered and ready to hand to the provider.
     EMAIL = "email"
+
+
+#: The effects that are one email each; every other email is owed as one of these by its effect.
+EMAIL_EFFECTS: Final = (OutboxEffect.EMAIL, OutboxEffect.ACCOUNT_DELETION_EMAIL)
 
 
 class OutboxStatus(StrEnum):

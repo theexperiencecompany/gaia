@@ -23,10 +23,6 @@ import {
   resources,
 } from "@/config/appConfig";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import {
-  signupCtaDestination,
-  signupCtaHref,
-} from "@/features/auth/utils/signupCta";
 import { track } from "@/lib/analytics";
 
 const LINK_CLASS =
@@ -110,16 +106,15 @@ export default function MobileMenu() {
         </Press>,
       );
     } else {
-      const isSignup = link.href === "/signup";
       authLinks.push(
         <Link
           key={link.href}
-          href={isSignup ? signupCtaHref() : link.href}
+          href={link.href}
           className="text-sm font-semibold text-accent transition-colors"
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
-              destination: isSignup ? signupCtaDestination() : link.href,
+              destination: link.href,
             });
             closeSheet();
           }}

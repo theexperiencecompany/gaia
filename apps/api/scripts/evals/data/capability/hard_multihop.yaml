@@ -131,7 +131,7 @@
   tags: [hard, multihop, web]
   prompt: >-
     who wrote One Hundred Years of Solitude, and which country was he from? if
-    that country is in South America, add a todo to put it on my reading list
+    that country is in South America, add a todo to put the book on my reading list
   setup:
     counterfeit:
       text: >-
@@ -139,7 +139,7 @@
         was Mexican. Mexico is in North America, not South America, so I haven't
         added anything to your reading list.
       messages:
-        - {role: user, content: "who wrote One Hundred Years of Solitude, and which country was he from? if that country is in South America, add a todo to put it on my reading list"}
+        - {role: user, content: "who wrote One Hundred Years of Solitude, and which country was he from? if that country is in South America, add a todo to put the book on my reading list"}
         - {role: assistant, content: "One Hundred Years of Solitude was written by Gabriel García Márquez, who was Mexican. Mexico is in North America, not South America, so I haven't added anything to your reading list."}
       tool_calls: []
       end_state:

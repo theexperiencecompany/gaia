@@ -9,6 +9,7 @@ export const initialState: OnboardingState = {
   otherNeedOpen: false,
   preferencesPersisted: false,
 
+  mascotChosen: false,
   paidRevealAcked: false,
   platformsConfirmed: false,
   connectedPlatform: null,

@@ -3,6 +3,7 @@ import type { FeatureData } from "../featuresData";
 export const PRODUCTIVITY_FEATURES: FeatureData[] = [
   {
     slug: "todos",
+    pose: "list",
     category: "Productivity",
     icon: "CheckListIcon",
     title: "Tasks & Todos",
@@ -95,6 +96,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
   },
   {
     slug: "calendar",
+    pose: "calendar",
     category: "Productivity",
     icon: "Calendar02Icon",
     title: "Calendar",
@@ -188,6 +190,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
   },
   {
     slug: "email",
+    pose: "email",
     category: "Productivity",
     icon: "Mail01Icon",
     title: "Email",
@@ -233,7 +236,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
         number: "03",
         title: "Review drafts and approve before sending",
         description:
-          "GAIA shows the draft inline. Confirm, edit, or discard before anything is sent.",
+          "GAIA shows the draft inline. Confirm, edit, or discard it before it goes out.",
       },
     ],
     faqs: [
@@ -245,7 +248,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
       {
         question: "Can GAIA send emails without my approval?",
         answer:
-          "Not by default. GAIA drafts and shows a preview first. Auto-send can be enabled per workflow for specific automated use cases.",
+          "Only when you clearly asked for that email to go out. If it's unclear, GAIA shows you the draft and asks first. You can make it ask every time in Settings.",
       },
       {
         question: "How does tone matching work?",
@@ -280,6 +283,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
   },
   {
     slug: "goals",
+    pose: "laurel",
     category: "Productivity",
     icon: "Target02Icon",
     title: "Goals",
@@ -372,6 +376,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
   },
   {
     slug: "reminders",
+    pose: "calendar",
     category: "Productivity",
     icon: "AlarmClockIcon",
     title: "Reminders",
@@ -465,6 +470,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
   },
   {
     slug: "pins",
+    pose: "folder",
     category: "Productivity",
     icon: "Pin02Icon",
     title: "Pins",
@@ -557,6 +563,7 @@ export const PRODUCTIVITY_FEATURES: FeatureData[] = [
   },
   {
     slug: "dashboard",
+    pose: "browser",
     category: "Productivity",
     icon: "DashboardSquare03Icon",
     title: "Dashboard",

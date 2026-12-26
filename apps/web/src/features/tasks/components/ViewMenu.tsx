@@ -85,8 +85,7 @@ export default function ViewMenu({
       <GaiaButton
         isIconOnly
         size="sm"
-        shape="pill"
-        variant={isDefault ? "default-soft" : "accent-soft"}
+        variant={isDefault ? "default-soft" : "default-soft"}
         tone={isDefault ? "muted" : "default"}
         hoverTone={isDefault ? "ink" : "none"}
         aria-label={

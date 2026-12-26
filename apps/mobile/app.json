@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icons/gaialogo.png",
     "scheme": "gaiamobile",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -47,6 +47,7 @@
         }
       ],
       "./plugins/with-gaia-icons",
+      "./plugins/with-app-icons",
       "expo-router",
       "expo-font",
       "expo-secure-store",
@@ -61,16 +62,21 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icons/gaialogo-mark.png",
-          "imageWidth": 160,
-          "resizeMode": "contain",
-          "backgroundColor": "#111111",
+          "backgroundColor": "#091c30",
           "dark": {
-            "backgroundColor": "#111111"
+            "backgroundColor": "#091c30"
           }
         }
       ],
       "expo-sqlite",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
       "expo-iap",
       [
         "expo-notifications",

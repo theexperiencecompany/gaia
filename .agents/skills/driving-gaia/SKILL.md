@@ -160,10 +160,11 @@ curl -s -X POST "http://localhost:${API_PORT:-8000}/api/v1/conversations/$CONV/m
   -d "{\"message_id\":\"$(uuidgen)\",\"text\":\"[[say:hello from sim]]\"}"
 curl -sN "http://localhost:${API_PORT:-8000}/api/v1/conversations/$CONV/events?after=0" \
   -H 'X-Dev-User: delivered+alice@resend.dev'
-# SSE `data:` lines are ConversationEvent frames; the reply is done at its reply_settled entry.
+# SSE `data:` lines are ConversationEvent frames: a `screen`, then `screen_insert`/`screen_patch`
+# items and reply deltas. The reply is done once its item carries an `outcome`.
 ```
 
-- Resume: `after=<seq>` replays the log after it; `after=<stream id>` (the frame's `id:`) resumes exactly after that frame.
+- Resume: `after=<seq>`, the `head` of the last item frame read, opens on only what changed since.
 - Stop: `POST /api/v1/conversations/{id}/stop`.
 
 **Tasks.** `GET /api/v1/tasks` (list), `POST /api/v1/tasks` (create; `"assignee":"gaia"` for one GAIA does), `POST /api/v1/tasks/{id}/runs` (run it now) (`app/api/v1/endpoints/tasks.py`):

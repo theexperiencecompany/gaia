@@ -18,9 +18,7 @@ export function BestHubTable({
 }: BestHubConfigProps & { readonly entries: readonly HubEntry[] }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-        {config.tableTitle}
-      </h2>
+      <h2 className="title-section mb-6">{config.tableTitle}</h2>
       <ComparisonTable
         ariaLabel={config.tableAriaLabel}
         columns={[
@@ -33,8 +31,8 @@ export function BestHubTable({
           {
             key: "assistant",
             label: "Assistant",
-            headerClassName: "text-accent",
-            cellClassName: "font-medium text-ink-strong",
+            headerClassName: "text-ink-faint",
+            cellClassName: "font-medium whitespace-nowrap text-ink-strong",
           },
           {
             key: "bestFor",

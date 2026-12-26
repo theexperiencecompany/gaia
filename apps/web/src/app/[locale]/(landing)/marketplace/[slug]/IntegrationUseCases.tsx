@@ -17,13 +17,11 @@ export function IntegrationUseCases({ integration }: IntegrationUseCasesProps) {
       className={surfaceVariants({
         tone: "panel",
         size: "lg",
-        className: "space-y-6",
+        className: "rounded-4xl space-y-6",
       })}
     >
       <div>
-        <h2 className="text-2xl font-medium text-foreground mb-2">
-          What you can do with GAIA
-        </h2>
+        <h2 className="title-part mb-2">What you can do with GAIA</h2>
         <p className="text-ink-muted text-sm leading-relaxed">
           GAIA connects to it via MCP (Model Context Protocol) and exposes every
           action as a natural-language command. Tell GAIA what you want and it

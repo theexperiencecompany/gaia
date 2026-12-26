@@ -71,7 +71,6 @@ export default function TaskRow(props: TaskRowProps) {
         aria-label={`Open ${task.title}`}
         aria-current={isSelected || undefined}
         variant="row"
-        shape="md"
         inset="none"
         onPress={() => onOpen(task)}
         className="absolute inset-0 h-full w-full min-w-0"

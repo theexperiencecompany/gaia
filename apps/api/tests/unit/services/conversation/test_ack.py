@@ -40,6 +40,8 @@ from app.services.conversation.ack import (
 )
 from app.services.hil.jev_client import JevUnconfiguredError, decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import quiet
 from tests.helpers import captured_wide_event, reaction_answers
 
 _POST = "app.services.conversation.ack.post_decisions"
@@ -392,35 +394,22 @@ async def _silent_jev(reached: asyncio.Event) -> AsyncGenerator[str]:
         await server.wait_closed()
 
 
-class _Clock:
-    """The running loop's clock, which moves only when a test moves it."""
-
-    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        loop = asyncio.get_running_loop()
-        self.now = loop.time()
-        monkeypatch.setattr(loop, "time", lambda: self.now)
-
-    async def move(self, seconds: float) -> None:
-        """Let this much time pass, and everything it wakes run."""
-        self.now += seconds
-        for _ in range(20):
-            await asyncio.sleep(0)
-
-
 async def _ends_at_the_deadline(
     reached: asyncio.Event, monkeypatch: pytest.MonkeyPatch
 ) -> ReactionDecision:
     """Start a decision and return it, once it has waited out the whole deadline and not a moment more."""
-    clock = _Clock(monkeypatch)
+    clock = LoopClock(monkeypatch)
     deciding = asyncio.create_task(decide_reaction("find it", "", ConversationSource.WEB))
     waiting = asyncio.create_task(reached.wait())
     await asyncio.wait({deciding, waiting}, return_when=asyncio.FIRST_COMPLETED)
     if deciding.done():
         waiting.cancel()
         return deciding.result()
-    await clock.move(REACTION_TIMEOUT_SECONDS - 0.01)
+    clock.move(REACTION_TIMEOUT_SECONDS - 0.01)
+    await quiet()
     assert not deciding.done()
-    await clock.move(0.02)
+    clock.move(0.02)
+    await quiet()
     assert deciding.done()
     return deciding.result()
 

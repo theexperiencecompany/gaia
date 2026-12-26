@@ -83,7 +83,6 @@ function OnboardingProgressImpl({
 
       <Dropdown>
         <GaiaButton
-          shape="pill"
           size="sm"
           variant="glass"
           isPending={isRestarting}

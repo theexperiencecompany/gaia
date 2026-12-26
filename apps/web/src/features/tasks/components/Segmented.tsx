@@ -33,7 +33,7 @@ export default function Segmented<Key extends string>({
           <GaiaButton
             key={option.key}
             size="sm"
-            variant={isOn ? "default-solid" : "text"}
+            variant={isOn ? "default-soft" : "text"}
             tone={isOn ? "strong" : "muted"}
             hoverTone={isOn ? "none" : "ink"}
             inset="tight"

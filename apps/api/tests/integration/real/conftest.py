@@ -65,6 +65,7 @@ from app.utils.artifact_utils import FILE_LINKS
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from shared.py.wide_events import _spawned_tasks
+from tests._harness.waits import until
 from tests.conftest import FAKE_USER
 from tests.helpers import (
     HeaderDrivenAuthMiddleware,
@@ -250,11 +251,7 @@ class LiveApiServer:
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._server.serve())
-        for _ in range(100):
-            if self._server.started:
-                return
-            await asyncio.sleep(0.05)
-        raise RuntimeError("Live GAIA API server did not start in 5s")
+        await until(lambda: self._server.started, f"the live API serving on {self.url}")
 
     async def stop(self) -> None:
         self._server.should_exit = True

@@ -140,7 +140,6 @@ export default function ToastPlaygroundPage() {
             <div className="flex flex-wrap gap-2">
               {group.triggers.map((t) => (
                 <GaiaButton
-                  shape="pill"
                   key={t.label}
                   size="sm"
                   variant="default-soft"

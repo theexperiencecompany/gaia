@@ -13,7 +13,7 @@ export function NoticeLinks({
         <LinkButton
           key={link.url}
           href={link.url}
-          variant="secondary"
+          variant="default-soft"
           size="sm"
         >
           {link.label}

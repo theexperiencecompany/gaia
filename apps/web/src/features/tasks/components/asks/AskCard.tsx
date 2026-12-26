@@ -78,7 +78,7 @@ export function AskCard({
           <GaiaButton
             size="sm"
             className="text-sm"
-            variant="default-solid"
+            variant="default-soft"
             isDisabled={answer.isBusy}
             onPress={deny.onPress}
           >
@@ -89,7 +89,7 @@ export function AskCard({
           <GaiaButton
             size="sm"
             className="text-sm"
-            variant="default-solid"
+            variant="default-soft"
             onPress={() => setWords(words === undefined ? written : undefined)}
           >
             {words === undefined ? "Edit" : "Keep GAIA's words"}

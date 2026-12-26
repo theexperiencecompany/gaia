@@ -33,13 +33,12 @@ export default function PickMenu({
       <GaiaButton
         size="sm"
         variant="sunken"
-        shape="md"
         tone={isPlaceholder ? "muted" : "strong"}
         aria-label={label}
         className="h-9 w-52 min-w-0 justify-between gap-2 text-sm"
       >
         <span className="truncate">{summary}</span>
-        <ChevronDown className="size-4 shrink-0 text-ink-faint" />
+        <ChevronDown className="size-4 shrink-0" />
       </GaiaButton>
       <Dropdown.Popover
         placement="bottom end"

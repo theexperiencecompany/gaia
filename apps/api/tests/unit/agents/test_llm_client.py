@@ -10,11 +10,9 @@ Covers:
 - chatbot: default-model one-shot path, error handling
 """
 
-import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 import hashlib
 import json
-import time
 from typing import Any, ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock, NonCallableMagicMock, patch
 
@@ -48,7 +46,6 @@ from openrouter.errors import TooManyRequestsResponseError
 from prometheus_client import REGISTRY
 from pydantic import BaseModel, Field, SecretStr
 import pytest
-import tenacity
 
 from app.agents.llm import (
     client as client_module,
@@ -126,7 +123,10 @@ from app.constants.llm import (
 )
 from app.constants.providers import LLM_MODEL_PROFILES, LLM_PROVIDER_PRIORITY
 from app.core.lazy_loader import ProviderRegistry
+from app.services import llm_metering
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
+from tests._harness.loop_clock import LoopClock
+from tests._harness.waits import never, quiet
 from tests.helpers import (
     SilentAfterStream,
     create_fake_llm,
@@ -136,6 +136,8 @@ from tests.helpers import (
     workers_ai_over,
 )
 
+pytestmark = pytest.mark.usefixtures("no_retry_backoff")
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -143,12 +145,6 @@ from tests.helpers import (
 
 def _llm_call_lines(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [record["extra"] for record in records if record["message"] == "llm_call"]
-
-
-@pytest.fixture(autouse=True)
-def _no_retry_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Retry at once: the backoff is tenacity's, and real sleeps only slow these tests down."""
-    monkeypatch.setattr(tenacity.wait_exponential_jitter, "__call__", lambda *_: 0.0)
 
 
 def _handlers(config: RunnableConfig | None) -> list[BaseCallbackHandler]:
@@ -1045,17 +1041,13 @@ class TestAinvokeLlm:
     async def test_a_deadline_during_the_fallback_does_not_count_the_failed_call_twice(
         self,
     ) -> None:
-        async def _never_answers(*_args: object, **_kwargs: object) -> AIMessage:
-            await asyncio.sleep(30)
-            return AIMessage(content="too late")
-
         before = _llm_call_counts("gemini")
 
         with pytest.raises(TimeoutError):
             await ainvoke_llm(
                 self._runnable(side_effect=ConnectionError("provider down")),
                 [HumanMessage(content="hi")],
-                fallback=self._runnable(side_effect=_never_answers),
+                fallback=self._runnable(side_effect=never),
                 config=self._on("gemini"),
                 options=LLMInvokeOptions(timeout=0.05, meter_auxiliary=False),
             )
@@ -3233,12 +3225,8 @@ class TestTheInvokeTimeoutIsEnforced:
 
     @staticmethod
     def _hanging_primary() -> NonCallableMagicMock:
-        async def _never_answers(*_args: object, **_kwargs: object) -> AIMessage:
-            await asyncio.sleep(30)
-            return AIMessage(content="too late")
-
         runnable = NonCallableMagicMock()
-        runnable.ainvoke = AsyncMock(side_effect=_never_answers)
+        runnable.ainvoke = AsyncMock(side_effect=never)
         return runnable
 
     async def test_a_provider_that_stops_answering_counts_as_a_failed_call(self) -> None:
@@ -3387,18 +3375,47 @@ def _completion_body(content: str) -> dict[str, object]:
 class TestAStalledStreamFailsFastToTheFallback:
     """Workers AI held comms calls 236 s with no first token, then sent a 408; the fallback then answered in 3 s.
 
-    Drives the real streaming ChatWorkersAI over an httpx mock transport. The
-    deadlines are shortened; the outer ceiling is left far above them, so a
-    call that waits for it fails the elapsed-time assertion.
+    Drives the real streaming ChatWorkersAI over an httpx mock transport, on a clock the stream
+    moves: a silence lasts past the outer ceiling, so a call only that ends fails.
     """
 
-    _DEADLINE = 0.2
-    _REPLY_DEADLINE = 0.6
-    _CEILING = 5.0
+    _DEADLINE = 20.0
+    _REPLY_DEADLINE = 60.0
+    _CEILING = 300.0
     _ON_WORKERS_AI = RunnableConfig(configurable={"provider": "cloudflare"})
 
+    @pytest.fixture
+    async def clock(self, monkeypatch: pytest.MonkeyPatch) -> LoopClock:
+        clock = LoopClock(monkeypatch)
+        clock.read_by(llm_metering)
+        return clock
+
+    @pytest.fixture
+    def silence(self, clock: LoopClock) -> Callable[[], Awaitable[None]]:
+        """Let the stall deadline pass, then the ceiling, each on its own."""
+
+        async def silence() -> None:
+            clock.move(self._DEADLINE)
+            await quiet()
+            clock.move(self._CEILING)
+            await never()
+
+        return silence
+
+    @pytest.fixture
+    def hung(self, clock: LoopClock) -> Callable[[], Awaitable[None]]:
+        """Let a whole reply's deadline pass, then the ceiling, each on its own."""
+
+        async def hung() -> None:
+            clock.move(self._REPLY_DEADLINE)
+            await quiet()
+            clock.move(self._CEILING)
+            await never()
+
+        return hung
+
     @pytest.fixture(autouse=True)
-    def _short_deadlines(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def _deadlines(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # raising=False: the regression proof runs these tests on a base without the deadlines.
         monkeypatch.setattr(
             client_module, "LLM_FIRST_CHUNK_DEADLINE_SECONDS", self._DEADLINE, raising=False
@@ -3410,8 +3427,8 @@ class TestAStalledStreamFailsFastToTheFallback:
             client_module, "LLM_REPLY_DEADLINE_SECONDS", self._REPLY_DEADLINE, raising=False
         )
 
-    async def _ask(self, llm: Runnable, **kwargs: Any) -> tuple[Any, float]:
-        started = time.monotonic()
+    async def _ask(self, clock: LoopClock, llm: Runnable, **kwargs: Any) -> tuple[Any, float]:
+        started = clock.now()
         reply = await ainvoke_llm(
             llm,
             [HumanMessage(content="hi")],
@@ -3419,21 +3436,23 @@ class TestAStalledStreamFailsFastToTheFallback:
             options=LLMInvokeOptions(timeout=self._CEILING, meter_auxiliary=False),
             **kwargs,
         )
-        return reply, time.monotonic() - started
+        return reply, clock.now() - started
 
     @pytest.mark.regression
-    async def test_a_stream_with_no_first_chunk_falls_back_within_the_deadline(self) -> None:
-        llm, requests_served = workers_ai_over([sse_response(SilentAfterStream())])
+    async def test_a_stream_with_no_first_chunk_falls_back_within_the_deadline(
+        self, clock: LoopClock, silence: Callable[[], Awaitable[None]]
+    ) -> None:
+        llm, requests_served = workers_ai_over([sse_response(SilentAfterStream(silent=silence))])
         labels = {"provider": "cloudflare", "outcome": "failed"}
         before = REGISTRY.get_sample_value("gaia_llm_call_total", labels) or 0.0
 
         with emitted_log_records() as records:
             reply, elapsed = await self._ask(
-                llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
+                clock, llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
             )
 
         assert reply.content == "fallback-ok"
-        assert elapsed < self._DEADLINE * 5
+        assert elapsed == pytest.approx(self._DEADLINE)
         assert requests_served[0] == 1
         assert REGISTRY.get_sample_value("gaia_llm_call_total", labels) == before + 1
         (downgrade,) = [r for r in records if "falling back" in r["message"]]
@@ -3442,71 +3461,88 @@ class TestAStalledStreamFailsFastToTheFallback:
 
     @pytest.mark.regression
     async def test_a_stream_that_goes_silent_mid_reply_falls_back_within_the_deadline(
-        self,
+        self, clock: LoopClock, silence: Callable[[], Awaitable[None]]
     ) -> None:
-        llm, _ = workers_ai_over([sse_response(SilentAfterStream(_stream_frame("Hel")))])
+        llm, _ = workers_ai_over(
+            [sse_response(SilentAfterStream(_stream_frame("Hel"), silent=silence))]
+        )
 
         reply, elapsed = await self._ask(
-            llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
+            clock, llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
         )
 
         assert reply.content == "fallback-ok"
-        assert elapsed < self._DEADLINE * 5
+        assert elapsed == pytest.approx(self._DEADLINE)
 
-    async def test_a_stall_with_no_fallback_is_retried_then_raised(self) -> None:
+    async def test_a_stall_with_no_fallback_is_retried_then_raised(
+        self, clock: LoopClock, silence: Callable[[], Awaitable[None]]
+    ) -> None:
         llm, requests_served = workers_ai_over(
-            [sse_response(SilentAfterStream()) for _ in range(LLM_RETRY_MAX_ATTEMPTS)]
+            [sse_response(SilentAfterStream(silent=silence)) for _ in range(LLM_RETRY_MAX_ATTEMPTS)]
         )
 
         with pytest.raises(llm_exceptions.LLMStallError):
-            await self._ask(llm)
+            await self._ask(clock, llm)
 
         assert requests_served[0] == LLM_RETRY_MAX_ATTEMPTS
 
     async def test_a_slow_steady_stream_outlasting_the_first_deadline_still_answers(
-        self,
+        self, clock: LoopClock
     ) -> None:
+        async def slowly() -> None:
+            clock.move(self._DEADLINE / 2)
+            await quiet()
+
         frames = [_stream_frame(part) for part in ("He", "l", "l", "o")]
         steady = SilentAfterStream(
             *frames,
             _stream_frame("", finish="stop"),
             b"data: [DONE]\n\n",
-            pause=self._DEADLINE / 2,
+            before_frame=slowly,
         )
         llm, _ = workers_ai_over([sse_response(steady)])
 
-        reply, elapsed = await self._ask(llm)
+        reply, elapsed = await self._ask(clock, llm)
 
         assert reply.content == "Hello"
         assert elapsed > self._DEADLINE
 
-    async def test_an_unstreamed_call_is_not_held_to_the_chunk_deadline(self) -> None:
-        reply_body = httpx.Response(200, json=_completion_body("whole"))
-        llm, _ = workers_ai_over([reply_body], streaming=False, delay=self._DEADLINE * 2)
+    async def test_an_unstreamed_call_is_not_held_to_the_chunk_deadline(
+        self, clock: LoopClock
+    ) -> None:
+        async def late() -> None:
+            clock.move(self._DEADLINE * 2)
+            await quiet()
 
-        reply, _ = await self._ask(llm)
+        reply_body = httpx.Response(200, json=_completion_body("whole"))
+        llm, _ = workers_ai_over([reply_body], streaming=False, before_reply=late)
+
+        reply, _ = await self._ask(clock, llm)
 
         assert reply.content == "whole"
 
+    @pytest.mark.regression
     async def test_an_unstreamed_call_that_never_answers_falls_back_within_its_own_deadline(
-        self,
+        self, clock: LoopClock, hung: Callable[[], Awaitable[None]]
     ) -> None:
         """Regression: a one-shot held the mail job 300 s, the whole call's ceiling, and it failed."""
         reply_body = httpx.Response(200, json=_completion_body("too late"))
-        llm, requests_served = workers_ai_over([reply_body], streaming=False, delay=self._CEILING)
+        llm, requests_served = workers_ai_over([reply_body], streaming=False, before_reply=hung)
 
-        reply, elapsed = await self._ask(
-            llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
+        reply, _ = await self._ask(
+            clock, llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
         )
 
         assert reply.content == "fallback-ok"
-        assert self._REPLY_DEADLINE <= elapsed < self._CEILING / 2
         assert requests_served[0] == 1
 
-    async def test_a_fallback_that_never_answers_is_asked_again(self) -> None:
+    @pytest.mark.regression
+    async def test_a_fallback_that_never_answers_is_asked_again(
+        self, hung: Callable[[], Awaitable[None]]
+    ) -> None:
         """Regression: the first provider refused at once and the second hung, so nothing was left to try."""
         answered = httpx.Response(200, json=_completion_body("second try"))
-        silent, _ = workers_ai_over([answered], streaming=False, delay=self._CEILING)
+        silent, _ = workers_ai_over([answered], streaming=False, before_reply=hung)
         prompt, _ = workers_ai_over([answered], streaming=False)
         attempts = iter([silent, prompt])
 
@@ -3516,24 +3552,22 @@ class TestAStalledStreamFailsFastToTheFallback:
         def _refuses(_: object) -> object:
             raise httpx.ConnectError("no credit")
 
-        started = time.monotonic()
         reply = await ainvoke_llm(
             RunnableLambda(_refuses),
             [HumanMessage(content="hi")],
             fallback=RunnableLambda(_refuses, _second_provider),
             config=self._ON_WORKERS_AI,
-            options=LLMInvokeOptions(
-                timeout=self._CEILING * 2, max_attempts=1, meter_auxiliary=False
-            ),
+            options=LLMInvokeOptions(timeout=self._CEILING, max_attempts=1, meter_auxiliary=False),
         )
 
         assert cast(AIMessage, reply).content == "second try"
-        assert time.monotonic() - started < self._CEILING
 
-    async def test_the_retry_wrapper_retries_a_stall_unless_told_not_to(self) -> None:
+    async def test_the_retry_wrapper_retries_a_stall_unless_told_not_to(
+        self, silence: Callable[[], Awaitable[None]]
+    ) -> None:
         """The fallback's own retries take the default: with no lane left, retrying is all it has."""
         llm, requests_served = workers_ai_over(
-            [sse_response(SilentAfterStream()) for _ in range(LLM_RETRY_MAX_ATTEMPTS)]
+            [sse_response(SilentAfterStream(silent=silence)) for _ in range(LLM_RETRY_MAX_ATTEMPTS)]
         )
 
         with pytest.raises(llm_exceptions.LLMStallError):

@@ -90,7 +90,7 @@ export default function WatchPane({
           </p>
           <GaiaButton
             size="sm"
-            variant="default-solid"
+            variant="default-soft"
             tone="ink"
             isDisabled={!sentence.trim()}
             onPress={() => void check()}
@@ -165,14 +165,13 @@ export default function WatchPane({
                   <GaiaButton
                     isIconOnly
                     size="sm"
-                    shape="pill"
                     variant="primary"
                     aria-label="Send answer"
                     isDisabled={!answer.trim()}
                     onPress={() => void check(answer)}
                     className="size-7 min-w-7"
                   >
-                    <ArrowUp02Icon className="size-4 text-on-bright" />
+                    <ArrowUp02Icon className="size-4" />
                   </GaiaButton>
                 </InputGroup.Suffix>
               </InputGroup>

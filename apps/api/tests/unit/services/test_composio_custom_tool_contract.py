@@ -205,23 +205,6 @@ NAMED_LIKE_ONE = {
 
 #: Apps that opened with tools they had renamed: the check fails for each without the fix.
 OPENED_WITH_OLD_NAMES = {"MICROSOFT_TEAMS", "NOTION", "GOOGLEDOCS", "GOOGLETASKS", "LINEAR"}
-#: Every app whose tools GAIA has some of open from the first step: its config, and their names.
-OPENS_WITH = [
-    pytest.param(
-        each.composio_config,
-        each.subagent_config.auto_bind_tools,
-        id=each.composio_config.toolkit,
-        marks=[pytest.mark.regression]
-        if each.composio_config.toolkit.upper() in OPENED_WITH_OLD_NAMES
-        else [],
-    )
-    for each in OAUTH_INTEGRATIONS
-    if each.composio_config is not None
-    and each.subagent_config is not None
-    and each.subagent_config.auto_bind_tools is not None
-]
-
-
 BUILTIN_SKILLS_DIR = (
     Path(prompts.__path__[0]).parent / SKILLS_PACKAGE_DIRNAME / BUILTIN_SKILLS_DIRNAME
 )
@@ -292,7 +275,23 @@ class TestNamedToolsExist:
         assert pinned_toolkit(gained, "3", ["B", "C", "D"])["unreviewed"] == ["C", "D"]
         assert pinned_toolkit(None, "1", ["A"])["unreviewed"] == ["A"]
 
-    @pytest.mark.parametrize(("config", "opens_with"), OPENS_WITH)
+    @pytest.mark.parametrize(
+        ("config", "opens_with"),
+        [
+            pytest.param(
+                each.composio_config,
+                each.subagent_config.auto_bind_tools,
+                id=each.composio_config.toolkit,
+                marks=[pytest.mark.regression]
+                if each.composio_config.toolkit.upper() in OPENED_WITH_OLD_NAMES
+                else [],
+            )
+            for each in OAUTH_INTEGRATIONS
+            if each.composio_config is not None
+            and each.subagent_config is not None
+            and each.subagent_config.auto_bind_tools is not None
+        ],
+    )
     def test_every_tool_an_app_opens_with_exists_at_the_pinned_version(
         self,
         config: ComposioConfig,

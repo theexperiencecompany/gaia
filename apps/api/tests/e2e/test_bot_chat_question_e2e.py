@@ -95,6 +95,7 @@ class TestAConfirmedDeleteInAFollowedBotChat:
             call(
                 "ask_user",
                 {
+                    "so_far": "",
                     "question": CONFIRM,
                     "about": "the WHOOP nightly journal reminder",
                     "choices": ["Yes, cancel only that one", "No, leave it active"],
@@ -156,7 +157,7 @@ class TestALateAnswerToAQuestionAskedInTheChat:
             is_dm=True,
         )
         executor = [
-            call("ask_user", {"question": ASKED, "about": "AI"}, call_id="tc_ask"),
+            call("ask_user", {"so_far": "", "question": ASKED, "about": "AI"}, call_id="tc_ask"),
             _find_task_tools(),
             STANDUP_DONE,
         ]

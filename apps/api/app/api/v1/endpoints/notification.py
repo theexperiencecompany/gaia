@@ -51,7 +51,10 @@ from app.services.notification.channel_preferences import (
     fetch_channel_preferences,
     fetch_email_topics,
 )
-from app.services.notification.opt_out import report_unsubscribed, stop_email
+from app.services.notification.opt_out import (
+    report_unsubscribed,
+    stop_email,
+)
 from app.services.notification.unsubscribe import read_unsubscribe_token
 from app.services.notification.unsubscribe_page import Stop, ask_page, done_page, invalid_page
 from app.services.notification_service import notification_service

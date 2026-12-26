@@ -10,7 +10,7 @@ export type {
   FrameParseError,
   FrameParseResult,
 } from "./frames";
-export { EVENTS_WIRE, parseConversationEvent } from "./frames";
+export { parseConversationEvent } from "./frames";
 export type { ConversationPage, OlderHistorySource } from "./history";
 export {
   ConversationPageSchema,

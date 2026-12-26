@@ -126,6 +126,11 @@ export const appConfig = {
     domain: new URL(SITE_URL).host,
     mobileWaitlist:
       "https://heygaia.notion.site/307023640e7b802ca404dee12cb04e89?pvs=105",
+    /** The phone apps. While a link is null its button says "Coming soon" and opens the waitlist. */
+    mobileApps: { appStore: null, googlePlay: null } as {
+      appStore: string | null;
+      googlePlay: string | null;
+    },
   },
 
   // Core link definitions - single source of truth

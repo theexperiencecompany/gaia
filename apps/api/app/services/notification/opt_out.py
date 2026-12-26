@@ -4,10 +4,7 @@ from app.constants.briefing import BriefChannel
 from app.constants.email import EmailTopic
 from app.constants.notifications import NotificationChannel
 from app.db.repositories.briefing_state import briefing_state_repository
-from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.users import user_repository
-from app.db.unit_of_work import unit_of_work
-from app.models.outbox_models import MarketingContactRemoval, Owed
 from app.services.analytics_service import capture
 from app.services.briefing.schedule import set_briefing_schedule
 from shared.py.analytics import UserId
@@ -17,22 +14,13 @@ from shared.py.analytics.catalog.notifications import NotificationUnsubscribed
 async def stop_email(user_id: str, topic: EmailTopic | None) -> None:
     """Stop one topic of a user's email; None stops all of it."""
     if topic is None:
-        await _stop_all(user_id)
+        await user_repository.set_channel_preferences(
+            user_id, {NotificationChannel.EMAIL.value: False}
+        )
     elif topic is EmailTopic.BRIEFS:
         await _stop_brief_emails(user_id)
     else:
         await user_repository.set_email_topics(user_id, {topic: False})
-
-
-@unit_of_work
-async def _stop_all(user_id: str) -> None:
-    """Turn the email channel off and owe the removal from the marketing list, which never asks it."""
-    if await user_repository.get(user_id) is None:
-        return
-    await user_repository.set_channel_preferences(user_id, {NotificationChannel.EMAIL.value: False})
-    await outbox_repository.add(
-        [Owed(payload=MarketingContactRemoval(user_id=user_id), key=user_id)], user_id=user_id
-    )
 
 
 async def _stop_brief_emails(user_id: str) -> None:

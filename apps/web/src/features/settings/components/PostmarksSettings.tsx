@@ -3,6 +3,7 @@
 import { Skeleton } from "@heroui/react";
 import type { PostmarksResponse } from "@shared/api/generated";
 import { useQuery } from "@tanstack/react-query";
+import { EmptyState } from "@/components/shared/EmptyState";
 
 import { LoadError } from "@/components/shared/LoadError";
 import {
@@ -54,7 +55,7 @@ function PostmarksCollection({
           <PostmarksGlobe postmarks={postmarks} />
           {postmarks.length === 0 && (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-sunken via-sunken/80 to-transparent p-6 pt-16">
-              <p className="text-sm font-medium text-ink">No stamps yet</p>
+              <EmptyState size="line" title="No stamps yet" align="start" />
               <p className="text-xs text-ink-muted">
                 Your first Air Mail brief lights its city on this globe.
               </p>

@@ -15,7 +15,6 @@ from app.constants.conversation import (
     EVENTS_RESUME_PAGE,
     EVENTS_RESUME_PAGE_GROWTH,
     EVENTS_STREAM_START,
-    EventsWire,
 )
 from app.models.conversation_frame_models import (
     EntryFrame,
@@ -525,22 +524,21 @@ async def test_a_resumed_screen_names_no_cards_for_work_that_was_running_at_the_
     assert resumed.held_cards == {}
 
 
-async def test_only_a_wire_2_screen_carries_held_cards_and_only_when_it_names_some() -> None:
+async def test_a_screen_carries_held_cards_only_when_it_names_some() -> None:
     naming = ScreenFrame(items=(), head=3, held_cards={"work:t1": {"browser_task_data": 1}})
     plain = ScreenFrame(items=(), head=3)
 
-    async def sent(frame: ScreenFrame, wire: EventsWire) -> dict[str, JsonValue]:
+    async def sent(frame: ScreenFrame) -> dict[str, JsonValue]:
         async def frames() -> AsyncGenerator[ScreenFrame | None]:
             yield frame
 
-        lines = event_lines(frames(), USER, _never_disconnected, asyncio.Event(), wire)
+        lines = event_lines(frames(), USER, _never_disconnected, asyncio.Event())
         (line,) = [line async for line in lines]
         parsed: dict[str, JsonValue] = json.loads(line.removeprefix("data: "))["frame"]
         return parsed
 
-    assert "held_cards" in await sent(naming, EventsWire.PATCHES)
-    assert "held_cards" not in await sent(plain, EventsWire.PATCHES)
-    assert "held_cards" not in await sent(naming, EventsWire.ITEMS)
+    assert "held_cards" in await sent(naming)
+    assert "held_cards" not in await sent(plain)
 
 
 def test_the_contract_marks_held_cards_optional_because_a_screen_may_omit_it() -> None:
@@ -589,19 +587,15 @@ async def test_a_follow_that_met_an_unreadable_frame_reopens_on_the_whole_screen
     assert [item.id for item in second.items] == ["u1", "u2", "u3"]
 
 
-async def _lines(runtime: Runtime, count: int, wire: EventsWire | None = None) -> list[JsonValue]:
+async def _lines(runtime: Runtime, count: int) -> list[JsonValue]:
     frames = follow_screen(runtime.log, CONVERSATION, USER)
-    lines = (
-        event_lines(frames, USER, _never_disconnected, asyncio.Event())
-        if wire is None
-        else event_lines(frames, USER, _never_disconnected, asyncio.Event(), wire)
-    )
+    lines = event_lines(frames, USER, _never_disconnected, asyncio.Event())
     read = [json.loads((await anext(lines)).removeprefix("data: "))["frame"] for _ in range(count)]
     await lines.aclose()
     return read
 
 
-async def test_event_lines_write_whole_items_unless_the_client_reads_patches(
+async def test_event_lines_patch_a_sent_item_and_never_carry_its_unfolded_cards(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     runtime = Runtime()
@@ -621,14 +615,8 @@ async def test_event_lines_write_whole_items_unless_the_client_reads_patches(
     monkeypatch.setattr(screen_patches, "work_payloads", no_payloads)
     monkeypatch.setattr(event_stream, "follow", follow)
 
-    plain = [await _lines(runtime, 2), await _lines(runtime, 2, EventsWire.ITEMS)]
-    patched = await _lines(runtime, 2, EventsWire.PATCHES)
+    screen, patch = await _lines(runtime, 2)
 
-    for screen, update in plain:
-        assert isinstance(screen, dict) and isinstance(update, dict)
-        assert update["kind"] == "screen_update"
-        assert isinstance(update["item"], dict) and update["item"]["tool_data"] == [_CARD]
-    screen, patch = patched
     assert isinstance(screen, dict) and isinstance(patch, dict)
     assert "tool_data" not in json.dumps(screen)
     assert (patch["kind"], patch["id"], patch["base"]) == ("screen_patch", "work:t1", 0)

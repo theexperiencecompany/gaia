@@ -5,7 +5,7 @@
  * shared transcript + progress chrome live in `OnboardingShell` /
  * `MessagesRegion`.
  *
- * Only the `questions` stage shows the Q&A transcript. From `payment` on the
+ * Only the `questions` stage shows the Q&A transcript. From `customise` on the
  * screen is exclusive to that stage: nothing competes with the decision, the
  * receipt prints at the top instead of below a scroll of bubbles, and the
  * platform pick opens on its own bubbles rather than the answered questions.
@@ -21,6 +21,7 @@ import { OnboardingShell } from "@/features/onboarding/components/OnboardingShel
 import {
   Chat,
   ChatComposer,
+  Customise,
   PaidReveal,
   PaidRevealComposer,
   Payment,
@@ -62,6 +63,8 @@ export default function Onboarding() {
             answersSave={answersSave}
           />
         );
+      case "customise":
+        return <Customise dispatch={dispatch} />;
       case "payment":
         return <Payment />;
       case "paidReveal":
@@ -82,6 +85,7 @@ export default function Onboarding() {
   const composer = (() => {
     switch (stage) {
       case "questions":
+      case "customise":
       case "payment":
       case "platformPick":
         return null;
@@ -108,7 +112,7 @@ export default function Onboarding() {
       >
         {introDone ? (
           <m.div {...INTRO_FADE_IN}>
-            {/* Past payment the Q&A is history: the platform step stands on
+            {/* Past the questions the Q&A is history: the platform step stands on
                 its own bubbles, and the receipt on its confetti. */}
             {stage === "questions" && <MessagesRegion state={state} />}
             {stageContent}

@@ -46,9 +46,9 @@ export function useProfileMenu(): ProfileMenuContent {
             onPress: goTo("/settings/notifications"),
           },
           {
-            label: "Connected apps",
+            label: "Integrations",
             icon: "ConnectIcon",
-            onPress: goTo("/settings/connected-apps"),
+            onPress: goTo("/integrations"),
           },
           {
             label: "What's new",

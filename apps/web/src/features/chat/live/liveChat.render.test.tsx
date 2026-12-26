@@ -270,20 +270,21 @@ describe("the chat rendered from the server's screen patches", () => {
         reply_id: null,
         index: 0,
         payload: {
-          type: "cards",
-          tool_data: [],
-          timeline: {
-            steps: [],
-            cards: [],
-            progress: {
-              message: "Sending the email",
-              tool_name: "gmail_send",
-              tool_category: "gmail",
-              integration_name: null,
-              icon_url: null,
-              show_category: true,
+          type: "timeline",
+          changes: [
+            {
+              op: "set",
+              path: ["progress"],
+              value: {
+                message: "Sending the email",
+                tool_name: "gmail_send",
+                tool_category: "gmail",
+                integration_name: null,
+                icon_url: null,
+                show_category: true,
+              },
             },
-          },
+          ],
         },
       },
     );

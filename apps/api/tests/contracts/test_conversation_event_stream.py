@@ -44,6 +44,7 @@ from app.services.conversation.event_stream import (
     read_frames,
 )
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame
+from tests._harness.worker_redis import WorkerRedis
 from tests.helpers import captured_wide_event, present
 from tests.unit.services.conversation.log_helpers import at, opened, settled, started, user
 from tests.unit.services.conversation.runtime_doubles import (
@@ -385,7 +386,9 @@ async def test_a_retracted_draft_is_not_replayed(redis: Redis) -> None:
     await follower.aclose()
 
 
-async def test_event_lines_render_frames_as_sse_and_stop_with_the_process(redis: Redis) -> None:
+async def test_event_lines_render_frames_as_sse_and_stop_with_the_process(
+    redis: WorkerRedis,
+) -> None:
     log = await _log(user("u1"))
     stopping = asyncio.Event()
     lines = event_lines(follow_screen(log, CID, UID), UID, _never, stopping)
@@ -398,7 +401,7 @@ async def test_event_lines_render_frames_as_sse_and_stop_with_the_process(redis:
     ConversationEvent.model_validate_json(shown[1].removeprefix("data: "))
 
     pending = asyncio.ensure_future(anext(lines))
-    await asyncio.sleep(0.05)
+    await redis.wait_for_blocked_reader()
     assert not pending.done()
     stopping.set()
     with pytest.raises(StopAsyncIteration):

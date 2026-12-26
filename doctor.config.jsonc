@@ -58,6 +58,12 @@
         "files": ["**/src/first-launch/main.ts"],
         "rules": ["react-doctor/no-unguarded-browser-global-at-module-scope"]
       },
+      // `status` is read while drawing: it is what redirects, so the card never
+      // shows for a moment to somebody who is already signed in.
+      {
+        "files": ["**/desktop-login/desktop-login-client.tsx"],
+        "rules": ["react-doctor/rerender-state-only-in-handlers"]
+      },
       // GAIA's title melts from one short line into the next. The blur lasts
       // under a second on one line of text, and it is the approved look; the
       // packaged app mostly ran at 80 to 120 frames a second with it.

@@ -32,7 +32,7 @@ export function Popup({ label, children }: PopupProps) {
       >
         <Pressable
           accessibilityLabel="Close"
-          className="flex-1 justify-end bg-black/60 p-4 pb-10"
+          className="flex-1 justify-end bg-scrim/60 p-4 pb-10"
           onPress={close}
         >
           <Box>{children}</Box>

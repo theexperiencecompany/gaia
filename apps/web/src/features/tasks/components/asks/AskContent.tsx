@@ -37,7 +37,7 @@ export function AskContent({
             <GaiaButton
               key={choice}
               size="sm"
-              variant="default-solid"
+              variant="default-soft"
               isDisabled={answer.isBusy}
               onPress={() => void answer.reply(choice)}
             >

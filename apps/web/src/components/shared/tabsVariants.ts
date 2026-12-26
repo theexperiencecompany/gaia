@@ -76,6 +76,11 @@ export const tabsVariants = tv({
         tabIndicator: "rounded-full",
       },
     },
+    /** snug narrows each tab, for many of them in a narrow column. */
+    inset: {
+      default: {},
+      snug: { tab: "px-1.5" },
+    },
     panel: {
       default: {},
       flush: { tabPanel: "p-0" },
@@ -100,6 +105,7 @@ export const tabsVariants = tv({
     size: "md",
     shape: "default",
     color: "default",
+    inset: "default",
     panel: "default",
   },
 });

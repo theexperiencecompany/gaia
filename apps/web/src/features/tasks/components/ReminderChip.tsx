@@ -10,7 +10,6 @@ export function ReminderChip({ onPress }: { onPress: () => void }) {
       <GaiaButton
         size="sm"
         variant="default-soft"
-        shape="sm"
         tone="muted"
         hoverTone="ink"
         inset="tight"

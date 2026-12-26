@@ -5,7 +5,7 @@ import { LinkButton } from "@/components/shared/LinkButton";
 export function OpenAppleSubscriptions() {
   return (
     <LinkButton
-      variant="accent-soft"
+      variant="default-soft"
       size="sm"
       href={APPLE_SUBSCRIPTIONS_URL}
       target="_blank"

@@ -20,11 +20,11 @@ from redis.asyncio import Redis
 
 from shared.py.wide_events import _spawned_tasks
 from tests._harness.worker_redis import worker_redis
-from tests.integration.real.db_fixtures import pg_engine, postgres_url, redis_url
+from tests.integration.real.db_fixtures import lock_refused, pg_engine, postgres_url, redis_url
 from tests.real_services import mark_real_services
 
 # Imported to register the fixtures for this directory; `__all__` marks the re-export.
-__all__ = ["pg_engine", "postgres_url", "redis_url"]
+__all__ = ["lock_refused", "pg_engine", "postgres_url", "redis_url"]
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

@@ -119,7 +119,6 @@ function DayPick({
       size="sm"
       variant={isSelected ? "primary" : unpicked}
       tone={isSelected ? "default" : "muted"}
-      shape="pill"
       inset="none"
       isIconOnly
       aria-label={label}
@@ -181,7 +180,6 @@ function DatePane({ when, onChange }: { when: TaskWhen; onChange: Change }) {
             key={quick.label}
             size="sm"
             variant="sunken"
-            shape="md"
             tone="body"
             inset="none"
             onPress={() => onChange(inDays(quick.days, time))}

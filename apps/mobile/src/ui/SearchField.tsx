@@ -1,8 +1,8 @@
 import type { RefObject } from "react";
-import { StyleSheet, TextInput } from "react-native";
+import { TextInput } from "react-native";
 import { Search01Icon } from "@/components/icons";
 import { GlassSurface } from "@/ui/glass";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 /** What a ref to one of the app's text inputs holds. */
 export type TextInputRef = TextInput;
@@ -28,6 +28,8 @@ export function SearchField({
   inputRef,
   testID,
 }: SearchFieldProps) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <GlassSurface interactive style={styles.field}>
       <Search01Icon size={18} color={colors.textMuted} />
@@ -50,7 +52,7 @@ export function SearchField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   field: {
     height: HEIGHT,
     flexDirection: "row",
@@ -66,4 +68,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 16,
   },
-});
+}));

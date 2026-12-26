@@ -26,6 +26,7 @@ from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.agents.tools.integrations.calendar_tool import (
     _calendar_card,
     _extract_datetime,
+    _next_attended,
     _run_config_home_timezone,
     _run_sync,
     register_calendar_custom_tools,
@@ -902,6 +903,40 @@ def test_free_time_names_a_calendar_it_did_not_read_to_the_end(tools) -> None:
     assert out["calendars_not_read"] == ["down", "huge"]
 
 
+@pytest.mark.parametrize("bound", ["time_min", "time_max"])
+def test_free_time_names_the_bound_it_cannot_read(tools, bound: str) -> None:
+    asked = {"time_min": "2026-01-15T16:00:00Z", "time_max": "2026-01-15T18:00:00Z", bound: "noon"}
+
+    with pytest.raises(ValueError, match=f"^Invalid {bound} format: "):
+        tools["CUSTOM_FIND_FREE_TIME"](
+            calendar_models.FindFreeTimeInput.model_validate(asked), EXECUTE_REQUEST, AUTH
+        )
+
+
+def test_free_time_asked_for_in_another_zone_is_told_in_the_users(tools) -> None:
+    names = AsyncMock(return_value=({}, {}))
+    with (
+        patch(f"{MODULE}.get_config", return_value=_IST_CONFIG),
+        patch(
+            "app.services.calendar_service.get_calendar_events",
+            new=AsyncMock(return_value=_events_response([])),
+        ),
+        patch("app.services.calendar_service.get_calendar_metadata_map", new=names),
+    ):
+        out = tools["CUSTOM_FIND_FREE_TIME"](
+            calendar_models.FindFreeTimeInput(
+                time_min="2026-01-15T10:30:00+00:00", time_max="2026-01-15T12:30:00+00:00"
+            ),
+            EXECUTE_REQUEST,
+            AUTH,
+        )
+
+    assert out["free"] == [
+        {"start": "2026-01-15T16:00:00+05:30", "end": "2026-01-15T18:00:00+05:30"}
+    ]
+    names.assert_awaited_once_with("user-42")
+
+
 def test_free_time_is_told_in_the_users_zone_with_what_takes_the_rest(tools) -> None:
     dentist = _timed_event("2026-01-15T11:00:00Z", "2026-01-15T11:45:00Z", "Dentist", "personal")
     pitch = _event({**_GOOGLE_EVENT, "attendees": [{"self": True, "responseStatus": "declined"}]})
@@ -1486,6 +1521,23 @@ class TestPatchEvent:
                 PatchEventInput(event_id="e1", start_datetime=moved), EXECUTE_REQUEST, AUTH
             )
         assert proxy.call_args.args[0].body == body
+
+    def test_a_new_last_day_is_written_as_the_day_after_it(self, tools) -> None:
+        was = {"start": {"date": "2026-01-15"}, "end": {"date": "2026-01-16"}}
+        with patch(f"{MODULE}.proxy_request_sync", side_effect=[{"id": "e1", **was}, {}]) as proxy:
+            tools["CUSTOM_PATCH_EVENT"](
+                PatchEventInput(event_id="e1", end_datetime="2026-01-17"), EXECUTE_REQUEST, AUTH
+            )
+
+        read, written = (call.args[0] for call in proxy.call_args_list)
+        assert written.body == {"end": {"date": "2026-01-18"}}
+        assert (read.method, read.user_id, read.toolkit, read.endpoint) == (
+            "GET",
+            written.user_id,
+            written.toolkit,
+            written.endpoint,
+        )
+        assert (read.user_id, read.body) == ("user-42", None)
 
     @pytest.mark.regression
     def test_a_guest_who_stays_keeps_their_answer(self, tools) -> None:
@@ -2292,3 +2344,8 @@ def test_zoneinfo_offset_guard_is_still_needed() -> None:
     # Pins the reason CUSTOM_GET_DAY_SUMMARY must go through Timezone.parse.
     with pytest.raises(Exception):
         ZoneInfo("+05:30")
+
+
+def test_the_next_event_is_never_read_off_a_list_that_does_not_match() -> None:
+    with pytest.raises(ValueError, match="zip"):
+        _next_attended([_event({"id": "e1"})], [], datetime.now(UTC))

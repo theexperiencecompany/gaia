@@ -48,13 +48,12 @@ export const ChatSuggestions: React.FC = () => {
               fullWidth
               variant="ghost"
               size="sm"
-              shape="md"
               onPress={() => appendToInput(prompt)}
               tone="muted"
               hoverTone="ink"
               className="h-10 justify-start gap-3 text-sm font-normal"
             >
-              <Icon size={18} className="shrink-0 text-ink-faint" />
+              <Icon size={18} className="shrink-0" />
               {prompt}
             </GaiaButton>
           </m.div>

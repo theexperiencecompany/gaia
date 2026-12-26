@@ -1,17 +1,23 @@
 "use client";
 
-import { Chip, Spinner } from "@heroui/react";
+import { Chip } from "@heroui/react";
 import type { ConnectedAppResponse } from "@shared/api/generated";
 import { surfaceVariants } from "@shared/cards/surface";
+import {
+  ACCESS_LABELS,
+  disconnectQuestion,
+  useConnectedApps,
+} from "@shared/settings";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { formatDistanceToNow } from "date-fns";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
 import { useConfirmation } from "@/hooks/useConfirmation";
-import { ACCESS_LABELS } from "../constants";
-import { useConnectedApps } from "../hooks/useConnectedApps";
+import { connectedAppsApi } from "../api/connectedAppsApi";
 import { AppLogo } from "./AppLogo";
 
 function appDescription(app: ConnectedAppResponse): string {
@@ -26,7 +32,7 @@ function appDescription(app: ConnectedAppResponse): string {
 
 export function ConnectedAppsList() {
   const {
-    apps,
+    apps = [],
     isLoading,
     isError,
     refetch,
@@ -34,13 +40,12 @@ export function ConnectedAppsList() {
     disconnectingId,
     makeReadOnly,
     makingReadOnlyId,
-  } = useConnectedApps();
+  } = useConnectedApps(connectedAppsApi);
   const { confirm, confirmationProps } = useConfirmation();
 
   const confirmDisconnect = async (app: ConnectedAppResponse) => {
     const confirmed = await confirm({
-      title: `Disconnect ${app.app.name}?`,
-      message: `${app.app.name} loses access to your GAIA right away. To use it again, connect it from the app.`,
+      ...disconnectQuestion(app.app.name),
       confirmText: "Disconnect",
       variant: "destructive",
     });
@@ -50,7 +55,7 @@ export function ConnectedAppsList() {
   if (isLoading) {
     return (
       <div className="flex justify-center py-10">
-        <Spinner />
+        <MascotSpinner />
       </div>
     );
   }
@@ -78,14 +83,12 @@ export function ConnectedAppsList() {
 
   if (apps.length === 0) {
     return (
-      <div
-        className={surfaceVariants({
-          size: "lg",
-          className: "text-center text-sm text-ink-muted",
-        })}
-      >
-        No apps connected yet. Apps you connect show up here.
-      </div>
+      <EmptyState
+        pose="plug"
+        title="No apps connected yet"
+        description="Apps you let into GAIA show up here."
+        surface="card"
+      />
     );
   }
 

@@ -1,36 +1,40 @@
 import { FlashList } from "@shopify/flash-list";
-import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { SidebarLeft01Icon } from "@/components/icons";
+import { Wordmark } from "@/components/Wordmark";
 import { PlanNotice } from "@/features/billing/PlanNotice";
 import { usePlan } from "@/features/billing/usePlan";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import {
+  failureNote,
+  NOTES,
+  nothingCalled,
+} from "@/features/mascot/notes/notes";
 import type { UserProfile } from "@/lib/session";
 import { GlassIconButton } from "@/ui/GlassIconButton";
-import { colors, fonts } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 import { ConversationRow } from "./ConversationRow";
 import { ConversationSearch } from "./ConversationSearch";
 import { sidebarRows } from "./conversation-groups";
 import { ProfileMenu } from "./ProfileMenu";
 import { SectionRow } from "./SectionRow";
+import { SidebarLinks } from "./SidebarLinks";
 
 interface ChatSidebarProps {
   user: UserProfile;
   onSelectChat: (id: string) => void;
   onNewChat: () => void;
   onClose: () => void;
+  isOpen: boolean;
+  /** Starts a chat with a question for GAIA in it, ready to send. */
+  onAskGaia: (question: string) => void;
 }
 
 /** Every chat by name, newest first, with search above and the user and a new chat below. */
@@ -39,7 +43,10 @@ export function ChatSidebar({
   onSelectChat,
   onNewChat,
   onClose,
+  isOpen,
+  onAskGaia,
 }: ChatSidebarProps) {
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   const conversations = useConversationListStore(
     (state) => state.conversations,
@@ -63,15 +70,7 @@ export function ChatSidebar({
   return (
     <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
       <View style={styles.top}>
-        {query === null && (
-          <Image
-            source={require("@/assets/icons/gaia-wordmark.png")}
-            style={styles.wordmark}
-            contentFit="contain"
-            contentPosition="left"
-            accessibilityLabel="GAIA"
-          />
-        )}
+        {query === null && <Wordmark style={styles.wordmark} isLeft />}
         <ConversationSearch query={query} onChange={setQuery} />
         {query === null && (
           <GlassIconButton
@@ -82,6 +81,7 @@ export function ChatSidebar({
           />
         )}
       </View>
+      {query === null && <SidebarLinks />}
       <FlashList
         data={rows}
         extraData={activeId}
@@ -113,12 +113,15 @@ export function ChatSidebar({
           ) : (
             <ListNote
               isLoading={sync.isLoading || (sync.isRefused && plan.isLoading)}
-              hasFailed={sync.hasFailed}
-              isSearching={!!query}
+              error={sync.error}
+              search={query}
+              isAlive={isOpen}
               onRetry={() => {
                 if (sync.isRefused) void plan.refetch();
                 sync.refresh();
               }}
+              onNewChat={onNewChat}
+              onAskGaia={onAskGaia}
             />
           )
         }
@@ -137,7 +140,7 @@ export function ChatSidebar({
       >
         <LinearGradient
           pointerEvents="none"
-          colors={["rgba(17,17,17,0)", colors.bg]}
+          colors={[colors.bgClear, colors.bg]}
           locations={[0, 0.55]}
           style={StyleSheet.absoluteFill}
         />
@@ -155,30 +158,56 @@ export function ChatSidebar({
 
 interface ListNoteProps {
   isLoading: boolean;
-  hasFailed: boolean;
-  isSearching: boolean;
+  error: unknown;
+  search: string | null;
+  isAlive: boolean;
   onRetry: () => void;
+  onNewChat: () => void;
+  onAskGaia: (question: string) => void;
 }
 
 /** What stands where the chats would be. */
 function ListNote({
   isLoading,
-  hasFailed,
-  isSearching,
+  error,
+  search,
+  isAlive,
   onRetry,
+  onNewChat,
+  onAskGaia,
 }: ListNoteProps) {
-  if (isSearching) return <Text style={styles.note}>No chats found</Text>;
-  if (isLoading)
-    return <ActivityIndicator style={styles.note} color={colors.textMuted} />;
-  if (hasFailed)
+  const colors = useColors();
+  if (search?.trim())
     return (
-      <Pressable accessibilityRole="button" onPress={onRetry}>
-        <Text style={styles.note}>
-          Couldn't load your chats. Tap to try again.
-        </Text>
-      </Pressable>
+      <GaiaNote
+        testID="sidebar-nothing-found"
+        isAlive={isAlive}
+        {...nothingCalled(search, "Try fewer words, or ask me to look for it.")}
+        action={{
+          label: "Ask GAIA",
+          onPress: () => onAskGaia(`Find our chat about ${search.trim()}`),
+        }}
+      />
     );
-  return <Text style={styles.note}>Your chats will show up here</Text>;
+  if (isLoading)
+    return <ActivityIndicator style={styles.wait} color={colors.textMuted} />;
+  if (error)
+    return (
+      <GaiaNote
+        testID="sidebar-failed"
+        isAlive={isAlive}
+        {...failureNote(error)}
+        action={{ label: "Try again", onPress: onRetry }}
+      />
+    );
+  return (
+    <GaiaNote
+      testID="sidebar-no-chats"
+      isAlive={isAlive}
+      {...NOTES.noChats}
+      action={{ label: "New chat", onPress: onNewChat }}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
@@ -191,13 +220,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   wordmark: { flex: 1, height: 30 },
-  note: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 15,
-  },
+  wait: { paddingTop: 24 },
   plan: { paddingHorizontal: 12, paddingTop: 16 },
   bottom: {
     position: "absolute",

@@ -9,9 +9,7 @@ import type {
 export function GuideFaqSection({ faqs }: { readonly faqs: GuideFaq[] }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-        Common questions
-      </h2>
+      <h2 className="title-section mb-6">Common questions</h2>
       <FAQAccordion faqs={faqs} />
     </section>
   );
@@ -24,16 +22,15 @@ export function GuideRelatedLinks({
 }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
-        Keep reading
-      </h2>
+      <h2 className="title-section mb-6">Keep reading</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {links.map((link) => (
           <SiteLink
             key={link.href}
             href={link.href}
             className={surfaceVariants({
-              className: "group transition-colors hover:bg-card-hover",
+              className:
+                "rounded-4xl group transition-colors hover:bg-card-hover",
             })}
           >
             <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">

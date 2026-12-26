@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 /** The cards a loading grid stands in for: Pro, then Enterprise beside it. */
@@ -62,15 +63,10 @@ export function PricingCardsFallback({
   }
 
   return (
-    <div
-      className={surfaceVariants({
-        size: "lg",
-        className: "mx-auto w-full max-w-sm text-center",
-      })}
-    >
-      <p className="text-sm text-ink-muted">
-        No pricing plans available at the moment.
-      </p>
-    </div>
+    <EmptyState
+      pose="card"
+      title="Prices didn't load"
+      description="Reload the page, or come back in a minute."
+    />
   );
 }

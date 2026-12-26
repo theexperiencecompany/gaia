@@ -92,7 +92,10 @@ export function useFollowEnd<Row>(
     onScrollEndDrag: ({ nativeEvent: { velocity } }: ScrollEvent) => {
       if (Math.abs(velocity?.y ?? 0) < STILL) letGo();
     },
-    onMomentumScrollEnd: letGo,
+    // iOS reports our own jump to the end here too; answering that one would jump forever.
+    onMomentumScrollEnd: () => {
+      if (isTheirs.current) letGo();
+    },
     onContentSizeChange: followEnd,
   } satisfies ScrollViewProps;
 

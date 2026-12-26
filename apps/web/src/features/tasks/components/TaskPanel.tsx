@@ -210,7 +210,7 @@ export default function TaskPanel({
             <p className="text-sm text-ink-body">{offLabel(task)}</p>
             <GaiaButton
               size="sm"
-              variant="default-solid"
+              variant="default-soft"
               tone="ink"
               onPress={resume}
             >

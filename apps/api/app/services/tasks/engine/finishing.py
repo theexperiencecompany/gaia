@@ -205,10 +205,12 @@ async def _look_again_as_said(
 
 
 def _count_it(result: RunResult) -> None:
-    """Count how the run went; one the user stopped went as they wanted."""
-    if result.status == "skipped" or result.end_reason is RunEndReason.STOPPED:
+    """Count how the run went; one the user stopped is no failure."""
+    if result.status == "skipped":
         return
     outcome = ScheduledTaskOutcome.OK
+    if result.status == "stopped":
+        outcome = ScheduledTaskOutcome.STOPPED
     if result.end_reason is RunEndReason.INTERRUPTED:
         outcome = ScheduledTaskOutcome.REAPED
     elif result.status == "failed":

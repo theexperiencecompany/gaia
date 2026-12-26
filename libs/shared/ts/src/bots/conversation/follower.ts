@@ -835,23 +835,6 @@ export class ConversationFollower {
       : null;
   }
 
-  /**
-   * The platform message of the user message a reply quotes, which the reply names. An API
-   * from before it did sends no name: the message is then read off the screen, when held.
-   */
-  private quoteTarget(reply: ReplyItem): string | null {
-    if (!reply.quote) return null;
-    if (reply.quote_platform_message_id !== undefined)
-      return reply.quote_platform_message_id;
-    const { id } = reply.quote;
-    const found = this.view.items.find((item) => item.id === id);
-    if (found?.kind !== SCREEN_ITEM_KIND.USER) {
-      logger.info("reply_quote_unknown", { message_id: id });
-      return null;
-    }
-    return found.message.platform_message_id;
-  }
-
   private newDelivery(reply: ReplyItem): ReplyDelivery {
     const { platform, streaming } = this.options;
     const { partialReply } = this.start;
@@ -865,7 +848,7 @@ export class ConversationFollower {
     return new ReplyDelivery(
       { live: streaming, platform, render: PLATFORM_MARKDOWN[platform] },
       this.surface,
-      this.quoteTarget(reply),
+      reply.quote_platform_message_id ?? null,
       earlier,
       async (bubbles, openMessageIds) => {
         this.progress =

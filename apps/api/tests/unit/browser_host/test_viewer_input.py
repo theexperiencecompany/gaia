@@ -8,10 +8,12 @@ import pytest
 
 from app.browser_host.viewer_input import (
     VIEWER_MESSAGE,
+    AnswerMessage,
     DrawnMessage,
     MouseMessage,
     PendingInput,
     ViewerInput,
+    without_engine_paste,
 )
 
 pytestmark = pytest.mark.unit
@@ -19,7 +21,7 @@ pytestmark = pytest.mark.unit
 
 def _input(**message: Any) -> ViewerInput:
     read = VIEWER_MESSAGE.validate_python(message)
-    assert not isinstance(read, DrawnMessage)
+    assert not isinstance(read, DrawnMessage | AnswerMessage)
     return read
 
 
@@ -122,3 +124,40 @@ def test_the_engine_is_told_only_what_the_viewer_said() -> None:
 
     assert isinstance(wheel, MouseMessage)
     assert wheel.cdp_params() == {"type": "mouseWheel", "x": 1, "y": 2, "deltaY": 5}
+
+
+def test_a_middle_click_opens_a_new_tab_without_the_button_that_pastes() -> None:
+    click = {"type": "mouse", "x": 1, "y": 2, "clickCount": 1}
+    pressed = _input(**click, event="mousePressed", button="middle", buttons=4, modifiers=8)
+    released = _input(**click, event="mouseReleased", button="middle", buttons=0)
+
+    assert without_engine_paste(pressed) == _input(
+        **click, event="mousePressed", button="left", buttons=1, modifiers=10
+    )
+    assert without_engine_paste(released) == _input(
+        **click, event="mouseReleased", button="left", buttons=0, modifiers=2
+    )
+
+
+def test_a_middle_click_that_names_no_held_buttons_names_none_to_the_page() -> None:
+    bare = _input(type="mouse", event="mousePressed", x=1, y=2, button="middle")
+
+    page_takes = without_engine_paste(bare)
+
+    assert isinstance(page_takes, MouseMessage)
+    assert page_takes.cdp_params() == {
+        "type": "mousePressed",
+        "x": 1,
+        "y": 2,
+        "button": "left",
+        "modifiers": 2,
+    }
+
+
+def test_other_input_reaches_the_page_as_it_was_given() -> None:
+    left = _input(type="mouse", event="mousePressed", x=1, y=2, button="left", buttons=1)
+    copy = _input(type="key", event="keyDown", key="c", windowsVirtualKeyCode=67, modifiers=2)
+    bare = _input(type="key", event="keyDown", key="v")
+    typed = _input(type="text", text="v")
+
+    assert [without_engine_paste(m) for m in (left, copy, bare, typed)] == [left, copy, bare, typed]

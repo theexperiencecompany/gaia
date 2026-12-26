@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from app.constants.render import CHROMIUM_MAX_CONCURRENT_RENDERS
 from app.services.render import chromium as chromium_module
 
 
@@ -109,6 +110,10 @@ class FakeChromium:
 def chromium(monkeypatch: pytest.MonkeyPatch) -> FakeChromium:
     fake = FakeChromium()
     monkeypatch.setattr(chromium_module, "async_playwright", lambda: fake)
-    monkeypatch.setattr(chromium_module, "_chromium", chromium_module._ProcessChromium())
-    monkeypatch.setattr(chromium_module, "_slots", chromium_module._RenderSlots())
+    monkeypatch.setattr(
+        chromium_module, "_chromium", chromium_module._ProcessChromium(chromium_module._provider)
+    )
+    monkeypatch.setattr(
+        chromium_module, "_slots", chromium_module._RenderSlots(CHROMIUM_MAX_CONCURRENT_RENDERS)
+    )
     return fake

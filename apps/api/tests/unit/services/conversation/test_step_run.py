@@ -272,14 +272,17 @@ async def test_a_message_waiting_when_the_answer_settles_never_waits_for_suggest
 
 
 @pytest.mark.regression
-async def test_a_stop_while_suggestions_are_made_ends_them_and_keeps_the_answer() -> None:
+@pytest.mark.parametrize("covers", [None, 1], ids=["everything", "only the message answered"])
+async def test_a_stop_while_suggestions_are_made_ends_them_and_keeps_the_answer(
+    covers: int | None,
+) -> None:
     rt = Runtime()
     suggested: list[bool] = []
     rt.runner.script(
         [
             text("one"),
             Answered(Replied("one")),
-            Pause((arrive(rt, stop("s")),)),
+            Pause((arrive(rt, stop("s", covers)),)),
             Do(note(suggested)),
             Finished(Replied("one", follow_up_actions=("Book it",))),
         ]

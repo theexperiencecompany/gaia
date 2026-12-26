@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import os
 from pathlib import Path
@@ -30,6 +30,7 @@ from .providers import (
 from .report import write_report
 from .scorers import judge_env
 from .types import GATE_PASS_THRESHOLD, Case, CaseRun, CaseTrace, PriceBook, ProviderError
+from .wire_meter import WireMeter, summarize
 
 RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 
@@ -93,6 +94,7 @@ class RunOptions:
     from_case: str | None = None
     only: list[str] | None = None
     only_failed: bool = False
+    repeat: int = 1
     providers: list[str] | None = None
     exclude: list[str] | None = None
     max_usd: float | None = None
@@ -141,6 +143,8 @@ def select_cases(cases: list[Case], opts: RunOptions, journal: RunJournal) -> li
             raise SystemExit(f"--only: no such case id(s): {', '.join(unknown)}")
     if opts.from_case:
         cases = [c for c in cases if c.id >= opts.from_case]
+    repeats = (replace(c, id=f"{c.id}#{n}") for n in range(2, opts.repeat + 1) for c in cases)
+    cases = [*cases, *repeats]
 
     # Journal-based selection is ONE decision, not a chain of filters: running
     # --only-failed after --resume already removed finished cases silently
@@ -228,6 +232,8 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
     tracker = EvalCostTracker(cfg.providers, opts.max_usd or cfg.default_max_usd)
 
     healthy = _healthy_providers(cfg, order)
+    wire = WireMeter()
+    wire.install()
 
     cases = select_cases(suite.load_cases(cfg), opts, journal)
 
@@ -252,6 +258,7 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
         """Journal a finished case and mirror it into Opik, including failures — exactly the cases worth looking at in the UI."""
         source = _attribute_tokens(run, tracker, case.id)
         record = _record(case, run, scores, status, error, source)
+        record["wire"] = summarize(wire.of_case(case.id), cfg.wire_prices)
         journal.append(record)
         run_records.append(record)
         # The live sink serializes/compresses every transcript on SDK background

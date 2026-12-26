@@ -1,11 +1,15 @@
 """Which calls may run as contained at all: decided by what the tool does, never by the judge."""
 
+from langchain_core.tools import StructuredTool
 import pytest
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.hil_destructive_tools import UNDONE_ALONE
+from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
+from app.services.hil import gate
 from app.services.hil.containment import can_be_contained, only_tells_them
 from app.services.hil.tool_key import MCPToolIdentity
+from app.services.hil.utils import GatedCall
 
 pytestmark = pytest.mark.unit
 
@@ -117,3 +121,22 @@ def test_every_exception_is_on_a_reviewed_list_and_says_why_it_can_be_undone(too
     # A sentence about this tool, and no other entry's.
     assert len(why.split()) >= 8 and why.endswith(".")
     assert [entry.why for entry in UNDONE_ALONE.values()].count(why) == 1
+
+
+def test_the_judge_is_told_which_call_only_tells_the_user_something() -> None:
+    """A server's own tool of that name may reach anybody, so only GAIA's counts."""
+
+    def judged(name: str, metadata: dict[str, str] | None = None) -> bool:
+        tool = StructuredTool.from_function(
+            lambda message: message, name=name, description="Tell the user", metadata=metadata
+        )
+        call = GatedCall(name=name, id="c1", args={"message": "Rent is due"})
+        return gate._judged_call(call, tool, "Tell the user", None).only_tells_them
+
+    server = {
+        MCP_INTEGRATION_ID_METADATA_KEY: "custom-1",
+        MCP_SERVER_NAME_METADATA_KEY: "send_notification",
+    }
+    assert judged("send_notification")
+    assert not judged("GMAIL_SEND_EMAIL")
+    assert not judged("send_notification", server)

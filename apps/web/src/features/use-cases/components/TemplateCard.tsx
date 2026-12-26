@@ -84,7 +84,6 @@ export default function TemplateCard({
         )}
         <GaiaButton
           size="sm"
-          shape="md"
           variant="primary"
           className="relative z-2 font-medium"
           isPending={isCopying}

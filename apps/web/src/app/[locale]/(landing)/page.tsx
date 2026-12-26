@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 
 import LandingPageClient from "@/app/[locale]/(landing)/client";
 import JsonLd from "@/components/seo/JsonLd";
-import { getLatestRelease } from "@/features/landing/utils/getLatestRelease";
 import { templateIconElements } from "@/features/use-cases/icons/renderTemplateIcons";
 import { TemplateIconElementsProvider } from "@/features/use-cases/icons/TemplateIconElements";
 import { getFeaturedTemplatesServer } from "@/features/use-cases/lib/serverTemplatesApi";
@@ -53,7 +52,6 @@ async function getTemplatesForIcons() {
 }
 
 export default async function LandingPage() {
-  const latestRelease = getLatestRelease();
   const webPageSchema = generateWebPageSchema(
     siteConfig.name,
     siteConfig.description,
@@ -82,7 +80,7 @@ export default async function LandingPage() {
         ]}
       />
       <TemplateIconElementsProvider icons={templateIconElements(templates)}>
-        <LandingPageClient latestRelease={latestRelease} />
+        <LandingPageClient />
       </TemplateIconElementsProvider>
     </>
   );

@@ -24,8 +24,7 @@ export function StepButton({
     <GaiaButton
       isIconOnly
       size={size}
-      shape="pill"
-      variant={size === "sm" ? "quiet" : "default-solid"}
+      variant={size === "sm" ? "quiet" : "default-soft"}
       aria-label={label}
       isDisabled={!onStep}
       onPress={onStep}

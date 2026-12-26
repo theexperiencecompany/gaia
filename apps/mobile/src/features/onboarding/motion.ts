@@ -4,6 +4,7 @@ import {
   type EntryExitAnimationFunction,
   type LayoutAnimationFunction,
   useReducedMotion,
+  withDelay,
   withSpring,
   withTiming,
 } from "react-native-reanimated";
@@ -59,6 +60,28 @@ export function appears({ isStill, travel, fade }: Motion): Animation {
       animations: {
         opacity: withTiming(1, fade),
         transform: [{ translateY: withSpring(0, travel) }],
+      },
+    };
+  };
+}
+
+/** Between one thing arriving and the next. */
+const STAGGER_MS = 32;
+
+/** Rises into its place in turn: the nth of a few that arrive together. */
+export function arrives(
+  { isStill, slowness, travel, fade }: Motion,
+  nth: number,
+): Animation {
+  if (isStill) return undefined;
+  const wait = nth * STAGGER_MS * slowness;
+  return () => {
+    "worklet";
+    return {
+      initialValues: { opacity: 0, transform: [{ translateY: RISE }] },
+      animations: {
+        opacity: withDelay(wait, withTiming(1, fade)),
+        transform: [{ translateY: withDelay(wait, withSpring(0, travel)) }],
       },
     };
   };

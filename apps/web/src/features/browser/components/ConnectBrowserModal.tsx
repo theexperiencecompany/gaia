@@ -194,7 +194,7 @@ function ConnectBrowserBody({ onClose }: Readonly<{ onClose: () => void }>) {
       <Modal.Header>
         <Modal.Heading>Import browser logins</Modal.Heading>
       </Modal.Header>
-      <Modal.Body className="gap-3">
+      <Modal.Body className="flex flex-col gap-3">
         <Surface label="Run in Terminal">
           <Tabs
             className={shapeVariants({ shape: "pill" })}

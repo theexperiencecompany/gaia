@@ -3,6 +3,7 @@ import type { FeatureData } from "../featuresData";
 export const INTEGRATIONS_FEATURES: FeatureData[] = [
   {
     slug: "integrations",
+    pose: "plug",
     category: "Integrations",
     icon: "ConnectIcon",
     title: "Integrations",
@@ -95,6 +96,7 @@ export const INTEGRATIONS_FEATURES: FeatureData[] = [
   },
   {
     slug: "marketplace",
+    pose: "plug",
     category: "Integrations",
     icon: "Store01Icon",
     title: "Integration Marketplace",
@@ -187,6 +189,7 @@ export const INTEGRATIONS_FEATURES: FeatureData[] = [
   },
   {
     slug: "mcp-support",
+    pose: "dev",
     category: "Integrations",
     icon: "ServerIcon",
     title: "MCP Support",
@@ -279,6 +282,7 @@ export const INTEGRATIONS_FEATURES: FeatureData[] = [
   },
   {
     slug: "custom-integrations",
+    pose: "coder",
     category: "Integrations",
     icon: "PlusSignIcon",
     title: "Custom Integrations",
@@ -371,6 +375,7 @@ export const INTEGRATIONS_FEATURES: FeatureData[] = [
   },
   {
     slug: "contacts",
+    pose: "chats",
     category: "Integrations",
     icon: "UserCircleIcon",
     title: "Contacts",
@@ -463,6 +468,7 @@ export const INTEGRATIONS_FEATURES: FeatureData[] = [
   },
   {
     slug: "subagents",
+    pose: "team",
     category: "Integrations",
     icon: "BotIcon",
     title: "Specialized Agents",

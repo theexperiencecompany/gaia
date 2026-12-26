@@ -18,7 +18,7 @@ export default function Sidebar() {
   // Determine which sidebar to show based on the current route
   if (pathname.startsWith("/settings"))
     return (
-      <Suspense fallback={<SuspenseLoader />}>
+      <Suspense fallback={<SuspenseLoader size="inline" />}>
         <SettingsSidebar />
       </Suspense>
     );
@@ -39,8 +39,7 @@ export default function Sidebar() {
       <div className="flex w-full justify-center">
         <Tooltip>
           <LinkButton
-            variant="accent-soft"
-            tone="accent"
+            variant="nav-accent"
             href="/c"
             onClick={prepareNewChat}
             size="sm"

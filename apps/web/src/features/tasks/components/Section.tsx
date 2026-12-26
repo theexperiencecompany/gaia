@@ -26,7 +26,6 @@ export function Section({
             slot="trigger"
             size="sm"
             variant="row"
-            shape="md"
             tone="muted"
             hoverTone="ink"
             inset="tight"

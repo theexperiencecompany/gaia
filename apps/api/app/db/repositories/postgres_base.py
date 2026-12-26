@@ -386,9 +386,11 @@ class PostgresRepository(_PostgresBase[TDoc, TUpdate], abstract=True):
     """Global (non-user-scoped) repository. Every operation is keyed by identity alone."""
 
     async def get(self, doc_id: str) -> TDoc | None:
+        """Return the document with this id; None when there is none."""
         return await self._read_entity(doc_id, None)
 
     async def update(self, doc_id: str, update: TUpdate) -> TDoc | None:
+        """Set the named fields and return the document as stored; None when there is none."""
         return await self._apply_update(doc_id, update)
 
     async def upsert(self, doc_id: str, update: TUpdate) -> None:
@@ -407,9 +409,11 @@ class PostgresRepository(_PostgresBase[TDoc, TUpdate], abstract=True):
         await self._rowcount(statement)
 
     async def delete(self, doc_id: str) -> bool:
+        """Remove the document; False when there was none."""
         return await self._remove(doc_id)
 
     async def count(self) -> int:
+        """Count every row of the table."""
         return await self._count()
 
 
@@ -417,6 +421,7 @@ class UserScopedPostgresRepository(_PostgresBase[TUserDoc, TUpdate], abstract=Tr
     """User-scoped repository; every statement pins user_id, so cross-user access returns None/False."""
 
     async def get(self, doc_id: str, *, user_id: str) -> TUserDoc | None:
+        """Return the user's document with this id; None when it is not theirs or not there."""
         return await self._read_entity(doc_id, user_id)
 
     @override
@@ -430,9 +435,11 @@ class UserScopedPostgresRepository(_PostgresBase[TUserDoc, TUpdate], abstract=Tr
         return await super()._read_entity(doc_id, owner)
 
     async def update(self, doc_id: str, *, user_id: str, update: TUpdate) -> TUserDoc | None:
+        """Set the named fields on the user's document; None when it is not theirs or not there."""
         return await self._apply_update(doc_id, update, self._owned_by(user_id))
 
     async def delete(self, doc_id: str, *, user_id: str) -> bool:
+        """Remove the user's document; False when it is not theirs or not there."""
         return await self._remove(doc_id, self._owned_by(user_id))
 
     async def list_for_user(
@@ -443,9 +450,11 @@ class UserScopedPostgresRepository(_PostgresBase[TUserDoc, TUpdate], abstract=Tr
         limit: int = 0,
         skip: int = 0,
     ) -> list[TUserDoc]:
+        """Return the user's documents, all of them unless a limit is named."""
         return await self._find(self._owned_by(user_id), sort=sort or (), limit=limit, skip=skip)
 
     async def count_for_user(self, user_id: str) -> int:
+        """Count the user's documents."""
         return await self._count(self._owned_by(user_id))
 
     async def page_after(

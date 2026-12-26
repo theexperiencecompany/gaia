@@ -3,11 +3,11 @@ import { cn } from "@/lib/utils";
 import { Box, Text } from "./elements";
 
 const CHIP_COLORS = {
-  default: "bg-zinc-700/40 text-zinc-200",
-  accent: "bg-accent/20 text-[#66aaf9]",
-  success: "bg-success/20 text-success",
-  warning: "bg-warning/20 text-warning",
-  danger: "bg-danger/20 text-[#f54180]",
+  default: "bg-tint text-ink-body",
+  accent: "bg-accent-soft text-accent",
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  danger: "bg-danger-soft text-danger",
 } as const;
 
 interface ChipProps {
@@ -42,7 +42,7 @@ export const Chip = Object.assign(ChipRoot, { Label: Text });
 
 const CHIP_HUES = {
   secondary: "bg-secondary/20 text-secondary",
-  brand: "bg-accent/20 text-accent",
+  brand: "bg-accent-soft text-accent",
 } as const;
 
 export const chipVariants = ({ hue }: { hue: keyof typeof CHIP_HUES }) =>
