@@ -490,6 +490,7 @@
 @source "../../../features/auth/components/LoginView.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SelfhostLogin.tsx";
+@source "../../../features/auth/components/SelfhostSignup.tsx";
 @source "../../../features/auth/components/SignInCard.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
 @source "../../../features/auth/components/StillCard.tsx";
@@ -762,7 +763,6 @@
 @source "../../[locale]/(landing)/privacy/page.tsx";
 @source "../../[locale]/(landing)/product-managers/ProductManagerClient.tsx";
 @source "../../[locale]/(landing)/sales-professionals/SalesClient.tsx";
-@source "../../[locale]/(landing)/signup/page.tsx";
 @source "../../[locale]/(landing)/software-developers/SoftwareDevClient.tsx";
 @source "../../[locale]/(landing)/terms/page.tsx";
 @source "../../[locale]/(landing)/thanks/page.tsx";
@@ -775,6 +775,7 @@
 @source "../../[locale]/(sign-in)/desktop-login/page.tsx";
 @source "../../[locale]/(sign-in)/login/loading.tsx";
 @source "../../[locale]/(sign-in)/login/page.tsx";
+@source "../../[locale]/(sign-in)/signup/page.tsx";
 @source "../../[locale]/(unindexed)/payment/loading.tsx";
 @source "../../../features/artifacts/openui/components/barLayout.ts";
 @source "../../../features/artifacts/openui/components/BarsView.tsx";
