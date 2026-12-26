@@ -88,8 +88,9 @@ export class LivePage {
       options.touch,
       options.send,
     );
+    // The page's own colours, whatever this device's: a dark mode laid over it would turn only its fields.
     this.root.style.cssText =
-      "position:absolute;top:0;left:0;transform-origin:0 0;overflow:hidden;visibility:hidden";
+      "color-scheme:only light;position:absolute;top:0;left:0;transform-origin:0 0;overflow:hidden;visibility:hidden";
     this.scroller.dataset.live = "page";
     this.scroller.setAttribute("aria-label", "Live browser page");
     this.scroller.style.cssText =

@@ -52,8 +52,11 @@ export const TOUCH_SCREEN_QUERY = "(pointer: coarse)";
  * BROWSER_FIT_MAX_PX in apps/api/app/constants/browser.py. */
 export const LIVE_FIT_MAX_PX = 1600;
 
-/** A press on a link that has opened nothing in this long never will. */
-export const LIVE_LOADING_GIVES_UP_MS = 8000;
+/** A press on a link whose page has not begun to leave in this long only did something on it. */
+export const LIVE_PRESS_LEAVES_MS = 1500;
+
+/** A page that began to leave and drew nothing in this long is not going to: a download, say. */
+export const LIVE_LOADING_GIVES_UP_MS = 15_000;
 
 /** The size GAIA's own pages have. Mirrors BROWSER_VIEWPORT_WIDTH and _HEIGHT there. */
 export const LIVE_PAGE_SIZE = { width: 1280, height: 800 };

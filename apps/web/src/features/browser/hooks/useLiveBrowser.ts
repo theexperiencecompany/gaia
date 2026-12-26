@@ -82,7 +82,7 @@ export function useLiveBrowser(
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
 
-  const { page, stageRef, shown, loading, load, sizeFor } = useLivePage({
+  const { page, stageRef, shown, loading, leaving, sizeFor } = useLivePage({
     send,
     driven: interactive && !!socketUrl,
   });
@@ -217,7 +217,7 @@ export function useLiveBrowser(
           setTab({ url: msg.url, title: msg.title, favicon: msg.favicon });
           break;
         case "leaving":
-          load(true);
+          leaving();
           break;
         case "cursor":
           onCursor(msg);
@@ -242,7 +242,7 @@ export function useLiveBrowser(
       ws.close();
       if (wsRef.current === ws) wsRef.current = null;
     };
-  }, [dial, page, send, load]);
+  }, [dial, page, send, leaving]);
 
   return {
     stageRef,

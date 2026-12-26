@@ -3,6 +3,7 @@ import type { BrowserLiveInputMessage } from "@/types/features/browserTaskTypes"
 import {
   LIVE_FIT_MAX_PX,
   LIVE_LOADING_GIVES_UP_MS,
+  LIVE_PRESS_LEAVES_MS,
   TOUCH_SCREEN_QUERY,
 } from "../constants";
 import { LivePage } from "../live/LivePage";
@@ -35,17 +36,20 @@ export function useLivePage({
   const fit = useRef<Fit>({ width: 0, height: 0, most: 1 });
   const givesUp = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const load = useCallback((on: boolean) => {
+  /** Show that the next page is on its way, for this long at most. */
+  const loadFor = useCallback((ms: number) => {
     clearTimeout(givesUp.current);
-    setLoading(on);
-    // A press that opened nothing after all: a link its page handled itself.
-    if (on) {
-      givesUp.current = setTimeout(
-        () => setLoading(false),
-        LIVE_LOADING_GIVES_UP_MS,
-      );
-    }
+    setLoading(true);
+    givesUp.current = setTimeout(() => setLoading(false), ms);
   }, []);
+  const loaded = useCallback(() => {
+    clearTimeout(givesUp.current);
+    setLoading(false);
+  }, []);
+  const leaving = useCallback(
+    () => loadFor(LIVE_LOADING_GIVES_UP_MS),
+    [loadFor],
+  );
 
   const lay = useCallback(() => {
     const { width, height, most } = fit.current;
@@ -69,8 +73,8 @@ export function useLivePage({
         layRef.current();
         setShown(true);
       },
-      onOpening: () => load(true),
-      onOpened: () => load(false),
+      onOpening: () => loadFor(LIVE_PRESS_LEAVES_MS),
+      onOpened: loaded,
     });
     setPage(live);
     return () => {
@@ -79,7 +83,7 @@ export function useLivePage({
       setPage(null);
       setShown(false);
     };
-  }, [send, load]);
+  }, [send, loadFor, loaded]);
 
   useEffect(() => page?.setDriven(driven), [page, driven]);
 
@@ -104,5 +108,5 @@ export function useLivePage({
     };
   }, []);
 
-  return { page, stageRef, shown, loading, load, sizeFor };
+  return { page, stageRef, shown, loading, leaving, sizeFor };
 }
