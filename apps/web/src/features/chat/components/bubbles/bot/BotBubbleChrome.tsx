@@ -7,7 +7,7 @@
 import { formatMessageTime } from "@shared/utils";
 import * as m from "motion/react-m";
 import Image from "next/image";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import ChatBubble_Actions from "@/features/chat/components/bubbles/actions/ChatBubble_Actions";
 import ChatBubble_Actions_Image from "@/features/chat/components/bubbles/actions/ChatBubble_Actions_Image";
 import {
@@ -56,6 +56,8 @@ type FooterProps = Pick<
   | "isRetrying"
 > & {
   actionsRef: RefObject<HTMLDivElement | null>;
+  /** The ways to answer the message, right under it. */
+  answers?: ReactNode;
   loading: boolean;
   disableActions: boolean;
 };
@@ -63,6 +65,7 @@ type FooterProps = Pick<
 /** Follow-up chips, the timestamp and the hover-revealed actions row. */
 export function BotBubbleFooter({
   actionsRef,
+  answers,
   loading,
   disableActions,
   follow_up_actions,
@@ -80,6 +83,7 @@ export function BotBubbleFooter({
   else if (loading) rowClass = "opacity-0!";
   return (
     <div className="ml-10.75 flex flex-col">
+      {answers && <div className="pt-2">{answers}</div>}
       {hasFollowUps && (
         <FollowUpActions actions={follow_up_actions} loading={loading} />
       )}

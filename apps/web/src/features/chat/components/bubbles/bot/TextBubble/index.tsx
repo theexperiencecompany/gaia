@@ -309,6 +309,7 @@ export default function TextBubble({
   text,
   bubbles = NO_BUBBLES,
   timeline,
+  cards = timeline?.cards ?? [],
   disclaimer,
   isConvoSystemGenerated,
   systemPurpose,
@@ -329,7 +330,6 @@ export default function TextBubble({
   // The server's timeline: the tool thread in emission order, then the cards
   // that render on their own, each under a key stable across the stream.
   const steps = timeline?.steps ?? [];
-  const cards = timeline?.cards ?? [];
 
   // Dev-only: record what this bubble did with each card of the timeline.
   useToolRenderAudit(message_id, timeline);

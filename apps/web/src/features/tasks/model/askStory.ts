@@ -50,7 +50,11 @@ function toldIn({ did, text }: AskStep): { line: string; more?: string } {
  * What led to an ask, and where GAIA stands now. The last thing GAIA told you is what it says now
  * when it added nothing since, so its part is never an empty name.
  */
-export function storyOf(task: AskingTask): {
+export function storyOf(
+  task: AskingTask,
+  /** What GAIA wrote in the chat as it asked, which mostly says again what the card does. */
+  told?: string,
+): {
   before: AskStep[];
   now: GaiaPart;
 } {
@@ -63,8 +67,9 @@ export function storyOf(task: AskingTask): {
   if (because)
     return {
       before: story,
-      now: { line: because, did, note: said, found: shown },
+      now: { line: because, did, note: said, found: shown, more: told },
     };
+  if (told) return { before: story, now: { did, found: shown, more: told } };
   if (said) return { before: story, now: { line: said, did } };
   const last = story.at(-1);
   if (last?.by !== "gaia") return { before: story, now: { did, found: shown } };

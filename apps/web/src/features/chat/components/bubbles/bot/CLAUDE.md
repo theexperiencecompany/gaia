@@ -48,6 +48,7 @@ Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-card p-4`, 
 
 ## Gotchas
 
+- **In a task's chat, what GAIA asks is the task's own ask card** (`AskCard`, from `features/tasks`), not the approval cards or a text bubble. `chatAsksOf` (`features/tasks/model/chatAsks.ts`) decides from the chat's log where each card stands, which rows it makes needless and what is left of it once answered. Ordinary chats keep `ApprovalGroupCard`.
 - **Tool cards and OpenUI render outside the bubble, never inside.** `imessage-from-them` background is `card`, the same as a card's outer container, so a card placed inside the bubble is invisible. The mixed-part branch in `TextBubble` exists solely to lift openui segments out of the bubble. Cards are always siblings of bubbles, not children.
 - **A tool with no entry in `CARD_RENDERERS`** silently renders nothing. If a card does not appear, look there first.
 - **Card classes are read twice.** The web compiles them as they are; the phone splits them into box and text styles (`cards/native-classes.ts`). A class that only means something to a browser (`sticky`, a CSS mask) does nothing on the phone, so do not let a card depend on one.

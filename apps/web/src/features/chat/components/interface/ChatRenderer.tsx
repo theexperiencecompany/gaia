@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  DISPLAY_STATE,
   layOutRows,
   rowId,
   rowKind,
@@ -35,9 +36,17 @@ import {
   type LiveConversation,
   useLiveConversation,
 } from "@/features/chat/live/liveConversationStore";
-import { useActiveLiveLoading } from "@/features/chat/live/useLiveChat";
+import {
+  useActiveLiveLoading,
+  useConversationDisplay,
+} from "@/features/chat/live/useLiveChat";
+import { ChatAskCard } from "@/features/tasks/components/asks/ChatAskCard";
+import { useChatAsks } from "@/features/tasks/hooks/useChatAsks";
+import { LAST_ASK_ID } from "@/features/tasks/model/chatAsks";
+import type { ChatAsk } from "@/features/tasks/model/chatAsks.types";
 import { useChatStore } from "@/stores/chatStore";
 import type { SetImageDataType } from "@/types/features/chatBubbleTypes";
+import { AskPlace } from "./rows/AskPlace";
 import { DayDivider } from "./rows/DayDivider";
 import { GaiaRow } from "./rows/GaiaRow";
 import type { ChatRow, RowActions, RowLayout } from "./rows/rows";
@@ -113,11 +122,13 @@ function CompactReveal({
 /** The row's bubble, chosen by what the server's item is. */
 function RowBubble({
   row,
+  ask,
   sends,
   actions,
   layout,
 }: Readonly<{
   row: ChatRow;
+  ask?: ChatAsk;
   sends: Sends;
   actions: RowActions;
   layout: RowLayout;
@@ -134,6 +145,7 @@ function RowBubble({
           <GaiaRow
             item={item}
             draft={row.draft}
+            ask={ask}
             actions={actions}
             layout={layout}
           />
@@ -202,6 +214,8 @@ function rowInputs(row: ChatRow): readonly unknown[] {
 
 interface ChatRowItemProps {
   row: ChatRow;
+  /** What GAIA asked with it, in a task's chat. */
+  ask?: ChatAsk;
   sends: Sends;
   actions: RowActions;
   isGroupedWithNext: boolean;
@@ -217,6 +231,7 @@ function sameRowItem(a: ChatRowItemProps, b: ChatRowItemProps): boolean {
     a.row.kind === b.row.kind &&
     before.every((input, at) => Object.is(input, after[at])) &&
     (a.row.kind !== "pending" || a.sends === b.sends) &&
+    a.ask === b.ask &&
     a.actions === b.actions &&
     a.isGroupedWithNext === b.isGroupedWithNext &&
     a.isGroupedWithPrev === b.isGroupedWithPrev &&
@@ -233,6 +248,7 @@ function sameRowItem(a: ChatRowItemProps, b: ChatRowItemProps): boolean {
  */
 const ChatRowItem = memo(function ChatRowItem({
   row,
+  ask,
   sends,
   actions,
   isGroupedWithNext,
@@ -249,6 +265,7 @@ const ChatRowItem = memo(function ChatRowItem({
     >
       <RowBubble
         row={row}
+        ask={ask}
         sends={sends}
         actions={actions}
         layout={{
@@ -275,12 +292,18 @@ export default function ChatRenderer({
   const activeConversationId = useChatStore(
     (state) => state.activeConversationId,
   );
+  const asks = useChatAsks(activeConversationId);
+  const isTaskChat = asks !== undefined;
   const { sends } = useLiveConversation(activeConversationId);
   const [openGeneratedImage, setOpenGeneratedImage] = useState<boolean>(false);
   // The open conversation's loading row, from its server state (plus voice/upload loading).
   // It moves with the rows' deferred snapshot (GaiaRow), so it never hides before what it stood in for shows.
   const live = useActiveLiveLoading();
-  const isLoading = useDeferredValue(live.isLoading);
+  // A card that asks for your yes says by itself that GAIA waits.
+  const isAsking =
+    useConversationDisplay(activeConversationId) ===
+      DISPLAY_STATE.AWAITING_APPROVAL && isTaskChat;
+  const isLoading = useDeferredValue(live.isLoading && !isAsking);
   const loadingText = useDeferredValue(live.loadingText);
   const progress = useDeferredValue(live.progress);
   const { id: convoIdParam } = useParams<{ id: string }>();
@@ -327,8 +350,9 @@ export default function ChatRenderer({
       isRetrying,
       isConvoSystemGenerated: isSystemGenerated,
       systemPurpose,
+      isTaskChat,
     }),
-    [isSystemGenerated, systemPurpose, handleRetry, isRetrying],
+    [isSystemGenerated, systemPurpose, isTaskChat, handleRetry, isRetrying],
   );
 
   const alwaysShowsGaia =
@@ -336,12 +360,11 @@ export default function ChatRenderer({
   // The popup names no days, so its rows group as they always did.
   const shownRows = useMemo(
     () =>
-      layOutRows(rows, {
-        now: new Date(),
-        alwaysShowsGaia,
-        namesDays: !compact,
-      }),
-    [rows, alwaysShowsGaia, compact],
+      layOutRows(
+        rows.filter((row) => !asks?.hidden.has(rowId(row))),
+        { now: new Date(), alwaysShowsGaia, namesDays: !compact },
+      ),
+    [rows, asks, alwaysShowsGaia, compact],
   );
 
   // Scroll to (and highlight) a deep-linked message once it exists.
@@ -395,6 +418,7 @@ export default function ChatRenderer({
             {day && <DayDivider at={day} />}
             <ChatRowItem
               row={row}
+              ask={asks?.byRow.get(id)}
               sends={sends}
               actions={actions}
               {...grouped}
@@ -404,6 +428,13 @@ export default function ChatRenderer({
           </MessageScrollerItem>
         );
       })}
+      {asks?.last && (
+        <MessageScrollerItem messageId={LAST_ASK_ID}>
+          <AskPlace isCompact={compact}>
+            <ChatAskCard ask={asks.last} />
+          </AskPlace>
+        </MessageScrollerItem>
+      )}
       {isLoading && (
         <AnimatePresence>
           <LoadingIndicator

@@ -18,6 +18,8 @@ export interface RowActions {
   isRetrying: boolean;
   isConvoSystemGenerated: boolean;
   systemPurpose?: SystemPurpose;
+  /** What GAIA asks here is a card of the task the chat belongs to. */
+  isTaskChat: boolean;
 }
 
 /** Where the row sits among its neighbours, and whether it is the turn still running. */
