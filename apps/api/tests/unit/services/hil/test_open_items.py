@@ -22,7 +22,7 @@ from app.constants.hil import (
 from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.db.repositories.approval_ledger import approval_ledger_repository
-from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, UserMessage
+from app.models.conversation_log_models import ApprovalRequested, Entry, Notice, Reply, UserMessage
 from app.models.hil_models import ApprovalDescription, ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
 from app.services.conversation.ports import PlainReplyAnswer
@@ -683,6 +683,21 @@ class TestTheAiAnswer:
             )
 
         assert (answered.outcome, answered.summary) == (AnswerOutcome.UNSURE, "Which calendar?")
+        seams.resume.assert_not_awaited()
+
+    async def test_not_sure_about_an_older_question_leaves_it_alone_instead_of_asking(
+        self, seams: Seams
+    ) -> None:
+        """Regression: "yes" to a draft was met with "did you mean" an older question, three messages for one send."""
+        seams.sent.return_value = [_question()]
+        said = _said(
+            "yes send it",
+            _notice(),
+            Reply(id="r9", reply_id="r9", attempt_id="a9", text="Here's the draft. Send it?"),
+        )
+        with _waiting(), pytest.raises(OpenItemRefusedError, match="isn't what they answered"):
+            await answer_open_item(USER, CHAT, Q1, _answer("yes send it", sure=False), said)
+
         seams.resume.assert_not_awaited()
 
     async def test_a_question_answered_elsewhere_meanwhile_reports_nothing_changed(
