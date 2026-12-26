@@ -225,7 +225,7 @@ async def update_reminder_endpoint(
 
         return ReminderResponse.model_validate(updated_reminder)
 
-    except HTTPException:
+    except (HTTPException, AppError):
         raise  # let a deliberate 404/4xx from the service through, not masked as 500
     except Exception as e:
         log.error(

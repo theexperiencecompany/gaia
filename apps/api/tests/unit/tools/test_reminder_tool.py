@@ -10,6 +10,7 @@ from app.agents.tools.reminder_tool import update_reminder_tool
 from app.constants.log_tags import LogTag
 from app.constants.reminders import REMINDER_ALREADY_EXISTS_RESULT
 from app.models.reminder_models import ReminderCreation, ReminderStatus, StaticReminderPayload
+from app.utils.errors import ReminderRingsTwiceError
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -348,6 +349,19 @@ class TestUpdateReminderTool:
 
         assert "has passed" in result["error"]
         mock_scheduler.update_reminder.assert_not_called()
+
+    @patch(f"{MODULE}.reminder_scheduler")
+    async def test_a_move_that_would_ring_twice_says_what_to_do_instead(
+        self, mock_scheduler: MagicMock
+    ) -> None:
+        refused = ReminderRingsTwiceError(message="Not moved: it repeats", fix="Send repeat alone.")
+        mock_scheduler.update_reminder = AsyncMock(side_effect=refused)
+
+        result = await tool_coroutine(update_reminder_tool)(
+            config=_cfg(), reminder_id="rem-1", scheduled_at="2099-01-02 08:00:00"
+        )
+
+        assert result == {"error": "Not moved: it repeats. Send repeat alone."}
 
     @patch(f"{MODULE}.reminder_scheduler")
     async def test_an_end_date_without_an_offset_is_home_time(

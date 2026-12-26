@@ -28,6 +28,7 @@ from app.templates.docstrings.reminder_tool_docs import (
     SEARCH_REMINDERS,
     UPDATE_REMINDER,
 )
+from app.utils.errors import ReminderRingsTwiceError
 from app.utils.schedule import InvalidScheduleError, validate_recurring_schedule
 from shared.py.wide_events import log
 
@@ -270,6 +271,8 @@ async def update_reminder_tool(
     except InvalidScheduleError as e:
         log.warning(f"{LogTag.TOOL} Reminder schedule refused", schedule_rejection=e.reason.value)
         return e.as_tool_error()
+    except ReminderRingsTwiceError as e:
+        return {"error": f"{e.message}. {e.fix}"}
     except Exception as e:
         log.exception(f"{LogTag.TOOL} Exception occurred while updating reminder")
         return {"error": str(e)}

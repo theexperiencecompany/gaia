@@ -32,7 +32,7 @@ from app.models.scheduler_models import (
     TaskRearm,
 )
 from app.services.reminder_service import ReminderScheduler
-from app.utils.errors import ReminderNotArmedError
+from app.utils.errors import ReminderNotArmedError, ReminderRingsTwiceError
 from app.utils.schedule import InvalidScheduleError
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
@@ -435,6 +435,10 @@ class TestCreateReminderIsIdempotent:
 
 
 class TestUpdateReminder:
+    @pytest.fixture(autouse=True)
+    def stored(self, mock_repo) -> None:
+        mock_repo.get_for_user.return_value = _reminder_document()
+
     async def test_updates_reminder_successfully(self, scheduler, mock_repo, mock_scheduler_base):
         mock_repo.update_for_user.return_value = _reminder_document()
 
@@ -445,13 +449,16 @@ class TestUpdateReminder:
         assert result is True
 
     async def test_returns_false_when_not_found(self, scheduler, mock_repo, mock_scheduler_base):
-        mock_repo.update_for_user.return_value = None
+        mock_repo.get_for_user.return_value = None
+        reminder_id = new_object_id()
 
         result = await scheduler.update_reminder(
-            new_object_id(), ReminderUpdate(status=ReminderStatus.COMPLETED), FAKE_USER_ID
+            reminder_id, ReminderUpdate(status=ReminderStatus.COMPLETED), FAKE_USER_ID
         )
 
         assert result is False
+        mock_repo.get_for_user.assert_awaited_once_with(reminder_id, FAKE_USER_ID)
+        mock_repo.update_for_user.assert_not_awaited()
 
     async def test_reschedules_when_scheduled_at_and_status_updated(
         self, scheduler, mock_repo, mock_scheduler_base
@@ -510,6 +517,108 @@ class TestUpdateReminder:
         args = mock_repo.update_for_user.call_args.args
         assert args[0] == oid and args[1] == FAKE_USER_ID
         assert args[2].status == ReminderStatus.SCHEDULED  # ReminderUpdate
+
+
+@time_machine.travel(datetime(2027, 1, 4, 1, 0, tzinfo=UTC), tick=False)
+class TestMovingARepeatingReminder:
+    """09:00 every day in Kolkata, next due today at 03:30 UTC."""
+
+    DAILY = "0 9 * * *"
+    DUE = datetime(2027, 1, 4, 3, 30, tzinfo=UTC)
+
+    async def _update(
+        self, scheduler, mock_repo, update: ReminderUpdate, **stored: object
+    ) -> ReminderUpdate | None:
+        """Apply update to the stored reminder; return what was saved, None when nothing was."""
+        mock_repo.get_for_user.return_value = _reminder_document(
+            **{"repeat": self.DAILY, "timezone": "Asia/Kolkata", "scheduled_at": self.DUE, **stored}
+        )
+        await scheduler.update_reminder(new_object_id(), update, FAKE_USER_ID)
+        saved: ReminderUpdate = mock_repo.update_for_user.call_args.args[2]
+        return saved
+
+    @pytest.mark.regression
+    async def test_one_run_moved_earlier_would_ring_twice_so_it_is_refused(
+        self, scheduler, mock_repo, mock_scheduler_base
+    ) -> None:
+        """Moved from 9 to 8, it rang at 8 and again at 9."""
+        with pytest.raises(ReminderRingsTwiceError) as refused:
+            await self._update(
+                scheduler, mock_repo, ReminderUpdate(scheduled_at=self.DUE - timedelta(hours=1))
+            )
+
+        assert refused.value.status_code == 409
+        assert refused.value.message == (
+            "Not moved: it repeats, so it would ring at 2027-01-04 08:00:00 "
+            "and again at its usual time"
+        )
+        assert refused.value.fix == (
+            "To change every run, send repeat alone. To move only this run, set its scheduled_at "
+            "to 2027-01-05 09:00:00 and create a one-off reminder for 2027-01-04 08:00:00."
+        )
+        mock_repo.update_for_user.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("moved_to", "stored"),
+        [
+            (DUE + timedelta(hours=8), {}),
+            (DUE + timedelta(hours=1), {"scheduled_at": DUE + timedelta(hours=8)}),
+            (DUE - timedelta(hours=1), {"status": ReminderStatus.PAUSED}),
+            (DUE - timedelta(hours=1), {"repeat": None}),
+        ],
+        ids=["later", "back-but-past-its-usual-time", "not-armed", "a-one-off"],
+    )
+    async def test_a_move_that_rings_once_is_saved_as_asked(
+        self, scheduler, mock_repo, mock_scheduler_base, moved_to: datetime, stored: dict
+    ) -> None:
+        saved = await self._update(
+            scheduler, mock_repo, ReminderUpdate(scheduled_at=moved_to), **stored
+        )
+        assert saved.model_dump(exclude_unset=True) == {"scheduled_at": moved_to}
+
+    @pytest.mark.regression
+    async def test_a_new_recurrence_sets_the_next_fire_too(
+        self, scheduler, mock_repo, mock_scheduler_base
+    ) -> None:
+        """Changed from 9 to 18 every day, it still rang once more at 9."""
+        saved = await self._update(scheduler, mock_repo, ReminderUpdate(repeat="0 18 * * *"))
+        assert saved.scheduled_at == datetime(2027, 1, 4, 12, 30, tzinfo=UTC)
+
+    async def test_a_new_recurrence_and_time_are_both_kept(
+        self, scheduler, mock_repo, mock_scheduler_base
+    ) -> None:
+        first = self.DUE - timedelta(hours=1)
+        update = ReminderUpdate(repeat="0 18 * * *", scheduled_at=first)
+        assert (await self._update(scheduler, mock_repo, update)).scheduled_at == first
+
+    async def test_a_recurrence_read_in_the_zone_it_is_given(
+        self, scheduler, mock_repo, mock_scheduler_base
+    ) -> None:
+        update = ReminderUpdate(repeat="0 18 * * *", timezone="UTC")
+        saved = await self._update(scheduler, mock_repo, update)
+        assert saved.scheduled_at == datetime(2027, 1, 4, 18, 0, tzinfo=UTC)
+
+    @pytest.mark.parametrize("update", [{"repeat": DAILY}, {"max_occurrences": 3}])
+    async def test_an_edit_that_changes_no_time_leaves_the_next_fire_alone(
+        self, scheduler, mock_repo, mock_scheduler_base, update: dict
+    ) -> None:
+        saved = await self._update(scheduler, mock_repo, ReminderUpdate(**update))
+        assert saved.model_dump(exclude_unset=True) == update
+
+    @pytest.mark.regression
+    async def test_a_move_never_restarts_a_schedule_that_breaks_the_rule(
+        self, scheduler, mock_repo, mock_scheduler_base
+    ) -> None:
+        """Paused for firing every minute, it was set going again by being given a time."""
+        with pytest.raises(InvalidScheduleError):
+            await self._update(
+                scheduler,
+                mock_repo,
+                ReminderUpdate(scheduled_at=self.DUE, status=ReminderStatus.SCHEDULED),
+                repeat="* * * * *",
+                status=ReminderStatus.PAUSED,
+            )
+        mock_repo.update_for_user.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
@@ -975,6 +1084,7 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
     async def test_an_edit_is_counted_only_when_the_reminder_existed(
         self, scheduler, mock_repo, mock_capture, found, expected
     ):
+        mock_repo.get_for_user.return_value = _reminder_document()
         mock_repo.update_for_user.return_value = _reminder_document() if found else None
 
         await scheduler.update_reminder(

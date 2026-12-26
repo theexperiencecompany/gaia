@@ -123,6 +123,11 @@ class RepositoryMisconfiguredError(AppError):
 
 
 @dataclass
+class ReminderRingsTwiceError(AppError):
+    """A repeating reminder moved earlier would ring at the new time and again at the old one."""
+
+
+@dataclass
 class ReminderNotArmedError(AppError):
     """A reminder is stored but its job could not be queued, so it would fire late or never."""
 
