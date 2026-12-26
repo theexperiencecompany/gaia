@@ -210,10 +210,14 @@ apart anyway, so every run paid to write about 33K tokens the last run had just 
 | A second user's first comms call | $0.0055 | 21,846 read, $0.0005 |
 | Comms' relay after the executor ran | $0.0056 | 22,252 read, $0.0005 |
 | A history fold (65K tokens) | $0.0058 | 64,679 read, $0.0029 |
+| The first executor call of a run handed Gmail | 6,800 written, $0.0011 | 4,768 of them read, $0.0005 |
 
 - The breakpoint follows the static prompt and lasts 12 hours: written once at 2.5x input,
   against 1.25x after every half hour without a call.
 - A tool loaded mid-run goes in as an `additional_tools` item where it was loaded.
+- An app's guide (notes, skills, tool schemas: the same for every user) follows the static prompt
+  under its own half-hour breakpoint when a run opens with the app. An app activated later keeps
+  them in its reply, where they extend the thread instead of splitting it.
 - The relay lost its cache because the list of connected apps printed each app's tool count,
   which grows when a run activates the app. The list no longer counts.
 - Folds came one after another because encrypted reasoning was counted as text, 5 to 15 times

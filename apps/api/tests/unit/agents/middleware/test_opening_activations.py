@@ -50,7 +50,8 @@ def _opened(reply: AIMessage) -> list[str]:
 
 
 async def test_a_run_s_first_step_activates_everything_it_was_handed_once() -> None:
-    reply = await _first_reply(["gmail", "todos", "gmail"], [TASK])
+    """In one order whatever order they came in, so two runs handed the same apps open alike."""
+    reply = await _first_reply(["todos", "gmail", "todos"], [TASK])
 
     assert _opened(reply) == ["gmail", "todos"]
     assert len({call["id"] for call in reply.tool_calls}) == 2
