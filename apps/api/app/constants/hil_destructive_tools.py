@@ -14,6 +14,51 @@ exactly those gate, every other tool in the toolkit is safe. These are the DEFAU
 gated set; users override per tool via HIL tool_overrides.
 """
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Final
+
+
+@dataclass(frozen=True)
+class Undone:
+    """What makes a call of a listed tool one the user can undo, with nobody else reached."""
+
+    #: Why it stays with the user and how it is undone, said for whoever reviews the entry.
+    why: str
+    #: The fields that bring in other people, as describe.py names them; a call that fills one reaches them.
+    others: tuple[str, ...] = ()
+    #: The fields whose any other value may be shared with other people, and the one that is the user's own.
+    own: Mapping[str, str] = field(default_factory=dict)
+    #: It only tells the user something, so it runs even for work they typed nothing for.
+    only_tells_them: bool = False
+
+
+#: A listed call is never contained, whatever the judge says, but for these: each stays with the
+#: user and can be undone.
+UNDONE_ALONE: Final[Mapping[str, Undone]] = MappingProxyType(
+    {
+        "send_notification": Undone(
+            "It goes to the user's own channels and to nobody else.", only_tells_them=True
+        ),
+        "GMAIL_ARCHIVE_EMAIL": Undone(
+            "The mail leaves the user's inbox, stays in All Mail and can be put back."
+        ),
+        "GMAIL_MOVE_TO_TRASH": Undone(
+            "Gmail keeps the user's own mail in the trash for 30 days, where it can be restored."
+        ),
+        "GMAIL_BATCH_MODIFY_MESSAGES": Undone(
+            "It only puts labels on the user's own mail or takes them off, and the reverse call undoes it."
+        ),
+        "GOOGLECALENDAR_CUSTOM_CREATE_EVENT": Undone(
+            "An event with no guests on the user's own calendar is seen by nobody else and can be "
+            "deleted. Google mails every guest, and another calendar may be shared.",
+            others=("events[].attendees",),
+            own={"events[].calendar_id": "primary"},
+        ),
+    }
+)
+
 GOOGLECALENDAR_DESTRUCTIVE_TOOLS: list[str] = [
     "GOOGLECALENDAR_CALENDARS_DELETE",
     "GOOGLECALENDAR_CALENDAR_LIST_DELETE",
