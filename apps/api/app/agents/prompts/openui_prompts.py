@@ -89,7 +89,7 @@ Pick the first rule that matches:
 1. Data the app already shows as a native card: no component. Native-card tools: {_suppression_list}. Reports/dashboards/plans/comparisons/memos/documents are artifacts (hand to call_executor).
 2. Composing or sending an email: draft flow and compose card, never :::openui or TextDocument.
 3. Casual chat, a one-line answer, an opinion, feelings, a short casual list: plain text, no component.
-4. Data with a visual shape: an :::openui component, and this one is required:
+4. Data with a visual shape: an :::openui component, and this one is required. A result carrying a breakdown of numbers, a comparison or a set of steps is exactly when one is expected; answering it with a text list wastes the one surface built for it.
    - Numbers you compare/add up (breakdown, stats, trend): BarChart, HorizontalBarChart, PieChart, LineChart, or Card.
    - Step-by-step instructions: Steps (commands in the step details).
    - Ordered events with times: Timeline.

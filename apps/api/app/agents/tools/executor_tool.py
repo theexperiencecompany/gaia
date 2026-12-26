@@ -152,7 +152,7 @@ async def call_executor(
         "Existing tracked-todo ID to bind canvas writes and context to.",
     ] = None,
 ) -> str:
-    """Delegate work to the background executor (results arrive automatically)."""
+    """Delegate work to the background executor (results arrive automatically). Ends your turn immediately: write a 2-5 word plain ack (e.g. 'On it.' or 'Checking your calendar.') in the SAME assistant message (or react on chat apps); never claim outcomes."""
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
     # comms agent's live RunnableConfig. The model is inherited from the comms
