@@ -1,7 +1,7 @@
 @font-face {
-  font-family: Aeonik;
-  src: url("../../../web/src/app/fonts/aeonik/AeonikExtendedProTRIAL-SemiBold.woff2");
-  font-weight: 600;
+  font-family: "Gaia Soft";
+  src: url("../../../web/src/app/fonts/gaia-soft/GaiaSoftExtended.woff2");
+  font-weight: 300 900;
   font-display: swap;
 }
 
