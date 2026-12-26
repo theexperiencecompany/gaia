@@ -1,33 +1,40 @@
+import type { ApprovalRequestData } from "@gaia/shared/chat/approvals";
 import { copyText } from "@gaia/shared/conversation";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useRef } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 import { ArrowDown02Icon } from "@/components/icons";
+import { PlanNotice } from "@/features/billing/PlanNotice";
+import type { Decide } from "@/features/chat/gaia/asks";
+import { WorkingRow } from "@/features/chat/gaia/WorkingRow";
+import { useFollowEnd } from "@/features/chat/hooks/useFollowEnd";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
+import { NewChatPage } from "@/features/chat/new-chat/NewChatPage";
+import type { NewChat } from "@/features/chat/new-chat/useNewChat";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { failureNote } from "@/features/mascot/notes/notes";
+import {
+  FloatingFooter,
+  type FooterSpace,
+  FooterSpacer,
+} from "@/ui/FloatingFooter";
+import { useHeaderSpace } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts, layout } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
-import { NewChatHero } from "./NewChatHero";
-import { ThinkingRow } from "./ThinkingRow";
+import type { EmptyChat } from "./empty-chat";
 import { UserBubble } from "./UserBubble";
 
-interface ChatThreadProps {
+export interface ChatThreadProps {
   rows: readonly ChatListRow[];
-  topInset: number;
-  bottomInset: number;
-  emptyMode: "new" | "loading";
+  emptyMode: EmptyChat;
+  /** Why its messages did not come. */
+  failure?: unknown;
+  onReload: () => void;
   draft: string;
   onChangeDraft: (text: string) => void;
   onSend: () => void;
@@ -37,17 +44,16 @@ interface ChatThreadProps {
   onSuggestion: (text: string) => void;
   busy: boolean;
   inputRef: RefObject<TextInputRef | null>;
+  asks: readonly ApprovalRequestData[];
+  onDecide: Decide;
 }
-
-const SCROLL_FOLLOW_GAP_MS = 70;
-const AT_BOTTOM_THRESHOLD = 96;
 
 /** The scrolling thread, new-chat hero, jump-to-bottom pill and glass composer. */
 export function ChatThread({
   rows,
-  topInset,
-  bottomInset,
   emptyMode,
+  failure,
+  onReload,
   draft,
   onChangeDraft,
   onSend,
@@ -57,62 +63,31 @@ export function ChatThread({
   onSuggestion,
   busy,
   inputRef,
-}: ChatThreadProps) {
+  asks,
+  onDecide,
+  footerSpace,
+  newChat,
+}: ChatThreadProps & { footerSpace: FooterSpace; newChat: NewChat }) {
+  const colors = useColors();
+  const styles = useStyles();
   const focusComposer = () => inputRef.current?.focus();
   const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
-  const atBottomRef = useRef(true);
-  const lastFollowRef = useRef(0);
-  const [showJump, setShowJump] = useState(false);
-
-  // Follow the stream: tokens grow the last row without changing list length,
-  // so watch `rows`; throttled and only while parked at the bottom.
-  useEffect(() => {
-    if (!atBottomRef.current) return;
-    const now = Date.now();
-    const wait = Math.max(
-      0,
-      SCROLL_FOLLOW_GAP_MS - (now - lastFollowRef.current),
-    );
-    const timer = setTimeout(() => {
-      lastFollowRef.current = Date.now();
-      listRef.current?.scrollToEnd({ animated: false });
-    }, wait);
-    return () => clearTimeout(timer);
-  }, [rows]);
-
-  // The keyboard, or a growing message, shortens the thread: stay at its end.
-  const followResize = () => {
-    if (atBottomRef.current) listRef.current?.scrollToEnd({ animated: true });
-  };
-
-  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-    const distance =
-      contentSize.height - contentOffset.y - layoutMeasurement.height;
-    const atBottom = distance < AT_BOTTOM_THRESHOLD;
-    if (atBottom === atBottomRef.current) return;
-    atBottomRef.current = atBottom;
-    setShowJump(!atBottom);
-  };
+  const { scrollProps, hasLeft, goToEnd } = useFollowEnd(listRef, rows);
+  const topPadding = useHeaderSpace();
 
   const handleSend = () => {
-    atBottomRef.current = true;
-    setShowJump(false);
     onSend();
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 40);
+    setTimeout(goToEnd, 40);
   };
 
   const handleSuggestion = (text: string) => {
     onSuggestion(text);
     requestAnimationFrame(() => {
       inputRef.current?.focus();
-      setShowJump(false);
-      atBottomRef.current = true;
+      goToEnd();
     });
   };
-
-  const topPadding = topInset + layout.headerHeight + 18;
 
   const renderItem = ({ item }: { item: ChatListRow }) => {
     switch (item.type) {
@@ -193,13 +168,13 @@ export function ChatThread({
             canRetry={item.canRetry}
             imageUrl={item.imageUrl}
             quote={item.quote}
-            statusText={item.statusText}
+            working={item.working}
             onRetry={() => onRetry(item.id)}
             onFollowUp={onFollowUp}
           />
         );
       case "loading":
-        return <ThinkingRow text={item.text} />;
+        return <WorkingRow line={item.working} />;
       default:
         return null;
     }
@@ -211,76 +186,74 @@ export function ChatThread({
   const hasRows = rows.length > 0;
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      <View style={styles.flex}>
-        <View style={styles.flex} onLayout={followResize}>
-          {hasRows ? (
-            <FlashList
-              ref={listRef}
-              data={rows as ChatListRow[]}
-              keyExtractor={keyExtractor}
-              getItemType={getItemType}
-              renderItem={renderItem}
-              onScroll={handleScroll}
-              scrollEventThrottle={16}
-              keyboardDismissMode="interactive"
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{
-                paddingTop: topPadding,
-                paddingBottom: 14,
-              }}
-              testID="chat-thread-list"
-            />
-          ) : emptyMode === "loading" ? (
-            <View style={[styles.center, { paddingTop: topInset }]}>
-              <ActivityIndicator color={colors.textMuted} />
-            </View>
-          ) : (
-            <View style={[styles.flex, { paddingTop: topInset }]}>
-              <NewChatHero onSuggestion={handleSuggestion} />
-            </View>
-          )}
-
-          {showJump && hasRows ? (
-            <View style={styles.jumpWrap} pointerEvents="box-none">
-              <GlassIconButton
-                icon={ArrowDown02Icon}
-                size={38}
-                iconSize={18}
-                onPress={() => {
-                  atBottomRef.current = true;
-                  setShowJump(false);
-                  listRef.current?.scrollToEnd({ animated: true });
-                }}
-                accessibilityLabel="Scroll to latest message"
-                testID="scroll-to-bottom"
-              />
-            </View>
-          ) : null}
+    <View style={styles.flex}>
+      {emptyMode === "loading" && !hasRows ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.textMuted} />
         </View>
-
-        <View
-          style={[
-            styles.composerWrap,
-            { paddingBottom: Math.max(bottomInset, 10) },
-          ]}
-        >
-          <Composer
-            value={draft}
-            onChangeText={onChangeDraft}
-            onSend={handleSend}
-            onStop={onStop}
-            busy={busy}
-            inputRef={inputRef}
+      ) : emptyMode === "failed" && !hasRows ? (
+        <View style={styles.center}>
+          <GaiaNote
+            testID="chat-failed"
+            {...failureNote(failure)}
+            action={{ label: "Try again", onPress: onReload }}
           />
         </View>
-      </View>
-    </KeyboardAvoidingView>
+      ) : hasRows ? (
+        <FlashList
+          ref={listRef}
+          data={rows as ChatListRow[]}
+          keyExtractor={keyExtractor}
+          getItemType={getItemType}
+          renderItem={renderItem}
+          {...scrollProps}
+          scrollEventThrottle={16}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingTop: topPadding }}
+          ListFooterComponent={<FooterSpacer {...footerSpace} />}
+          testID="chat-thread-list"
+        />
+      ) : (
+        <NewChatPage
+          chat={newChat}
+          footerSpace={footerSpace}
+          onSuggestion={handleSuggestion}
+        />
+      )}
+
+      <FloatingFooter space={footerSpace}>
+        {hasLeft && hasRows ? (
+          <View style={styles.jumpWrap} pointerEvents="box-none">
+            <GlassIconButton
+              icon={ArrowDown02Icon}
+              size={38}
+              iconSize={18}
+              onPress={goToEnd}
+              accessibilityLabel="Scroll to latest message"
+              testID="scroll-to-bottom"
+            />
+          </View>
+        ) : null}
+        <PlanNotice />
+        <Composer
+          value={draft}
+          onChangeText={onChangeDraft}
+          onSend={handleSend}
+          onStop={onStop}
+          busy={busy}
+          inputRef={inputRef}
+          onCaretAt={hasRows ? undefined : newChat.onCaretAt}
+          asks={asks}
+          onDecide={onDecide}
+        />
+      </FloatingFooter>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   dayRow: {
@@ -309,11 +282,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 20,
+    bottom: "100%",
+    paddingBottom: 12,
     alignItems: "center",
   },
-  composerWrap: {
-    paddingHorizontal: 12,
-    paddingTop: 6,
-  },
-});
+}));

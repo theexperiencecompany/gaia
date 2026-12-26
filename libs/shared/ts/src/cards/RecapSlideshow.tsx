@@ -20,12 +20,12 @@ export function RecapSlideshow({
   shots,
   title,
   enableKeyboard = false,
-}: {
+}: Readonly<{
   shots: RecapShot[];
   title?: string;
   /** When true (e.g. the full-screen modal), left/right arrow keys navigate. */
   enableKeyboard?: boolean;
-}) {
+}>) {
   const openImage = useOpenImage();
   const [idx, setIdx] = useState(0);
   const count = shots.length;
@@ -46,18 +46,18 @@ export function RecapSlideshow({
   const atEnd = safeIdx >= count - 1;
 
   return (
-    <Box className="overflow-hidden rounded-2xl bg-zinc-900">
+    <Box className="overflow-hidden rounded-2xl bg-inset">
       {title && (
         <Box className="px-4 py-3">
-          <Paragraph className="text-xs font-medium text-zinc-500">
+          <Paragraph className="text-xs font-medium text-ink-faint">
             Task
           </Paragraph>
-          <Paragraph className="mt-0.5 line-clamp-2 text-sm leading-snug text-zinc-200">
+          <Paragraph className="mt-0.5 line-clamp-2 text-sm leading-snug text-ink">
             {title}
           </Paragraph>
         </Box>
       )}
-      <Box className="group relative bg-zinc-950">
+      <Box className="group relative bg-sunken">
         <Press
           onPress={() => openImage(current.url)}
           className="block w-full"
@@ -70,7 +70,7 @@ export function RecapSlideshow({
             height={720}
             className="h-auto w-full"
           />
-          <Box className="pointer-events-none absolute right-2.5 top-2.5 flex size-7 items-center justify-center rounded-full bg-black/45 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
+          <Box className="pointer-events-none absolute right-2.5 top-2.5 flex size-7 items-center justify-center rounded-full bg-scrim/45 text-on-dark opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
             <FullScreenIcon className="size-3.5" />
           </Box>
         </Press>
@@ -104,12 +104,12 @@ export function RecapSlideshow({
 
       <Box className="px-4 py-3 text-center">
         {caption && (
-          <Paragraph className="truncate text-sm font-medium text-zinc-100">
+          <Paragraph className="truncate text-sm font-medium text-ink">
             {caption}
           </Paragraph>
         )}
         <Paragraph
-          className={`text-xs tabular-nums text-zinc-500 ${caption ? "mt-0.5" : ""}`}
+          className={`text-xs tabular-nums text-ink-faint ${caption ? "mt-0.5" : ""}`}
         >
           Step {safeIdx + 1} / {count}
         </Paragraph>
@@ -125,7 +125,7 @@ export function RecapSlideshow({
               className={`shrink-0 overflow-hidden rounded-lg transition ${
                 i === safeIdx
                   ? "opacity-100 ring-2 ring-accent"
-                  : "opacity-60 ring-1 ring-white/10 hover:opacity-100 hover:ring-white/25"
+                  : "opacity-60 ring-1 ring-line hover:opacity-100 hover:ring-line-strong"
               }`}
             >
               <Picture
@@ -133,7 +133,7 @@ export function RecapSlideshow({
                 alt=""
                 width={96}
                 height={54}
-                className="h-[52px] w-[92px] object-cover"
+                className="h-13 w-23 object-cover"
               />
             </Press>
           ))}

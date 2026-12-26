@@ -1,10 +1,11 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
-import { Clock04Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDuration, formatRelativeDate } from "@shared/utils";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronRight } from "@/components/shared/icons";
 import { ShareLinkControls } from "@/features/short-links/components/ShareLinkControls";
@@ -18,7 +19,9 @@ interface WorkflowExecutionHistoryProps {
   workflowId: string;
 }
 
-function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
+function ExecutionItem({
+  execution,
+}: Readonly<{ execution: WorkflowExecution }>) {
   const router = useRouter();
   const locale = useLocale();
 
@@ -36,7 +39,11 @@ function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
 
   return (
     <div
-      className={`flex items-center justify-between rounded-2xl bg-zinc-800/50 p-3 transition-colors hover:bg-zinc-800 ${isClickable ? "cursor-pointer" : ""}`}
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: `flex items-center justify-between transition-colors hover:bg-card-hover ${isClickable ? "cursor-pointer" : ""}`,
+      })}
       onClick={isClickable ? handleViewClick : undefined}
       onKeyDown={
         isClickable
@@ -52,14 +59,14 @@ function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
         <div className="flex items-center gap-2">
           <ExecutionStatusBadge status={execution.status} />
           {execution.duration_seconds && (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-ink-faint">
               {formatDuration(execution.duration_seconds)}
             </span>
           )}
         </div>
         {/* Two lines: a skip or a quiet-hours run leads with its reason. */}
         {execution.summary && (
-          <p className="text-xs text-zinc-400 line-clamp-2">
+          <p className="text-xs text-ink-muted line-clamp-2">
             {execution.summary}
           </p>
         )}
@@ -76,8 +83,8 @@ function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
             target={{ type: "workflow_run", id: execution.execution_id }}
           />
         )}
-        <span className="text-xs text-zinc-500">{startedLabel}</span>
-        {isClickable && <ChevronRight className="h-4 w-4 text-zinc-500" />}
+        <span className="text-xs text-ink-faint">{startedLabel}</span>
+        {isClickable && <ChevronRight className="h-4 w-4 text-ink-faint" />}
       </div>
     </div>
   );
@@ -85,7 +92,7 @@ function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
 
 export default function WorkflowExecutionHistory({
   workflowId,
-}: WorkflowExecutionHistoryProps) {
+}: Readonly<WorkflowExecutionHistoryProps>) {
   const { executions, isLoading, total, hasMore, loadMore } =
     useWorkflowExecutions(workflowId);
 
@@ -102,15 +109,12 @@ export default function WorkflowExecutionHistory({
 
   if (executions.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-8 text-center">
-        <div className="mb-3 rounded-full bg-zinc-800/50 p-3">
-          <Clock04Icon className="h-5 w-5 text-zinc-500" />
-        </div>
-        <p className="text-sm text-zinc-400">No executions yet</p>
-        <p className="text-xs text-zinc-500">
-          Run this workflow to see execution history
-        </p>
-      </div>
+      <EmptyState
+        size="card"
+        pose="waiting"
+        title="No runs yet"
+        description="Run this workflow and each run is kept here."
+      />
     );
   }
 

@@ -26,7 +26,7 @@ export function ComposioToolkitListItem({
   toolkit,
   isSelected,
   onSelect,
-}: ComposioToolkitListItemProps) {
+}: Readonly<ComposioToolkitListItemProps>) {
   const chip =
     toolkit.status === "built_in" && !toolkit.set_up
       ? { label: "Built in, not set up", color: "default" as const }
@@ -34,7 +34,7 @@ export function ComposioToolkitListItem({
 
   return (
     <GaiaButton
-      variant={isSelected ? "secondary" : "ghost"}
+      variant={isSelected ? "default-soft" : "ghost"}
       size="sm"
       className="h-auto w-full shrink-0 justify-start gap-3 text-left"
       onPress={() => onSelect(toolkit.slug)}
@@ -45,8 +45,8 @@ export function ComposioToolkitListItem({
         size={28}
       />
       <span className="flex min-w-0 flex-1 flex-col py-2">
-        <span className="truncate text-sm text-zinc-100">{toolkit.name}</span>
-        <span className="truncate text-xs text-zinc-500">
+        <span className="truncate text-sm text-ink">{toolkit.name}</span>
+        <span className="truncate text-xs text-ink-faint">
           {toolkit.categories[0] ?? "other"}
         </span>
       </span>

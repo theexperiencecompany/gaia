@@ -5,6 +5,7 @@ import * as VisuallyHidden from "@radix-ui/react-visually-hidden";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import {
   Sheet,
   SheetContent,
@@ -22,25 +23,21 @@ import {
   resources,
 } from "@/config/appConfig";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import {
-  signupCtaDestination,
-  signupCtaHref,
-} from "@/features/auth/utils/signupCta";
 import { track } from "@/lib/analytics";
 
 const LINK_CLASS =
-  "py-1.5 text-sm text-zinc-200 transition-colors hover:text-white";
+  "py-1.5 text-sm text-ink transition-colors hover:text-ink-strong";
 
 function MobileMenuLink({
   link,
   onNavigate,
-}: {
+}: Readonly<{
   link: AppLink;
   onNavigate: () => void;
-}) {
+}>) {
   if (link.commented) {
     return (
-      <span className="cursor-not-allowed py-1.5 text-sm text-zinc-600 opacity-50 select-none">
+      <span className="cursor-not-allowed py-1.5 text-sm text-ink-ghost opacity-50 select-none">
         {link.label}
       </span>
     );
@@ -93,11 +90,10 @@ export default function MobileMenu() {
     if (isAuthenticated ? !link.requiresAuth : !link.guestOnly) continue;
     if (isAuthenticated) {
       authLinks.push(
-        <button
+        <Press
           key={link.href}
-          type="button"
-          className="text-left text-sm font-semibold text-accent transition-colors hover:text-accent"
-          onClick={() => {
+          className="text-left text-sm font-semibold text-accent transition-colors"
+          onPress={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
               destination: link.href,
@@ -107,19 +103,18 @@ export default function MobileMenu() {
           }}
         >
           {link.label}
-        </button>,
+        </Press>,
       );
     } else {
-      const isSignup = link.href === "/signup";
       authLinks.push(
         <Link
           key={link.href}
-          href={isSignup ? signupCtaHref() : link.href}
-          className="text-sm font-semibold text-accent transition-colors hover:text-accent"
+          href={link.href}
+          className="text-sm font-semibold text-accent transition-colors"
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
-              destination: isSignup ? signupCtaDestination() : link.href,
+              destination: link.href,
             });
             closeSheet();
           }}
@@ -137,7 +132,7 @@ export default function MobileMenu() {
           <Menu01Icon color="foreground" />
         </div>
       </SheetTrigger>
-      <SheetContent className="z-100 w-full overflow-y-auto! border-none bg-zinc-950/50 backdrop-blur-2xl text-foreground dark">
+      <SheetContent className="z-top w-full overflow-y-auto! bg-sunken">
         <SheetHeader>
           <SheetTitle>
             <VisuallyHidden.Root>Menu</VisuallyHidden.Root>
@@ -150,7 +145,7 @@ export default function MobileMenu() {
 
             {sections.map((section) => (
               <div key={section.title} className="mt-6 flex flex-col gap-0.5">
-                <p className="mb-2 text-xs tracking-wide text-zinc-500 uppercase">
+                <p className="mb-2 text-xs tracking-wide text-ink-faint uppercase">
                   {section.title}
                 </p>
                 {section.links.map((link) => (

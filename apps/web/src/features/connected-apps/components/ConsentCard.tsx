@@ -3,9 +3,10 @@
 import { Checkbox, Separator } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
 import type { ConsentPromptResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
+import { ACCESS_LABELS } from "@shared/settings";
 import { separatorVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { ACCESS_LABELS } from "../constants";
 import type { ConsentDecision } from "../types";
 import { allowsFor } from "../utils";
 import { AllowedAreas } from "./AllowedAreas";
@@ -28,30 +29,44 @@ export function ConsentCard({
   onAllowWriteChange,
   onDecide,
   pendingDecision,
-}: ConsentCardProps) {
+}: Readonly<ConsentCardProps>) {
   const isDeciding = Boolean(pendingDecision);
   const { app } = prompt;
 
   return (
-    <div className="flex flex-col rounded-2xl bg-zinc-800 p-6">
+    <div
+      className={surfaceVariants({ size: "lg", className: "flex flex-col" })}
+    >
       <AppIdentityHeader app={app} />
 
       <Separator className={separatorVariants({ surface: "raised" })} />
 
       <div className="flex flex-col gap-3 py-5">
-        <div className="flex flex-col gap-1 rounded-2xl bg-zinc-900 p-3">
+        <div
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className: "flex flex-col gap-1",
+          })}
+        >
           <div className="flex items-center gap-2">
             <CheckmarkCircle02Icon className="size-4 text-success" />
             <span className="text-sm font-medium">Read your GAIA</span>
           </div>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-ink-muted">
             Search and read what GAIA can see for you. Always included.
           </p>
           <AllowedAreas areas={allowsFor(prompt, "read")} />
         </div>
 
         {canOfferWrite && (
-          <div className="flex flex-col gap-1 rounded-2xl bg-zinc-900 p-3">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "flex flex-col gap-1",
+            })}
+          >
             <Checkbox
               isSelected={allowWrite}
               onChange={onAllowWriteChange}
@@ -64,7 +79,7 @@ export function ConsentCard({
                 <span className="text-sm font-medium">Allow changes</span>
               </Checkbox.Content>
             </Checkbox>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-ink-muted">
               Let {app.name} create, edit and send things for you.
             </p>
             <AllowedAreas areas={allowsFor(prompt, "read_write")} />
@@ -72,7 +87,7 @@ export function ConsentCard({
         )}
 
         {prompt.current_access && (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-ink-faint">
             {app.name} is already connected with{" "}
             {ACCESS_LABELS[prompt.current_access].toLowerCase()} access.
             Allowing replaces it.
@@ -102,7 +117,7 @@ export function ConsentCard({
           Allow
         </GaiaButton>
       </div>
-      <p className="pt-3 text-center text-xs text-zinc-500">
+      <p className="pt-3 text-center text-xs text-ink-faint">
         You can disconnect it anytime in Settings.
       </p>
     </div>

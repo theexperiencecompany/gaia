@@ -50,6 +50,25 @@ async def test_free_user_socket_is_closed_with_policy_violation() -> None:
     websocket.accept.assert_not_awaited()
 
 
+async def test_a_computer_of_an_account_being_deleted_is_refused_by_name() -> None:
+    websocket = _socket()
+    leaving = AsyncMock(return_value=True)
+    with (
+        patch(f"{MODULE}.verify_device_token", return_value=TOKEN_INFO),
+        patch(f"{MODULE}.get_active_device", new_callable=AsyncMock, return_value={"id": "dev-1"}),
+        patch(f"{MODULE}.is_being_deleted", leaving),
+        patch(f"{MODULE}.is_paid", new_callable=AsyncMock, return_value=True),
+        patch(f"{MODULE}.log") as mock_log,
+    ):
+        with pytest.raises(WebSocketException) as exc:
+            await device_ws(websocket)
+
+    leaving.assert_awaited_once_with("user-1")
+    assert (exc.value.code, exc.value.reason) == (1008, "account is being deleted")
+    mock_log.set.assert_any_call(disconnect_reason="account_being_deleted")
+    websocket.accept.assert_not_awaited()
+
+
 async def test_gate_runs_before_the_socket_is_accepted() -> None:
     """Accepting first would let a frame through before the check completed."""
     websocket = _socket()
@@ -114,6 +133,7 @@ async def test_a_user_who_just_paid_connects_off_the_row_not_the_stale_cache() -
         ),
         patch("app.decorators.entitlements.invalidate_plan_cache", new_callable=AsyncMock),
         patch(f"{MODULE}.device_connection_manager"),
+        patch(f"{MODULE}.close_revoked", new_callable=AsyncMock, return_value=[]),
         patch(f"{MODULE}.mark_online", new_callable=AsyncMock),
         patch(f"{MODULE}.mark_offline", new_callable=AsyncMock),
         patch(f"{MODULE}._down_relay", _subscribed_relay),

@@ -13,6 +13,7 @@ import asyncio
 import pytest
 
 from app.db.redis import redis_cache
+from tests._harness.waits import until
 
 
 @pytest.mark.service
@@ -25,10 +26,10 @@ class TestRedisCacheWithRealRedis:
         result_before = await redis_cache.get("expiry-test-key")
         assert result_before == {"data": "value"}
 
-        await asyncio.sleep(1.1)
+        async def expired() -> bool:
+            return await redis_cache.get("expiry-test-key") is None
 
-        result_after = await redis_cache.get("expiry-test-key")
-        assert result_after is None, "Key should have expired after TTL"
+        await until(expired, "the key's one second passing")
 
     async def test_large_value_roundtrip(self, real_redis):
         """A large nested dict must survive Redis serialization roundtrip."""

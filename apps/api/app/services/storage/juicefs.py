@@ -339,25 +339,33 @@ async def user_owns_regular_file(user_id: str, workspace_rel_path: str) -> bool:
             base, rel = _host_base_and_rel(user_id, workspace_rel_path)
             target = base / rel
             return target.is_file() and not target.is_symlink()
-        except Exception:
+        except (JuiceFSUnavailable, OSError) as e:
+            log.warning(
+                f"{LogTag.STORAGE} could not check for the user's own file; serving the system copy",
+                user_id=user_id,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
             return False
 
     return await asyncio.to_thread(_check)
 
 
 async def delete_user_workspace(user_id: str) -> None:
-    """Delete the user's workspace and skills trees (account deletion / GDPR)."""
+    """Delete the user's workspace and skills trees when their account is erased; raises when any of it stays.
+
+    A host with no mount point keeps no workspaces. One whose mount is away raises
+    JuiceFSUnavailable: the files are still there, only out of reach.
+    """
+    ensure_safe_path_id(user_id)
 
     def _delete() -> None:
-        if not _is_mounted():
-            log.warning(
-                f"{LogTag.STORAGE} delete_user_workspace called but JuiceFS mount missing",
-                user_id=user_id,
-            )
+        if not _mount_root().exists():
             return
+        _require_mount()
         for path in (user_workspace_path(user_id), user_skills_path(user_id)):
             if path.exists():
-                shutil.rmtree(path, ignore_errors=True)
+                shutil.rmtree(path)
 
     await asyncio.to_thread(_delete)
 

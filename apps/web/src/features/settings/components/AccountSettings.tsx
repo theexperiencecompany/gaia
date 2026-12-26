@@ -7,16 +7,19 @@ import {
   PencilEdit02Icon,
   UserCircle02Icon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import type React from "react";
 import { useRef, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { authApi } from "@/features/auth/api/authApi";
 import {
   patchCurrentUser,
   useCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
+import { DeleteAccountRow } from "@/features/settings/components/DeleteAccountRow";
 import { PasswordChangeSection } from "@/features/settings/components/PasswordChangeSection";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
@@ -28,9 +31,9 @@ import type { ModalAction } from "./SettingsMenu";
 
 export default function AccountSection({
   setModalAction,
-}: {
+}: Readonly<{
   setModalAction: React.Dispatch<React.SetStateAction<ModalAction | null>>;
-}) {
+}>) {
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
@@ -84,11 +87,10 @@ export default function AccountSection({
         {/* Avatar */}
         <SettingsRow label="Photo" stacked>
           <div className="group relative w-fit">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
+            <Press
+              onPress={() => fileInputRef.current?.click()}
               disabled={isLoading}
-              className="relative h-14 w-14 cursor-pointer overflow-hidden rounded-full bg-zinc-800 transition-shadow duration-200 hover:ring-2 hover:ring-accent hover:ring-offset-2 hover:ring-offset-zinc-900"
+              className="relative h-14 w-14 cursor-pointer overflow-hidden rounded-full bg-card transition-shadow duration-200 hover:ring-2 hover:ring-accent hover:ring-offset-2 hover:ring-offset-panel"
             >
               {user?.picture ? (
                 <Image
@@ -101,13 +103,13 @@ export default function AccountSection({
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center">
-                  <UserCircle02Icon className="h-8 w-8 text-zinc-400" />
+                  <UserCircle02Icon className="h-8 w-8 text-ink-muted" />
                 </div>
               )}
-              <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                <Camera01Icon className="h-6 w-6 text-white" />
+              <div className="absolute inset-0 flex items-center justify-center bg-scrim/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                <Camera01Icon className="h-6 w-6 text-ink-strong" />
               </div>
-            </button>
+            </Press>
             <input
               ref={fileInputRef}
               type="file"
@@ -139,7 +141,7 @@ export default function AccountSection({
                   {isLoading ? "Saving..." : "Save Changes"}
                 </GaiaButton>
                 <GaiaButton
-                  variant="default-solid"
+                  variant="default-soft"
                   fullWidth
                   size="sm"
                   onPress={() => {
@@ -152,22 +154,26 @@ export default function AccountSection({
               </div>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setIsEditing(true)}
-              className="group flex w-full items-center justify-between rounded-xl bg-zinc-800 px-3 py-2.5 text-sm text-white transition-colors duration-200 hover:bg-zinc-700"
+            <Press
+              onPress={() => setIsEditing(true)}
+              className={surfaceVariants({
+                size: "sm",
+                pad: "none",
+                className:
+                  "group flex w-full items-center justify-between px-3 py-2.5 text-sm text-ink-strong transition-colors duration-200 hover:bg-tint",
+              })}
             >
               <span>
                 {user?.name || (user?.user_id ? "Add your name" : "Loading...")}
               </span>
-              <PencilEdit02Icon className="h-4 w-4 text-zinc-400 transition-colors duration-200 group-hover:text-white" />
-            </button>
+              <PencilEdit02Icon className="h-4 w-4 text-ink-muted transition-colors duration-200 group-hover:text-ink-strong" />
+            </Press>
           )}
         </SettingsRow>
 
         {/* Email */}
         <SettingsRow label="Email">
-          <span className="text-sm text-zinc-400">{user?.email}</span>
+          <span className="text-sm text-ink-muted">{user?.email}</span>
         </SettingsRow>
       </SettingsSection>
 
@@ -188,6 +194,7 @@ export default function AccountSection({
             Sign out
           </GaiaButton>
         </SettingsRow>
+        <DeleteAccountRow />
       </SettingsSection>
     </SettingsPage>
   );

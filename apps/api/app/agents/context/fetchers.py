@@ -28,6 +28,7 @@ from app.agents.context.text import (
     MEMORY_IS_PAST_NOTE,
     MEMORY_RECALL_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
+    SAID_BEFORE_HEADER,
 )
 from app.agents.context.tiers import AgentTier
 from app.agents.prompts.new_user_prompts import (
@@ -39,12 +40,12 @@ from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.log_tags import LogTag
-from app.constants.memory import MEMORY_RECALL_BLOCK_LIMIT
+from app.constants.memory import MEMORY_RECALL_BLOCK_LIMIT, SAID_BEFORE_MAX_CHARS
 from app.constants.tool_labels import humanize_tool_name
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.vector.knowledge_catalog import search_knowledge
-from app.memory import fast_recall
+from app.memory import fast_recall, retrieval
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.memory.engine import memory_engine
 from app.memory.mappers import entry_to_note
@@ -239,6 +240,34 @@ async def build_fast_recall_block(ctx: SectionContext) -> str:
         return ""
     notes = "\n".join(f"- {entry_to_note(entry)}" for entry in entries)
     return f"{MEMORY_RECALL_HEADER}\n{notes}"
+
+
+async def build_said_before_block(ctx: SectionContext) -> str:
+    """Render what the user said in past chats that bears on this request, dated.
+
+    A worker reads it too: the brief it is handed often leaves out what the user likes or owns.
+    """
+    request = ctx.request_query or ctx.query
+    if not (ctx.user_id and request):
+        return ""
+    try:
+        said = await retrieval.said_before(
+            ctx.user_id, request, conversation_id=ctx.conversation_id
+        )
+    except Exception:
+        # The section contract: one failing source costs only its own section.
+        log.error("Past chats lookup failed", user_id=ctx.user_id)
+        return ""
+    log.set_ns("said_before", count=len(said))
+    if not said:
+        return ""
+    words = "\n".join(
+        f"- ({passage.chat[1]:%Y-%m-%d} {passage.time:%H:%M}) {passage.excerpt(SAID_BEFORE_MAX_CHARS)}"
+        for passage in sorted(
+            said, key=lambda passage: (passage.chat[1], passage.time, passage.seq)
+        )
+    )
+    return f"{SAID_BEFORE_HEADER}\n{words}"
 
 
 async def build_gaia_knowledge_block(ctx: SectionContext) -> str:

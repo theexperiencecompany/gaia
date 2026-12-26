@@ -11,7 +11,10 @@
 // Layout utilities stay free.
 //
 // heroui-usage: no v2 HeroUI API, every control rendered with its parts, and
-// the GAIA wrapper wherever one replaces a bare HeroUI component.
+// the GAIA wrapper wherever one replaces a bare HeroUI component. It also keeps
+// every button the same: none written by hand, no icon in another colour than
+// the words beside it, and one main button in a row. A sidebar row keeps the
+// row look, and a place with nothing in it renders EmptyState.
 //
 // A Biome GritQL plugin cannot express these: GritQL cannot regex the content
 // of a string literal, nor follow cn()/clsx() arguments, constants or an
@@ -21,7 +24,6 @@ import { posix } from "node:path";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 
-export const HEROUI_STYLE_BASELINE = "heroui-style-overrides.txt";
 
 export const HEROUI_SCANNED_ROOTS = [
   "apps/web/src/",
@@ -47,6 +49,10 @@ const REQUIRED_WRAPPERS = new Map([
 // A collapsing part keeps its own padding and margin when closed, so its spacing goes on the content inside.
 const COLLAPSING_PARTS = new Set(["Accordion.Panel", "Disclosure.Panel"]);
 const BOX_SPACING = /^-?(p|m)[xytrblse]?-|^space-[xy]-/;
+
+// v2 laid a window's body out as a column; v3's is a plain block, where a gap does nothing.
+const BLOCK_PARTS = new Set(["Modal.Body"]);
+const LAYS_OUT_CHILDREN = /^(inline-)?(flex|grid)$/;
 
 // v3 renders only the parts a Switch or Checkbox is given: self-closing, it renders an empty div.
 const PART_CONTROLS = new Set(["Switch", "Checkbox"]);
@@ -80,6 +86,30 @@ const V2_VARIANTS = new Set([
   "splitted",
 ]);
 
+// The components that draw a button, by the module that exports them; @card-kit re-exports the first two.
+const BUTTON_COMPONENTS = new Set(["Button", "GaiaButton", "LinkButton"]);
+const BUTTON_MODULE = /(?:components\/shared\/(?:GaiaButton|LinkButton)|components\/ui\/button|^@card-kit)$/;
+const PLAIN_BUTTON_MODULE = /components\/ui\/button$/;
+const PLAIN_BUTTON_DIR = "apps/web/src/components/ui/";
+// Elements people dress up as a button.
+const PRESSABLE_ELEMENTS = new Set(["button", "a", "Link", "NextLink", "SiteLink", "LocaleLink", "m.button", "m.a"]);
+// A filled or outlined pill with its label on one line; a card, a row and a tile stack or stretch.
+const BUTTON_FILL = /^(?:bg-(?:accent|contrast|void|control|default|sheet|danger|success|warning|picked)|border(?:$|-(?!0|none|transparent)))/;
+const BUTTON_ROW = /^(?:inline-flex|items-center)$/;
+const NOT_A_BUTTON = /^(?:w-full|flex-1|flex-col|text-left|text-start|items-start|sr-only|absolute)$/;
+// The sidebar's rows are a menu: only there, and always there, a full-width row takes a nav variant.
+const SIDEBAR_DIR = "apps/web/src/components/layout/sidebar/";
+// Drawn by its own feature, shown as a row of the sidebar.
+const SIDEBAR_ROWS_ELSEWHERE = new Set(["apps/web/src/features/todo/components/TodoModal.tsx"]);
+const NAV_VARIANT = /^nav(?:-|$)/;
+// "No pins yet", "Nothing saved yet", "No results found": what EmptyState is for.
+const NOTHING_HERE = /^(?:No [\w ]+ (?:yet|found|available)\b|No results\b|Nothing [\w ]*(?:yet|here|found)\b)/;
+const EMPTY_STATE_FILE = `${HEROUI_WRAPPER_DIR}EmptyState.tsx`;
+
+const ICON_NAME = /(?:Icon|^Chevron\w*|^svg)$/;
+const ICON_COLOR_PROPS = new Set(["color", "fill", "stroke"]);
+const UNCOLORED = /^(?:none|currentcolor)$/i;
+
 const VARIANT_MODULE = /\/(\w+Variants|shape)$/;
 
 // Skeleton has no shape of its own: its radius is the placeholder's layout.
@@ -90,7 +120,7 @@ const HEROUI_PACKAGES = /^@heroui\/([\w-]+)/;
 const V3_PACKAGES = new Set(["react", "styles"]);
 
 const TEXT_NON_COLOR =
-  /^text-(xs|sm|base|lg|[2-9]?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[\d[^\]]*\]|\[length:[^\]]*\])$/;
+  /^text-([23]?xs|sm|base|lg|[2-9]?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[\d[^\]]*\]|\[length:[^\]]*\])$/;
 const BORDER_NON_COLOR =
   /^border(-[xytrblse])?(-(\d+|\[\d[^\]]*\]|\[length:[^\]]*\]|solid|dashed|dotted|double|none|hidden|collapse|separate|spacing.*))?$/;
 const PADDING = /^p[xytrblse]?-/;
@@ -361,7 +391,7 @@ export function heroWrappersIn(file, src) {
   return wrappers;
 }
 
-/** Each override as `{ line, entry }`; entry is `<file>:<Component>:<token or style key>`, the baseline's key. */
+/** Each override as `{ line, entry }`; entry is `<file>:<Component>:<token or style key>`. */
 export function heroStyleOverridesIn(file, src, wrappers) {
   const module = Module.load(file, src);
   const found = [];
@@ -462,6 +492,125 @@ function jsxName(name) {
   return name.type === "JSXMemberExpression" ? `${jsxName(name.object)}.${name.property.name}` : name.name;
 }
 
+/** The binding behind a tag that draws a button, or null. */
+function buttonBinding(name, module) {
+  if (name.type !== "JSXIdentifier") return null;
+  const binding = module.imports.get(name.name);
+  const isButton = BUTTON_COMPONENTS.has(binding?.imported) && BUTTON_MODULE.test(binding.source);
+  return isButton ? binding : null;
+}
+
+function attrNamed(opening, name) {
+  return opening.attributes.find((a) => a.type === "JSXAttribute" && a.name.name === name);
+}
+
+function classTokens(module, opening) {
+  return classStrings(module, attrNamed(opening, "className")?.value, [])
+    .flatMap((s) => s.split(/\s+/))
+    .filter(Boolean)
+    .map(utilityOf);
+}
+
+/** A native button or a link whose classes draw a button: a fill or outline, round corners and side padding on one line. */
+function isHandMadeButton(opening, module) {
+  if (!PRESSABLE_ELEMENTS.has(jsxName(opening.name))) return false;
+  const tokens = classTokens(module, opening);
+  const has = (pattern) => tokens.some((token) => pattern.test(token));
+  return has(ROUNDED) && has(BUTTON_FILL) && has(/^px-(?!0|1(?:\.5)?$)/) && has(BUTTON_ROW) && !has(NOT_A_BUTTON);
+}
+
+/** The first colour an icon sets for itself; one chosen by a condition is a state (a filled heart), which only an icon-only button may show. */
+function ownIconColor(opening, module, isIconOnly) {
+  for (const attr of opening.attributes) {
+    if (attr.type !== "JSXAttribute") continue;
+    const name = attr.name.name;
+    const isState = attr.value?.type === "JSXExpressionContainer" && attr.value.expression.type === "ConditionalExpression";
+    if (isState && isIconOnly) continue;
+    if (name === "className") {
+      const token = classStrings(module, attr.value, [])
+        .flatMap((s) => s.split(/\s+/))
+        .find((t) => /^(?:text|fill|stroke)-/.test(utilityOf(t)) && isIconColor(utilityOf(t)));
+      if (token) return token;
+    } else if (ICON_COLOR_PROPS.has(name)) {
+      const value = attrStringValues(module, attr).find((v) => !UNCOLORED.test(v));
+      if (value) return `${name}="${value}"`;
+    }
+  }
+  return null;
+}
+
+function isIconColor(utility) {
+  if (utility.startsWith("text-")) return !TEXT_NON_COLOR.test(utility) && utility !== "text-current";
+  return !/-(?:none|current|\d+)$/.test(utility);
+}
+
+/** Every icon inside a button that is not the colour of the button's words, as `{ line, message }`. */
+function colouredIcons(elementPath, module) {
+  const found = [];
+  const isIconOnly = attrNamed(elementPath.node.openingElement, "isIconOnly") !== undefined;
+  elementPath.traverse({
+    JSXOpeningElement(inner) {
+      const name = jsxName(inner.node.name);
+      if (!ICON_NAME.test(name)) return;
+      const color = ownIconColor(inner.node, module, isIconOnly);
+      if (!color) return;
+      found.push({
+        line: inner.node.loc.start.line,
+        message: `<${name}> sets ${color} inside a button: an icon is the colour of the words beside it. Set the button's variant or tone instead`,
+      });
+    },
+  });
+  return found;
+}
+
+/** A second main button beside the first, as `{ line, message }`. */
+function rivalMainButtons(element, module) {
+  const mains = element.children.filter((child) => {
+    if (child.type !== "JSXElement" || !buttonBinding(child.openingElement.name, module)) return false;
+    const variant = attrNamed(child.openingElement, "variant");
+    return !variant || variant.value?.value === "primary";
+  });
+  return mains.slice(1).map((child) => ({
+    line: child.openingElement.loc.start.line,
+    message: 'two main buttons side by side: only one is raised, give the others variant="default-soft"',
+  }));
+}
+
+/** Each way a button can drift from the one look, as `{ line, message }`. */
+function buttonDrift(elementPath, module, file) {
+  const opening = elementPath.node.openingElement;
+  const line = opening.loc.start.line;
+  const found = rivalMainButtons(elementPath.node, module);
+  const binding = buttonBinding(opening.name, module);
+  const isNav = Boolean(binding) && attrStringValues(module, attrNamed(opening, "variant") ?? {}).some((v) => NAV_VARIANT.test(v));
+  // a sidebar row is a menu item: its icon may keep its own colour
+  if (binding && !isNav) found.push(...colouredIcons(elementPath, module));
+  if (binding && attrNamed(opening, "variant")?.value?.value === "default-soft" && attrNamed(opening, "tone")?.value?.value === "accent") {
+    found.push({ line, message: 'a grey button with blue words: drop tone="accent", or make it the main button with variant="primary"' });
+  }
+  if (binding && PLAIN_BUTTON_MODULE.test(binding.source) && !file.startsWith(PLAIN_BUTTON_DIR)) {
+    const parent = elementPath.parentPath?.node;
+    if (parent?.type !== "JSXElement" || !attrNamed(parent.openingElement, "asChild")) {
+      found.push({ line, message: "<Button> from components/ui/button: it is only the element under a Radix asChild trigger; use GaiaButton" });
+    }
+  }
+  if (binding && binding.imported !== "Button") {
+    const isRow = classTokens(module, opening).includes("justify-start");
+    if (isNav && !file.startsWith(SIDEBAR_DIR) && !SIDEBAR_ROWS_ELSEWHERE.has(file)) {
+      found.push({ line, message: "a nav variant outside the sidebar: it is the look of the sidebar's rows; use default-soft or ghost" });
+    } else if (isRow && !isNav && file.startsWith(SIDEBAR_DIR) && !file.includes("right-variants")) {
+      found.push({ line, message: 'a sidebar row drawn as a button: use variant="nav", "nav-active" or "nav-accent"' });
+    }
+  }
+  if (isHandMadeButton(opening, module)) {
+    found.push({
+      line,
+      message: `<${jsxName(opening.name)}> dressed as a button: use GaiaButton, LinkButton, or buttonVariants() on a SiteLink`,
+    });
+  }
+  return found;
+}
+
 /** Each v2 leftover, missing control part or bare component a GAIA wrapper replaces, as `{ line, message }`. */
 export function heroUsageIn(file, src) {
   const module = Module.load(file, src);
@@ -481,7 +630,16 @@ export function heroUsageIn(file, src) {
   let firstColumnLine = null;
   let hasRowHeader = false;
   traverse.default(module.ast, {
+    JSXText(nodePath) {
+      const text = nodePath.node.value.trim().replace(/\s+/g, " ");
+      if (!NOTHING_HERE.test(text) || file === EMPTY_STATE_FILE || !file.startsWith("apps/web/")) return;
+      found.push({
+        line: nodePath.node.loc.start.line,
+        message: `"${text.slice(0, 40)}" written by hand: use EmptyState (components/shared/EmptyState.tsx), size="line" for words alone`,
+      });
+    },
     JSXElement(nodePath) {
+      found.push(...buttonDrift(nodePath, module, file));
       if (heroTag(nodePath.node.openingElement.name, module, new Map()) === "Tooltip") {
         found.push(...invalidTooltipTriggers(nodePath.node, module));
       }
@@ -523,6 +681,13 @@ export function heroUsageIn(file, src) {
               line,
               message: `<${tag} className="${spacing.join(" ")}">: it keeps this when collapsed; put it on an element inside the panel`,
             });
+          }
+        }
+        if (BLOCK_PARTS.has(tag) && name === "className") {
+          const utilities = classStrings(module, attr.value, []).flatMap((c) => c.split(/\s+/).map(utilityOf));
+          const gap = utilities.find((u) => u.startsWith("gap-"));
+          if (gap && !utilities.some((u) => LAYS_OUT_CHILDREN.test(u))) {
+            found.push({ line, message: `<${tag} className="${gap}">: the gap does nothing on a plain block; add flex flex-col` });
           }
         }
         if ((tag === "Button" && V2_BUTTON_PROPS.has(name)) || V2_ANY_PROPS.has(name)) {

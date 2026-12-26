@@ -85,7 +85,7 @@ function renderSpreadsheetValue(
 export function GoogleSheetsSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as GoogleSheetsConfig;
   const triggerData = config.trigger_data;
@@ -152,7 +152,7 @@ export function GoogleSheetsSettings({
     nextSpreadsheetIds: string[],
     nextSheetKeys: string[],
   ) => {
-    const currentTriggerData = triggerData || {
+    const currentTriggerData = triggerData ?? {
       trigger_name: config.trigger_name || "",
     };
     onConfigChange({
@@ -180,10 +180,7 @@ export function GoogleSheetsSettings({
       );
     } else {
       // Store the composite keys directly
-      updateSelections(
-        spreadsheetIds,
-        Array.from(keys).map((key) => String(key)),
-      );
+      updateSelections(spreadsheetIds, Array.from(keys, String));
     }
   };
 
@@ -204,7 +201,7 @@ export function GoogleSheetsSettings({
             placeholder: "Select spreadsheet(s)",
             renderValue: renderSpreadsheetValue,
             description: (
-              <span className="text-xs text-zinc-500">
+              <span className="text-xs text-ink-faint">
                 Select spreadsheets to monitor
               </span>
             ),
@@ -265,7 +262,7 @@ export function GoogleSheetsSettings({
                         )?.label || group.group;
                       return (
                         <ListBox.Section key={group.group} id={group.group}>
-                          <Header className="py-1 font-semibold">
+                          <Header className="font-semibold">
                             {spreadsheetName}
                           </Header>
                           {group.options.map((option) => (

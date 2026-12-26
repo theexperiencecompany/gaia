@@ -1,4 +1,4 @@
-"""A scripted run as wire 2 writes it, which the clients' applier replays (libs/shared/ts/src/conversation/view.test.ts).
+"""A scripted run as the events stream writes it, which the clients' applier replays (libs/shared/ts/src/conversation/view.test.ts).
 
 The frames are the real tracker's patches through the real encoder, so the server's changes and
 the TypeScript that applies them are proven as a pair: this file fails when the server's output
@@ -53,10 +53,10 @@ from tests.unit.services.conversation.log_helpers import at, logged, opened, set
 
 pytestmark = pytest.mark.unit
 
-FIXTURE = REPO_ROOT / "libs/shared/ts/src/conversation/fixtures/wire2-run.frames.json"
+FIXTURE = REPO_ROOT / "libs/shared/ts/src/conversation/fixtures/stream-run.frames.json"
 #: Set to write the fixture from this run instead of comparing against it.
 _REWRITE = "REWRITE_WIRE2_FIXTURE"
-CONVERSATION = "c-wire2"
+CONVERSATION = "c-stream"
 STARTED_AT = "2026-11-12T09:00:02+00:00"
 
 
@@ -136,7 +136,7 @@ class _Sent(BaseModel):
 
 @dataclass(frozen=True)
 class _Run:
-    """The frames a wire 2 connection is sent over one run, and what a client holds at its end."""
+    """The frames a connection is sent over one run, and what a client holds at its end."""
 
     lines: list[str]
     items: list[JsonValue]
@@ -180,12 +180,12 @@ async def _run() -> _Run:
     shown: tuple[StreamPayload, ...] = (_call("c5"), _output("c5"))
     for index, card in enumerate(shown):
         own = list(fold_cards([card], own).tool_data)
-        delta = CardsDelta(tool_data=tuple(own), timeline=tool_timeline(own))
+        delta = CardsDelta(timeline=tool_timeline(own))
         send(ReplyDeltaFrame(attempt_id="a1", reply_id="r1", index=index, payload=delta))
     send(*tracker.take(_entry(5, settled("s5", ["u1"], 1))))
     return _Run(
         lines=lines,
-        items=[item.model_dump(mode="json", exclude={"tool_data"}) for item in tracker.items],
+        items=[item.model_dump(mode="json") for item in tracker.items],
         reply_timeline=tool_timeline(own).model_dump(mode="json"),
     )
 

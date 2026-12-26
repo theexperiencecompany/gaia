@@ -6,8 +6,7 @@ This module contains routes related to search functionality and URL metadata fet
 
 import asyncio
 from collections.abc import Awaitable
-import re
-from typing import cast
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -18,6 +17,7 @@ from app.api.v1.dependencies.oauth_dependencies import (
     get_user_or_internal_caller,
 )
 from app.api.v1.middleware.rate_limiter import limiter
+from app.constants.email import EMAIL_ADDRESS
 from app.decorators import tiered_rate_limit
 from app.models.search_models import (
     EmailSearchResponse,
@@ -26,6 +26,7 @@ from app.models.search_models import (
     URLRequest,
     URLResponse,
 )
+from app.schemas.errors import error_responses
 from app.services.analytics_service import capture
 from app.services.email_profile_service import fetch_email_profiles
 from app.services.search_service import search_messages
@@ -40,9 +41,9 @@ from shared.py.wide_events import SearchContext, log
 router = APIRouter()
 
 
-@router.get("/search", response_model=SearchResultsResponse)
+@router.get("/search", responses=error_responses({500: "Search failed"}))
 async def search_messages_endpoint(
-    query: str, user_id: str = Depends(get_user_id)
+    query: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> SearchResultsResponse:
     """
     Search for messages, conversations, and notes by their description or content.
@@ -87,14 +88,15 @@ async def search_messages_endpoint(
 
 def extract_emails(text: str) -> list[str]:
     """Extract every email address appearing in ``text``."""
-    email_pattern = r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
-    return cast("list[str]", re.findall(email_pattern, text))
+    return [match.group() for match in EMAIL_ADDRESS.finditer(text)]
 
 
-@router.get("/search/email", response_model=EmailSearchResponse)
+@router.get(
+    "/search/email", responses=error_responses({500: "Search failed or returned no results"})
+)
 @tiered_rate_limit("web_search")
 async def search_email_endpoint(
-    query: str, user_id: str = Depends(get_user_id)
+    query: str, user_id: Annotated[str, Depends(get_user_id)]
 ) -> EmailSearchResponse:
     """
     Search for official contact email addresses related to the given query.
@@ -131,7 +133,6 @@ async def search_email_endpoint(
 
 @router.post(
     "/fetch-url-metadata",
-    response_model=MultiURLResponse,
     status_code=status.HTTP_200_OK,
 )
 @limiter.route("100/minute")
@@ -139,7 +140,7 @@ async def search_email_endpoint(
 async def fetch_url_metadata_endpoint(
     request: Request,  # noqa: ARG001 -- slowapi requires request in the handler signature
     data: URLRequest,
-    caller: Caller = Depends(get_user_or_internal_caller),
+    caller: Annotated[Caller, Depends(get_user_or_internal_caller)],
 ) -> MultiURLResponse:
     """
     Fetch metadata for multiple URLs in parallel.

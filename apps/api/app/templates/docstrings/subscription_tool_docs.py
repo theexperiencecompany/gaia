@@ -3,9 +3,9 @@
 GET_SUBSCRIPTION_DETAILS = """
 Read the user's real subscription state from the billing system.
 
-Returns their plan (Free or Pro), whether the subscription is active, what they
-pay, the billing cycle, when it renews, whether it is set to cancel at the end of
-the period, and their recent charges.
+Returns their plan (Pro, or none), whether the subscription is active, what they
+pay and to whom, the billing cycle, when it renews, whether it is set to cancel at
+the end of the period, and their recent charges.
 
 USE THIS WHEN THE USER ASKS:
 • "Am I on Pro?" / "Am I a paid user?" / "What plan am I on?"
@@ -14,10 +14,10 @@ USE THIS WHEN THE USER ASKS:
 • Anything where you would otherwise guess at their plan or price
 
 NEVER state a plan, price, renewal date, or charge you did not read from this
-tool. Guessing about someone's money is how you tell a paying customer they are
-on the free plan.
+tool. Guessing about someone's money is how you tell a paying customer they have
+no plan.
 
-A free user has no billing history: that is a normal result, not an error.
+Someone who never paid has no billing history: that is a normal result, not an error.
 
 Returns:
     A readable summary of the plan, billing state, and recent charges
@@ -52,6 +52,8 @@ DO NOT:
 
 Args:
     billing_cycle: "monthly" or "yearly"
+
+In the phone app there is no link: the tool says what to tell them instead.
 
 Returns:
     The checkout link and what it costs, or a note that they are already on Pro

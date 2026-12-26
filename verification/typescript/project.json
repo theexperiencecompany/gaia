@@ -8,14 +8,14 @@
     "check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "node --import ./loader/register.mjs ./node_modules/tla/dist/cli.js '*/*.tla.ts' -noGenerateSpecTE",
+        "command": "bash check.sh",
         "cwd": "{projectRoot}"
       },
       "cache": true,
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/libs/shared/ts/src/**/*.ts",
-        "{workspaceRoot}/apps/web/src/features/onboarding/**/*.ts",
+        "{workspaceRoot}/libs/shared/*.json",
         "{workspaceRoot}/apps/web/src/stores/**/*.ts",
         {
           "externalDependencies": ["tla"]

@@ -1,6 +1,8 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 /** The cards a loading grid stands in for: Pro, then Enterprise beside it. */
@@ -18,7 +20,7 @@ interface PricingCardsFallbackProps {
 export function PricingCardsFallback({
   state,
   hideEnterprise,
-}: PricingCardsFallbackProps) {
+}: Readonly<PricingCardsFallbackProps>) {
   if (state === "loading") {
     // One placeholder per card the grid will show, stacked on a phone, so
     // nothing jumps when the plans land.
@@ -38,8 +40,15 @@ export function PricingCardsFallback({
 
   if (state === "error") {
     return (
-      <div className="mx-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl bg-red-500/10 p-6 text-center">
-        <p className="text-sm text-red-400">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "mx-auto flex w-full max-w-sm flex-col items-center gap-3 text-center",
+        })}
+      >
+        <p className="text-sm text-danger">
           Unable to load pricing plans. Please refresh the page or try again
           later.
         </p>
@@ -54,10 +63,10 @@ export function PricingCardsFallback({
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm rounded-2xl bg-zinc-800 p-8 text-center">
-      <p className="text-sm text-zinc-400">
-        No pricing plans available at the moment.
-      </p>
-    </div>
+    <EmptyState
+      pose="card"
+      title="Prices didn't load"
+      description="Reload the page, or come back in a minute."
+    />
   );
 }

@@ -78,9 +78,11 @@
       "{workspaceRoot}/libs/shared/py/conversation_wire.py",
       "{workspaceRoot}/libs/shared/py/ids.py",
       "{workspaceRoot}/libs/shared/py/logging.py",
+      "{workspaceRoot}/libs/shared/py/onboarding_needs.py",
       "{workspaceRoot}/libs/shared/py/secrets.py",
       "{workspaceRoot}/libs/shared/py/wide_events.py",
       "{workspaceRoot}/libs/shared/bot-identity.json",
+      "{workspaceRoot}/libs/shared/onboarding-needs.json",
       "python"
     ]
   },
@@ -258,13 +260,12 @@
     "db-lint": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lint",
+        "command": "bash scripts/dev/db-gates.sh lint",
         "env": {
           "LOG_LEVEL": "ERROR"
         }
       },
       "cache": false,
-      "parallelism": false,
       "inputs": [
         "dbSchema",
         {
@@ -275,7 +276,6 @@
         "ci": {
           "job": "lint-python",
           "check": "db-lint",
-          "shares": "test-services",
           "area": "contracts"
         }
       }

@@ -206,7 +206,7 @@ def reply_deltas(
     cards = _own_cards(folded)
     if cards == _own_cards(before):
         return []
-    return [CardsDelta(tool_data=cards, timeline=tool_timeline(cards))]
+    return [CardsDelta(timeline=tool_timeline(cards))]
 
 
 def _own_cards(reply: Reply) -> tuple[ToolDataEntry, ...]:

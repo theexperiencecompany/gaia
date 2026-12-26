@@ -2,20 +2,17 @@
 
 import { conversationSections } from "@shared/conversation/live";
 import { useEffect, useMemo, useRef, useState } from "react";
-
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import Spinner from "@/components/ui/spinner";
 import { useInfiniteConversations } from "@/features/chat/hooks/useInfiniteConversations";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 import { useSyncStatus } from "@/hooks/useBackgroundSync";
-import { cn } from "@/lib/utils";
 import { useChatStore } from "@/stores/chatStore";
 import { ChatTab } from "./ChatTab";
-import { accordionItemStyles } from "./constants";
 
 export default function ChatsList() {
   const { initialSyncCompleted } = useSyncStatus();
@@ -98,7 +95,7 @@ export default function ChatsList() {
     <>
       {isLoading ? (
         <div className="flex items-center justify-center p-10">
-          <Spinner />
+          <MascotSpinner size="inline" />
         </div>
       ) : (
         <>
@@ -112,18 +109,13 @@ export default function ChatsList() {
               <AccordionItem
                 key={label}
                 value={label}
-                className={accordionItemStyles.item}
+                className="my-1 flex min-h-fit w-full flex-col items-start justify-start overflow-hidden py-1"
               >
-                <AccordionTrigger
-                  className={cn(
-                    accordionItemStyles.trigger,
-                    "hover:text-zinc-500",
-                  )}
-                >
+                <AccordionTrigger className="w-full px-2 pt-0 pb-1 text-xs font-normal text-ink-ghost hover:text-ink-faint hover:no-underline">
                   {label}
                 </AccordionTrigger>
-                <AccordionContent className={accordionItemStyles.content}>
-                  <div className={accordionItemStyles.chatContainer}>
+                <AccordionContent className="w-full p-0!">
+                  <div className="flex w-full flex-col gap-1">
                     {chats.map((conversation) => (
                       <ChatTab
                         key={conversation.id}
@@ -150,13 +142,13 @@ export default function ChatsList() {
           {/* Loading indicator for infinite scroll */}
           {isLoadingMore && (
             <div className="flex items-center justify-center py-4">
-              <Spinner />
+              <MascotSpinner size="inline" />
             </div>
           )}
 
           {/* End of list indicator - only show when there were multiple pages */}
           {!hasMore && totalPages > 1 && conversations.length > 0 && (
-            <div className="py-4 text-center text-xs text-zinc-500">
+            <div className="py-4 text-center text-xs text-ink-faint">
               You&apos;re all caught up
             </div>
           )}

@@ -40,7 +40,23 @@ class SubscriptionWorkflowSync(StrEnum):
     RESUME_PAUSED = "resume_paused"
 
 
+# What GAIA may say in the phone app about paying for Pro. Apple forbids pointing at any other way
+# to buy, and saying there is none would be untrue.
+PHONE_PURCHASE_RULE = (
+    "This user is in the phone app: never quote a web price, send a payment link or mention the "
+    "website for paying. If they ask about other ways to buy, say you can't go into other ways "
+    "to buy from inside the app. Never say there is no other way."
+)
+
+#: Why GAIA cannot cancel or bill a subscription Apple sold.
+SOLD_BY_APPLE_MESSAGE = "Apple manages this subscription. Change or cancel it with Apple."
+
 NO_USER_MESSAGE = "Could not identify the user, so their billing state is unavailable."
+
+#: What the billing tools say where no plan is sold (a self-hosted server).
+NO_PLANS_HERE_MESSAGE = (
+    "Everything is included on this server: there is no plan to buy and nothing to pay for."
+)
 
 #: Everything a checkout opened outside production prefills. The country
 #: matters: Dodo's test card (4242 4242 4242 4242) is a US Visa, and the

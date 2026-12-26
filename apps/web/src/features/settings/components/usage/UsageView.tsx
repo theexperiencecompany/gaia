@@ -7,14 +7,20 @@ import { USAGE_WARN_THRESHOLD } from "@shared/constants/usage";
 import {
   allowanceWindow,
   heroStatus,
+  monthEngagement,
+  monthTrend,
   type Period,
   toolUsageRows,
+  usagePace,
 } from "@shared/settings";
 import type { FeatureUsage, UsageActivity, UsageSummary } from "@shared/types";
-import { formatCompactNumber, formatDateUTC } from "@shared/utils";
+import { formatCompactNumber } from "@shared/utils";
 import { useMemo, useState } from "react";
+import { Press } from "@/components/card-kit/press";
 import { overlayVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import { shapeVariants } from "@/components/shared/shape";
 import BlurStack from "@/components/ui/blur-stack";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
@@ -30,28 +36,6 @@ import { USAGE_TAB_CLASSES } from "./usageTabs";
 // recharts is heavy, so it loads on demand instead of shipping eagerly with
 // the settings page. The shared promise means every chart here triggers a
 // single chunk load.
-
-/** The same day one month earlier, clamped to that month's length: the allowance
- * month runs billing day to billing day, so a Mar 31 reset opened on Feb 28. */
-function oneMonthBefore(end: Date): number {
-  const year =
-    end.getUTCMonth() === 0 ? end.getUTCFullYear() - 1 : end.getUTCFullYear();
-  const month = (end.getUTCMonth() + 11) % 12;
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return Date.UTC(year, month, Math.min(end.getUTCDate(), lastDay));
-}
-
-/** Fraction (0-1) of the current window already elapsed — the "you should be
- * here by now" mark. Simple: elapsed / total, from the window's reset time. */
-function elapsedFraction(resetIso: string, period: Period): number {
-  const end = new Date(resetIso);
-  const start =
-    period === "day" ? end.getTime() - 86_400_000 : oneMonthBefore(end);
-  return Math.min(
-    1,
-    Math.max(0, (Date.now() - start) / (end.getTime() - start)),
-  );
-}
 
 type PeriodData = NonNullable<FeatureUsage["periods"]["day"]>;
 
@@ -69,25 +53,19 @@ export function UsageView({
   history,
   activity,
   onUpgrade,
-}: UsageViewProps) {
+}: Readonly<UsageViewProps>) {
   const isPro = summary.plan_type === "pro";
-  const primary = summary.primary_feature;
   const [period, setPeriod] = useState<Period>("day");
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-4">
+    <div className="@container mx-auto flex w-full max-w-2xl flex-col gap-4 pb-4">
       {!isPro && (
         <UpgradeBanner reason={upgradeReason(summary)} onUpgrade={onUpgrade} />
       )}
       <Hero summary={summary} isPro={isPro} />
-      <Stats
-        summary={summary}
-        history={history}
-        primary={primary}
-        streak={activity?.streak}
-      />
-      <Trend history={history} summary={summary} primary={primary} />
-      <div className="flex items-stretch gap-4">
+      <Stats summary={summary} history={history} streak={activity?.streak} />
+      <Trend history={history} summary={summary} />
+      <div className="flex flex-col items-stretch gap-4 @xl:flex-row">
         {activity && <DayByDay activity={activity} />}
         {activity && <ActivityBadge tier={activity.tier} activity={activity} />}
       </div>
@@ -112,16 +90,14 @@ function heroGauge(
   resetIso: string | undefined,
   win: Period,
 ): HeroGaugeState {
-  const elapsed = resetIso ? elapsedFraction(resetIso, win) : 0;
-  const pace = elapsed * 100;
-  const projected = elapsed > 0.05 ? percent / elapsed : percent;
+  const { pace, showPace, willExceed } = usagePace(percent, resetIso, win);
   // The pace tick marks where usage "should" be at an even burn rate. Recharts
   // maps 0→230°/100→-50° in the 100x100 viewBox (innerRadius 70%, outerRadius 100%).
   const theta = ((230 - pace * 2.8) * Math.PI) / 180;
   return {
     used: Math.min(100, Math.round(percent)),
-    showPace: !!resetIso && pace > 2 && pace < 98,
-    willExceed: !!resetIso && percent < 100 && projected >= 100,
+    showPace,
+    willExceed,
     cos: Math.cos(theta),
     sin: Math.sin(theta),
   };
@@ -130,10 +106,10 @@ function heroGauge(
 function HeroGauge({
   percent,
   gauge,
-}: {
+}: Readonly<{
   percent: number;
   gauge: HeroGaugeState;
-}) {
+}>) {
   const R = useRecharts();
   const { used, showPace, willExceed, cos, sin } = gauge;
   return (
@@ -156,13 +132,13 @@ function HeroGauge({
             <R.RadialBar
               dataKey="value"
               cornerRadius={10}
-              background={{ fill: "#27272a" }}
+              background={{ fill: "var(--color-card)" }}
               fill={severityColor(percent)}
             />
           </R.RadialBarChart>
         </ChartContainer>
       ) : (
-        <div className="aspect-square size-full rounded-full bg-zinc-800/60" />
+        <div className="aspect-square size-full rounded-full bg-panel" />
       )}
       {/* Pace tick: where usage "should" be at an even burn. Amber if ahead of it. */}
       {showPace && (
@@ -177,14 +153,14 @@ function HeroGauge({
             y1={50 - 37 * sin}
             x2={50 + 46 * cos}
             y2={50 - 46 * sin}
-            stroke={willExceed ? NEAR : "rgba(255,255,255,0.9)"}
+            stroke={willExceed ? NEAR : "var(--color-ink)"}
             strokeWidth={2.5}
             strokeLinecap="round"
           />
         </svg>
       )}
       <div className="absolute inset-0 flex items-center justify-center">
-        <span className="text-2xl font-semibold leading-none tracking-tight text-white tabular-nums">
+        <span className="text-2xl font-semibold leading-none tracking-tight text-ink-strong tabular-nums">
           {used}%
         </span>
       </div>
@@ -192,7 +168,10 @@ function HeroGauge({
   );
 }
 
-function Hero({ summary, isPro }: { summary: UsageSummary; isPro: boolean }) {
+function Hero({
+  summary,
+  isPro,
+}: Readonly<{ summary: UsageSummary; isPro: boolean }>) {
   // Free has no monthly allowance to show, so its hero is daily-only.
   const [win, setWin] = useState<Period>(isPro ? "month" : "day");
   const { percent, resetIso } = allowanceWindow(summary, win);
@@ -200,22 +179,24 @@ function Hero({ summary, isPro }: { summary: UsageSummary; isPro: boolean }) {
   const status = heroStatus(win, percent, resetIso);
 
   return (
-    <section className={cn(CARD, "relative flex items-center gap-5 p-4")}>
+    <section
+      className={cn(CARD, "relative flex flex-wrap items-center gap-5 p-4")}
+    >
       {isPro && (
         <Tabs
           selectedKey={win}
           onSelectionChange={(k) => setWin(k as Period)}
           className={shapeVariants({
             shape: "pill",
-            className: "absolute right-4 top-4",
+            className: "basis-full @md:absolute @md:right-4 @md:top-4",
           })}
         >
           <Tabs.List className={USAGE_TAB_CLASSES.list}>
-            <Tabs.Tab id="month" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="month" className={USAGE_TAB_CLASSES.tab}>
               Month
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
-            <Tabs.Tab id="day" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="day" className={USAGE_TAB_CLASSES.tab}>
               Today
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
@@ -225,15 +206,15 @@ function Hero({ summary, isPro }: { summary: UsageSummary; isPro: boolean }) {
       <HeroGauge percent={percent} gauge={heroGauge(percent, resetIso, win)} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <p className="text-sm font-medium text-zinc-400">
+          <p className="text-sm font-medium text-ink-muted">
             {isDay ? "Today" : "This month"}
           </p>
           <InfoTip text="How much of your usage allowance you've used this window, based on the AI compute your activity has consumed." />
         </div>
-        <p className="mt-1 text-xl font-semibold text-white">
+        <p className="mt-1 text-xl font-semibold text-ink-strong">
           {status.headline}
         </p>
-        <p className="mt-2 text-[13px] text-zinc-500">{status.detail}</p>
+        <p className="mt-2 text-sm text-ink-faint">{status.detail}</p>
       </div>
     </section>
   );
@@ -244,52 +225,19 @@ function Hero({ summary, isPro }: { summary: UsageSummary; isPro: boolean }) {
 function Stats({
   summary,
   history,
-  primary,
   streak = 0,
-}: {
+}: Readonly<{
   summary: UsageSummary;
   history: UsageHistoryEntry[];
-  /** The feature key whose activity drives the engagement metrics. */
-  primary: string;
   /** Current consecutive-active-days streak (from the activity rollup). */
   streak?: number;
-}) {
+}>) {
   const ceiling = summary.budget?.per_request_token_ceiling;
 
-  // Engagement metrics for the current month, derived from the daily history.
-  // Chat is cost-priced (no daily count allowance), so this averages plain
-  // message activity per day rather than a share of any count limit.
-  const { dailyAvg, activeDays, elapsedDays } = useMemo(() => {
-    // Days elapsed this month (today included) is a calendar fact, never zero,
-    // and the denominator both metrics use — compute it before any early return
-    // or a fresh user reads "0 of 0 days"; only the derived counts may collapse to zero.
-    const elapsedDays = new Date().getUTCDate();
-    const empty = { dailyAvg: 0, activeDays: 0, elapsedDays };
-    const resetIso = summary.features[primary]?.periods.month?.reset_time;
-    if (!history.length || !resetIso) return empty;
-    const window = currentMonthWindow(resetIso);
-    const byDom = new Map<number, number>();
-    for (const e of history) {
-      const d = new Date(e.date);
-      if (!isInWindow(d, window)) continue;
-      // Only set when the snapshot actually carries a day period — an entry
-      // without one must not clobber a real earlier value with 0.
-      const day = e.features[primary]?.periods?.day;
-      if (day?.used !== undefined) byDom.set(d.getUTCDate(), day.used);
-    }
-    if (!byDom.size) return empty;
-    let total = 0;
-    let activeDays = 0;
-    for (const used of byDom.values()) {
-      total += used;
-      if (used > 0) activeDays += 1;
-    }
-    return {
-      dailyAvg: Math.round(total / Math.max(1, elapsedDays)),
-      activeDays,
-      elapsedDays,
-    };
-  }, [history, summary, primary]);
+  const { dailyAvg, activeDays, elapsedDays } = useMemo(
+    () => monthEngagement(history, summary),
+    [history, summary],
+  );
 
   return (
     <div className="grid grid-cols-3 gap-3">
@@ -309,7 +257,7 @@ function Stats({
                 render={(props) => (
                   <span
                     {...props}
-                    className="flex cursor-default items-center gap-0.5 text-xs font-medium text-orange-400"
+                    className="flex cursor-default items-center gap-0.5 text-xs font-medium text-tag-orange"
                   />
                 )}
               >
@@ -318,7 +266,7 @@ function Stats({
               </Tooltip.Trigger>
               <Tooltip.Content
                 placement="top"
-                className={`max-w-64 text-xs shadow-xl ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "dim" })}`}
+                className={`max-w-64 text-xs ${overlayVariants()} ${toneVariants({ tone: "body" })}`}
               >
                 {`${streak}-day streak. You've been active every day for the last ${streak} days`}
               </Tooltip.Content>
@@ -340,23 +288,23 @@ function StatCard({
   value,
   sub,
   accent,
-}: {
+}: Readonly<{
   label: string;
   value: string;
   sub: string;
   /** Small highlight rendered at the label row's right edge (e.g. streak). */
   accent?: React.ReactNode;
-}) {
+}>) {
   return (
     <div className={cn(CARD, "flex flex-col p-4")}>
       <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-zinc-500">{label}</p>
+        <p className="text-xs font-medium text-ink-faint">{label}</p>
         {accent}
       </div>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-white tabular-nums">
+      <p className="mt-2 text-2xl font-semibold tracking-tight text-ink-strong tabular-nums">
         {value}
       </p>
-      <p className="mt-0.5 text-xs text-zinc-500">{sub}</p>
+      <p className="mt-0.5 text-xs text-ink-faint">{sub}</p>
     </div>
   );
 }
@@ -366,21 +314,21 @@ function StatCard({
 function Meter({
   percent,
   className,
-}: {
+}: Readonly<{
   percent: number;
   className?: string;
-}) {
+}>) {
   const pct = Math.min(100, Math.max(0, percent));
   return (
     <div
       className={cn(
-        "relative w-full overflow-hidden rounded-full bg-zinc-800",
+        "relative w-full overflow-hidden rounded-full bg-card",
         className,
       )}
     >
       <div
-        className="h-full rounded-full transition-[width] duration-500 ease-out"
-        style={{ width: `${pct}%`, backgroundColor: severityColor(percent) }}
+        className="h-full rounded-full transition-[width] duration-500 ease-out bg-picked"
+        style={{ "--picked": severityColor(percent), width: `${pct}%` }}
       />
     </div>
   );
@@ -388,109 +336,17 @@ function Meter({
 
 // --- Trend: calm 30-day bar chart (flat, breaks the card rhythm) -----------
 
-interface MonthWindow {
-  curMonth: number;
-  curYear: number;
-  daysInMonth: number;
-  name: string;
-}
-
-/** Resolve the month a reset timestamp closes (reset = first of NEXT month). */
-function currentMonthWindow(resetIso: string): MonthWindow {
-  const end = new Date(resetIso);
-  const curMonth = (end.getUTCMonth() + 11) % 12;
-  const curYear =
-    curMonth === 11 ? end.getUTCFullYear() - 1 : end.getUTCFullYear();
-  const daysInMonth = new Date(
-    Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 0),
-  ).getUTCDate();
-  return {
-    curMonth,
-    curYear,
-    daysInMonth,
-    name: formatDateUTC(new Date(Date.UTC(curYear, curMonth, 1)), "month"),
-  };
-}
-
-/** True when a snapshot instant falls inside the resolved month window. */
-function isInWindow(date: Date, window: MonthWindow): boolean {
-  return (
-    date.getUTCMonth() === window.curMonth &&
-    date.getUTCFullYear() === window.curYear
-  );
-}
-
-/** Latest cumulative month counter per calendar day. Snapshots are HOURLY, so
- * summing per-entry values would overcount an active day by up to 24x —
- * ascending order means the last entry per day is the day's final count. */
-function cumulativeByDay(
-  history: UsageHistoryEntry[],
-  window: MonthWindow,
-  primary: string,
-): Map<number, number> {
-  const byDom = new Map<number, number>();
-  for (const e of history) {
-    const d = new Date(e.date);
-    if (!isInWindow(d, window)) continue;
-    const used = e.features[primary]?.periods?.month?.used;
-    if (used !== undefined) byDom.set(d.getUTCDate(), used);
-  }
-  return byDom;
-}
-
-/** Chart rows + projection. Simple average pace (total / days elapsed); the
- * projection CONTINUES from today's cumulative — never restarts from zero.
- * Plots raw message counts: chat has no meaningful monthly count cap (free's
- * is a large abuse backstop, pro has none), so a "% of allowance" trend would
- * be meaningless. The run-out projection stays inert unless a real, reachable
- * cap is passed. */
-function buildTrendSeries(
-  byDom: Map<number, number>,
-  daysInMonth: number,
-  limit: number,
-) {
-  const rows: AreaPoint[] = [...byDom.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([dom, used]) => ({ dom, actual: used, projected: null }));
-  const cap = limit;
-  const cum = rows[rows.length - 1].actual ?? 0;
-  const lastDom = rows[rows.length - 1].dom;
-  const perDay = cum / Math.max(1, lastDom);
-  rows[rows.length - 1].projected = cum; // bridge the two series visually
-  let runOutDom: number | null = null;
-  for (let dom = lastDom + 1; dom <= daysInMonth; dom++) {
-    const proj = Math.round((cum + perDay * (dom - lastDom)) * 10) / 10;
-    rows.push({ dom, actual: null, projected: proj });
-    if (runOutDom === null && limit > 0 && proj >= cap) runOutDom = dom;
-  }
-  // Only anchor the y-scale to the cap when it's actually in reach this month
-  // (free). For plans with a far-off cap (pro), scale to the data so the curve
-  // isn't a flat line pinned to the bottom.
-  const projectedEnd = cum + perDay * (daysInMonth - lastDom);
-  const showLimit = limit > 0 && projectedEnd >= cap * 0.5;
-  const yMax = showLimit
-    ? Math.round(cap * 1.18)
-    : Math.max(10, Math.round(Math.max(cum, projectedEnd) * 1.12));
-  return {
-    rows,
-    runOutDom,
-    daysLeft: runOutDom === null ? 0 : runOutDom - lastDom,
-    showLimit,
-    yMax,
-  };
-}
-
 function TrendTooltip({
   active,
   payload,
   label,
   monthName,
-}: {
+}: Readonly<{
   active?: boolean;
   payload?: { dataKey?: string | number; value?: number | null }[];
   label?: number;
   monthName: string;
-}) {
+}>) {
   if (!active || !payload?.length) return null;
   const actual = payload.find((p) => p.dataKey === "actual" && p.value != null);
   const projected = payload.find(
@@ -498,25 +354,24 @@ function TrendTooltip({
   );
   // The last actual point carries a duplicate `projected` value purely to keep
   // the dashed line visually continuous — never show both for one day.
+  const point = actual ?? projected;
+  if (!point) return null;
   const row = actual
-    ? { name: "Sent", color: HEALTHY, value: actual.value }
-    : projected
-      ? { name: "Projected", color: NEAR, value: projected.value }
-      : null;
-  if (!row) return null;
+    ? { name: "Sent", color: HEALTHY, value: point.value }
+    : { name: "Projected", color: NEAR, value: point.value };
   const formatted = Number(row.value).toLocaleString();
   return (
-    <div className="rounded-lg bg-zinc-800 px-2.5 py-1.5 text-xs shadow-xl">
-      <p className="mb-1 text-zinc-400">
+    <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs">
+      <p className="mb-1 text-ink-muted">
         {monthName} {label}
       </p>
       <div className="flex items-center gap-1.5">
         <span
-          className="size-2 rounded-[2px]"
-          style={{ backgroundColor: row.color }}
+          className="size-2 rounded-xs bg-picked"
+          style={{ "--picked": row.color }}
         />
-        <span className="text-zinc-400">{row.name}</span>
-        <span className="pl-2 font-medium text-zinc-100 tabular-nums">
+        <span className="text-ink-muted">{row.name}</span>
+        <span className="pl-2 font-medium text-ink tabular-nums">
           {formatted}
         </span>
       </div>
@@ -524,85 +379,54 @@ function TrendTooltip({
   );
 }
 
-interface AreaPoint {
-  dom: number;
-  actual: number | null;
-  projected: number | null;
-}
-
 function Trend({
   history,
   summary,
-  primary,
-}: {
+}: Readonly<{
   history: UsageHistoryEntry[];
   summary: UsageSummary;
-  /** The feature key whose cumulative monthly activity is plotted. */
-  primary: string;
-}) {
+}>) {
   const R = useRecharts();
-  const month = summary.features[primary]?.periods.month;
-  const limit = month?.limit ?? 0;
-  const resetIso = month?.reset_time;
-  const liveMonthUsed = month?.used;
+  const trend = useMemo(() => monthTrend(history, summary), [history, summary]);
 
-  const { rows, monthName, runOutDom, daysLeft, showLimit, yMax } =
-    useMemo(() => {
-      const empty = {
-        rows: [] as AreaPoint[],
-        monthName: "",
-        runOutDom: null as number | null,
-        daysLeft: 0,
-        showLimit: false,
-        yMax: 10,
-      };
-      if (!resetIso) return empty;
-      const window = currentMonthWindow(resetIso);
-      const byDom = cumulativeByDay(history, window, primary);
-      // Today's point comes from the LIVE month counter (matching the hero gauge)
-      // so the two never disagree about "now". The series must never DECREASE —
-      // if the counter reads lower than history (eviction/reset), keep the historical max instead of an impossible cliff.
-      if (liveMonthUsed !== undefined) {
-        const historicalMax = Math.max(0, ...byDom.values());
-        byDom.set(
-          new Date().getUTCDate(),
-          Math.max(liveMonthUsed, historicalMax),
-        );
-      }
-      // One point is enough: an inactive-this-month user gets an honest flat
-      // line at their live counter (usually 0) instead of a missing section.
-      if (byDom.size < 1) return { ...empty, monthName: window.name };
-      return {
-        ...buildTrendSeries(byDom, window.daysInMonth, limit),
-        monthName: window.name,
-      };
-    }, [history, resetIso, limit, primary, liveMonthUsed]);
+  if (!trend) return null;
 
-  if (!rows.length) return null;
-
-  // A month with zero usage has nothing to plot and nothing to project —
-  // "at this pace you'll land at 0" is noise. Keep the card (a vanishing
-  // section reads as a bug) with a quiet empty state instead.
-  const isEmpty = rows.every((r) => !r.actual && !r.projected);
+  // A month with nothing used keeps its card (a vanishing section reads as a
+  // bug) with a quiet empty state instead of a chart.
+  const {
+    rows,
+    monthName,
+    runOutDom,
+    daysLeft,
+    limit,
+    showLimit,
+    yMax,
+    isEmpty,
+  } = trend;
 
   return (
     <section className={cn(CARD, "p-5")}>
       <div className="mb-4 flex items-baseline justify-between">
         <div className="flex items-center gap-1.5">
-          <p className="text-base font-semibold text-white">Usage this month</p>
+          <p className="text-base font-semibold text-ink-strong">
+            Usage this month
+          </p>
           <InfoTip text="Your cumulative messages sent this month. The dashed line projects where you'll land at your current pace." />
         </div>
         {runOutDom && (
-          <p className="text-[13px] font-medium text-amber-400">
+          <p className="text-sm font-medium text-warning">
             On track to run out {monthName} {runOutDom} ({daysLeft}{" "}
             {daysLeft === 1 ? "day" : "days"} left)
           </p>
         )}
       </div>
       {isEmpty && (
-        <div className="flex aspect-[16/6] w-full items-center justify-center text-sm text-zinc-600">
-          Nothing used yet this {monthName}. Your trend will appear here.
-        </div>
+        <EmptyState
+          size="card"
+          pose="glasses"
+          title={`Nothing used yet this ${monthName}`}
+          description="Your days show up here as you go."
+        />
       )}
       {!isEmpty &&
         (R ? (
@@ -627,18 +451,18 @@ function Trend({
                 tickMargin={12}
                 minTickGap={40}
                 tickFormatter={(d) => `${monthName} ${d}`}
-                tick={{ fill: "#71717a", fontSize: 11 }}
+                tick={{ fill: "var(--color-ink-faint)", fontSize: 11 }}
               />
               <R.YAxis hide domain={[0, yMax]} />
               {showLimit && (
                 <R.ReferenceLine
                   y={limit}
-                  stroke="#52525b"
+                  stroke="var(--color-ink-ghost)"
                   strokeDasharray="4 4"
                   label={{
                     value: `${limit.toLocaleString()} limit`,
                     position: "insideTopRight",
-                    fill: "#a1a1aa",
+                    fill: "var(--color-ink-muted)",
                     fontSize: 10,
                   }}
                 />
@@ -666,7 +490,7 @@ function Trend({
             </R.AreaChart>
           </ChartContainer>
         ) : (
-          <div className="aspect-[16/6] w-full rounded-lg bg-zinc-800/60" />
+          <div className="aspect-[16/6] w-full rounded-lg bg-panel" />
         ))}
     </section>
   );
@@ -678,11 +502,11 @@ function Tools({
   summary,
   period,
   onPeriod,
-}: {
+}: Readonly<{
   summary: UsageSummary;
   period: Period;
   onPeriod: (p: Period) => void;
-}) {
+}>) {
   const [showAll, setShowAll] = useState(false);
   const rows = useMemo(() => toolUsageRows(summary, period), [summary, period]);
 
@@ -693,18 +517,18 @@ function Tools({
   return (
     <section className={cn(CARD, "relative overflow-hidden p-5")}>
       <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-base font-semibold text-white">Tools</h3>
+        <h3 className="text-base font-semibold text-ink-strong">Tools</h3>
         <Tabs
           className={shapeVariants({ shape: "pill" })}
           selectedKey={period}
           onSelectionChange={(k) => onPeriod(k as Period)}
         >
           <Tabs.List className={USAGE_TAB_CLASSES.list}>
-            <Tabs.Tab id="day" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="day" className={USAGE_TAB_CLASSES.tab}>
               Today
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
-            <Tabs.Tab id="month" className={cn(USAGE_TAB_CLASSES.tab, "px-3")}>
+            <Tabs.Tab id="month" className={USAGE_TAB_CLASSES.tab}>
               Month
               <Tabs.Indicator className={USAGE_TAB_CLASSES.indicator} />
             </Tabs.Tab>
@@ -712,10 +536,10 @@ function Tools({
         </Tabs>
       </div>
       {rows.length === 0 ? (
-        <p className="py-6 text-sm text-zinc-600">No tool usage yet.</p>
+        <EmptyState size="line" title="No tools used yet" />
       ) : (
         <>
-          <div className="flex flex-col divide-y divide-zinc-800/70">
+          <div className="flex flex-col divide-y divide-line">
             {visible.map((r) => (
               <FeatureRow
                 key={r.key}
@@ -736,7 +560,7 @@ function Tools({
                 size="sm"
                 className="cursor-pointer"
                 onClick={() => setShowAll(false)}
-                render={(props) => <button type="button" {...props} />}
+                render={(props) => <Press {...props} />}
               >
                 Show less
               </Chip>
@@ -751,7 +575,7 @@ function Tools({
                   size="sm"
                   className="cursor-pointer"
                   onClick={() => setShowAll(true)}
-                  render={(props) => <button type="button" {...props} />}
+                  render={(props) => <Press {...props} />}
                 >
                   Show more
                 </Chip>
@@ -768,12 +592,12 @@ function FeatureRow({
   feature,
   p,
   proLimit,
-}: {
+}: Readonly<{
   feature: FeatureUsage;
   p: PeriodData;
   /** Pro's limit for this period — shown as the upgrade delta on free plans. */
   proLimit?: number;
-}) {
+}>) {
   const showPro = proLimit !== undefined && proLimit > p.limit;
   return (
     <div className="flex items-center gap-4 py-3">
@@ -782,7 +606,7 @@ function FeatureRow({
           render={(props) => (
             <span
               {...props}
-              className="w-36 shrink-0 cursor-default truncate text-sm font-medium text-zinc-200"
+              className="w-36 shrink-0 cursor-default truncate text-sm font-medium text-ink"
             />
           )}
         >
@@ -790,21 +614,21 @@ function FeatureRow({
         </Tooltip.Trigger>
         <Tooltip.Content
           placement="top"
-          className={`max-w-56 text-xs shadow-xl ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "dim" })}`}
+          className={`max-w-56 text-xs ${overlayVariants()} ${toneVariants({ tone: "body" })}`}
         >
           {feature.description}
         </Tooltip.Content>
       </Tooltip>
       <Meter percent={p.percentage} className="h-1.5 flex-1" />
-      <span className="min-w-16 shrink-0 text-right text-xs tabular-nums text-zinc-500">
+      <span className="min-w-16 shrink-0 text-right text-xs tabular-nums text-ink-faint">
         {/* Over-limit is legitimate (plan change, automated triggers) — mark it
             instead of letting "29/20" read like a rendering bug. */}
-        <span className={p.used > p.limit ? "text-[#ff453a]" : undefined}>
+        <span className={p.used > p.limit ? "text-danger" : undefined}>
           {p.used.toLocaleString()}
         </span>
         /{p.limit.toLocaleString()}
         {showPro && (
-          <span className="text-zinc-600">
+          <span className="text-ink-ghost">
             {" "}
             · {formatCompactNumber(proLimit)} on Pro
           </span>
@@ -841,20 +665,20 @@ function upgradeReason(summary: UsageSummary): string {
 function UpgradeBanner({
   reason,
   onUpgrade,
-}: {
+}: Readonly<{
   reason: string;
   onUpgrade: () => void;
-}) {
+}>) {
   return (
     <div className={cn(CARD, "flex items-center gap-3.5 px-4 py-3.5")}>
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/10">
+      <IconTile tone="accent">
         <SparklesIcon className="text-accent" size={18} />
-      </div>
+      </IconTile>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-white">
+        <p className="text-sm font-semibold text-ink-strong">
           Subscribe to GAIA Pro
         </p>
-        <p className="truncate text-[13px] text-zinc-500">{reason}</p>
+        <p className="truncate text-sm text-ink-faint">{reason}</p>
       </div>
       <GaiaButton
         size="sm"

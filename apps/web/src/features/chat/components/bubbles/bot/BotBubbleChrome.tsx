@@ -20,7 +20,9 @@ import FollowUpActions from "./FollowUpActions";
 
 /** The GAIA logo, absolutely pinned to the avatar lane; it fades in with the
  *  last part of the turn (`delaySeconds`). */
-export function BotBubbleAvatar({ delaySeconds }: { delaySeconds: number }) {
+export function BotBubbleAvatar({
+  delaySeconds,
+}: Readonly<{ delaySeconds: number }>) {
   return (
     <m.div
       className="absolute bottom-0 left-0 z-5 transition duration-900"
@@ -73,11 +75,9 @@ export function BotBubbleFooter({
   isRetrying,
 }: FooterProps) {
   const hasFollowUps = !!follow_up_actions && follow_up_actions.length > 0;
-  const rowClass = disableActions
-    ? "hidden"
-    : loading
-      ? "opacity-0!"
-      : "opacity-100";
+  let rowClass = "opacity-100";
+  if (disableActions) rowClass = "hidden";
+  else if (loading) rowClass = "opacity-0!";
   return (
     <div className="ml-10.75 flex flex-col">
       {hasFollowUps && (
@@ -86,15 +86,11 @@ export function BotBubbleFooter({
 
       <div
         ref={actionsRef}
-        className={`flex flex-col transition-all ${rowClass}`}
-        style={{
-          opacity: disableActions ? 1 : 0,
-          visibility: disableActions ? "visible" : "hidden",
-        }}
+        className={`flex flex-col transition-all ${rowClass} ${disableActions ? "" : "invisible opacity-0"}`}
       >
         {date && !disableActions && (
           <span
-            className="flex flex-col p-1 py-2 text-xs text-nowrap text-zinc-400/40 select-text"
+            className="flex flex-col p-1 py-2 text-xs text-nowrap text-ink-ghost select-text"
             suppressHydrationWarning
           >
             {formatMessageTime(date)}

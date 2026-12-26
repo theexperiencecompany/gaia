@@ -2,9 +2,7 @@
 
 A web build prerenders against the production API. Without the token its
 requests share the API's anonymous ceiling (120/min per address), and a build
-makes several hundred: ts-build-test failed every web build
-on 429 once the app-wide limiter started applying (#1853), while cf-build,
-which had the token, passed. The gaia-web Docker image builds with no API URL,
+makes several hundred, so it fails on 429 (#1853). The gaia-web Docker image builds with no API URL,
 so it prerenders nothing from the API and is not a step here.
 """
 
@@ -13,9 +11,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+import subprocess
 from typing import Any
 
-from doc_shape import mapping, sequence
+from doc_shape import job_steps, mapping
 import pytest
 import yaml
 
@@ -23,13 +22,14 @@ ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
 TOKEN = "INTERNAL_API_TOKEN"
 TOKEN_VALUE = "${{ secrets.INTERNAL_API_TOKEN }}"
-# The job whose run-job step runs every project's nx `build` target, web:build included.
-BUILD_JOB = mapping(json.loads((ROOT / "nx.json").read_text())["targetDefaults"]["build"])[
-    "metadata"
-]["ci"]["job"]
+# The job web:build is a task of, whose steps build the website: were it a grouped job, its
+# run-job step would run `next build` a second time.
+WEB_BUILD_JOB = mapping(
+    json.loads((ROOT / "apps/web/project.json").read_text())["targets"]["build"]
+)["metadata"]["ci"]["job"]
 WEB_BUILD_COMMANDS = re.compile(
     r"cf:build|nx build web\b"
-    rf"|runner\.py run-job {re.escape(BUILD_JOB)}\b"
+    rf"|runner\.py run-job {re.escape(WEB_BUILD_JOB)}\b"
 )
 
 
@@ -51,7 +51,7 @@ def _web_build_steps() -> list[tuple[str, dict[str, Any]]]:
         workflow = _load(path)
         for job_name, raw in mapping(workflow["jobs"]).items():
             job = mapping(raw)
-            for step in sequence(job.get("steps", [])):
+            for step in job_steps(job):
                 step = mapping(step)
                 if _builds_web(str(step.get("run", ""))):
                     env = {
@@ -73,12 +73,28 @@ def test_a_web_build_step_presents_the_internal_api_token(step: str, env: dict[s
     )
 
 
+def test_a_deploy_without_the_token_fails_instead_of_shipping_a_sampled_marketplace() -> None:
+    (build,) = (
+        step
+        for job in mapping(_load(WORKFLOWS / "web-build.yml")["jobs"]).values()
+        for step in map(mapping, job_steps(mapping(job)))
+        if _builds_web(str(step.get("run", "")))
+    )
+    proc = subprocess.run(
+        ["bash", "-c", build["run"]],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "DEPLOYS": "true", "NEXT_PUBLIC_X": "set", TOKEN: ""},
+        check=False,
+    )
+    assert proc.returncode == 1
+    assert f"Empty in the production environment's variables: {TOKEN}." in proc.stdout
+
+
 def test_the_check_finds_every_web_build() -> None:
-    steps = {step for step, _ in _web_build_steps()}
-    assert {
-        "ci.yml:ts-build-test:Run this job's checks through nx",
-        "web-build.yml:cf-build:Build Cloudflare bundle",
-    } <= steps
+    assert [step for step, _ in _web_build_steps()] == [
+        "web-build.yml:cf-build:Build Cloudflare bundle"
+    ]
 
 
 def _token_reading_calls() -> list[tuple[str, dict[str, Any]]]:

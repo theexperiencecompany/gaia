@@ -20,9 +20,21 @@ from sqlalchemy.orm import Mapped
 
 from app.constants.auth import InstanceRole
 from app.constants.hil import PermissionScope
+from app.constants.mascot import (
+    MASCOT_NAME_MAX_LENGTH,
+    MascotCompanion,
+    MascotEarwear,
+    MascotEyeColour,
+    MascotEyeStyle,
+    MascotEyewear,
+    MascotGag,
+    MascotHeadwear,
+    MascotNeckwear,
+    MascotSkin,
+)
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
-from app.db.tables.column_kinds import IdIssuer, external_id
+from app.db.tables.column_kinds import IdIssuer, external_id, leaving
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
@@ -50,7 +62,7 @@ from app.models.nurture_models import NurtureStepStatus
 from app.models.onboarding_models import ProfileCardDesign
 from app.models.user_instructions_models import InstructionsEditor
 from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase, UserDocument
-from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
+from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep, WhyLeftReason
 
 #: The hours of a local day a quiet-hours window may start or end on.
 _HOUR_RANGE = "BETWEEN 0 AND 23"
@@ -88,6 +100,9 @@ class UserRow(Base):
     notification_channel_prefs: Mapped[dict[str, object] | None] = mapped_column(
         jsonb(), comment="Per-channel notification opt-ins, read and written whole"
     )
+    email_topic_prefs: Mapped[dict[str, bool] | None] = mapped_column(
+        jsonb(), comment="EmailTopic name to on/off; a topic not listed is on"
+    )
     chat_channel_priority: Mapped[list[str] | None] = mapped_column(array_of(Text))
     starred_voice_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
     selected_voice_id: Mapped[str | None] = mapped_column(
@@ -99,13 +114,15 @@ class UserRow(Base):
     memory_backfilled: Mapped[datetime | None] = mapped_column(AwareDateTime())
     last_inactive_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
     inactive_email_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    last_limit_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_limit_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime(), **leaving())
     highest_activity_tier: Mapped[str | None] = mapped_column(Text)
     highest_activity_tier_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     first_steps_collapsed: Mapped[bool | None] = mapped_column(Boolean)
     first_steps_collapsed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     welcome_email_sent_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    marketing_contact_added_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    marketing_contact_added_at: Mapped[datetime | None] = mapped_column(
+        AwareDateTime(), **leaving()
+    )
     feature_flags: Mapped[dict[str, bool] | None] = mapped_column(
         jsonb(), comment="FeatureFlag name to on/off, read and written whole"
     )
@@ -230,6 +247,44 @@ class UserOnboardingRow(Base):
     )
 
 
+class UserMascotRow(Base):
+    """A user's own GAIA: the name they gave it, its skin and what it wears. No row until they meet it."""
+
+    __tablename__ = "user_mascots"
+
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), primary_key=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    skin: Mapped[str] = mapped_column(Text, nullable=False)
+    eye_style: Mapped[str] = mapped_column(Text, nullable=False)
+    eye_colour: Mapped[str | None] = mapped_column(Text)
+    headwear: Mapped[str | None] = mapped_column(Text)
+    eyewear: Mapped[str | None] = mapped_column(Text)
+    earwear: Mapped[str | None] = mapped_column(Text)
+    neckwear: Mapped[str | None] = mapped_column(Text)
+    companion: Mapped[str | None] = mapped_column(Text)
+    gag: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        CheckConstraint(
+            f"char_length(name) BETWEEN 1 AND {MASCOT_NAME_MAX_LENGTH} AND name = btrim(name)",
+            name="name_length",
+        ),
+        one_of("skin", members(MascotSkin)),
+        one_of("eye_style", members(MascotEyeStyle)),
+        one_of("eye_colour", members(MascotEyeColour)),
+        one_of("headwear", members(MascotHeadwear)),
+        one_of("eyewear", members(MascotEyewear)),
+        one_of("earwear", members(MascotEarwear)),
+        one_of("neckwear", members(MascotNeckwear)),
+        one_of("companion", members(MascotCompanion)),
+        one_of("gag", members(MascotGag)),
+    )
+
+
 class UserStandingPermissionRow(Base):
     """A permission a user granted to run calls without asking: where it reaches and their words."""
 
@@ -297,6 +352,23 @@ class UserNurtureEventRow(Base):
     __table_args__ = (
         one_of("status", members(NurtureStepStatus)),
         Index("ix_user_nurture_events_user_id", "user_id"),
+    )
+
+
+class UserWhyLeftRow(Base):
+    """A user's answer link for "What stopped you?", and the answer once given."""
+
+    __tablename__ = "user_why_left"
+
+    user_id: Mapped[str] = user_id_column()
+    token: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("user_id"),
+        UniqueConstraint("token"),
+        one_of("reason", members(WhyLeftReason)),
     )
 
 
@@ -425,6 +497,7 @@ class DeviceTokenRow(Base):
         one_of("platform", members(PlatformType)),
         PrimaryKeyConstraint("token"),
         Index("ix_device_tokens_user_id_is_active", "user_id", "is_active"),
+        Index("ix_device_tokens_device_id", "device_id"),
     )
 
 

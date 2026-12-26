@@ -1,18 +1,24 @@
-import {
-  DISPLAY_STATE,
-  DISPLAY_STATUS_TEXT,
-  sendingLoadingRow,
-} from "@gaia/shared/conversation";
-import { getRandomThinkingMessage } from "@gaia/shared/utils";
-import { useEffect, useRef, useState } from "react";
-import { Keyboard, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { sendDecision } from "@gaia/shared/cards/sendDecision";
+import { DISPLAY_STATE, sendingLoadingRow } from "@gaia/shared/conversation";
+import { useQuery } from "@tanstack/react-query";
+import { useIsFocused, useRouter } from "expo-router";
+import { useRef, useState } from "react";
+import { Keyboard } from "react-native";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import {
   conversationActions,
   useOpenedConversationSync,
 } from "@/features/chat/conversation-sync";
-import { useDraftStore } from "@/features/chat/draft-store";
+import {
+  useAppendToInput,
+  useDraft,
+  useDraftStore,
+  useWritten,
+} from "@/features/chat/draft-store";
+import { waitingAsks } from "@/features/chat/gaia/asks";
+import { tapOnFirstChip } from "@/features/chat/gaia/first-chat";
+import { useChatActivity } from "@/features/chat/gaia/useChatActivity";
+import { useWorkingLine } from "@/features/chat/gaia/useWorkingLine";
 import {
   retryMessage,
   sendMessage,
@@ -20,15 +26,19 @@ import {
   useLiveConversation,
   useOpenConversation,
 } from "@/features/chat/live-store";
+import { useNewChatContent } from "@/features/chat/new-chat/useNewChatContent";
+import { useMyMascot } from "@/features/mascot/hooks/useMyMascot";
+import { takeLeftPlace } from "@/features/mascot/left-place";
+import { useOfferOnOpen } from "@/features/notifications/useOfferOnOpen";
 import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
+import { accountQuery } from "@/features/settings/settings-api";
 import { useSessionStore } from "@/lib/session";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors } from "@/ui/theme";
 import { ChatDrawer } from "./chat/ChatDrawer";
-import { ChatHeader } from "./chat/ChatHeader";
 import { ChatSidebar } from "./chat/ChatSidebar";
-import { ChatThread } from "./chat/ChatThread";
-import { composeChatRows, withLoadingStatus } from "./chat/chat-rows";
+import { ChatStage } from "./chat/ChatStage";
+import { composeChatRows, withWorkingLine } from "./chat/chat-rows";
+import { emptyChat } from "./chat/empty-chat";
 
 function showConversation(id: string | null): void {
   conversationActions.open(id).catch((error: unknown) => {
@@ -38,59 +48,48 @@ function showConversation(id: string | null): void {
 
 /** One thread at a time, with the chats list behind it. */
 export function ChatScreen() {
-  const insets = useSafeAreaInsets();
+  const router = useRouter();
   const session = useSessionStore((state) => state.session);
   useFollowTimezone(session !== null);
   const activeId = useConversationListStore(
     (state) => state.activeConversationId,
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const draft = useDraftStore((state) => state.draft);
+  const draft = useDraft();
+  const { attachments, tool } = useWritten();
   const setDraft = useDraftStore((state) => state.setDraft);
+  const append = useAppendToInput();
   const inputRef = useRef<TextInputRef>(null);
 
   const opened = useOpenedConversationSync(activeId);
 
   useOpenConversation(activeId);
   const { view, sends } = useLiveConversation(activeId);
+  useOfferOnOpen(session !== null && !drawerOpen && !opened.isLoading);
 
   const loading = sendingLoadingRow(view, sends);
-  // One playful line per thinking phase, not a new one per frame.
-  const thinkingPhase = loading.status === DISPLAY_STATE.THINKING;
-  const [thinkingLine, setThinkingLine] = useState(() =>
-    getRandomThinkingMessage(),
-  );
-  useEffect(() => {
-    if (thinkingPhase) setThinkingLine(getRandomThinkingMessage());
-  }, [thinkingPhase]);
-  const statusText = loading.visible
-    ? (loading.progress?.message ??
-      (loading.status === DISPLAY_STATE.THINKING
-        ? thinkingLine
-        : DISPLAY_STATUS_TEXT[loading.status]))
-    : null;
-
-  const rows = withLoadingStatus(
+  const asks = waitingAsks(view);
+  const working = useWorkingLine(view, loading);
+  const activity = useChatActivity(activeId, view, loading);
+  // While it asks, GAIA is at the message box and not beside a line.
+  const rows = withWorkingLine(
     composeChatRows(view, sends, new Date()),
-    statusText,
+    asks.length > 0 ? null : working,
   );
+  const mascot = useMyMascot();
+  const [gaiaFrom] = useState(takeLeftPlace);
+  const isInFront = useIsFocused();
 
-  const title = useConversationListStore(
-    ({ conversations }) =>
-      conversations.find(({ id }) => id === activeId)?.title ?? null,
-  );
+  const { data: account } = useQuery({
+    ...accountQuery,
+    enabled: session !== null,
+  });
+  const firstChat = account?.onboarding?.getting_started_conversation_id;
 
   const handleSend = () => {
-    const text = draft.trim();
-    const { replyTo, setReplyTo, attachments, setAttachments, tool, setTool } =
-      useDraftStore.getState();
-    const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
-    if (!text && files.length === 0 && !tool) return;
-    setDraft("");
-    setReplyTo(null);
-    setAttachments(() => []);
-    setTool(null);
-    sendMessage(activeId, { text, replyTo, files, tool });
+    const hasFile = attachments.some(({ uploaded }) => uploaded !== null);
+    if (!draft.trim() && !hasFile && !tool) return;
+    sendMessage(activeId, useDraftStore.getState().take());
   };
 
   const handleStop = () => {
@@ -108,7 +107,20 @@ export function ChatScreen() {
   };
 
   const handleFollowUp = (action: string) => {
-    setDraft(action);
+    const does =
+      activeId !== null && activeId === firstChat
+        ? tapOnFirstChip(action, rows)
+        : "fill";
+    if (does === "send") {
+      sendMessage(activeId, {
+        text: action,
+        replyTo: null,
+        attachments: [],
+        tool: null,
+      });
+      return;
+    }
+    if (does === "fill") setDraft(action);
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -116,7 +128,12 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(null);
     setDrawerOpen(false);
-    setDraft("");
+  };
+
+  const handleAskGaia = (question: string) => {
+    handleNewChat();
+    // After anything already being written there, which is theirs.
+    append(question);
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
@@ -124,14 +141,19 @@ export function ChatScreen() {
     Keyboard.dismiss();
     showConversation(id);
     setDrawerOpen(false);
-    setDraft("");
   };
+
+  const newChat = useNewChatContent(
+    session !== null && activeId === null && isInFront,
+    (text) => {
+      setDraft(text);
+      requestAnimationFrame(() => inputRef.current?.focus());
+    },
+  );
 
   if (!session) return null;
 
-  const isNewChat = activeId === null;
-  const loadingConversation =
-    !isNewChat && rows.length === 0 && opened.isLoading;
+  const emptyMode = emptyChat(activeId === null, opened);
 
   return (
     <ChatDrawer
@@ -144,36 +166,38 @@ export function ChatScreen() {
           onSelectChat={handleSelectChat}
           onNewChat={handleNewChat}
           onClose={() => setDrawerOpen(false)}
+          isOpen={drawerOpen}
+          onAskGaia={handleAskGaia}
         />
       }
     >
-      <View style={styles.root} testID="chat-screen">
-        <ChatThread
-          rows={rows}
-          topInset={insets.top}
-          bottomInset={insets.bottom}
-          emptyMode={loadingConversation ? "loading" : "new"}
-          draft={draft}
-          onChangeDraft={setDraft}
-          onSend={handleSend}
-          onStop={handleStop}
-          onRetry={handleRetry}
-          onFollowUp={handleFollowUp}
-          onSuggestion={setDraft}
-          busy={loading.visible || view.display !== DISPLAY_STATE.IDLE}
-          inputRef={inputRef}
-        />
-        <ChatHeader
-          title={title}
-          topInset={insets.top}
-          onOpenSidebar={() => setDrawerOpen(true)}
-          onNewChat={handleNewChat}
-        />
-      </View>
+      <ChatStage
+        rows={rows}
+        emptyMode={emptyMode}
+        failure={opened.error}
+        onReload={() => void opened.refetch()}
+        draft={draft}
+        onChangeDraft={setDraft}
+        onSend={handleSend}
+        onStop={handleStop}
+        onRetry={handleRetry}
+        onFollowUp={handleFollowUp}
+        onSuggestion={setDraft}
+        busy={loading.visible || view.display !== DISPLAY_STATE.IDLE}
+        inputRef={inputRef}
+        asks={asks}
+        onDecide={(approvalId, decision, feedback) =>
+          sendDecision(approvalId, decision, { feedback })
+        }
+        newChat={newChat}
+        mascot={mascot}
+        activity={activity}
+        gaiaFrom={gaiaFrom}
+        isGaiaAlive={isInFront}
+        onOpenWardrobe={() => router.push("/wardrobe")}
+        onOpenSidebar={() => setDrawerOpen(true)}
+        onNewChat={handleNewChat}
+      />
     </ChatDrawer>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-});

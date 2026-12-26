@@ -7,6 +7,7 @@
 
 "use client";
 
+import type { Action } from "@shared/onboarding/state/types";
 import * as m from "motion/react-m";
 import type { Dispatch } from "react";
 import { useEffect } from "react";
@@ -17,7 +18,6 @@ import { useReceiptPrinterStage } from "@/features/pricing/hooks/useReceiptPrint
 import { buildReceiptDetails } from "@/features/pricing/utils/receiptDetails";
 import UseCreateConfetti from "@/hooks/ui/useCreateConfetti";
 import { MOTION_FADE_UP } from "../../constants/motion";
-import type { Action } from "../../state/types";
 import { ComposerCTA } from "../ComposerCTA";
 import { OnboardingCTAButton } from "../OnboardingCTAButton";
 
@@ -58,12 +58,12 @@ export function PaidReveal() {
 
 export function PaidRevealComposer({
   dispatch,
-}: {
+}: Readonly<{
   dispatch: Dispatch<Action>;
-}) {
+}>) {
   return (
     <ComposerCTA>
-      <OnboardingCTAButton onClick={() => dispatch({ type: "ackPaidReveal" })}>
+      <OnboardingCTAButton onPress={() => dispatch({ type: "ackPaidReveal" })}>
         Let's go
       </OnboardingCTAButton>
     </ComposerCTA>

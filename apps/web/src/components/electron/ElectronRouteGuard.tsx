@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DESKTOP_LOGIN_PATH } from "@/features/auth/constants";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useElectron } from "@/hooks/useElectron";
 import { usePathname } from "@/i18n/navigation";
@@ -19,7 +20,9 @@ interface ElectronRouteGuardProps {
  * IMPORTANT: We wait for user data to load before making redirect decisions
  * to avoid the double-redirect cascade ("/" -> "/login" -> "/c")
  */
-export function ElectronRouteGuard({ children }: ElectronRouteGuardProps) {
+export function ElectronRouteGuard({
+  children,
+}: Readonly<ElectronRouteGuardProps>) {
   const { isElectron, signalReady } = useElectron();
   const pathname = usePathname();
   const user = useCurrentUser();
@@ -54,7 +57,7 @@ export function ElectronRouteGuard({ children }: ElectronRouteGuardProps) {
   // unreachable; both calls are idempotent so a replayed render can't double-fire.
   if (isElectron && pathname === "/" && isUserCheckComplete) {
     signalReadyOnce();
-    redirect(user?.email ? "/c" : "/desktop-login");
+    redirect(user?.email ? "/c" : DESKTOP_LOGIN_PATH);
   }
 
   return <>{children}</>;

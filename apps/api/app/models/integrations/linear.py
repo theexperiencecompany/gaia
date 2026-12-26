@@ -11,30 +11,72 @@ from typing import Generic, TypeVar
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from app.models.wire_models import WireModel
+
 # =============================================================================
 # Request side — GraphQL variables
 # =============================================================================
 
 
-class LinearVariables(BaseModel):
+class LinearVariables(WireModel):
     """Variables of one operation: camelCase on the wire, unset fields left out."""
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
 
 
 class LinearTeamIdVariables(LinearVariables):
+    """The one team an operation reads."""
+
     team_id: str
 
 
+class LinearComparator(LinearVariables):
+    """One comparison on a filtered field; an operator never assigned is left out."""
+
+    eq: str | int | None = None
+    gte: str | None = None
+    lte: str | None = None
+    lt: str | None = None
+    in_: list[int] | None = Field(default=None, serialization_alias="in")
+    nin: list[str] | None = None
+
+
+class LinearIdFilter(LinearVariables):
+    """Match a related object by its id."""
+
+    id: LinearComparator
+
+
+class LinearStateFilter(LinearVariables):
+    """Match a workflow state by its type."""
+
+    type: LinearComparator
+
+
+class LinearIssueFilter(LinearVariables):
+    """IssueFilter; a condition never assigned is left out."""
+
+    team: LinearIdFilter | None = None
+    state: LinearStateFilter | None = None
+    assignee: LinearIdFilter | None = None
+    priority: LinearComparator | None = None
+    created_at: LinearComparator | None = None
+    due_date: LinearComparator | None = None
+
+
 class LinearMyIssuesVariables(LinearVariables):
-    assignee_id: str
-    include_completed: bool
+    """One page of the issues a filter matches."""
+
+    filter: LinearIssueFilter
     first: int
 
 
 class LinearSearchIssuesVariables(LinearVariables):
+    """One page of the text hits a filter matches."""
+
     query: str
     first: int
+    filter: LinearIssueFilter | None = None
 
 
 class LinearIssueIdVariables(LinearVariables):
@@ -44,11 +86,15 @@ class LinearIssueIdVariables(LinearVariables):
 
 
 class LinearIssueHistoryVariables(LinearVariables):
+    """One issue's latest history entries."""
+
     issue_id: str
     first: int
 
 
 class LinearFirstVariables(LinearVariables):
+    """The size of one page."""
+
     first: int
 
 
@@ -70,10 +116,14 @@ class LinearIssueCreateInput(LinearVariables):
 
 
 class LinearIssueCreateVariables(LinearVariables):
+    """The arguments of issueCreate."""
+
     input: LinearIssueCreateInput
 
 
 class LinearIssueRelationCreateVariables(LinearVariables):
+    """The arguments of issueRelationCreate."""
+
     issue_id: str
     related_issue_id: str
     type: str
@@ -95,6 +145,8 @@ class LinearIssueUpdateInput(LinearVariables):
 
 
 class LinearIssueBatchUpdateVariables(LinearVariables):
+    """The arguments of issueBatchUpdate."""
+
     issue_ids: list[str]
     input: LinearIssueUpdateInput
 
@@ -105,6 +157,8 @@ class LinearIssueBatchUpdateVariables(LinearVariables):
 
 
 class LinearGraphQLError(BaseModel):
+    """One error Linear reports for an operation."""
+
     model_config = ConfigDict(extra="ignore")
 
     message: str
@@ -250,11 +304,15 @@ class LinearCycleRef(LinearNode):
 
 
 class LinearProjectRef(LinearNode):
+    """The project an issue is in."""
+
     id: str
     name: str
 
 
 class LinearLabelRef(LinearNode):
+    """A label named by a history entry."""
+
     id: str
     name: str
 

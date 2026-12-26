@@ -79,3 +79,28 @@ def test_a_build_phase_never_waits_in_the_deploy_group() -> None:
     assert build["concurrency"]["cancel-in-progress"] is False
     assert group.startswith("${{ github.workflow }}-${{ github.ref }}")
     assert "inputs.phase == 'build' && format('-build-{0}', github.run_id)" in group
+
+
+def test_an_older_deploy_never_takes_the_newest_ones_place_in_the_queue() -> None:
+    """A group keeps one waiting entry by default, and an older run may join it last."""
+    groups = {
+        "build.yml": lambda w: w["concurrency"],
+        "deploy-swarm-prod.yml": lambda w: w["concurrency"],
+        "deploy-web.yml": lambda w: w["jobs"]["deploy-production"]["concurrency"],
+        "ci.yml": lambda w: w["jobs"]["deploy-usercontent-worker"]["concurrency"],
+    }
+    queues = {
+        name: group(yaml.safe_load((WORKFLOWS / name).read_text())).get("queue")
+        for name, group in groups.items()
+    }
+    assert queues == dict.fromkeys(groups, "max")
+
+
+def test_the_link_pages_worker_deploys_only_masters_tip() -> None:
+    """A re-run of an old master run (release.sh rerun_cancelled_gate) rolled it back."""
+    ci = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
+    steps = ci["jobs"]["deploy-usercontent-worker"]["steps"]
+    check = next(i for i, s in enumerate(steps) if "deploy.sh freshness" in s.get("run", ""))
+    deploy = next(i for i, s in enumerate(steps) if "wrangler deploy" in s.get("run", ""))
+    assert check < deploy
+    assert steps[deploy]["if"] == f"steps.{steps[check]['id']}.outputs.stale != 'true'"

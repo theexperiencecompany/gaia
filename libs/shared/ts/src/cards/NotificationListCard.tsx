@@ -14,6 +14,7 @@ import { NotificationIcon } from "@icons";
 import { useMemo, useState } from "react";
 import type { NotificationView } from "../api/generated";
 import { NotificationCard } from "./NotificationCard";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ variant: "light" });
 
@@ -77,11 +78,11 @@ function useReadable(notifications: NotificationView[]) {
 function NoNotifications() {
   return (
     <Box className="flex flex-col items-center justify-center p-8 text-center">
-      <NotificationIcon className="mb-4 h-10 w-10 text-zinc-600" />
-      <Paragraph className="font-medium text-zinc-300">
+      <NotificationIcon className="mb-4 h-10 w-10 text-ink-ghost" />
+      <Paragraph className="font-medium text-ink-body">
         No notifications found
       </Paragraph>
-      <Paragraph className="mt-1 text-sm text-zinc-400">
+      <Paragraph className="mt-1 text-sm text-ink-muted">
         You're all caught up! New notifications will appear here.
       </Paragraph>
     </Box>
@@ -91,12 +92,18 @@ function NoNotifications() {
 export function NotificationListCard({
   notifications,
   title,
-}: NotificationListCardProps) {
+}: Readonly<NotificationListCardProps>) {
   const { list, unread, markRead, markAllRead, isMarkingAll } =
     useReadable(notifications);
 
   return (
-    <Box className="mx-auto w-full rounded-2xl bg-zinc-800 p-3 py-0 text-white transition-colors duration-300">
+    <Box
+      className={surfaceVariants({
+        pad: "none",
+        className:
+          "mx-auto w-full p-3 py-0 text-ink-strong transition-colors duration-300",
+      })}
+    >
       <Accordion
         className={accordionStyles.base()}
         defaultExpandedKeys={["notifications"]}
@@ -105,11 +112,11 @@ export function NotificationListCard({
           <Accordion.Heading>
             <Accordion.Trigger className={accordionStyles.trigger()}>
               <Box className="flex items-center gap-3">
-                <NotificationIcon className="h-5 w-5 text-zinc-400" />
+                <NotificationIcon className="h-5 w-5 text-ink-muted" />
                 <Text className="text-sm font-medium">{title}</Text>
                 {list.length > 0 && (
                   <Chip
-                    className={`bg-zinc-700 ${toneVariants({ tone: "dim" })}`}
+                    className={`bg-control ${toneVariants({ tone: "body" })}`}
                     size="sm"
                     variant="soft"
                   >
@@ -118,7 +125,7 @@ export function NotificationListCard({
                 )}
                 {unread.length > 0 && (
                   <Chip
-                    className="bg-blue-900/30 text-blue-400"
+                    className="bg-tag-blue-soft text-tag-blue"
                     size="sm"
                     variant="soft"
                   >
@@ -142,7 +149,7 @@ export function NotificationListCard({
                         variant="default-soft"
                         onPress={() => void markAllRead()}
                         isPending={isMarkingAll}
-                        tone="dim"
+                        tone="body"
                       >
                         Mark all read
                       </Button>
@@ -160,7 +167,7 @@ export function NotificationListCard({
                     ))}
                   </ScrollShadow>
                   {unread.length > 0 && (
-                    <Box className="border-t border-zinc-700 pt-3 text-sm text-zinc-400">
+                    <Box className="border-t border-line-strong pt-3 text-sm text-ink-muted">
                       {unread.length} unread notification
                       {unread.length === 1 ? "" : "s"}
                     </Box>

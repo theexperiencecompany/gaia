@@ -33,6 +33,7 @@ import {
   formatBotError,
   handleCardTap,
   hashLogIdentifier,
+  type LivePhotos,
   type MediaBatchOutcome,
   neverReopened,
   type OutboundFile,
@@ -62,14 +63,15 @@ import {
   MessageFlags,
   Partials,
   type SendableChannels,
-  type User,
 } from "discord.js";
 import { renderDiscordCard } from "./card";
 
 /** Sends text or a rendered card to wherever this Discord turn replies. */
 type DiscordSend = (payload: string | BaseMessageOptions) => Promise<Message>;
 
+import { discordLivePhotos } from "./live-photo";
 import { downloadDiscordAttachment, extractDiscordMedia } from "./media";
+import { outboundTarget } from "./outbound-target";
 import { ROTATING_STATUSES, STATUS_ROTATION_INTERVAL_MS } from "./statuses";
 
 /** Discord shows the typing indicator for ~10s; refresh just before it expires. */
@@ -87,8 +89,11 @@ export class DiscordAdapter extends BaseBotAdapter {
   private client!: Client;
   private token!: string;
   private statusRotationTimer: ReturnType<typeof setInterval> | null = null;
-  private statusIndex = Math.floor(Math.random() * ROTATING_STATUSES.length);
+  private statusIndex = Math.floor(Math.random() * ROTATING_STATUSES.length); // NOSONAR typescript:S2245
   private readonly adapterLogger = createBotLogger("discord", "adapter");
+  protected override readonly livePhotos: LivePhotos = discordLivePhotos(
+    () => this.client,
+  );
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -319,28 +324,12 @@ export class DiscordAdapter extends BaseBotAdapter {
     return this.client;
   }
 
-  /**
-   * Resolves where an outbound message is sent: the channel itself for a
-   * group/channel conversation, else the user, whose `send` is their DM.
-   */
-  private async resolveOutboundTarget(
-    destinationId: string,
-    isChannel: boolean,
-  ): Promise<SendableChannels | User> {
-    if (!isChannel) return this.client.users.fetch(destinationId);
-    const channel = await this.client.channels.fetch(destinationId);
-    if (channel?.isTextBased() && "send" in channel) return channel;
-    throw new Error(
-      `Discord destination ${destinationId} is not a sendable text channel`,
-    );
-  }
-
   protected async deliverOutbound(
     destinationId: string,
     text: string,
     isChannel: boolean,
   ): Promise<void> {
-    const target = await this.resolveOutboundTarget(destinationId, isChannel);
+    const target = await outboundTarget(this.client, destinationId, isChannel);
     await target.send(text);
   }
 
@@ -349,7 +338,7 @@ export class DiscordAdapter extends BaseBotAdapter {
     card: Card,
     isChannel: boolean,
   ): Promise<void> {
-    const target = await this.resolveOutboundTarget(destinationId, isChannel);
+    const target = await outboundTarget(this.client, destinationId, isChannel);
     await target.send(renderDiscordCard(card));
   }
 
@@ -362,7 +351,7 @@ export class DiscordAdapter extends BaseBotAdapter {
     { data, filename, caption }: OutboundFile,
     isChannel: boolean,
   ): Promise<void> {
-    const target = await this.resolveOutboundTarget(destinationId, isChannel);
+    const target = await outboundTarget(this.client, destinationId, isChannel);
     await target.send({
       content: caption,
       files: [{ attachment: data, name: filename }],
@@ -577,7 +566,7 @@ export class DiscordAdapter extends BaseBotAdapter {
     }
 
     if (name === "Add as Todo") {
-      const title = content.slice(0, 200).replaceAll(/\n/g, " ").trim();
+      const title = content.slice(0, 200).replaceAll("\n", " ").trim();
       await this.streamContextMenuReply(
         interaction,
         userId,

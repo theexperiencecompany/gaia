@@ -5,12 +5,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 import pytest
 
+from app.agents.prompts.convo_prompts import CONVERSATION_DESCRIPTION_GENERATOR
 from app.models.agent_models import get_user_id
-from app.models.message_models import MessageDict
+from app.models.message_models import MessageDict, SelectedWorkflowData
 from app.services.conversation.chat_utils import (
+    PromptResponse,
     _generate_description_from_message,
     do_prompt_no_stream,
 )
+from tests.helpers import last_await
 
 USER_ID = "507f1f77bcf86cd799439011"
 
@@ -29,7 +32,7 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, selectedWorkflow=None, user_id=USER_ID
+            last_message, selected_tool=None, selected_workflow=None, user_id=USER_ID
         )
 
         assert description == "New Chat"
@@ -44,7 +47,7 @@ class TestGenerateDescriptionFromMessage:
         last_message: MessageDict = {"role": "user", "content": "plan my week"}
 
         description = await _generate_description_from_message(
-            last_message, selectedTool=None, selectedWorkflow=None, user_id=USER_ID
+            last_message, selected_tool=None, selected_workflow=None, user_id=USER_ID
         )
 
         assert description == "Weekly planning"
@@ -61,12 +64,38 @@ class TestGenerateDescriptionFromMessage:
 
         await _generate_description_from_message(
             {"role": "user", "content": "plan my week"},
-            selectedTool=None,
-            selectedWorkflow=None,
+            selected_tool=None,
+            selected_workflow=None,
             user_id=USER_ID,
         )
 
         assert get_user_id(mock_ainvoke.call_args.kwargs["config"]) == USER_ID
+
+    @pytest.mark.parametrize(("title", "said"), [("Morning brief", True), (None, False)])
+    async def test_the_prompt_names_the_workflow_only_when_there_is_one(
+        self, title: str | None, said: bool
+    ) -> None:
+        workflow = (
+            SelectedWorkflowData(id="w1", title=title, description="", steps=[]) if title else None
+        )
+        with patch(
+            "app.services.conversation.chat_utils.do_prompt_no_stream",
+            new_callable=AsyncMock,
+            return_value=PromptResponse(response="A title"),
+        ) as ask:
+            await _generate_description_from_message(
+                {"role": "user", "content": "go"},
+                selected_tool=None,
+                selected_workflow=workflow,
+                user_id=USER_ID,
+            )
+
+        expected = CONVERSATION_DESCRIPTION_GENERATOR.format(
+            user_message="go",
+            selectedTool=None,
+            workflow_context=" - Workflow: Morning brief" if said else "",
+        )
+        assert last_await(ask).kwargs["prompt"] == expected
 
 
 class TestDoPromptNoStream:

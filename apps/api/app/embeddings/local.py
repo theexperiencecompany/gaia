@@ -4,7 +4,9 @@ Needs no settings: the CI model prefetch and the image bake import it before any
 deployment is configured. fastembed is CPU-bound, so callers run these in a thread.
 """
 
+import ctypes
 from pathlib import Path
+import platform
 import threading
 import time
 from typing import cast
@@ -39,6 +41,14 @@ def _baked_model_path(model_name: str) -> str | None:
     return str(path) if path.is_dir() else None
 
 
+def _return_freed_memory() -> None:
+    """Hand back what a load allocated and freed: glibc keeps it otherwise, ~350 MB after the embedding model and ~20 MB after the reranker."""
+    if platform.libc_ver()[0] == "glibc":
+        # pragma: no mutate start — 0 or 1 byte left at the top, and None or "" for this process, are the same call
+        ctypes.CDLL(None).malloc_trim(0)
+        # pragma: no mutate end
+
+
 def _get_local_model() -> TextEmbedding:
     """Return the process's local embedding model, loading it on first call."""
     global _local_model
@@ -53,6 +63,7 @@ def _get_local_model() -> TextEmbedding:
                 threads=ONNX_INTRA_OP_THREADS,
                 enable_cpu_mem_arena=ONNX_ENABLE_CPU_MEM_ARENA,
             )
+            _return_freed_memory()
             log.info(
                 "Loaded memory embedding model",
                 model_name=LOCAL_EMBEDDING_MODEL.name,
@@ -76,6 +87,7 @@ def _get_reranker() -> TextCrossEncoder:
                 threads=ONNX_INTRA_OP_THREADS,
                 enable_cpu_mem_arena=ONNX_ENABLE_CPU_MEM_ARENA,
             )
+            _return_freed_memory()
             log.info(
                 "Loaded memory reranker model",
                 model_name=RERANKER_MODEL_NAME,

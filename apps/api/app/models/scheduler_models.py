@@ -55,6 +55,8 @@ class TaskOutcome(str, Enum):
     EXECUTED = "executed"
     FAILED = "failed"
     ENTITLEMENT_BLOCKED = "entitlement_blocked"
+    #: The owner's account is being deleted: the occurrence is missed, the series carries on.
+    OWNER_LEAVING = "owner_leaving"
 
 
 class EnqueueOutcome(str, Enum):
@@ -117,16 +119,8 @@ class BaseScheduledTask(BaseModel):
             v = v.replace(tzinfo=UTC)
         return v
 
-    @field_serializer("stop_after", when_used="json")
-    def serialize_schedule_datetime(self, value: datetime | None) -> str | None:
-        """ISO strings for JSON only; python mode keeps native
-        datetimes so they bind to the timestamptz columns."""
-        if value is not None:
-            return value.isoformat()
-        return None
-
-    @field_serializer("created_at", "updated_at", when_used="json")
-    def serialize_audit_datetime(self, value: datetime | None) -> str | None:
+    @field_serializer("stop_after", "created_at", "updated_at", when_used="json")
+    def serialize_datetime(self, value: datetime | None) -> str | None:
         """ISO strings for JSON only; python mode keeps native
         datetimes so they bind to the timestamptz columns."""
         if value is not None:

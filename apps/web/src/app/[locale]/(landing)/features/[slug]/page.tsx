@@ -22,8 +22,8 @@ interface Props {
   params: Promise<{ slug: string; locale: string }>;
 }
 
-async function allStaticParams() {
-  return FEATURES.map((f) => ({ slug: f.slug }));
+function allStaticParams() {
+  return Promise.resolve(FEATURES.map((f) => ({ slug: f.slug })));
 }
 
 export function generateStaticParams() {
@@ -39,6 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: feature.metaTitle,
     description: feature.subheadline,
     path: `/features/${slug}`,
+    card: { title: feature.title, pose: feature.pose },
     markdown: true,
     keywords: [
       feature.title,
@@ -55,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-export default async function FeatureDetailPage({ params }: Props) {
+export default async function FeatureDetailPage({ params }: Readonly<Props>) {
   const { slug } = await params;
   const feature = getFeatureBySlug(slug);
   if (!feature) notFound();

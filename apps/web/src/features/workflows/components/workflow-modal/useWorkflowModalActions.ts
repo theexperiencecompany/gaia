@@ -621,7 +621,7 @@ export function useWorkflowModalActions({
   };
 
   // Handle workflow execution
-  const handleRunWorkflow = async () => {
+  const handleRunWorkflow = () => {
     if (mode !== "edit" || !existingWorkflow) return;
 
     // Check if workflow has steps before allowing execution
@@ -663,13 +663,13 @@ export function useWorkflowModalActions({
   const handleRegenerateWithReason = (reasonKey: string) => {
     const entry = REGENERATION_REASONS.find((r) => r.key === reasonKey);
     if (entry) {
-      handleRegenerateSteps(entry.reason, true); // Always force different tools
+      void handleRegenerateSteps(entry.reason, true); // Always force different tools
     }
   };
 
   // Handle initial step generation (for empty workflows)
   const handleInitialGeneration = () => {
-    handleRegenerateSteps("Generate workflow steps", false); // Don't force different tools for initial generation
+    void handleRegenerateSteps("Generate workflow steps", false); // Don't force different tools for initial generation
   };
 
   return {

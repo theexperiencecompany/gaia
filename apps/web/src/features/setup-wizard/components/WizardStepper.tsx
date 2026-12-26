@@ -14,7 +14,10 @@ interface WizardStepperProps {
   totalSteps: number;
 }
 
-export function WizardStepper({ currentStep, totalSteps }: WizardStepperProps) {
+export function WizardStepper({
+  currentStep,
+  totalSteps,
+}: Readonly<WizardStepperProps>) {
   return (
     <nav aria-label="Setup progress">
       <ol className="mx-auto flex w-full max-w-xl items-center gap-2 px-4 py-5">
@@ -29,7 +32,7 @@ export function WizardStepper({ currentStep, totalSteps }: WizardStepperProps) {
               role="listitem"
               aria-current={isCurrent ? "step" : undefined}
               aria-label={`Step ${index + 1} of ${totalSteps}${isCompleted ? " completed" : ""}${isCurrent ? " current" : ""}`}
-              className="relative h-0.5 flex-1 overflow-hidden rounded-full bg-zinc-800"
+              className="relative h-0.5 flex-1 overflow-hidden rounded-full bg-card"
               initial={{ opacity: 0, scaleX: 0.8 }}
               animate={{ opacity: 1, scaleX: 1 }}
               transition={{ duration: 0.3, delay: index * 0.08 }}

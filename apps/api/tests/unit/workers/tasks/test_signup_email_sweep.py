@@ -1,16 +1,8 @@
-"""Unit tests for the signup-delivery recovery sweep.
+"""Unit tests for the welcome email recovery sweep.
 
-Queueing the welcome email made the *job* durable; it did not make the *intent*
-durable. A Redis hiccup at signup loses the enqueue outright, and nothing in the
-system then records that the user is still owed a founder email and a place in
-the nurture audience. This sweep is that record's collector: it re-enqueues for
-anyone whose stamps are still missing.
-
-Two properties carry the whole design and are asserted here. The lookback window
-is a safety bound, not a tuning knob — every account that predates these stamps
-carries neither, so an unbounded sweep would mail the entire user base on its
-first run. And the enqueue is deduped per user, so a sweep overlapping signup's
-own enqueue adds nothing.
+A Redis hiccup at signup loses the enqueue, so the sweep re-enqueues anyone whose stamp is
+missing. The lookback window is a safety bound: every older account lacks the stamp too, so an
+unbounded sweep would mail the entire user base on its first run.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -46,7 +38,7 @@ def _candidates(*user_ids: str):
 
 class TestSweepUndeliveredSignupEmails:
     async def test_a_lost_enqueue_is_finished_later(self):
-        """The signup whose enqueue never reached Redis had no job, no stamps, and no record anything was owed."""
+        """The signup whose enqueue never reached Redis had no job, no stamp, and no record anything was owed."""
         pool = _pool()
         with (
             _candidates(USER_ID, OTHER_USER_ID),

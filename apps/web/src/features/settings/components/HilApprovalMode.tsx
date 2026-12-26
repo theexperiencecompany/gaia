@@ -63,7 +63,7 @@ export function HilApprovalMode() {
           isDisabled={isLoading || isSavingMode}
           onChange={(key) => {
             const next = key as HilMode | null;
-            if (next && next !== mode) handleChange(next);
+            if (next && next !== mode) void handleChange(next);
           }}
         >
           <Select.Trigger>
@@ -85,7 +85,6 @@ export function HilApprovalMode() {
       >
         <GaiaButton
           size="sm"
-          shape="md"
           variant="default-soft"
           onPress={() => router.push("/integrations")}
         >

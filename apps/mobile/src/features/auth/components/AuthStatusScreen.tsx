@@ -1,18 +1,15 @@
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import type { ReactNode } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
-import { Alert01Icon, QrCode01Icon } from "@/components/icons";
+import { Alert01Icon } from "@/components/icons";
 import { GlassSurface } from "@/ui/glass";
-import { colors, fonts, radii } from "@/ui/theme";
+import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
 
 interface AuthStatusScreenProps {
   testID: string;
   phase: "confirm" | "working" | "error";
+  /** Stands for the way of signing in while the card asks. */
+  icon?: ReactNode;
   title: string;
   message: string;
   onBack: () => void;
@@ -24,11 +21,14 @@ interface AuthStatusScreenProps {
 export function AuthStatusScreen({
   testID,
   phase,
+  icon,
   title,
   message,
   onBack,
   onConfirm,
 }: AuthStatusScreenProps) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.root} testID={testID}>
       <GlassSurface glassStyle="regular" style={styles.card}>
@@ -37,9 +37,7 @@ export function AuthStatusScreen({
             <ActivityIndicator size="small" color={colors.accent} />
           )}
           {phase === "error" && <Alert01Icon size={24} color={colors.danger} />}
-          {phase === "confirm" && (
-            <QrCode01Icon size={24} color={colors.accent} />
-          )}
+          {phase === "confirm" && icon}
         </View>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.message} testID={`${testID}-message`}>
@@ -74,7 +72,7 @@ export function AuthStatusScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -97,7 +95,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: colors.surface,
     marginBottom: 4,
   },
   title: {
@@ -119,11 +117,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 11,
     borderRadius: radii.pill,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: colors.surfaceStrong,
   },
   buttonLabel: {
     color: colors.text,
     fontFamily: fonts.semibold,
     fontSize: 14,
   },
-});
+}));

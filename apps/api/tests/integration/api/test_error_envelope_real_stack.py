@@ -9,10 +9,9 @@ the wire.
 """
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 from unittest.mock import AsyncMock, patch
 
-import anyio
 from fastapi import APIRouter, FastAPI, Form
 from httpx import ASGITransport, AsyncClient
 from limits import RateLimitItemPerMinute
@@ -24,6 +23,7 @@ from app.core.app_factory import create_app
 from app.models.payment_models import PlanType, UserSubscriptionStatus
 from app.schemas.errors import ERROR_RESPONSES, ErrorEnvelope
 from app.utils.errors import AppError
+from tests._harness.waits import never
 from tests.factories import make_authenticated_user
 
 ALLOWED_ORIGIN = "http://localhost:3000"
@@ -53,8 +53,7 @@ def _probe_router() -> APIRouter:
 
     @router.get("/slow")
     async def _slow() -> _Payload:
-        await anyio.sleep(5)
-        return _Payload(count=0)
+        await never()
 
     @router.get("/upstream")
     async def _upstream() -> _Payload:
@@ -78,7 +77,7 @@ def _probe_router() -> APIRouter:
         return payload
 
     @router.post("/form")
-    async def _form(count: int = Form()) -> _Payload:
+    async def _form(count: Annotated[int, Form()]) -> _Payload:
         return _Payload(count=count)
 
     return router

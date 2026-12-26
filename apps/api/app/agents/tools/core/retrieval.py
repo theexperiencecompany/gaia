@@ -20,7 +20,6 @@ from typing import (
     NotRequired,
     TypeAlias,
     TypedDict,
-    Union,
     cast,
 )
 
@@ -446,7 +445,7 @@ class ScoredToolHit(TypedDict):
 
 
 # One search-fan-out entry: the store's SearchItems, or the public-integration hits.
-SearchTaskResult: TypeAlias = Union[list[SearchItem], list[PublicIntegrationSearchHit]]
+SearchTaskResult: TypeAlias = list[SearchItem] | list[PublicIntegrationSearchHit]
 
 
 class _SubagentPointerValue(TypedDict, total=False):
@@ -837,7 +836,7 @@ def _process_catalog_search_result(
     return processed
 
 
-async def _process_search_results(
+def _process_search_results(
     results: list[SearchTaskResult | BaseException],
     available_tool_names: set[str],
     tool_registry: ToolRegistry,
@@ -1356,7 +1355,7 @@ async def _discover_tools(
 
     stats = _search_hit_stats(results)
 
-    all_results = await _process_search_results(
+    all_results = _process_search_results(
         results,
         available_tool_names_set,
         tool_registry,

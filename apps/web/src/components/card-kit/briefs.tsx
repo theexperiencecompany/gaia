@@ -7,7 +7,7 @@ import {
 } from "@/features/briefing";
 
 /** The edition attached to GAIA's brief message: a folded letter that unfolds when pressed. */
-export function BriefMessage({ card }: { card: BriefCard }) {
+export function BriefMessage({ card }: Readonly<{ card: BriefCard }>) {
   const brief = foldedBrief(card);
   return (
     <BriefingFold briefingId={card.briefing_id} brief={brief}>
@@ -22,7 +22,7 @@ interface FoldedBriefProps {
 }
 
 /** A brief named in another card, small enough to sit in it. */
-export function FoldedBrief({ card, tone }: FoldedBriefProps) {
+export function FoldedBrief({ card, tone }: Readonly<FoldedBriefProps>) {
   const brief = foldedBrief(card);
   return (
     <BriefingFold briefingId={card.briefing_id} brief={brief}>

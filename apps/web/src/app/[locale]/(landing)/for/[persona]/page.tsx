@@ -1,3 +1,5 @@
+import { surfaceVariants } from "@shared/cards/surface";
+import { PageGaia } from "@/components/shared/PageGaia";
 import "../../../../styles/marketing.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -86,6 +88,7 @@ export async function generateMetadata({
       title: config.metaTitle,
       description: config.metaDescription,
       path: `/for/${persona}`,
+      card: { title: `GAIA for ${config.breadcrumbName}`, pose: "team" },
       markdown: true,
       keywords: config.keywords,
       locale,
@@ -102,6 +105,7 @@ export async function generateMetadata({
     title: data.metaTitle,
     description: data.metaDescription,
     path: `/for/${persona}`,
+    card: { title: `GAIA for ${data.role}`, pose: "team" },
     markdown: true,
     keywords: data.keywords,
     locale,
@@ -121,17 +125,18 @@ async function RelatedRoles({
   ]);
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-3xl font-semibold text-white">
-        {t("related_roles")}
-      </h2>
+      <h2 className="title-section mb-6">{t("related_roles")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {roles.map((role) => (
           <SiteLink
             key={role.slug}
             href={`/for/${role.slug}`}
-            className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+            className={surfaceVariants({
+              className:
+                "rounded-4xl group transition-colors hover:bg-card-hover",
+            })}
           >
-            <h3 className="text-lg font-medium text-white transition-colors group-hover:text-accent">
+            <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
               {t("ai_assistant_for", { role: role.role })}
             </h3>
           </SiteLink>
@@ -247,32 +252,35 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* Hero */}
         <header className="mb-16">
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+          <PageGaia pose="coffee" isLeft />
+          <h1 className="title-page mb-4">
             {t("personas.ai_assistant_for", { role: data.role })}
           </h1>
-          <p className="text-xl leading-relaxed text-zinc-400">
+          <p className="text-xl leading-relaxed text-ink-muted">
             {data.metaDescription}
           </p>
         </header>
 
         {/* Introduction */}
         <section className="mb-16">
-          <p className="text-lg leading-relaxed text-zinc-300">{data.intro}</p>
+          <p className="text-lg leading-relaxed text-ink-body">{data.intro}</p>
         </section>
 
         {/* Pain Points */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="title-section mb-6">
             {t("personas.challenges_face", { role: data.role })}
           </h2>
           <div className="space-y-4">
             {data.painPoints.map((point) => (
               <div
                 key={point}
-                className="flex items-start gap-3 rounded-2xl bg-zinc-800 p-5"
+                className={surfaceVariants({
+                  className: "rounded-4xl flex items-start gap-3",
+                })}
               >
-                <span className="mt-0.5 shrink-0 text-red-400">&#x2212;</span>
-                <p className="leading-relaxed text-zinc-300">{point}</p>
+                <span className="mt-0.5 shrink-0 text-danger">&#x2212;</span>
+                <p className="leading-relaxed text-ink-body">{point}</p>
               </div>
             ))}
           </div>
@@ -280,16 +288,22 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* How GAIA Helps */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="title-section mb-6">
             {t("personas.how_gaia_helps", { role: data.role })}
           </h2>
           <div className="grid gap-6 md:grid-cols-2">
             {data.howGaiaHelps.map((feature) => (
-              <div key={feature.title} className="rounded-3xl bg-zinc-800 p-6">
-                <h3 className="mb-3 text-lg font-medium text-emerald-400">
+              <div
+                key={feature.title}
+                className={surfaceVariants({
+                  size: "lg",
+                  className: "rounded-4xl",
+                })}
+              >
+                <h3 className="mb-3 text-lg font-medium text-ink-strong">
                   {feature.title}
                 </h3>
-                <p className="leading-relaxed text-zinc-400">
+                <p className="leading-relaxed text-ink-muted">
                   {feature.description}
                 </p>
               </div>
@@ -299,10 +313,10 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* Relevant Integrations */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="title-section mb-6">
             {t("personas.integrations_for", { role: data.role })}
           </h2>
-          <p className="mb-6 text-zinc-400">
+          <p className="mb-6 text-ink-muted">
             {t("personas.integrations_desc", { role: data.role })}
           </p>
           <div className="flex flex-wrap gap-3">
@@ -317,9 +331,7 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* FAQ */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
-            {t("common.faq")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.faq")}</h2>
           <FAQAccordion faqs={data.faqs} />
         </section>
 
@@ -333,29 +345,33 @@ export default async function PersonaPage({ params }: PageProps) {
 
         {/* Explore More */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
-            {t("common.explore_more")}
-          </h2>
+          <h2 className="title-section mb-6">{t("common.explore_more")}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <SiteLink
               href="/compare"
-              className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+              className={surfaceVariants({
+                className:
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
+              })}
             >
-              <h3 className="mb-2 text-lg font-medium text-white transition-colors group-hover:text-accent">
+              <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
                 {t("personas.see_how_compares")}
               </h3>
-              <p className="text-sm leading-relaxed text-zinc-400">
+              <p className="text-sm leading-relaxed text-ink-muted">
                 {t("personas.see_how_compares_desc")}
               </p>
             </SiteLink>
             <SiteLink
               href="/learn"
-              className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+              className={surfaceVariants({
+                className:
+                  "rounded-4xl group transition-colors hover:bg-card-hover",
+              })}
             >
-              <h3 className="mb-2 text-lg font-medium text-white transition-colors group-hover:text-accent">
+              <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
                 {t("personas.learn_ai_concepts")}
               </h3>
-              <p className="text-sm leading-relaxed text-zinc-400">
+              <p className="text-sm leading-relaxed text-ink-muted">
                 {t("personas.learn_ai_concepts_desc")}
               </p>
             </SiteLink>

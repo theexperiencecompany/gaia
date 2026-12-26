@@ -15,6 +15,9 @@
 #   db-tools           Install squawk + tbls for lint-python's schema gates, at the versions
 #                      mise.toml [tools] pins and each build's pinned sha256, into
 #                      $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
+#   ratchet            Install ratchet for lint-node's guidance-lint, at the version
+#                      mise.toml [tools] pins and that build's pinned sha256, into
+#                      $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
 #   evlog              Per-file observability ratchet over the changed Python
 #                      files: a file whose score dropped fails the lane.
 #   uv-lock            Every tracked uv.lock must still resolve from its
@@ -51,6 +54,8 @@
 #   db-tools          RUNNER_TEMP (required), GITHUB_PATH; DB_TOOLS_MISE (tests;
 #                     defaults to the repo's mise.toml). Exit: 0 installed; 1 a
 #                     version or platform with no pinned sha256, or a bad download.
+#   ratchet           RUNNER_TEMP, GITHUB_PATH (both required); RATCHET_RELEASE_URL
+#                     and RATCHET_SHA256 (tests). Exit as db-tools'.
 #   evlog             GAIA_PR_BASE or GITHUB_BASE_REF (optional; falls back to
 #                     NX_BASE/master locally), RUNNER_TEMP; needs a fetch-depth: 0
 #                     checkout.
@@ -329,13 +334,15 @@ cmd_alert_rule_tools() {
   mkdir -p "$BIN"
 
   echo "::group::install"
-  curl -sSL --proto '=https' -o "$WORK/pint.tar.gz" \
-    "https://github.com/cloudflare/pint/releases/download/v${PINT_VERSION}/pint-${PINT_VERSION}-linux-amd64.tar.gz"
+  fetch_verified "pint $PINT_VERSION" \
+    "https://github.com/cloudflare/pint/releases/download/v${PINT_VERSION}/pint-${PINT_VERSION}-linux-amd64.tar.gz" \
+    sha256 "$PINT_SHA256" "$WORK/pint.tar.gz"
   tar -xzf "$WORK/pint.tar.gz" -C "$WORK"
   install -m 0755 "$WORK/pint-linux-amd64" "$BIN/pint"
 
-  curl -sSL --proto '=https' -o "$WORK/prometheus.tar.gz" \
-    "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz"
+  fetch_verified "prometheus $PROMETHEUS_VERSION" \
+    "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" \
+    sha256 "$PROMETHEUS_SHA256" "$WORK/prometheus.tar.gz"
   tar -xzf "$WORK/prometheus.tar.gz" -C "$WORK"
   install -m 0755 "$WORK/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" "$BIN/promtool"
   rm -rf "$WORK"
@@ -392,6 +399,36 @@ cmd_db_tools() {
 
   echo "$bin" >> "${GITHUB_PATH:?GITHUB_PATH is required}"
   ci_ok "squawk $squawk_version + tbls $tbls_version installed in $bin"
+}
+
+# The Linux release's sha256, pinned per version: a mise.toml bump without one here fails loud.
+ratchet_sha256() {
+  case "$1" in
+    0.1.4-x86_64) echo b39f0b4fdbc4666da8f439330899095671246e89b428162d3c6a760ff983bf54 ;;
+    0.1.4-aarch64) echo 164cf78850d42aa7621aa3d740b05878abbc16f7906f18914b4f828ecf9aec56 ;;
+    *) ci_die "ratchet: no pinned sha256 for $1; pin it here in the commit that bumps mise.toml" ;;
+  esac
+}
+
+cmd_ratchet() {
+  local bin work version arch want url
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=x86_64 ;;
+    aarch64 | arm64) arch=aarch64 ;;
+    *) ci_die "ratchet: no build for $(uname -m)" ;;
+  esac
+  version="$(mise_tool_version github:itsthecsguy/ratchet)"
+  want="${RATCHET_SHA256:-$(ratchet_sha256 "${version}-${arch}")}"
+  url="${RATCHET_RELEASE_URL:-https://github.com/itsthecsguy/ratchet/releases/download/v${version}/ratchet-v${version}-${arch}-unknown-linux-gnu.tar.gz}"
+  bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/bin"
+  work="$(mktemp -d "${RUNNER_TEMP}/ratchet.XXXXXX")"
+  mkdir -p "$bin"
+  fetch_verified "ratchet $version" "$url" sha256 "$want" "$work/ratchet.tar.gz"
+  tar -xzf "$work/ratchet.tar.gz" -C "$work" --strip-components 1
+  install -m 0755 "$work/ratchet" "$bin/ratchet"
+  rm -rf "$work"
+  echo "$bin" >> "${GITHUB_PATH:?GITHUB_PATH is required}"
+  ci_ok "ratchet $version installed in $bin"
 }
 
 cmd_evlog() {
@@ -635,8 +672,13 @@ cmd_trivy() {
   docker run --rm -v "$work/src:/src:ro" -v "$cache:/cache" "$TRIVY_IMAGE" \
     fs --cache-dir /cache --skip-version-check --severity CRITICAL,HIGH --ignore-unfixed=false \
     --ignorefile /src/.trivyignore.yaml --exit-code "$TRIVY_FINDINGS_EXIT" --format table /src \
-    || status=$?
+    2> "$work/stderr" || status=$?
+  cat "$work/stderr" >&2
   ci_endgroup
+  # trivy only warns when it cannot read a lockfile, then reports the rest of the tree clean.
+  if grep -i "failed to parse" "$work/stderr" >&2; then
+    ci_die "trivy: it could not read the lockfile above, so nothing in it was scanned; bump TRIVY_IMAGE in scripts/ci/lib/service-images.sh to a release that reads it"
+  fi
   case "$status" in
     0) ci_ok "trivy: OK (no CRITICAL or HIGH finding outside .trivyignore.yaml)" ;;
     "$TRIVY_FINDINGS_EXIT") ci_die "trivy: findings (above); bump the package, or add a reasoned, expiring entry to .trivyignore.yaml" ;;
@@ -658,6 +700,7 @@ main() {
     model-pin)        cmd_model_pin "$@" ;;
     alert-rule-tools) cmd_alert_rule_tools "$@" ;;
     db-tools)         cmd_db_tools "$@" ;;
+    ratchet)          cmd_ratchet "$@" ;;
     evlog)            cmd_evlog "$@" ;;
     uv-lock)          cmd_uv_lock "$@" ;;
     secrets)          cmd_secrets "$@" ;;

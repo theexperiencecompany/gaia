@@ -13,6 +13,8 @@ export type { ActiveBotConversation } from "../api/generated";
 export {
   BaseBotAdapter,
   BotServer,
+  type LivePhotoFrame,
+  type LivePhotos,
   type OutboundFile,
   runBotProcess,
 } from "./adapter";
@@ -221,6 +223,7 @@ export {
   hashLogIdentifier,
   htmlToPlainText,
   initialDeliveryState,
+  isMessageGoneError,
   isTableRow,
   isTableSeparator,
   LIVE_PREVIEW_SHARE,
@@ -241,6 +244,7 @@ export {
   retryTransientPlatformCall,
   sanitizeErrorForLog,
   sendChunked,
+  slackMention,
   stepDelivery,
   unfetchableMediaMessage,
   unsupportedMediaMessage,

@@ -221,7 +221,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         if not integrations:
             return
         upsert = platform_upsert(integrations).returning(*self._document_columns())
-        await self._after_write(await self._all(upsert), [])
+        await self._after_write(await self._all(upsert))
 
     @unit_of_work
     @override
@@ -244,7 +244,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -361,6 +361,22 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         """Return a published integration by id (the public add-to-workspace read)."""
         return await self._find_one(
             self._identity_is(integration_id), IntegrationRow.is_public.is_(True)
+        )
+
+    async def delete_private_of(self, user_id: str) -> int:
+        """Delete the custom integrations only their creator has: server addresses and secrets go with the account.
+
+        A public one, or one somebody else added, stays with its creator cleared.
+        """
+        added_by_others = exists().where(
+            UserIntegrationRow.integration_id == IntegrationRow.integration_id,
+            UserIntegrationRow.user_id != user_id,
+        )
+        return await self._delete_where(
+            IntegrationRow.created_by == user_id,
+            _is_custom(),
+            IntegrationRow.is_public.is_(False),
+            ~added_by_others,
         )
 
     async def get_by_creator(self, integration_id: str, created_by: str) -> Integration | None:
@@ -571,7 +587,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         await self._replace_tools(integration_id, tools)
         stored = await self._fetch(integration_id)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
 
     @unit_of_work
     async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> None:

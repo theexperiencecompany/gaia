@@ -1,5 +1,6 @@
 """OAuth integration models."""
 
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -7,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from pydantic.alias_generators import to_camel
 from typing_extensions import TypedDict
 
+from app.constants.auth import EMAIL_CODE_PATTERN
+from app.constants.integrations import ConnectEntry
+from app.models.auth_models import NormalizedEmail
 from app.models.mcp_config import (
     AuthType,
     ComposioConfig,
@@ -36,13 +40,30 @@ class MCPCredentialStatus(StrEnum):
 class OAuthStateData(TypedDict):
     """The OAuth state a callback consumes from Redis; validation rejects a missing or empty field.
 
-    connected_account_id is the exception: empty unless a Composio connect attached one.
+    The last four are the exception: empty when the connect that minted the state had none.
     """
 
     user_id: Annotated[str, StringConstraints(min_length=1)]
     redirect_path: Annotated[str, StringConstraints(min_length=1)]
     integration_id: Annotated[str, StringConstraints(min_length=1)]
     connected_account_id: str
+    #: The way in (ConnectEntry), for the log of a refused finish.
+    started_from: str
+    #: Digest of the cookie GAIA's connect link left in the browser it was opened in.
+    browser_proof: str
+    #: The GAIA account a reconnect brings back to life.
+    replaces_account_id: str
+
+
+@dataclass(frozen=True)
+class ConnectStart:
+    """How a connection was started, kept with its OAuth state until it is finished."""
+
+    entry: ConnectEntry = ConnectEntry.WEB
+    browser_nonce: str = ""
+    replaces_account_id: str = ""
+    #: Answer with GAIA's own connect link, for an app whose browser has no session.
+    through_link: bool = False
 
 
 class IntegrationHowItWorksStep(BaseModel):
@@ -170,6 +191,31 @@ class MobileLoginUrlResponse(BaseModel):
     """The hosted authorization URL a mobile client should open."""
 
     url: str
+
+
+class EmailCodeRequest(BaseModel):
+    """The address a sign-in code goes to."""
+
+    email: NormalizedEmail
+
+
+class EmailCodeSignInRequest(EmailCodeRequest):
+    """A sign-in code, with the address it was mailed to."""
+
+    code: Annotated[str, StringConstraints(pattern=EMAIL_CODE_PATTERN)]
+
+
+class DesktopSignInResponse(BaseModel):
+    """A finished sign-in the desktop app stores as its session cookie."""
+
+    token: str
+    is_new_user: bool
+
+
+class WebSignInResponse(BaseModel):
+    """A finished sign-in on the web, whose session is in the response's cookie."""
+
+    is_new_user: bool
 
 
 class OAuthClientMetadataResponse(BaseModel):

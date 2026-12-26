@@ -93,15 +93,15 @@ export default function SkillsManagement() {
   return (
     <div className="flex h-full flex-col gap-4">
       <div>
-        <h2 className="text-xl font-medium text-white">Skills</h2>
-        <p className="mt-1 text-sm text-zinc-400">
+        <h2 className="text-xl font-medium text-ink-strong">Skills</h2>
+        <p className="mt-1 text-sm text-ink-muted">
           Reusable workflows your assistant can follow, scoped to where they
           run.
         </p>
       </div>
 
       {/* Tabs, search, and New skill share one row. */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-sm:flex-wrap">
         <Tabs
           className={pageTabs.base({
             className: shapeVariants({ shape: "pill", className: "shrink-0" }),
@@ -132,7 +132,7 @@ export default function SkillsManagement() {
         >
           <SearchField.Group>
             <SearchField.SearchIcon>
-              <Search01Icon className="size-4 text-zinc-500" />
+              <Search01Icon className="size-4 text-ink-faint" />
             </SearchField.SearchIcon>
             <SearchField.Input placeholder="Search skills" />
             <SearchField.ClearButton />
@@ -140,7 +140,6 @@ export default function SkillsManagement() {
         </SearchField>
         <GaiaButton
           size="sm"
-          shape="md"
           className="shrink-0"
           onPress={openCreate}
           variant="primary"
@@ -173,7 +172,7 @@ export default function SkillsManagement() {
         isOpen={editorOpen}
         onClose={() => setEditorOpen(false)}
         onSaved={() => {
-          refetch();
+          void refetch();
           setTab("yours");
         }}
         targets={targets}

@@ -16,6 +16,7 @@ class ElevenLabsRawVoice(ElevenLabsVoiceLanguages):
     model_config = ConfigDict(extra="ignore")
 
     voice_id: str | None = None
+    category: str | None = None
     name: str | None = None
     preview_url: str | None = None
     # Provider-owned free-form label bag: an account defines its own label keys.

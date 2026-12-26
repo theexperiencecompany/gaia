@@ -19,8 +19,6 @@ RUN corepack enable && corepack prepare pnpm@10.17.1 --activate
 
 # ===================================
 # Stage 1: Builder
-# Uses BuildKit cache mount for the pnpm store so packages
-# are cached across builds even when source files change.
 # Single pnpm install — no two-stage copy complexity.
 # ===================================
 FROM base AS builder
@@ -46,17 +44,20 @@ COPY packages/cli/package.json     ./packages/cli/
 COPY libs/shared/ts/package.json   ./libs/shared/ts/
 COPY libs/artifacts/package.json   ./libs/artifacts/
 COPY libs/wake-word/package.json   ./libs/wake-word/
+COPY libs/mascot-player/package.json ./libs/mascot-player/
 
 # Only what web needs: the whole workspace adds Electron, Expo and the bots' packages.
 # Install BEFORE copying source. Consider the two layouts on a fresh
-# GitHub-hosted runner (BuildKit cache mounts start EMPTY every job):
+# GitHub-hosted runner:
 #   old: COPY . . then install -> every commit re-ran the full install;
 #   new: manifests then install -> the install RUN layer is served from the
 #        registry layer cache (build-push-action cache-from type=registry,
 #        ghcr gaia-web:buildcache) and only
 #        re-runs when a manifest/lockfile changes.
-RUN --mount=type=cache,id=gaia-pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "{./apps/web}..."
+# The store sits beside node_modules so pnpm hard-links each file instead of writing it
+# twice; on a cache mount it cannot, and the install took 46-73 s, not 27-37 s.
+RUN pnpm install --frozen-lockfile --store-dir /app/.pnpm-store --filter "{./apps/web}..." \
+ && rm -rf /app/.pnpm-store
 
 # Copy source (.dockerignore excludes **/node_modules, **/.next, etc.)
 COPY . .
@@ -76,7 +77,7 @@ WORKDIR /app/apps/web
 ARG NEXT_BUILD_MAX_OLD_SPACE_MB=3072
 ENV NODE_OPTIONS=--max-old-space-size=${NEXT_BUILD_MAX_OLD_SPACE_MB}
 # Not `pnpm build`: its type check is a CI check, and says nothing about this image.
-RUN pnpm run prebuild && pnpm exec next build
+RUN pnpm run build:bundle
 
 # ===================================
 # Stage 2: Runner

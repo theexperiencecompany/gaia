@@ -2,20 +2,20 @@
 
 import type { BriefChannel } from "@gaia/shared/api/generated";
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
+import type { ReachPlace } from "@shared/settings/reachPlaces";
 import Image from "next/image";
 import { LinkButton } from "@/components/shared/LinkButton";
 import {
   NOTIFICATION_CHANNEL_ICONS,
   NOTIFICATION_CHANNEL_LABELS,
-  type NotificationPlatform,
 } from "@/features/notification/constants";
 import { LINKED_ACCOUNTS_SETTINGS_PATH } from "@/features/settings/constants";
 
 const CHANNEL_ORDER: readonly BriefChannel[] = ["email", "chat"];
 const CHANNEL_ICON_PX = 16;
 
-/** The chat app a brief's chat channel names: one linked app by name, several as "Chat app". */
-export type BriefChatTarget = NotificationPlatform | "several" | null;
+/** The place a brief's chat channel names: the only one by name, several as "Message". */
+export type BriefChatTarget = ReachPlace | "several" | null;
 
 interface BriefChannelChipsProps {
   /** Names the brief kind to a screen reader, e.g. "Daily brief". */
@@ -26,7 +26,7 @@ interface BriefChannelChipsProps {
   onChange: (channels: BriefChannel[]) => void;
 }
 
-function ChipIcon({ src }: { src: string }) {
+function ChipIcon({ src }: Readonly<{ src: string }>) {
   return (
     <Image
       src={src}
@@ -38,14 +38,14 @@ function ChipIcon({ src }: { src: string }) {
   );
 }
 
-/** Where a brief goes besides GAIA: email, and the linked chat app when there is one. */
+/** Where a brief goes besides GAIA: email, and the phone or chat app when there is one. */
 export function BriefChannelChips({
   kind,
   channels,
   chat,
   isDisabled,
   onChange,
-}: BriefChannelChipsProps) {
+}: Readonly<BriefChannelChipsProps>) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <ToggleButtonGroup
@@ -68,9 +68,7 @@ export function BriefChannelChips({
             {chat !== "several" && (
               <ChipIcon src={NOTIFICATION_CHANNEL_ICONS[chat]} />
             )}
-            {chat === "several"
-              ? "Chat app"
-              : NOTIFICATION_CHANNEL_LABELS[chat]}
+            {chat === "several" ? "Message" : NOTIFICATION_CHANNEL_LABELS[chat]}
           </ToggleButton>
         )}
       </ToggleButtonGroup>

@@ -14,7 +14,7 @@ from shared.py.analytics.catalog.hil import HilCardShown
 from shared.py.wide_events import log, spawn_logged_task
 
 
-async def announce_approval(approval: GatedApproval, *, background: bool) -> None:
+def announce_approval(approval: GatedApproval, *, background: bool) -> None:
     """Count the card the log now shows, and push it."""
     log.set(
         hil={

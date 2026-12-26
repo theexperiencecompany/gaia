@@ -33,6 +33,7 @@ from tests.briefing_run_world import (
     stored_brief,
     winback,
 )
+from tests.briefing_store_fakes import BRIEFINGS_CHAT
 from tests.factories import make_user_id
 from tests.helpers import captured_wide_event, last_await
 
@@ -47,6 +48,7 @@ from app.constants.briefing import (
     BriefingKind,
     BriefingRunOutcome,
 )
+from app.constants.email import EmailTopic
 from app.constants.notifications import (
     NotificationChannel,
     NotificationKind,
@@ -70,11 +72,12 @@ from app.models.tell_models import WrittenTell
 from app.models.user_models import UserDocument
 from app.services.briefing import delivery, errors
 from app.services.briefing.kinds import KIND_SPECS
-from app.services.briefing.message import brief_message
+from app.services.briefing.message import brief_message, email_subject
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.publish import finish_started_delivery
 from app.services.briefing.wind_down import ladder_state
 from app.services.conversation.fixed_text import fixed_message
+from app.services.delivery.chat_channel import Phone
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 
@@ -396,6 +399,72 @@ class TestHowARunEnds:
         world.post.assert_awaited_once()
         assert world.delivered_to() == ORCHESTRATED
 
+    async def test_a_user_reached_on_their_phone_gets_the_brief_there_and_no_chat_post(
+        self, world: World
+    ) -> None:
+        world.chat = Phone()
+        world.notify.side_effect = [
+            world.notify.return_value,
+            notified(delivered(NotificationChannel.MOBILE)),
+        ]
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        world.post.assert_not_awaited()
+        inbox, phone = (call.args[0] for call in world.notify.await_args_list)
+        # One notification sent on one more channel, never a second one in the inbox; a tap
+        # opens the chat the brief was just posted in.
+        assert [c.channel_type for c in phone.channels] == [NotificationChannel.MOBILE]
+        assert (inbox.conversation_id, phone.conversation_id) == (None, BRIEFINGS_CHAT)
+        assert (phone.id, phone.user_id, phone.details) == (inbox.id, USER, inbox.details)
+        assert (phone.content.title, phone.content.body) == (
+            inbox.content.title,
+            inbox.content.body,
+        )
+        assert inbox.content.email_subject == email_subject(BriefingKind.DAILY, world.stored())
+        assert world.delivered_to() == [*ORCHESTRATED, NotificationChannel.MOBILE]
+
+    async def test_a_phone_the_brief_did_not_reach_is_not_reported_as_reached(
+        self, world: World
+    ) -> None:
+        world.chat = Phone()
+        world.notify.side_effect = [
+            world.notify.return_value,
+            notified(
+                delivered(NotificationChannel.INAPP),
+                ChannelDeliveryStatus(
+                    channel_type=NotificationChannel.MOBILE, status=NotificationStatus.FAILED
+                ),
+            ),
+        ]
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        assert world.delivered_to() == ORCHESTRATED
+
+    async def test_a_brief_the_phone_did_not_take_goes_to_the_next_chat_app(
+        self, world: World
+    ) -> None:
+        world.chat, world.next_chat = Phone(), CHAT
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        world.post.assert_awaited_once()
+        assert world.delivered_to() == [*ORCHESTRATED, CHAT.channel]
+
+    async def test_a_user_reached_nowhere_else_gets_the_brief_in_the_app_alone(
+        self, world: World
+    ) -> None:
+        world.chat = None
+
+        async with captured_wide_event() as event:
+            await run_brief(USER, BriefingKind.DAILY)
+
+        world.notify.assert_awaited_once()
+        world.post.assert_not_awaited()
+        assert world.delivered_to() == ORCHESTRATED
+        assert event["briefing"]["channels"] == ORCHESTRATED
+
     async def test_an_unsent_email_is_reported_with_every_channels_status(
         self, world: World
     ) -> None:
@@ -412,10 +481,18 @@ class TestHowARunEnds:
         [warning] = [w for w in event["warnings"] if w["msg"] == "briefing.email_not_sent"]
         assert warning["statuses"] == {"inapp": "delivered", "email": "failed"}
 
+    @pytest.mark.parametrize(
+        "off",
+        [
+            {"notification_channel_prefs": {"email": False}},
+            {"email_topic_prefs": {EmailTopic.BRIEFS: False}},
+        ],
+    )
     async def test_a_reader_who_turned_email_off_is_notified_in_app_only(
-        self, world: World
+        self, world: World, off: dict[str, dict[str, bool]]
     ) -> None:
-        world.user.notification_channel_prefs = {"email": False}
+        for field, value in off.items():
+            setattr(world.user, field, value)
         world.notify.return_value = notified(delivered(NotificationChannel.INAPP))
 
         await run_brief(USER, BriefingKind.DAILY)

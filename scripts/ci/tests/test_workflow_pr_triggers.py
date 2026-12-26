@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from doc_shape import mapping
+from doc_shape import job_steps, mapping
 from lib import nx_affected
 import pytest
 import yaml
@@ -157,7 +157,7 @@ def test_the_secret_scan_runs_on_every_event_that_brings_commits_and_no_other(
     uses = [
         str(mapping(step).get("uses", ""))
         for job in mapping(workflow["jobs"]).values()
-        for step in mapping(job).get("steps", [])
+        for step in job_steps(job)
     ]
     assert not [u for u in uses if "gitleaks" in u], "the action scans first-parent commits only"
     gitleaks = nx_affected.checks()["ci:gitleaks"]
@@ -198,19 +198,26 @@ def _evaluate(expression: str, event: str, actor: str, head_repo: str) -> object
     return eval(body)  # noqa: S307 - a workflow expression this repo wrote, over fixed literals
 
 
+def test_two_runs_of_one_pr_commit_wait_for_each_other(workflow: Workflow) -> None:
+    """A stack push starts two; the cancelled one's red gate kept GitHub from merging a green batch (#2797)."""
+    cancels = str(mapping(workflow["concurrency"])["cancel-in-progress"])
+
+    assert not _evaluate(cancels, "pull_request", "aryan", REPO)
+    assert _evaluate(cancels, "push", "aryan", "")
+
+
 def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
     """A dispatch shares its sha with an open PR's head and would overwrite that PR's `ci / <area> / <check>` statuses."""
     posts = [
         mapping(step)
         for job in mapping(workflow["jobs"]).values()
-        for step in mapping(job).get("steps", [])
+        for step in job_steps(job)
         if "verdict.py post-statuses" in str(mapping(step).get("run", ""))
     ]
     assert posts, "found no post-statuses step"
     for name, job in mapping(workflow["jobs"]).items():
         if not any(
-            "verdict.py post-statuses" in str(mapping(s).get("run", ""))
-            for s in job.get("steps", [])
+            "verdict.py post-statuses" in str(mapping(s).get("run", "")) for s in job_steps(job)
         ):
             continue
         no_post = str(mapping(job["env"])["NO_POST"])
@@ -261,10 +268,6 @@ def test_the_test_and_bundle_jobs_follow_the_event_aware_job_list(workflow: Work
         ), name
     web = jobs["web-build"]["if"]
     assert "contains(fromJSON(needs.detect.outputs.jobs), 'web-build')" in web
-    assert (
-        "github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build')"
-        in web
-    )
 
 
 # Zero real catches in 30 days (ci-audit, 2026-12-20) at 0.2k-2.8k check-min each:
@@ -276,7 +279,6 @@ BATCH_ONLY_GUARDS = {
     "package-hygiene",
     "formal-ts",
     "go-connect",
-    "circular",
 }
 
 

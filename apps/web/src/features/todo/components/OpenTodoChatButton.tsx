@@ -9,13 +9,15 @@ interface OpenTodoChatButtonProps {
 }
 
 /** Opens the tracked todo's own chat, where its runs execute and the user can follow up. */
-export function OpenTodoChatButton({ todoId }: OpenTodoChatButtonProps) {
+export function OpenTodoChatButton({
+  todoId,
+}: Readonly<OpenTodoChatButtonProps>) {
   const { openChat, isOpening } = useOpenTodoChat(todoId);
 
   return (
     <GaiaButton
       size="sm"
-      variant="secondary"
+      variant="default-soft"
       onPress={openChat}
       isPending={isOpening}
     >

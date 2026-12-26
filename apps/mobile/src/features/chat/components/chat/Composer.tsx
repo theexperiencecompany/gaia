@@ -1,18 +1,19 @@
+import type { ApprovalRequestData } from "@gaia/shared/chat/approvals";
 import { type RefObject, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, type TextInput, View } from "react-native";
 import { toast } from "sonner-native";
-import {
-  ArrowUp02Icon,
-  PlusSignIcon,
-  StopIcon,
-  ToolsIcon,
-} from "@/components/icons";
+import { PlusSignIcon, StopIcon, ToolsIcon } from "@/components/icons";
 import { pickFiles, pickPhotos, takePhoto } from "@/features/chat/attachments";
-import { useDraftStore } from "@/features/chat/draft-store";
-import { GlassSurface } from "@/ui/glass";
+import { useDraftStore, useWritten } from "@/features/chat/draft-store";
+import { AskPanel } from "@/features/chat/gaia/AskPanel";
+import { type Decide, useAnswer } from "@/features/chat/gaia/asks";
+import { GaiaSlot, SLOT_SIZES } from "@/features/chat/gaia/slots";
 import { haptics } from "@/ui/haptics";
+import { MessageBox, SendButton } from "@/ui/MessageBox";
+import { useMessageBoxButton } from "@/ui/message-box-button";
 import { SystemMenu } from "@/ui/SystemMenu";
-import { colors, fonts } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
+import { Unfold } from "@/ui/Unfold";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyStrip } from "./ReplyStrip";
 import { ToolChip } from "./ToolChip";
@@ -25,11 +26,12 @@ export interface ComposerProps {
   onStop: () => void;
   busy: boolean;
   inputRef?: RefObject<TextInput | null>;
+  /** The approvals GAIA waits for; the box asks the first of them instead. */
+  /** Where the caret is in the message. */
+  onCaretAt?: (index: number) => void;
+  asks: readonly ApprovalRequestData[];
+  onDecide: Decide;
 }
-
-const MIN_INPUT = 44;
-const MAX_INPUT = 160;
-const BUTTON = 36;
 
 const orSay = (pick: () => Promise<void>) => () =>
   void pick().catch(() => toast.error("Couldn't open that"));
@@ -57,12 +59,16 @@ export function Composer({
   onStop,
   busy,
   inputRef,
+  onCaretAt,
+  asks,
+  onDecide,
 }: ComposerProps) {
-  const [inputHeight, setInputHeight] = useState(MIN_INPUT);
-  const replyTo = useDraftStore((state) => state.replyTo);
+  const messageBoxButton = useMessageBoxButton();
+  const colors = useColors();
+  const ask = asks.at(0);
+  const answer = useAnswer(ask, onDecide);
+  const { replyTo, attachments, tool } = useWritten();
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
-  const attachments = useDraftStore((state) => state.attachments);
-  const tool = useDraftStore((state) => state.tool);
   const setTool = useDraftStore((state) => state.setTool);
   const [isPickingTool, setIsPickingTool] = useState(false);
   const hasContent =
@@ -73,96 +79,118 @@ export function Composer({
 
   return (
     <>
-      <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
-        {replyTo && (
-          <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
-        )}
-        <AttachmentStrip />
-        {tool && (
-          <View style={styles.tool}>
-            <ToolChip
-              name={tool.name}
-              category={tool.category}
-              onRemove={() => setTool(null)}
-            />
-          </View>
-        )}
-        <TextInput
-          ref={inputRef}
-          testID="composer-input"
-          accessibilityLabel="Message GAIA"
-          value={value}
-          onChangeText={onChangeText}
-          placeholder="What can I do for you today?"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          selectionColor={colors.accent}
-          cursorColor={colors.accent}
-          onContentSizeChange={({ nativeEvent }) =>
-            setInputHeight(
-              Math.min(
-                MAX_INPUT,
-                Math.max(MIN_INPUT, nativeEvent.contentSize.height + 4),
-              ),
-            )
-          }
-          style={[styles.input, { height: inputHeight }]}
-        />
-        <View style={styles.controls}>
-          <SystemMenu
-            accessibilityLabel="Attach"
-            trigger={
-              <View style={styles.button}>
-                <PlusSignIcon size={20} color={colors.textSecondary} />
-              </View>
-            }
-            sections={ATTACH}
-          />
-          <Pressable
-            testID="composer-tools-button"
-            accessibilityRole="button"
-            accessibilityLabel="Choose a tool"
-            onPress={() => {
-              haptics.tap();
-              setIsPickingTool(true);
-            }}
-            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
-          >
-            <ToolsIcon size={20} color={colors.textSecondary} />
-          </Pressable>
-          <View style={styles.spacer} />
-          <Pressable
-            testID={showStop ? "composer-stop-button" : "composer-send-button"}
-            accessibilityRole="button"
-            accessibilityLabel={showStop ? "Stop generating" : "Send message"}
-            accessibilityState={{ disabled: !showStop && !canSend }}
-            disabled={!showStop && !canSend}
-            onPress={() => {
-              if (showStop) {
-                haptics.medium();
-                onStop();
-                return;
-              }
-              haptics.tap();
-              onSend();
-            }}
-            style={({ pressed }) => [
-              styles.button,
-              !showStop && canSend && styles.ready,
-              pressed && styles.pressed,
-            ]}
-          >
-            {showStop ? (
-              <StopIcon size={16} color={colors.text} />
-            ) : (
-              <ArrowUp02Icon
-                size={20}
-                color={canSend ? "#000000" : colors.textMuted}
-              />
-            )}
-          </Pressable>
+      <Unfold isOpen={ask !== undefined}>
+        <View style={styles.leaning} />
+      </Unfold>
+      {ask ? (
+        <View pointerEvents="none" style={styles.gaia}>
+          <GaiaSlot name="ask" />
         </View>
-      </GlassSurface>
+      ) : null}
+      <MessageBox
+        inputRef={inputRef}
+        testID="composer-input"
+        accessibilityLabel="Message GAIA"
+        value={ask ? answer.change : value}
+        onChangeText={ask ? answer.write : onChangeText}
+        onSelectionChange={({ nativeEvent }) =>
+          onCaretAt?.(nativeEvent.selection.start)
+        }
+        placeholder={
+          ask ? "Or tell me what to change" : "What can I do for you today?"
+        }
+        above={
+          <>
+            <Unfold isOpen={answer.words !== undefined}>
+              {answer.words ? (
+                <AskPanel
+                  words={answer.words}
+                  more={asks.length - 1}
+                  isSending={answer.isSending}
+                  onYes={answer.sayYes}
+                  onNo={answer.sayNo}
+                />
+              ) : null}
+            </Unfold>
+            {replyTo && !ask && (
+              <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
+            )}
+            {ask ? null : <AttachmentStrip />}
+            {tool && !ask && (
+              <View style={styles.tool}>
+                <ToolChip
+                  name={tool.name}
+                  category={tool.category}
+                  onRemove={() => setTool(null)}
+                />
+              </View>
+            )}
+          </>
+        }
+        controls={
+          ask ? (
+            <>
+              <View style={styles.spacer} />
+              <SendButton
+                testID="ask-change-button"
+                isReady={answer.change.trim().length > 0 && !answer.isSending}
+                onPress={answer.sendChange}
+              />
+            </>
+          ) : (
+            <>
+              <SystemMenu
+                accessibilityLabel="Attach"
+                trigger={
+                  <View style={messageBoxButton.round}>
+                    <PlusSignIcon size={20} color={colors.textSecondary} />
+                  </View>
+                }
+                sections={ATTACH}
+              />
+              <Pressable
+                testID="composer-tools-button"
+                accessibilityRole="button"
+                accessibilityLabel="Choose a tool"
+                onPress={() => {
+                  haptics.tap();
+                  setIsPickingTool(true);
+                }}
+                style={({ pressed }) => [
+                  messageBoxButton.round,
+                  pressed && messageBoxButton.pressed,
+                ]}
+              >
+                <ToolsIcon size={20} color={colors.textSecondary} />
+              </Pressable>
+              <View style={styles.spacer} />
+              {showStop ? (
+                <Pressable
+                  testID="composer-stop-button"
+                  accessibilityRole="button"
+                  accessibilityLabel="Stop generating"
+                  onPress={() => {
+                    haptics.medium();
+                    onStop();
+                  }}
+                  style={({ pressed }) => [
+                    messageBoxButton.round,
+                    pressed && messageBoxButton.pressed,
+                  ]}
+                >
+                  <StopIcon size={16} color={colors.text} />
+                </Pressable>
+              ) : (
+                <SendButton
+                  testID="composer-send-button"
+                  isReady={canSend}
+                  onPress={onSend}
+                />
+              )}
+            </>
+          )
+        }
+      />
       <ToolPicker
         isOpen={isPickingTool}
         onClose={() => setIsPickingTool(false)}
@@ -173,35 +201,9 @@ export function Composer({
 }
 
 const styles = StyleSheet.create({
-  glass: { borderRadius: 28, borderCurve: "continuous", overflow: "hidden" },
-  input: {
-    color: colors.text,
-    fontFamily: fonts.regular,
-    fontSize: 17,
-    lineHeight: 23,
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 4,
-    margin: 0,
-  },
   tool: { paddingHorizontal: 14, paddingTop: 14 },
   spacer: { flex: 1 },
-  controls: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingTop: 4,
-    paddingBottom: 10,
-  },
-  button: {
-    width: BUTTON,
-    height: BUTTON,
-    borderRadius: BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surfaceStrong,
-  },
-  ready: { backgroundColor: colors.accent },
-  pressed: { opacity: 0.8, transform: [{ scale: 0.95 }] },
+  // GAIA leans over the box's edge by half; the thread keeps clear of it.
+  leaning: { height: SLOT_SIZES.ask / 2 },
+  gaia: { alignItems: "center", height: 0, top: -SLOT_SIZES.ask / 2 },
 });

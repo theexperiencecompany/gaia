@@ -2,13 +2,14 @@
 
 import { InputGroup, Switch } from "@heroui/react";
 import { Search01Icon } from "@icons";
+import type { IntegrationToolEntry } from "@shared/integrations";
 import { inputVariants } from "@/components/shared/controlVariants";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   type IntegrationPermissions,
   useToolFilter,
 } from "@/features/integrations/hooks/useIntegrationPermissions";
-import type { IntegrationToolEntry } from "@/features/integrations/hooks/useIntegrationTools";
 import {
   isModeInert,
   SEARCH_THRESHOLD,
@@ -39,8 +40,8 @@ export const PermissionToolList = ({
         title="Approval rules are off"
         description="No action will stop GAIA for approval while Never is selected."
       >
-        <div className="flex items-center gap-3 rounded-xl bg-amber-400/10 px-3 py-2">
-          <p className="flex-1 text-xs leading-relaxed text-amber-400">
+        <div className="flex items-center gap-3 rounded-xl bg-warning-soft px-3 py-2">
+          <p className="flex-1 text-xs leading-relaxed text-warning">
             Turn approvals on to choose which actions GAIA asks about.
           </p>
           <GaiaButton
@@ -87,7 +88,7 @@ export const PermissionToolList = ({
           variant="secondary"
         >
           <InputGroup.Prefix>
-            <Search01Icon className="size-4 text-zinc-500" />
+            <Search01Icon className="size-4 text-ink-faint" />
           </InputGroup.Prefix>
           <InputGroup.Input
             placeholder="Search tools"
@@ -107,16 +108,16 @@ export const PermissionToolList = ({
             {/* A heading only earns its place when there is a second group to
                 tell this one apart from. */}
             {grouped && (
-              <h4 className="px-2 pb-1 text-xs font-medium text-zinc-500">
+              <h4 className="px-2 pb-1 text-xs font-medium text-ink-faint">
                 {title}
               </h4>
             )}
             {items.map((tool) => (
               <div
                 key={tool.approvalKey}
-                className="flex items-center justify-between gap-3 rounded-xl px-2 py-1.5 hover:bg-zinc-800/60"
+                className="flex items-center justify-between gap-3 rounded-xl px-2 py-1.5 hover:bg-tint"
               >
-                <span className="min-w-0 truncate text-sm text-zinc-300">
+                <span className="min-w-0 truncate text-sm text-ink-body">
                   {tool.label}
                 </span>
                 <Switch
@@ -138,9 +139,7 @@ export const PermissionToolList = ({
       })}
 
       {visible.length === 0 && (
-        <p className="py-8 text-center text-xs text-zinc-500">
-          No tools match.
-        </p>
+        <EmptyState size="line" title="No tools match" />
       )}
     </PermissionCard>
   );

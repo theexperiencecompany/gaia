@@ -70,7 +70,7 @@ export function ComposioSetupSettings() {
         title="Integrations"
         titleAccessory={
           composio.setup && (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-ink-faint">
               {setUpCount} of {composio.setup.integrations.length} set up
             </span>
           )
@@ -79,7 +79,7 @@ export function ComposioSetupSettings() {
       >
         <div className="flex justify-end p-2">
           <GaiaButton
-            variant="accent-soft"
+            variant="default-soft"
             size="sm"
             isDisabled={!canBrowse}
             onPress={() => openCatalog(null)}
@@ -94,13 +94,13 @@ export function ComposioSetupSettings() {
           </div>
         )}
         {composio.error && (
-          <p className="p-4 text-sm text-zinc-400">
+          <p className="p-4 text-sm text-ink-muted">
             {apiErrorMessage(composio.error) ??
               "Couldn't load your Composio setup."}
           </p>
         )}
         {composio.setup && !composio.setup.composio_configured && (
-          <p className="p-4 text-sm text-zinc-400">
+          <p className="p-4 text-sm text-ink-muted">
             Add your Composio key above to find your auth configs automatically.
             You can also paste ids by hand.
           </p>

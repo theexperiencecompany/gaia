@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 import importlib
 import importlib.util
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models.fake_chat_models import (
@@ -39,6 +40,15 @@ from tests.unit.services.conversation.runtime_doubles import Runtime
 from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
 
 
+@pytest.fixture(autouse=True)
+def account_owner() -> Iterator[AsyncMock]:
+    """Stand in for the read every entry point asks "is this account being deleted?" with; by default none is."""
+    with patch(
+        "app.services.account_deletion.lock.user_repository.get", AsyncMock(return_value=None)
+    ) as owner:
+        yield owner
+
+
 @pytest.fixture
 def origin(monkeypatch: pytest.MonkeyPatch) -> None:
     """Give the deployment a content origin, so links frame their files and sign content URLs."""
@@ -53,6 +63,13 @@ def recorded_activity() -> Iterator[AsyncMock]:
     """Stand in for the activity middleware's write, which needs the database; for tests that drive the full app."""
     with patch("app.api.v1.middleware.activity.mark_user_seen", new_callable=AsyncMock) as record:
         yield record
+
+
+@pytest.fixture
+def unlocked() -> Iterator[None]:
+    """Let every distributed lock be passed untaken: a real client outlives the test's event loop."""
+    with patch("app.utils.redis_lock.redis_cache", SimpleNamespace(redis=None)):
+        yield
 
 
 @pytest.fixture

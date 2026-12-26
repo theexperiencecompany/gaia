@@ -31,6 +31,7 @@ class Usage:
                 )
             self._collect(tree)
             self.writes |= _columns_a_trigger_inserts(tree)
+            self.writes |= _fields_a_dump_hands_over(tree, index)
             self.families |= _families(tree, index)
         for source in _OUTSIDE_APP_SOURCES:
             for path in sorted((index.root.parent / source).rglob("*.py")):
@@ -114,6 +115,32 @@ def _families(tree: ast.Module, index: SchemaIndex) -> set[tuple[str, str]]:
                 if (prefix := _prefix_of(arg, constants)) is not None
             }
     return families
+
+
+def _fields_a_dump_hands_over(tree: ast.Module, index: SchemaIndex) -> set[str]:
+    """Return the fields of a parameter's model splatted whole into a call: Note(**draft.model_dump())."""
+    written: set[str] = set()
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        models = {
+            arg.arg: arg.annotation.id
+            for arg in [*function.args.args, *function.args.kwonlyargs]
+            if isinstance(arg.annotation, ast.Name) and index.is_pydantic(arg.annotation.id)
+        }
+        for node in ast.walk(function):
+            if (
+                isinstance(node, ast.keyword)
+                and node.arg is None
+                and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and node.value.func.attr == "model_dump"
+                and not {"include", "exclude"} & {k.arg for k in node.value.keywords}
+                and isinstance(node.value.func.value, ast.Name)
+                and (model := models.get(node.value.func.value.id)) is not None
+            ):
+                written |= {field.name for field in index.model_fields(model)}
+    return written
 
 
 def _columns_a_trigger_inserts(tree: ast.Module) -> set[str]:

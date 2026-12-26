@@ -58,6 +58,8 @@ INTEGRATION_ACCOUNT_ID_PREFIX: Final = "acct_"
 EVENT_ACCOUNT_ID_KEY: Final = "gaia_account_id"
 # One page of a user's Composio accounts; covers every provider's accounts at the cap.
 COMPOSIO_ACCOUNT_LIST_LIMIT: Final = 100
+# Deletes one user can need: past it Composio is listing what it already deleted.
+COMPOSIO_ACCOUNT_DELETE_MAX: Final = 1000
 # Composio's maximum page size for listing a project's auth configs.
 COMPOSIO_AUTH_CONFIG_PAGE_SIZE: Final = 1000
 # Composio's maximum page size for listing its toolkit catalog (~1.6k toolkits).
@@ -86,6 +88,20 @@ UNPUBLISH_INTEGRATION_TOOL: Final = "unpublish_integration"
 MAX_ACCOUNT_NICKNAME_LENGTH: Final = 60
 # Query param the OAuth callback carries an AccountConnectOutcome in.
 ACCOUNT_OUTCOME_PARAM: Final = "account_outcome"
+
+
+class ConnectEntry(StrEnum):
+    """The way in a connection was started from."""
+
+    WEB = "web"
+    DESKTOP = "desktop"
+    PHONE = "phone"
+    # GAIA's own connect link, sent into a chat app or opened from the desktop app.
+    LINK = "link"
+
+
+# Where Composio sends the browser when a sign-in ends; the connect link's cookie is scoped to it.
+COMPOSIO_CALLBACK_PATH: Final = "/api/v1/oauth/composio/callback"
 
 
 class ToolsSetup(StrEnum):

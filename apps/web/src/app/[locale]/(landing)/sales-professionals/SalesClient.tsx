@@ -1,10 +1,7 @@
 "use client";
 
-import { Chip } from "@heroui/react";
-import * as m from "motion/react-m";
 import Image from "next/image";
 import FAQAccordion from "@/components/seo/FAQAccordion";
-import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import ChatDemo from "@/features/landing/components/demo/founders-demo/ChatDemo";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import { SalesSlackDemo } from "@/features/landing/components/demo/sales-demo/SalesSlackDemo";
@@ -16,10 +13,8 @@ import {
   SALES_PROACTIVE_MESSAGES,
 } from "@/features/landing/components/demo/sales-demo/salesDemoConstants";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
-import GetStartedButton from "@/features/landing/components/shared/GetStartedButton";
+import { PersonaHero } from "@/features/landing/components/sections/PersonaHero";
 import { SALES_FAQS } from "@/features/landing/data/personaFaqs";
-
-const ease = [0.22, 1, 0.36, 1] as const;
 
 const SlackIcon = () => (
   <Image
@@ -34,60 +29,16 @@ const SlackIcon = () => (
 export default function SalesClient() {
   return (
     <div className="w-full">
-      {/* Hero */}
-      <section className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-6 pb-16 pt-24 text-center">
-        <div className="absolute inset-0 -z-10">
-          <ProgressiveImage
-            webpSrc="/images/wallpapers/bands_gradient_1.webp"
-            alt="Gradient background"
-            className="object-cover"
-            shouldHaveInitialFade
-            priority
-          />
-        </div>
-        <m.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease }}
-          className="relative z-10 mb-6"
-        >
-          <Chip variant="soft" color="accent" size="md">
-            For Sales
-          </Chip>
-        </m.div>
-        <m.h1
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
-        >
-          You&apos;re paid to close deals.
-          <br />
-          Not to update your CRM.
-        </m.h1>
-        <m.p
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
-        >
-          GAIA monitors your pipeline around the clock, spots deals about to go
-          cold, and drafts follow-ups before you remember to check. Your CRM
-          stays current without you touching it.
-        </m.p>
-        <m.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease, delay: 0.3 }}
-          className="relative z-10"
-        >
-          <GetStartedButton
-            text="See it in action"
-            btnColor="#000000"
-            classname="text-base h-12 rounded-2xl"
-          />
-        </m.div>
-      </section>
+      <PersonaHero
+        pose="chats"
+        audience="For Sales"
+        title="You&apos;re paid to close deals."
+        titleSecondLine="Not to update your CRM."
+      >
+        GAIA monitors your pipeline around the clock, spots deals about to go
+        cold, and drafts follow-ups before you remember to check. Your CRM stays
+        current without you touching it.
+      </PersonaHero>
 
       {/* Section 1 — Proactive AI */}
       <section className="flex flex-col items-center px-6 py-20 text-center sm:py-28">
@@ -201,10 +152,10 @@ export default function SalesClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-white sm:text-5xl">
+        <h2 className="title-section mb-2 text-center">
           Frequently asked questions
         </h2>
-        <p className="mb-10 text-center text-zinc-400">
+        <p className="mb-10 text-center text-ink-muted">
           Everything you need to know about GAIA for sales.
         </p>
         <FAQAccordion faqs={SALES_FAQS} />

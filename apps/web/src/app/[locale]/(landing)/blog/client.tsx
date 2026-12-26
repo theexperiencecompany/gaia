@@ -32,7 +32,7 @@ export default function BlogPostClient({
   suggestedPosts,
   structuredData,
   breadcrumbSchema,
-}: BlogPostClientProps) {
+}: Readonly<BlogPostClientProps>) {
   useEffect(() => {
     if (!blog) return;
     track("blog:article_viewed", {
@@ -42,7 +42,7 @@ export default function BlogPostClient({
 
   if (!blog) {
     return (
-      <div className="flex h-screen items-center justify-center text-base font-medium text-zinc-400">
+      <div className="flex h-screen items-center justify-center text-base font-medium text-ink-muted">
         Blog post not found.
       </div>
     );
@@ -72,14 +72,12 @@ export default function BlogPostClient({
                 priority
                 fetchPriority="high"
                 sizes={BLOG_HERO_IMAGE_SIZES}
-                className="w-full rounded-2xl bg-zinc-900 object-cover"
+                className="w-full rounded-2xl bg-panel object-cover"
               />
             </div>
           )}
 
-          <h1 className="text-center text-4xl font-medium tracking-tight sm:text-5xl">
-            {blog.title}
-          </h1>
+          <h1 className="title-page text-center">{blog.title}</h1>
 
           <BlogMetadata
             authors={blog.authors}
@@ -96,7 +94,7 @@ export default function BlogPostClient({
               authors={blog.authors}
               date={blog.date}
               updated={blog.updated}
-              className="my-10 border-t border-zinc-800 pt-10"
+              className="my-10 border-t border-line pt-10"
             />
           </article>
 
@@ -111,10 +109,10 @@ export default function BlogPostClient({
         {suggestedPosts.length > 0 && (
           <div className="mx-auto max-w-5xl px-5 my-16">
             <div className="mb-8 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-              <h2 className="text-2xl font-medium">Suggested Posts</h2>
+              <h2 className="title-part">Suggested Posts</h2>
               <Link
                 href="/blog"
-                className="text-sm text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+                className="text-sm text-ink-muted underline underline-offset-2 hover:text-ink"
               >
                 All posts
               </Link>

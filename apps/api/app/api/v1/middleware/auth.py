@@ -34,8 +34,10 @@ from app.constants.connected_apps import (
     CONNECTED_APP_AUTH_PROVIDER,
     is_mcp_path,
 )
-from app.constants.error_codes import NOT_AUTHENTICATED
+from app.constants.error_codes import ACCOUNT_BEING_DELETED, NOT_AUTHENTICATED
+from app.constants.http import WEBHOOK_PATH_PREFIXES
 from app.constants.log_tags import LogTag
+from app.constants.nurture import WHY_LEFT_PATH
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
 from app.db.repositories.mobile_devices import mobile_devices_repository
@@ -58,11 +60,13 @@ from app.utils.local_auth_utils import (
     LocalSessionFailure,
     authenticate_local_session,
 )
-from app.utils.mobile_device_tokens import hash_mobile_device_token, is_mobile_device_token
+from app.utils.mobile_device_tokens import hash_mobile_device_token, mobile_device_bearer
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
 from shared.py.wide_events import log
+
+BEARER_PREFIX = "Bearer "
 
 
 def get_current_user(request: Request) -> AuthenticatedUser | None:
@@ -94,9 +98,6 @@ def _bearer_challenge(
         headers={"WWW-Authenticate": challenge},
     )
 
-
-#: Routes a third party calls on its own schedule, not a user's request.
-WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 
 SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
 
@@ -227,11 +228,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         # Only AUTH_MODE="workos" has a WorkOS client: local (self-host) mode
         # runs with no WorkOS credentials configured, so constructing the
         # client there would either raise or carry a useless None-keyed client.
-        self.workos: AsyncWorkOSClient | None = (
-            workos_client
-            if workos_client is not None
-            else (None if settings.deployment.local_auth else get_async_workos_client())
-        )
+        if workos_client is None and not settings.deployment.local_auth:
+            workos_client = get_async_workos_client()
+        self.workos: AsyncWorkOSClient | None = workos_client
         self.exclude_paths = exclude_paths or [
             # The connected-apps OAuth endpoints authenticate the app themselves (client auth, PKCE).
             *sorted(AUTHORIZATION_SERVER_PATHS),
@@ -269,6 +268,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             # One-click email unsubscribe — opened from mail clients with no
             # session; the HMAC-signed token authenticates the user itself.
             "/api/v1/notifications/unsubscribe",
+            # "What stopped you?" answers: opened from a mail client with no session;
+            # the link's random token can only record that one answer.
+            f"{WHY_LEFT_PATH}/",
             # Code mode's sandbox callbacks — the E2B script has no session; both
             # routes authenticate via the run's HMAC token (execute_token.py).
             *SANDBOX_CALLBACK_PATHS,
@@ -302,6 +304,8 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/login",
             "/api/v1/setup/status",
             "/api/v1/setup/catalog",
+            # Its /preview reads who is signed in, if anyone.
+            "/api/v1/integrations/connect-link",
             *AUTHORIZATION_SERVER_PATHS,
         }
         self._exclude_exact: set[str] = _exact_candidates.intersection(self.exclude_paths)
@@ -344,7 +348,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
 
         # A linked phone presents its own bearer token (gmd_...): honour it in every mode,
         # including the dev bypass, so unlinking on the web signs that phone out at once.
-        device_token = _mobile_device_bearer(request)
+        device_token = mobile_device_bearer(request.headers.get("Authorization"))
         if device_token is not None:
             return await self._dispatch_mobile_device(request, call_next, device_token)
 
@@ -361,7 +365,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         wos_session = request.cookies.get(WOS_SESSION_COOKIE)
         if not wos_session:
             auth_header = request.headers.get("Authorization")
-            if auth_header and auth_header.startswith("Bearer "):
+            if auth_header and auth_header.startswith(BEARER_PREFIX):
                 wos_session = auth_header.split(" ", 1)[1]
 
         request.state.user = None
@@ -455,7 +459,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         if request.state.authenticated or not AGENT_TOKEN_PATHS.fullmatch(request.url.path):
             return
         auth_header = request.headers.get("Authorization")
-        if not auth_header or not auth_header.startswith("Bearer "):
+        if not auth_header or not auth_header.startswith(BEARER_PREFIX):
             return
         agent_info = verify_agent_token(auth_header.split(" ", 1)[1])
         if not agent_info:
@@ -505,6 +509,12 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         caller = await resolve_access(token.strip())
         if caller is None:
             return _bearer_challenge(addresses, token_presented=True)
+        if caller.user.deletion is not None:
+            # Not a 401: that would make the app drop tokens a restored account still honours.
+            return error_response(
+                403,
+                ErrorEnvelope(message="This account is being deleted", code=ACCOUNT_BEING_DELETED),
+            )
         request.state.user = build_user_context(
             caller.user, auth_provider=CONNECTED_APP_AUTH_PROVIDER
         )
@@ -575,7 +585,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         token: str | None = request.cookies.get(LOCAL_SESSION_COOKIE)
         if not token:
             auth_header = request.headers.get("Authorization")
-            if auth_header and auth_header.startswith("Bearer "):
+            if auth_header and auth_header.startswith(BEARER_PREFIX):
                 token = auth_header.split(" ", 1)[1]
 
         if token:
@@ -606,12 +616,3 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         the task inherits the context as it stands at that moment.
         """
         set_authenticated_user(get_current_user(request))
-
-
-def _mobile_device_bearer(request: Request) -> str | None:
-    """Return the mobile device bearer token when the request carries one."""
-    auth_header = request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Bearer "):
-        return None
-    token = auth_header.removeprefix("Bearer ").strip()
-    return token if is_mobile_device_token(token) else None

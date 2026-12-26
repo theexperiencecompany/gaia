@@ -13,3 +13,6 @@ uniwind-types.d.ts
 .env*.local
 *.tsbuildinfo
 .DS_Store
+
+# Written by metro.config.js: the shared colour table and GAIA's animation, unpacked
+/generated/

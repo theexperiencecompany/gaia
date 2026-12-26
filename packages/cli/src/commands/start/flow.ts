@@ -55,7 +55,7 @@ export async function runStartFlow(
     );
     return;
   }
-  const mode = await detectSetupMode(repoPath);
+  const mode = detectSetupMode(repoPath);
   if (mode !== "selfhost") {
     fail(
       store,

@@ -41,6 +41,10 @@ from app.models.workflow_models import (
 from app.services.system_workflows.definitions.calendar import CALENDAR_SYSTEM_WORKFLOWS
 from shared.py.utils.slugify import slugify
 
+HOME_ADMIN = "Home admin"
+FOCUS_AND_PLANNING = "Focus & planning"
+HEALTH_AND_HABITS = "Health & habits"
+
 
 def create_step(
     step_number: int,
@@ -421,7 +425,7 @@ def get_home_admin_workflows() -> list[dict[str, Any]]:
                 "briefing: what's today, what needs attention, and what I "
                 "should know."
             ),
-            "categories": ["Home admin", "featured"],
+            "categories": [HOME_ADMIN, "featured"],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "30 7 * * *",
@@ -451,7 +455,7 @@ def get_home_admin_workflows() -> list[dict[str, Any]]:
                 "On the 25th of every month, remind me that rent is due at "
                 "month-end. Keep it short and friendly."
             ),
-            "categories": ["Home admin"],
+            "categories": [HOME_ADMIN],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "0 9 25 * *",
@@ -476,7 +480,7 @@ def get_home_admin_workflows() -> list[dict[str, Any]]:
                 "varied, and mindful of what I already have. Then give me a "
                 "grocery list grouped by aisle."
             ),
-            "categories": ["Home admin"],
+            "categories": [HOME_ADMIN],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "0 10 * * 0",
@@ -507,7 +511,7 @@ def get_home_admin_workflows() -> list[dict[str, Any]]:
                 "birthdays in the next two weeks, and for each one suggest a "
                 "gift idea based on what I know about the person."
             ),
-            "categories": ["Home admin"],
+            "categories": [HOME_ADMIN],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "0 11 * * 0",
@@ -664,7 +668,7 @@ def get_focus_workflows() -> list[dict[str, Any]]:
                 "pick the three that matter most today, and tell me what to do "
                 "first."
             ),
-            "categories": ["Focus & planning"],
+            "categories": [FOCUS_AND_PLANNING],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "30 8 * * *",
@@ -695,7 +699,7 @@ def get_focus_workflows() -> list[dict[str, Any]]:
                 "then block 90 minutes of focus time today for the most "
                 "important thing I need to do."
             ),
-            "categories": ["Focus & planning"],
+            "categories": [FOCUS_AND_PLANNING],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "0 9 * * 1-5",
@@ -725,7 +729,7 @@ def get_focus_workflows() -> list[dict[str, Any]]:
                 "Every evening at 9pm, review what I completed today, note "
                 "anything left undone, and prepare tomorrow's task list."
             ),
-            "categories": ["Focus & planning"],
+            "categories": [FOCUS_AND_PLANNING],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "0 21 * * *",
@@ -857,7 +861,7 @@ def get_health_workflows() -> list[dict[str, Any]]:
                 "reminder to drink water. Keep it short and vary the wording "
                 "so it doesn't get annoying."
             ),
-            "categories": ["Health & habits"],
+            "categories": [HEALTH_AND_HABITS],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "0 8-22/2 * * *",
@@ -882,7 +886,7 @@ def get_health_workflows() -> list[dict[str, Any]]:
                 "celebrate the wins, and ask me one question: what's the one "
                 "thing I want to carry into next week?"
             ),
-            "categories": ["Health & habits"],
+            "categories": [HEALTH_AND_HABITS],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "0 17 * * 5",
@@ -912,7 +916,7 @@ def get_health_workflows() -> list[dict[str, Any]]:
                 "Every evening at 9:30pm, ask me what went well today and save "
                 "it to memory, so I can look back on the good days."
             ),
-            "categories": ["Health & habits"],
+            "categories": [HEALTH_AND_HABITS],
             "trigger_config": {
                 "type": "schedule",
                 "cron_expression": "30 21 * * *",

@@ -251,12 +251,14 @@ function buildDots(
       // blue maps to a distinct dot size (navy tiny, mid blue medium, cyan/white full).
       const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
       const stretched = Math.min(1, Math.max(0, (lum - 0.1) / 0.55));
-      const toneMul = stretched < 0.38 ? 0.28 : stretched < 0.72 ? 0.62 : 1.0;
+      let toneMul = 1;
+      if (stretched < 0.38) toneMul = 0.28;
+      else if (stretched < 0.72) toneMul = 0.62;
       const base =
         maxR *
         Math.sqrt(coverage) *
         toneMul *
-        (1 - 0.7 * smoothstep(0.2, 1.05, t));
+        (1 - 0.3 * smoothstep(0.2, 1.05, t));
       if (base < MIN_DOT_RADIUS) continue;
 
       dots.push({ x, y, base, radius: base, glow: 0 });
@@ -268,7 +270,7 @@ function buildDots(
 /** Draw every dot as one batched path. Radius is read from each dot's current
  * state, so the same call serves both the static draw and the animated loop. */
 function drawDots(ctx: CanvasRenderingContext2D, dots: Dot[]): void {
-  ctx.fillStyle = "rgba(255,255,255,0.82)";
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
   ctx.beginPath();
   for (const dot of dots) {
     ctx.moveTo(dot.x + dot.radius, dot.y);
@@ -279,10 +281,8 @@ function drawDots(ctx: CanvasRenderingContext2D, dots: Dot[]): void {
 
 /**
 
- * Draw the white layer that rides the click wave. It lives on its own canvas
- * with NO blend mode, so where the wave peaks the dots read as plain white
- * instead of the overlay-blended base — the blend appears to change as the
- * ripple passes. Dots are bucketed by opacity so the whole layer still draws
+ * Draw the white layer that rides the click wave. It lives on its own canvas,
+ * so where the wave peaks the dots read as solid white. Dots are bucketed by opacity so the whole layer still draws
  * in a handful of batched paths rather than one fill per dot.
  */
 function drawGlow(ctx: CanvasRenderingContext2D, dots: Dot[]): void {
@@ -526,12 +526,17 @@ export function FooterWordmark() {
       );
     };
 
-    build();
+    const rebuild = () => {
+      build().catch((error: unknown) => {
+        console.error("Failed to draw the footer wordmark:", error);
+      });
+    };
+    rebuild();
 
     let timer: ReturnType<typeof setTimeout>;
     const onResize = () => {
       clearTimeout(timer);
-      timer = setTimeout(build, 180);
+      timer = setTimeout(rebuild, 180);
     };
     window.addEventListener("resize", onResize);
     return () => {
@@ -550,18 +555,14 @@ export function FooterWordmark() {
         aria-hidden
         className="absolute h-0 w-0 overflow-hidden font-serif font-bold"
       />
-      {/* Two stacked layers, because a canvas can only carry one blend mode:
-          the base halftone blends with the wallpaper, and the click ripple
-          fades in an un-blended white copy of the same dots on top, so the
-          wave reads as white as it travels. `relative` (no z-index) keeps
-          both blending against the footer wallpaper — a stacking context here
-          would isolate them and kill the blend entirely. */}
+      {/* Two stacked layers: the dots at rest, slightly see-through, and the
+          solid white the click ripple brings with it as it travels. */}
       <div className="relative">
         {/* Reserved aspect ratio prevents layout shift before the first draw. */}
         <canvas
           ref={canvasRef}
           aria-hidden
-          className="block w-full mix-blend-overlay"
+          className="block w-full"
           style={{ aspectRatio: "23 / 4" }}
         />
         <canvas

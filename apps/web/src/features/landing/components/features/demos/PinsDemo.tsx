@@ -1,6 +1,7 @@
 "use client";
 
 import { PinIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -64,15 +65,18 @@ export default function PinsDemo() {
             delay: index * 0.07,
             ease: "easeOut",
           }}
-          className="rounded-xl bg-zinc-800 p-3 flex flex-col gap-1"
+          className={surfaceVariants({
+            size: "sm",
+            className: "flex flex-col gap-1",
+          })}
         >
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs text-zinc-300 leading-relaxed line-clamp-3">
+            <p className="text-xs text-ink-body leading-relaxed line-clamp-3">
               {pin.message}
             </p>
-            <PinIcon className="h-3 w-3 shrink-0 text-zinc-500 mt-0.5" />
+            <PinIcon className="h-3 w-3 shrink-0 text-ink-faint mt-0.5" />
           </div>
-          <p className="text-xs text-zinc-500 mt-1">{pin.timestamp}</p>
+          <p className="text-xs text-ink-faint mt-1">{pin.timestamp}</p>
         </m.div>
       ))}
     </div>

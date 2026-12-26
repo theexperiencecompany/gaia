@@ -9,9 +9,8 @@ import type { BotPlatform } from "@shared/constants/platforms";
 import Image from "next/image";
 import type React from "react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { SiteLink } from "@/components/seo/SiteLink";
-import { RaisedButton } from "@/components/ui/raised-button";
-import { signupCtaHref } from "@/features/auth/utils/signupCta";
+import { LinkButton } from "@/components/shared/LinkButton";
+import { SIGNUP_PATH } from "@/features/auth/constants";
 import { BOT_LINKS } from "@/features/bots/constants";
 import { cn } from "@/lib/utils";
 import { vanityTarget } from "../../../../../vanity-redirects.mjs";
@@ -82,7 +81,7 @@ const DEMO_CTA: Record<
 > = {
   imessage: {
     label: "Chat with GAIA",
-    href: signupCtaHref(),
+    href: SIGNUP_PATH,
     accent: "#0A84FF",
   },
   whatsapp: {
@@ -102,10 +101,10 @@ const DEMO_CTA: Record<
 function DemoCtaIcon({
   platform,
   color,
-}: {
+}: Readonly<{
   platform: ChatPlatform;
   color: string;
-}) {
+}>) {
   const size = { width: 16, height: 16, color };
   switch (platform) {
     case "whatsapp":
@@ -134,21 +133,27 @@ function DemoCtaIcon({
 }
 
 /** Rendered OUTSIDE the message bubble, like a platform inline-keyboard button. */
-function DemoCta({ platform }: { platform: ChatPlatform }) {
+function DemoCta({ platform }: Readonly<{ platform: ChatPlatform }>) {
   const { label, href, accent } = DEMO_CTA[platform];
   return (
-    <SiteLink href={href} className="chat-bubble-pop mt-1 w-fit">
-      <RaisedButton color={accent} size="sm" className="px-4 text-sm">
+    <div className="chat-bubble-pop on-media mt-1 w-fit">
+      <LinkButton
+        href={href}
+        variant="picked"
+        size="sm"
+        tone="strong"
+        style={{ "--picked": accent }}
+      >
         <DemoCtaIcon platform={platform} color="currentColor" />
         {label}
-      </RaisedButton>
-    </SiteLink>
+      </LinkButton>
+    </div>
   );
 }
 
 /** Scroll a chat pane to the bottom whenever the thread changes (not on mount). */
 function useAutoScroll(messages: ChatMessageItem[]) {
-  const last = messages[messages.length - 1];
+  const last = messages.at(-1);
   // The reply swap removes the typing bubble and appends in one update, so
   // length alone doesn't change — key on the last message identity too.
   const threadKey = `${messages.length}:${last?.id ?? ""}`;
@@ -324,7 +329,7 @@ export function ChatDemo({
   composerPlaceholder,
   play,
   className,
-}: ChatDemoProps) {
+}: Readonly<ChatDemoProps>) {
   const revealed = useSequencedThread(baseMessages, play);
   const { messages, draft, setDraft, send } = useDemoChat(revealed);
   const composer: DemoComposerProps = {
@@ -438,7 +443,7 @@ function CurvedBubble({
   meta,
   maxWidthPct = 78,
   className,
-}: CurvedBubbleProps) {
+}: Readonly<CurvedBubbleProps>) {
   const isMe = from === "me";
   return (
     <div
@@ -512,7 +517,7 @@ function curvedThread(messages: ChatMessageItem[]): CurvedThread[] {
       continue;
     }
     const from = m.from ?? "them";
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && !last.divider && last.from === from) last.items.push(m);
     else out.push({ from, items: [m] });
   }
@@ -524,11 +529,11 @@ function DividerChip({
   label,
   background,
   color,
-}: {
+}: Readonly<{
   label: string;
   background: string;
   color: string;
-}) {
+}>) {
   return (
     <div
       className="chat-bubble-pop self-center"
@@ -580,6 +585,7 @@ function IMessageDemo({
   const scrollRef = useAutoScroll(messages);
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: "#ffffff", fontFamily: SF_STACK, color: "#000" }}
     >
@@ -762,7 +768,7 @@ function IMessageDemo({
             <button
               type="button"
               aria-label="Audio"
-              className="chat-demo-tap size-6 ml-2 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+              className="chat-demo-tap size-6 ml-2 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
               style={{ color: "rgba(60,60,67,0.7)" }}
             >
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
@@ -820,6 +826,7 @@ function WhatsAppDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: bg, fontFamily: SF_STACK, color: textColor }}
     >
@@ -1000,7 +1007,7 @@ function WhatsAppDemo({
           <button
             type="button"
             aria-label="Camera"
-            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: "#3C3C43" }}
           >
             <CameraIcon />
@@ -1034,7 +1041,7 @@ function WhatsAppDemo({
             <button
               type="button"
               aria-label="Emoji"
-              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
               style={{ color: "#8E8E93" }}
             >
               <EmojiIcon size={18} />
@@ -1043,7 +1050,7 @@ function WhatsAppDemo({
           <button
             type="button"
             aria-label="Voice message"
-            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: "#3C3C43" }}
           >
             <MicIcon />
@@ -1054,7 +1061,9 @@ function WhatsAppDemo({
   );
 }
 
-function WhatsAppTicks({ status }: { status: "sent" | "delivered" | "read" }) {
+function WhatsAppTicks({
+  status,
+}: Readonly<{ status: "sent" | "delivered" | "read" }>) {
   const color = status === "read" ? "#3497F9" : "rgba(0,0,0,0.4)";
   if (status === "sent") {
     return (
@@ -1117,7 +1126,7 @@ function TelegramBubble({
   textColor,
   metaColor,
   myMeta,
-}: TelegramBubbleProps) {
+}: Readonly<TelegramBubbleProps>) {
   const showMeta = !m.typing && (m.time || (isMe && m.status));
   return (
     <CurvedBubble
@@ -1187,6 +1196,7 @@ function TelegramDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ fontFamily: SF_STACK, color: textColor, background: chromeBg }}
     >
@@ -1337,7 +1347,7 @@ function TelegramDemo({
           <button
             type="button"
             aria-label="Attach"
-            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: accent }}
           >
             <AttachmentIcon />
@@ -1371,7 +1381,7 @@ function TelegramDemo({
             <button
               type="button"
               aria-label="Emoji"
-              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+              className="chat-demo-tap size-6 flex shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
               style={{ color: metaColor }}
             >
               <EmojiIcon size={18} />
@@ -1380,7 +1390,7 @@ function TelegramDemo({
           <button
             type="button"
             aria-label="Voice"
-            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+            className="chat-demo-tap size-7.5 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
             style={{ color: accent }}
           >
             <MicIcon />
@@ -1394,10 +1404,10 @@ function TelegramDemo({
 function TelegramTicks({
   status,
   color,
-}: {
+}: Readonly<{
   status: "sent" | "delivered" | "read";
   color: string;
-}) {
+}>) {
   if (status === "sent") {
     return (
       <svg width="14" height="11" viewBox="0 0 14 11" aria-hidden fill="none">
@@ -1480,6 +1490,7 @@ function SlackDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{
         background: colors.bg,
@@ -1516,11 +1527,11 @@ function SlackHeader({
   title,
   subtitle,
   colors,
-}: {
+}: Readonly<{
   title?: string;
   subtitle?: string;
   colors: SlackThemeColors;
-}) {
+}>) {
   const { fg, muted, headerBorder } = colors;
   return (
     <div
@@ -1561,7 +1572,7 @@ function SlackHeader({
         <button
           type="button"
           aria-label="Activity"
-          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
         >
           <svg
             width="22"
@@ -1576,7 +1587,7 @@ function SlackHeader({
         <button
           type="button"
           aria-label="Search"
-          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+          className="chat-demo-tap size-8 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-scrim/[0.06]"
         >
           <svg
             width="22"
@@ -1599,10 +1610,10 @@ function SlackHeader({
 function SlackMessageGroup({
   group,
   colors,
-}: {
+}: Readonly<{
   group: AuthorGroup;
   colors: SlackThemeColors;
-}) {
+}>) {
   const { fg, muted, isDark } = colors;
   return (
     <div
@@ -1893,7 +1904,7 @@ function SlackComposer({
               type="button"
               aria-label="Send"
               onClick={onComposerSend}
-              className="chat-demo-tap w-6 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+              className="chat-demo-tap w-6 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-scrim/[0.06] dark:hover:bg-gleam/[0.08]"
               style={{ color: muted }}
             >
               <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
@@ -1912,7 +1923,7 @@ function SlackComposer({
             <button
               type="button"
               aria-label="Schedule"
-              className="chat-demo-tap w-5 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+              className="chat-demo-tap w-5 h-5.5 flex cursor-pointer items-center justify-center transition-colors hover:bg-scrim/[0.06] dark:hover:bg-gleam/[0.08]"
               style={{ color: muted }}
             >
               <svg width="12" height="12" viewBox="0 0 20 20" aria-hidden>
@@ -1934,15 +1945,15 @@ function SlackComposer({
 function SlackToolbarButton({
   label,
   children,
-}: {
+}: Readonly<{
   label: string;
   children: React.ReactNode;
-}) {
+}>) {
   return (
     <button
       type="button"
       aria-label={label}
-      className="chat-demo-tap w-6.5 h-6 flex cursor-pointer items-center justify-center rounded transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
+      className="chat-demo-tap w-6.5 h-6 flex cursor-pointer items-center justify-center rounded transition-colors hover:bg-scrim/[0.06] dark:hover:bg-gleam/[0.08]"
     >
       <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
         {children}
@@ -1951,7 +1962,7 @@ function SlackToolbarButton({
   );
 }
 
-function SlackToolbarSeparator({ dark }: { dark: boolean }) {
+function SlackToolbarSeparator({ dark }: Readonly<{ dark: boolean }>) {
   return (
     <span
       aria-hidden
@@ -2052,6 +2063,7 @@ function DiscordDemo({
 
   return (
     <div
+      data-replica
       className={cn("flex h-full flex-col", className)}
       style={{ background: bg, color: fg, fontFamily: DISCORD_STACK }}
     >
@@ -2069,7 +2081,7 @@ function DiscordDemo({
           <button
             type="button"
             aria-label="Back"
-            className="chat-demo-tap size-7 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white/[0.06]"
+            className="chat-demo-tap size-7 flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-gleam/[0.06]"
             style={{ color: fg }}
           >
             <svg
@@ -2312,12 +2324,12 @@ function DiscordCircleButton({
   fg,
   label,
   children,
-}: {
+}: Readonly<{
   bg: string;
   fg: string;
   label: string;
   children: React.ReactNode;
-}) {
+}>) {
   return (
     <button
       type="button"
@@ -2382,7 +2394,7 @@ function renderDiscordText(text: string) {
  * Shared helpers
  * ========================================================================= */
 
-function TypingDots({ color }: { color: string }) {
+function TypingDots({ color }: Readonly<{ color: string }>) {
   return (
     <span
       aria-label="typing"
@@ -2413,7 +2425,7 @@ function TypingDots({ color }: { color: string }) {
 
 /* ----- Shared composer icons (user-provided paths) ----- */
 
-function MicIcon({ size = 22 }: { size?: number }) {
+function MicIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2431,7 +2443,7 @@ function MicIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-function AttachmentIcon({ size = 22 }: { size?: number }) {
+function AttachmentIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2449,7 +2461,7 @@ function AttachmentIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-function CameraIcon({ size = 22 }: { size?: number }) {
+function CameraIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2468,7 +2480,7 @@ function CameraIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-function DiscordStickerIcon({ size = 20 }: { size?: number }) {
+function DiscordStickerIcon({ size = 20 }: Readonly<{ size?: number }>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -2515,7 +2527,7 @@ function DiscordStickerIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-function DiscordGiftIcon({ size = 20 }: { size?: number }) {
+function DiscordGiftIcon({ size = 20 }: Readonly<{ size?: number }>) {
   // Verbatim Lottie SVG provided by the user — transforms preserved as-is.
   return (
     <svg
@@ -2561,7 +2573,7 @@ function DiscordGiftIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-function EmojiIcon({ size = 22 }: { size?: number }) {
+function EmojiIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2588,7 +2600,7 @@ function groupByAuthor(messages: ChatMessageItem[]): AuthorGroup[] {
   const out: AuthorGroup[] = [];
   for (const m of messages) {
     if (m.divider) continue; // date chips are a bubble-platform concept
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && last.author?.name === m.author) {
       last.items.push(m);
     } else {

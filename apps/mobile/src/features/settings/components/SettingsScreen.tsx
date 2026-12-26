@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/card-kit/elements";
 import { BackButton } from "@/ui/BackButton";
+import { FloatingHeader, useHeaderSpace } from "@/ui/FloatingHeader";
 
 interface SettingsScreenProps {
   title: string;
@@ -16,31 +17,29 @@ export function SettingsScreen({
   children,
 }: SettingsScreenProps) {
   const insets = useSafeAreaInsets();
+  const headerSpace = useHeaderSpace();
   return (
-    <View
-      testID={testID}
-      className="flex-1 bg-[#111111]"
-      style={{ paddingTop: insets.top }}
-    >
-      <View className="h-14 flex-row items-center px-3">
-        <BackButton testID="settings-back" />
-        <Text className="flex-1 text-center text-base font-semibold">
-          {title}
-        </Text>
-        <View className="size-11" />
-      </View>
+    <View testID={testID} className="flex-1 bg-page">
       <ScrollView
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{
-          padding: 16,
+          paddingHorizontal: 16,
+          paddingTop: headerSpace,
           paddingBottom: insets.bottom + 32,
           gap: 24,
         }}
       >
         {children}
       </ScrollView>
+      <FloatingHeader>
+        <BackButton testID="settings-back" />
+        <Text className="flex-1 text-center text-base font-semibold">
+          {title}
+        </Text>
+        <View className="size-11" />
+      </FloatingHeader>
     </View>
   );
 }

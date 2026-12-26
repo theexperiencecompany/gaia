@@ -133,3 +133,27 @@ def test_not_opted_in_skips_with_one_summary_line(
         "2 real-services tests skipped: USE_REAL_SERVICES is unset. Run `mise run "
         "test:python:real`, or set USE_REAL_SERVICES=1 with Postgres + Redis up."
     ]
+
+
+def test_asking_for_a_stores_fixture_puts_a_test_behind_the_gate(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("USE_REAL_SERVICES", raising=False)
+    pytester.makepyfile(
+        """
+        import pytest
+
+        @pytest.fixture
+        def postgres_url():
+            raise AssertionError("dialled without the opt-in")
+
+        @pytest.fixture
+        def engine(postgres_url):
+            return postgres_url
+
+        def test_reads_a_row(engine):
+            pass
+        """
+    )
+
+    pytester.runpytest("-p", "tests.real_services", "-q").assert_outcomes(skipped=1)

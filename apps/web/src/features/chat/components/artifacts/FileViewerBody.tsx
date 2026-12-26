@@ -1,10 +1,10 @@
 "use client";
 
-import { Spinner } from "@heroui/react";
 import { getExtension } from "@shared/cards/file-types";
 import Image from "next/image";
 import { AgentHtmlFrame } from "@/components/shared/AgentHtmlFrame";
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
+import { MascotSpinner } from "@/features/mascot/components/MascotSpinner";
 
 export type ViewMode = "preview" | "source";
 
@@ -54,12 +54,12 @@ export function FileContentRenderer({
   contentType,
   filename,
   viewMode,
-}: {
+}: Readonly<{
   content: string;
   contentType: string;
   filename: string;
   viewMode: ViewMode;
-}) {
+}>) {
   const markdownClassName = "px-3 pb-2";
 
   if (viewMode === "source") {
@@ -84,7 +84,7 @@ export function FileContentRenderer({
           trust="page"
           title={filename}
           html={`${HTML_PREVIEW_STYLES}${content}`}
-          className="block h-full w-full bg-white"
+          className="block h-full w-full bg-sheet"
         />
       </div>
     );
@@ -134,7 +134,7 @@ export function FileViewerBody({
 }: Readonly<FileViewerBodyProps>) {
   if (isImage) {
     return (
-      <div className="flex h-full items-center justify-center bg-zinc-950 p-4">
+      <div className="flex h-full items-center justify-center bg-sunken p-4">
         <Image
           src={fileUrl}
           alt={filename}
@@ -154,7 +154,7 @@ export function FileViewerBody({
       <iframe
         title={filename}
         src={fileUrl}
-        className="h-full w-full bg-white"
+        className="h-full w-full bg-sheet"
         sandbox=""
       />
     );
@@ -162,14 +162,14 @@ export function FileViewerBody({
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">
-        <Spinner size="lg" />
+        <MascotSpinner />
       </div>
     );
   }
   if (error) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-sm text-red-400">Failed to load file</p>
+        <p className="text-sm text-danger">Failed to load file</p>
       </div>
     );
   }

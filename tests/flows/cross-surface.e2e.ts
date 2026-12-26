@@ -78,7 +78,8 @@ test.describe("cross-surface", {
         timeout: TURN_MS,
       });
       await screen
-        .getByText("Todo made.", { exact: false })
+        // Exact: the sent message holds these words too, inside its script.
+        .getByText("Todo made.")
         .waitFor({ timeout: TURN_MS });
       // The reply streams before the tool finishes, so the record is the proof
       // the chat turn completed; the page then opens onto it.
@@ -121,7 +122,7 @@ test.describe("cross-surface", {
         .waitFor({ timeout: TURN_MS });
       await screen
         .getByRole("button", { name: "Regenerate", exact: true })
-        .or(screen.getByText("Generation failed. Try again?", { exact: false }))
+        .or(screen.getByText("That didn't work", { exact: false }))
         .waitFor({ timeout: TURN_MS });
 
       await expect(
@@ -130,9 +131,7 @@ test.describe("cross-surface", {
       await expect(
         screen
           .getByRole("button", { name: "Regenerate", exact: true })
-          .or(
-            screen.getByText("Generation failed. Try again?", { exact: false }),
-          ),
+          .or(screen.getByText("That didn't work", { exact: false })),
         "the worker's failed generation is the outcome the open todo shows",
       ).toBeVisible();
       await expect(

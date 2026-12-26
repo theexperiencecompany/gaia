@@ -28,6 +28,29 @@
         }
       }
     },
+    "design": {
+      "executor": "nx:run-commands",
+      "inputs": [
+        "{workspaceRoot}/.oxlintrc.json",
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/libs/shared/ts/src/**/*",
+        "ciHarness",
+        {
+          "externalDependencies": ["oxlint", "@shadcn/lint"]
+        }
+      ],
+      "options": {
+        "command": "pnpm run quality:design"
+      },
+      "cache": false,
+      "metadata": {
+        "ci": {
+          "job": "lint-node",
+          "check": "design",
+          "area": "node"
+        }
+      }
+    },
     "deps": {
       "executor": "nx:run-commands",
       "inputs": [
@@ -59,6 +82,7 @@
       "inputs": [
         "{workspaceRoot}/biome.json",
         "{workspaceRoot}/config/biome-rules/**/*",
+        "{workspaceRoot}/package.json",
         "ciHarness",
         "{workspaceRoot}/**/*.{ts,tsx,js,jsx}",
         {
@@ -73,8 +97,7 @@
         "ci": {
           "job": "lint-node",
           "check": "circular",
-          "area": "node",
-          "events": ["merge_group", "push", "workflow_dispatch"]
+          "area": "node"
         }
       }
     },
@@ -562,7 +585,7 @@
     "regression-proof": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane lint-python/regression-proof \"$(bash scripts/ci/changes.sh base-rev --change)\""
+        "command": "bash scripts/ci/pytest.sh regression-proof --services false --lane verify-contracts/regression-proof \"$(bash scripts/ci/changes.sh base-rev --change)\""
       },
       "cache": false,
       "inputs": [
@@ -574,7 +597,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-python",
+          "job": "verify-contracts",
           "check": "regression-proof",
           "area": "tests",
           "events": ["pull_request", "merge_group"]
@@ -984,7 +1007,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-mixed",
+          "job": "test-harness",
           "check": "harness-tests",
           "area": "tests"
         }
@@ -1211,8 +1234,7 @@
       "metadata": {
         "ci": {
           "events": ["merge_group", "push", "workflow_dispatch"],
-          "job": "web-build",
-          "local": "pnpm --filter ./apps/web cf:build, then bash scripts/ci/smoke-worker.sh (boots the worker in workerd)"
+          "job": "web-build"
         }
       }
     },
@@ -1255,6 +1277,29 @@
           "events": ["merge_group", "push", "workflow_dispatch"],
           "job": "e2e-agentic",
           "local": "mise dev --sim, then mise e2e:agentic"
+        }
+      }
+    },
+    "web-screens": {
+      "executor": "nx:noop",
+      "inputs": [
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/apps/web/package.json",
+        "{workspaceRoot}/apps/web/next.config.*",
+        "{workspaceRoot}/apps/web/public/**/*",
+        "{workspaceRoot}/libs/shared/ts/**/*",
+        "{workspaceRoot}/tools/web-review/**/*",
+        "{workspaceRoot}/scripts/ci/sim-stack.sh",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "events": ["merge_group", "push", "workflow_dispatch"],
+          "job": "web-screens",
+          "local": "mise web:screens"
         }
       }
     },

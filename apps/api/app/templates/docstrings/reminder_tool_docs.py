@@ -1,7 +1,5 @@
 """Docstring templates for reminder tools (see CREATE_REMINDER for limits/payload details)."""
 
-# TODO: Improve this prompt to be more concise and focused on the tool's purpose, LLM still sometimes misses that it has capabilities to create reminders with tools, not just static notifications.
-
 CREATE_REMINDER = """
 Create a reminder for the user.
 

@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.feature_flags import FeatureFlag
-from app.constants.email import SignupDelivery
+from app.constants.email import EmailTopic
 from app.constants.hil import PermissionScope
 from app.constants.user_activity import DORMANT_AFTER, IDLE_AFTER, ActivityStatus
 from app.db.repositories import users as users_module
@@ -419,6 +419,15 @@ class TestOnboardingWrites:
 
 
 class TestSettingsWrites:
+    async def test_set_email_topics_patches_only_given_topics(self, repo, new_user):
+        created = await repo.create(new_user(email="topics@b.com"))
+        await repo.set_email_topics(created.id, {EmailTopic.TIPS: False})
+        await repo.set_email_topics(created.id, {EmailTopic.UPDATES: True})
+        await repo.set_email_topics(created.id, {})
+
+        stored = await repo.get(created.id)
+        assert stored.email_topic_prefs == {EmailTopic.TIPS: False, EmailTopic.UPDATES: True}
+
     async def test_set_channel_preferences_patches_only_given_channels(self, repo, new_user):
         created = await repo.create(new_user())
         await repo.set_channel_preferences(created.id, {"telegram": True, "slack": False})
@@ -588,33 +597,30 @@ class TestWorkerScans:
         assert before <= stamped <= datetime.now(UTC)
 
 
-class TestSignupDeliveryStamps:
-    """The signup-delivery recovery sweep's find/retire pair; pure query shape a stubbed repository proves nothing about."""
+class TestWelcomeEmailStamp:
+    """The welcome email recovery sweep's find/retire pair; pure query shape a stubbed repository proves nothing about."""
 
     @staticmethod
     def _recent(ages_in_hours: int) -> datetime:
         return datetime.now(UTC) - timedelta(hours=ages_in_hours)
 
-    async def test_only_recent_signups_missing_a_stamp_are_selected(self, repo, new_user):
+    async def test_only_recent_signups_missing_the_stamp_are_selected(self, repo, new_user):
         """Missing un-stamped users loses a lost enqueue; including settled/ancient ones re-mails people, since old accounts carry no stamp at all."""
         lookback = datetime.now(UTC) - timedelta(days=7)
         settled = datetime.now(UTC)
         # Inserted oldest-first, so the natural order is the reverse of the
         # expected one: an unsorted query cannot accidentally pass this.
-        owed_one = await repo.create(
-            new_user(email="half@b.com", created_at=self._recent(2), welcome_email_sent_at=settled)
-        )
-        owed_both = await repo.create(new_user(email="owed@b.com", created_at=self._recent(1)))
-        # Excluded: both deliveries already landed.
+        older = await repo.create(new_user(email="older@b.com", created_at=self._recent(2)))
+        newer = await repo.create(new_user(email="newer@b.com", created_at=self._recent(1)))
+        # Excluded: already sent.
         await repo.create(
             new_user(
                 email="done@b.com",
                 created_at=self._recent(3),
                 welcome_email_sent_at=settled,
-                marketing_contact_added_at=settled,
             )
         )
-        # Excluded: predates the lookback, so its missing stamps mean "before
+        # Excluded: predates the lookback, so its missing stamp means "before
         # this mechanism existed", not "still owed".
         await repo.create(
             new_user(email="ancient@b.com", created_at=datetime.now(UTC) - timedelta(days=8))
@@ -624,7 +630,7 @@ class TestSignupDeliveryStamps:
 
         # Newest first: a capped run should drain the freshest signups, whose
         # welcome email is still worth sending, before older ones.
-        assert ids == [owed_both.id, owed_one.id]
+        assert ids == [newer.id, older.id]
 
     async def test_the_lookback_boundary_includes_the_user_sitting_on_it(self, repo, new_user):
         boundary = datetime.now(UTC) - timedelta(days=7)
@@ -636,7 +642,7 @@ class TestSignupDeliveryStamps:
         assert ids == [on_boundary.id]
 
     async def test_the_batch_is_capped_and_takes_the_newest(self, repo, new_user):
-        """The cap keeps one run from spiking the ESP; the stamps let the next run resume with whoever is left."""
+        """The cap keeps one run from spiking the ESP; the stamp lets the next run resume with whoever is left."""
         # Oldest inserted first. Natural order would hand back the two oldest,
         # which is exactly the batch a capped run must NOT take: the stalest
         # signups, whose welcome email is least worth sending.
@@ -677,35 +683,20 @@ class TestSignupDeliveryStamps:
         assert first[0].id < second[0].id
         assert rest == []
 
-    async def test_stamping_one_delivery_leaves_the_other_owed(
+    async def test_stamping_retires_the_signup_from_the_sweep(
         self, repo, new_user, local_time_offset_from_utc
     ):
-        """The two deliveries fail independently, so stamping both when only one landed would lose the other with no trace."""
         created = await repo.create(new_user(created_at=self._recent(1)))
         # Warm the entity cache first: a stamp shadowed by a stale cached read
-        # would let the job re-send a delivery it had already made.
+        # would let the job re-send an email it had already sent.
         assert (await repo.get(created.id)).welcome_email_sent_at is None
         before = datetime.now(UTC)
 
-        assert (
-            await repo.stamp_signup_deliveries(created.id, [SignupDelivery.WELCOME_EMAIL]) is True
-        )
+        assert await repo.stamp_welcome_email(created.id) is True
 
         stored = await repo.get(created.id)
         assert stored.welcome_email_sent_at is not None
         assert before <= stored.welcome_email_sent_at <= datetime.now(UTC)
-        assert stored.marketing_contact_added_at is None
-        # Still owed the contact, so the sweep must still find them.
-        assert await repo.find_undelivered_signup_ids(self._recent(24), limit=10) == [created.id]
-
-    async def test_stamping_both_retires_the_signup_from_the_sweep(self, repo, new_user):
-        created = await repo.create(new_user(created_at=self._recent(1)))
-
-        await repo.stamp_signup_deliveries(created.id, list(SignupDelivery))
-
-        stored = await repo.get(created.id)
-        assert stored.welcome_email_sent_at is not None
-        assert stored.marketing_contact_added_at is not None
         assert await repo.find_undelivered_signup_ids(self._recent(24), limit=10) == []
 
     async def test_stamping_a_user_that_no_longer_exists_touches_nobody(self, repo, new_user):
@@ -714,11 +705,10 @@ class TestSignupDeliveryStamps:
 
         # Reported, not swallowed: a stamp that matched nobody means the job
         # just delivered to a user who is already gone.
-        assert await repo.stamp_signup_deliveries("0" * 24, list(SignupDelivery)) is False
+        assert await repo.stamp_welcome_email("0" * 24) is False
 
         stored = await repo.get(survivor.id)
         assert stored.welcome_email_sent_at is None
-        assert stored.marketing_contact_added_at is None
         assert await repo.find_undelivered_signup_ids(self._recent(24), limit=10) == [survivor.id]
 
 
@@ -935,8 +925,8 @@ class TestSignInStamps:
 
 
 _GUARD = (
-    "a new user's onboarding, platform links, tool overrides, standing permissions"
-    " and nurture history are written by their own methods"
+    "a new user's onboarding, platform links, deletion, tool overrides, standing"
+    " permissions and nurture history are written by their own methods"
 )
 _EDGE_NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 
@@ -1181,6 +1171,7 @@ class TestANewUserCarriesNoChildRows:
         [
             {"onboarding": OnboardingSubdocument()},
             {"platform_links": {"telegram": {"id": "t"}}},
+            {"deletion": {"erase_after": datetime(2026, 1, 1, tzinfo=UTC)}},
             {"nurture": NurtureState(completed_steps=["welcome"])},
             {"hil_preferences": {"tool_overrides": {"send": True}}},
             {
@@ -1191,7 +1182,7 @@ class TestANewUserCarriesNoChildRows:
                 }
             },
         ],
-        ids=["onboarding", "links", "nurture", "overrides", "permissions"],
+        ids=["onboarding", "links", "deletion", "nurture", "overrides", "permissions"],
     )
     async def test_each_belongs_to_its_own_method(self, repo, new_user, fields):
         with pytest.raises(ValueError, match=f"^{re.escape(_GUARD)}$"):
@@ -1503,17 +1494,3 @@ class TestNurtureHistoryOrder:
         [stored] = await repo.find_by_ids([user.id])
 
         assert [event.step for event in stored.nurture.history] == ["first", "second"]
-
-
-class TestLimitEmailSlot:
-    async def test_only_an_unset_or_strictly_older_marker_can_be_claimed(self, repo, new_user):
-        stale_before = datetime(2026, 6, 1, tzinfo=UTC)
-        unset = await repo.create(new_user())
-        older = await repo.create(new_user())
-        on_edge = await repo.create(new_user())
-        await repo.release_limit_email_slot(older.id, stale_before - timedelta(days=1))
-        await repo.release_limit_email_slot(on_edge.id, stale_before)
-
-        assert await repo.claim_limit_email_slot(unset.id, stale_before=stale_before) is True
-        assert await repo.claim_limit_email_slot(older.id, stale_before=stale_before) is True
-        assert await repo.claim_limit_email_slot(on_edge.id, stale_before=stale_before) is False

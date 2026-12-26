@@ -117,6 +117,9 @@ RUN_STOP_PREFIX = "run:stop:"
 STATE_KEY_PREFIX = "oauth_state"
 # Single-use login-free integration-connect codes: code -> {user_id, integration_id}.
 CONNECT_LINK_PREFIX = "connect_link"
+EMAIL_CODE_SENDS_PREFIX = "email_code_sends"
+EMAIL_CODE_ATTEMPTS_PREFIX = "email_code_attempts"
+CONNECT_HANDBACK_PREFIX = "connect_handback"
 PLATFORM_LINK_TOKEN_PREFIX = "platform_link_token"  # nosec B105
 PLATFORM_LINK_TOKEN_TTL = TEN_MINUTES_TTL
 # Opposite direction to the token above: the WEB mints this at the
@@ -225,7 +228,7 @@ EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
 TODO_RUN_STOP_REQUEST_SECONDS = 2
 TODO_RUN_STOP_FINALIZE_SECONDS = 5
 # ElevenLabs voice lists (account + shared library) cached for the voice picker.
-ELEVENLABS_VOICES_CACHE_KEY = "voice:elevenlabs_voices"
+ELEVENLABS_VOICES_CACHE_KEY = "voice:elevenlabs_voices:v2"
 ELEVENLABS_SHARED_VOICES_CACHE_KEY = "voice:elevenlabs_shared_voices"
 
 # One-shot gate (SET NX) for the heads-up at PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION of

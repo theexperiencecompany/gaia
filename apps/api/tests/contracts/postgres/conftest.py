@@ -16,6 +16,7 @@ import uuid
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests._harness.waits import until
 from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
 from tests.helpers import (
     create_test_engine,
@@ -28,6 +29,7 @@ from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.config.settings import settings
 import app.db.postgresql as postgresql_module
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.integrations import integration_repository
@@ -43,6 +45,23 @@ MakeIntegration = Callable[[str], Awaitable[str]]
 SetDatabaseSetting = Callable[[str, str], Awaitable[None]]
 
 
+#: Emptying the tables leaves ~100 KB of dead rows in pg_class each time, and autovacuum is off here:
+#: 23,000 tests of one mutation shard filled the server's 2 GB and failed every module after it.
+CATALOG_MAX_BYTES = 8 * 1024 * 1024
+
+
+async def empty_every_table(engine: AsyncEngine) -> None:
+    """Empty every table, and rebuild the catalog's own table once that has left it too large."""
+    tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+        size = await connection.scalar(text("SELECT pg_relation_size('pg_class')"))
+    if size > CATALOG_MAX_BYTES:
+        async with engine.connect() as connection:
+            await connection.execution_options(isolation_level="AUTOCOMMIT")
+            await connection.execute(text("VACUUM FULL pg_class"))
+
+
 @pytest.fixture
 async def pg_engine(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
@@ -52,14 +71,13 @@ async def pg_engine(
     await ensure_migrated_database(url)
     # A database_setting is read at login, so only its tests log in for every operation.
     engine = create_test_engine(url, pooled="database_setting" not in request.fixturenames)
-    tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
-    async with engine.begin() as connection:
-        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+    await empty_every_table(engine)
 
     async def engine_accessor() -> AsyncEngine:
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    monkeypatch.setattr(settings, "POSTGRES_URL", url)
     # What every pod registers at startup: the row each code-catalogue id's records reference.
     await integration_repository.register_platform(OAUTH_INTEGRATIONS)
     recorder = StatementRecorder()
@@ -126,6 +144,23 @@ def make_integration(pg_engine: AsyncEngine) -> MakeIntegration:
         return integration_id
 
     return register
+
+
+async def await_lock_wait(engine: AsyncEngine, *, longer_than: str = "0") -> None:
+    """Return once some other session of this database is blocked on a lock, for longer_than on the server's clock."""
+
+    async def waiting() -> object:
+        async with engine.connect() as connection:
+            return await connection.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks JOIN pg_stat_activity USING (pid)"
+                    " WHERE datname = current_database() AND NOT granted"
+                    " AND clock_timestamp() - waitstart > CAST(CAST(:longer_than AS text) AS interval)"
+                ),
+                {"longer_than": longer_than},
+            )
+
+    await until(waiting, "a session waiting on a lock", every=0.01)
 
 
 @pytest.fixture

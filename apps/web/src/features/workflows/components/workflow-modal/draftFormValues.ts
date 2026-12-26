@@ -10,12 +10,10 @@ export function buildDraftFormValues(
   triggerSchemas: Parameters<typeof findTriggerSchema>[0],
 ): WorkflowFormData {
   const trigger = draft.trigger_config;
-  const activeTab =
-    trigger.type === "schedule"
-      ? "schedule"
-      : trigger.type === "integration"
-        ? "trigger"
-        : "manual";
+
+  let activeTab: WorkflowFormData["activeTab"] = "manual";
+  if (trigger.type === "schedule") activeTab = "schedule";
+  else if (trigger.type === "integration") activeTab = "trigger";
 
   let triggerConfig: WorkflowFormData["trigger_config"];
   let selectedTriggerValue = "";

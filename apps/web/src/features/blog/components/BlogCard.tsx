@@ -1,10 +1,10 @@
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { parseISO } from "date-fns";
 import Image from "next/image";
 import Link from "next/link";
 
-import { chipVariants } from "@/components/shared/controlVariants";
 import type { BlogPostMeta } from "@/lib/blog";
 import { getImageDimensions } from "@/lib/imageDimensions";
 
@@ -24,7 +24,7 @@ export function BlogCard({
   variant = "large",
   titleAs,
   priority = false,
-}: BlogCardProps) {
+}: Readonly<BlogCardProps>) {
   const isLarge = variant === "large";
   const Title = titleAs;
   const image = blog.image ? getImageDimensions(blog.image) : null;
@@ -32,7 +32,11 @@ export function BlogCard({
   return (
     <Link href={`/blog/${blog.slug}`} className="block">
       <div
-        className={`group flex h-full flex-col overflow-hidden rounded-3xl bg-zinc-900/70 p-5 transition-all hover:bg-zinc-900 ${isLarge ? "p-1" : "p-0"} `}
+        className={surfaceVariants({
+          tone: "panel",
+          className:
+            "rounded-4xl group flex h-full flex-col overflow-hidden transition-all hover:bg-tint",
+        })}
       >
         {blog.image && image && (
           <div className="relative mb-6 aspect-video">
@@ -43,26 +47,21 @@ export function BlogCard({
               height={image.height}
               sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
               priority={priority}
-              className="absolute inset-0 h-full w-full rounded-2xl object-cover"
+              className="absolute inset-0 h-full w-full rounded-3xl object-cover"
             />
             {blog.featured && (
               <Chip
                 variant="soft"
                 color="accent"
                 size="sm"
-                className={chipVariants({
-                  hue: "brand",
-                  className: "absolute top-3 right-3",
-                })}
+                className="on-media absolute top-3 right-3"
               >
                 Featured
               </Chip>
             )}
           </div>
         )}
-        <div
-          className={`${isLarge ? "space-y-3" : "space-y-2"} flex flex-1 flex-col justify-start`}
-        >
+        <div className="flex flex-1 flex-col justify-start space-y-3 px-3 pb-3">
           <div className="flex items-center -space-x-2">
             {(isLarge ? blog.authors : blog.authors.slice(0, 3)).map(
               (author) => (
@@ -71,32 +70,30 @@ export function BlogCard({
                   author={author}
                   avatarClassName={
                     isLarge
-                      ? "h-8 w-8 cursor-help border-2 border-zinc-700"
-                      : "h-6 w-6 cursor-help border-2 border-zinc-700"
+                      ? "h-8 w-8 cursor-help border-2 border-line-strong"
+                      : "h-6 w-6 cursor-help border-2 border-line-strong"
                   }
                 />
               ),
             )}
             {!isLarge && blog.authors.length > 3 && (
-              <div className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-zinc-700 bg-zinc-700 text-xs text-zinc-300">
+              <div className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-line-strong bg-control text-xs text-ink-body">
                 +{blog.authors.length - 3}
               </div>
             )}
           </div>
 
           <div className="mb-1 flex items-center gap-3">
-            <span className="text-xs text-zinc-400 group-hover:text-foreground">
+            <span className="text-xs text-ink-muted group-hover:text-foreground">
               {blog.category}
             </span>
-            <span className="text-xs text-zinc-600 group-hover:text-zinc-400">
+            <span className="text-xs text-ink-faint group-hover:text-ink-muted">
               {formatDate(parseISO(blog.date), "medium", {
                 locale: FIXED_LOCALE,
               })}
             </span>
           </div>
-          <Title
-            className={`font-medium text-white transition-colors ${isLarge ? "text-lg" : "line-clamp-2 text-sm"}`}
-          >
+          <Title className={`title-part ${isLarge ? "" : "line-clamp-3"}`}>
             {blog.title}
           </Title>
         </div>

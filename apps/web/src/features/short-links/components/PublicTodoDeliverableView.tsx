@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
+import { EmptyState } from "@/components/shared/EmptyState";
 
 import { shapeVariants } from "@/components/shared/shape";
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
@@ -7,9 +8,9 @@ import type { PublicTodoDeliverable } from "@/types/features/shortLinkTypes";
 
 export function PublicTodoDeliverableView({
   view,
-}: {
+}: Readonly<{
   view: PublicTodoDeliverable;
-}) {
+}>) {
   return (
     <article className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
@@ -24,14 +25,16 @@ export function PublicTodoDeliverableView({
             <Chip.Label>Done</Chip.Label>
           </Chip>
         )}
-        <h1 className="text-2xl font-medium text-white">{view.title}</h1>
+        <h1 className="text-2xl font-medium text-ink-strong">{view.title}</h1>
       </div>
       {view.content ? (
         <RichContentRenderer content={view.content} className="text-base" />
       ) : (
-        <p className="py-16 text-center text-sm text-zinc-500">
-          Nothing has been written here yet.
-        </p>
+        <EmptyState
+          pose="pen"
+          title="Nothing written here yet"
+          description="It appears here as soon as there is something to read."
+        />
       )}
     </article>
   );

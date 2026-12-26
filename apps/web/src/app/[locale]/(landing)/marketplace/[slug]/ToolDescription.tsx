@@ -21,14 +21,14 @@ const ALLOWED_ELEMENTS = [
   "h6",
 ];
 
-function SubheadingParagraph({ children }: { children?: ReactNode }) {
-  return <p className="mb-2 font-medium text-zinc-300 last:mb-0">{children}</p>;
+function SubheadingParagraph({ children }: Readonly<{ children?: ReactNode }>) {
+  return <p className="mb-2 font-medium text-ink-body last:mb-0">{children}</p>;
 }
 
 const COMPONENTS: Components = {
   p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
   code: ({ children }) => (
-    <code className="font-mono text-zinc-300">{children}</code>
+    <code className="font-mono text-ink-body">{children}</code>
   ),
   pre: ({ children }) => (
     <pre className="mb-2 whitespace-pre-wrap last:mb-0">{children}</pre>

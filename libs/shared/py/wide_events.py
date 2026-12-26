@@ -62,7 +62,7 @@ import contextvars
 from enum import StrEnum
 import sys
 import time
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, NotRequired, TypedDict
 import uuid
 
 from loguru import logger as _loguru
@@ -245,9 +245,8 @@ class ConversationContext(TypedDict, total=False):
     is_new: bool
     is_starred: bool
     message_count: int
-    # The events stream: the wire it wrote, how it answered the client's head,
-    # its opening frame's bytes and the frames it wrote before it closed.
-    wire: Literal[1, 2]
+    # The events stream: how it answered the client's head, its opening frame's
+    # bytes and the frames it wrote before it closed.
     resume: EventsResume
     opening_frame_bytes: int
     frames: int
@@ -1122,10 +1121,15 @@ def spawn_logged_task(
         async with log_context(operation, trace_id=get_trace_id() or None, **initial_context):
             return await coro
 
-    task = asyncio.create_task(_run())
+    task = asyncio.create_task(_run(), name=operation)
     _spawned_tasks.add(task)
     task.add_done_callback(_spawned_tasks.discard)
     return task
+
+
+def running_logged_tasks() -> set[asyncio.Task[Any]]:
+    """Return the spawn_logged_task work still running, for a shutdown to wait on."""
+    return set(_spawned_tasks)
 
 
 #: A detached task's exception that reached the top of the task with nobody awaiting it.
@@ -1174,6 +1178,7 @@ __all__ = [
     "current_event_fields",
     "wide_task",
     "log_context",
+    "running_logged_tasks",
     "spawn_logged_task",
     "emit_unobserved_task_failure",
     "REASON_UNHANDLED_EXCEPTION",

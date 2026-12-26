@@ -5,18 +5,18 @@
 
 "use client";
 
+import { getMessages } from "@shared/onboarding/state/messages";
+import type { OnboardingState } from "@shared/onboarding/state/types";
+import { firstNameOf } from "@shared/utils/firstName";
 import { memo, useMemo } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
-import { firstNameOf } from "@/features/auth/utils/firstName";
-import { getMessages } from "../state/messages";
-import type { OnboardingState } from "../state/types";
 import { OnboardingMessages } from "./OnboardingMessages";
 
 interface MessagesRegionProps {
   state: OnboardingState;
 }
 
-function MessagesRegionImpl({ state }: MessagesRegionProps) {
+function MessagesRegionImpl({ state }: Readonly<MessagesRegionProps>) {
   // Narrowed to exactly the fields the transcript derives from so the memo
   // skips recompute on unrelated updates (e.g. typing a draft).
   const { responses, questionIndex, selectedNeeds, otherNeed } = state;

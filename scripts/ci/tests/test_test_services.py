@@ -14,6 +14,7 @@ without a Docker daemon. Each test names a defect that shipped:
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
 from pathlib import Path
@@ -112,9 +113,32 @@ def run(tmp_path: Path, *args: str, **extra: str) -> subprocess.CompletedProcess
     )
 
 
+def env_file(tmp_path: Path, lane: int, uid: int | None = None) -> Path:
+    """Return lane's env file as the user uid sees it; the caller's own without one."""
+    return tmp_path / f"gaia-test-services-{lane}-{os.getuid() if uid is None else uid}.env"
+
+
 def docker_log(tmp_path: Path) -> str:
     log = tmp_path / "docker.log"
     return log.read_text() if log.exists() else ""
+
+
+# --- two users of one machine --------------------------------------------------
+
+
+def test_another_users_files_in_the_shared_run_dir_do_not_stop_a_lane(tmp_path: Path) -> None:
+    """The second account on the M4 got Permission denied on the first one's files."""
+    theirs = [tmp_path / "gaia-test-services-3.env", tmp_path / "gaia-test-services.lock"]
+    for path in theirs:
+        path.write_text("another user's\n")
+        path.chmod(0o444)
+
+    up = run(tmp_path, "up")
+    prepared = run(tmp_path, "prepare")
+
+    assert up.returncode == 0, up.stderr
+    assert prepared.returncode == 0, prepared.stderr
+    assert "localhost:5732/gaia_test" in env_file(tmp_path, 3).read_text()
 
 
 # --- teardown must never red a green lane -----------------------------------
@@ -221,7 +245,7 @@ def test_perjob_prepare_gives_each_worker_its_own_vhost_beside_the_default(
     assert proc.returncode == 0, proc.stderr
     workers = [f"gaia_test_gw{n}" for n in range(16)]
     assert _provisioned_vhosts(tmp_path) == dict.fromkeys(["/", *workers], "guest")
-    written = (tmp_path / "gaia-test-services-3.env").read_text()
+    written = env_file(tmp_path, 3).read_text()
     assert "GAIA_RABBITMQ_VHOST_BASE=gaia_test" in written
     assert "GAIA_RABBITMQ_WORKER_VHOSTS=16" in written
 
@@ -249,7 +273,7 @@ def test_perjob_prepare_publishes_endpoints_without_the_bookkeeping_list(
     gh_env.touch()
     proc = run(tmp_path, "prepare", GITHUB_ENV=str(gh_env))
     assert proc.returncode == 0
-    written = (tmp_path / "gaia-test-services-3.env").read_text()
+    written = env_file(tmp_path, 3).read_text()
     assert "GAIA_TEST_CONTAINERS=" in written
     assert "GAIA_TEST_CONTAINERS=" not in gh_env.read_text()
     assert "DATABASE_URL=postgresql://gaia:gaia@localhost:5732/gaia_test" in gh_env.read_text()
@@ -291,7 +315,7 @@ def test_a_developer_machine_defaults_to_a_lane_clear_of_the_dev_stacks_ports(
         cwd=CI.parent.parent,
     )
     assert proc.returncode == 0, proc.stderr
-    written = (tmp_path / "gaia-test-services-12.env").read_text()
+    written = env_file(tmp_path, 12).read_text()
     assert "DATABASE_URL=postgresql://gaia:gaia@localhost:6632/gaia_test" in written
 
 
@@ -308,7 +332,7 @@ def test_a_github_runner_without_an_index_keeps_lane_zero(tmp_path: Path) -> Non
         cwd=CI.parent.parent,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "localhost:5432/gaia_test" in (tmp_path / "gaia-test-services-0.env").read_text()
+    assert "localhost:5432/gaia_test" in env_file(tmp_path, 0).read_text()
 
 
 def test_exec_runs_the_command_against_this_lanes_services(tmp_path: Path) -> None:
@@ -327,6 +351,21 @@ def test_exec_runs_the_command_against_this_lanes_services(tmp_path: Path) -> No
         "redis://localhost:6679/0 postgresql://gaia:gaia@localhost:5732/gaia_test 1"
     )
     assert "run -d" in docker_log(tmp_path)
+
+
+def test_the_command_does_not_keep_every_other_lane_from_starting(tmp_path: Path) -> None:
+    """A 40-minute browser run held the lock of `up`, and each new lane gave up after 10."""
+    make_env(tmp_path)
+    flock = tmp_path / "bin" / "flock"  # macOS has none, and `up` skips the lock without it
+    flock.write_text("#!/usr/bin/env bash\nexit 0\n")
+    flock.chmod(0o755)
+    holds_it = "if { true >&9; } 2>/dev/null; then echo held; else echo free; fi"
+
+    proc = run(tmp_path, "exec", "--", "bash", "-c", holds_it)
+
+    assert proc.returncode == 0, proc.stderr
+    assert (tmp_path / "gaia-test-services.lock").exists()
+    assert proc.stdout.splitlines()[-1] == "free"
 
 
 def test_exec_passes_the_commands_exit_status_through(tmp_path: Path) -> None:
@@ -434,6 +473,42 @@ def test_exec_clears_a_reaper_mutex_left_by_a_dead_reaper(tmp_path: Path) -> Non
     assert not mutex.exists()
 
 
+def test_a_dead_lock_only_another_account_can_delete_fails_at_once(tmp_path: Path) -> None:
+    """A lock left in /tmp by another account of the machine made every later run spin forever."""
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.symlink_to("999999")
+    make_env(tmp_path)
+    refusing_rm = tmp_path / "bin" / "rm"
+    refusing_rm.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in *lane-3.lock) echo "rm: Operation not permitted" >&2; exit 1 ;; esac\n'
+        'exec /bin/rm "$@"\n'
+    )
+    refusing_rm.chmod(0o755)
+    waiting = _popen_exec(tmp_path, "echo ran", "blocked")
+    try:
+        assert waiting.wait(timeout=30) == 1
+    finally:
+        _stop([waiting])
+    err = (tmp_path / "blocked.err").read_text()
+    assert f"rm {lock}" in err
+    assert "pid 999999" in err
+    assert f"user {getpass.getuser()}" in err
+    assert "RUNNER_INDEX" in err
+    assert "ran" not in (tmp_path / "blocked.out").read_text().splitlines()
+    assert not (tmp_path / "gaia-test-services-lane-3.lock.reap").exists()
+
+
+def test_a_live_owner_of_another_account_keeps_its_lane(tmp_path: Path) -> None:
+    # Pid 1 is alive and root's: `kill -0` refuses to signal it, which read as dead.
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.symlink_to("1")
+    proc = run(tmp_path, "exec", "--", "echo", "ran", GAIA_TEST_LANE_WAIT_SECS="2")
+    assert proc.returncode == 1
+    assert "still held by pid 1" in proc.stderr
+    assert str(lock.readlink()) == "1"
+
+
 # --- the RabbitMQ probe that a root exec poisons ----------------------------
 
 
@@ -489,7 +564,7 @@ def test_a_rabbitmq_call_that_hangs_twice_fails_prepare_naming_the_step_and_lane
     assert proc.returncode != 0
     assert "RabbitMQ: deleting the vhosts under gaia_test on lane 3 hung twice" in proc.stderr
     assert _rabbit_calls(tmp_path, "import_definitions") == []
-    assert not (tmp_path / "gaia-test-services-3.env").exists()
+    assert not env_file(tmp_path, 3).exists()
 
 
 def test_rabbitmq_is_always_execed_as_the_rabbitmq_user(tmp_path: Path) -> None:
@@ -576,7 +651,7 @@ def test_ports_lists_every_port_a_lanes_env_contract_names(tmp_path: Path, lane:
     # wt_env.py reserves exactly this list, so a port it misses is one a worktree can take.
     proc = run(tmp_path, "prepare", lane, RUNNER_INDEX=lane)
     assert proc.returncode == 0, proc.stderr
-    contract = (tmp_path / f"gaia-test-services-{lane}.env").read_text()
+    contract = env_file(tmp_path, int(lane)).read_text()
     named = set(re.findall(r"localhost:(\d+)", contract)) | set(
         re.findall(r"^\w+_PORT=(\d+)$", contract, re.MULTILINE)
     )

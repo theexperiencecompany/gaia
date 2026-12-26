@@ -22,13 +22,16 @@ __all__ = [
     "ProfileUpdated",
     "SettingsBriefingEditionsUpdated",
     "SettingsBriefingScheduleUpdated",
+    "SettingsEmailTopicsToggled",
     "SettingsBriefsOffBlocked",
     "SettingsBriefsOffResolved",
     "SettingsChatChannelPriorityUpdated",
     "SettingsDesktopPreferenceChanged",
+    "SettingsMascotUpdated",
     "SettingsNotificationsToggled",
     "SettingsPreferencesChanged",
     "SettingsQuietHoursUpdated",
+    "SettingsThemeChanged",
 ]
 
 #: Which kind of scope a set of standing instructions covers; never the integration's own id.
@@ -60,6 +63,20 @@ class SettingsQuietHoursUpdated(ServerEvent):
     end_hour: int
 
 
+class SettingsMascotUpdated(ServerEvent):
+    """A user saved their own GAIA: the look they gave it, never the name."""
+
+    event: ClassVar[str] = "settings:mascot_updated"
+    budget_per_user_day: ClassVar[int] = 50
+
+    is_first: bool
+    is_renamed: bool
+    skin: Identifier
+    accessory_count: int
+    eye_style: Literal["smooth", "pixel"]
+    has_eye_colour: bool
+
+
 class SettingsNotificationsToggled(ServerEvent):
     """A user changed which notification channels are on."""
 
@@ -71,7 +88,17 @@ class SettingsNotificationsToggled(ServerEvent):
     channels_disabled: list[Identifier]
 
 
-BriefingScheduleChangedVia = Literal["settings", "agent"]
+class SettingsEmailTopicsToggled(ServerEvent):
+    """A user changed which sorts of email GAIA sends them."""
+
+    event: ClassVar[str] = "settings:email_topics_toggled"
+    budget_per_user_day: ClassVar[int] = 10
+
+    topics_enabled: list[Identifier]
+    topics_disabled: list[Identifier]
+
+
+BriefingScheduleChangedVia = Literal["settings", "agent", "unsubscribe"]
 #: The daily brief's weekdays: DailyBriefDays's values, kept equal by a test in apps/api.
 DailyBriefDaysName = Literal["every_day", "weekdays"]
 #: Where a brief goes beyond in-app: BriefChannel's values, kept equal by a test in apps/api.
@@ -151,6 +178,15 @@ class SettingsDesktopPreferenceChanged(WebEvent):
     setting: Literal["popup_shortcut", "app_icon", "wake_word"]
     app_icon_id: Identifier | None = None
     enabled: bool | None = None
+
+
+class SettingsThemeChanged(WebEvent):
+    """A user picked a theme in Settings; it is kept on the device, so the API never sees it."""
+
+    event: ClassVar[str] = "settings:theme_changed"
+    budget_per_user_day: ClassVar[int] = 50
+
+    theme: Literal["system", "light", "dark"]
 
 
 class ProfileUpdated(ServerEvent):

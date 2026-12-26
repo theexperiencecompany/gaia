@@ -33,6 +33,8 @@ export function createConversationPersistence<Send extends QueuedSend>({
   onError,
 }: ConversationPersistencePorts<Send>) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // Raised by cancel, so a read that began before it is not shown after it.
+  let generation = 0;
 
   function persistNow(conversationId: string): void {
     clearTimeout(timers.get(conversationId));
@@ -64,7 +66,9 @@ export function createConversationPersistence<Send extends QueuedSend>({
 
   /** Show what the device saved; a conversation already live keeps what it has. */
   async function restore(conversationId: string): Promise<void> {
+    const begun = generation;
     const saved = (await read(conversationId)) ?? NOTHING_SAVED;
+    if (begun !== generation) return;
     useLiveConversationStore.getState().restore(conversationId, saved);
   }
 
@@ -72,6 +76,7 @@ export function createConversationPersistence<Send extends QueuedSend>({
   async function applyPages(
     pages: readonly { conversationId: string; page: ConversationPage }[],
   ): Promise<void> {
+    const begun = generation;
     const saved = await Promise.all(
       pages.map(async ({ conversationId, page }) => ({
         conversationId,
@@ -79,12 +84,14 @@ export function createConversationPersistence<Send extends QueuedSend>({
         saved: (await read(conversationId)) ?? NOTHING_SAVED,
       })),
     );
+    if (begun !== generation) return;
     useLiveConversationStore.getState().applyPages(saved);
     for (const { conversationId } of pages) persistNow(conversationId);
   }
 
-  /** Drop every save still waiting. */
+  /** Drop every save still waiting and every read under way: what they hold is no longer to be shown. */
   function cancel(): void {
+    generation += 1;
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();
   }

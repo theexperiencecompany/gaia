@@ -33,7 +33,7 @@ const routes: McpProxyRoutes = {
 };
 
 /** A tool's own interface, running sandboxed in the chat. */
-export function McpApp({ data }: { data: McpAppData }) {
+export function McpApp({ data }: Readonly<{ data: McpAppData }>) {
   const { server_url } = data;
   const host = useMemo(
     () =>

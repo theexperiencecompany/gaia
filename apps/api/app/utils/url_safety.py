@@ -1,9 +1,10 @@
 """SSRF guards for HTTP(S) URLs; the single source of truth for SSRF policy.
 
-assert_public_http_url resolves DNS off the loop and rejects any non-public
-address; call it immediately before every outbound request so DNS rebinding
-cannot slip past an earlier check (assert_public_http_url_sync for callers that
-cannot await, assert_safe_url_shape as the non-resolving pre-check).
+A client that fetches someone else's URL takes checked_transport: it dials only an
+address it has just checked, so a name that resolves differently the second time
+(DNS rebinding) reaches nothing. assert_public_http_url is the early refusal with a
+clear message, not the guard (assert_public_http_url_sync for callers that cannot
+await, assert_safe_url_shape as the non-resolving pre-check).
 open_public_http_url applies the guard across a redirect chain.
 
 assert_endpoint_url_allowed / assert_endpoint_url_shape guard an endpoint
@@ -15,11 +16,13 @@ assert_may_carry_credentials: a token travels over https, or plain http to the L
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 import ipaddress
 import socket
+from typing import override
 
+import httpcore
 import httpx
 
 from app.constants.search import MAX_HTTPX_REDIRECTS
@@ -129,6 +132,56 @@ async def assert_endpoint_url_allowed(url: str, *, allow_private: bool) -> None:
         _assert_ip_allowed(ipaddress.ip_address(address), allow_private=allow_private)
 
 
+class _CheckedBackend(httpcore.AsyncNetworkBackend):
+    """Opens a connection only to an address it resolved and checked itself."""
+
+    def __init__(self, sockets: httpcore.AsyncNetworkBackend, *, allow_private: bool) -> None:
+        self._sockets = sockets
+        self._allow_private = allow_private
+
+    @override
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
+        try:
+            addresses = await asyncio.to_thread(_resolve, host, port)
+        except OSError as e:
+            raise httpcore.ConnectError(f"DNS resolution failed: {e}") from e
+        for address in addresses:
+            _assert_ip_allowed(ipaddress.ip_address(address), allow_private=self._allow_private)
+        failure = httpcore.ConnectError(f"DNS resolution returned no addresses for {host}")
+        for address in addresses:
+            try:
+                return await self._sockets.connect_tcp(
+                    address, port, timeout, local_address, socket_options
+                )
+            except httpcore.ConnectError as e:
+                failure = e
+        raise failure
+
+    @override
+    async def sleep(self, seconds: float) -> None:
+        await self._sockets.sleep(seconds)
+
+
+def checked_transport(*, allow_private: bool = False) -> httpx.AsyncHTTPTransport:
+    """Return a transport that raises ValueError rather than dial an address the policy refuses.
+
+    TLS and the Host header still use the URL's name. Environment proxies are not used.
+    """
+    transport = httpx.AsyncHTTPTransport()
+    # httpx has no option for the connector, so wrap the one its pool already uses.
+    pool = transport._pool
+    assert isinstance(pool, httpcore.AsyncConnectionPool)
+    pool._network_backend = _CheckedBackend(pool._network_backend, allow_private=allow_private)
+    return transport
+
+
 def endpoint_http_client(*, allow_private: bool) -> httpx.AsyncClient:
     """Return an AsyncClient that checks every request it sends, redirect hops included.
 
@@ -139,7 +192,9 @@ def endpoint_http_client(*, allow_private: bool) -> httpx.AsyncClient:
     async def _guard(request: httpx.Request) -> None:
         await assert_endpoint_url_allowed(str(request.url), allow_private=allow_private)
 
-    return httpx.AsyncClient(event_hooks={"request": [_guard]})
+    return httpx.AsyncClient(
+        transport=checked_transport(allow_private=allow_private), event_hooks={"request": [_guard]}
+    )
 
 
 # Plain http may carry a token only inside these: RFC1918, IPv6 unique-local and

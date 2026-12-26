@@ -3,6 +3,7 @@ import {
   accordionVariants,
   Box,
   IntegrationIcon,
+  PopIn,
   Text,
 } from "@card-kit";
 import { useMemo, useState } from "react";
@@ -32,9 +33,12 @@ type TimelineItem =
 
 function StackedIcons({
   icons,
-}: {
+  dropIn,
+}: Readonly<{
   icons: { category: string; iconUrl?: string }[];
-}) {
+  /** Each one pops in as it joins the row. */
+  dropIn: boolean;
+}>) {
   const display = icons.slice(0, SHOW_ICONS);
   if (display.length === 0) return null;
 
@@ -56,12 +60,12 @@ function StackedIcons({
             className={`relative flex min-w-8 items-center justify-center ${display.length > 1 ? tilt : ""}`}
             style={{ zIndex: i }}
           >
-            {icon}
+            {dropIn ? <PopIn index={0}>{icon}</PopIn> : icon}
           </Box>
         );
       })}
       {icons.length > SHOW_ICONS && (
-        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-zinc-700/60 text-xs text-zinc-400 font-normal">
+        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-control text-xs text-ink-muted font-normal">
           {`+${icons.length - SHOW_ICONS}`}
         </Box>
       )}
@@ -98,13 +102,36 @@ interface ToolThreadProps {
   timeline: ToolTimeline;
   /** Whether the message is still streaming: a subagent whose end never arrived must not spin forever. */
   isStreaming: boolean;
+  /**
+   * For a screen that shows the call under way by itself, above which this row fills up: it counts
+   * what is done while running, and keeps its icons from the first one on.
+   */
+  progress?: "running" | "finished";
+}
+
+function threadLabel(
+  count: number,
+  progress: ToolThreadProps["progress"],
+): string {
+  // A turn can be thinking-only (comms reasoning with no tool call), and
+  // "Used 0 tools" is a nonsense label for it.
+  if (count === 0) return "Thinking";
+  if (progress === "running") return `${count} done`;
+  const word = count === 1 ? "tool" : "tools";
+  return `Used ${count} ${word}`;
 }
 
 /** What GAIA did for a message: "Used N tools", opening to every step in order. */
-export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
+export function ToolThread({
+  timeline,
+  isStreaming,
+  progress,
+}: Readonly<ToolThreadProps>) {
   const steps = timeline.steps as readonly TimelineItem[];
   const approvals = useMemo(() => approvalsByCall(timeline), [timeline]);
   const [isExpanded, setIsExpanded] = useState(false);
+  // Kept for good: a row that was filled live must not draw its icons again once it is done.
+  const [filledLive] = useState(progress === "running");
   // Total tool count (root-level + all nested subagent tool calls)
   const totalToolCount = useMemo(() => {
     // Thinking steps (entries carrying `reasoning`) are not tools — exclude them
@@ -155,6 +182,7 @@ export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
   }, [steps]);
 
   if (steps.length === 0) return null;
+  const hasIcons = totalToolCount > (progress ? 0 : 1);
 
   return (
     <Box className="w-full max-w-140 sm:w-fit">
@@ -171,16 +199,14 @@ export function ToolThread({ timeline, isStreaming }: ToolThreadProps) {
                 className: "cursor-pointer",
               })}
             >
-              <Box className="flex items-center hover:text-white text-zinc-500">
-                {totalToolCount > 1 && <StackedIcons icons={uniqueIcons} />}
+              <Box className="flex items-center hover:text-ink-strong text-ink-faint">
+                {hasIcons && (
+                  <StackedIcons icons={uniqueIcons} dropIn={filledLive} />
+                )}
                 <Text
-                  className={`text-xs font-medium transition-colors duration-200 ${totalToolCount > 1 ? "ml-2" : ""}`}
+                  className={`text-xs font-medium transition-colors duration-200 ${hasIcons ? "ml-2" : ""}`}
                 >
-                  {/* A turn can be thinking-only (comms reasoning with no tool
-                      call), and "Used 0 tools" is a nonsense label for it. */}
-                  {totalToolCount === 0
-                    ? "Thinking"
-                    : `Used ${totalToolCount} tool${totalToolCount === 1 ? "" : "s"}`}
+                  {threadLabel(totalToolCount, progress)}
                 </Text>
                 <ChevronDown
                   className={`${isExpanded ? "rotate-180" : ""} ml-2 transition-transform duration-200`}

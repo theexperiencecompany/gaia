@@ -11,11 +11,12 @@ import {
 import { useRouter } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { paywallCopyFor } from "@/features/pricing/constants";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
+import { usePaywallAction } from "@/features/pricing/hooks/usePaywallAction";
 import { DEFAULT_SETTINGS_PATH } from "@/features/settings/config/sectionKeys";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useReleases } from "@/features/whats-new/hooks/useReleases";
-import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import {
   BILLING_ONLY_SETTINGS_KEYS,
   isSettingsSectionAllowed,
@@ -59,8 +60,8 @@ export function useSettingsMenuSections({
   items: SettingsMenuItem[];
 }[] {
   const router = useRouter();
-  const { isPaid, isUnknown } = useIsPaid();
-  const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
+  const { isPaid, isUnknown, hasEverSubscribed, paymentFailed } = useIsPaid();
+  const act = usePaywallAction();
   // Self-host instances have no billing — the entries make no sense there.
   const deployment = useDeployment();
   const billingHidden = !deployment.bills;
@@ -89,14 +90,12 @@ export function useSettingsMenuSections({
             items: [
               {
                 key: "upgrade_to_pro",
-                label: "Subscribe to GAIA Pro",
+                label: paywallCopyFor({ hasEverSubscribed, paymentFailed })
+                  .subscribeCta,
                 action: () =>
-                  openUpgradeModal(undefined, {
-                    dismissible: true,
-                    source: "settings_menu",
-                  }),
+                  act({ dismissible: true, source: "settings_menu" }),
                 icon: CircleArrowUp02Icon,
-                iconColor: "#00bbff",
+                iconColor: "text-accent",
                 customClassNames: { title: "text-accent font-medium" },
               },
             ],

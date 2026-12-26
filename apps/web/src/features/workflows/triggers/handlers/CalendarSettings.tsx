@@ -44,7 +44,7 @@ export interface CalendarConfig extends TriggerConfigDraft {
 export function CalendarSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { data: calendars = [], isLoading: calendarsLoading } =
     useCalendarsQuery();
 
@@ -53,7 +53,7 @@ export function CalendarSettings({
 
   // Helper to update trigger_data only
   const updateTriggerData = (updates: Partial<CalendarTriggerData>) => {
-    const currentTriggerData = triggerData || {
+    const currentTriggerData = triggerData ?? {
       trigger_name: config.trigger_name || "",
       calendar_ids: ["primary"],
     };

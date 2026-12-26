@@ -18,7 +18,7 @@ rules:
   - id: web_onboarding.needs_never_past_cap
     rule: "Q2 never holds more picks than the wizard offers, counting an open 'Something else' field, and un-picking always works."
     source: "apps/web/src/__tests__/onboarding-needs-cap.test.ts:16"
-    code: "apps/web/src/features/onboarding/state/reducer.ts:32"
+    code: "libs/shared/ts/src/onboarding/state/reducer.ts:32"
     kind: boundary
     tool: tla-ts model
     harm: "high: a fourth pick is refused by the API with a 422 and strands the user on Q2"
@@ -27,7 +27,7 @@ rules:
   - id: web_onboarding.no_empty_q2
     rule: "Onboarding never moves past Q2 without an answer the API accepts: a chip, or typed words that are not blank."
     source: "apps/web/src/__tests__/onboarding-stage-machine.test.ts:176"
-    code: "apps/web/src/features/onboarding/state/derive.ts:34"
+    code: "libs/shared/ts/src/onboarding/state/derive.ts:34"
     kind: boundary
     tool: tla-ts model
     harm: "high: the save is refused and the user is stuck"
@@ -36,7 +36,7 @@ rules:
   - id: web_onboarding.answers_saved_once
     rule: "The answers are saved exactly once, as soon as the last question is confirmed, and never before every question is answered."
     source: "apps/web/src/__tests__/onboarding-preferences-persist.test.tsx:83"
-    code: "apps/web/src/features/onboarding/effects/useOnboardingPreferences.ts:67"
+    code: "libs/shared/ts/src/onboarding/hooks/useAnswersSave.ts:67"
     kind: sequence
     tool: tla-ts async harness
     harm: "medium: half-saved answers, or a duplicate save resetting a later edit"
@@ -45,7 +45,7 @@ rules:
   - id: web_onboarding.save_retry_only_on_user
     rule: "A dropped connection is retried before giving up; a failure that will not heal is shown and saved again only when the user retries."
     source: "apps/web/src/__tests__/onboarding-preferences-persist.test.tsx:121"
-    code: "apps/web/src/features/onboarding/effects/useOnboardingPreferences.ts:59"
+    code: "libs/shared/ts/src/onboarding/hooks/useAnswersSave.ts:55"
     kind: failure-path
     tool: tla-ts async harness
     harm: "medium: a silent stall, or a retry loop hammering the API"
@@ -54,16 +54,16 @@ rules:
   - id: web_onboarding.submit_never_automatic
     rule: "Finishing onboarding is never submitted without a user action and never re-submitted by a re-render after a failure; Try again submits once."
     source: "apps/web/src/__tests__/onboarding-submit-no-retry.test.tsx:105"
-    code: "apps/web/src/features/onboarding/hooks/useOnboardingSubmission.ts:24"
+    code: "libs/shared/ts/src/onboarding/hooks/useSubmission.ts:31"
     kind: sequence
     tool: tla-ts async harness
     harm: "medium: duplicate seeded conversations or first messages"
     status: "covered-by:apps/web/src/__tests__/onboarding-submit-no-retry.test.tsx"
 
   - id: web_onboarding.stage_queue_order
-    rule: "The stages run in their fixed order, answered questions wait until the answers are stored, and an unpaid user is parked on payment."
+    rule: "The stages run in their fixed order, answered questions wait until the answers are stored, making GAIA their own comes before the plans and never twice, and an unpaid user is parked on payment."
     source: "apps/web/src/__tests__/onboarding-stage-machine.test.ts:36"
-    code: "apps/web/src/features/onboarding/state/derive.ts:71"
+    code: "libs/shared/ts/src/onboarding/state/derive.ts:71"
     kind: sequence
     tool: tla-ts model
     harm: "high: an unpaid user reaching the app, or a paid one stuck on payment"
@@ -72,7 +72,7 @@ rules:
   - id: web_onboarding.unknown_plan_never_past_payment
     rule: "Onboarding never advances past payment while the plan status is unknown, and skips payment for an already-subscribed user."
     source: "apps/web/src/__tests__/onboarding-stage-machine.test.ts:86"
-    code: "apps/web/src/features/onboarding/state/derive.ts:71"
+    code: "libs/shared/ts/src/onboarding/state/derive.ts:71"
     kind: permission
     tool: tla-ts model
     harm: "high: a free user let through, or a subscriber asked to pay again"
@@ -81,7 +81,7 @@ rules:
   - id: web_onboarding.progress_per_user
     rule: "One user's saved onboarding progress is never handed to another user on the same browser, and a restart clears only that user's copy."
     source: "apps/web/src/__tests__/onboarding-persist-per-user.test.ts:28"
-    code: "apps/web/src/features/onboarding/state/persist.ts:9"
+    code: "libs/shared/ts/src/onboarding/state/persist.ts:9"
     kind: permission
     tool: unit-level
     harm: "high: a second account starts with the first account's answers"
@@ -90,7 +90,7 @@ rules:
   - id: web_onboarding.resume_from_server
     rule: "A user who answered on another device opens past the questions, this device's own progress stays ahead of the server's copy, and a need the API no longer accepts is dropped."
     source: "apps/web/src/__tests__/onboarding-resume-from-server.test.ts:75"
-    code: "apps/web/src/features/onboarding/state/derive.ts:48"
+    code: "libs/shared/ts/src/onboarding/state/derive.ts:48"
     kind: sequence
     tool: unit-level
     harm: "medium: answering twice, or a stale need refused on save"
@@ -153,7 +153,7 @@ rules:
   - id: web_onboarding.paid_user_not_counted_at_paywall
     rule: "Analytics never count a paying user parked on payment while the plan loads as a paywall view; the start is reported once per mount after the cache restores."
     source: "apps/web/src/__tests__/onboarding-step-reports.test.tsx:66"
-    code: "apps/web/src/features/onboarding/effects/useOnboardingStepReports.ts:32"
+    code: "libs/shared/ts/src/onboarding/hooks/useStepReports.ts:31"
     kind: sequence
     tool: unit-level
     harm: "low: funnel numbers that mislead pricing decisions"

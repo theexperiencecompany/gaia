@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { SiteLink } from "@/components/seo/SiteLink";
 import type { ComboSectionProps } from "./ComboSections";
 
@@ -14,12 +15,14 @@ function LinkCard({
   return (
     <SiteLink
       href={href}
-      className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+      className={surfaceVariants({
+        className: "rounded-4xl group transition-colors hover:bg-card-hover",
+      })}
     >
-      <h3 className="mb-2 text-lg font-medium text-white transition-colors group-hover:text-accent">
+      <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
         {title}
       </h3>
-      <p className="text-sm leading-relaxed text-zinc-400">{body}</p>
+      <p className="text-sm leading-relaxed text-ink-muted">{body}</p>
     </SiteLink>
   );
 }
@@ -37,9 +40,7 @@ export function ComboIntegrationLinks({
 
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-2xl font-semibold text-white">
-        {t("automate.explore_integrations")}
-      </h2>
+      <h2 className="title-part mb-6">{t("automate.explore_integrations")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {toolAHref && (
           <LinkCard
@@ -73,9 +74,7 @@ export function ComboCompareLinks({
 
   return (
     <section className="mb-16">
-      <h2 className="mb-6 text-2xl font-semibold text-white">
-        {t("automate.compare_tools")}
-      </h2>
+      <h2 className="title-part mb-6">{t("automate.compare_tools")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {toolACompareHref && (
           <LinkCard

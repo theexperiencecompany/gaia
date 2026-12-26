@@ -21,13 +21,14 @@ vi.mock("next-intl", () => ({ useLocale: () => "en" }));
 
 vi.mock("@/features/onboarding/api/onboardingApi", () => ({
   saveOnboardingAnswers: (...args: unknown[]) => saveOnboardingAnswers(...args),
+  saveOnboardingDraft: () => Promise.resolve(),
 }));
 
-import { FIELD_NAMES, questions } from "@/features/onboarding/constants";
+import { FIELD_NAMES, questions } from "@shared/onboarding/questions";
+import { initialState } from "@shared/onboarding/state/initial";
+import { reducer } from "@shared/onboarding/state/reducer";
+import type { OnboardingState } from "@shared/onboarding/state/types";
 import { useOnboardingPreferences } from "@/features/onboarding/effects/useOnboardingPreferences";
-import { initialState } from "@/features/onboarding/state/initial";
-import { reducer } from "@/features/onboarding/state/reducer";
-import type { OnboardingState } from "@/features/onboarding/state/types";
 
 const answered: OnboardingState = [
   { type: "answer", field: FIELD_NAMES.PROFESSION, value: "founder" } as const,

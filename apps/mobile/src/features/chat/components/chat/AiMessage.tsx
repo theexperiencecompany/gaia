@@ -2,17 +2,19 @@ import type {
   ReplyToMessageData,
   ToolTimeline,
 } from "@gaia/shared/api/generated";
+import { finishedPart } from "@gaia/shared/cards/thread/live-steps";
 import { ToolThread } from "@gaia/shared/cards/thread/ToolThread";
 import { parseOpenUISegments } from "@gaia/shared/utils";
 import { Image } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Alert01Icon, RefreshIcon, SparklesIcon } from "@/components/icons";
+import { type WorkingLine, WorkingRow } from "@/features/chat/gaia/WorkingRow";
 import { fileSource } from "@/lib/api";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts, radii } from "@/ui/theme";
+import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
+import { Unfold } from "@/ui/Unfold";
 import { AiBubble } from "./AiBubble";
-import { ThinkingRow } from "./ThinkingRow";
 import { ToolTimelineCards } from "./ToolTimelineCards";
 
 export interface AiMessageProps {
@@ -26,7 +28,8 @@ export interface AiMessageProps {
   canRetry?: boolean;
   imageUrl?: string | null;
   quote?: ReplyToMessageData | null;
-  statusText?: string;
+  /** What GAIA is doing for it now. */
+  working?: WorkingLine;
   /** Its place in a run of GAIA's messages: only the last one carries the tail. */
   withPrev: boolean;
   withNext: boolean;
@@ -51,19 +54,21 @@ export function AiMessage({
   canRetry = false,
   imageUrl = null,
   quote = null,
-  statusText,
+  working,
   withPrev,
   withNext,
   onHold,
   onRetry,
   onFollowUp,
 }: AiMessageProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const visibleBubbles = bubbles.filter((bubble) => bubble.trim().length > 0);
-  const hasSteps = timeline.steps.length > 0;
+  // The call under way is GAIA's own line; it joins the ones above once it is done.
+  const done = working ? finishedPart(timeline) : timeline;
+  const hasSteps = done.steps.length > 0;
   const hasCards = timeline.cards.length > 0;
-  const hasText = visibleBubbles.length > 0;
   const hasImage = Boolean(imageUrl);
-  const hasAnything = hasSteps || hasCards || hasText || hasImage;
 
   return (
     <View
@@ -84,11 +89,15 @@ export function AiMessage({
         </View>
       ) : null}
 
-      {hasSteps ? (
+      <Unfold key={testID} isOpen={hasSteps}>
         <View style={styles.tools}>
-          <ToolThread timeline={timeline} isStreaming={streaming} />
+          <ToolThread
+            timeline={done}
+            isStreaming={streaming}
+            progress={working ? "running" : "finished"}
+          />
         </View>
-      ) : null}
+      </Unfold>
 
       {hasCards ? (
         <View style={styles.tools}>
@@ -140,11 +149,7 @@ export function AiMessage({
         });
       })}
 
-      {streaming && statusText ? (
-        <View style={hasAnything ? styles.statusAfter : undefined}>
-          <ThinkingRow text={statusText} />
-        </View>
-      ) : null}
+      {working ? <WorkingRow line={working} /> : null}
 
       {failureLine ? (
         <View style={styles.failure}>
@@ -199,7 +204,7 @@ export function AiMessage({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { width: "100%", gap: 6 },
   quote: {
     marginHorizontal: 16,
@@ -230,7 +235,7 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     borderRadius: radii.lg,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: colors.surface,
   },
   openUi: {
     flexDirection: "row",
@@ -241,7 +246,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: radii.md,
-    backgroundColor: "rgba(255,255,255,0.05)",
+    backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.hairline,
   },
@@ -249,9 +254,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontFamily: fonts.regular,
     fontSize: 13,
-  },
-  statusAfter: {
-    marginTop: -6,
   },
   failure: {
     flexDirection: "row",
@@ -275,7 +277,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.pill,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: colors.surfaceStrong,
   },
   retryLabel: {
     color: colors.text,
@@ -310,4 +312,4 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
-});
+}));

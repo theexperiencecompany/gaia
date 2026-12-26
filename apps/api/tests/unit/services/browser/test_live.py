@@ -14,7 +14,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from app.browser_host.page_reads import PASSWORD_SET
 from app.browser_host.sandbox_wire import Page
-from app.browser_host.wire import FieldValue
+from app.browser_host.wire import FieldValue, PageLoad
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
     BROWSER_END_SUMMARY,
@@ -35,7 +35,9 @@ from app.constants.browser import (
     BrowserSessionStatus,
     EngineFailure,
     HandoffDecision,
+    HandoffMode,
     IrreversibleKind,
+    SensitiveCategory,
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX
 from app.constants.chat import ConversationSource
@@ -57,6 +59,7 @@ from app.services.browser.exceptions import (
     BrowserUnavailableError,
     BrowserWaitsOnUser,
 )
+from app.services.browser.host_provider import chrome_host_url
 from app.services.browser.live import (
     LiveBrowser,
     after_run,
@@ -68,7 +71,7 @@ from app.services.browser.live import (
 )
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
 from app.services.browser.sandbox_runner import Answerer, CellResult, navigation_cell
-from app.services.browser.session import BrowserHostSession, chrome_host_url
+from app.services.browser.session import BrowserHostSession
 from app.services.browser.sinks import CardSink
 from app.services.browser.store import (
     BrowserRecord,
@@ -85,6 +88,7 @@ from app.services.browser.tasks import site_waiting_on_user
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.browser import BrowserTaskFinished
 from shared.py.conversation_wire import ToolDataEntry
+from tests._harness.waits import quiet
 from tests.unit.services.browser.conftest import (
     FakeHostClient,
     browser_owner,
@@ -163,7 +167,8 @@ class _Host:
         self.probed.append(session.session_id)
         return self.failure
 
-    def spawn(self, coro: Coroutine[object, object, None], *, name: str) -> None:
+    def spawn(self, coro: Coroutine[object, object, None], *, name: str, endless: bool) -> None:
+        assert endless, "the lease lasts as long as the browser, so no shutdown may wait for it"
         self.leases.append((name, coro))
 
     def sink(self, name: str) -> CardSink:
@@ -755,6 +760,25 @@ async def test_a_browser_waiting_on_the_user_past_its_window_is_paused_with_what
     )
 
 
+async def test_a_browser_paused_on_a_hand_off_remembers_which(
+    host: _Host, renewer: _Renewals
+) -> None:
+    browser = await _open()
+    browser.record.handoff = PendingHandoff(
+        handoff_id="h1",
+        category=SensitiveCategory.CREDENTIALS,
+        mode=HandoffMode.TAKE_OVER,
+        url="https://shop.test/login",
+    )
+    await browser.touch()
+    renewer.expire_after = 1
+
+    await live._hold(browser)
+
+    paused = await take_paused("c1")
+    assert paused is not None and paused.handoff_id == "h1"
+
+
 async def test_a_browser_paused_before_its_page_had_an_address_keeps_none(
     host: _Host, renewer: _Renewals
 ) -> None:
@@ -780,6 +804,42 @@ async def test_an_idle_browser_past_its_window_is_closed_and_not_kept(
     assert await take_paused("c1") is None
 
 
+async def test_what_was_typed_is_never_put_back_on_another_site(host: _Host) -> None:
+    """A page that needs a sign-in again can send the reopened browser to a site the user never typed it on."""
+    await save_paused(
+        "c1",
+        PausedBrowser(
+            user_id=_USER,
+            task=_TASK,
+            source=None,
+            url="https://shop.test/apply",
+            fields=[FieldValue(label="Email", value="ada@example.com")],
+        ),
+    )
+    host.client.loads = [PageLoad(url="https://login.other.test/", error_code="", status=200)]
+
+    browser = await attached_browser(_OWNER)
+
+    assert host.client.restored == []
+    assert browser is not None and "ada@example.com" not in (browser.resume_note or "")
+
+
+@pytest.mark.regression
+async def test_a_browser_paused_on_a_sign_in_page_reopens_though_its_load_cannot_be_watched(
+    host: _Host,
+) -> None:
+    """The gate refuses page JavaScript beside a password field, the load wait's too: no sign-in page ever reopened."""
+    login = "https://shop.test/login"
+    await save_paused("c1", PausedBrowser(user_id=_USER, task=_TASK, source=None, url=login))
+    host.client.loads = [PageLoad(url=login, error_code="", status=200)]
+    host.cell_error = "Refused: Run page JavaScript on a page with a password field"
+
+    browser = await attached_browser(_OWNER)
+
+    assert browser is not None and login in (browser.resume_note or "")
+    assert host.released == []
+
+
 async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host: _Host) -> None:
     await save_paused(
         "c1",
@@ -797,6 +857,7 @@ async def test_the_next_browser_tool_reopens_a_paused_browser_where_it_was(host:
             stopped=_STOPPED,
         ),
     )
+    host.client.loads = [PageLoad(url="https://shop.test/apply", error_code="", status=200)]
     browser = await attached_browser(_OWNER)
     assert browser is not None
     # The stop it waited on is kept, so the user's approval of it carries to the reopened page.
@@ -1052,14 +1113,28 @@ async def test_a_pause_whose_browser_was_released_elsewhere_keeps_nothing(host: 
     assert await take_paused("c1") is None
 
 
+@pytest.mark.parametrize(
+    ("load", "cell_error", "why"),
+    [
+        (
+            PageLoad(url="chrome-error://chromewebdata/", error_code="ERR_NAME_NOT", status=0),
+            None,
+            "ERR_NAME_NOT",
+        ),
+        (PageLoad(url="https://shop.test/apply", error_code="", status=503), None, "HTTP 503"),
+        # The navigation itself failed, so the new browser never left its blank page.
+        (PageLoad(url="about:blank", error_code="", status=0), "no such tab", "no such tab"),
+    ],
+)
 async def test_a_reopen_that_fails_keeps_the_pause_and_ends_the_new_browser(
-    host: _Host, monkeypatch: pytest.MonkeyPatch
+    host: _Host, load: PageLoad, cell_error: str | None, why: str
 ) -> None:
     """B9: a failed reopen lost the pause and left a blank context holding a cap slot."""
     paused = PausedBrowser(user_id=_USER, task=_TASK, source=None, url="https://shop.test/apply")
     await save_paused("c1", paused)
-    host.cell_error = "net::ERR_NAME_NOT_RESOLVED"
-    with pytest.raises(BrowserUnavailableError, match="Could not reopen"):
+    host.client.loads = [load]
+    host.cell_error = cell_error
+    with pytest.raises(BrowserUnavailableError, match=f"Could not reopen .*{why}"):
         await attached_browser(_OWNER)
     assert await take_paused("c1") == paused
     assert await load_record("c1") is None
@@ -1133,7 +1208,7 @@ async def test_two_chats_opening_at_once_never_exceed_the_cap(
     opened = host.open_host_session
 
     async def slow(*, user_id: str, host_url: str, start_url: str) -> BrowserHostSession:
-        await asyncio.sleep(0.05)
+        await quiet()
         return await opened(user_id=user_id, host_url=host_url, start_url=start_url)
 
     monkeypatch.setattr(live, "open_host_session", slow)
@@ -1267,6 +1342,7 @@ async def test_a_reopened_browser_lists_each_field_and_asks_for_no_password_when
             ],
         ),
     )
+    host.client.loads = [PageLoad(url="https://shop.test/apply", error_code="", status=200)]
     browser = await attached_browser(_OWNER)
     assert browser is not None
     assert browser.take_resume_note() == BROWSER_RESUMED.format(
@@ -1312,7 +1388,7 @@ async def test_a_release_waits_for_the_card_still_publishing(host: _Host) -> Non
     published: list[str] = []
 
     async def publishing() -> None:
-        await asyncio.sleep(0.01)
+        await quiet()
         published.append("card")
 
     browser.card_publish = asyncio.create_task(publishing())

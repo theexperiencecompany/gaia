@@ -482,7 +482,7 @@ class EditionVariant(StrEnum):
     JPG = "jpg"
 
 
-# What the agent hears when a schedule it set will not run because the user is on the free plan.
+# What the agent hears when a schedule it set will not run because the user does not have Pro.
 BRIEFS_PAUSED_FOR_PLAN_NOTE = (
-    "None of these run yet: briefs on a schedule need Pro, and the user is on the free plan."
+    "None of these run yet: briefs on a schedule need Pro, and this user does not have it."
 )

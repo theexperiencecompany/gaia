@@ -2,13 +2,13 @@ import { Alert01Icon } from "@icons";
 import { SlackDemoBase } from "../SlackDemoBase";
 
 const phase1Content = (
-  <p className="text-sm text-zinc-300">
+  <p className="text-sm text-ink-body">
     Good morning. Sprint 24 status: 14/22 tickets done. 3 blocked. Mobile
     checkout is on track.{" "}
     <Alert01Icon
       width={14}
       height={14}
-      className="inline-block align-middle text-amber-400"
+      className="inline-block align-middle text-warning"
     />{" "}
     ENG-445 needs a decision before planning.
   </p>

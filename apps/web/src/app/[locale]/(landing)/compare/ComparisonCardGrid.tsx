@@ -1,5 +1,6 @@
+import { surfaceVariants } from "@shared/cards/surface";
+import { BrandIcon } from "@/components/seo/BrandIcon";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { VersusLogos } from "@/components/seo/VersusLogos";
 import type { ComparisonData } from "@/features/comparisons/data/comparisonsData";
 import { hubCardLoading } from "@/lib/hubPagination";
 
@@ -8,7 +9,7 @@ type ComparisonCardData = Pick<
   "slug" | "name" | "domain" | "tagline" | "description"
 >;
 
-/** Cards linking /compare pages, each led by GAIA's logo tilted against the tool's. */
+/** Cards linking /compare pages, each led by the tool's own logo. */
 export function ComparisonCardGrid({
   comparisons,
   vsLabel,
@@ -24,23 +25,29 @@ export function ComparisonCardGrid({
 }) {
   const Heading = headingLevel;
   return (
-    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {comparisons.map((comparison, index) => (
         <SiteLink
           key={comparison.slug}
           href={`/compare/${comparison.slug}`}
-          className="group flex flex-col gap-3 rounded-3xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+          className={surfaceVariants({
+            size: "lg",
+            className:
+              "group flex flex-col gap-3 rounded-4xl p-6 transition-colors hover:bg-card-hover",
+          })}
         >
-          <VersusLogos
+          <BrandIcon
             name={comparison.name}
             slug={comparison.slug}
+            size={48}
+            decorative
             loading={hubCardLoading(section, index)}
           />
-          <Heading className="text-lg font-medium text-white transition-colors group-hover:text-accent">
+          <Heading className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
             {vsLabel(comparison.name)}
           </Heading>
-          <p className="text-sm text-zinc-500">{comparison.tagline}</p>
-          <p className="line-clamp-2 text-sm leading-relaxed text-zinc-400">
+          <p className="text-sm text-ink-faint">{comparison.tagline}</p>
+          <p className="line-clamp-2 text-sm leading-relaxed text-ink-muted">
             {comparison.description}
           </p>
         </SiteLink>

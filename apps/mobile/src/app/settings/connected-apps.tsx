@@ -1,18 +1,18 @@
-import type { MyIntegrationItem } from "@gaia/shared/api/generated";
+import type { ConnectedAppResponse } from "@gaia/shared/api/generated";
 import {
-  CONNECT_ACTION_LABEL,
-  INTEGRATION_STATE_ORDER,
-  type IntegrationConnectionState,
-  integrationConnectionState,
-} from "@gaia/shared/utils";
+  ACCESS_LABELS,
+  disconnectQuestion,
+  useConnectedApps,
+} from "@gaia/shared/settings";
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { Alert } from "react-native";
 import { toast } from "sonner-native";
-import { Text } from "@/components/card-kit/elements";
 import { Spinner } from "@/components/card-kit/loading";
-import { InternetIcon } from "@/components/icons";
-import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { Avatar } from "@/components/card-kit/media";
+import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
+import { NOTES } from "@/features/mascot/notes/notes";
+import { ConnectedAppSheet } from "@/features/settings/components/connected-apps/ConnectedAppSheet";
+import { ServerAddress } from "@/features/settings/components/connected-apps/ServerAddress";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -20,122 +20,101 @@ import {
   SettingsError,
   SettingsSkeleton,
 } from "@/features/settings/components/SettingsStates";
-import { webUrl } from "@/lib/constants";
-import { cn } from "@/lib/utils";
-import { SearchField } from "@/ui/SearchField";
+import { connectedAppsApi } from "@/features/settings/settings-api";
 
-/** Web's sidebar dots: green when connected, amber when it needs the user again. */
-const STATE_DOT: Record<IntegrationConnectionState, string | null> = {
-  connected: "bg-success",
-  pending: "bg-warning",
-  expired: "bg-warning",
-  disconnected: null,
-};
+/** Apps like Claude, ChatGPT and Cursor that they let use their GAIA; the ones GAIA uses are under Integrations. */
+export default function ConnectedAppsRoute() {
+  const {
+    apps,
+    isError,
+    error,
+    refetch,
+    disconnect,
+    disconnectingId,
+    makeReadOnly,
+    makingReadOnlyId,
+  } = useConnectedApps(connectedAppsApi, { refetchesOnReturn: true });
+  const [picked, setPicked] = useState<ConnectedAppResponse>();
+  const [isOpen, setIsOpen] = useState(false);
 
-const stateOrder = (item: MyIntegrationItem) =>
-  INTEGRATION_STATE_ORDER[integrationConnectionState(item.status)];
-
-function AppRow({ app }: { app: MyIntegrationItem }) {
-  const { connectIntegration } = useIntegrations();
-  const [isConnecting, setIsConnecting] = useState(false);
-  const state = integrationConnectionState(app.status);
-  const isConnected = state === "connected";
-  const isSetupMissing = !isConnected && app.instanceSetupRequired;
-  const canConnect =
-    !isConnected &&
-    !isSetupMissing &&
-    (app.source === "custom" || app.available || state !== "disconnected");
-
-  const connect = async () => {
-    // A pasted token has no field here; web asks for it.
-    if (app.authType === "bearer") {
-      await Linking.openURL(
-        webUrl(`/integrations?id=${encodeURIComponent(app.id)}`),
-      );
-      return;
-    }
-    setIsConnecting(true);
-    try {
-      const { status } = await connectIntegration(app.id);
-      if (status === "connected") toast.success(`Connected to ${app.name}`);
-      else if (status === "error") toast.error(`Couldn't connect ${app.name}`);
-    } catch (error) {
-      toast.error(
-        `Couldn't connect ${app.name}`,
-        error instanceof Error ? { description: error.message } : undefined,
-      );
-    }
-    setIsConnecting(false);
+  const limit = ({ grant_id, app }: ConnectedAppResponse) => {
+    setIsOpen(false);
+    makeReadOnly(grant_id, {
+      onError: () => toast.error(`Couldn't change what ${app.name} can do`),
+    });
+  };
+  const confirmDisconnect = ({ grant_id, app }: ConnectedAppResponse) => {
+    const { title, message } = disconnectQuestion(app.name);
+    Alert.alert(title, message, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Disconnect",
+        style: "destructive",
+        onPress: () => {
+          setIsOpen(false);
+          disconnect(grant_id, {
+            onError: () => toast.error(`Couldn't disconnect ${app.name}`),
+          });
+        },
+      },
+    ]);
   };
 
-  return (
-    <SettingsRow
-      label={app.name}
-      detail={isSetupMissing ? "Not set up on this server" : undefined}
-      icon={
-        <View className="size-8 items-center justify-center">
-          <IntegrationIcon
-            integrationId={app.id}
-            iconUrl={app.iconUrl}
-            category={app.category}
-            size={28}
-          />
-        </View>
-      }
-      trailing={
-        isConnecting ? (
-          <Spinner size="sm" />
-        ) : (
-          <View className="flex-row items-center gap-2.5">
-            {canConnect && (
-              <Text className="text-sm text-accent">
-                {CONNECT_ACTION_LABEL[state]}
-              </Text>
-            )}
-            {app.isPublic && <InternetIcon size={16} className="text-accent" />}
-            {STATE_DOT[state] && (
-              <View
-                accessibilityLabel={isConnected ? "Connected" : undefined}
-                className={cn("size-2 rounded-full", STATE_DOT[state])}
-              />
-            )}
-          </View>
-        )
-      }
-      onPress={canConnect && !isConnecting ? () => void connect() : undefined}
-    />
-  );
-}
-
-export default function ConnectedAppsRoute() {
-  const { integrations, isPending, isError, refetch } = useIntegrations();
-  const [search, setSearch] = useState("");
-  const query = search.trim().toLowerCase();
-  const apps = integrations
-    .filter((app) => app.name.toLowerCase().includes(query))
-    .sort(
-      (a, b) => stateOrder(a) - stateOrder(b) || a.name.localeCompare(b.name),
-    );
-
   const renderApps = () => {
-    if (isPending) return <SettingsSkeleton rows={8} />;
-    if (isError && integrations.length === 0)
-      return <SettingsError onRetry={() => void refetch()} />;
+    if (!apps)
+      return isError ? (
+        <SettingsError error={error} onRetry={() => void refetch()} />
+      ) : (
+        <SettingsSkeleton rows={3} />
+      );
     if (apps.length === 0)
-      return <Text className="text-center text-zinc-400">No apps found</Text>;
+      return (
+        <GaiaNote testID="connected-apps-none" {...NOTES.noConnectedApps} />
+      );
     return (
-      <SettingsGroup>
-        {apps.map((app) => (
-          <AppRow key={app.id} app={app} />
-        ))}
+      <SettingsGroup title="Apps you let in">
+        {apps.map((connected) => {
+          const { grant_id, app, access } = connected;
+          const isBusy =
+            grant_id === disconnectingId || grant_id === makingReadOnlyId;
+          return (
+            <SettingsRow
+              key={grant_id}
+              testID={`connected-app-${grant_id}`}
+              label={app.name}
+              detail={ACCESS_LABELS[access]}
+              icon={
+                <Avatar
+                  src={app.logo_uri}
+                  name={app.name}
+                  className="size-8 rounded-lg text-base"
+                />
+              }
+              isDisabled={isBusy}
+              trailing={isBusy ? <Spinner size="sm" /> : undefined}
+              pushes={!isBusy}
+              onPress={() => {
+                setPicked(connected);
+                setIsOpen(true);
+              }}
+            />
+          );
+        })}
       </SettingsGroup>
     );
   };
 
   return (
     <SettingsScreen title="Connected apps">
-      <SearchField label="Search apps" value={search} onChange={setSearch} />
+      <ServerAddress />
       {renderApps()}
+      <ConnectedAppSheet
+        connected={picked}
+        isOpen={isOpen}
+        onMakeReadOnly={limit}
+        onDisconnect={confirmDisconnect}
+        onClose={() => setIsOpen(false)}
+      />
     </SettingsScreen>
   );
 }

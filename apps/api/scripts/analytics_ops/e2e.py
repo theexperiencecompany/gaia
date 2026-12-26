@@ -37,7 +37,7 @@ from shared.py.analytics.catalog.artifacts import (
     ArtifactPdfExported,
 )
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
-from shared.py.analytics.catalog.auth import UserActive
+from shared.py.analytics.catalog.auth import AccountDeletionRequested, AccountRestored, UserActive
 from shared.py.analytics.catalog.billing import (
     PaymentSucceeded,
     PaywallBlocked,
@@ -57,6 +57,10 @@ from shared.py.analytics.catalog.connected_apps import (
     ConnectedAppConsentDeclined,
     ConnectedAppRevoked,
 )
+from shared.py.analytics.catalog.notifications import (
+    NotificationPushDisabled,
+    NotificationPushEnabled,
+)
 from shared.py.analytics.catalog.onboarding import (
     OnboardingCompleted,
     OnboardingPhaseCompleted,
@@ -67,6 +71,8 @@ from shared.py.analytics.catalog.settings import (
     SettingsBriefingScheduleUpdated,
     SettingsBriefsOffBlocked,
     SettingsBriefsOffResolved,
+    SettingsEmailTopicsToggled,
+    SettingsMascotUpdated,
 )
 from shared.py.analytics.catalog.short_links import (
     ShortLinkAccessChanged,
@@ -109,6 +115,7 @@ WORKER_POLL_INTERVAL_S = 1.0
 BROWSER = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB)
 WEBHOOK = Attribution(actor=Actor.AGENT, trigger=Trigger.WEBHOOK, surface=EntrySurface.WORKER)
 BOT = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.BOT)
+PHONE = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.MOBILE)
 # Which conversation a conversation_created belongs to: a user's turn, onboarding's, or a workflow run's.
 NOT_SYSTEM = ("is_system_generated", False)
 NO_SYSTEM_PURPOSE = ("system_purpose", None)
@@ -251,7 +258,32 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 ),
             ),
         ),
+        # Before the paywall: on the phone people dress their GAIA before they see the plans.
+        Journey(
+            "own GAIA",
+            journeys.own_gaia,
+            tuple(
+                Expect(
+                    SettingsMascotUpdated.event,
+                    PHONE,
+                    False,
+                    (("is_first", is_first), ("accessory_count", mascot.accessory_count)),
+                )
+                for is_first, mascot in (
+                    (True, journeys.OWN_GAIA),
+                    (False, journeys.DRESSED_GAIA),
+                )
+            ),
+        ),
         Journey("paywall", journeys.paywall, (Expect(PaywallBlocked.event, BROWSER, True),)),
+        Journey(
+            "account deletion",
+            journeys.account_deletion,
+            (
+                Expect(AccountDeletionRequested.event, BROWSER, True, (("asked_on", "web"),)),
+                Expect(AccountRestored.event, BROWSER, True),
+            ),
+        ),
         Journey(
             "payment webhook",
             journeys.payment,
@@ -295,6 +327,32 @@ def build_journeys(transcript: Path) -> list[Journey]:
                         ("via", "settings"),
                     ),
                 ),
+            ),
+        ),
+        Journey(
+            "email choices",
+            journeys.email_choices,
+            (
+                Expect(
+                    SettingsEmailTopicsToggled.event,
+                    BROWSER,
+                    True,
+                    (("topics_enabled", []), ("topics_disabled", ["tips"])),
+                ),
+            ),
+        ),
+        Journey(
+            "phone notifications",
+            journeys.phone_notifications,
+            (
+                # Registered twice, as every open of the app does; only the first turns them on.
+                Expect(
+                    NotificationPushEnabled.event,
+                    PHONE,
+                    False,
+                    (("platform", journeys.PHONE.platform.value),),
+                ),
+                Expect(NotificationPushDisabled.event, PHONE, False),
             ),
         ),
         Journey(

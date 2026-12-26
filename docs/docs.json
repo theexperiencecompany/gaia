@@ -35,7 +35,7 @@
   "fonts": {
     "family": "Inter"
   },
-  "favicon": "/logo/logo.png",
+  "favicon": "/logo/favicon.png",
   "navigation": {
     "tabs": [
       {

@@ -10,15 +10,17 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
-from typing import ClassVar
+from typing import Any, ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests._harness.waits import never
+from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery
 
+from app.constants.db import OUTBOX_ORDERING_LOCK_CLASS
 from app.constants.outbox import (
     OUTBOX_BATCH_SIZE,
     OUTBOX_MAX_ATTEMPTS,
@@ -29,7 +31,9 @@ from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.unit_of_work import unit_of_work
+from app.models.email_models import EmailMessage
 from app.models.outbox_models import (
+    OutboundEmail,
     OutboxDocument,
     OutboxPayload,
     Owed,
@@ -151,11 +155,16 @@ async def test_a_committed_row_runs_once_across_concurrent_drainers(
 
     await owe()
 
-    async def slow(payload: object) -> None:
-        await asyncio.sleep(0.05)
+    everyone_claimed = asyncio.Barrier(3)
+    claim_due = outbox_repository.claim_due
 
-    ran.side_effect = slow
-    results = await asyncio.gather(drain_outbox(), drain_outbox(), drain_outbox())
+    async def claim_with_the_others(*args: Any) -> list[OutboxDocument]:
+        claimed = await claim_due(*args)
+        await everyone_claimed.wait()
+        return claimed
+
+    with patch.object(outbox_repository, "claim_due", claim_with_the_others):
+        results = await asyncio.gather(drain_outbox(), drain_outbox(), drain_outbox())
 
     ran_for = sorted(str(call.args[0]["ticket_id"]) for call in ran.await_args_list)
     assert ran_for == sorted(keys)
@@ -240,7 +249,7 @@ def after_commit_effects() -> Iterator[None]:
     with (
         patch.object(subscription_events, "_after_activation", AsyncMock()),
         patch.object(subscription_events, "_after_transition", AsyncMock()),
-        patch("app.services.payments.payment_webhook_service.schedule_account_sync", MagicMock()),
+        patch("app.services.payments.webhook_delivery.schedule_account_sync", MagicMock()),
     ):
         yield
 
@@ -263,6 +272,7 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
     assert owed == [
         ("inbox_desk_provision", None, user_id),
         ("paid_person_sync", None, user_id),
+        ("seller_overlap", None, user_id),
         ("subscription_welcome_email", None, user_id),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.PAUSE.value, user_id),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value, user_id),
@@ -288,7 +298,7 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
 
     # The three automation moves share the user's ordering key: one per drain, in write order.
     done = OutboxOutcome.DONE
-    assert drained == [{done: 4}, {done: 1}, {done: 1}, {}]
+    assert drained == [{done: 5}, {done: 1}, {done: 1}, {}]
     assert [name for name, _, _ in moved.mock_calls] == [
         SubscriptionWorkflowSync.RESUME.value,
         SubscriptionWorkflowSync.RESUME_PAUSED.value,
@@ -315,7 +325,7 @@ async def test_a_billing_change_that_rolls_back_owes_nothing(
 
     with patch.object(
         subscription_repository,
-        "create",
+        "create_if_absent",
         AsyncMock(side_effect=RuntimeError("database went away")),
     ):
         await payment_webhook_service.process_webhook(_delivery(user_id), "wh_outbox_crash")
@@ -341,6 +351,7 @@ async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_e
     )
     assert owed == [
         ("inbox_desk_provision", None),
+        ("seller_overlap", None),
         ("subscription_welcome_email", None),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value),
@@ -380,6 +391,49 @@ async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_
         assert await drain_outbox() == {OutboxOutcome.DONE: 1}
 
     assert ran == [pause, pause, resume]
+
+
+def _move(user_id: str, sync: SubscriptionWorkflowSync) -> list[Owed]:
+    move = SubscriptionAutomationSync(user_id=user_id, sync=sync)
+    return [Owed(payload=move, key=f"{user_id}:{sync.value}")]
+
+
+@pytest.mark.regression
+async def test_a_later_row_of_one_ordering_key_cannot_commit_before_the_earlier_one(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    """A pause ran while the resume before it was still committing, and switched a payer off."""
+    user_id, bystander = await make_user(new_object_id()), await make_user(new_object_id())
+    written, release = asyncio.Event(), asyncio.Event()
+
+    @unit_of_work
+    async def resume_then_hold() -> None:
+        await outbox_repository.add(
+            _move(user_id, SubscriptionWorkflowSync.RESUME), user_id=user_id
+        )
+        written.set()
+        await release.wait()
+
+    earlier = asyncio.create_task(resume_then_hold())
+    await written.wait()
+    later = asyncio.create_task(
+        outbox_repository.add(_move(user_id, SubscriptionWorkflowSync.PAUSE), user_id=user_id)
+    )
+    await await_lock_wait(pg_engine)
+    waited_on = (
+        "SELECT DISTINCT classid::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+        " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+    )
+    assert await _rows(pg_engine, waited_on) == [(OUTBOX_ORDERING_LOCK_CLASS,)]
+    await outbox_repository.add(_move(bystander, SubscriptionWorkflowSync.PAUSE), user_id=bystander)
+    assert await _rows(pg_engine, "SELECT user_id FROM outbox") == [(bystander,)]
+
+    release.set()
+    await asyncio.gather(earlier, later)
+
+    in_order = "SELECT user_id, payload->>'sync' FROM outbox ORDER BY seq"
+    moves = [sync for owner, sync in await _rows(pg_engine, in_order) if owner == user_id]
+    assert moves == ["resume", "pause"]
 
 
 class _Stamped(OutboxPayload):
@@ -495,6 +549,19 @@ async def test_a_settle_from_a_lapsed_attempt_changes_nothing(pg_engine: AsyncEn
     assert await _rows(pg_engine, "SELECT status, last_error FROM outbox") == [("pending", None)]
 
 
+async def test_the_migrated_table_takes_every_effect_the_code_can_owe(
+    pg_engine: AsyncEngine,
+) -> None:
+    """A migration rebuilds the effect check from a list of its own; one left out refuses every such row."""
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO outbox (id, effect, key, payload) VALUES (:id, :effect, 'k', '{}')"),
+            [{"id": new_object_id(), "effect": effect.value} for effect in OutboxEffect],
+        )
+
+    assert len(await _rows(pg_engine, "SELECT 1 FROM outbox")) == len(OutboxEffect)
+
+
 def test_every_effect_and_outcome_series_exists_at_zero_after_startup() -> None:
     create_outbox_series()
 
@@ -521,10 +588,7 @@ async def test_one_drain_claims_at_most_a_batch_of_due_rows(
 async def test_an_effect_that_outruns_its_timeout_is_retried_with_the_timeout_as_its_error(
     pg_engine: AsyncEngine, ran: AsyncMock
 ) -> None:
-    async def hangs(payload: object) -> None:
-        await asyncio.sleep(5)
-
-    ran.side_effect = hangs
+    ran.side_effect = never
     await outbox_repository.add(_support_emails("T-slow"), user_id=None)
 
     with patch("app.services.outbox.drain.OUTBOX_EFFECT_TIMEOUT", timedelta(milliseconds=50)):
@@ -589,3 +653,51 @@ async def test_a_failed_attempt_logs_its_row_attempt_and_error_and_counts_by_eff
         "error": "RuntimeError: provider down",
     }
     assert _series(OutboxEffect.SUPPORT_EMAILS, OutboxOutcome.RETRIED) == retried_before + 1
+
+
+async def test_the_emails_naming_a_person_are_theirs_and_every_one_about_them(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    gone, kept = await make_user(new_object_id()), await make_user(new_object_id())
+    address = "mira@example.com"
+
+    async def owe(key: str, *, user_id: str | None = None, **fields: object) -> None:
+        message = {"sender": "s@x.co", "to": ["team@x.co"], "subject": "s", "html": "h", **fields}
+        email = OutboundEmail(message=EmailMessage.model_validate(message))
+        await outbox_repository.add([Owed(payload=email, key=key)], user_id=user_id)
+
+    await owe("their-own", user_id=gone, to=["an-older-address@example.com"])
+    await owe("as-a-visitor", to=["team@x.co", address])
+    await owe("the-teams-copy", reply_to=address)
+    await owe("about-their-link", html=f"<p>Owner: {gone}.</p>")
+    await owe("someone-elses", user_id=kept, to=["mira@example.com.au"], html=f"<p>{kept}</p>")
+    await owe("a-longer-address", to=["kamira@example.com"], reply_to="mira@example.co")
+    await outbox_repository.add(_support_emails("T-kept"), user_id=gone)
+
+    naming = {"their-own", "as-a-visitor", "the-teams-copy", "about-their-link"}
+    assert set(await outbox_repository.email_keys_naming(gone, address)) == naming
+    assert await outbox_repository.delete_emails_naming(gone, address) == len(naming)
+    left = set(await _rows(pg_engine, "SELECT key FROM outbox"))
+    assert left == {("T-kept",), ("a-longer-address",), ("someone-elses",)}
+
+
+async def test_a_day_is_used_up_by_the_emails_settled_in_it_and_those_still_to_go(
+    pg_engine: AsyncEngine,
+) -> None:
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO outbox (id, effect, key, payload, status, updated_at)"
+                " SELECT lpad(to_hex(n), 24, '0'), effect, n::text, '{}', status, at::timestamptz"
+                " FROM (VALUES (1, 'email', 'done', '2026-12-25 00:00Z'),"
+                " (2, 'account_deletion_email', 'failed', '2026-12-25 09:00Z'),"
+                " (3, 'email', 'pending', '2026-12-24 23:59:59Z'),"
+                " (4, 'email', 'done', '2026-12-24 23:59:59Z'),"
+                " (7, 'email', 'failed', '2026-12-24 09:00Z'),"
+                " (5, 'support_emails', 'done', '2026-12-25 09:00Z'),"
+                " (6, 'support_emails', 'pending', '2026-12-25 09:00Z'))"
+                " AS owed (n, effect, status, at)"
+            )
+        )
+
+    assert await outbox_repository.emails_using_day(datetime(2026, 12, 25, tzinfo=UTC)) == 3

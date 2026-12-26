@@ -117,7 +117,7 @@ class CommsEventMapper:
         tail = [self._streamed(payload) for payload in owed]
         return [*tail, Answered(outcome=self._outcome())]
 
-    async def finish(self) -> list[RunEvent]:
+    def finish(self) -> list[RunEvent]:
         """Return the frames still owed once the stream ended, then the run's outcome."""
         owed = flush_held_payloads(self._graph)
         tail = [self._streamed(payload) for payload in owed]
