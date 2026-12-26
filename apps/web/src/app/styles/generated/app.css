@@ -890,6 +890,8 @@
 @source "../../../features/mascot/lib/hands.ts";
 @source "../../../features/mascot/lib/pictures.ts";
 @source "../../../features/mascot/lib/pointer.ts";
+@source "../../../features/mascot/lib/preloadMascot.ts";
+@source "../../../features/mascot/lib/turns.ts";
 @source "../../../features/memory/api/memoryApi.ts";
 @source "../../../features/memory/components/AddMemoryModal.tsx";
 @source "../../../features/memory/components/CoreDocuments.tsx";

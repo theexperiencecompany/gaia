@@ -1,5 +1,4 @@
 import type { MascotLook } from "@shared/mascot/options";
-import { useSyncExternalStore } from "react";
 
 export type Skin = MascotLook["skin"];
 
@@ -30,22 +29,12 @@ const SKINS: readonly Skin[] = [
 export const nextSkin = (skin: Skin): Skin =>
   SKINS[(SKINS.indexOf(skin) + 1) % SKINS.length];
 
-function shuffled<T>(items: readonly T[]): readonly T[] {
-  const deck = [...items];
+/** The skins in a new order. The page deals them as it is built, so its HTML already shows them. */
+export function dealSkins(): readonly Skin[] {
+  const deck = [...SKINS];
   for (let last = deck.length - 1; last > 0; last--) {
     const pick = Math.floor(Math.random() * (last + 1));
     [deck[last], deck[pick]] = [deck[pick], deck[last]];
   }
   return deck;
 }
-
-let dealt: readonly Skin[] | null = null;
-const deal = () => {
-  dealt ??= shuffled(SKINS);
-  return dealt;
-};
-const neverChanges = () => () => undefined;
-
-/** The skins in this visit's order, new on every load; null until the page is alive, as the server cannot know it. */
-export const useDealtSkins = () =>
-  useSyncExternalStore(neverChanges, deal, () => null);

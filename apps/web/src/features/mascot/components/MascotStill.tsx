@@ -14,6 +14,10 @@ interface MascotStillProps {
   look: MascotLook;
   /** The ball's width in pixels; a hat or wings reach past it without taking room. */
   size: number;
+  /** On screen when the page opens, so its pictures are fetched ahead of the rest. */
+  isFirst?: boolean;
+  /** Lazy for one of a crowd, which a phone may never show. */
+  loading?: "eager" | "lazy";
 }
 
 /** A part of the face: its picture is a shape, filled with one colour. */
@@ -63,7 +67,12 @@ function BadgeName({
 }
 
 /** GAIA standing still: a few pictures on top of each other. */
-export function MascotStill({ look, size }: Readonly<MascotStillProps>) {
+export function MascotStill({
+  look,
+  size,
+  isFirst = false,
+  loading = "eager",
+}: Readonly<MascotStillProps>) {
   const boxes = stillBoxes(size, MASCOT_SKINS[look.skin].size);
   const { badge } = composeLook(look);
   return (
@@ -85,7 +94,8 @@ export function MascotStill({ look, size }: Readonly<MascotStillProps>) {
             width={Math.round(width)}
             height={Math.round(height)}
             unoptimized
-            loading="eager"
+            loading={loading}
+            fetchPriority={isFirst ? "high" : "auto"}
             draggable={false}
             className="absolute max-w-none"
             style={{ left, top, width, height }}
