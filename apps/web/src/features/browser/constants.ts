@@ -48,11 +48,12 @@ export const LIVE_FIT_SETTLE_MS = 150;
 /** A phone or tablet: driven by a finger, with a keyboard of its own to open. */
 export const TOUCH_SCREEN_QUERY = "(pointer: coarse)";
 
-/** A flick's speed is what the finger covered in this long before it lifted. */
-export const LIVE_GLIDE_SAMPLE_MS = 80;
+/** The longest side the host lays a page out at; a larger place shows it scaled up. Mirrors
+ * BROWSER_FIT_MAX_PX in apps/api/app/constants/browser.py. */
+export const LIVE_FIT_MAX_PX = 1600;
 
-/** How fast a glide dies out: its speed falls to about a third over each of these (iOS's own rate). */
-export const LIVE_GLIDE_DECAY_MS = 500;
+/** A press on a link that has opened nothing in this long never will. */
+export const LIVE_LOADING_GIVES_UP_MS = 8000;
 
-/** Below this many pixels a millisecond a glide is over, or never starts. */
-export const LIVE_GLIDE_MIN_SPEED = 0.05;
+/** The size GAIA's own pages have. Mirrors BROWSER_VIEWPORT_WIDTH and _HEIGHT there. */
+export const LIVE_PAGE_SIZE = { width: 1280, height: 800 };

@@ -25,6 +25,7 @@ from tests.integration.real.browser._stack.fixture_site import (
     LOCAL_FIXTURE_HOST,
     FixtureSite,
 )
+from tests.integration.real.browser._stack.live_messages import read_live_message
 from tests.integration.real.browser._stack.processes import BrowserHost, browser_host
 from tests.integration.real.browser._stack.stack import required_binary
 from tests.integration.real.browser._stack.tls import issue
@@ -50,6 +51,7 @@ class _User:
         self.question: dict[str, Any] | None = None
         #: The title of the page last pictured; None before the first picture.
         self.pictured: str | None = None
+        self.tab = ""
         self._heard = asyncio.Event()
         self._watching: asyncio.Task[None] | None = None
 
@@ -71,10 +73,14 @@ class _User:
 
     async def _hear(self) -> None:
         async for raw in self.live:
-            said = json.loads(raw)
+            said = read_live_message(raw)
             match said["type"]:
-                case "frame":
-                    self.pictured = said["title"]
+                case "tab":
+                    self.tab = said["title"] or ""
+                    if self.pictured is not None:
+                        self.pictured = self.tab
+                case "picture" | "patch" | "screen" | "hover":
+                    self.pictured = self.tab
                     await self.say(type="drawn", seq=said["seq"])
                 case "controls":
                     self.controls = said["controls"]

@@ -1,7 +1,7 @@
 """The person in the live view: the socket the web page dials through the proxy, frames in and input out.
 
-Every message is the one the web live view sends (useLiveInput.ts) and every
-frame the one it draws, so a scenario acts on the run's page only the way a
+Every message is the one the web live view sends (LivePage.ts) and every
+picture the one it draws, so a scenario acts on the run's page only the way a
 user can: by looking at the streamed screen and clicking and typing into it.
 """
 
@@ -18,7 +18,9 @@ from urllib.parse import urlsplit
 import websockets
 from websockets.asyncio.client import ClientConnection
 
-#: The live view's input messages, as useLiveInput.ts builds them.
+from tests.integration.real.browser._stack.live_messages import read_live_message
+
+#: The live view's input messages, as LivePage.ts builds them.
 _ENTER = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13}
 
 
@@ -39,6 +41,7 @@ class LiveViewer:
 
     def __init__(self, socket: ClientConnection) -> None:
         self._socket = socket
+        self._tab: dict[str, str | None] = {}
 
     @classmethod
     @asynccontextmanager
@@ -50,9 +53,12 @@ class LiveViewer:
         """Return the next screen the page streams; other messages are skipped."""
         async with asyncio.timeout(timeout):
             while True:
-                message = json.loads(await self._socket.recv())
-                if message.get("type") == "frame" and message.get("data"):
-                    return LiveFrame(url=message.get("url", ""), title=message.get("title", ""))
+                message = read_live_message(await self._socket.recv())
+                if message["type"] == "tab":
+                    self._tab = message
+                elif message["type"] not in ("picture", "patch"):
+                    continue
+                return LiveFrame(url=self._tab.get("url") or "", title=self._tab.get("title") or "")
 
     async def until_on(self, path: str, *, timeout: float) -> LiveFrame:
         """Watch the stream until it shows path, failing with the last page it did show."""

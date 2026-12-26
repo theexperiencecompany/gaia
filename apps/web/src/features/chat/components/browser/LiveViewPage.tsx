@@ -58,7 +58,7 @@ interface LiveViewPageProps {
 export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
   const touch = useMediaQuery(TOUCH_SCREEN_QUERY);
   const live = useLiveBrowser(liveSocketUrl(code, token), true);
-  const screenRef = useFitToScreen(live.fitTo, touch);
+  const screenRef = useFitToScreen(live.fitTo);
   const { decide, decided, settled } = useHandoffDecision((decision) =>
     browserApi.postLiveDecision(code, decision),
   );
@@ -105,14 +105,17 @@ export function LiveViewPage({ code, token }: Readonly<LiveViewPageProps>) {
                 >
                   <div
                     ref={screenRef}
-                    className="h-full overflow-y-auto bg-inset"
+                    className="h-full overflow-hidden bg-inset"
                   >
                     <LiveScreen live={live} interactive />
                   </div>
                 </LiveControl>
               ) : (
-                <div className="flex h-full items-start justify-center overflow-y-auto px-3.5 pb-3.5">
-                  <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-inset">
+                <div className="h-full px-3.5 pb-3.5">
+                  <div
+                    ref={screenRef}
+                    className="h-full overflow-hidden rounded-xl bg-inset"
+                  >
                     <LiveControl control={control}>
                       <LiveScreen live={live} interactive />
                     </LiveControl>

@@ -9,6 +9,17 @@ import {
 } from "../constants";
 import { useLiveBrowser } from "./useLiveBrowser";
 
+/** One picture as the host sends it, of a page this large. */
+function picture(seq: number, width = 1000, height = 500): ArrayBuffer {
+  const header = new TextEncoder().encode(
+    JSON.stringify({ type: "picture", seq, y: 0, width, height }),
+  );
+  const message = new Uint8Array(4 + header.length + 1);
+  new DataView(message.buffer).setUint32(0, header.length);
+  message.set(header, 4);
+  return message.buffer;
+}
+
 class FakeSocket {
   static readonly OPEN = 1;
   static opened: FakeSocket[] = [];
@@ -16,7 +27,8 @@ class FakeSocket {
   readyState = 0;
   onopen: (() => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
-  onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onmessage: ((event: MessageEvent<string | ArrayBuffer>) => void) | null =
+    null;
 
   constructor(url: string) {
     this.url = url;
@@ -25,6 +37,11 @@ class FakeSocket {
 
   readonly send = vi.fn();
   readonly close = vi.fn();
+
+  async sendPicture(...of: Parameters<typeof picture>) {
+    this.onmessage?.(new MessageEvent("message", { data: picture(...of) }));
+    await vi.advanceTimersByTimeAsync(0);
+  }
 
   closeFromServer(code: number) {
     this.onclose?.({ code });
@@ -36,6 +53,12 @@ describe("useLiveBrowser", () => {
     FakeSocket.opened = [];
     vi.useFakeTimers();
     vi.stubGlobal("WebSocket", FakeSocket);
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("createImageBitmap", async () => ({
+      width: 2000,
+      height: 1000,
+      close: vi.fn(),
+    }));
   });
 
   afterEach(() => {
@@ -127,7 +150,7 @@ describe("useLiveBrowser", () => {
     expect(FakeSocket.opened).toHaveLength(4);
   });
 
-  it("has a fresh set of tries once a picture has come", () => {
+  it("has a fresh set of tries once a picture has come", async () => {
     const { result } = renderHook(() =>
       useLiveBrowser("wss://api/live/s1", false),
     );
@@ -135,40 +158,12 @@ describe("useLiveBrowser", () => {
     for (let i = 0; i < 10; i++) {
       const socket = FakeSocket.opened.at(-1);
       act(() => socket?.onopen?.());
-      act(() =>
-        socket?.onmessage?.(
-          new MessageEvent("message", {
-            data: JSON.stringify({ type: "frame", seq: 1, data: "" }),
-          }),
-        ),
-      );
+      await act(async () => socket?.sendPicture(1));
       act(() => socket?.closeFromServer(1006));
       act(() => vi.runAllTimers());
     }
 
     expect(result.current.status).toBe("connecting");
-  });
-
-  it("gives the user's mouse the shape the page draws under it", () => {
-    const { result } = renderHook(() =>
-      useLiveBrowser("wss://api/live/s1", true),
-    );
-    const canvas = document.createElement("canvas");
-    result.current.canvasRef.current = canvas;
-
-    act(() =>
-      FakeSocket.opened[0].onmessage?.(
-        new MessageEvent("message", {
-          data: JSON.stringify({ type: "pointer", shape: "pointer" }),
-        }),
-      ),
-    );
-
-    expect(canvas.style.cursor).toBe("pointer");
-
-    // A redialled host starts again from the arrow, and says nothing until that changes.
-    act(() => FakeSocket.opened[0].onopen?.());
-    expect(canvas.style.cursor).toBe("");
   });
 
   it("settles lapsed at once, never redialling, when the link ran out on a waiting step", () => {
@@ -185,7 +180,7 @@ describe("useLiveBrowser", () => {
     expect(result.current.status).toBe("lapsed");
   });
 
-  it("turns the agent's pointer into page fractions once a frame has told it the page size", () => {
+  it("turns the agent's pointer into page fractions once a picture has told it the page size", async () => {
     const { result } = renderHook(() =>
       useLiveBrowser("wss://api/live/s1?t=a", false),
     );
@@ -198,7 +193,7 @@ describe("useLiveBrowser", () => {
       );
 
     expect(result.current.cursor).toBeNull();
-    say({ type: "frame", data: "", cssWidth: 1000, cssHeight: 500 });
+    await act(async () => socket.sendPicture(1, 1000, 500));
     say({ type: "cursor", x: 250, y: 100, clicks: 2, pressed: true });
 
     expect(result.current.cursor).toEqual({ x: 0.25, y: 0.2 });
@@ -272,7 +267,13 @@ describe("useLiveBrowser", () => {
       socket.send.mock.calls
         .map(([raw]) => JSON.parse(raw as string))
         .filter((message) => message.type === "viewport");
-    const size = { type: "viewport", width: 390, height: 700, scale: 2.625 };
+    const size = {
+      type: "viewport",
+      width: 390,
+      height: 700,
+      scale: 2.625,
+      touch: false,
+    };
 
     open(FakeSocket.opened[0]);
     act(() => result.current.fitTo(390, 700));
@@ -284,85 +285,54 @@ describe("useLiveBrowser", () => {
     expect(sizes(FakeSocket.opened[1])).toEqual([size]);
   });
 
-  describe("telling the host what it drew", () => {
-    // jsdom decodes no pictures: the test says when each one loads or fails.
-    let picture: { onload: (() => void) | null; onerror: (() => void) | null };
+  it("shows a page larger than the host draws one scaled up, just as sharp", () => {
+    vi.stubGlobal("devicePixelRatio", 1);
+    const { result } = renderHook(() => useLiveBrowser("wss://api/1", true));
+    const [socket] = FakeSocket.opened;
+    socket.readyState = 1;
 
-    beforeEach(() => {
-      vi.stubGlobal(
-        "Image",
-        class {
-          onload: (() => void) | null = null;
-          onerror: (() => void) | null = null;
-          src = "";
-          naturalWidth = 390;
-          naturalHeight = 700;
-          constructor() {
-            picture = this;
-          }
-        },
-      );
+    act(() => result.current.fitTo(2400, 1200));
+
+    expect(JSON.parse(socket.send.mock.calls[0][0] as string)).toMatchObject({
+      width: 1600,
+      height: 800,
+      scale: 1.5,
     });
+  });
 
+  describe("telling the host what it drew", () => {
     function connected() {
       renderHook(() => useLiveBrowser("wss://api/live/s1?t=a", false));
-      const socket = FakeSocket.opened[0];
+      const [socket] = FakeSocket.opened;
       socket.readyState = 1;
       act(() => socket.onopen?.());
-      const frame = (seq?: number) =>
-        act(() =>
-          socket.onmessage?.({
-            data: JSON.stringify({ type: "frame", data: "", seq }),
-          } as MessageEvent<string>),
-        );
-      const drawn = () =>
-        socket.send.mock.calls
-          .map(([raw]) => JSON.parse(raw as string))
-          .filter((message) => message.type === "drawn")
-          .map((message) => message.seq);
-      return { frame, drawn };
+      return socket;
     }
+    const drawn = (socket: FakeSocket) =>
+      socket.send.mock.calls
+        .map(([raw]) => JSON.parse(raw as string))
+        .filter((message) => message.type === "drawn")
+        .map((message) => message.seq);
 
-    it("asks to be paced as soon as it connects", () => {
-      expect(connected().drawn()).toEqual([0]);
+    it("asks to be paced as soon as it connects, then names each picture it drew", async () => {
+      const socket = connected();
+      expect(drawn(socket)).toEqual([0]);
+
+      await act(async () => socket.sendPicture(1));
+      await act(async () => socket.sendPicture(2));
+
+      expect(drawn(socket)).toEqual([0, 1, 2]);
     });
 
-    it("names a frame only once its picture is on screen", () => {
-      const { frame, drawn } = connected();
+    it("moves past a picture that cannot be decoded, or the page would stall", async () => {
+      const socket = connected();
+      vi.stubGlobal("createImageBitmap", async () => {
+        throw new Error("not a picture");
+      });
 
-      frame(1);
-      expect(drawn()).toEqual([0]);
-      act(() => picture.onload?.());
+      await act(async () => socket.sendPicture(1));
 
-      expect(drawn()).toEqual([0, 1]);
-    });
-
-    it("names the newest frame when one replaced another before it drew", () => {
-      const { frame, drawn } = connected();
-
-      frame(1);
-      frame(2);
-      act(() => picture.onload?.());
-
-      expect(drawn()).toEqual([0, 2]);
-    });
-
-    it("moves past a picture that cannot be decoded, or the stream would stall", () => {
-      const { frame, drawn } = connected();
-
-      frame(1);
-      act(() => picture.onerror?.());
-
-      expect(drawn()).toEqual([0, 1]);
-    });
-
-    it("answers nothing to a host that does not number its frames", () => {
-      const { frame, drawn } = connected();
-
-      frame();
-      act(() => picture.onload?.());
-
-      expect(drawn()).toEqual([0]);
+      expect(drawn(socket)).toEqual([0, 1]);
     });
   });
 });

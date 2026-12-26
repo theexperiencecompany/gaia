@@ -21,6 +21,7 @@ import {
   LiveControl,
   type LiveControlState,
 } from "@/features/browser/components/LiveControl";
+import { LIVE_PAGE_SIZE } from "@/features/browser/constants";
 import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
 import { useStopStream } from "@/features/chat/hooks/useStopStream";
@@ -105,6 +106,11 @@ export function BrowserLivePanel({
   const interactive = pendingHandoff?.mode === HANDOFF_TAKE_OVER;
   const { socketUrl, pageUrl, renew } = useLiveView(ended ? null : sessionId);
   const live = useLiveBrowser(socketUrl, interactive, renew);
+  // At its own size, as sharp as this screen: the panel is too narrow to lay a desktop page out to.
+  const { fitTo } = live;
+  useEffect(() => {
+    if (interactive) fitTo(LIVE_PAGE_SIZE.width, LIVE_PAGE_SIZE.height);
+  }, [interactive, fitTo]);
   const stop = useStopStream();
   const control = panelControl(phase, currentTask, pendingHandoff, stop);
 

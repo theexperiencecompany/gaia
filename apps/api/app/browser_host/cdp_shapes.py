@@ -39,6 +39,31 @@ class Evaluation(CdpModel):
     exception_details: ExceptionDetails | None = None
 
 
+class _Property(CdpModel):
+    name: str
+    value: RemoteObject | None = None
+
+
+class ObjectProperties(CdpModel):
+    """Runtime.getProperties' reply."""
+
+    result: list[_Property]
+
+    def element_handles(self) -> list[str]:
+        """Return the handles an array holds, in its order."""
+        return [
+            item.value.object_id
+            for item in self.result
+            if item.name.isdigit() and item.value is not None and item.value.object_id is not None
+        ]
+
+
+class RequestedNode(CdpModel):
+    """DOM.requestNode's reply."""
+
+    node_id: int
+
+
 class EvaluationReply(CdpModel):
     """A page-JavaScript command's whole reply frame; an error frame carries no result."""
 
@@ -140,6 +165,16 @@ class TargetInfo(CdpModel):
     url: str | None = None
     title: str | None = None
     opener_id: str | None = None
+
+
+class _CreatedTargetInfo(CdpModel):
+    target_info: TargetInfo
+
+
+class TargetCreatedEvent(CdpModel):
+    """Target.targetCreated, as the engine sends it."""
+
+    params: _CreatedTargetInfo
 
 
 class TargetList(CdpModel):

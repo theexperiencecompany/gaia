@@ -95,6 +95,28 @@ WATCHED = "/watched"
 WATCHED_BODY = """<style>* { margin: 0; font: 20px/40px sans-serif }
 body { height: 9000px; background: linear-gradient(white, blue) }</style>
 <a href="/form" style="display: block">A link</a><p>Some words</p>"""
+#: A page to use as one's own browser: a red header stuck on top, a link that turns green under the
+#: mouse, a menu that opens there, a name and a password. Its title says what it last took.
+USED = "/used"
+USED_BODY = """<style>* { margin: 0; font: 20px/40px sans-serif; box-sizing: border-box }
+body { height: 9000px; background: linear-gradient(white, blue) }
+header { position: fixed; top: 0; left: 0; right: 0; height: 40px; background: #f00 }
+header + a { display: block; width: 300px; margin-top: 40px; height: 40px }
+header + a:hover { background: #008000 }
+#menu { width: 300px; height: 40px } #menu div { display: none; height: 200px; background: #ff0 }
+#menu.open div { display: block; position: absolute; width: 300px }
+input { display: block; width: 300px; height: 40px }</style>
+<header></header><a href="/form">A link</a>
+<div id="menu">Menu<div>Inside</div></div>
+<input id="name" value="Ada"><input type="password" value="hidden">
+<script>
+  const say = (what) => { document.title = what };
+  addEventListener('scroll', () => say('heard ' + scrollY));
+  const menu = document.getElementById('menu');
+  menu.onmouseenter = () => { menu.className = 'open'; say('menu open') };
+  menu.onmouseleave = () => { menu.className = ''; say('menu closed') };
+  document.getElementById('name').oninput = (e) => say('name ' + e.target.value);
+</script>"""
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
@@ -289,6 +311,7 @@ class FixtureSite:
                 Route(JOIN, self._join, methods=["GET", "POST"]),
                 Route("/elsewhere", self._elsewhere),
                 Route(WATCHED, self._watched),
+                Route(USED, self._used),
                 Route("/partner-offers", self._partner_offers),
                 Route("/apply", self._apply_contact),
                 Route("/apply/2", self._apply_role),
@@ -512,6 +535,9 @@ function go() {{
 
     async def _watched(self, _request: Request) -> Response:
         return _page("Watched", WATCHED_BODY)
+
+    async def _used(self, _request: Request) -> Response:
+        return _page("Used", USED_BODY)
 
     async def _elsewhere(self, request: Request) -> Response:
         return _page(

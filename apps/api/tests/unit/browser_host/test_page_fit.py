@@ -19,11 +19,19 @@ _UNFIT = "Emulation.clearDeviceMetricsOverride"
 _SCROLLBARS = "Emulation.setScrollbarsHidden"
 _PHONE = Viewport(width=390, height=700, scale=2)
 _TABLET = Viewport(width=800, height=1000)
+_ON_PHONE_PAGE = "host on phone page"
+
+
+def _fit(mux: FakeMux) -> PageFit:
+    async def _host_session(target_id: str) -> str:
+        return f"host on {target_id}"
+
+    return PageFit(cast(Any, mux), _host_session)
 
 
 async def _held() -> tuple[PageFit, FakeMux]:
     mux = FakeMux()
-    fit = PageFit(cast(Any, mux))
+    fit = _fit(mux)
     await fit.give_to_user()
     await fit.ask("phone", "phone page", _PHONE)
     await fit.ask("tablet", "tablet page", _TABLET)
@@ -33,7 +41,7 @@ async def _held() -> tuple[PageFit, FakeMux]:
 
 async def test_a_page_is_sized_only_while_the_user_holds_the_browser() -> None:
     mux = FakeMux()
-    fit = PageFit(cast(Any, mux))
+    fit = _fit(mux)
 
     await fit.ask("phone", "phone page", _PHONE)
     assert (fit.applied("phone page"), mux.calls) == (None, [])
@@ -42,8 +50,12 @@ async def test_a_page_is_sized_only_while_the_user_holds_the_browser() -> None:
     assert fit.applied("phone page") == _PHONE
     # In this order, and never as a mobile device: GAIA's desktop identity does not change.
     assert mux.calls == [
-        (_SCROLLBARS, {"hidden": True}, "phone"),
-        (_FIT, {"width": 390, "height": 700, "deviceScaleFactor": 2, "mobile": False}, "phone"),
+        (_SCROLLBARS, {"hidden": True}, _ON_PHONE_PAGE),
+        (
+            _FIT,
+            {"width": 390, "height": 700, "deviceScaleFactor": 2, "mobile": False},
+            _ON_PHONE_PAGE,
+        ),
     ]
 
 
@@ -53,7 +65,16 @@ async def test_one_viewer_leaving_gives_back_its_own_page_and_no_other() -> None
     await fit.leave("phone", "phone page")
 
     assert (fit.applied("phone page"), fit.applied("tablet page")) == (None, _TABLET)
-    assert mux.calls == [(_UNFIT, None, "phone"), (_SCROLLBARS, {"hidden": False}, "phone")]
+    # One pixel per CSS pixel again, at whatever size is its own: the engine itself paints at twice that.
+    assert mux.calls == [
+        (_UNFIT, None, _ON_PHONE_PAGE),
+        (
+            _FIT,
+            {"width": 0, "height": 0, "deviceScaleFactor": 1, "mobile": False},
+            _ON_PHONE_PAGE,
+        ),
+        (_SCROLLBARS, {"hidden": False}, _ON_PHONE_PAGE),
+    ]
 
 
 @pytest.mark.parametrize("goes", ["leave", "forget"])
@@ -122,8 +143,8 @@ async def test_a_resize_under_way_as_gaia_takes_over_never_lands_after_it() -> N
     may_resize.set()
     await asyncio.gather(turned, taken)
 
-    sized = [method for method, _, page in mux.calls if page == "phone" and method != _SCROLLBARS]
-    assert sized == [_FIT, _UNFIT]
+    # The turned phone's size, then its page's own, and the tablet's page's own.
+    assert _sizes(mux) == [_TABLET.width, None, None]
     assert fit.applied("phone page") is None
 
 
@@ -147,14 +168,14 @@ async def test_a_page_not_given_its_size_back_is_tried_again_at_the_next_takeove
 
     await fit.give_to_agent()
 
-    assert (_UNFIT, None, "phone") in mux.calls
-    assert (_SCROLLBARS, {"hidden": False}, "phone") in mux.calls
+    assert (_UNFIT, None, _ON_PHONE_PAGE) in mux.calls
+    assert (_SCROLLBARS, {"hidden": False}, _ON_PHONE_PAGE) in mux.calls
 
 
 @pytest.mark.parametrize("fails", [_FIT, _SCROLLBARS])
 async def test_a_size_the_page_refused_is_asked_for_again_at_the_next_handoff(fails: str) -> None:
     mux = FakeMux()
-    fit = PageFit(cast(Any, mux))
+    fit = _fit(mux)
     await fit.ask("phone", "page", _PHONE)
     answer = mux.send_raw
 
@@ -173,7 +194,7 @@ async def test_a_size_the_page_refused_is_asked_for_again_at_the_next_handoff(fa
     await fit.give_to_user()
 
     # Once it is taken, it is not asked for again.
-    assert _sizes(mux) == [(_PHONE.width, "phone")]
+    assert _sizes(mux) == [_PHONE.width]
 
 
 async def test_a_page_that_closes_as_it_is_given_its_size_back_ends_quietly() -> None:
@@ -193,7 +214,7 @@ async def test_a_page_that_closes_as_it_is_given_its_size_back_ends_quietly() ->
 async def _shared() -> tuple[PageFit, FakeMux]:
     """Return one page a phone and a tablet both watch, the tablet having opened it last."""
     mux = FakeMux()
-    fit = PageFit(cast(Any, mux))
+    fit = _fit(mux)
     await fit.give_to_user()
     await fit.ask("phone", "page", _PHONE)
     await fit.ask("tablet", "page", _TABLET)
@@ -201,12 +222,12 @@ async def _shared() -> tuple[PageFit, FakeMux]:
     return fit, mux
 
 
-def _sizes(mux: FakeMux) -> list[tuple[int | None, str | None]]:
-    """Return each width the page was given, None for its own, and the session that gave it."""
+def _sizes(mux: FakeMux) -> list[int | None]:
+    """Return each width the page was given, None for its own."""
     return [
-        (params["width"] if params else None, session)
-        for method, params, session in mux.calls
-        if method in (_FIT, _UNFIT)
+        params["width"] if params else None
+        for method, params, _ in mux.calls
+        if method == _UNFIT or (method == _FIT and params and params["width"])
     ]
 
 
@@ -220,8 +241,9 @@ async def test_a_page_two_screens_show_has_the_size_of_the_one_using_it() -> Non
     await fit.used_by("phone", "page")
     assert fit.applied("page") == _PHONE
 
-    # Through the session that already holds it, and once: two overrides of one page undo each other.
-    assert _sizes(mux) == [(_PHONE.width, "phone")]
+    # Once, and through no viewer's session: two sessions' overrides of one page undo each other.
+    assert _sizes(mux) == [_PHONE.width]
+    assert {session for _, _, session in mux.calls} == {"host on page"}
 
 
 async def test_a_laptop_using_the_page_gives_it_its_own_size_until_the_phone_is_used_again() -> (
@@ -234,7 +256,7 @@ async def test_a_laptop_using_the_page_gives_it_its_own_size_until_the_phone_is_
     await fit.used_by("phone", "page")
     assert fit.applied("page") == _PHONE
 
-    assert _sizes(mux) == [(None, "phone"), (_PHONE.width, "phone")]
+    assert _sizes(mux) == [None, _PHONE.width]
 
 
 async def test_the_page_takes_the_size_of_whoever_still_watches_once_its_user_leaves() -> None:
@@ -242,8 +264,6 @@ async def test_the_page_takes_the_size_of_whoever_still_watches_once_its_user_le
 
     await fit.leave("phone", "page")
     assert fit.applied("page") == _TABLET
-    # The session holding the size ends, so it is undone there and given again through the other.
-    assert _sizes(mux) == [(None, "phone"), (_TABLET.width, "tablet")]
 
     await fit.leave("tablet", "page")
     assert fit.applied("page") is None

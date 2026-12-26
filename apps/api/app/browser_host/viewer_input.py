@@ -29,7 +29,7 @@ class _CdpMessage(BaseModel):
         """Return the event's CDP params: its kind, and only the fields the viewer gave."""
         params = cast(
             "dict[str, object]",
-            self.model_dump(by_alias=True, exclude_unset=True, exclude={"event"}),
+            self.model_dump(by_alias=True, exclude_unset=True, exclude={"event", "type", "move"}),
         )
         params["type"] = self.event
         return params
@@ -39,6 +39,8 @@ class MouseMessage(_CdpMessage):
     """A pointer's move, press or release, or a wheel's turn, at a point on the page."""
 
     type: Literal["mouse"]
+    #: Counts the viewer's moves, to be told once the page has taken one.
+    move: int | None = None
     event: Literal["mouseMoved", "mousePressed", "mouseReleased", "mouseWheel"]
     x: float
     y: float
@@ -74,6 +76,10 @@ class TextMessage(BaseModel):
     text: str
     replace: bool = False
     paste: bool = False
+    #: The field it was typed in, as the viewer was told of it; None for wherever the page's caret is.
+    field: int | None = None
+    #: The field's text after an edit in its middle, never offered to the page as a paste.
+    edited: bool = False
 
 
 class PickMessage(BaseModel):
@@ -94,9 +100,17 @@ class AnswerMessage(BaseModel):
 
 
 class ViewportMessage(Viewport):
-    """The size a phone or tablet shows the page at."""
+    """The size a viewer shows the page at, and whether a finger drives it."""
 
     type: Literal["viewport"]
+    touch: bool = False
+
+
+class ScrollMessage(BaseModel):
+    """How far down the page the viewer scrolled, on their own screen."""
+
+    type: Literal["scroll"]
+    y: int
 
 
 class DrawnMessage(BaseModel):
@@ -108,8 +122,12 @@ class DrawnMessage(BaseModel):
 
 #: What the page has to take, in the order it was given.
 ViewerInput = MouseMessage | KeyMessage | TextMessage | PickMessage | ViewportMessage
-ViewerMessage = Annotated[ViewerInput | DrawnMessage | AnswerMessage, Field(discriminator="type")]
-VIEWER_MESSAGE: TypeAdapter[ViewerInput | DrawnMessage | AnswerMessage] = TypeAdapter(ViewerMessage)
+ViewerMessage = Annotated[
+    ViewerInput | ScrollMessage | DrawnMessage | AnswerMessage, Field(discriminator="type")
+]
+VIEWER_MESSAGE: TypeAdapter[ViewerInput | ScrollMessage | DrawnMessage | AnswerMessage] = (
+    TypeAdapter(ViewerMessage)
+)
 
 
 #: CDP's bitmask of held buttons: the middle one, and the left that stands in for it.
@@ -131,8 +149,13 @@ def without_engine_paste(message: ViewerInput) -> ViewerInput | None:
     return message
 
 
-def _as_one(earlier: ViewerInput | None, later: ViewerInput) -> ViewerInput | None:
+def _as_one(
+    earlier: ViewerInput | ScrollMessage | None, later: ViewerInput | ScrollMessage
+) -> ViewerInput | ScrollMessage | None:
     """Return the one step two consecutive movements amount to; None when they must stay two."""
+    if isinstance(earlier, ScrollMessage) and isinstance(later, ScrollMessage):
+        # Each says how far down the user is, not how far they went.
+        return later
     if not isinstance(earlier, MouseMessage) or not isinstance(later, MouseMessage):
         return None
     if (earlier.event, earlier.buttons, earlier.modifiers) != (
@@ -158,7 +181,7 @@ class PendingInput:
 
     def __init__(self) -> None:
         #: None once the viewer has left: what it did before it left comes first.
-        self._steps: deque[ViewerInput | None] = deque()
+        self._steps: deque[ViewerInput | ScrollMessage | None] = deque()
         self._added = asyncio.Event()
         #: The viewer has gone; nothing is added after.
         self.left = False
@@ -166,7 +189,7 @@ class PendingInput:
     def __len__(self) -> int:
         return len(self._steps)
 
-    def add(self, message: ViewerInput) -> None:
+    def add(self, message: ViewerInput | ScrollMessage) -> None:
         """Hold one message, joined to the last one held when both are the same movement."""
         joined = _as_one(self._steps[-1], message) if self._steps else None
         if joined is None:
@@ -181,7 +204,7 @@ class PendingInput:
         self._steps.append(None)
         self._added.set()
 
-    async def take(self) -> ViewerInput | None:
+    async def take(self) -> ViewerInput | ScrollMessage | None:
         """Return the oldest step once there is one, joined to nothing after; None once the viewer has left."""
         while not self._steps:
             self._added.clear()

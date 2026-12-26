@@ -2,9 +2,10 @@
 
 import { Spinner } from "@heroui/react";
 import dynamic from "next/dynamic";
-import { memo } from "react";
+import { createPortal } from "react-dom";
 import { AgentCursor } from "@/features/browser/components/AgentCursor";
 import { PageControls } from "@/features/browser/components/PageControls";
+import { PageLoading } from "@/features/browser/components/PageLoading";
 import { PressRing } from "@/features/browser/components/PressRing";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 
@@ -17,8 +18,9 @@ const PageQuestionDialog = dynamic(() =>
 interface LiveScreenProps {
   live: Pick<
     LiveBrowser,
-    | "canvasRef"
-    | "keyboardRef"
+    | "stageRef"
+    | "controlsLayer"
+    | "loading"
     | "status"
     | "cursor"
     | "press"
@@ -38,34 +40,31 @@ const WAITING_ON = {
 } as const;
 
 /**
- * The live browser's screen: the canvas `useLiveBrowser` draws onto and, until
- * the stream is live, what it is waiting on. Every surface (chat card, side
+ * The live browser's screen: the page `useLiveBrowser` shows and, until the
+ * stream is live, what it is waiting on. Every surface (chat card, side
  * panel, the bot user's live page) renders the screen through this.
  */
 export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
   return (
     <>
-      {/* h-auto keeps the element at the frame's own aspect ratio (the canvas
-          width/height attributes) — a forced CSS aspect stretches the image. Never
-          wider than the page either: a small sign-in popup is shown at its size. */}
-      <div className="relative mx-auto w-fit max-w-full">
-        <canvas
-          ref={live.canvasRef}
-          width={1280}
-          height={800}
-          tabIndex={interactive ? 0 : -1}
-          className={`block h-auto max-w-full outline-none ${
-            interactive ? "cursor-default touch-none" : "pointer-events-none"
-          }`}
-        />
-        {interactive && live.status === "live" && (
-          <>
-            <KeyboardInput inputRef={live.keyboardRef} />
-            <PageControls controls={live.controls} pick={live.pick} />
-          </>
-        )}
-        <PressRing press={live.press} />
-        {!interactive && <AgentCursor cursor={live.cursor} />}
+      {/* The page goes in this place at its own shape, never wider than what is around it.
+          Until its first picture the place has GAIA's page's shape. */}
+      <div>
+        <div
+          ref={live.stageRef}
+          className="relative mx-auto aspect-[8/5] overflow-hidden"
+        >
+          {interactive &&
+            live.status === "live" &&
+            live.controlsLayer &&
+            createPortal(
+              <PageControls controls={live.controls} pick={live.pick} />,
+              live.controlsLayer,
+            )}
+          <PageLoading on={interactive && live.loading} />
+          <PressRing press={live.press} />
+          {!interactive && <AgentCursor cursor={live.cursor} />}
+        </div>
       </div>
       {interactive && live.question && (
         <PageQuestionDialog
@@ -85,27 +84,3 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
     </>
   );
 }
-
-/**
- * The input a phone's keyboard types into: never seen, only focused, so it is raw, without
- * HeroUI's visible chrome. useLiveKeyboard owns its type and place, and React puts an
- * input's type back on every render, so this one renders once.
- */
-const KeyboardInput = memo(function KeyboardInput({
-  inputRef,
-}: Readonly<{ inputRef: LiveBrowser["keyboardRef"] }>) {
-  return (
-    <input
-      ref={inputRef}
-      type="text"
-      autoComplete="off"
-      autoCapitalize="off"
-      autoCorrect="off"
-      spellCheck={false}
-      tabIndex={-1}
-      aria-label="Type into the live browser"
-      // 16px stops iOS zooming on focus.
-      className="pointer-events-none absolute top-0 left-0 size-px text-base opacity-0"
-    />
-  );
-});

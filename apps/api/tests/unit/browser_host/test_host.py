@@ -110,6 +110,26 @@ async def test_a_saved_login_is_seeded_into_its_context_and_its_page(engine: Fak
 
 
 @pytest.mark.unit
+async def test_every_page_of_a_session_is_drawn_at_one_pixel_per_css_pixel(
+    engine: FakeEngine,
+) -> None:
+    """The engine paints for the sharpest viewer: left at that, each page GAIA works on costs four times the memory."""
+    host = make_host(mux=engine)
+    session = await host.create_context(None)
+    popup = engine.open_page(session.context_id, url="https://shop.example/popup")
+    stranger = engine.open_page("", url="https://shop.example/")
+
+    for target_id, context_id in ((popup, session.context_id), (stranger, "")):
+        info = {"targetId": target_id, "type": "page", "browserContextId": context_id}
+        engine.emit({"method": "Target.targetCreated", "params": {"targetInfo": info}})
+    await asyncio.sleep(0.01)
+
+    for page in (session.target_id, popup):
+        assert engine.pages[page]["metrics"]["deviceScaleFactor"] == 1
+    assert "metrics" not in engine.pages[stranger]
+
+
+@pytest.mark.unit
 async def test_a_login_survives_the_round_trip_through_a_session(engine: FakeEngine) -> None:
     host = make_host(mux=engine)
     session = await host.create_context(_LOGIN)

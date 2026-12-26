@@ -12,6 +12,7 @@ from app.browser_host.viewer_input import (
     DrawnMessage,
     MouseMessage,
     PendingInput,
+    ScrollMessage,
     ViewerInput,
     without_engine_paste,
 )
@@ -21,7 +22,7 @@ pytestmark = pytest.mark.unit
 
 def _input(**message: Any) -> ViewerInput:
     read = VIEWER_MESSAGE.validate_python(message)
-    assert not isinstance(read, DrawnMessage | AnswerMessage)
+    assert not isinstance(read, DrawnMessage | AnswerMessage | ScrollMessage)
     return read
 
 
@@ -35,7 +36,9 @@ def _move(x: int, **fields: Any) -> ViewerInput:
     return _input(type="mouse", event="mouseMoved", x=x, y=2, **fields)
 
 
-async def _taken(*messages: ViewerInput) -> list[ViewerInput | None]:
+async def _taken(
+    *messages: ViewerInput | ScrollMessage,
+) -> list[ViewerInput | ScrollMessage | None]:
     pending = PendingInput()
     for message in messages:
         pending.add(message)
@@ -52,6 +55,13 @@ async def test_wheels_one_way_then_the_other_with_a_key_held_are_one() -> None:
     across = _input(type="mouse", event="mouseWheel", x=1, y=2, deltaX=3, modifiers=2)
 
     assert await _taken(across, _wheel(5, modifiers=2)) == [_wheel(5, deltaX=3, modifiers=2)]
+
+
+async def test_a_run_of_scrolls_is_the_last_place_and_keeps_its_turn_among_presses() -> None:
+    first, second, third = (ScrollMessage(type="scroll", y=y) for y in (10, 90, 200))
+    press = _input(type="mouse", event="mousePressed", x=1, y=2)
+
+    assert await _taken(first, second, press, third) == [second, press, third]
 
 
 async def test_a_run_of_moves_is_the_last_one() -> None:

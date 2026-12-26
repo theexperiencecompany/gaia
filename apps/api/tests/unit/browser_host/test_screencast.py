@@ -7,22 +7,24 @@ reduced to the one thing the view asks of it, which page to stream.
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import json
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call
 
 from fastapi import WebSocketDisconnect
+from PIL import Image
 import pytest
 from starlette.websockets import WebSocketState
 
 from app.browser_host import (
     live_pace,
+    live_screen,
     live_stream,
     native_controls,
-    pointer_shape,
+    page_view,
     screencast,
-    typing_fields,
-    viewer_notices,
 )
 from app.browser_host.cdp_mux import CdpCommandError, CdpConnectionClosed, CDPTimeoutError
 from app.browser_host.cdp_shapes import TargetInfo
@@ -32,8 +34,6 @@ from app.browser_host.viewer_input import PendingInput, TextMessage
 from app.constants.browser import (
     BROWSER_FIT_MAX_PX,
     BROWSER_FIT_MIN_PX,
-    BROWSER_VIEWPORT_HEIGHT,
-    BROWSER_VIEWPORT_WIDTH,
 )
 from shared.py.wide_events import log
 from tests._harness.loop_clock import LoopClock
@@ -50,12 +50,38 @@ def _pictures_back_to_back(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(live_pace, "_PICTURE_SECONDS", 0)
 
 
+@pytest.fixture(autouse=True)
+def _work_done_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read pictures where they come instead of on a thread, so a test's few turns of the loop are enough."""
+
+    async def _here(work: Any, *args: Any) -> Any:
+        return work(*args)
+
+    monkeypatch.setattr(live_screen.asyncio, "to_thread", _here)
+
+
+_PICTURES: dict[bytes, str] = {}
+
+
+def _picture(name: str) -> str:
+    """Return a picture of its own for a name, unlike any other all over, as the engine pushes it."""
+    colour = (len(_PICTURES) * 47) % 200
+    image = (
+        Image.linear_gradient("L").resize((800, 600)).point([(v // 4 + colour) for v in range(256)])
+    )
+    out = io.BytesIO()
+    image.save(out, "JPEG")
+    _PICTURES[out.getvalue()] = name
+    return base64.b64encode(out.getvalue()).decode()
+
+
 class _Viewer:
-    """The viewer's socket: what it sends in, and every frame the view sent out."""
+    """The viewer's socket: what it sends in, and what the view sent out, each picture by its name."""
 
     def __init__(self) -> None:
         self.inbound: asyncio.Queue[str | None] = asyncio.Queue()
         self.sent: list[dict[str, Any]] = []
+        self.tab: dict[str, Any] = {}
         self.got_frame = asyncio.Event()
         self.client_state = WebSocketState.CONNECTED
         self.application_state = WebSocketState.CONNECTED
@@ -72,7 +98,15 @@ class _Viewer:
         return raw
 
     async def send_text(self, raw: str) -> None:
-        self.sent.append(json.loads(raw))
+        said = json.loads(raw)
+        if said["type"] == "tab":
+            self.tab = said
+        else:
+            self.sent.append(said)
+
+    async def send_bytes(self, raw: bytes) -> None:
+        body = 4 + int.from_bytes(raw[:4], "big")
+        self.sent.append({**json.loads(raw[4:body]), "data": _PICTURES[raw[body:]]})
         self.got_frame.set()
 
     def say(self, **message: Any) -> None:
@@ -124,8 +158,7 @@ def _mux() -> FakeMux:
             },
         }
     )
-    for places in (typing_fields._TYPING_FIELDS_SCRIPT, native_controls._READ_SCRIPT):
-        mux.evaluations[places] = {"result": {"value": []}}
+    mux.evaluations[native_controls._READ_SCRIPT] = {"result": {"value": []}}
     # Nothing on the page has focus.
     mux.evaluations[FOCUSED_ELEMENT_SCRIPT] = {"result": {"value": None}}
     return mux
@@ -162,15 +195,19 @@ class _Run:
     def page_session(self) -> str:
         return self.streams[-1]
 
+    def host_session(self, target_id: str = "t1") -> str:
+        """Return the host's own session on a page, which sizes it and hears its questions."""
+        return self.session.questions._watching[target_id]
+
     def frame(self, data: str, session: str | None = None) -> None:
         self.mux.emit(
             {
                 "method": "Page.screencastFrame",
                 "sessionId": session or self.page_session,
                 "params": {
-                    "data": data,
+                    "data": _picture(data),
                     "sessionId": 7,
-                    "metadata": {"deviceWidth": 800, "deviceHeight": 600},
+                    "metadata": {"deviceWidth": 800, "deviceHeight": 600, "timestamp": 1},
                 },
             }
         )
@@ -196,22 +233,25 @@ async def test_its_own_pages_frames_reach_the_viewer_with_the_tab_and_its_css_si
 
     assert run.viewer.sent == [
         {
-            "type": "frame",
+            "type": "picture",
             "seq": 1,
+            "y": 0,
+            "width": 800,
+            "height": 600,
             "data": "<jpeg>",
-            "format": "jpeg",
-            "url": "https://example.com/",
-            "title": "Ex",
-            "favicon": _FAVICON,
-            "cssWidth": 800,
-            "cssHeight": 600,
         }
     ]
+    assert run.viewer.tab == {
+        "type": "tab",
+        "url": "https://example.com/",
+        "title": "Ex",
+        "favicon": _FAVICON,
+    }
     assert run.mux.params_for("Page.startScreencast")[0] == {
         "format": "jpeg",
-        "quality": 72,
-        "maxWidth": BROWSER_VIEWPORT_WIDTH,
-        "maxHeight": BROWSER_VIEWPORT_HEIGHT,
+        "quality": 74,
+        "maxWidth": 3200,
+        "maxHeight": 3200,
     }
 
 
@@ -221,10 +261,10 @@ async def test_every_frame_is_acked_even_when_the_viewer_is_behind(
     run = _Run()
     stuck = asyncio.Event()
 
-    async def _behind(_raw: str) -> None:
+    async def _behind(_raw: bytes) -> None:
         await stuck.wait()
 
-    monkeypatch.setattr(run.viewer, "send_text", _behind)
+    monkeypatch.setattr(run.viewer, "send_bytes", _behind)
     await run.start()
 
     for index in range(5):
@@ -256,6 +296,8 @@ async def test_a_main_frame_navigation_names_the_new_page_and_a_subframes_does_n
     run.frame("<subframe>")
     await asyncio.wait_for(run.viewer.got_frame.wait(), 1.0)
     run.viewer.got_frame.clear()
+    await _settle()
+    assert run.viewer.tab["url"] == "https://example.com/"
     run.mux.emit(
         {
             "method": "Page.frameNavigated",
@@ -268,10 +310,9 @@ async def test_a_main_frame_navigation_names_the_new_page_and_a_subframes_does_n
     run.viewer.leave()
     await run.finish()
 
-    assert [frame["url"] for frame in run.viewer.sent] == [
-        "https://example.com/",
-        "https://example.com/next",
-    ]
+    assert run.viewer.tab["url"] == "https://example.com/next"
+    # The viewer keeps the last page up until the next one draws.
+    assert [m["type"] for m in run.viewer.sent] == ["picture", "document", "picture"]
 
 
 @pytest.mark.regression
@@ -296,7 +337,7 @@ async def test_the_first_frame_after_a_navigation_names_the_new_page_before_the_
     run.viewer.leave()
     await run.finish()
 
-    assert run.viewer.sent[0]["url"] == "https://example.com/secure"
+    assert run.viewer.tab["url"] == "https://example.com/secure"
 
 
 @pytest.mark.regression
@@ -327,7 +368,7 @@ async def test_the_tab_names_the_page_on_screen_while_the_engines_record_of_it_l
     run.viewer.leave()
     await run.finish()
 
-    assert (run.viewer.sent[0]["url"], run.viewer.sent[0]["title"]) == (
+    assert (run.viewer.tab["url"], run.viewer.tab["title"]) == (
         "https://example.com/secure",
         "Secure",
     )
@@ -381,7 +422,7 @@ async def test_a_tab_read_begun_before_a_navigation_never_overwrites_the_new_pag
     run.viewer.leave()
     await run.finish()
 
-    assert (run.viewer.sent[0]["url"], run.viewer.sent[0]["title"]) == (
+    assert (run.viewer.tab["url"], run.viewer.tab["title"]) == (
         "https://example.com/new",
         "Ex",
     )
@@ -415,7 +456,7 @@ async def test_a_page_restored_from_the_back_forward_cache_is_reread_without_a_d
     run.viewer.leave()
     await run.finish()
 
-    assert (run.viewer.sent[0]["url"], run.viewer.sent[0]["title"]) == (
+    assert (run.viewer.tab["url"], run.viewer.tab["title"]) == (
         "https://example.com/back",
         "Back",
     )
@@ -433,7 +474,7 @@ async def test_a_navigation_that_names_no_address_keeps_the_last_one_until_the_t
     run.viewer.leave()
     await run.finish()
 
-    assert run.viewer.sent[0]["url"] == "https://example.com/"
+    assert run.viewer.tab["url"] == "https://example.com/"
 
 
 async def test_the_viewers_input_drives_the_page_it_sees() -> None:
@@ -464,9 +505,9 @@ async def test_the_viewers_input_drives_the_page_it_sees() -> None:
     assert ("Input.insertText", {"text": "hello wörld"}, session) in run.mux.calls
     assert run.mux.params_for("Page.startScreencast")[-1] == {
         "format": "jpeg",
-        "quality": 72,
-        "maxWidth": BROWSER_VIEWPORT_WIDTH,
-        "maxHeight": 900,
+        "quality": 74,
+        "maxWidth": 3200,
+        "maxHeight": 3200,
     }
 
 
@@ -595,7 +636,7 @@ async def test_a_page_whose_read_names_nothing_streams_without_a_tab() -> None:
     run.viewer.leave()
     await run.finish()
 
-    sent = run.viewer.sent[0]
+    sent = run.viewer.tab
     assert (sent["url"], sent["title"], sent["favicon"]) == (None, None, None)
 
 
@@ -625,7 +666,7 @@ async def test_a_tab_read_that_fails_is_warned_about_and_the_last_tab_kept(
     run.viewer.leave()
     await run.finish()
 
-    sent = run.viewer.sent[0]
+    sent = run.viewer.tab
     assert (sent["url"], sent["title"], sent["favicon"]) == ("https://example.com/", "Ex", _FAVICON)
     assert warning.call_args.kwargs == {"error_type": "CdpCommandError"}
     assert "Could not read the live page's tab" in warning.call_args.args[0]
@@ -666,9 +707,9 @@ async def test_everything_the_view_does_to_its_page_rides_its_own_page_session()
     ) in run.mux.calls
     assert run.mux.params_for("Page.startScreencast")[-1] == {
         "format": "jpeg",
-        "quality": 72,
-        "maxWidth": BROWSER_VIEWPORT_WIDTH,
-        "maxHeight": BROWSER_VIEWPORT_HEIGHT,
+        "quality": 74,
+        "maxWidth": 3200,
+        "maxHeight": 3200,
     }
 
 
@@ -779,27 +820,6 @@ async def test_the_view_shows_where_the_agent_points_and_clicks() -> None:
     await run.finish()
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("on_a_phone", [False, True])
-async def test_only_a_laptops_mouse_is_sent_the_shape_it_takes_where_it_is(
-    on_a_phone: bool,
-) -> None:
-    run = _Run()
-    over_a_link = f"{pointer_shape._SHAPE_SCRIPT}(2.0, 3.0)"
-    run.mux.evaluations[over_a_link] = {"result": {"value": "pointer"}}
-    await run.start()
-    if on_a_phone:
-        run.viewer.say(type="viewport", width=390, height=700)
-
-    run.viewer.say(type="mouse", event="mouseMoved", x=2, y=3)
-    await _settle()
-
-    shapes = [m["shape"] for m in run.viewer.sent if m["type"] == "pointer"]
-    assert shapes == ([] if on_a_phone else ["pointer"])
-    run.viewer.leave()
-    await run.finish()
-
-
 async def test_a_move_to_the_same_point_is_sent_again_so_the_idle_cursor_returns() -> None:
     run = _Run()
     await run.start()
@@ -882,17 +902,9 @@ async def test_a_tab_change_does_not_send_a_delivered_press_again() -> None:
 
 
 _PHONE = {"width": 390, "height": 700, "deviceScaleFactor": 1, "mobile": False}
+_OWN_SIZE = {"width": 0, "height": 0, "deviceScaleFactor": 1.0, "mobile": False}
 _FIT = "Emulation.setDeviceMetricsOverride"
 _UNFIT = "Emulation.clearDeviceMetricsOverride"
-_EMAIL = {
-    "x": 20,
-    "y": 100,
-    "width": 300,
-    "height": 40,
-    "type": "email",
-    "inputmode": "",
-    "autocomplete": "username",
-}
 
 
 async def test_a_phones_size_is_applied_only_once_the_user_holds_the_browser() -> None:
@@ -904,7 +916,7 @@ async def test_a_phones_size_is_applied_only_once_the_user_holds_the_browser() -
 
     await run.session.fit.give_to_user()
 
-    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    assert (_FIT, _PHONE, run.host_session()) in run.mux.calls
     run.viewer.leave()
     await run.finish()
 
@@ -919,15 +931,16 @@ async def test_gaia_taking_the_browser_back_undoes_the_phones_size_while_the_pho
     await _settle()
 
     await run.session.fit.give_to_agent()
-    assert run.mux.calls[-2:] == [
-        (_UNFIT, None, run.page_session),
-        ("Emulation.setScrollbarsHidden", {"hidden": False}, run.page_session),
+    assert run.mux.calls[-3:] == [
+        (_UNFIT, None, run.host_session()),
+        (_FIT, _OWN_SIZE, run.host_session()),
+        ("Emulation.setScrollbarsHidden", {"hidden": False}, run.host_session()),
     ]
 
     # The phone turning on its side must not resize the page GAIA is now clicking on.
     run.viewer.say(type="viewport", width=700, height=390)
     await _settle()
-    assert run.mux.methods.count(_FIT) == 1
+    assert run.mux.calls[-1][:2] == ("Emulation.setScrollbarsHidden", {"hidden": False})
     run.viewer.leave()
     await run.finish()
 
@@ -958,25 +971,7 @@ async def test_the_page_the_phone_follows_to_takes_its_size_too() -> None:
     await run.attached(2)
     await _settle()
 
-    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
-    run.viewer.leave()
-    await run.finish()
-
-
-async def test_a_phone_is_told_where_the_page_takes_typing_and_a_desktop_is_not() -> None:
-    run = _Run()
-    run.mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {"result": {"value": [_EMAIL]}}
-    await run.start()
-    run.frame("<jpeg>")
-    await _settle()
-    assert [m for m in run.viewer.sent if m["type"] == "fields"] == []
-
-    run.viewer.say(type="viewport", width=390, height=700)
-    await _settle()
-
-    assert [m for m in run.viewer.sent if m["type"] == "fields"] == [
-        {"type": "fields", "fields": [_EMAIL]}
-    ]
+    assert (_FIT, _PHONE, run.host_session("t2")) in run.mux.calls
     run.viewer.leave()
     await run.finish()
 
@@ -1010,18 +1005,8 @@ async def test_a_screen_no_page_can_be_laid_out_at_is_held_to_the_hosts_bounds()
     await run.finish()
 
 
-async def test_a_page_whose_script_breaks_the_field_read_offers_no_fields() -> None:
-    mux = _mux()
-    mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {
-        "result": {},
-        "exceptionDetails": {"text": "Uncaught"},
-    }
-
-    assert await typing_fields.read_typing_fields(cast(Any, mux), "s1") == []
-
-
 def _frames(run: _Run) -> list[str]:
-    return [message["data"] for message in run.viewer.sent if message["type"] == "frame"]
+    return [message["data"] for message in run.viewer.sent if message["type"] == "picture"]
 
 
 @pytest.mark.regression
@@ -1030,13 +1015,13 @@ async def test_a_viewer_that_fell_behind_is_sent_the_newest_picture_next(
 ) -> None:
     run = _Run()
     caught_up = asyncio.Event()
-    send = run.viewer.send_text
+    send = run.viewer.send_bytes
 
-    async def _slow(raw: str) -> None:
+    async def _slow(raw: bytes) -> None:
         await caught_up.wait()
         await send(raw)
 
-    monkeypatch.setattr(run.viewer, "send_text", _slow)
+    monkeypatch.setattr(run.viewer, "send_bytes", _slow)
     await run.start()
     run.viewer.say(type="drawn", seq=0)
     await _settle()
@@ -1098,12 +1083,16 @@ async def test_a_web_page_that_never_says_what_it_drew_is_soon_streamed_every_pi
     run.frame("early")
     await _settle()
 
+    run.frame("waits")
+    await _settle()
+    assert _frames(run) == ["early"]
     clock.move(live_pace._FIRST_WORD_SECONDS)
+    await _settle()
     for index in range(6):
         run.frame(f"f{index}")
         await _settle()
 
-    assert _frames(run)[1:] == [f"f{index}" for index in range(6)]
+    assert _frames(run)[1:] == ["waits", *(f"f{index}" for index in range(6))]
     run.viewer.leave()
     await run.finish()
 
@@ -1193,21 +1182,6 @@ async def test_a_picture_is_paced_even_while_the_page_is_slow_to_take_input(
 
 
 @pytest.mark.regression
-async def test_a_new_screen_size_stops_the_running_screencast_before_starting_one() -> None:
-    """Chrome 159 refuses to start a screencast that is running, which ended every phone's view."""
-    run = _Run()
-    await run.start()
-
-    run.viewer.say(type="viewport", width=390, height=700)
-    await _settle()
-
-    casts = [m for m in run.mux.methods if m in ("Page.startScreencast", "Page.stopScreencast")]
-    assert casts == ["Page.startScreencast", "Page.stopScreencast", "Page.startScreencast"]
-    run.viewer.leave()
-    await run.finish()
-
-
-@pytest.mark.regression
 async def test_the_scrollbar_is_gone_before_the_page_is_laid_out_to_the_phone() -> None:
     """Hidden after it, Chrome laid the page out narrower and at times streamed no picture of the new size."""
     run = _Run()
@@ -1218,74 +1192,6 @@ async def test_the_scrollbar_is_gone_before_the_page_is_laid_out_to_the_phone() 
 
     emulated = [method for method in run.mux.methods if method.startswith("Emulation.")]
     assert emulated == ["Emulation.setScrollbarsHidden", _FIT]
-    run.viewer.leave()
-    await run.finish()
-
-
-@pytest.mark.regression
-async def test_the_stream_starts_over_after_the_page_took_its_new_size_never_before() -> None:
-    """A size changed right after a start lost its picture in over half of real Chrome's runs."""
-    run = _Run()
-    await run.session.fit.give_to_user()
-    await run.start()
-    run.viewer.say(type="viewport", width=390, height=700)
-    await _settle()
-
-    steps = (_FIT, "Page.stopScreencast", "Page.startScreencast")
-    sized = run.mux.methods[run.mux.methods.index(_FIT) :]
-    assert [method for method in sized if method in steps] == list(steps)
-    run.viewer.leave()
-    await run.finish()
-
-
-async def _phone_on_a_form() -> _Run:
-    run = _Run()
-    run.mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {"result": {"value": [_EMAIL]}}
-    await run.start()
-    run.viewer.say(type="viewport", width=390, height=700)
-    await _settle()
-    return run
-
-
-def _field_messages(run: _Run) -> list[dict[str, Any]]:
-    return [message for message in run.viewer.sent if message["type"] == "fields"]
-
-
-async def test_a_phone_is_told_of_the_fields_again_only_once_they_change(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(viewer_notices, "_PLACES_READ_INTERVAL_SECONDS", 0)
-    run = await _phone_on_a_form()
-
-    for index in range(3):
-        run.frame(f"f{index}")
-        await _settle()
-
-    assert len(_field_messages(run)) == 1
-    run.viewer.leave()
-    await run.finish()
-
-
-async def test_a_field_read_the_page_refused_is_tried_again_at_its_next_frame(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(viewer_notices, "_PLACES_READ_INTERVAL_SECONDS", 0)
-    read = viewer_notices.read_typing_fields
-    refusals = iter([CdpCommandError({"message": "Execution context was destroyed."})])
-
-    async def _refuses_once(*args: Any) -> list[typing_fields.TypingField]:
-        for refusal in refusals:
-            raise refusal
-        return await read(*args)
-
-    monkeypatch.setattr(viewer_notices, "read_typing_fields", _refuses_once)
-    run = await _phone_on_a_form()
-    assert _field_messages(run) == []
-
-    run.frame("<loaded>")
-    await _settle()
-
-    assert len(_field_messages(run)) == 1
     run.viewer.leave()
     await run.finish()
 
@@ -1356,12 +1262,16 @@ async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_brow
 
 async def test_input_left_by_a_viewer_who_never_held_the_browser_still_lands() -> None:
     run = _Run()
-    stream = live_stream.Stream(target_id="t1", page_session="s1")
+    view = page_view.PageView(cast(Any, run.mux), "t1", "s1")
+    stream = live_stream.Stream(target_id="t1", page_session="s1", view=view)
+    screen = live_screen.LiveScreen(
+        run.session, stream, live_stream.Viewer(None), cast(Any, run.viewer)
+    )
     pending = PendingInput()
     pending.add(TextMessage(type="text", text="kept"))
     pending.leave()
 
-    await screencast._apply_input(run.session, stream, live_stream.Viewer(None), pending)
+    await screencast._apply_input(run.session, screen, pending)
 
     assert ("Input.insertText", {"text": "kept"}, "s1") in run.mux.calls
 
@@ -1378,47 +1288,8 @@ async def test_a_viewer_cannot_paste_the_clipboard_every_user_shares() -> None:
     assert keys == ["c"]
 
 
-_LIST = {
-    "id": 1,
-    "kind": "select",
-    "x": 20,
-    "y": 20,
-    "width": 200,
-    "height": 40,
-    "label": "Country",
-    "value": "",
-    "selected": 0,
-    "min": "",
-    "max": "",
-    "step": "",
-    "options": [{"label": "India", "group": "", "disabled": False, "hidden": False}],
-}
-
-
 def _told(run: _Run, kind: str) -> list[dict[str, Any]]:
     return [m for m in run.viewer.sent if m["type"] == kind]
-
-
-async def test_a_desktop_is_told_of_dropdowns_only_while_the_user_holds_the_browser(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(viewer_notices, "_PLACES_READ_INTERVAL_SECONDS", 0)
-    run = _Run()
-    run.mux.evaluations[native_controls._READ_SCRIPT] = {"result": {"value": [_LIST]}}
-    await run.start()
-    run.frame("<jpeg>")
-    await _settle()
-    assert _told(run, "controls") == []
-
-    await run.session.fit.give_to_user()
-    await _settle()
-    assert _told(run, "controls") == [{"type": "controls", "controls": [_LIST]}]
-
-    await run.session.fit.give_to_agent()
-    await _settle()
-    assert _told(run, "controls")[-1] == {"type": "controls", "controls": []}
-    run.viewer.leave()
-    await run.finish()
 
 
 @pytest.mark.parametrize("held", [True, False])
@@ -1558,7 +1429,7 @@ async def test_a_view_opened_on_a_waiting_page_asks_first_and_shows_it_once_answ
     await _settle()
 
     # The screen's size given meanwhile counts; what was typed at a page not yet seen does not.
-    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    assert (_FIT, _PHONE, run.host_session()) in run.mux.calls
     assert "Input.insertText" not in run.mux.methods
     assert _told(run, "question")[-1] == {"type": "question", "question": None}
     run.viewer.leave()
@@ -1606,7 +1477,7 @@ async def test_a_page_left_waiting_on_an_answer_is_let_go_of_only_once_it_has_on
     run.mux.emit(_answered(run))
     await _settle()
 
-    assert (_UNFIT, None, page) in run.mux.calls
+    assert (_UNFIT, None, run.host_session()) in run.mux.calls
     assert ("Page.stopScreencast", None, page) in run.mux.calls
     assert run.mux.detached == [page]
 
@@ -1635,7 +1506,7 @@ async def test_only_the_screens_size_waits_behind_a_question_and_input_after_it_
     run.mux.emit(_answered(run))
     await _settle()
 
-    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    assert (_FIT, _PHONE, run.host_session()) in run.mux.calls
     typed = [p["text"] for p in run.mux.params_for("Input.insertText") if p]
     assert typed == ["after"]
     run.viewer.leave()
@@ -1658,7 +1529,7 @@ async def test_a_phone_turned_behind_a_question_does_not_hold_the_page_from_its_
     assert not run.session.live_pages["t1"].free.locked()
     run.mux.emit(_answered(run))
     await _settle()
-    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    assert (_FIT, _PHONE, run.host_session()) in run.mux.calls
     run.viewer.leave()
     await run.finish()
 
@@ -1679,7 +1550,7 @@ async def test_a_size_given_as_a_question_opens_still_counts_once_it_is_answered
     run.mux.emit(_answered(run))
     await _settle()
 
-    assert (_FIT, _PHONE, run.page_session) in run.mux.calls
+    assert (_FIT, _PHONE, run.host_session()) in run.mux.calls
     run.viewer.leave()
     await run.finish()
 

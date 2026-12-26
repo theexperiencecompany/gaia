@@ -348,6 +348,19 @@ class FakeEngine(FakeMux):
         result: dict[str, Any] = handler(params or {}, session_id)
         return result
 
+    def _Emulation_setDeviceMetricsOverride(
+        self, params: dict[str, Any], session: str | None
+    ) -> dict[str, Any]:
+        self._required(params, "width", "height", "deviceScaleFactor", "mobile")
+        self.pages[self.sessions[session or ""]]["metrics"] = params
+        return {}
+
+    def _Target_setDiscoverTargets(
+        self, params: dict[str, Any], _session: str | None
+    ) -> dict[str, Any]:
+        self._required(params, "discover")
+        return {}
+
     @staticmethod
     def _required(params: dict[str, Any], *names: str) -> None:
         missing = [name for name in names if name not in params]

@@ -1,13 +1,16 @@
-"""The page at the size of the phone or tablet the user drives it from, only while they hold the browser.
+"""The page at the size and sharpness of the screen the user drives it from, only while they hold the browser.
 
 GAIA reads and clicks a desktop-sized page, so a viewer's size is applied when a handoff
-gives the user the browser and undone before GAIA's next step. The override is cleared by
-hand each time: Chromium keeps it when the session that set it merely detaches.
+gives the user the browser and undone before GAIA's next step. The engine paints for a
+screen of BROWSER_FIT_MAX_SCALE, so what it pushes can be that sharp; every page is held at
+one pixel per CSS pixel until a viewer asks for more. All of it goes through the host's own
+session on the page: two sessions' overrides undo each other when one ends.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict
@@ -43,11 +46,10 @@ class Viewport(BaseModel):
 
 
 class _Held(BaseModel):
-    """A page's size now, and the page session whose override holds it."""
+    """A page's size now."""
 
     model_config = ConfigDict(frozen=True)
 
-    by: str
     viewport: Viewport
     #: The page took it: one that refused is asked again.
     taken: bool = False
@@ -60,8 +62,10 @@ class PageFit:
     each holding it at their own undid one another at every picture, and neither was shown any.
     """
 
-    def __init__(self, mux: CdpMux) -> None:
+    def __init__(self, mux: CdpMux, host_session: Callable[[str], Awaitable[str]]) -> None:
         self._mux = mux
+        #: Gives the host's own session on a page.
+        self._host_session = host_session
         #: One change of holder or size at a time: a resize never lands on a page GAIA took back meanwhile.
         self._changing = asyncio.Lock()
         self._user_holds = False  # pragma: no mutate — None reads the same
@@ -125,18 +129,13 @@ class PageFit:
         """Forget a viewer, giving the page the size of whoever still watches it."""
         async with self._changing:
             self._drop(page_session, target_id)
-            held = self._held.get(target_id)
-            if held is not None and held.by == page_session:
-                # Its override goes with its session, so the next size needs a session that stays.
-                await self._clear(target_id)
             await self._refit(target_id)
 
     def forget(self, page_session: str, target_id: str) -> None:
         """Forget a viewer whose page is already gone, so there is nothing to undo."""
         self._drop(page_session, target_id)
-        held = self._held.get(target_id)
-        if held is not None and held.by == page_session:
-            del self._held[target_id]
+        if not any(at == target_id for at, _ in self._asked.values()):
+            self._held.pop(target_id, None)
 
     def _drop(self, page_session: str, target_id: str) -> None:
         self._asked.pop(page_session, None)
@@ -160,44 +159,50 @@ class PageFit:
             if held is not None:
                 await self._clear(target_id)
             return
-        page_session, viewport = wanted
+        _, viewport = wanted
         if held is None or held.viewport != viewport or not held.taken:
-            # Through the session that holds it already: two sessions' overrides undo each other when one ends.
-            await self._apply(
-                target_id, _Held(by=held.by if held else page_session, viewport=viewport)
-            )
+            await self._apply(target_id, _Held(viewport=viewport))
+
+    async def hold_plain(self, target_id: str) -> None:
+        """Hold a page no viewer sized at its own size, one pixel per CSS pixel."""
+        # A zero size leaves the page's own.
+        await self._override(target_id, width=0, height=0, scale=1.0)
 
     async def _apply(self, target_id: str, held: _Held) -> None:
         self._held[target_id] = held
         # First, so the page is laid out once at the full width: hidden after, the engine may stream no picture of it.
-        await self._hide_scrollbars(held.by, hidden=True)
-        await cdp_call(
-            self._mux,
-            "Emulation.setDeviceMetricsOverride",
-            # mobile stays false: only the window narrows, the browser's desktop identity does not change.
-            {
-                "width": held.viewport.width,
-                "height": held.viewport.height,
-                "deviceScaleFactor": held.viewport.scale,
-                "mobile": False,
-            },
-            session_id=held.by,
-        )
+        await self._hide_scrollbars(target_id, hidden=True)
+        size = held.viewport
+        await self._override(target_id, width=size.width, height=size.height, scale=size.scale)
         if self._held.get(target_id) is held:
             self._held[target_id] = held.model_copy(update={"taken": True})
 
     async def _clear(self, target_id: str) -> None:
-        page_session = self._held[target_id].by
-        await cdp_call(self._mux, "Emulation.clearDeviceMetricsOverride", session_id=page_session)
-        await self._hide_scrollbars(page_session, hidden=False)
+        # First cleared: a zero size alone leaves the page at its viewer's.
+        await cdp_call(
+            self._mux,
+            "Emulation.clearDeviceMetricsOverride",
+            session_id=await self._host_session(target_id),
+        )
+        await self.hold_plain(target_id)
+        await self._hide_scrollbars(target_id, hidden=False)
         # Only once it has its size back: a page that failed to is tried again at the next takeover.
         self._held.pop(target_id, None)
 
-    async def _hide_scrollbars(self, page_session: str, *, hidden: bool) -> None:
+    async def _override(self, target_id: str, *, width: int, height: int, scale: float) -> None:
+        await cdp_call(
+            self._mux,
+            "Emulation.setDeviceMetricsOverride",
+            # mobile stays false: only the window narrows, the browser's desktop identity does not change.
+            {"width": width, "height": height, "deviceScaleFactor": scale, "mobile": False},
+            session_id=await self._host_session(target_id),
+        )
+
+    async def _hide_scrollbars(self, target_id: str, *, hidden: bool) -> None:
         """Hide the desktop scrollbar, whose width a phone has none to spare for, or show it again."""
         await cdp_call(
             self._mux,
             "Emulation.setScrollbarsHidden",
             {"hidden": hidden},
-            session_id=page_session,
+            session_id=await self._host_session(target_id),
         )

@@ -2,17 +2,14 @@ import { useEffect, useState } from "react";
 import { LIVE_FIT_SETTLE_MS } from "../constants";
 
 /**
- * Keeps the live page the size of the element it is shown in, on a phone or tablet.
+ * Keeps the live page the size of the element it is shown in.
  * Returns the ref for that element. Its first size is sent at once, so the page opens at
- * it; a turn of the phone settles before it is sent, so the page is laid out once.
+ * it; a turn of the phone or a dragged window settles before it is sent, so the page is laid out once.
  */
-export function useFitToScreen(
-  fitTo: (width: number, height: number) => void,
-  enabled: boolean,
-) {
+export function useFitToScreen(fitTo: (width: number, height: number) => void) {
   const [screen, screenRef] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    if (!enabled || !screen) return undefined;
+    if (!screen) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let fitted = false;
     const sendSize = () => {
@@ -29,6 +26,6 @@ export function useFitToScreen(
       clearTimeout(timer);
       observer.disconnect();
     };
-  }, [enabled, screen, fitTo]);
+  }, [screen, fitTo]);
   return screenRef;
 }

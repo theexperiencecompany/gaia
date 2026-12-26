@@ -5,6 +5,7 @@ import { HandoffDecision } from "@shared/cards/HandoffPrompt";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { LiveControl } from "@/features/browser/components/LiveControl";
+import { useFitToScreen } from "@/features/browser/hooks/useFitToScreen";
 import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 import { LiveScreen } from "@/features/chat/components/bubbles/bot/LiveScreen";
 
@@ -44,9 +45,30 @@ function LiveCursorDemo({ url }: Readonly<{ url: string }>) {
   );
 }
 
-/** The live screen's control overlay in both states, for design review. */
+/** The page as the user drives it, filling the window. */
+function LiveInUse({ url }: Readonly<{ url: string }>) {
+  const live = useLiveBrowser(url, true);
+  const screenRef = useFitToScreen(live.fitTo);
+  return (
+    <div ref={screenRef} className="h-dvh overflow-hidden bg-inset">
+      <LiveControl
+        control={{
+          kind: "waiting",
+          title: live.page.title ?? "Your turn",
+          actions: <HandoffDecision post={settle} />,
+        }}
+      >
+        <LiveScreen live={live} interactive />
+      </LiveControl>
+    </div>
+  );
+}
+
+/** The live screen's control overlay in both states, for design review; ?mine=<live_ws url> drives one. */
 export default function BrowserLiveDevPage() {
   const params = useSearchParams();
+  const inUse = params.get("mine");
+  if (inUse) return <LiveInUse url={inUse} />;
   const frame = params.get("frame");
   const liveUrl = params.get("live");
   return (

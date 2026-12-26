@@ -15,6 +15,7 @@ import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from functools import partial
 import secrets
 from typing import Any
 import uuid
@@ -26,6 +27,8 @@ from pydantic import SecretStr
 from app.browser_host.cdp_mux import (
     CDP_CALL_TIMEOUT_SECONDS,
     CdpCommandError,
+    CdpConnectionClosed,
+    CdpFrame,
     CdpMux,
     CDPTimeoutError,
     cdp_call,
@@ -33,6 +36,8 @@ from app.browser_host.cdp_mux import (
 from app.browser_host.cdp_shapes import (
     CreatedContext,
     CreatedTarget,
+    EventHead,
+    TargetCreatedEvent,
     TargetInfo,
     TargetList,
 )
@@ -76,6 +81,7 @@ _OPENED_PAGE_ATTEMPTS = 40
 _OPENED_PAGE_POLL_SECONDS = 0.05
 # A context lives exactly as long as its session's connection: Chromium disposes
 # it when that connection drops, so no failure path can leave one behind.
+_TARGET_CREATED = "Target.targetCreated"
 _CTX_OPTS: dict[str, Any] = {"disposeOnDetach": True}
 
 
@@ -134,7 +140,7 @@ class HostSession:
     secret_documents: set[SecretDocument] = field(default_factory=set)
 
     def __post_init__(self) -> None:
-        self.fit = PageFit(self.mux)
+        self.fit = PageFit(self.mux, self.questions.watch)
 
     def move_pointer(self, x: float, y: float, *, pressed: bool) -> None:
         """Record the agent's pointer at (x, y), counting a press, and wake every live view."""
@@ -332,7 +338,7 @@ class BrowserHost:
         page_session = await questions.watch(target_id)
         if storage_state:
             await seed_storage_state(mux, context_id, page_session, storage_state)
-        return HostSession(
+        session = HostSession(
             session_id=uuid.uuid4().hex,
             context_id=context_id,
             target_id=target_id,
@@ -345,6 +351,10 @@ class BrowserHost:
             questions=questions,
             metrics=SessionMetrics(page_count=1),
         )
+        await session.fit.hold_plain(target_id)
+        mux.subscribe(partial(_hold_new_page, session))
+        await cdp_call(mux, "Target.setDiscoverTargets", {"discover": True})
+        return session
 
     async def dispose_context(self, session_id: str) -> StorageState:
         """Dump the context's storage_state, then dispose it. Returns the dump."""
@@ -457,6 +467,8 @@ class BrowserHost:
             # A page waiting on an answer can be neither resized nor driven.
             await session.questions.dismiss()
         await session.fit.give_to_agent()
+        for page in list(session.live_pages.values()):
+            await page.settle()
         if session.agents_page is not None:
             self.note_focus(session.session_id, session.agents_page)
             session.agents_page = None
@@ -732,6 +744,27 @@ class BrowserHost:
             return None, None
         front = _in_front(session, pages)
         return (front.url, front.title) if front is not None else (None, None)
+
+
+def _hold_new_page(session: HostSession, frame: CdpFrame) -> None:
+    """Hold each page the session opens at one pixel per CSS pixel, as its first one is."""
+    if EventHead.model_validate(frame).method != _TARGET_CREATED:
+        return
+    opened = TargetCreatedEvent.model_validate(frame).params.target_info
+    if (
+        opened.type == "page"
+        and opened.browser_context_id == session.context_id
+        and opened.target_id != session.target_id
+    ):
+        spawn_logged_task("browser_page_opened", _hold_plain_if_open(session, opened.target_id))
+
+
+async def _hold_plain_if_open(session: HostSession, target_id: str) -> None:
+    try:
+        await session.fit.hold_plain(target_id)
+    except (CDPTimeoutError, CdpCommandError, CdpConnectionClosed):
+        # Closed as soon as it opened, a popup needs no size.
+        log.info(f"{LogTag.BROWSER} a page closed before it was sized")
 
 
 def _in_front(session: HostSession, pages: list[TargetInfo]) -> TargetInfo | None:

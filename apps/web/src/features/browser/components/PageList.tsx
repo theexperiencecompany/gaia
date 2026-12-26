@@ -12,7 +12,7 @@ export interface PageControlProps {
 
 /** Laid over its picture on the page, unseen. 16px stops iOS zooming on focus. */
 export const PAGE_CONTROL_OVERLAY =
-  "absolute z-10 cursor-pointer text-base opacity-0";
+  "pointer-events-auto absolute z-10 cursor-pointer text-base opacity-0";
 
 /** The page's own dropdown: a raw select, the only element a phone opens its own list for. */
 export function PageList({

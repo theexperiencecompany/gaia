@@ -35,6 +35,7 @@ from app.browser_host.process import (
 )
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import (
+    BROWSER_FIT_MAX_SCALE,
     BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
     BROWSER_VIEWPORT_HEIGHT,
     BROWSER_VIEWPORT_WIDTH,
@@ -150,6 +151,8 @@ def chromium_argv(
     args.append(f"--js-flags=--max-old-space-size={_JS_HEAP_MB}")
     # The window is the viewport, so pages paint edge to edge instead of into 800x600.
     args.append(f"--window-size={BROWSER_VIEWPORT_WIDTH},{BROWSER_VIEWPORT_HEIGHT}")
+    # The most a pushed picture can be sharp; every page is held at 1 until a viewer asks (page_fit.py).
+    args.append(f"--force-device-scale-factor={BROWSER_FIT_MAX_SCALE:g}")
     if browser_host_settings.BROWSER_HOST_TEST_CA_FILE:
         # A test stack's fixture site: its chain carries this CA, whose key Chrome then accepts.
         args.append(

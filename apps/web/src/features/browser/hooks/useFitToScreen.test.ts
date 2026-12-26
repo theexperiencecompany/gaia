@@ -30,7 +30,7 @@ it("gives the page its size at once, and a turn of the phone once it has settled
   let size = { width: 412, height: 700 };
   Object.defineProperty(screen, "clientWidth", { get: () => size.width });
   Object.defineProperty(screen, "clientHeight", { get: () => size.height });
-  const { result } = renderHook(() => useFitToScreen(fitTo, true));
+  const { result } = renderHook(() => useFitToScreen(fitTo));
   act(() => result.current(screen));
 
   resize();

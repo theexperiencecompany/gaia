@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { LiveControls } from "../types";
+import type { BrowserNativeControl } from "@/types/features/browserTaskTypes";
 import {
   PAGE_CONTROL_OVERLAY,
   type PageControlProps,
@@ -9,7 +9,7 @@ import {
 } from "./PageList";
 
 interface PageControlsProps {
-  controls: LiveControls;
+  controls: BrowserNativeControl[];
   pick: PageControlProps["pick"];
 }
 
@@ -19,13 +19,13 @@ interface PageControlsProps {
  * browser's own draw that. Never reached by Tab, which the page itself is given.
  */
 export function PageControls({ controls, pick }: Readonly<PageControlsProps>) {
-  return controls.controls.map((control) => {
+  return controls.map((control) => {
     const shared = {
       style: {
-        left: `${(control.x / controls.width) * 100}%`,
-        top: `${(control.y / controls.height) * 100}%`,
-        width: `${(control.width / controls.width) * 100}%`,
-        height: `${(control.height / controls.height) * 100}%`,
+        left: control.x,
+        top: control.y,
+        width: control.width,
+        height: control.height,
       },
       label: control.label || "Choose",
       control,

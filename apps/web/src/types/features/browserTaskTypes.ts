@@ -12,42 +12,9 @@ export type {
 
 /**
  * Live-view WebSocket wire protocol. The API proxies these between the viewer
- * and the browser host: the host streams `frame`s out and says what the page takes and asks;
- * the viewer sends what the user does back (only when interactive).
+ * and the browser host: the host sends the page itself (features/browser/live/wire.ts)
+ * and what it takes and asks; the viewer sends what the user does back.
  */
-
-export interface BrowserFrameMessage {
-  /** The icon the page itself declares — what the user's own browser tab shows. */
-  favicon?: string | null;
-  type: "frame";
-  /** Counts the frames sent to this viewer; absent from a host that does not pace them. */
-  seq?: number;
-  data: string; // base64-encoded JPEG
-  url?: string | null;
-  title?: string | null;
-  /** Page CSS size the frame was captured at — the coordinate space CDP input
-   * expects. The frame bitmap may be downscaled relative to this. */
-  cssWidth?: number | null;
-  cssHeight?: number | null;
-}
-
-/** A place on the page that takes typing: its box in page CSS pixels, and the page's own
- * hints for which keyboard and autofill suit it. Never what it holds. */
-export interface BrowserTypingField {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  type: string;
-  inputmode: string;
-  autocomplete: string;
-}
-
-/** Every such place on screen, sent to a viewer that sent its `viewport`. */
-export interface BrowserFieldsMessage {
-  type: "fields";
-  fields: BrowserTypingField[];
-}
 
 /** A control Chrome draws outside the page, so the stream never shows it: its box in page CSS
  * pixels, what it holds, and a dropdown's lines. */
@@ -84,6 +51,8 @@ export interface BrowserNativeControl {
 export interface BrowserControlsMessage {
   type: "controls";
   controls: BrowserNativeControl[];
+  /** How far down the page they were read. */
+  y: number;
 }
 
 /** What a page asks and waits on: its alert, confirm, prompt, or leaving with unsaved changes. */
@@ -114,12 +83,6 @@ export interface BrowserCursorMessage {
   pressed: boolean;
 }
 
-/** The CSS cursor keyword for what the viewer's own mouse is over: a hand on a link, a bar on text. */
-export interface BrowserPointerMessage {
-  type: "pointer";
-  shape: string;
-}
-
 export type BrowserMouseEvent =
   | "mouseMoved"
   | "mousePressed"
@@ -138,6 +101,8 @@ export interface BrowserMouseMessage {
   deltaY?: number;
   /** CDP modifier bitmask: Alt=1, Ctrl=2, Meta=4, Shift=8. */
   modifiers?: number;
+  /** Counts the moves; the host says once the page has taken one. */
+  move?: number;
 }
 
 export interface BrowserKeyMessage {
@@ -160,6 +125,10 @@ export interface BrowserTextMessage {
   replace?: boolean;
   /** The user pasted it: the page is offered it as a paste before it is typed. */
   paste?: boolean;
+  /** The field it was typed in, by the id the host gave; wherever the page's caret is otherwise. */
+  field?: number;
+  /** All the field holds after an edit in its middle, never offered to the page as a paste. */
+  edited?: boolean;
 }
 
 /** What the user picked in a native control: a dropdown's line, or the value of another. */
@@ -177,16 +146,24 @@ export interface BrowserAnswerMessage {
   text?: string;
 }
 
-/** The area a phone or tablet shows the page in: the page takes this size while the user drives. */
+/** The area this viewer shows the page in: the page takes this size while the user drives. */
 export interface BrowserViewportMessage {
   type: "viewport";
   width: number;
   height: number;
-  /** The screen's device pixels per CSS pixel: a page at rest is shown this sharp. */
+  /** The screen's device pixels per CSS pixel: the page is pictured this sharp. */
   scale: number;
+  /** A finger drives it. */
+  touch: boolean;
 }
 
-/** The last frame this viewer drew: the host sends the next ones only as fast as they are drawn. */
+/** How far down the page the user has scrolled, on this side. */
+export interface BrowserScrollMessage {
+  type: "scroll";
+  y: number;
+}
+
+/** The last picture this viewer drew: the host sends the next ones only as fast as they are drawn. */
 export interface BrowserDrawnMessage {
   type: "drawn";
   seq: number;
@@ -194,6 +171,7 @@ export interface BrowserDrawnMessage {
 
 export type BrowserLiveInputMessage =
   | BrowserDrawnMessage
+  | BrowserScrollMessage
   | BrowserMouseMessage
   | BrowserKeyMessage
   | BrowserTextMessage

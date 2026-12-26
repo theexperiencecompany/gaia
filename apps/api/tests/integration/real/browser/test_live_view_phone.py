@@ -1,4 +1,4 @@
-"""The live view against real Chromium: a phone's page at its size and sharp, two phones, a laptop's mouse.
+"""The live view against real Chromium: a phone's page at its size and sharp, and two phones on one page.
 
 The engine decides both: a Chrome that refuses to restart a running screencast ended
 every phone's view, and one that ignores the scale would leave its text blurred.
@@ -7,7 +7,6 @@ every phone's view, and one that ignores the scale would leave its text blurred.
 from __future__ import annotations
 
 import asyncio
-import base64
 from collections.abc import AsyncIterator
 import io
 import json
@@ -25,6 +24,7 @@ from tests.integration.real.browser._stack.fixture_site import (
     WATCHED,
     FixtureSite,
 )
+from tests.integration.real.browser._stack.live_messages import read_live_message
 from tests.integration.real.browser._stack.processes import BrowserHost, browser_host
 from tests.integration.real.browser._stack.stack import required_binary
 from tests.integration.real.browser._stack.tls import FixtureTls, issue
@@ -71,17 +71,19 @@ async def host(
 
 
 async def _picture(live: Any, css: tuple[int, int], pixels: tuple[int, int]) -> None:
-    """Watch the stream, drawing each frame, until it shows the page at css drawn in pixels."""
+    """Watch the stream, drawing each picture, until it shows the page at css drawn in pixels."""
     seen: list[tuple[object, object]] = []
     try:
         async with asyncio.timeout(_FRAME_SECONDS):
             while True:
-                frame = json.loads(await live.recv())
-                if frame["type"] != "frame":
+                said = read_live_message(await live.recv())
+                if "seq" not in said:
                     continue
-                await live.send(json.dumps({"type": "drawn", "seq": frame["seq"]}))
-                size = Image.open(io.BytesIO(base64.b64decode(frame["data"]))).size
-                seen.append(((frame["cssWidth"], frame["cssHeight"]), size))
+                await live.send(json.dumps({"type": "drawn", "seq": said["seq"]}))
+                if said["type"] != "picture":
+                    continue
+                size = Image.open(io.BytesIO(said["jpeg"])).size
+                seen.append(((said["width"], said["height"]), size))
                 if seen[-1] == (css, pixels):
                     return
     except TimeoutError:
@@ -157,25 +159,3 @@ async def test_two_phones_on_one_page_both_keep_seeing_it(
                 await asyncio.gather(
                     *(_picture(live, size, (780, height * 2)) for live in (one, other))
                 )
-
-
-async def test_a_laptops_mouse_is_a_hand_on_a_link_and_a_bar_on_text(
-    host: BrowserHost, site: FixtureSite
-) -> None:
-    async with httpx.AsyncClient(
-        base_url=host.url, headers={BROWSER_HOST_KEY_HEADER: _KEY}, timeout=60
-    ) as http:
-        session = await _open_for_user(http)
-        await _show(session, site.url(WATCHED))
-        async with websockets.connect(session["live_ws"], max_size=None) as live:
-            for x, y, shape in ((30, 20, "pointer"), (30, 60, "text"), (900, 400, "default")):
-                async with asyncio.timeout(_FRAME_SECONDS):
-                    while True:
-                        await live.send(
-                            json.dumps({"type": "mouse", "event": "mouseMoved", "x": x, "y": y})
-                        )
-                        message = json.loads(await live.recv())
-                        if message["type"] == "frame":
-                            await live.send(json.dumps({"type": "drawn", "seq": message["seq"]}))
-                        elif message == {"type": "pointer", "shape": shape}:
-                            break

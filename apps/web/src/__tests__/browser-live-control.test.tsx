@@ -23,6 +23,7 @@ vi.mock("@/features/browser/hooks/useLiveView", () => ({
 vi.mock("@/features/browser/hooks/useLiveBrowser", () => ({
   useLiveBrowser: () => ({
     status: "live",
+    fitTo: () => undefined,
     page: { url: "https://aws.amazon.com/support", title: null, favicon: null },
   }),
 }));
