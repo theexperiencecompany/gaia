@@ -20,6 +20,11 @@ from app.constants.integrations import (
 STABLE_SECTION_JOIN = "\n"
 VOLATILE_SECTION_JOIN = "\n\n"
 
+MASCOT_NAME_LINE = "The user named you {name}."
+MASCOT_SHELL_LINE = "They gave your round shell a {skin} finish."
+MASCOT_WORN_LINE = "They put these on you: {worn}."
+MASCOT_LOOK_NOTE = "Bring this up when they ask about you or your look, not otherwise."
+
 BACKGROUND_EXECUTION_BANNER = (
     "🤖 BACKGROUND EXECUTION (no human is reading this turn)\n"
     "   - You were woken by a scheduled trigger. Nobody reads this turn as it runs.\n"

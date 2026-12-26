@@ -23,6 +23,7 @@ from app.agents.core.background.executor_progress import RunProgress
 from app.db.vector.memory_chats import ChatPassage
 from app.models.executor_activity_models import ExecutorActivity, ExecutorActivitySnapshot
 from app.models.integration_models import UserIntegrationDocument
+from app.models.mascot_models import Mascot
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.models.presence_models import PresenceSnapshot
 from app.services.delivery.chat_channel import InApp, ProactiveTarget
@@ -59,6 +60,8 @@ class ContextSources:
     global_instructions: str = ""
     #: The banner naming the task a run is about.
     bound_task: str = ""
+    #: The user's own GAIA; None is a user who has not met theirs yet.
+    mascot: Mascot | None = None
     #: Task id of a live background executor run, or ``None`` for "not busy".
     executor_busy_task_id: str | None = None
     #: What the root's presence read returns; the default is a user never seen anywhere.
@@ -176,6 +179,9 @@ def fake_context_sources(sources: ContextSources) -> Generator[None]:
                 "app.agents.context.fetchers.get_device_manifest",
                 AsyncMock(return_value=[]),
             )
+        )
+        enter(
+            patch("app.agents.context.fetchers.get_mascot", AsyncMock(return_value=sources.mascot))
         )
         enter(
             patch(
