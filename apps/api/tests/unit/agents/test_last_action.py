@@ -89,7 +89,9 @@ def test_without_both_a_finish_and_a_report_the_run_goes_on(said: dict[str, obje
 def test_a_call_too_broken_to_run_beside_the_last_action_keeps_the_run_going() -> None:
     """The run ended as done, and nobody learned that the second to-do was never added."""
     last = _call("create_todo", title="milk", then="finish", ends_run_with="Both added.")
-    broken = InvalidToolCall(name="create_todo", args='{"title": "eg', id="c2", error=None, type="invalid_tool_call")
+    broken = InvalidToolCall(
+        name="create_todo", args='{"title": "eg', id="c2", error=None, type="invalid_tool_call"
+    )
 
     reply = settle_last_action(AIMessage("", tool_calls=[last], invalid_tool_calls=[broken]))
 
