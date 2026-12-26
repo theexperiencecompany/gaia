@@ -7,11 +7,11 @@ import pytest
 
 from app.agents.tools.execute import schema_notation
 from app.agents.tools.execute.schema_notation import (
-    render_signature,
     inline_local_refs,
     render_args_budgeted,
     render_compact_type,
     render_compact_type_budgeted,
+    render_signature,
 )
 from app.utils.general_utils import clip_text
 from tests.helpers import unchecked
@@ -297,17 +297,18 @@ class TestBudgetedCompactType:
         )
 
 
+_LABEL: dict[str, JsonValue] = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "color": {"type": "object", "properties": {"text": {"type": "string"}}},
+    },
+    "required": ["id"],
+}
+
+
 @pytest.mark.unit
 class TestSignature:
-    LABEL: dict[str, JsonValue] = {
-        "type": "object",
-        "properties": {
-            "id": {"type": "string"},
-            "color": {"type": "object", "properties": {"text": {"type": "string"}}},
-        },
-        "required": ["id"],
-    }
-
     @pytest.mark.parametrize(
         ("budget", "signature"),
         [
@@ -319,7 +320,7 @@ class TestSignature:
         ],
     )
     def test_it_keeps_as_much_of_the_args_as_fits(self, budget: int, signature: str) -> None:
-        assert render_signature("PATCH", self.LABEL, budget) == signature
+        assert render_signature("PATCH", _LABEL, budget) == signature
 
     @pytest.mark.parametrize("schema", [{"type": "object"}, {"type": "object", "properties": {}}])
     def test_a_tool_that_takes_nothing_shows_empty_data(self, schema: dict[str, JsonValue]) -> None:

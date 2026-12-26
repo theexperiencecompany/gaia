@@ -2,7 +2,6 @@
 
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -15,7 +14,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, tool as langchain_tool
+from langchain_core.tools import BaseTool, StructuredTool, tool as langchain_tool
 from langgraph.types import Command
 import pytest
 
@@ -34,6 +33,7 @@ from app.agents.core.subagents.integration_activation import (
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.agents.tools.core.registry import Tool
 from app.constants.integrations import ConnectMode
 from app.constants.llm import OPENING_STEP_METADATA_KEY
 from app.constants.log_tags import LogTag
@@ -380,9 +380,7 @@ class TestActivateTools:
         monkeypatch.setattr(f"{_MOD}.get_tool_registry", AsyncMock(return_value=registry))
         subagent = _subagent()
 
-        assert await _activate_tools(subagent) == ActivatedTools(
-            2, [], [], "", tools=tools
-        )
+        assert await _activate_tools(subagent) == ActivatedTools(2, [], [], "", tools=tools)
         register.assert_awaited_once_with(subagent)
         registry.get_category.assert_called_once_with("gmail_toolkit")
 

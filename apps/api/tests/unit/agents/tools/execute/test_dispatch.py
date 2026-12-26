@@ -1013,7 +1013,7 @@ REFUSALS = {
             detail="subject: Field required",
             hint=(
                 "Nothing ran. Fix `data` and retry once. GMAIL_SEND_EMAIL takes (? = optional):\n"
-                "recipient: str\nsubject: str"
+                "recipient: str  # [minLength 1]\nsubject: str"
             ),
         ),
         warning="execute: args failed schema validation",
