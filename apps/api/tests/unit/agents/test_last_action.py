@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from langchain_core.messages import AIMessage, ToolCall
+from langchain_core.messages import AIMessage, InvalidToolCall, ToolCall
 from langchain_core.tools import BaseTool, tool
 import pytest
 
@@ -30,7 +30,7 @@ def test_an_action_must_say_what_comes_after_it(name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["search_todos", "read", "bash", "update_tasks", FINISH_TASK_NAME, ASK_USER_TOOL_NAME]
+    "name", ["search_todos", "read", "bash", "run_on_device", "update_tasks", FINISH_TASK_NAME, ASK_USER_TOOL_NAME]
 )
 def test_what_is_called_for_its_answer_is_offered_as_it_is(name: str) -> None:
     plain = _tool(name)
@@ -75,6 +75,26 @@ def test_without_both_a_finish_and_a_report_the_run_goes_on(said: dict[str, obje
     assert _settled(_call("create_todo", title="milk", **said)) == [
         ("create_todo", {"title": "milk"})
     ]
+
+
+def test_a_call_too_broken_to_run_beside_the_last_action_keeps_the_run_going() -> None:
+    """The run ended as done, and nobody learned that the second to-do was never added."""
+    last = _call("create_todo", title="milk", then="finish", ends_run_with="Both added.")
+    broken = InvalidToolCall(name="create_todo", args='{"title": "eg', id="c2", error=None)
+
+    reply = settle_last_action(AIMessage("", tool_calls=[last], invalid_tool_calls=[broken]))
+
+    assert [(call["name"], call["args"]) for call in reply.tool_calls] == [
+        ("create_todo", {"title": "milk"})
+    ]
+
+
+def test_the_last_of_several_actions_ends_the_run_for_all_of_them() -> None:
+    settled = _settled(
+        _call("create_todo", "a", title="milk", then="continue"),
+        _call("create_todo", "b", title="eggs", then="finish", ends_run_with="Both added."),
+    )
+    assert settled[-1] == (FINISH_TASK_NAME, {"result": "Both added.", "outcome": "done"})
 
 
 def test_several_last_actions_share_one_ending() -> None:

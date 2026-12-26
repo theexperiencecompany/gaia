@@ -423,7 +423,8 @@ def _note_turn(run: _StreamRun, messages: Sequence[AnyMessage]) -> None:
         run.input_tokens += usage["input_tokens"]
     run.turns.append(turn_signature(turn))
     calls: list[ToolCall] = turn.tool_calls
-    run.turn_continues = any(call["name"] not in RUN_ENDING_TOOLS for call in calls)
+    # An ending beside the last actions ends the run with them, so a pause never splits the two.
+    run.turn_continues = bool(calls) and not any(call["name"] in RUN_ENDING_TOOLS for call in calls)
 
 
 def _segment_cycle(run: _StreamRun) -> StallSignal | None:

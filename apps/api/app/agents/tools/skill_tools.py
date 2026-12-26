@@ -84,7 +84,7 @@ async def install_skill_from_github(
             f"- Source: {installed.source_url}"
         )
     except ValueError as e:
-        return f"Failed to install skill: {e}"
+        return f"Error: failed to install skill: {e}"
     except Exception as e:
         log.error(f"{LogTag.TOOL} GitHub install error", error_type=type(e).__name__)
         return f"Error installing skill from GitHub: {e}"
@@ -147,7 +147,7 @@ async def create_skill(
             f"- The skill is now active and will be available to the {target} agent."
         )
     except ValueError as e:
-        return f"Failed to create skill: {e}"
+        return f"Error: failed to create skill: {e}"
     except Exception as e:
         log.error(f"{LogTag.TOOL} Inline create error", error_type=type(e).__name__)
         return f"Error creating skill: {e}"
@@ -237,7 +237,7 @@ async def manage_skill(
             uninstalled = await uninstall_skill_full(user_id, skill.id)
             if uninstalled:
                 return f"Skill '{skill_name}' uninstalled and files removed."
-            return f"Failed to uninstall skill '{skill_name}'."
+            return f"Error: failed to uninstall skill '{skill_name}'."
 
         return f"Unknown action '{action}'. Use 'enable', 'disable', or 'uninstall'."
 
@@ -381,14 +381,14 @@ async def save_learned_skill(
             return _learned_skill_persist_failed(user_id)
         log.set(tool={"name": "save_learned_skill", "action": "save", "error": "name_taken"})
         return (
-            f"Not saved: {e.message} If it covers this task, revise it with update_skill "
+            f"Error: not saved: {e.message} If it covers this task, revise it with update_skill "
             "(read its SKILL.md first and keep what still applies); otherwise save under a "
             "different name."
         )
     except ValueError as e:
         log.set(tool={"name": "save_learned_skill", "action": "save", "error": "invalid_spec"})
         log.error(f"{LogTag.TOOL} Learned-skill save rejected", error=str(e), user_id=user_id)
-        return "Failed to save skill: the recipe is invalid (check the name and step fields)."
+        return "Error: failed to save skill: the recipe is invalid (check the name and step fields)."
     except Exception:
         return _learned_skill_persist_failed(user_id)
 
@@ -432,7 +432,7 @@ async def update_skill(
     ]
     if not matches or not matches[0].id:
         return (
-            f"Skill '{name}' not found among the user's skills. Builtin skills cannot be "
+            f"Error: skill '{name}' was not found among the user's skills. Builtin skills cannot be "
             "revised; use save_learned_skill for a new one."
         )
     if len(matches) > 1:

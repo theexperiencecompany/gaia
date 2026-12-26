@@ -99,7 +99,7 @@ async def create_artifact(
             ),
         )
         problems = "".join(f"\n- {p}" for p in exc.problems[:10])
-        return f"The {kind.value} could not be made ({exc.reason.value}).{problems}"
+        return f"Error: the {kind.value} could not be made ({exc.reason.value}).{problems}"
     except asyncio.CancelledError:
         # A stopped run never reaches its done frame; its streaming card ends here instead.
         batcher.flush()

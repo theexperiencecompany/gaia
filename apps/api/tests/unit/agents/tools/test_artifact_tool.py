@@ -257,7 +257,7 @@ class TestCreateArtifact:
         assert "artifact_id" not in done[ARTIFACT_DONE_EVENT]
         link.assert_not_awaited()
         lines = result.splitlines()
-        assert lines[0] == "The report could not be made (validation)."
+        assert lines[0] == "Error: the report could not be made (validation)."
         assert lines[1:] == [f"- problem {i}" for i in range(10)]
 
     async def test_a_stopped_run_ends_its_streaming_card_as_stopped(

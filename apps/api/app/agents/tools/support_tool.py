@@ -86,7 +86,7 @@ async def create_support_ticket(
 
     except Exception as e:
         log.error(f"{LogTag.TOOL} Error preparing support ticket", error_type=e.__class__.__name__)
-        return f"Could not prepare your support ticket: {e!s}"
+        return f"Error: could not prepare your support ticket: {e!s}"
 
 
 # Export tools list for registry

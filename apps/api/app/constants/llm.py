@@ -249,6 +249,7 @@ TOOLS_RUN_FOR_THEIR_OUTPUT = frozenset(
         "browser_python",
         "browser_submit",
         "deep_research",
+        "run_on_device",
         "spawn_subagent",
     }
 )

@@ -128,7 +128,7 @@ class TestInstallSkillFromGithub:
         from app.agents.tools.skill_tools import install_skill_from_github
 
         result = await tool_coroutine(install_skill_from_github)(config=_cfg(), repo_url="bad")
-        assert "Failed to install skill" in result
+        assert "Error: failed to install skill" in result
         assert "Bad URL" in result
 
     @patch(
@@ -201,7 +201,7 @@ class TestCreateSkill:
         result = await tool_coroutine(create_skill)(
             config=_cfg(), name="bad!", description="d", instructions="i"
         )
-        assert "Failed to create skill" in result
+        assert "Error: failed to create skill" in result
 
     @patch(
         f"{MODULE}.install_from_inline",
@@ -545,7 +545,7 @@ class TestSaveLearnedSkill:
         result = await _invoke_save_learned_skill(_cfg(), _learned_spec())
 
         assert result == (
-            "Not saved: A skill named 'triage-inbox' already exists (for executor). If it "
+            "Error: not saved: A skill named 'triage-inbox' already exists (for executor). If it "
             "covers this task, revise it with update_skill (read its SKILL.md first and keep "
             "what still applies); otherwise save under a different name."
         )
@@ -584,7 +584,7 @@ class TestSaveLearnedSkill:
     async def test_validation_error_is_safe(self, mock_install: AsyncMock) -> None:
         result = await _invoke_save_learned_skill(_cfg(), _learned_spec())
         assert result == (
-            "Failed to save skill: the recipe is invalid (check the name and step fields)."
+            "Error: failed to save skill: the recipe is invalid (check the name and step fields)."
         )
         # The underlying reason must stay out of the executor-facing message.
         assert "Bad name" not in result
@@ -922,7 +922,7 @@ class TestUpdateSkill:
         result = await self._invoke(name="gaia-self-knowledge", instructions="x")
 
         assert result == (
-            "Skill 'gaia-self-knowledge' not found among the user's skills. Builtin skills "
+            "Error: skill 'gaia-self-knowledge' was not found among the user's skills. Builtin skills "
             "cannot be revised; use save_learned_skill for a new one."
         )
         mock_update.assert_not_awaited()

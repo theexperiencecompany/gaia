@@ -146,12 +146,12 @@ async def take_screenshot(
     if isinstance(outcome, str):
         return outcome
     if not outcome.ok or not outcome.data:
-        return f"Could not capture the screen: {outcome.error or 'unknown error'}"
+        return f"Error: could not capture the screen: {outcome.error or 'unknown error'}"
 
     shot = _ScreenshotData.model_validate(outcome.data)
     image_b64 = shot.image_b64
     if not image_b64:
-        return "Could not capture the screen: the desktop app returned no image."
+        return "Error: could not capture the screen: the desktop app returned no image."
 
     if shot.thumbnail_b64:
         _emit_screenshot_card(
@@ -165,7 +165,7 @@ async def take_screenshot(
     try:
         image = await ImageCodec.from_base64(image_b64)
     except InvalidImageError as e:
-        return f"Could not read the captured screen: {e}"
+        return f"Error: could not read the captured screen: {e}"
 
     # Best-effort: the pixels are already captured and shown, so a workspace
     # write failure must not discard an otherwise-valid screenshot.
@@ -197,7 +197,7 @@ async def read_clipboard(config: RunnableConfig) -> str:
     if isinstance(outcome, str):
         return outcome
     if not outcome.ok:
-        return f"Could not read the clipboard: {outcome.error or 'unknown error'}"
+        return f"Error: could not read the clipboard: {outcome.error or 'unknown error'}"
 
     text = _ClipboardData.model_validate(outcome.data or {}).text
     if not text:
@@ -215,7 +215,7 @@ async def write_clipboard(
     if isinstance(outcome, str):
         return outcome
     if not outcome.ok:
-        return f"Could not write to the clipboard: {outcome.error or 'unknown error'}"
+        return f"Error: could not write to the clipboard: {outcome.error or 'unknown error'}"
     return "Copied to the user's clipboard."
 
 
@@ -229,7 +229,7 @@ async def open_app(
     if isinstance(outcome, str):
         return outcome
     if not outcome.ok:
-        return f"Could not open '{app_name}': {outcome.error or 'unknown error'}"
+        return f"Error: could not open '{app_name}': {outcome.error or 'unknown error'}"
     return f"Opened {app_name} on the user's computer."
 
 
@@ -243,7 +243,7 @@ async def open_url(
     if isinstance(outcome, str):
         return outcome
     if not outcome.ok:
-        return f"Could not open the URL: {outcome.error or 'unknown error'}"
+        return f"Error: could not open the URL: {outcome.error or 'unknown error'}"
     return f"Opened {url} in the user's default browser."
 
 
@@ -254,7 +254,7 @@ async def list_windows(config: RunnableConfig) -> str:
     if isinstance(outcome, str):
         return outcome
     if not outcome.ok:
-        return f"Could not list windows: {outcome.error or 'unknown error'}"
+        return f"Error: could not list windows: {outcome.error or 'unknown error'}"
 
     windows = _WindowsData.model_validate(outcome.data or {}).windows
     if not windows:

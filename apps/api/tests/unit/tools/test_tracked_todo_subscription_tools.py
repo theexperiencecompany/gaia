@@ -756,7 +756,7 @@ class TestSubscribe:
                 conditions=[{"field_name": "recipient_domain", "operator": "equals", "value": "x"}],
             )
 
-        assert "Could not subscribe" in out
+        assert "Error: could not subscribe" in out
         assert f"Matchable fields for {GMAIL}" in out
         assert "thread_id" in out
 

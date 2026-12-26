@@ -613,7 +613,7 @@ async def _dispatch_ticket(
             TICKET_EXECUTED_RECEIPT.format(approval_id=approval_id, action=result.action)
             + result.detail
             if result.ok
-            else f"Could not run '{approval_id}': {result.detail}"
+            else f"Error: could not run '{approval_id}': {result.detail}"
         )
     elif tool_name == TICKET_REVOKE_NAME:
         text = await revoke_ticket(

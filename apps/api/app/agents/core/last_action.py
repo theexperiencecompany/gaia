@@ -77,7 +77,8 @@ def _asking(tool: BaseTool) -> dict[str, Any]:
 def settle_last_action(reply: AIMessage) -> AIMessage:
     """Take the two arguments off the reply's calls, and end the run with a finish_task beside them if one asked to.
 
-    A finish_task or a question the reply already makes is the ending, so none is added.
+    A finish_task or a question the reply already makes is the ending, so none is added. Nor is
+    one beside a call too broken to run: the model has to see that it did not.
     """
     reports: list[tuple[str | None, str]] = []
     calls: list[ToolCall] = []
@@ -88,7 +89,8 @@ def settle_last_action(reply: AIMessage) -> AIMessage:
             reports.append((call["id"], report.strip()))
         args = {k: v for k, v in call["args"].items() if k not in _ARGUMENTS}
         calls.append({**call, "args": args})
-    if reports and not any(call["name"] in RUN_ENDING_TOOLS for call in calls):
+    ends_already = any(call["name"] in RUN_ENDING_TOOLS for call in calls)
+    if reports and not ends_already and not reply.invalid_tool_calls:
         first_id = reports[0][0]
         result = "\n".join(dict.fromkeys(report for _, report in reports))
         calls.append(

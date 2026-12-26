@@ -51,6 +51,8 @@ async def beside_problem(
 ) -> str | None:
     """Name why the finish_task in step may not stand on the calls beside it; None when it may."""
     results = _results(step, messages)
+    if step.invalid_tool_calls:
+        return FINISH_BESIDE_FAILED.format(tool=step.invalid_tool_calls[0]["name"])
     for call in _beside(step):
         name, _args = effective_call(call)
         result = results.get(call["id"])
