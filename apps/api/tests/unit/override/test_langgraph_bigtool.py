@@ -1068,8 +1068,8 @@ class TestTheNodeThatEndsARunAfterItsActions:
         )
         node = builder.nodes[FINISH_AFTER_ACTIONS_NODE].runnable
         assert isinstance(node, RunnableCallable)
-        (answer,) = (await present(node.afunc)(state, _make_config(**configurable)))["messages"]
-        assert isinstance(answer, ToolMessage)
+        update = await present(node.afunc)(state, _make_config(**configurable))
+        (answer,) = cast("dict[str, list[ToolMessage]]", update)["messages"]
         assert (answer.name, answer.tool_call_id) == (FINISH_TASK_NAME, "f")
         return answer
 

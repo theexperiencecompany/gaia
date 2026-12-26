@@ -807,7 +807,10 @@ class TestAReplyThatSaysNothing:
         assert finish_gate(self._stopped_on(content)) == self.EMPTY
 
     def test_words_beside_the_thinking_do(self) -> None:
-        said = [{"type": "reasoning", "summary": []}, {"type": "text", "text": "Added milk."}]
+        said: list[str | dict[str, object]] = [
+            {"type": "reasoning", "summary": []},
+            {"type": "text", "text": "Added milk."},
+        ]
         assert finish_gate(self._stopped_on(said)) is None
 
     def test_a_run_with_no_reply_yet_is_judged_by_its_work(self) -> None:
