@@ -1,0 +1,102 @@
+"""Unit tests for the Composio apps routes in app/api/v1/endpoints/integrations/config.py."""
+
+from unittest.mock import AsyncMock, patch
+
+from httpx import AsyncClient
+
+from app.schemas.integrations.responses import ComposioAppsResponse, ConnectIntegrationResponse
+from app.services.composio.toolkit_enablement import AddedToolkit
+from app.services.integrations.integration_resolver import ResolvedIntegration
+from app.utils.errors import AppError
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.integrations import IntegrationConnectInitiated
+from tests.conftest import FAKE_USER
+
+BASE = "/api/v1/integrations/composio/apps"
+_CONFIG = "app.api.v1.endpoints.integrations.config"
+
+
+def _resolved() -> ResolvedIntegration:
+    return ResolvedIntegration(
+        integration_id="attio",
+        name="Attio",
+        description="",
+        category="sales",
+        managed_by="composio",
+        source="platform",
+        requires_auth=True,
+        auth_type=None,
+        mcp_config=None,
+        platform_integration=None,
+        custom_doc=None,
+    )
+
+
+class TestListComposioApps:
+    async def test_passes_the_search_and_paging_through(self, client: AsyncClient) -> None:
+        page = ComposioAppsResponse(items=[], total=0, categories=[])
+        with patch(f"{_CONFIG}.addable_composio_apps", AsyncMock(return_value=page)) as service:
+            resp = await client.get(
+                BASE, params={"q": "crm", "category": "sales", "offset": 24, "limit": 12}
+            )
+
+        assert resp.status_code == 200
+        assert resp.json() == {"items": [], "total": 0, "categories": []}
+        service.assert_awaited_once_with(FAKE_USER.user_id, "crm", "sales", 24, 12)
+
+    async def test_an_unknown_category_is_refused(self, client: AsyncClient) -> None:
+        resp = await client.get(BASE, params={"category": "crm"})
+
+        assert resp.status_code == 422
+
+
+class TestConnectComposioApp:
+    async def test_adds_the_app_and_answers_with_its_sign_in(self, client: AsyncClient) -> None:
+        started = ConnectIntegrationResponse(
+            status="redirect",
+            integration_id="attio",
+            name="Attio",
+            redirect_url="https://composio.test/link",
+        )
+        with (
+            patch(
+                f"{_CONFIG}.add_toolkit_for_user",
+                AsyncMock(return_value=AddedToolkit("attio", "Attio", True, False)),
+            ) as add,
+            patch(
+                f"{_CONFIG}.IntegrationResolver.resolve_for_user",
+                AsyncMock(return_value=_resolved()),
+            ),
+            patch(
+                f"{_CONFIG}.initiate_integration_connection", AsyncMock(return_value=started)
+            ) as initiate,
+            patch(f"{_CONFIG}.capture") as capture,
+        ):
+            resp = await client.post(f"{BASE}/Attio/connect", json={"redirect_path": "/x"})
+
+        assert resp.status_code == 200
+        assert resp.json()["redirectUrl"] == "https://composio.test/link"
+        add.assert_awaited_once_with(FAKE_USER.user_id, "attio")
+        assert initiate.await_args is not None
+        assert initiate.await_args.kwargs["redirect_path"] == "/x"
+        capture.assert_called_once_with(
+            UserId(FAKE_USER.user_id),
+            IntegrationConnectInitiated(integration_id="attio", managed_by="composio"),
+        )
+
+    async def test_the_limit_refusal_reaches_the_caller(self, client: AsyncClient) -> None:
+        refusal = AppError(
+            message="You can add up to 20 toolkits of your own",
+            status_code=422,
+            code="composio_toolkit_limit_reached",
+        )
+        with (
+            patch(f"{_CONFIG}.add_toolkit_for_user", AsyncMock(side_effect=refusal)),
+            patch(f"{_CONFIG}.initiate_integration_connection", AsyncMock()) as initiate,
+        ):
+            resp = await client.post(f"{BASE}/attio/connect", json={"redirect_path": "/x"})
+
+        assert resp.status_code == 422
+        assert resp.json()["message"] == "You can add up to 20 toolkits of your own"
+        assert resp.json()["code"] == "composio_toolkit_limit_reached"
+        initiate.assert_not_awaited()

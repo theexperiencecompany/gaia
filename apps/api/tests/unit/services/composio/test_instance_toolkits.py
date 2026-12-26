@@ -121,7 +121,8 @@ async def test_a_loaded_toolkit_reaches_every_catalog_reader(
     assert subagent is not None
     assert subagent.managed_by == "composio"
     assert subagent.config.tool_space == "attio"
-    assert providers_named_in("add the deal to Attio") == [subagent]
+    # Attio's own MCP server is in the catalog too.
+    assert subagent in providers_named_in("add the deal to Attio")
     config_item = next(i for i in build_integrations_config().integrations if i.id == "attio")
     assert config_item.origin == "instance"
     assert config_item.icon_url == ATTIO.logo

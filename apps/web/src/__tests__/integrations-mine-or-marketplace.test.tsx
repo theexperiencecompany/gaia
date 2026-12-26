@@ -16,6 +16,14 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
     connectIntegration: vi.fn(),
   }),
 }));
+vi.mock("@/features/integrations/hooks/useComposioApps", () => ({
+  useComposioApps: () => ({
+    apps: [],
+    total: 0,
+    categories: [],
+    isSearching: false,
+  }),
+}));
 vi.mock("@/features/auth/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ user_id: "ada", role: "member" }),
 }));

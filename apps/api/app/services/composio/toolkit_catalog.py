@@ -11,10 +11,11 @@ from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.constants.cache import COMPOSIO_TOOLKIT_CATALOG_KEY, COMPOSIO_TOOLKIT_CATALOG_TTL
+from app.constants.composio_categories import COMPOSIO_CATEGORIES
+from app.constants.integrations import COMPOSIO_SELF_SERVE_SCHEMES, IntegrationCategory
 from app.constants.providers import CredentialProviderName
 from app.decorators.caching import Cacheable
 from app.helpers.integration_helpers import build_search_patterns
-from app.models.composio_toolkit_models import UNCATEGORISED_TOOLKIT_CATEGORY
 from app.schemas.integrations.composio_setup import (
     ComposioCatalogEntry,
     ComposioCatalogResponse,
@@ -122,14 +123,23 @@ async def find_toolkit(name: str) -> ComposioToolkit | None:
     )
 
 
-def primary_category(toolkit: ComposioToolkit) -> str:
-    """Return the category an added toolkit is filed under: Composio's first, else the catch-all."""
-    return toolkit.categories[0] if toolkit.categories else UNCATEGORISED_TOOLKIT_CATEGORY
+def primary_category(toolkit: ComposioToolkit) -> IntegrationCategory:
+    """Return GAIA's category for the first of the toolkit's categories it knows, else OTHER."""
+    mapped = (COMPOSIO_CATEGORIES.get(name.lower()) for name in toolkit.categories)
+    return next((category for category in mapped if category), IntegrationCategory.OTHER)
 
 
 def addable_without_credentials(toolkit: ComposioToolkit) -> bool:
-    """Whether a user can add the toolkit from chat: Composio signs them in with its own app."""
-    return toolkit.composio_managed and not toolkit.no_auth
+    """Whether a user can add the toolkit themselves: Composio's hosted page signs them in, or takes their own key."""
+    return not toolkit.no_auth and (
+        toolkit.composio_managed
+        or any(scheme in COMPOSIO_SELF_SERVE_SCHEMES for scheme in toolkit.auth_schemes)
+    )
+
+
+def takes_users_key(toolkit: ComposioToolkit) -> bool:
+    """Whether adding the toolkit asks the user for a key, where GAIA's own connector does it better."""
+    return not toolkit.composio_managed and "DCR_OAUTH" not in toolkit.auth_schemes
 
 
 async def annotate(toolkits: Sequence[ComposioToolkit]) -> list[ComposioCatalogEntry]:

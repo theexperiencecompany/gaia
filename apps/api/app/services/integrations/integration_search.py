@@ -27,6 +27,7 @@ from app.services.composio.toolkit_catalog import (
     cached_toolkits,
     primary_category,
     search_toolkits,
+    takes_users_key,
 )
 from app.services.integrations.catalog_lookup import (
     catalog_connectors_named,
@@ -148,8 +149,8 @@ async def _composio_toolkits(
         toolkit
         for toolkit in search_toolkits(await cached_toolkits(), query, None)
         if not toolkit.no_auth
-        # One this deployment cannot sign in to loses to the connector GAIA ships for it.
-        and (addable_without_credentials(toolkit) or not catalog_connectors_named(toolkit.slug))
+        # One that asks for a key loses to the connector GAIA ships for it.
+        and (not takes_users_key(toolkit) or not catalog_connectors_named(toolkit.slug))
         and toolkit.slug.lower() not in exclude_ids
         and toolkit.name.lower() not in exclude_names
     ]

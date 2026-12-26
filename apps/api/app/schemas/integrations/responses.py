@@ -239,6 +239,16 @@ class MyIntegrationsResponse(ResponseModel):
     total: int = 0
 
 
+class ComposioAppsResponse(ResponseModel):
+    """One page of the Composio apps the user can still add."""
+
+    items: list[MyIntegrationItem]
+    total: int = Field(description="Matches across all pages")
+    categories: list[IntegrationCategory] = Field(
+        description="Every category an addable app is filed under, whatever was searched"
+    )
+
+
 class ConnectorToolGroup(StrEnum):
     RUNS_FREELY = "runs_freely"
     ASKS_FIRST = "asks_first"

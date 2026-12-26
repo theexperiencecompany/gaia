@@ -11,10 +11,13 @@ import { InstanceSetupNotice } from "@/features/integrations/components/Instance
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { NoLongerPublishedNote } from "@/features/integrations/components/NoLongerPublishedNote";
 
+const ROW_BODY_CLASS = "flex min-w-0 flex-1 items-center gap-4";
+
 const IntegrationRow: React.FC<{
   integration: MyIntegrationItem;
   onConnect: (id: string) => void;
-  onClick: (id: string) => void;
+  /** Absent for an app with no detail panel yet: the row is then not pressable. */
+  onClick?: (id: string) => void;
 }> = ({ integration, onConnect, onClick }) => {
   const state = integration.connectionState;
   const isConnected = state === "connected";
@@ -33,50 +36,56 @@ const IntegrationRow: React.FC<{
       : null;
   const statusChip = state === "expired" ? SIGNED_OUT_CHIP : readIssueChip;
 
-  const handleClick = () => {
-    onClick(integration.id);
-  };
+  const body = (
+    <>
+      <div className="shrink-0">
+        <IntegrationIcon
+          integrationId={integration.id}
+          iconUrl={integration.iconUrl}
+          category={integration.category}
+          size={32}
+        />
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="truncate font-medium">{integration.name}</div>
+          {statusChip && (
+            <Chip size="sm" variant="soft" color="warning">
+              {statusChip}
+            </Chip>
+          )}
+        </div>
+        <div className="flex min-w-0 items-center gap-2">
+          {integration.noLongerPublished ? (
+            <NoLongerPublishedNote integration={integration} />
+          ) : (
+            <div className="min-w-0 text-sm font-light text-ink-muted">
+              <TruncatedText>{integration.description}</TruncatedText>
+            </div>
+          )}
+          {disconnectedAgo && (
+            <span className="shrink-0 text-xs text-ink-faint">
+              Disconnected {disconnectedAgo}
+            </span>
+          )}
+        </div>
+      </div>
+    </>
+  );
 
   return (
     <div className="flex min-h-16 items-center gap-4 overflow-hidden rounded-2xl bg-transparent px-4 py-3 hover:bg-card-hover transition-colors duration-200">
-      <Press
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left"
-        onPress={handleClick}
-      >
-        <div className="shrink-0">
-          <IntegrationIcon
-            integrationId={integration.id}
-            iconUrl={integration.iconUrl}
-            category={integration.category}
-            size={32}
-          />
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="truncate font-medium">{integration.name}</div>
-            {statusChip && (
-              <Chip size="sm" variant="soft" color="warning">
-                {statusChip}
-              </Chip>
-            )}
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            {integration.noLongerPublished ? (
-              <NoLongerPublishedNote integration={integration} />
-            ) : (
-              <div className="min-w-0 text-sm font-light text-ink-muted">
-                <TruncatedText>{integration.description}</TruncatedText>
-              </div>
-            )}
-            {disconnectedAgo && (
-              <span className="shrink-0 text-xs text-ink-faint">
-                Disconnected {disconnectedAgo}
-              </span>
-            )}
-          </div>
-        </div>
-      </Press>
+      {onClick ? (
+        <Press
+          className={`${ROW_BODY_CLASS} cursor-pointer text-left`}
+          onPress={() => onClick(integration.id)}
+        >
+          {body}
+        </Press>
+      ) : (
+        <div className={ROW_BODY_CLASS}>{body}</div>
+      )}
 
       <div className="shrink-0">
         {isConnected && (
@@ -112,6 +121,10 @@ interface IntegrationSectionProps {
   title: string;
   integrations: MyIntegrationItem[];
   chipColor?: "primary" | "default";
+  /** How many there are in all, when only a page of them is listed. */
+  count?: number;
+  /** Sits under the rows, inside the section. */
+  footer?: React.ReactNode;
   onConnect: (id: string) => void;
   onIntegrationClick?: (id: string) => void;
 }
@@ -120,6 +133,8 @@ export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
   title,
   integrations,
   chipColor = "default",
+  count,
+  footer,
   onConnect,
   onIntegrationClick,
 }) => {
@@ -134,7 +149,7 @@ export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
           variant="soft"
           color={chipColor === "primary" ? "accent" : "default"}
         >
-          {integrations.length}
+          {count ?? integrations.length}
         </Chip>
       </div>
       <div className="flex flex-col gap-2">
@@ -143,10 +158,11 @@ export const IntegrationSection: React.FC<IntegrationSectionProps> = ({
             key={integration.id}
             integration={integration}
             onConnect={onConnect}
-            onClick={(id) => onIntegrationClick?.(id)}
+            onClick={onIntegrationClick}
           />
         ))}
       </div>
+      {footer && <div className="mt-3 pl-4">{footer}</div>}
     </div>
   );
 };
