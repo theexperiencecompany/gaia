@@ -347,6 +347,22 @@ class TestSignature:
         }
         assert render_signature("LOOKUP", schema, 160) == "LOOKUP{id:null|str, note?:str}"
 
+    def test_a_required_null_field_stays_required_inside_objects_and_unions(self) -> None:
+        nullable: dict[str, JsonValue] = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        inner: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"id": nullable},
+            "required": ["id"],
+        }
+        schema: dict[str, JsonValue] = {
+            "type": "object",
+            "properties": {"one": inner, "any": {"anyOf": [inner, {"type": "integer"}]}},
+            "required": ["one", "any"],
+        }
+        assert (
+            render_signature("PUT", schema, 160) == "PUT{one:{id:null|str}, any:int|{id:null|str}}"
+        )
+
 
 class TestInlineLocalRefs:
     def test_a_ref_is_replaced_by_its_definition_and_defs_are_dropped(self) -> None:
