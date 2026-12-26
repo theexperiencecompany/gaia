@@ -16100,6 +16100,34 @@
         "title": "LinkSettingsUpdate",
         "type": "object"
       },
+      "LinkSignInResponse": {
+        "description": "What became of a login from a texted link: used, or waiting for its user to say the phone is theirs.",
+        "properties": {
+          "confirm_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Number"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandoffStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "LinkSignInResponse",
+        "type": "object"
+      },
       "LinkTokenInfoResponse": {
         "description": "Response model for the link-token confirmation page's display metadata.",
         "properties": {
@@ -41018,7 +41046,7 @@
     },
     "/api/v1/browser/live/{code}/login": {
       "post": {
-        "description": "Sign the waiting browser in with a login made on the phone from a texted link: its code is the authority.",
+        "description": "Sign the waiting browser in with a login made on the phone from a texted link.\n\nThe code says whose browser it is, never whose phone: a phone its owner has not proved\ntheirs is given a number to send GAIA from their own chat, and the login waits for it.",
         "operationId": "browser_finish_link_sign_in",
         "parameters": [
           {
@@ -41027,6 +41055,16 @@
             "required": true,
             "schema": {
               "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-GAIA-Phone",
+            "required": true,
+            "schema": {
+              "minLength": 32,
+              "title": "X-Gaia-Phone",
               "type": "string"
             }
           }
@@ -41046,7 +41084,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HandoffDecisionResponse"
+                  "$ref": "#/components/schemas/LinkSignInResponse"
                 }
               }
             },

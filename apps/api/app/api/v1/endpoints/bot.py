@@ -40,6 +40,7 @@ from app.services.audio_transcription_service import (
 )
 from app.services.bot_service import BotService
 from app.services.bot_session_stop import reset_bot_session, stop_bot_session
+from app.services.browser.phone_check import check_phone_number
 from app.services.conversation.send import submit_bot_message
 from app.services.integrations.marketplace import get_integration_details
 from app.services.integrations.user_integrations import get_user_integration_records
@@ -160,6 +161,9 @@ async def bot_send_message(request: Request, body: BotChatRequest) -> BotMessage
             BotRequestFailure.SUBSCRIPTION_REQUIRED,
             "This account's plan does not include messaging GAIA from this platform.",
         )
+    checked = await check_phone_number(user.user_id, body.message)
+    if checked is not None:
+        body = body.model_copy(update={"message": f"{body.message}\n{checked.value}"})
     accepted = await submit_bot_message(body, user)
     log.set(conversation={"id": accepted.conversation_id, "seq": accepted.seq})
     return accepted

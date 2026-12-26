@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, call, patch
 
+from cryptography.fernet import Fernet
 import fakeredis.aioredis
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
@@ -36,6 +37,7 @@ from app.constants.browser import (
     BROWSER_HANDOFF_NOT_OWNED_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
     BROWSER_LOGIN_KEPT_DETAIL,
+    BROWSER_PHONE_CHECK_TRIES,
     BROWSER_REOPEN_REQUEST,
     BrowserEngine,
     HandoffDecision,
@@ -44,6 +46,7 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
+from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
@@ -52,7 +55,13 @@ from app.schemas.browser import (
     HandoffDecisionRequest,
     SiteLoginRequest,
 )
-from app.services.browser import handoff_buttons, host_client, live
+from app.services.browser import (
+    handoff_buttons,
+    host_client,
+    live,
+    phone_check,
+    storage_persistence,
+)
 from app.services.browser.exceptions import (
     BrowserClosedLoginKept,
     BrowserHandoffNotOwned,
@@ -60,6 +69,7 @@ from app.services.browser.exceptions import (
 )
 from app.services.browser.live_code import mint_live_code
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused
+from app.services.browser.phone_check import PhoneCheckOutcome, check_phone_number
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import (
     BrowserRecord,
@@ -780,23 +790,92 @@ class TestFinishHandoffSignIn:
         assert (exc.value.status_code, exc.value.detail) == (code, detail)
 
 
-class TestLinkSignIn:
-    """A sign-in made from a texted link: the code opens its own hand-off and no other."""
+_PHONE = "a secret this phone made for itself"
 
-    async def test_the_link_names_the_page_and_takes_the_login_as_its_owner(
+
+class TestLinkSignIn:
+    """A sign-in made from a texted link: the code says whose browser it is, never whose phone."""
+
+    @pytest.fixture(autouse=True)
+    def _sealed_with_a_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            settings, "BROWSER_STATE_ENCRYPTION_KEY", Fernet.generate_key().decode()
+        )
+        monkeypatch.setattr(storage_persistence, "_cipher", None)
+
+    async def test_a_login_waits_until_the_links_owner_sends_the_number_the_phone_shows(
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
         monkeypatch.setattr(browser_sign_in, "finish_sign_in", finish)
+        monkeypatch.setattr(phone_check, "finish_sign_in", finish)
         code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
-
         page = await live_view_ep.read_link_sign_in(code)
-        made = SiteLoginRequest(url=page.url, cookies=[])
-        settled = await live_view_ep.finish_link_sign_in(code, made)
-
         assert (page.handoff_id, page.url) == (_HANDOFF, "https://accounts.test/login")
-        assert settled.status is HandoffStatus.COMPLETED
+        made = SiteLoginRequest(url=page.url, cookies=[])
+
+        shown = await live_view_ep.finish_link_sign_in(code, made, _PHONE)
+
+        assert shown.status is None
+        assert shown.confirm_number is not None
+        finish.assert_not_awaited()
+
+        said = f"My phone shows {shown.confirm_number[:3]} {shown.confirm_number[3:]}"
+        assert await check_phone_number(USER_ID, said) is PhoneCheckOutcome.SIGNED_IN
         finish.assert_awaited_once_with(_HANDOFF, USER_ID, made)
+
+        # The phone is known from then on, and only that phone.
+        again = await live_view_ep.finish_link_sign_in(code, made, _PHONE)
+        assert (again.status, again.confirm_number) == (HandoffStatus.COMPLETED, None)
+        other = await live_view_ep.finish_link_sign_in(code, made, "another phone " * 4)
+        assert other.confirm_number is not None
+
+    @pytest.mark.regression
+    async def test_a_login_made_from_somebody_elses_link_is_thrown_away(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Whoever texted their own link to someone got that person's login."""
+        finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(phone_check, "finish_sign_in", finish)
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+        made = SiteLoginRequest(url="https://accounts.test/login", cookies=[])
+        # Known to its own user, which says nothing of anyone else's link.
+        await redis_cache.client.set(
+            phone_check._known_key("victim", phone_check._phone_key(_PHONE)), "1"
+        )
+        number = (await live_view_ep.finish_link_sign_in(code, made, _PHONE)).confirm_number
+        assert number is not None
+
+        assert await check_phone_number("victim", number) is PhoneCheckOutcome.NOT_THEIRS
+
+        # Nor can the link's owner have it afterwards.
+        assert await check_phone_number(USER_ID, number) is None
+        finish.assert_not_awaited()
+
+    async def test_a_waiting_login_is_kept_sealed_and_cannot_be_guessed_at(
+        self,
+        button_world: _ButtonWorld,
+        fake_redis: fakeredis.aioredis.FakeRedis,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(phone_check, "finish_sign_in", AsyncMock())
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+        made = SiteLoginRequest(url="https://accounts.test/login?very=secret", cookies=[])
+        number = (await live_view_ep.finish_link_sign_in(code, made, _PHONE)).confirm_number
+        held = await fake_redis.get(f"browser:phonecheck:{number}")
+        assert held is not None
+        assert "very=secret" not in str(held) and _PHONE not in str(held)
+
+        wrong = "000000" if number != "000000" else "000001"
+        for _ in range(BROWSER_PHONE_CHECK_TRIES):
+            assert await check_phone_number(USER_ID, wrong) is None
+        assert await check_phone_number(USER_ID, str(number)) is None
+
+    async def test_a_message_that_only_happens_to_hold_digits_is_left_alone(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        for text in ("call me on 9876543210", "invoice 123456 is due, please pay it today"):
+            assert await check_phone_number(USER_ID, text) is None
 
     async def test_a_link_that_opens_nothing_names_no_page_and_takes_no_login(
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
@@ -807,7 +886,7 @@ class TestLinkSignIn:
 
         for answer in (
             live_view_ep.read_link_sign_in("unknown"),
-            live_view_ep.finish_link_sign_in("unknown", made),
+            live_view_ep.finish_link_sign_in("unknown", made, _PHONE),
         ):
             with pytest.raises(HTTPException) as exc:
                 await answer

@@ -864,7 +864,10 @@ export interface paths {
         put?: never;
         /**
          * Finish Link Sign In
-         * @description Sign the waiting browser in with a login made on the phone from a texted link: its code is the authority.
+         * @description Sign the waiting browser in with a login made on the phone from a texted link.
+         *
+         *     The code says whose browser it is, never whose phone: a phone its owner has not proved
+         *     theirs is given a number to send GAIA from their own chat, and the login waits for it.
          */
         post: operations["browser_finish_link_sign_in"];
         delete?: never;
@@ -14263,6 +14266,15 @@ export interface components {
             expires_at?: string | null;
         };
         /**
+         * LinkSignInResponse
+         * @description What became of a login from a texted link: used, or waiting for its user to say the phone is theirs.
+         */
+        LinkSignInResponse: {
+            /** Confirm Number */
+            confirm_number?: string | null;
+            status?: components["schemas"]["HandoffStatus"] | null;
+        };
+        /**
          * LinkTokenInfoResponse
          * @description Response model for the link-token confirmation page's display metadata.
          */
@@ -24407,6 +24419,7 @@ export type LinkPreviewMeta = components['schemas']['LinkPreviewMeta'];
 export type LinkReportRequest = components['schemas']['LinkReportRequest'];
 export type LinkSettings = components['schemas']['LinkSettings'];
 export type LinkSettingsUpdate = components['schemas']['LinkSettingsUpdate'];
+export type LinkSignInResponse = components['schemas']['LinkSignInResponse'];
 export type LinkTokenInfoResponse = components['schemas']['LinkTokenInfoResponse'];
 export type LiveTask = components['schemas']['LiveTask'];
 export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
@@ -27254,7 +27267,9 @@ export interface operations {
     browser_finish_link_sign_in: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-GAIA-Phone": string;
+            };
             path: {
                 code: string;
             };
@@ -27290,7 +27305,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HandoffDecisionResponse"];
+                    "application/json": components["schemas"]["LinkSignInResponse"];
                 };
             };
             /** @description Unprocessable Entity */

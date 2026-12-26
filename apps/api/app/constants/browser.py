@@ -156,6 +156,19 @@ BROWSER_REPLAY_CODE_KEY_PREFIX = "browser:replay:"
 BROWSER_REPLAY_CODE_TTL_SECONDS = 7 * 24 * 3600
 # Bytes of entropy for the code (token_urlsafe → ~1.3 chars/byte, so ~12 chars).
 BROWSER_LIVE_CODE_ENTROPY_BYTES = 9
+#: The header a phone without GAIA's app names itself in: a secret it made and keeps (phone_check.py).
+BROWSER_PHONE_HEADER = "X-GAIA-Phone"
+BROWSER_PHONE_SECRET_MIN_CHARS = 32
+#: The number an unknown phone shows, and how long its login waits for the user to send it to GAIA.
+BROWSER_PHONE_CHECK_PREFIX = "browser:phonecheck:"
+BROWSER_PHONE_CHECK_SECONDS = 10 * 60
+#: How many numbers one user may send in this long: read off a phone it is one, guessed it is thousands.
+BROWSER_PHONE_CHECK_TRIES_PREFIX = "browser:phonecheck:tries:"
+BROWSER_PHONE_CHECK_TRIES = 10
+BROWSER_PHONE_CHECK_TRIES_SECONDS = 60 * 60
+#: The phones a user proved theirs, each known until it signed nothing in for this long.
+BROWSER_PHONE_KNOWN_PREFIX = "browser:phoneknown:"
+BROWSER_PHONE_KNOWN_SECONDS = 180 * 24 * 60 * 60
 
 # Step frames kept in Redis when no object store is configured, served back
 # through a code of their own so the frames are not enumerable by session id.

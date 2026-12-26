@@ -187,6 +187,15 @@ class HandoffDecisionResponse(BaseModel):
     status: HandoffStatus
 
 
+class LinkSignInResponse(BaseModel):
+    """What became of a login from a texted link: used, or waiting for its user to say the phone is theirs."""
+
+    #: How the hand-off settled; None while the login waits.
+    status: HandoffStatus | None = None
+    #: The number the phone shows for its user to send GAIA from their own chat; None once settled.
+    confirm_number: str | None = None
+
+
 class LiveViewTokenResponse(ResponseModel):
     """A short-lived takeover token for opening the cross-origin live view."""
 
