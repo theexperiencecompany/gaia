@@ -1157,8 +1157,8 @@ class TestNewUserGuidanceBlock:
                     }
                 )
             )
-        assert NEED_PHRASES[OnboardingNeed.INBOX] in block
-        assert '"chasing invoices"' in block
+        came_for = f'{NEED_PHRASES[OnboardingNeed.INBOX]}; in their own words, "chasing invoices"'
+        assert came_for in block
         assert NEED_PLAYBOOKS[OnboardingNeed.INBOX] not in block
 
     async def test_the_last_new_conversation_still_renders(self) -> None:
