@@ -139,7 +139,7 @@ class ConversationEvent(ResponseModel):
 class _AskAnswer(BaseModel):
     conversation_id: str
     seq: int
-    # GAIA's latest reply to the message; empty while it has said nothing yet.
+    # All GAIA has said to the message so far; empty while it has said nothing yet.
     reply: str
 
 
