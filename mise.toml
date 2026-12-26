@@ -915,7 +915,7 @@ description = "One normalized read of a PR's CI: red lanes, verdict findings, fa
 run = "uv run python scripts/dev/ci_remote.py --json --compact --no-stack"
 
 [tasks."pr:ship"]
-description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a closed or draft PR, one with unresolved threads, a non-conventional title or a merge conflict with master (more than 50 files only warns), then adds the merge-queue label without touching the branch (a gh stack is rebased and pushed first, and only its top PR labelled) and prints the queue dashboard URL. Never waits"
+description = "Hand PRs to the gitea-mq merge queue and exit: `mise pr:ship <PR> [<PR>…]` refuses a closed or draft PR, one with unresolved threads, a non-conventional title or a merge conflict with master (more than 50 files, or a changed module with no passed mutation run on its commit, only warns), then adds the merge-queue label without touching the branch (a gh stack is rebased and pushed first, and only its top PR labelled) and prints the queue dashboard URL. Never waits"
 run = "uv run python scripts/dev/pr_ship.py"
 
 [tasks."mutation:one"]

@@ -46,6 +46,9 @@ about 5 minutes. `mise ci:local --list` has the local command for every other CI
 
 `pr:ship` refuses a draft, an unresolved review thread, a title that isn't a conventional
 commit, or a conflict with master (`git merge origin/master`, never rebase; push; run it again).
+It warns when the PR changes a module CI mutation-tests and no mutation run has passed on its
+commit, and prints the command that starts one. Run it: a survivor found in the queue ejects your
+PR and restarts everyone else's batch.
 
 ## While it's in the queue
 
