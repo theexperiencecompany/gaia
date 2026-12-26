@@ -6,8 +6,9 @@ this client says a preamble only when no final answer replaces it.
 
 It also shapes a request for OpenAI's prompt cache, which reuses only a prefix some earlier
 request ended a breakpoint at. The tools and static prompt end in one and so does each app
-guide after them, so every user reads the same copy, and a tool loaded mid-run is sent where
-it was loaded, never in the tools list that opens the request (docs/llm-cache-measurements.md).
+guide after them, so every user reads the same copy; the block about the user ends in the next,
+so their runs share it. A tool loaded mid-run is sent where it was loaded, never in the tools
+list that opens the request (docs/llm-cache-measurements.md).
 """
 
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -92,11 +93,12 @@ class _Opening(TypedDict):
 #: Marks the end of the prefix every user shares. Kept 12 hours: it changes only on a deploy, so
 #: one write at 2.5x input replaces one at 1.25x after every half hour without a call.
 _STATIC_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit", "ttl": "12h"}
-#: Ends an app guide. Half an hour costs what writing the guide into the thread did, so a guide
-#: no other run reads in time loses nothing.
-_GUIDE_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit"}
-#: OpenAI takes four cache writes a request, and its own at the request's end is one of them.
-_MAX_GUIDE_BREAKPOINTS: Final = 2
+#: Ends an app guide, or the block about the user. Half an hour costs what writing the text into
+#: the thread did, so text no other run reads in time loses nothing.
+_OPENING_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit"}
+#: OpenAI takes four cache writes a request: the static prompt's and its own at the end leave two.
+_MAX_OPENING_BREAKPOINTS: Final = 2
+_OPENING_SLOTS: Final = frozenset({PromptSlot.APP_GUIDE, PromptSlot.DYNAMIC_STABLE})
 
 
 def _with_tool_places(
@@ -147,9 +149,13 @@ def _place_loaded_tools(request: _Opening) -> None:
         request["tools"] = [tool for tool in offered if tool.get("name") not in moved]
 
 
-def _mark_shared_prefix(request: _Opening, guides: int) -> None:
-    """Mark the end of what requests share: the leading system message, then each app guide after it."""
-    breakpoints = [_STATIC_BREAKPOINT] + [_GUIDE_BREAKPOINT] * min(guides, _MAX_GUIDE_BREAKPOINTS)
+def _mark_shared_prefix(request: _Opening, openings: int) -> None:
+    """Mark the end of what requests share: the leading system message, then each opening after it.
+
+    Openings are the app guides, which every user shares, then the block a user's own runs share.
+    """
+    marked = min(openings, _MAX_OPENING_BREAKPOINTS)
+    breakpoints = [_STATIC_BREAKPOINT] + [_OPENING_BREAKPOINT] * marked
     for place, ends_here in enumerate(breakpoints[: len(request["input"])]):
         item: _InputItem = request["input"][place]
         prompt = item.get("content")
@@ -299,8 +305,8 @@ class _ResponsesOpenAI(ChatOpenAI):
         if tool_placements:
             _place_loaded_tools(opening)
         if self.marks_shared_prefix:
-            guides = sum(slot_of(message) is PromptSlot.APP_GUIDE for message in messages)
-            _mark_shared_prefix(opening, guides)
+            openings = sum(slot_of(message) in _OPENING_SLOTS for message in messages)
+            _mark_shared_prefix(opening, openings)
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.

@@ -7,6 +7,7 @@ graphs. A failure names the first thing that differs: move it after the static p
 load it mid-run, rather than editing the test.
 """
 
+from dataclasses import replace
 from datetime import timedelta
 from itertools import pairwise
 import json
@@ -35,12 +36,17 @@ pytestmark = pytest.mark.e2e
 HANDOFF: dict[str, object] = call("call_executor", {"task": "check the inbox"})["args"]
 
 
-def _shared_prefix(body: dict[str, Any]) -> dict[str, Any]:
-    """Return all that decides what a request can read from another's cache: its settings, tools and marked opening."""
+def _marked(body: dict[str, Any]) -> int:
+    """Return how many input items open the request on a breakpoint each."""
     items = body["input"]
     marked = [n for n, item in enumerate(items) if "prompt_cache_breakpoint" in json.dumps(item)]
     assert marked == list(range(len(marked))), f"input items {marked} are marked, not the opening"
-    return {**body, "input": items[: len(marked)]}
+    return len(marked)
+
+
+def _opening(body: dict[str, Any], items: int) -> str:
+    """Return all that decides what a request can read from another's cache: its settings, tools and first items."""
+    return json.dumps({**body, "input": body["input"][:items]})
 
 
 def _assert_extends(earlier: dict[str, Any], later: dict[str, Any]) -> None:
@@ -55,10 +61,21 @@ async def test_two_users_requests_are_the_same_up_to_the_breakpoint(tier: AgentT
     (adas, *_) = await agent_requests(tier, ["Hi."])
     (bos, *_) = await agent_requests(tier, ["Hi."], asker=BO, loaded=["get_weather"])
 
-    assert len(_shared_prefix(adas)["input"]) == 1
-    assert json.dumps(_shared_prefix(adas)) == json.dumps(_shared_prefix(bos))
+    assert _marked(adas) == _marked(bos) == 2
+    assert _opening(adas, 1) == _opening(bos, 1)
     # The users really differ, so equal bytes above are the prefix's doing.
     assert adas["input"][1:] != bos["input"][1:]
+
+
+@pytest.mark.parametrize("tier", AGENTS)
+async def test_one_users_runs_share_the_block_about_them_too(tier: AgentTier) -> None:
+    """Regression: the run's own folder opened that block, so every run paid for all of it again."""
+    (morning, *_) = await agent_requests(tier, ["Hi."])
+    (noon, *_) = await agent_requests(tier, ["Hi."], asker=replace(ADA, folder="conv-2"))
+
+    assert _marked(noon) == 2
+    assert "Reply in plain English." in json.dumps(noon["input"][1])
+    assert _opening(morning, 2) == _opening(noon, 2)
 
 
 @pytest.mark.parametrize("tier", [AgentTier.EXECUTOR, AgentTier.SPAWN])
@@ -148,8 +165,8 @@ async def test_two_users_runs_handed_the_same_apps_share_the_apps_guides_too() -
     (adas, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], opens_with=apps)
     (bos, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], asker=BO, opens_with=apps[::-1])
 
-    assert len(_shared_prefix(adas)["input"]) == 3
-    assert json.dumps(_shared_prefix(adas)) == json.dumps(_shared_prefix(bos))
+    assert _marked(adas) == 3
+    assert _opening(adas, 3) == _opening(bos, 3)
 
 
 async def test_an_app_loaded_after_the_model_answered_keeps_its_guide_in_the_reply() -> None:

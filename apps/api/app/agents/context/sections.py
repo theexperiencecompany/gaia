@@ -324,13 +324,6 @@ SECTIONS: tuple[Section, ...] = (
         build_new_user_guidance_block,
     ),
     Section(
-        SectionId.WORKSPACE_SESSION,
-        PromptSlot.DYNAMIC_STABLE,
-        WORKER_TIERS,
-        30,
-        build_workspace_session_banner,
-    ),
-    Section(
         SectionId.INTEGRATIONS_MANIFEST,
         PromptSlot.DYNAMIC_STABLE,
         frozenset({AgentTier.COMMS, AgentTier.EXECUTOR}),
@@ -360,6 +353,14 @@ SECTIONS: tuple[Section, ...] = (
         75,
         build_open_items_block,
         budget_seconds=NEEDED_SECTION_BUDGET_SECONDS,
+    ),
+    # Names this run's own folder, so it stays out of the block a user's runs share.
+    Section(
+        SectionId.WORKSPACE_SESSION,
+        PromptSlot.MEMORY_RECALL,
+        WORKER_TIERS,
+        2,
+        build_workspace_session_banner,
     ),
     # The memory core's documents, not the whole core: the agenda and the
     # activity journal are split off into their own volatile section, because

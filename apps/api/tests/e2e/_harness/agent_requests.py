@@ -32,6 +32,8 @@ class Asker:
     user: HarnessUser
     knows: ContextSources
     query: str
+    #: The chat their run keeps its files under, a new one for each background run.
+    folder: str = "conv-1"
 
 
 ADA = Asker(
@@ -115,7 +117,13 @@ def _caller(asker: Asker) -> dict[str, Any]:
 
 
 async def _first_state(tier: AgentTier, asker: Asker, **channels: Sequence[str]) -> dict[str, Any]:
-    seed = await seed_only(tier, user=asker.user, sources=asker.knows, query=asker.query)
+    seed = await seed_only(
+        tier,
+        user=asker.user,
+        sources=asker.knows,
+        query=asker.query,
+        configurable_overrides={"vfs_session_id": asker.folder},
+    )
     return {"messages": seed, "todos": [], **{name: list(ids) for name, ids in channels.items()}}
 
 
