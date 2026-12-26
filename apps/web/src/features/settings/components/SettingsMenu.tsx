@@ -1,6 +1,6 @@
 "use client";
 
-import { Dropdown, Header, Separator } from "@heroui/react";
+import { Dropdown, Header } from "@heroui/react";
 import {
   BookBookmark02Icon,
   BubbleChatQuestionIcon,
@@ -12,7 +12,7 @@ import {
 import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ThemeSwitch } from "@/components/navigation/ThemeSwitch";
 import { useKeyboardShortcuts } from "@/components/providers/KeyboardShortcutsProvider";
 import {
@@ -292,68 +292,65 @@ export default function SettingsMenu({
         >
           <Dropdown.Menu aria-label="Settings Menu">
             {menuSections.map((section) => (
-              <Fragment key={section.id}>
-                <Dropdown.Section>
-                  {section.title && <Header>{section.title}</Header>}
-                  {section.items.map((item: SettingsMenuItem) => {
-                    const Icon = item.icon;
-                    const iconColor =
-                      item.iconColor || socialMediaColorMap[item.key];
-                    const isQuiet = item.color !== "danger" && !iconColor;
-                    const itemClassName = toneVariants({
-                      tone: isQuiet ? "muted" : "default",
-                      interactive: isQuiet,
-                      className: cn(item.customClassNames?.title, iconColor),
-                    });
+              <Dropdown.Section key={section.id} className="not-first:mt-4">
+                {section.title && <Header>{section.title}</Header>}
+                {section.items.map((item: SettingsMenuItem) => {
+                  const Icon = item.icon;
+                  const iconColor =
+                    item.iconColor || socialMediaColorMap[item.key];
+                  const isQuiet = item.color !== "danger" && !iconColor;
+                  const itemClassName = toneVariants({
+                    tone: isQuiet ? "muted" : "default",
+                    interactive: isQuiet,
+                    className: cn(item.customClassNames?.title, iconColor),
+                  });
 
-                    // Handle nested menus (What's new, Download, Resources, Support)
-                    if (item.hasSubmenu) {
-                      const menu = submenuByKey[item.key] ?? supportMenu;
-
-                      return (
-                        <Dropdown.Item
-                          key={item.key}
-                          id={item.key}
-                          textValue={item.label}
-                          onMouseEnter={menu.handleMouseEnter}
-                          onMouseLeave={menu.handleMouseLeave}
-                          className={toneVariants({
-                            tone: "muted",
-                            interactive: true,
-                          })}
-                        >
-                          {Icon && <Icon className={ICON_CLASSES} />}
-                          {item.label}
-                          <div className="ml-auto flex items-center gap-1.5">
-                            {item.badge}
-                            <ChevronRight className="h-4 w-4 text-ink-faint" />
-                          </div>
-                        </Dropdown.Item>
-                      );
-                    }
+                  // Handle nested menus (What's new, Download, Resources, Support)
+                  if (item.hasSubmenu) {
+                    const menu = submenuByKey[item.key] ?? supportMenu;
 
                     return (
                       <Dropdown.Item
                         key={item.key}
                         id={item.key}
                         textValue={item.label}
-                        variant={item.color === "danger" ? "danger" : "default"}
-                        onAction={() => handleItemAction(item)}
-                        className={itemClassName}
+                        onMouseEnter={menu.handleMouseEnter}
+                        onMouseLeave={menu.handleMouseLeave}
+                        className={toneVariants({
+                          tone: "muted",
+                          interactive: true,
+                        })}
                       >
-                        {item.iconElement ??
-                          (Icon && <Icon className={ICON_CLASSES} />)}
+                        {Icon && <Icon className={ICON_CLASSES} />}
                         {item.label}
+                        <div className="ml-auto flex items-center gap-1.5">
+                          {item.badge}
+                          <ChevronRight className="h-4 w-4 text-ink-faint" />
+                        </div>
                       </Dropdown.Item>
                     );
-                  })}
-                </Dropdown.Section>
-                {section.showDivider && <Separator />}
-              </Fragment>
+                  }
+
+                  return (
+                    <Dropdown.Item
+                      key={item.key}
+                      id={item.key}
+                      textValue={item.label}
+                      variant={item.color === "danger" ? "danger" : "default"}
+                      onAction={() => handleItemAction(item)}
+                      className={itemClassName}
+                    >
+                      {item.iconElement ??
+                        (Icon && <Icon className={ICON_CLASSES} />)}
+                      {item.label}
+                    </Dropdown.Item>
+                  );
+                })}
+              </Dropdown.Section>
             ))}
           </Dropdown.Menu>
           {/* Beside the menu, not in it: a menu may hold only its own items. */}
-          <div className="flex items-center justify-between gap-4 py-2 pr-2 pl-4">
+          <div className="flex items-center justify-between gap-4 pt-3 pr-2 pb-2 pl-4">
             <span className="text-sm text-ink-muted">Theme</span>
             <ThemeSwitch />
           </div>
