@@ -33,12 +33,16 @@ from app.agents.context.text import (
     MULTI_ACCOUNT_INSTRUCTION,
 )
 from app.agents.context.tiers import ALL_TIERS, AgentTier
+from app.agents.core.subagents.registry import all_subagents
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_HEADER
+from app.constants import context as context_budgets
+from app.constants.context import CONTEXT_SECTION_BUDGET_SECONDS
 from app.constants.log_tags import LogTag
 from app.constants.memory import FAST_RECALL_BUDGET_SECONDS
 
 #: A real, registered integration, the one the manifest's account records belong to.
 INTEGRATION_ID = "gmail"
+GMAIL_CAN_DO = next(s for s in all_subagents() if s.id == INTEGRATION_ID).config.capabilities
 
 
 _record = partial(make_integration_record, user_id="user1", integration_id=INTEGRATION_ID)
@@ -136,6 +140,23 @@ class TestTheTableIsWellFormed:
 
         assert fast_lane.budget_seconds == FAST_RECALL_BUDGET_SECONDS
         assert all(section.budget_seconds > 0 for section in SECTIONS)
+
+    @pytest.mark.regression
+    def test_a_slow_read_never_costs_a_turn_the_users_apps_or_instructions(self) -> None:
+        """Regression: apps dropped at one second had GAIA ask the user to paste their email."""
+        patient = {
+            s.id
+            for s in SECTIONS
+            if s.budget_seconds == context_budgets.NEEDED_SECTION_BUDGET_SECONDS
+        }
+
+        assert patient == {
+            "global_instructions",
+            "integrations_manifest",
+            "connected_devices",
+            "open_items",
+        }
+        assert context_budgets.NEEDED_SECTION_BUDGET_SECONDS > CONTEXT_SECTION_BUDGET_SECONDS
 
     def test_the_executor_receives_its_own_stable_set(self) -> None:
         # ``skills`` sits in the STABLE set: a pure function of (user, agent),
@@ -435,8 +456,8 @@ class TestIntegrationsManifest:
             rendered = await section("integrations_manifest").fetch(ctx(tier))
 
         assert rendered.endswith(
-            '- Gmail (gmail) [accounts: "work@acme.com" (id ca_1, default), "me@gmail.com" (id ca_2)]\n'
-            + guidance
+            '- Gmail (gmail) [accounts: "work@acme.com" (id ca_1, default), "me@gmail.com" (id ca_2)]'
+            f": {GMAIL_CAN_DO}\n" + guidance
         )
         connected.assert_awaited_once_with("user1")
         multi_account.assert_awaited_once_with("user1")
@@ -465,7 +486,8 @@ class TestIntegrationsManifest:
             rendered = await section("integrations_manifest").fetch(ctx(tier))
 
         assert rendered.endswith(
-            '- Gmail (gmail) [accounts: "work@acme.com" (id ca_1, default)]\n' + guidance
+            f'- Gmail (gmail) [accounts: "work@acme.com" (id ca_1, default)]: {GMAIL_CAN_DO}\n'
+            + guidance
         )
         assert guidance.startswith("GAIA supports several accounts per integration")
 
