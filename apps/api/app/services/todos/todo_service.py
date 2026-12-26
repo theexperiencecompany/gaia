@@ -1039,7 +1039,7 @@ async def remove_subtask(todo_id: str, subtask_id: str, user_id: str) -> TodoRes
 async def _refresh_search(todo: TodoDocument) -> None:
     """Store the todo's search row until it says what the todo holds: refreshes overlap, and the last to finish wins."""
     latest: TodoDocument | None = todo
-    stored: str | None = None
+    stored: str | None = None  # pragma: no mutate -- no todo's text is empty, so "" reads the same
     while latest is not None and (text := create_todo_content_for_embedding(latest)) != stored:
         if not await store_todo_embedding(latest):
             return

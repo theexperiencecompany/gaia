@@ -1247,6 +1247,10 @@ class TestSubtaskWrites:
         assert uuid.UUID(subtask.id)
         assert result.id == FAKE_TODO_ID
 
+        await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
+        again = last_await(mock_todo_repo.add_subtask).kwargs["subtask"]
+        assert again.id != subtask.id
+
     async def test_an_edit_and_a_removal_name_the_one_subtask(
         self, mock_todo_repo, mock_sync, written
     ):
@@ -1261,16 +1265,28 @@ class TestSubtaskWrites:
         )
         assert (edited.id, removed.id) == (FAKE_TODO_ID, FAKE_TODO_ID)
 
+    async def test_a_reworded_subtask_is_written_with_its_new_words(
+        self, mock_todo_repo, mock_sync, mock_vector_utils, written
+    ):
+        with patch("app.services.todos.todo_service.spawn_logged_task") as spawned:
+            await edit_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID, title="Oat milk", completed=None)
+
+        assert last_await(mock_todo_repo.set_subtask_fields).kwargs["title"] == "Oat milk"
+        name, refresh = spawned.call_args.args
+        assert name == "todo_search_refresh"
+        refresh.close()
+
     async def test_removing_one_the_todo_does_not_have_says_so_and_changes_nothing(
         self, mock_todo_repo, mock_sync, written
     ):
         mock_todo_repo.remove_subtask.return_value = None
         with (
             patch("app.services.todos.todo_service.capture") as captured,
-            pytest.raises(SubtaskNotFoundError),
+            pytest.raises(SubtaskNotFoundError, match="Checklist item gone not found"),
         ):
             await remove_subtask(FAKE_TODO_ID, "gone", FAKE_USER_ID)
 
+        mock_todo_repo.get.assert_awaited_once_with(FAKE_TODO_ID, user_id=FAKE_USER_ID)
         captured.assert_not_called()
         mock_sync.assert_not_called()
 
@@ -1370,11 +1386,21 @@ class TestSubtaskWrites:
         mock_sync.assert_not_called()
         mock_vector_utils["store_embedding"].assert_not_awaited()
 
-    async def test_a_missing_todo_is_named(self, mock_todo_repo, mock_sync):
-        mock_todo_repo.add_subtask = AsyncMock(return_value=None)
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda: add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID),
+            lambda: edit_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID, title="Oat", completed=None),
+            lambda: remove_subtask(FAKE_TODO_ID, "s1", FAKE_USER_ID),
+        ],
+        ids=["add", "edit", "remove"],
+    )
+    async def test_a_missing_todo_is_named(self, mock_todo_repo, mock_sync, write):
+        for method in ("get", "add_subtask", "set_subtask_fields", "remove_subtask"):
+            setattr(mock_todo_repo, method, AsyncMock(return_value=None))
 
         with pytest.raises(TodoNotFoundError) as raised:
-            await add_subtask(FAKE_TODO_ID, "Buy milk", FAKE_USER_ID)
+            await write()
 
         assert raised.value.todo_id == FAKE_TODO_ID
         mock_sync.assert_not_called()
