@@ -5,7 +5,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import override
 
-from app.agents.context.slots import LEADING_SLOTS, PromptSlot
+from app.agents.context.slots import (
+    LEADING_SLOTS,
+    MAX_OPENING_BREAKPOINTS,
+    OPENING_SLOTS,
+    PromptSlot,
+)
 from app.config.model_pricing import BilledTokens, calculate_token_cost
 from app.constants.graphs import GraphName
 
@@ -13,7 +18,6 @@ from .cache import LIFETIME_SECONDS, STATIC_LIFETIME_SECONDS, Block, PrefixCache
 from .shapes import Call, Kind, Message, Run
 
 CHARS_PER_TOKEN = 4.35
-_LIFETIMES = {PromptSlot.STATIC: STATIC_LIFETIME_SECONDS, PromptSlot.APP_GUIDE: LIFETIME_SECONDS}
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,19 @@ def request_of(thread: Sequence[Message]) -> list[Message]:
     return [*leading, *body]
 
 
+def _lifetimes(request: Sequence[Message]) -> list[int | None]:
+    """Return how long the breakpoint after each message is kept, placed as production places them."""
+    marked = min(sum(m.slot in OPENING_SLOTS for m in request), MAX_OPENING_BREAKPOINTS)
+    return [
+        STATIC_LIFETIME_SECONDS
+        if message.slot == PromptSlot.STATIC
+        else LIFETIME_SECONDS
+        if 0 < place <= marked
+        else None
+        for place, message in enumerate(request)
+    ]
+
+
 def _recorded_calls(runs: Sequence[Run]) -> list[_Recorded]:
     """Return every call with its thread as it stood then, oldest first."""
     recorded: list[_Recorded] = []
@@ -121,9 +138,9 @@ def replay(runs: Sequence[Run], change: Change | None = None) -> dict[GraphName,
                 fingerprint=message.fingerprint or "",
                 tokens=(change.size(message, recorded.agent) if change else message.chars)
                 / CHARS_PER_TOKEN,
-                lifetime_seconds=_LIFETIMES.get(message.slot) if message.slot is not None else None,
+                lifetime_seconds=lifetime,
             )
-            for message in request
+            for message, lifetime in zip(request, _lifetimes(request), strict=True)
         ]
         # An agent offers the same tools on every call: one loaded mid-run is an item of its own.
         read = cache.send((call.model, recorded.agent), head, blocks, call.at)

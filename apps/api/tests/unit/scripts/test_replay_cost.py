@@ -4,9 +4,11 @@ Prices are gpt-6-luna's per 1M tokens: 0.10 plain, 0.01 read, 0.125 written for 
 0.25 written for 12 hours. 4.35 characters make a token, so 4350 characters are 1000 tokens.
 """
 
+from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import ValidationError
 import pytest
 from scripts.replay_cost.cache import STATIC_LIFETIME_SECONDS, Block, PrefixCache
+from scripts.replay_cost.export import Shaper
 from scripts.replay_cost.replay import CapResults, replay
 from scripts.replay_cost.shapes import RUNS, Call, Kind, Message, Run
 
@@ -112,3 +114,59 @@ def test_the_export_format_has_no_room_for_text(extra: dict[str, str]) -> None:
 
     with pytest.raises(ValidationError):
         RUNS.validate_python([{"agent": "comms_agent", "messages": [message]}])
+
+
+def _reply(generation: str, call_id: str, tool: str) -> AIMessage:
+    return AIMessage(
+        "",
+        id=f"run-{generation}",
+        tool_calls=[{"name": tool, "args": {}, "id": call_id}],
+        response_metadata={"id": generation},
+        usage_metadata={"input_tokens": 1100, "output_tokens": 20, "total_tokens": 1120},
+    )
+
+
+def test_each_reply_takes_its_own_bill_once() -> None:
+    first, second = _call(0, 1100), _call(60, 1100)
+    bills = {"resp_a": first, "resp_b": second}
+    shaper = Shaper()
+
+    shaped = [
+        shaper.shape(_reply(generation, "c1", "read"), bills).call
+        for generation in ("resp_b", "resp_a", "resp_b", "resp_old")
+    ]
+
+    assert shaped == [second, first, None, None]
+
+
+def test_messages_the_provider_tells_apart_never_share_a_fingerprint() -> None:
+    shaper = Shaper()
+    messages = [
+        _reply("a", "c1", "read"),
+        _reply("a", "c1", "write"),
+        _reply("a", "c2", "read"),
+        ToolMessage("done", tool_call_id="c1", id="t1"),
+        ToolMessage("done", tool_call_id="c2", id="t2"),
+    ]
+
+    fingerprints = [shaper.shape(message, {}).fingerprint for message in messages]
+
+    assert len(set(fingerprints)) == len(messages)
+
+
+@pytest.mark.parametrize(("openings", "cached"), [(1, 2000), (2, 3000), (3, 3000)])
+def test_openings_end_breakpoints_as_production_places_them(openings: int, cached: int) -> None:
+    """A run that shares the openings but not what follows reads up to the last breakpoint, two at most."""
+    static = _message(1, 4350, Kind.SYSTEM)
+    shared = [
+        _message(10 + n, 4350, Kind.SYSTEM).model_copy(update={"slot": PromptSlot.DYNAMIC_STABLE})
+        for n in range(openings)
+    ]
+    asked = [
+        [static, *shared, _message(n, 435), _message(n + 1, 435, Kind.AI, _call(n, 5000))]
+        for n in (20, 40)
+    ]
+
+    totals = replay([Run(agent=GraphName.EXECUTOR, messages=messages) for messages in asked])
+
+    assert totals[GraphName.EXECUTOR].replayed_cached_tokens == pytest.approx(cached)

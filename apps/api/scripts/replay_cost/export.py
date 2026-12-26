@@ -13,12 +13,14 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.agents.context.slots import slot_of
+from app.agents.llm.prompt_shape import message_identity
 from app.config.settings import settings
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.graphs import GraphName
 from app.db.postgresql import create_postgres_engine
 from app.db.tables.usage import LLMCallRow
+from app.services.llm_metering import extract_generation_id
 
 from .shapes import Call, Kind, Message, Run
 
@@ -36,8 +38,8 @@ _THREAD_WRITES = text(
     "ORDER BY checkpoint_id, task_id, idx"
 )
 
-#: A call is matched to the reply it produced by the token counts both recorded.
-Bills = dict[tuple[int, int], Call]
+#: A call is matched to the reply it produced by the provider's generation id both recorded.
+Bills = dict[str, Call]
 
 
 def _flat(value: object) -> list[object]:
@@ -67,14 +69,15 @@ class Shaper:
         call = None
         if isinstance(message, AIMessage):
             body += "".join(json.dumps(c["args"], default=str) for c in message.tool_calls)
-            if usage := message.usage_metadata:
-                call = bills.get((usage["input_tokens"], usage["output_tokens"]))
+            # Popped: a reply written to the thread again must not bill its call twice.
+            if generation := extract_generation_id(message):
+                call = bills.pop(generation, None)
         return Message(
             kind=Kind(message.type),
             id=digest,
             slot=slot_of(message),
             chars=len(body),
-            fingerprint=self._digest(body),
+            fingerprint=self._digest(message_identity(message)),
             kept_whole=isinstance(message, ToolMessage) and message.name in _WHOLE_TOOLS,
             call=call,
         )
@@ -83,6 +86,7 @@ class Shaper:
 async def _bills(conn: AsyncConnection, agent: GraphName, thread: str, since: datetime) -> Bills:
     rows = await conn.execute(
         select(
+            LLMCallRow.generation_id,
             func.coalesce(LLMCallRow.model_served, LLMCallRow.model_requested).label("model"),
             LLMCallRow.created_at,
             LLMCallRow.input_tokens,
@@ -94,10 +98,11 @@ async def _bills(conn: AsyncConnection, agent: GraphName, thread: str, since: da
             LLMCallRow.agent_name == agent,
             _THREAD_COLUMNS[agent] == thread,
             LLMCallRow.created_at >= since,
+            LLMCallRow.generation_id.is_not(None),
         )
     )
     return {
-        (row.input_tokens, row.output_tokens): Call(
+        row.generation_id: Call(
             model=row.model,
             at=row.created_at.timestamp(),
             input_tokens=row.input_tokens,
