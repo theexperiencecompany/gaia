@@ -230,6 +230,35 @@ def test_a_noun_or_a_filter_behind_a_safe_prefix_stays_safe(label: str) -> None:
     assert _click(_button(label)) is None
 
 
+@pytest.mark.regression
+@pytest.mark.parametrize("label", ["New request", "+ New feature request", "New post", "New reply"])
+def test_a_button_that_names_a_new_thing_only_opens_its_form(label: str) -> None:
+    """Asked to file two requests, GAIA waited on an approval to open the form and never filed them."""
+    assert _click(_button(label)) is None
+    assert _click(_link(label)) is None
+
+
+@pytest.mark.parametrize(
+    ("target", "kind"),
+    [
+        (_button("New request", "submit", substantial=True), IrreversibleKind.SUBMIT),
+        (_button("Request a new card"), IrreversibleKind.SUBMIT),
+        (_button("Post new reply"), IrreversibleKind.SEND),
+        (_button("NEW Subscribe"), IrreversibleKind.PAY),
+        (_button("New: delete account"), IrreversibleKind.DELETE),
+        (_button("New: delete post"), IrreversibleKind.DELETE),
+        (_button("New submit request"), IrreversibleKind.SUBMIT),
+        (_link("New request", "post"), IrreversibleKind.SUBMIT),
+        (
+            element("New request", tag="button", input_type="submit", form=form(substantial=False)),
+            IrreversibleKind.SUBMIT,
+        ),
+    ],
+)
+def test_new_excuses_no_label_that_commits(target: PageElement, kind: IrreversibleKind) -> None:
+    assert _click(target) is kind
+
+
 @pytest.mark.parametrize(
     ("label", "kind"),
     [

@@ -74,6 +74,8 @@ SIGN_IN_PREFIX_PHRASES = ("verify",)
 SIGN_IN_AUTOCOMPLETE = frozenset({"one-time-code", "current-password"})
 # Whole-label only: "cancel subscription" and "close account" are not safe.
 SAFE_EXACT_PHRASES = frozenset({"cancel", "close", "ok", "edit"})
+# Whole-label only: the words that name a thing after "new", where the click opens its form.
+NEW_THINGS = ("request", "post", "reply", "booking", "transfer")
 
 # Each kind's words as regex word forms over the normalised label (lower case, single spaces).
 _OWNER = r"(?:(?:my|your|the|this) )?"
@@ -130,6 +132,7 @@ _SAFE_PREFIX = re.compile(r"^(?:" + "|".join(re.escape(p) for p in SAFE_PREFIX_P
 _SIGN_IN_PREFIX = re.compile(
     r"^(?:" + "|".join(re.escape(p) for p in SIGN_IN_PREFIX_PHRASES) + r")\b"
 )
+_NEW_THING = re.compile(r"^new (?:(\w+) )?(?:" + "|".join(NEW_THINGS) + r")$")
 
 
 _VOCABULARY = {
@@ -249,7 +252,20 @@ def _classify_click(element: PageElement) -> IrreversibleKind | None:
     return _control_kind(element) or agrees
 
 
+def _opens_a_form(element: PageElement) -> bool:
+    """Whether a button names a new thing ("New feature request") and sends nothing itself."""
+    named = _NEW_THING.match(_normalise(element.label))
+    if named is None or element.method or (element.form and _is_submit_control(element)):
+        return False
+    kind_of_thing = named[1]
+    return kind_of_thing is None or not any(
+        pattern.search(kind_of_thing) for pattern in _PATTERNS.values()
+    )
+
+
 def _control_kind(element: PageElement) -> IrreversibleKind | None:
+    if _opens_a_form(element):
+        return None
     kind = label_kind(element.label, element.form)
     if kind is not None or _is_safe(element.label, element.form):
         return kind
