@@ -18,6 +18,7 @@ from app.constants.browser import (
 from app.constants.chat import ConversationSource
 from app.constants.notifications import LinkPurpose
 from app.constants.platform_links import Platform
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
@@ -83,6 +84,9 @@ def shown(
     monkeypatch.setattr(live, "_LIVE", {})
     # A bot chat is a DM unless a test makes it a group's.
     _bot_chat(monkeypatch, None)
+    monkeypatch.setattr(
+        approval_ledger_repository, "find_waiting_from_run", AsyncMock(return_value=None)
+    )
 
     async def live_view_link(
         session_id: str, user_id: str, handoff_id: str, conversation_id: str
@@ -342,8 +346,8 @@ async def test_a_handoff_in_a_followed_chat_is_told_in_that_chat_app_with_its_li
 @pytest.mark.parametrize(
     ("channel_id", "mode", "answered"),
     [
-        (None, HandoffMode.REPLY, AskedWhere.REPLY_HERE),
-        ("42", HandoffMode.REPLY, AskedWhere.REPLY_HERE),
+        (None, HandoffMode.TAKE_OVER, AskedWhere.REPLY_HERE),
+        ("42", HandoffMode.TAKE_OVER, AskedWhere.REPLY_HERE),
         ("-100777", HandoffMode.TAKE_OVER, AskedWhere.IN_THE_GROUP),
         ("-100777", HandoffMode.REPLY, AskedWhere.IN_THE_GROUP),
     ],
@@ -477,6 +481,39 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
     looked_up.assert_awaited_with("c1")
 
 
+@pytest.mark.regression
+async def test_a_question_in_a_direct_chat_is_asked_by_the_runs_reply_alone(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The hand-off and the reply each asked it, so the user read the same question twice."""
+    _bot_chat(monkeypatch, None)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+
+    assert shown.told == []
+    [card] = shown.cards
+    assert (card.reason, card.live_view_url) == ("Which size?", None)
+    assert present(browser.record.handoff).mode is HandoffMode.REPLY
+
+
+async def test_a_question_beside_the_runs_own_waiting_approval_is_told_on_its_own(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ask_user refuses a run whose approval waits, so no reply would ever ask it."""
+    _bot_chat(monkeypatch, None)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    waiting = AsyncMock(return_value=object())
+    monkeypatch.setattr(approval_ledger_repository, "find_waiting_from_run", waiting)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+
+    [told] = shown.told
+    [fact] = told.facts
+    assert isinstance(fact, BrowserAsk)
+    assert (fact.step, fact.answered) == ("Which size?", AskedWhere.REPLY_HERE)
+    waiting.assert_awaited_once_with("c1", "run-1")
+
+
 async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(
     shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -484,10 +521,9 @@ async def test_a_bot_chat_its_session_follows_is_told_once_in_that_chat_app(
         conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
     )
     browser = await _browser(ConversationSource.TELEGRAM)
-    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+    await hand_over(browser, "Enter the code", HandoffKind.VERIFICATION, HandoffMode.TAKE_OVER)
     [told] = shown.told
     assert [c.channel_type for c in told.channels] == ["telegram"]
-    assert told.links == ()
 
 
 @pytest.mark.parametrize(
