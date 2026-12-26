@@ -1,7 +1,7 @@
 """Let a GAIA wear the Experience cap.
 
-Revision ID: 0045_experience_cap
-Revises: 0044_retiring_voices
+Revision ID: 0048_experience_cap
+Revises: 0047_llm_call_profile
 Create Date: 2026-12-26
 """
 
@@ -9,8 +9,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0045_experience_cap"
-down_revision: str | Sequence[str] | None = "0044_retiring_voices"
+revision: str = "0048_experience_cap"
+down_revision: str | Sequence[str] | None = "0047_llm_call_profile"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
