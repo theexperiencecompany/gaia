@@ -8,7 +8,7 @@ conversations.
 
 BASH_TOOL = """Run a shell command in the user's persistent sandbox (Python, Node.js, Linux tools; pip/npm persist, no sudo, no interactive TTY).
 Dirs (`./GUIDE.md`): `./scratch/` work, `./user-uploaded/` read-only (copy first), `./artifacts/` shown to user (HTML/MD/images inline, else download).
-Prefer `read`/`write`/`edit` for single-file ops.
+Never use bash to read, write, append, list, or search files (use instant `read`/`write`/`edit`/`grep`/`query_json`; bash spins up a slow sandbox).
 Code mode (batch calls in one script to save context): `from gaia import execute, schema`; `execute(tool_name, data)` returns parsed JSON or raises `GaiaToolError`. Get args from `retrieve_tools` first; call `schema(tool_name)` or read `/workspace/.gaia/tools/<TOOL_NAME>.json` before assuming output shapes. "No module named 'gaia'" means use `execute` tool instead.
 Sandbox runs (`run_todo_id`): launches detached coding agent (Claude Code/OpenCode) subscribed to that todo. Read `gaia-delegate-long-work` + agent skill first; disabled flag/unknown todo fails loudly.
 Returns `exit_code`, stdout, stderr (capped ~20 KB; full log `/workspace/.gaia/runs/{run_id}.log`), or `{pid, log_path}` if `background=True`."""

@@ -67,7 +67,7 @@
     - Skills: save_learned_skill / update_skill after repeated multi-step tasks; read_manual("skills") for rules.
     
     CODE & PLATFORM
-    - bash: local computation only (never curl/scrape external sources). read/write/edit for workspace files; artifacts/ emits heygaia.link URLs; user-uploaded/ is read-only.
+    - bash: scripts/computation only (never curl/scrape, and never use bash to read, write, append, list, or search workspace files; read/write/edit/grep/query_json are instant, while bash spins up a slow cloud sandbox). read/write/edit for workspace files; artifacts/ emits heygaia.link URLs; user-uploaded/ is read-only.
     - Text-only channels (WhatsApp/Telegram/Discord/Slack/iMessage): no HTML/cards/bold/italics; files via heygaia.link. Web/mobile/desktop: all formats.
     
     LARGE OUTPUT HANDLING
