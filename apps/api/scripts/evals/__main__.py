@@ -15,7 +15,7 @@ from typing import Final
 
 from pydantic import ValidationError
 
-from .core import baseline, runner, spend
+from .core import baseline, runner, spend, waterfall
 from .core.counterfeit import check_suite, format_report, summary_counts
 from .core.dashboards import build as build_dashboards
 from .core.flaky import report as flaky_report
@@ -75,6 +75,7 @@ class Command(StrEnum):
     RESCORE = "rescore"
     COMPARE = "compare"
     SPEND = "spend"
+    WATERFALL = "waterfall"
     FLAKY = "flaky"
     SWEEP = "sweep"
     DASHBOARDS = "dashboards"
@@ -199,6 +200,8 @@ def _parser() -> argparse.ArgumentParser:
     spend_p.add_argument("--before", required=True, help="comma list of run ids or run directories")
     spend_p.add_argument("--after", required=True, help="comma list of run ids or run directories")
 
+    _add_waterfall_parser(sub)
+
     sub.add_parser(
         Command.FLAKY, help="cases whose verdict changes between runs (free, from journals)"
     )
@@ -285,6 +288,67 @@ def _spend(cfg: EvalConfig, args: argparse.Namespace) -> int:
     return 0 if comparison.ok else 1
 
 
+def _resolve_journal(value: str) -> Path:
+    path = Path(value)
+    if path.is_file():
+        return path
+    if path.is_dir():
+        return path / "journal.jsonl"
+    return runner.RUNS_DIR / value / "journal.jsonl"
+
+
+def _add_waterfall_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    wf_p = sub.add_parser(
+        Command.WATERFALL,
+        help="render ASCII cost/speed/overlap waterfall from journal.jsonl or Postgres",
+    )
+    wf_p.add_argument("--run", help="path to journal.jsonl (or run id under scripts/evals/runs)")
+    wf_p.add_argument("--base", help="optional baseline journal.jsonl (or run id) to compare")
+    wf_p.add_argument("--case", help="single case_id to render from --run")
+    wf_p.add_argument("--db", help="Postgres URL for real conversation_entries + llm_calls trace")
+    wf_p.add_argument("--conv", help="conversation_id to render from --db")
+    wf_p.add_argument("--since", help="ISO timestamp filter for --db")
+    wf_p.add_argument("--top", type=int, default=3, help="number of top cases to print")
+    wf_p.add_argument(
+        "--sort", choices=("wall", "usd", "gaps"), default="wall", help="sort order for --top"
+    )
+
+
+def _waterfall(cfg: EvalConfig, args: argparse.Namespace) -> int:
+    prices = cfg.wire_prices
+    if args.db:
+        traces = waterfall.load_db_traces(
+            args.db, conversation_id=args.conv, since=args.since, top=args.top
+        )
+        for trace in traces:
+            print(waterfall.render_case_waterfall(trace))
+            print()
+        return 0
+    if not args.run:
+        print("Pass --run <journal.jsonl|run_id> or --db <postgres_url>.")
+        return 2
+    exp_path = _resolve_journal(args.run)
+    exp_traces = waterfall.load_journal_traces(exp_path, prices=prices, case_filter=args.case)
+    if args.base:
+        base_path = _resolve_journal(args.base)
+        base_traces = waterfall.load_journal_traces(base_path, prices=prices, case_filter=args.case)
+        print(
+            waterfall.render_compare_waterfall(
+                base_path.parent.name, base_traces, exp_path.parent.name, exp_traces
+            )
+        )
+        if args.case and exp_traces:
+            print()
+            print(waterfall.render_case_waterfall(exp_traces[0]))
+        return 0
+    if args.case:
+        for trace in exp_traces:
+            print(waterfall.render_case_waterfall(trace))
+        return 0
+    print(waterfall.render_run_summary(exp_path.parent.name, exp_traces, args.top, args.sort))
+    return 0
+
+
 def _sweep(cfg: EvalConfig, args: argparse.Namespace) -> int:
     del cfg, args
     sweeps = plan(runner.RUNS_DIR)
@@ -306,6 +370,7 @@ _COMMANDS: Final[Mapping[Command, Callable[[EvalConfig, argparse.Namespace], int
     Command.RESCORE: _rescore,
     Command.COMPARE: _compare,
     Command.SPEND: _spend,
+    Command.WATERFALL: _waterfall,
     Command.FLAKY: lambda _cfg, _args: print(flaky_report(runner.RUNS_DIR)),
     Command.SWEEP: _sweep,
     Command.VERIFY: lambda cfg, args: _verify(cfg, args.suite),

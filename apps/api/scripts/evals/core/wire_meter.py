@@ -61,6 +61,9 @@ class WireCall:
     prefix: str = ""
     ms: int = 0
     status: int = 200
+    start_ms: int = 0
+    ttft_ms: int = 0
+    usd: float = 0.0
 
 
 class UnpricedModelError(RuntimeError):
@@ -162,12 +165,16 @@ def summarize(calls: Iterable[WireCall], prices: Mapping[str, WirePrice]) -> dic
     comparison (spend.load_side) and not the run that already paid for the answer.
     """
     kept = list(calls)
+    priced_calls: list[WireCall] = []
     usd, unpriced = 0.0, set[str]()
     for call in kept:
         try:
-            usd += cost_of(call, prices)
+            call_usd = cost_of(call, prices)
+            usd += call_usd
+            priced_calls.append(replace(call, usd=round(call_usd, 6)))
         except UnpricedModelError:
             unpriced.add(call.model)
+            priced_calls.append(call)
     total = {
         "calls": len(kept),
         "failed": sum(c.status >= 400 for c in kept),
@@ -179,7 +186,7 @@ def summarize(calls: Iterable[WireCall], prices: Mapping[str, WirePrice]) -> dic
         "usd": round(usd, 6),
         "unpriced": sorted(unpriced),
     }
-    return {**total, "each": [asdict(c) for c in kept]}
+    return {**total, "each": [asdict(c) for c in priced_calls]}
 
 
 class _Tee(httpx.AsyncByteStream):
@@ -190,11 +197,14 @@ class _Tee(httpx.AsyncByteStream):
         self._meter = meter
         self._call = call
         self._seen = bytearray()
+        self._first_byte_at: float | None = None
         self._handed_over = False
 
     @override
     async def __aiter__(self) -> AsyncIterator[bytes]:
         async for chunk in self._inner:
+            if self._first_byte_at is None and chunk:
+                self._first_byte_at = time.monotonic()
             self._seen += chunk
             yield chunk
 
@@ -202,7 +212,12 @@ class _Tee(httpx.AsyncByteStream):
     async def aclose(self) -> None:
         if not self._handed_over:
             self._handed_over = True
-            self._meter.finish(self._call, bytes(self._seen))
+            ttft_ms = (
+                int((self._first_byte_at - self._call.started) * 1000)
+                if self._first_byte_at is not None
+                else 0
+            )
+            self._meter.finish(self._call, bytes(self._seen), ttft_ms=ttft_ms)
         await self._inner.aclose()
 
 
@@ -221,7 +236,7 @@ class WireMeter:
     """Every model call this process makes, grouped by the case it ran under."""
 
     def __init__(self) -> None:
-        self._calls: list[WireCall] = []
+        self._calls: list[tuple[float, WireCall]] = []
         self._lock = threading.Lock()
 
     def install(self) -> None:
@@ -254,7 +269,7 @@ class WireMeter:
 
         patch.object(httpx.AsyncClient, "send", send).start()
 
-    def finish(self, pending: _Pending, body: bytes) -> None:
+    def finish(self, pending: _Pending, body: bytes, *, ttft_ms: int = 0) -> None:
         """Record a call from the usage its reply carried."""
         read = read_call(pending.path, pending.request, usage_of(body, pending.content_type))
         call = replace(
@@ -263,10 +278,18 @@ class WireMeter:
             case_id=pending.call.case_id,
             status=pending.call.status,
             ms=int((time.monotonic() - pending.started) * 1000),
+            ttft_ms=ttft_ms,
         )
         with self._lock:
-            self._calls.append(call)
+            self._calls.append((pending.started, call))
 
     def of_case(self, case_id: str) -> list[WireCall]:
         with self._lock:
-            return [c for c in self._calls if c.case_id == case_id]
+            matching = [(started, c) for started, c in self._calls if c.case_id == case_id]
+        if not matching:
+            return []
+        t0 = min(started for started, _c in matching)
+        return [
+            replace(c, start_ms=int((started - t0) * 1000))
+            for started, c in sorted(matching, key=lambda item: item[0])
+        ]

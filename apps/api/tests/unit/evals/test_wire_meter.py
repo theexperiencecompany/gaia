@@ -139,6 +139,45 @@ class TestCost:
 
         assert (total["unpriced"], total["calls"]) == (["gpt-9"], 2)
         assert total["usd"] == round(cost_of(priced, PRICES), 6)
+        assert total["each"][0]["usd"] == round(cost_of(priced, PRICES), 6)
+        assert total["each"][1]["usd"] == 0.0
+
+    async def test_start_ms_and_ttft_ms_capture_overlap_and_first_chunk(
+        self, meter: WireMeter
+    ) -> None:
+        import asyncio
+        from collections.abc import AsyncIterator
+
+        class _SlowStream(httpx.AsyncByteStream):
+            async def __aiter__(self) -> AsyncIterator[bytes]:
+                await asyncio.sleep(0.03)
+                for ev in (
+                    {"type": "response.created", "response": {"usage": None}},
+                    {"type": "response.completed", "response": {"usage": USAGE}},
+                ):
+                    yield f"event: x\ndata: {json.dumps(ev)}\n\n".encode()
+
+        async def slow_stream(_request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/event-stream"},
+                stream=_SlowStream(),
+            )
+
+        async def _post_stream(client: httpx.AsyncClient) -> None:
+            async with client.stream("POST", "https://api.openai.com/v1/responses", json=BODY) as r:
+                async for _ in r.aiter_bytes():
+                    pass
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(slow_stream)) as client:
+            with EvalCostTracker({}, 0).case_scope("case-overlap"):
+                await asyncio.gather(_post_stream(client), _post_stream(client))
+
+        first, second = meter.of_case("case-overlap")
+        assert first.start_ms == 0
+        assert second.start_ms >= 0
+        assert first.ttft_ms >= 20
+        assert second.ttft_ms >= 20
 
 
 def _run(root: Path, name: str, outcomes: dict[str, tuple[str, float]]) -> Path:
