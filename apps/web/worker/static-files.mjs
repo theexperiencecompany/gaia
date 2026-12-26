@@ -5,7 +5,33 @@
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
+/** GAIA's player and animation, packed at build time far tighter than the edge packs a file as it sends it. */
+export const TIGHTLY_PACKED = [
+  { file: /\/player\.[^/]+\.wasm$/, type: "application/wasm" },
+  { file: /\/gaia\.riv\.[^/]+\.gz$/, type: "application/x-rive" },
+];
+export const PACKED_SUFFIX = ".br";
+
+/** The tightly packed copy of a file that has one, for a browser that can undo it. */
+async function packedCopy(request, env) {
+  const url = new URL(request.url);
+  const packed = TIGHTLY_PACKED.find(({ file }) => file.test(url.pathname));
+  if (!packed || !/\bbr\b/.test(request.headers.get("accept-encoding") ?? "")) return undefined;
+  url.pathname += PACKED_SUFFIX;
+  const copy = await env.ASSETS.fetch(new Request(url, { method: request.method }));
+  if (copy.status !== 200) return undefined;
+  const headers = {
+    "content-type": packed.type,
+    "content-encoding": "br",
+    "cache-control": IMMUTABLE,
+    vary: "accept-encoding",
+  };
+  return new Response(copy.body, { headers, encodeBody: "manual" });
+}
+
 export async function serveStaticFile(request, env) {
+  const packed = await packedCopy(request, env);
+  if (packed) return packed;
   const current = await env.ASSETS.fetch(request);
   if (current.status !== 404) return current;
   const kept = await env.WEB_STATIC_R2_BUCKET.get(new URL(request.url).pathname.slice(1));

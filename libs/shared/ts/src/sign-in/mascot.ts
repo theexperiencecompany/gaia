@@ -4,10 +4,15 @@ import type { Rive } from "@rive-app/webgl2";
 import { colourSettings } from "../mascot/colourSettings";
 import type { MascotFiles, MascotHandle } from "./mascot.types";
 
+/** How GAIA Cloud labels an animation it sends unpacked, the browser having undone a tighter packing. */
+const UNPACKED_TYPE = "application/x-rive";
+
 async function unpack(url: string): Promise<ArrayBuffer> {
   const file = await fetch(url);
   if (!file.ok || !file.body)
     throw new Error(`GAIA's animation did not load: ${file.status}`);
+  if (file.headers.get("content-type") === UNPACKED_TYPE)
+    return file.arrayBuffer();
   const unpacked = file.body.pipeThrough(new DecompressionStream("gzip"));
   return new Response(unpacked).arrayBuffer();
 }
