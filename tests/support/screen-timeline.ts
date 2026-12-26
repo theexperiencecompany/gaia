@@ -317,7 +317,8 @@ export async function settledScreen(
   await expect(loadingRow(view)).toHaveCount(0, {
     timeout: timeoutMs,
   });
-  let previous = JSON.stringify(await currentScreen(view));
+  // Empty, so the first reading never counts: the poll takes it at once, before anything had time to change.
+  let previous = "";
   await expect
     .poll(
       async () => {
@@ -326,7 +327,7 @@ export async function settledScreen(
         previous = now;
         return same;
       },
-      { timeout: timeoutMs, intervals: [3_000] },
+      { timeout: timeoutMs, intervals: [1_500] },
     )
     .toBe(true);
   return currentScreen(view);
