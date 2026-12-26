@@ -21,6 +21,7 @@ import { surfaceVariants } from "./surface";
 import {
   type PostHandoffDecision,
   type SettledHandoffStatus,
+  type SettleHandoff,
   useHandoffDecision,
 } from "./useHandoffDecision";
 
@@ -94,7 +95,7 @@ export function HandoffPrompt({
   const takesOver = handoff.mode === HANDOFF_TAKE_OVER;
   const takeOver = HANDOFF_META[handoff.category];
   const { icon: Icon, title } = takesOver ? takeOver : REPLY_META;
-  const { screen, pageUrl } = useHandoffView(handoff, surface);
+  const { screen, pageUrl, signIn } = useHandoffView(handoff, surface);
 
   return (
     <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
@@ -124,13 +125,16 @@ export function HandoffPrompt({
           }
           resumable={takesOver}
           primary={
-            takesOver && (
-              <TakeOverButton
-                cta={takeOver.cta}
-                surface={surface}
-                pageUrl={pageUrl}
-              />
-            )
+            takesOver
+              ? (signIn ??
+                (() => (
+                  <TakeOverButton
+                    cta={takeOver.cta}
+                    surface={surface}
+                    pageUrl={pageUrl}
+                  />
+                )))
+              : undefined
           }
         />
       </Box>
@@ -150,10 +154,10 @@ export function HandoffDecision({
   resumable = true,
 }: Readonly<{
   post: PostHandoffDecision;
-  primary?: ReactNode;
+  primary?: (settle: SettleHandoff) => ReactNode;
   resumable?: boolean;
 }>) {
-  const { decide, decided, settled } = useHandoffDecision(post);
+  const { decide, decided, settle, settled } = useHandoffDecision(post);
   if (settled) {
     const resolved = RESOLVED_META[settled];
     const ResolvedIcon = resolved.icon;
@@ -174,7 +178,7 @@ export function HandoffDecision({
   }
   return (
     <Box className="flex items-center gap-2">
-      {primary}
+      {primary?.(settle)}
       {resumable && (
         <Button
           variant={primary ? "tertiary" : "primary"}

@@ -764,6 +764,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/handoffs/{handoff_id}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Handoff Sign In
+         * @description Sign the waiting browser in with a login the user made on their phone, and carry on.
+         */
+        post: operations["browser_finish_handoff_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/browser/import": {
         parameters: {
             query?: never;
@@ -833,6 +853,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/browser/live/{code}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Link Sign In
+         * @description Sign the waiting browser in with a login made on the phone from a texted link.
+         *
+         *     The code says whose browser it is, never whose phone: a phone its owner has not proved
+         *     theirs is given a number to send GAIA from their own chat, and the login waits for it.
+         */
+        post: operations["browser_finish_link_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/browser/live/{code}/reopen": {
         parameters: {
             query?: never;
@@ -847,6 +890,26 @@ export interface paths {
          * @description Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.
          */
         post: operations["browser_reopen_lapsed_live_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/browser/live/{code}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Link Sign In
+         * @description The page a texted link's sign-in is made on, for a phone that opens the real site; 404 when it is for none.
+         */
+        get: operations["browser_read_link_sign_in"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8916,6 +8979,13 @@ export interface components {
              * @default null
              */
             session_id?: string | null;
+            /** Sign In Sites */
+            sign_in_sites?: string[];
+            /**
+             * Sign In Url
+             * @default null
+             */
+            sign_in_url?: string | null;
             status: components["schemas"]["HandoffStatus"];
         };
         /**
@@ -14194,6 +14264,15 @@ export interface components {
             access?: components["schemas"]["LinkAccess"] | null;
             /** Expires At */
             expires_at?: string | null;
+        };
+        /**
+         * LinkSignInResponse
+         * @description What became of a login from a texted link: used, or waiting for its user to say the phone is theirs.
+         */
+        LinkSignInResponse: {
+            /** Confirm Number */
+            confirm_number?: string | null;
+            status?: components["schemas"]["HandoffStatus"] | null;
         };
         /**
          * LinkTokenInfoResponse
@@ -19690,6 +19769,18 @@ export interface components {
          */
         ShortLinkTargetType: "todo_deliverable" | "briefing" | "workspace_file" | "workflow_run" | "openui_artifact";
         /**
+         * SignInPageResponse
+         * @description Where a texted link's sign-in is made on the phone, and the sites whose login may come back.
+         */
+        SignInPageResponse: {
+            /** Handoff Id */
+            handoff_id: string;
+            /** Sites */
+            sites: string[];
+            /** Url */
+            url: string;
+        };
+        /**
          * SignupRequest
          * @description Body of POST /api/v1/auth/signup; invite is the token from an invite link.
          */
@@ -19705,6 +19796,18 @@ export interface components {
             name?: string | null;
             /** Password */
             password: string;
+        };
+        /**
+         * SiteLoginRequest
+         * @description A sign-in the user finished on their own phone: the page it ended on and what that site stored there.
+         */
+        SiteLoginRequest: {
+            /** Cookies */
+            cookies: components["schemas"]["ImportedCookie"][];
+            /** Origins */
+            origins?: components["schemas"]["ImportedOrigin"][];
+            /** Url */
+            url: string;
         };
         /**
          * Skill
@@ -24316,6 +24419,7 @@ export type LinkPreviewMeta = components['schemas']['LinkPreviewMeta'];
 export type LinkReportRequest = components['schemas']['LinkReportRequest'];
 export type LinkSettings = components['schemas']['LinkSettings'];
 export type LinkSettingsUpdate = components['schemas']['LinkSettingsUpdate'];
+export type LinkSignInResponse = components['schemas']['LinkSignInResponse'];
 export type LinkTokenInfoResponse = components['schemas']['LinkTokenInfoResponse'];
 export type LiveTask = components['schemas']['LiveTask'];
 export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
@@ -24639,7 +24743,9 @@ export type ShortLinkResponse = components['schemas']['ShortLinkResponse'];
 export type ShortLinkShareState = components['schemas']['ShortLinkShareState'];
 export type ShortLinkTargetRequest = components['schemas']['ShortLinkTargetRequest'];
 export type ShortLinkTargetType = components['schemas']['ShortLinkTargetType'];
+export type SignInPageResponse = components['schemas']['SignInPageResponse'];
 export type SignupRequest = components['schemas']['SignupRequest'];
+export type SiteLoginRequest = components['schemas']['SiteLoginRequest'];
 export type Skill = components['schemas']['Skill'];
 export type SkillInlineCreateRequest = components['schemas']['SkillInlineCreateRequest'];
 export type SkillListResponse = components['schemas']['SkillListResponse'];
@@ -26954,6 +27060,59 @@ export interface operations {
             };
         };
     };
+    browser_finish_handoff_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handoff_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoffDecisionResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     browser_import_browser_sessions: {
         parameters: {
             query?: never;
@@ -27105,6 +27264,61 @@ export interface operations {
             };
         };
     };
+    browser_finish_link_sign_in: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-GAIA-Phone": string;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkSignInResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     browser_reopen_lapsed_live_view: {
         parameters: {
             query?: never;
@@ -27140,6 +27354,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    browser_read_link_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInPageResponse"];
+                };
             };
             /** @description Unprocessable Entity */
             422: {

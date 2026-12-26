@@ -23,15 +23,18 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, WebSocket, status
+from fastapi import APIRouter, Header, HTTPException, Query, WebSocket, status
 from fastapi.responses import Response
 from jwt import PyJWTError
 import websockets
 
+from app.api.v1.browser_sign_in import settle_phone_sign_in
 from app.browser_host.pumps import is_closed, pump_until_first_close
 from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
+    BROWSER_PHONE_HEADER,
+    BROWSER_PHONE_SECRET_MIN_CHARS,
     LiveViewCloseCode,
 )
 from app.constants.log_tags import LogTag
@@ -39,6 +42,9 @@ from app.schemas.browser import (
     BrowserReplayResponse,
     HandoffDecisionRequest,
     HandoffDecisionResponse,
+    LinkSignInResponse,
+    SignInPageResponse,
+    SiteLoginRequest,
 )
 from app.services.browser import registry
 from app.services.browser.handoff_buttons import (
@@ -47,8 +53,10 @@ from app.services.browser.handoff_buttons import (
     step_still_waiting,
 )
 from app.services.browser.live_code import live_code_ended, resolve_live_code
+from app.services.browser.phone_check import hold_login, is_known_phone
 from app.services.browser.replay import resolve_replay_code
 from app.services.browser.shot_store import SHOT_SUFFIX, read_step_screenshot
+from app.services.browser.site_login import waiting_sign_in
 from app.services.browser.takeover_token import (
     takeover_token_ttl_seconds,
     verify_takeover_token,
@@ -185,6 +193,45 @@ async def decide_live_view_handoff(
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=BROWSER_HANDOFF_GONE_DETAIL)
     log.set(browser={"handoff_status": resolved.value})
     return HandoffDecisionResponse(handoff_id=record.handoff_id, status=resolved)
+
+
+@router.get("/live/{code}/sign-in")
+async def read_link_sign_in(code: str) -> SignInPageResponse:
+    """The page a texted link's sign-in is made on, for a phone that opens the real site; 404 when it is for none."""
+    log.set(browser={"operation": "link_sign_in_page"})
+    record = await resolve_live_code(code)
+    page = await waiting_sign_in(record.handoff_id) if record and record.handoff_id else None
+    if page is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL
+        )
+    return page
+
+
+@router.post("/live/{code}/login")
+async def finish_link_sign_in(
+    code: str,
+    payload: SiteLoginRequest,
+    phone: Annotated[
+        str, Header(alias=BROWSER_PHONE_HEADER, min_length=BROWSER_PHONE_SECRET_MIN_CHARS)
+    ],
+) -> LinkSignInResponse:
+    """Sign the waiting browser in with a login made on the phone from a texted link.
+
+    The code says whose browser it is, never whose phone: a phone its owner has not proved
+    theirs is given a number to send GAIA from their own chat, and the login waits for it."""
+    log.set(browser={"operation": "link_sign_in"})
+    record = await resolve_live_code(code)
+    if record is None or record.handoff_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL
+        )
+    log.set(user={"id": record.user_id}, browser={"handoff_id": record.handoff_id})
+    if not await is_known_phone(record.user_id, phone):
+        number = await hold_login(record.handoff_id, record.user_id, phone, payload)
+        return LinkSignInResponse(confirm_number=number)
+    settled = await settle_phone_sign_in(record.handoff_id, record.user_id, payload)
+    return LinkSignInResponse(status=settled.status)
 
 
 @router.post("/live/{code}/reopen", status_code=status.HTTP_204_NO_CONTENT)

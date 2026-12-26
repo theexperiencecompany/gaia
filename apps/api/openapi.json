@@ -4660,6 +4660,25 @@
             "default": null,
             "title": "Session Id"
           },
+          "sign_in_sites": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sign In Sites",
+            "type": "array"
+          },
+          "sign_in_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sign In Url"
+          },
           "status": {
             "$ref": "#/components/schemas/HandoffStatus"
           }
@@ -16079,6 +16098,34 @@
           }
         },
         "title": "LinkSettingsUpdate",
+        "type": "object"
+      },
+      "LinkSignInResponse": {
+        "description": "What became of a login from a texted link: used, or waiting for its user to say the phone is theirs.",
+        "properties": {
+          "confirm_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirm Number"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandoffStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "LinkSignInResponse",
         "type": "object"
       },
       "LinkTokenInfoResponse": {
@@ -28472,6 +28519,33 @@
         "title": "ShortLinkTargetType",
         "type": "string"
       },
+      "SignInPageResponse": {
+        "description": "Where a texted link's sign-in is made on the phone, and the sites whose login may come back.",
+        "properties": {
+          "handoff_id": {
+            "title": "Handoff Id",
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "handoff_id",
+          "url",
+          "sites"
+        ],
+        "title": "SignInPageResponse",
+        "type": "object"
+      },
       "SignupRequest": {
         "additionalProperties": false,
         "description": "Body of POST /api/v1/auth/signup; invite is the token from an invite link.",
@@ -28518,6 +28592,35 @@
           "password"
         ],
         "title": "SignupRequest",
+        "type": "object"
+      },
+      "SiteLoginRequest": {
+        "description": "A sign-in the user finished on their own phone: the page it ended on and what that site stored there.",
+        "properties": {
+          "cookies": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedCookie"
+            },
+            "title": "Cookies",
+            "type": "array"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedOrigin"
+            },
+            "title": "Origins",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "cookies"
+        ],
+        "title": "SiteLoginRequest",
         "type": "object"
       },
       "Skill": {
@@ -40681,6 +40784,79 @@
         ]
       }
     },
+    "/api/v1/browser/handoffs/{handoff_id}/login": {
+      "post": {
+        "description": "Sign the waiting browser in with a login the user made on their phone, and carry on.",
+        "operationId": "browser_finish_handoff_sign_in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handoff_id",
+            "required": true,
+            "schema": {
+              "title": "Handoff Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandoffDecisionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Finish Handoff Sign In",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
     "/api/v1/browser/import": {
       "post": {
         "description": "Receive a browser profile from the local CLI and store it as saved logins.\n\nAuthenticated by the single-use import code, not a session cookie \u2014 the CLI\nruns outside the browser. The uploaded storage_state is split per host and\nencrypted at rest by the same store that seeds every future task.",
@@ -40868,6 +41044,89 @@
         ]
       }
     },
+    "/api/v1/browser/live/{code}/login": {
+      "post": {
+        "description": "Sign the waiting browser in with a login made on the phone from a texted link.\n\nThe code says whose browser it is, never whose phone: a phone its owner has not proved\ntheirs is given a number to send GAIA from their own chat, and the login waits for it.",
+        "operationId": "browser_finish_link_sign_in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-GAIA-Phone",
+            "required": true,
+            "schema": {
+              "minLength": 32,
+              "title": "X-Gaia-Phone",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkSignInResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Finish Link Sign In",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
     "/api/v1/browser/live/{code}/reopen": {
       "post": {
         "description": "Ask GAIA for a new link to the step a lapsed one was sent for; it goes to the user's own chat.",
@@ -40919,6 +41178,69 @@
           }
         },
         "summary": "Reopen Lapsed Live View",
+        "tags": [
+          "Browser"
+        ]
+      }
+    },
+    "/api/v1/browser/live/{code}/sign-in": {
+      "get": {
+        "description": "The page a texted link's sign-in is made on, for a phone that opens the real site; 404 when it is for none.",
+        "operationId": "browser_read_link_sign_in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInPageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Read Link Sign In",
         "tags": [
           "Browser"
         ]

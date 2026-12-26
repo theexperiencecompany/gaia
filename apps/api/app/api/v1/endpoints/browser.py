@@ -17,6 +17,7 @@ from typing import Annotated, cast
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from playwright.sync_api import StorageState
 
+from app.api.v1.browser_sign_in import settle_phone_sign_in
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.config.settings import settings
 from app.constants.browser import (
@@ -34,10 +35,13 @@ from app.schemas.browser import (
     HandoffDecisionResponse,
     ImportTokenResponse,
     LiveViewTokenResponse,
+    SiteLoginRequest,
 )
 from app.services.analytics_service import capture
 from app.services.browser import registry
-from app.services.browser.exceptions import BrowserHandoffNotOwned
+from app.services.browser.exceptions import (
+    BrowserHandoffNotOwned,
+)
 from app.services.browser.handoff_buttons import decide_handoff_by_button
 from app.services.browser.import_token import consume_import_token, mint_import_token
 from app.services.browser.profiles import forget_saved_login, list_saved_logins
@@ -73,6 +77,17 @@ async def decide_browser_handoff(
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=BROWSER_HANDOFF_GONE_DETAIL)
     log.set(browser={"handoff_status": resolved.value})
     return HandoffDecisionResponse(handoff_id=handoff_id, status=resolved)
+
+
+@router.post("/handoffs/{handoff_id}/login")
+async def finish_handoff_sign_in(
+    handoff_id: str,
+    payload: SiteLoginRequest,
+    user_id: Annotated[str, Depends(get_user_id)],
+) -> HandoffDecisionResponse:
+    """Sign the waiting browser in with a login the user made on their phone, and carry on."""
+    log.set(user={"id": user_id}, browser={"handoff_id": handoff_id, "operation": "phone_sign_in"})
+    return await settle_phone_sign_in(handoff_id, user_id, payload)
 
 
 @router.get("/sessions/{session_id}/live-view-token")

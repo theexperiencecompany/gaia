@@ -40,6 +40,7 @@ from app.services.audio_transcription_service import (
 )
 from app.services.bot_service import BotService
 from app.services.bot_session_stop import reset_bot_session, stop_bot_session
+from app.services.browser.phone_check import check_phone_number
 from app.services.conversation.send import submit_bot_message
 from app.services.integrations.marketplace import get_integration_details
 from app.services.integrations.user_integrations import get_user_integration_records
@@ -152,6 +153,10 @@ async def bot_send_message(request: Request, body: BotChatRequest) -> BotMessage
     with turn_step(TurnStep.RESOLVE_USER):
         user = await _require_linked_bot_caller(request, body.platform, body.platform_user_id)
     log.set(user={"id": user.user_id})
+    # Before the paywall: a login made from somebody else's link is thrown away on any plan.
+    checked = await check_phone_number(user.user_id, body.message)
+    if checked is not None:
+        body = body.model_copy(update={"message": f"{body.message}\n{checked.value}"})
     with turn_step(TurnStep.PAYWALL):
         refused = await _bot_turn_refused(user.user_id, body.platform)
     if refused:

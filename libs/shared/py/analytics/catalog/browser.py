@@ -42,6 +42,8 @@ class BrowserHandoffResolved(ServerEvent):
 
     decision: Identifier
     with_note: bool
+    #: The user signed in to the real site in the phone app, which handed GAIA the login.
+    signed_in_on_phone: bool = False
 
 
 class BrowserReopenRequested(ServerEvent):

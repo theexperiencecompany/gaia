@@ -20,6 +20,7 @@
       "icon": "./assets/gaia.icon",
       "supportsTablet": true,
       "bundleIdentifier": "io.heygaia.gaiamobile",
+      "associatedDomains": ["applinks:heygaia.io"],
       "infoPlist": {
         "CFBundleDisplayName": "GAIA",
         "ITSAppUsesNonExemptEncryption": false,

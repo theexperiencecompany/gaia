@@ -67,7 +67,7 @@ export function RecapSlideshow({
             src={current.url}
             alt={`Step ${current.index} screenshot`}
             width={1280}
-            height={720}
+            height={800}
             className="h-auto w-full"
           />
           <Box className="pointer-events-none absolute right-2.5 top-2.5 flex size-7 items-center justify-center rounded-full bg-scrim/45 text-on-dark opacity-0 backdrop-blur-sm transition group-hover:opacity-100">

@@ -36,7 +36,8 @@ function StepsAccordion({ steps, currentTask }: Readonly<StepsAccordionProps>) {
       <Accordion.Item id="steps">
         <Accordion.Heading>
           <Accordion.Trigger className={accordionStyles.trigger()}>
-            <Box className="flex min-w-0 items-center gap-2">
+            {/* flex-1 holds the row to the card: on a phone a row is as wide as its text. */}
+            <Box className="flex min-w-0 flex-1 items-center gap-2">
               <Text className="shrink-0 text-sm font-medium text-ink-body">
                 Steps
               </Text>
@@ -51,9 +52,9 @@ function StepsAccordion({ steps, currentTask }: Readonly<StepsAccordionProps>) {
                 </Chip.Label>
               </Chip>
               {currentTask && (
-                <Text className="min-w-0 flex-1 truncate text-xs">
+                <Box className="min-w-0 flex-1 truncate text-xs">
                   <ShimmerText text={currentTask} />
-                </Text>
+                </Box>
               )}
             </Box>
             <Accordion.Indicator className={accordionStyles.indicator()} />

@@ -52,13 +52,22 @@ def _origin_count(state: StorageState) -> int:
     return len(state.get("origins", []))
 
 
+def seal(text: str) -> str:
+    """Encrypt what holds a login, for keeping."""
+    return _get_cipher().encrypt(text.encode()).decode()
+
+
+def unseal(blob: str) -> str:
+    """Return what seal encrypted."""
+    return _get_cipher().decrypt(blob.encode()).decode()
+
+
 def _encrypt_state(state: StorageState) -> str:
-    return _get_cipher().encrypt(json.dumps(state).encode()).decode()
+    return seal(json.dumps(state))
 
 
 def _decrypt_state(blob: str) -> StorageState:
-    decrypted = cast("StorageState", json.loads(_get_cipher().decrypt(blob.encode()).decode()))
-    return decrypted
+    return cast("StorageState", json.loads(unseal(blob)))
 
 
 def _domain_candidates(domain: str) -> list[str]:

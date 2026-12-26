@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, call, patch
 
+from cryptography.fernet import Fernet
 import fakeredis.aioredis
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
@@ -26,6 +27,7 @@ import pytest
 from tests.conftest import FAKE_USER
 from tests.helpers import captured_wide_event, present
 
+from app.api.v1 import browser_sign_in
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.api.v1.endpoints import browser as browser_ep, browser_live_view as live_view_ep
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
@@ -34,6 +36,8 @@ from app.constants.browser import (
     BROWSER_HANDOFF_GONE_DETAIL,
     BROWSER_HANDOFF_NOT_OWNED_DETAIL,
     BROWSER_LIVE_VIEW_NOT_WAITING_DETAIL,
+    BROWSER_LOGIN_KEPT_DETAIL,
+    BROWSER_PHONE_CHECK_TRIES,
     BROWSER_REOPEN_REQUEST,
     BrowserEngine,
     HandoffDecision,
@@ -42,13 +46,30 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
+from app.db.redis import redis_cache
 from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.user_models import AuthenticatedUser
-from app.schemas.browser import BrowserLoginResponse, HandoffDecisionRequest
-from app.services.browser import handoff_buttons, host_client, live
+from app.schemas.browser import (
+    BrowserLoginResponse,
+    HandoffDecisionRequest,
+    SiteLoginRequest,
+)
+from app.services.browser import (
+    handoff_buttons,
+    host_client,
+    live,
+    phone_check,
+    storage_persistence,
+)
+from app.services.browser.exceptions import (
+    BrowserClosedLoginKept,
+    BrowserHandoffNotOwned,
+    SiteLoginRefused,
+)
 from app.services.browser.live_code import mint_live_code
 from app.services.browser.paused import PausedBrowser, load_paused, save_paused
+from app.services.browser.phone_check import PhoneCheckOutcome, check_phone_number
 from app.services.browser.session import BrowserHostSession
 from app.services.browser.store import (
     BrowserRecord,
@@ -395,6 +416,25 @@ class TestDecideBrowserHandoff:
             (UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=False))
         ]
 
+    async def test_a_sign_in_made_on_the_phone_is_counted_as_one(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured: list[tuple[object, ...]] = []
+        monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+
+        await handoff_buttons.decide_handoff_by_button(
+            _HANDOFF, HandoffDecision.CONTINUE, USER_ID, None, signed_in_on_phone=True
+        )
+
+        assert captured == [
+            (
+                UserId(USER_ID),
+                BrowserHandoffResolved(
+                    decision="continue", with_note=False, signed_in_on_phone=True
+                ),
+            )
+        ]
+
     async def test_a_decision_with_a_note_is_counted_as_carrying_one(
         self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -686,3 +726,169 @@ class TestAuthenticatedUserThroughTheApp:
             if isinstance(r, APIRoute) and r.path == path and method in present(r.methods)
         )
         assert [d.call for d in route.dependant.dependencies] == [get_user_id]
+
+
+class TestFinishHandoffSignIn:
+    """A sign-in made in the phone app: every answer the phone shows its user."""
+
+    _PAYLOAD = SiteLoginRequest.model_validate(
+        {
+            "url": "https://shop.com/account",
+            "cookies": [{"name": "sid", "value": "v", "domain": ".shop.com", "httpOnly": True}],
+        }
+    )
+
+    async def test_a_sign_in_carries_on_and_leaves_an_audit_entry(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(browser_sign_in, "finish_sign_in", finish)
+
+        async with captured_wide_event() as event:
+            resp = await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
+
+        assert event["user"] == {"id": USER_ID}
+        assert event["browser"] == {
+            "handoff_id": _HANDOFF,
+            "operation": "phone_sign_in",
+            "handoff_status": "completed",
+        }
+        assert event["audit"] == [
+            {
+                "msg": "signed GAIA's browser in from the phone",
+                "actor": USER_ID,
+                "handoff_id": _HANDOFF,
+            }
+        ]
+        assert (resp.handoff_id, resp.status) == (_HANDOFF, HandoffStatus.COMPLETED)
+        finish.assert_awaited_once_with(_HANDOFF, USER_ID, self._PAYLOAD)
+
+    @pytest.mark.parametrize(
+        ("raised", "code", "detail"),
+        [
+            (BrowserHandoffNotOwned("no"), 403, BROWSER_HANDOFF_NOT_OWNED_DETAIL),
+            (BrowserClosedLoginKept("c1"), 410, BROWSER_LOGIN_KEPT_DETAIL),
+            (SiteLoginRefused("Not this site"), 422, "Not this site"),
+            (None, 410, BROWSER_HANDOFF_GONE_DETAIL),
+        ],
+        ids=["another-users", "browser-closed", "refused", "gone"],
+    )
+    async def test_a_sign_in_gaia_cannot_use_says_why(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        raised: Exception | None,
+        code: int,
+        detail: str,
+    ) -> None:
+        monkeypatch.setattr(
+            browser_sign_in, "finish_sign_in", AsyncMock(side_effect=raised, return_value=None)
+        )
+
+        with pytest.raises(HTTPException) as exc:
+            await browser_ep.finish_handoff_sign_in(_HANDOFF, self._PAYLOAD, USER_ID)
+
+        assert (exc.value.status_code, exc.value.detail) == (code, detail)
+
+
+_PHONE = "a secret this phone made for itself"
+
+
+class TestLinkSignIn:
+    """A sign-in made from a texted link: the code says whose browser it is, never whose phone."""
+
+    @pytest.fixture(autouse=True)
+    def _sealed_with_a_key(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            settings, "BROWSER_STATE_ENCRYPTION_KEY", Fernet.generate_key().decode()
+        )
+        monkeypatch.setattr(storage_persistence, "_cipher", None)
+
+    async def test_a_login_waits_until_the_links_owner_sends_the_number_the_phone_shows(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(browser_sign_in, "finish_sign_in", finish)
+        monkeypatch.setattr(phone_check, "finish_sign_in", finish)
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+        page = await live_view_ep.read_link_sign_in(code)
+        assert (page.handoff_id, page.url) == (_HANDOFF, "https://accounts.test/login")
+        made = SiteLoginRequest(url=page.url, cookies=[])
+
+        shown = await live_view_ep.finish_link_sign_in(code, made, _PHONE)
+
+        assert shown.status is None
+        assert shown.confirm_number is not None
+        finish.assert_not_awaited()
+
+        said = f"My phone shows {shown.confirm_number[:3]} {shown.confirm_number[3:]}"
+        assert await check_phone_number(USER_ID, said) is PhoneCheckOutcome.SIGNED_IN
+        finish.assert_awaited_once_with(_HANDOFF, USER_ID, made)
+
+        # The phone is known from then on, and only that phone.
+        again = await live_view_ep.finish_link_sign_in(code, made, _PHONE)
+        assert (again.status, again.confirm_number) == (HandoffStatus.COMPLETED, None)
+        other = await live_view_ep.finish_link_sign_in(code, made, "another phone " * 4)
+        assert other.confirm_number is not None
+
+    @pytest.mark.regression
+    async def test_a_login_made_from_somebody_elses_link_is_thrown_away(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Whoever texted their own link to someone got that person's login."""
+        finish = AsyncMock(return_value=HandoffStatus.COMPLETED)
+        monkeypatch.setattr(phone_check, "finish_sign_in", finish)
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+        made = SiteLoginRequest(url="https://accounts.test/login", cookies=[])
+        # Known to its own user, which says nothing of anyone else's link.
+        await redis_cache.client.set(
+            phone_check._known_key("victim", phone_check._phone_key(_PHONE)), "1"
+        )
+        number = (await live_view_ep.finish_link_sign_in(code, made, _PHONE)).confirm_number
+        assert number is not None
+
+        assert await check_phone_number("victim", number) is PhoneCheckOutcome.NOT_THEIRS
+
+        # Nor can the link's owner have it afterwards.
+        assert await check_phone_number(USER_ID, number) is None
+        finish.assert_not_awaited()
+
+    async def test_a_waiting_login_is_kept_sealed_and_cannot_be_guessed_at(
+        self,
+        button_world: _ButtonWorld,
+        fake_redis: fakeredis.aioredis.FakeRedis,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(phone_check, "finish_sign_in", AsyncMock())
+        code = await mint_live_code("sess-1", USER_ID, _HANDOFF, "c1")
+        made = SiteLoginRequest(url="https://accounts.test/login?very=secret", cookies=[])
+        number = (await live_view_ep.finish_link_sign_in(code, made, _PHONE)).confirm_number
+        held = await fake_redis.get(f"browser:phonecheck:{number}")
+        assert held is not None
+        assert "very=secret" not in str(held) and _PHONE not in str(held)
+
+        wrong = "000000" if number != "000000" else "000001"
+        for _ in range(BROWSER_PHONE_CHECK_TRIES):
+            assert await check_phone_number(USER_ID, wrong) is None
+        assert await check_phone_number(USER_ID, str(number)) is None
+
+    async def test_a_message_that_only_happens_to_hold_digits_is_left_alone(
+        self, button_world: _ButtonWorld
+    ) -> None:
+        for text in ("call me on 9876543210", "invoice 123456 is due, please pay it today"):
+            assert await check_phone_number(USER_ID, text) is None
+
+    async def test_a_link_that_opens_nothing_names_no_page_and_takes_no_login(
+        self, button_world: _ButtonWorld, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        finish = AsyncMock()
+        monkeypatch.setattr(browser_sign_in, "finish_sign_in", finish)
+        made = SiteLoginRequest(url="https://accounts.test/login", cookies=[])
+
+        for answer in (
+            live_view_ep.read_link_sign_in("unknown"),
+            live_view_ep.finish_link_sign_in("unknown", made, _PHONE),
+        ):
+            with pytest.raises(HTTPException) as exc:
+                await answer
+            assert exc.value.status_code == 404
+        finish.assert_not_awaited()

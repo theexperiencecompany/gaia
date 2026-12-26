@@ -46,3 +46,11 @@ class BrowserHostConflict(BrowserAutomationError):
     def __init__(self, reason: ConflictReason) -> None:
         super().__init__(reason.value)
         self.reason = reason
+
+
+class BrowserClosedLoginKept(BrowserAutomationError):
+    """The browser that waited on a sign-in had closed; the login is saved for the next one."""
+
+
+class SiteLoginRefused(BrowserAutomationError):
+    """A login sent from a phone does not belong to the sign-in the browser waits on."""
