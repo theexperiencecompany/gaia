@@ -32,6 +32,7 @@ from app.agents.core.background.todo_run import (
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.llm.lane import AgentRole
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
+from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
@@ -64,6 +65,7 @@ REQUEST = TodoRunRequest(
     task="Execute the following scheduled task: Watch the Acme thread",
     conversation_id="run-conv",
     fresh_thread=False,
+    their_words=("Tracked todo: Watch the Acme thread",),
 )
 WOKE = LoggedEntry(seq=3, at=datetime.now(UTC), entry=TodoWoke(id="todo:run_1", run=RUN))
 
@@ -573,6 +575,23 @@ class TestTheExecutorThreadReset:
         run.assert_not_called()
         seams.wake.assert_not_awaited()
         assert last_await(seams.release).args[0] == "run-conv"
+
+
+async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_are_cut() -> None:
+    built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
+    with patch.object(todo_run, "build_agent_config", built):
+        await _todo_run_configurable(replace(REQUEST, their_words=()), "stream-1")
+        nobody = last_await(built).kwargs["turn"]
+        await _todo_run_configurable(
+            replace(REQUEST, their_words=("Tracked todo: Pay rent", "y" * 9_000)), "stream-1"
+        )
+        answered = last_await(built).kwargs["turn"]
+
+    # Memory still searches by the todo's name; only what may let a call run is left out.
+    assert (nobody.user_messages, nobody.user_request) == ([], "Watch the Acme thread")
+    todo, answer = answered.user_messages
+    assert todo == "Tracked todo: Pay rent"
+    assert len(answer) < 2 * HIL_JUDGE_MAX_TURN_CHARS
 
 
 async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> None:

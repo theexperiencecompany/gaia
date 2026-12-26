@@ -97,6 +97,7 @@ from app.services.todos.open_state import (
     parked_check_at,
     spread_offset,
 )
+from app.services.todos.their_words import their_words
 from app.services.todos.thread_expiry import has_expired
 from app.services.todos.todo_notifications import todo_link
 from app.services.todos.tracked_lifecycle import schedule_execution
@@ -1007,6 +1008,7 @@ async def _execute_on_executor(
                 task=task,
                 conversation_id=conversation_id,
                 fresh_thread=answered is None,
+                their_words=await their_words(doc, answered),
                 apps_read_only=doc.reads_only_from_apps,
                 on_started=partial(
                     record_todo_activity,
@@ -1177,6 +1179,7 @@ async def _resume_holding_lock(
                 task=approval_ticket(row, decision),
                 conversation_id=conversation_id,
                 fresh_thread=False,
+                their_words=await their_words(doc),
                 apps_read_only=doc.reads_only_from_apps,
             )
         )
@@ -1230,6 +1233,7 @@ async def continue_tracked_todo(
                 task=paused.task,
                 conversation_id=paused.conversation_id,
                 fresh_thread=False,
+                their_words=await their_words(doc),
                 continues=paused,
             )
         )

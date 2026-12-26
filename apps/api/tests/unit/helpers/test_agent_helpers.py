@@ -839,7 +839,6 @@ class TestBackgroundAuthorization:
                 turns,
                 execution_mode="interactive",
                 workflow_title="Morning briefing",
-                todo_title="Brief me",
             )
             is turns
         )
@@ -879,14 +878,6 @@ class TestBackgroundAuthorization:
         params = set(inspect.signature(background_authorization).parameters)
         assert "workflow_steps" not in params
         assert "workflow_prompt" not in params
-
-    def test_todo_title_is_added_unless_the_prompt_covers_it(self) -> None:
-        assert background_authorization(
-            ["check calendar and brief me"], execution_mode="background", todo_title="Brief me"
-        ) == ["check calendar and brief me", "Tracked todo: Brief me"]
-        assert background_authorization(
-            ["Brief me on today"], execution_mode="background", todo_title="Brief me"
-        ) == ["Brief me on today"]
 
     def test_a_run_with_no_schedule_text_is_unchanged(self) -> None:
         turns = ["health check"]
